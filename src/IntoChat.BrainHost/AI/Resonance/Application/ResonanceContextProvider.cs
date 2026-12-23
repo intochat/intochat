@@ -1,9 +1,9 @@
 using IntoChat.Access;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.AI.Perception;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Sandbox.Wire;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;

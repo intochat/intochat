@@ -115,14 +115,22 @@ internal static partial class SandboxEdgeEndpoints
     private static async Task<CauseId> TrySendToOrleansBrainAsync(
         string brainId, string signalName, string payloadJson, IServiceProvider services, CancellationToken ct)
     {
-        var factory = services.GetService<OrleansBrainFactory>();
-        if (factory is null || !TryDecodeSignal(signalName, payloadJson, out var signal)) { return CauseId.New(); }
-        var brain = await factory.OpenBrainAsync(BrainEngineToolHelpers.ParseBrainId(brainId), options: null, ct).ConfigureAwait(false);
+        if (services.GetService<OrleansBrainFactory>() is null || !TryDecodeSignal(signalName, payloadJson, out var signal)) { return CauseId.New(); }
+        var brain = await OpenBrainAsync(brainId, services, ct).ConfigureAwait(false);
         return await brain.SendAsync(signal, ct).ConfigureAwait(false);
     }
 
-    private static ValueTask<IBrain> OpenBrainAsync(string brainId, IServiceProvider services, CancellationToken ct)
-        => services.GetRequiredService<OrleansBrainFactory>().OpenBrainAsync(BrainEngineToolHelpers.ParseBrainId(brainId), options: null, ct);
+    private static async ValueTask<IBrain> OpenBrainAsync(string brainId, IServiceProvider services, CancellationToken ct)
+    {
+        var parsed = BrainEngineToolHelpers.ParseBrainId(brainId);
+        var factory = services.GetRequiredService<OrleansBrainFactory>();
+        if (services.GetService<IntoChat.Host.Runtime.DefaultBrainTopologyInitializer>() is { } initializer)
+        {
+            return await initializer.OpenAndWireOrleansBrainAsync(factory, parsed, ct).ConfigureAwait(false);
+        }
+
+        return await factory.OpenBrainAsync(parsed, options: null, ct).ConfigureAwait(false);
+    }
 
     private static bool TryScopeKnowledgeId(VerifiedAppToken identity, string? requested, out string? scoped)
     {

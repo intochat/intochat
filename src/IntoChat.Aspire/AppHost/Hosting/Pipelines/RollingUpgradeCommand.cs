@@ -2,7 +2,6 @@ using Aspire.Hosting.Pipelines;
 using IntoChat.Capabilities.Http;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Host.ServiceDefaults;
-using IntoChat.Release;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -99,7 +98,6 @@ public static class RollingKernelUpgradeExtensions
         => services.GetService<IRollingReplicaOperator>()
             ?? new AspireRollingReplicaOperator(
                 configuration,
-                services.GetService<ISovereignRelease>(),
                 services.GetRequiredService<IEgress>(),
                 services.GetService<ResourceCommandService>(),
                 services.GetService<TimeProvider>(),

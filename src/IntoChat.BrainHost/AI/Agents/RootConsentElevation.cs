@@ -130,7 +130,7 @@ internal static partial class RootConsentElevation
         }
         if (IsAlwaysAllowChoice(decision))
         {
-            await TryAllowPersistentWindowsRootAsync(services, brain, decision.FolderRoot).ConfigureAwait(false);
+            await TryAllowPersistentHostRootAsync(services, brain, decision.FolderRoot).ConfigureAwait(false);
         }
         if (lease is not null) { await lease.GrantSessionAsync(brain.Value, conversation, decision.FolderRoot, ct).ConfigureAwait(false); }
     }
@@ -146,7 +146,7 @@ internal static partial class RootConsentElevation
         => string.Equals(decision.SelectedOption, "Always allow this folder", StringComparison.OrdinalIgnoreCase)
             || (string.IsNullOrWhiteSpace(decision.SelectedOption) && decision.SelectedOptionIndex == 2);
 
-    private static async Task TryAllowPersistentWindowsRootAsync(IServiceProvider? services, BrainId brain, string folderRoot)
+    private static async Task TryAllowPersistentHostRootAsync(IServiceProvider? services, BrainId brain, string folderRoot)
     {
         if (services is null || !Directory.Exists(folderRoot)) { return; }
         var proxies = services.GetService<INeuronProxies>();
@@ -154,12 +154,12 @@ internal static partial class RootConsentElevation
         if (proxies is null || machine is null) { return; }
         try
         {
-            var connectionKey = ConnectionKeys.For(brain.Value, "windows", machine.Value);
-            await proxies.Get<IWindows>(new NeuronId(brain, "windows", connectionKey)).AllowRoot(folderRoot).ConfigureAwait(false);
+            var key = $"{brain.Value}:{machine.Value}";
+            await proxies.Get<IntoChat.Host.IHostAccess>(new NeuronId(brain, "host.access", key)).AllowRoot(folderRoot).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IntoChat.Invocation.BindingException or NotSupportedException)
         {
-            Trace.TraceInformation($"Persistent Windows AllowRoot skipped: {ex.Message}");
+            Trace.TraceInformation($"Persistent Host AllowRoot skipped: {ex.Message}");
         }
     }
 

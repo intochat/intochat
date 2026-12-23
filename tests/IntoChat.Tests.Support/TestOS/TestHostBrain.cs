@@ -75,13 +75,25 @@ public sealed class TestHostBrain : IBrain
         => _engine.DisconnectAsync(synapseId, ct);
 
     public ValueTask<CauseId> SendAsync(Signal signal, CancellationToken ct = default)
-        => _engine.SendAsync(signal, ct);
+    {
+        EnsureWired();
+        return _engine.SendAsync(signal, ct);
+    }
 
     public ValueTask<Impulse<TReply>> AskAsync<TReply>(Signal signal, CancellationToken ct = default) where TReply : Signal
-        => _engine.AskAsync<TReply>(signal, ct);
+    {
+        EnsureWired();
+        return _engine.AskAsync<TReply>(signal, ct);
+    }
 
     public IAsyncEnumerable<Impulse<Signal>> PropagateAsync(Signal signal, CancellationToken ct = default)
-        => _engine.PropagateAsync(signal, ct);
+    {
+        EnsureWired();
+        return _engine.PropagateAsync(signal, ct);
+    }
+
+    private void EnsureWired()
+        => _os.Services.GetService<IntoChat.Host.Runtime.DefaultBrainTopologyInitializer>()?.EnsureInMemoryWired(_engine, _os.Runtime);
 
     public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(CancellationToken ct = default) where TSignal : Signal
         => _engine.On<TSignal>(ct);

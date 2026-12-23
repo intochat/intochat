@@ -231,6 +231,7 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
 
     internal object? TryGetContextClass(string id) => Context.ClassOf(id);
     internal T GetBrainGrain<T>(NeuronId id) where T : class => Brain.Get<T>(id);
+    internal ValueTask<Impulse<TReply>> AskBrainAsync<TReply>(Signal request, CancellationToken ct = default) where TReply : Signal => Brain.AskAsync<TReply>(request, ct);
     internal BrainId TryBrainIdOrDefault() { try { return Id.Brain; } catch (InvalidOperationException) { return new BrainId("owner"); } }
     internal IAspire? OptionalAspire() { try { return Context.ClassOf("aspire") is null ? null : Brain.Get<IAspire>(IAspire.KeyPattern); } catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "IAspire", ex); return null; } }
     internal ICiRunnerPool? OptionalCiRunners() { try { return Context.ClassOf(ICiRunnerPool.ModuleId) is null ? null : Brain.Get<ICiRunnerPool>(ICiRunnerPool.DefaultKey); } catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "ICiRunnerPool", ex); return null; } }

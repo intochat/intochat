@@ -1,6 +1,6 @@
 Feature: Creative Studio Experience Pack
   Coordinated ILLM-driven creative campaign orchestration across @creative-director, @brand-designer,
-  @motion-director, and @deck-producer using IArtCraftEngine, IMarkdrawCanvas, and IConversation
+  @motion-director, and @deck-producer using IArtCraftEngine, IMarkdrawCanvas, and IntoChat.Chat signals
   with warm DESIGN.md palette tokens (#C96442, #D97706, #3D7A5A, #5C564F).
 
   Background:

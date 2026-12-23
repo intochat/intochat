@@ -1,9 +1,9 @@
 using System;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Chat;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.ArtCraft;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
@@ -18,10 +18,10 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var path = ExtractImagePath(text);
     if (string.IsNullOrWhiteSpace(path))
     {
-        await Brain.Get<IConversation>(IConversation.KeyOf(routed.Id)).PostReply(
+        await Brain.SendAsync(new PostChatAssistantReply(
+            ChatDefaults.KeyOf(routed.Id),
             "remove-background",
-            "Specify or attach an image path (for example `/work/portrait.png`) to remove its background.",
-            ct: ct);
+            "Specify or attach an image path (for example `/work/portrait.png`) to remove its background."), ct);
         continue;
     }
 
@@ -78,10 +78,10 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         outputPath: outputPath,
         ct: ct);
 
-    await Brain.Get<IConversation>(IConversation.KeyOf(routed.Id)).PostReply(
+    await Brain.SendAsync(new PostChatAssistantReply(
+        ChatDefaults.KeyOf(routed.Id),
         "remove-background",
-        $"Background removed via PhotoCraft (`{result.CommandId}`, strategy `{strategy}`, perception {perception.ElapsedMs:F2}ms): `{result.InputDocument}` -> `{result.OutputDocument}`",
-        ct: ct);
+        $"Background removed via PhotoCraft (`{result.CommandId}`, strategy `{strategy}`, perception {perception.ElapsedMs:F2}ms): `{result.InputDocument}` -> `{result.OutputDocument}`"), ct);
 }
 
 static string? ExtractImagePath(string text)

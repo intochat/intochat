@@ -1,7 +1,8 @@
 using System.Text.Json;
+using IntoChat.Chat;
 using IntoChat.Sdk;
 
-namespace IntoChat.Modules.Flutter.Conversations;
+namespace IntoChat.Modules.Apps;
 
 internal static class ThreadDirectoryNotifications
 {

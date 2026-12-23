@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Inference;
-using IntoChat.Modules.Flutter.Conversations;
 
 namespace IntoChat.Modules.AI.Conversations;
 

@@ -8,9 +8,9 @@ using IntoChat.Host.Http.Surface;
 using IntoChat.Units;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.Host.Kernel;
+using IntoChat.Chat;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Trace;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Modules.Flutter.Screens;
 using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Builder;
@@ -40,16 +40,16 @@ internal static partial class AppUiEndpoints
         });
         apps.MapGet("/node", (HttpContext http, string kind, string name, INeuronProxies brain,
             [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
-            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<CallerAuthority> edges,
+            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<IResourceGrantStore> grantStores,
             [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
             => ReadNode(kind, name, brain, BrainScope.CurrentId(), ct, loggerFactory.CreateLogger(typeof(AppUiEndpoints)),
-                hosted.FirstOrDefault(), HttpCaller.Current(http), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
+                hosted.FirstOrDefault(), HttpCaller.Current(http), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault()));
         apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain,
             [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
-            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<CallerAuthority> edges,
+            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<IResourceGrantStore> grantStores,
             [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
             => ReadChild(name, path, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
-                loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
+                loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault()));
 
         MapBrainRoutes(endpoints);
     }
@@ -85,8 +85,8 @@ internal static partial class AppUiEndpoints
     }
 
     internal static async Task<NeuronId> ResolveGuestShareableScreenAsync(
-        INeuronProxies brain, Caller? caller, BrainId targetBrain, string screenType, string screenKey,
-        bool requireEditor, IHostedNeuronTypes? hostedNeurons, CallerAuthority? edge, CancellationToken ct,
+        Caller? caller, BrainId targetBrain, string screenType, string screenKey,
+        bool requireEditor, IHostedNeuronTypes? hostedNeurons, CancellationToken ct,
         IResourceGrantStore? grants = null)
     {
         if (caller?.For?.Principal is not { Length: > 0 } || caller.For.Account is not { Length: > 0 } account)
@@ -145,10 +145,10 @@ internal static partial class AppUiEndpoints
             => ReadComputeSummary(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain,
             [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
-            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<CallerAuthority> edges,
+            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<IResourceGrantStore> grantStores,
             [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
             => Act(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
-                loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
+                loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault()));
     }
 
     private static IResult OkJson<T>(T? value, JsonTypeInfo<T> typeInfo)

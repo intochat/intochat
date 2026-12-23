@@ -1,6 +1,6 @@
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.Modules.AI.Agents;

@@ -20,17 +20,15 @@ public static partial class ServerHostingExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);
-        var startupTimings = RegisterStartupTimings(builder);
         LoadOptionalConfigurationFile(builder.Configuration);
         _ = builder.AddServiceDefaults();
         ConfigureJsonSerialization(builder);
         ConfigureShutdownTimeout(builder);
         var (definition, modules) = ApplyServerBuilder(builder, configure);
         ConfigureClusterAndCapabilities(builder, modules);
-        ConfigureOrleansSilo(builder, definition, modules, startupTimings);
+        ConfigureOrleansSilo(builder, definition, modules);
         ConfigureSandboxAndComputeServices(builder);
         ConfigureHttpInfrastructure(builder);
-        startupTimings.MarkConfigurationCompleted();
         return builder;
     }
 

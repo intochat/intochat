@@ -13,7 +13,6 @@ namespace IntoChat.Host.Runtime;
 internal sealed class OrleansHostNeuronContext : INeuronContext, INeuronSeat
 {
     private readonly IServiceProvider _services;
-    private readonly INeuronProxies _proxies;
     private readonly OsNeuronTypeCatalog _catalog;
     private readonly ISignalStream? _signalStream;
     private readonly OrleansPersistentNeuronSeat _seat;
@@ -32,7 +31,6 @@ internal sealed class OrleansHostNeuronContext : INeuronContext, INeuronSeat
     {
         Id = id;
         _services = services;
-        _proxies = proxies;
         _catalog = catalog;
         _signalStream = signalStream;
         Time = services.GetService<TimeProvider>() ?? TimeProvider.System;
@@ -42,9 +40,20 @@ internal sealed class OrleansHostNeuronContext : INeuronContext, INeuronSeat
         _seat = new OrleansPersistentNeuronSeat(id, services, grainFactory, fallbackStore, EnqueueSignal);
 
         var brainFactory = services.GetService<OrleansBrainFactory>();
-        Brain = brainFactory is not null
-            ? new OrleansBrainContractAdapter(brainFactory.CreateBrain(id.Brain), proxies)
-            : null;
+        if (brainFactory is not null)
+        {
+            Brain = new LazyInitializedBrain(id.Brain, () =>
+            {
+                var initializer = services.GetService<DefaultBrainTopologyInitializer>();
+                return initializer is not null
+                    ? initializer.OpenAndWireOrleansBrainAsync(brainFactory, id.Brain, CancellationToken.None)
+                    : ValueTask.FromResult<IBrain>(new OrleansBrainContractAdapter(brainFactory.CreateBrain(id.Brain), proxies));
+            }, proxies);
+        }
+        else if (services.GetService<Func<BrainId, IBrain>>() is { } localBrainResolver)
+        {
+            Brain = localBrainResolver(id.Brain);
+        }
     }
 
     public NeuronId Id { get; }

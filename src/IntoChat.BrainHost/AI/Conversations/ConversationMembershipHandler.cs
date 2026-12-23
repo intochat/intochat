@@ -1,8 +1,8 @@
+using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Components;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context.Signals;
-using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Capabilities.Identity;
 using IntoChat.UI;
 using IntoChat.Units;
 
@@ -18,40 +18,30 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
     {
         grain.RequireSameBrainAccess();
         ConversationSupport.ValidateKindMatchesPosture(posture, kind);
-        await grain.WriteGate.WaitAsync();
-        try
+        if (ConversationSupport.IsPostureLocked(State) && State.TrustPosture != posture)
         {
-            if (ConversationSupport.IsPostureLocked(State) && State.TrustPosture != posture)
-            {
-                throw new InvalidOperationException($"ThreadTrustPosture is immutable after creation and cannot be changed from '{State.TrustPosture}' to '{posture}'.");
-            }
-
-            await grain.CommitStateAsync(State with
-            {
-                TrustPosture = posture,
-                Kind = kind,
-                PostureLocked = true,
-                Title = string.IsNullOrWhiteSpace(title) ? State.Title : title.Trim(),
-                LeadAgentId = string.IsNullOrWhiteSpace(leadAgentId) ? State.LeadAgentId : leadAgentId.Trim(),
-            }, announce: false);
+            throw new InvalidOperationException($"ThreadTrustPosture is immutable after creation and cannot be changed from '{State.TrustPosture}' to '{posture}'.");
         }
-        finally { grain.WriteGate.Release(); }
+
+        await grain.CommitStateAsync(State with
+        {
+            TrustPosture = posture,
+            Kind = kind,
+            PostureLocked = true,
+            Title = string.IsNullOrWhiteSpace(title) ? State.Title : title.Trim(),
+            LeadAgentId = string.IsNullOrWhiteSpace(leadAgentId) ? State.LeadAgentId : leadAgentId.Trim(),
+        }, announce: false);
     }
 
     public async Task SeatAsync(string agentId, AgentDefinition definition)
     {
         grain.RequireSameBrainAccess();
         string[] contextsToWire = [];
-        await grain.WriteGate.WaitAsync();
-        try
+        if (ConversationSupport.PrepareSeat(State, agentId, definition, grain.RequireCallerIdentity().HumanPresent) is { } next)
         {
-            if (ConversationSupport.PrepareSeat(State, agentId, definition, grain.RequireCallerIdentity().HumanPresent) is { } next)
-            {
-                await grain.CommitStateAsync(next, announce: true);
-                contextsToWire = next.Agents.SelectMany(static a => a.Definition.Contexts).Distinct(StringComparer.Ordinal).ToArray();
-            }
+            await grain.CommitStateAsync(next, announce: true);
+            contextsToWire = next.Agents.SelectMany(static a => a.Definition.Contexts).Distinct(StringComparer.Ordinal).ToArray();
         }
-        finally { grain.WriteGate.Release(); }
 
         if (grain.NeuronContextValue.ClassOf("agent-context") is not null)
         {
@@ -65,20 +55,16 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
     public async Task InviteAsync(AccountId friend, BrainId? friendBrain, Role role)
     {
         grain.RequireSameBrainAccess();
-        BrainId targetBrain;
-        string? title;
-        ThreadKind kind;
-        await grain.WriteGate.WaitAsync();
-        try
+        var (next, invitedBrain) = await Sup.Room.InviteAsync(State, friend, friendBrain, role);
+        await grain.CommitStateAsync(next, announce: false);
+        var title = State.Title;
+        var kind = State.Kind;
+        if (kind == ThreadKind.DirectPerson && invitedBrain != grain.NeuronIdValue.Brain)
         {
-            var (next, invitedBrain) = await Sup.Room.InviteAsync(State, friend, friendBrain, role);
-            await grain.CommitStateAsync(next, announce: false);
-            (targetBrain, title, kind) = (invitedBrain, State.Title, State.Kind);
+            title = await Sup.Room.ResolveHostDisplayNameAsync() ?? title;
         }
-        finally { grain.WriteGate.Release(); }
 
-        if (kind == ThreadKind.DirectPerson && targetBrain != grain.NeuronIdValue.Brain) { title = await Sup.Room.ResolveHostDisplayNameAsync() ?? title; }
-        await Sup.Room.DirectoryOf(targetBrain).Invited(grain.NeuronIdValue, title, kind);
+        await Sup.Room.NotifyInviteAsync(invitedBrain, title, kind);
     }
 
     public async Task RemoveMemberAsync(AccountId account)
@@ -86,30 +72,33 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
         grain.RequireSameBrainAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(account.Value);
         var removedBrain = State.Members.FirstOrDefault(member => string.Equals(member.Account, account.Value, StringComparison.Ordinal))?.Brain;
-        await grain.WriteGate.WaitAsync();
-        try { if (await Sup.Room.RevokeMemberAsync(State, account.Value) is { } next) { await grain.CommitStateAsync(next, announce: true); } }
-        finally { grain.WriteGate.Release(); }
+        if (await Sup.Room.RevokeMemberAsync(State, account.Value) is { } next)
+        {
+            await grain.CommitStateAsync(next, announce: true);
+        }
 
-        if (removedBrain is { } brain && brain != grain.NeuronIdValue.Brain) { await Sup.Room.DirectoryOf(brain).Removed(grain.NeuronIdValue); }
+        if (removedBrain is { } brain && brain != grain.NeuronIdValue.Brain)
+        {
+            await Sup.Room.NotifyRemovedAsync(brain);
+        }
+
         await Sup.Room.NudgeDirectoriesAsync(State);
     }
 
     public async Task PinAsync(string screenType, string screenKey)
     {
         grain.RequireSameBrainAccess();
-        var changed = false;
-        await grain.WriteGate.WaitAsync();
-        try { if (await Sup.Room.PinAsync(State, screenType, screenKey) is { } next) { await grain.CommitStateAsync(next, announce: true); changed = true; } }
-        finally { grain.WriteGate.Release(); }
-        if (changed) { await Sup.Room.NudgeDirectoriesAsync(State); }
+        if (await Sup.Room.PinAsync(State, screenType, screenKey) is { } next)
+        {
+            await grain.CommitStateAsync(next, announce: true);
+            await Sup.Room.NudgeDirectoriesAsync(State);
+        }
     }
 
     public async Task<PublishedView> ActAsync(string screenType, string screenKey, Command command)
     {
         var view = await Sup.Room.ActAsync(State, screenType, screenKey, command);
-        await grain.WriteGate.WaitAsync();
-        try { await grain.CommitStateAsync(State, announce: true); }
-        finally { grain.WriteGate.Release(); }
+        await grain.CommitStateAsync(State, announce: true);
         await Sup.Room.NudgeDirectoriesAsync(State);
         return view;
     }
@@ -119,9 +108,11 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
         var account = await Sup.Room.RequireSeat(State, requireEditor: false);
         grain.Presence.Remove(account);
         if (grain.IsSameBrain()) { return; }
-        await grain.WriteGate.WaitAsync();
-        try { if (await Sup.Room.RevokeMemberAsync(State, account) is { } next) { await grain.CommitStateAsync(next, announce: true); } }
-        finally { grain.WriteGate.Release(); }
+        if (await Sup.Room.RevokeMemberAsync(State, account) is { } next)
+        {
+            await grain.CommitStateAsync(next, announce: true);
+        }
+
         await Sup.Room.NudgeDirectoriesAsync(State);
     }
 
@@ -129,7 +120,11 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(emoji);
         var clean = emoji.Trim();
-        if (clean.Length > ConversationEdits.MaxEmojiCharacters) { throw new ArgumentException($"Reaction emoji cannot exceed {ConversationEdits.MaxEmojiCharacters} characters.", nameof(emoji)); }
+        if (clean.Length > ConversationEdits.MaxEmojiCharacters)
+        {
+            throw new ArgumentException($"Reaction emoji cannot exceed {ConversationEdits.MaxEmojiCharacters} characters.", nameof(emoji));
+        }
+
         await turnService.CommitEntryMutationAsync(target, (said, account) => ConversationEdits.ApplyReactionToSaid(said, clean, account, remove));
     }
 
@@ -137,7 +132,11 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         var trimmed = text.Trim();
-        if (trimmed.Length > MaxSayCharacters) { throw new ArgumentOutOfRangeException(nameof(text), $"Message exceeds the {MaxSayCharacters}-character limit."); }
+        if (trimmed.Length > MaxSayCharacters)
+        {
+            throw new ArgumentOutOfRangeException(nameof(text), $"Message exceeds the {MaxSayCharacters}-character limit.");
+        }
+
         var masked = await Sup.Mask(trimmed);
         await turnService.CommitEntryMutationAsync(target, (said, account) => ConversationEdits.ApplyEditToSaid(said, masked, account, grain.Clock.GetUtcNow()));
     }

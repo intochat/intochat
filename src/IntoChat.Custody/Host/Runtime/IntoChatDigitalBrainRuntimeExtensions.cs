@@ -58,6 +58,7 @@ public static class IntoChatDigitalBrainRuntimeExtensions
 
         services.TryAddSingleton<OsNeuronTypeCatalog>(static sp =>
             new OsNeuronTypeCatalog(sp.GetService<CompiledTypes>()));
+        services.TryAddSingleton<DefaultBrainTopologyInitializer>();
 
         if (configureRegistry is not null)
         {

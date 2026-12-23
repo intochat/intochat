@@ -8,7 +8,7 @@ using IntoChat.Host.Brains;
 using IntoChat.Modules.AI.Calls;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Infrastructure;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -17,7 +17,7 @@ namespace IntoChat.Modules.AI.Voice;
 internal sealed partial class TalkSessionBridge : RealtimeWebSocketSessionBase
 {
     private readonly IRealtimeClientSession _session;
-    private readonly IConversation _conversation;
+    private readonly ChatThreadHandle _conversation;
     private readonly string _brainId;
     private readonly TalkVoice _talk;
     private readonly string? _conversationId;
@@ -30,7 +30,7 @@ internal sealed partial class TalkSessionBridge : RealtimeWebSocketSessionBase
     private DateTimeOffset _startedAt;
 
     public TalkSessionBridge(
-        TalkWebSocketTransport transport, IRealtimeClientSession session, IConversation conversation,
+        TalkWebSocketTransport transport, IRealtimeClientSession session, ChatThreadHandle conversation,
         IIntoChatOSBrains brains, string brainId, TalkVoice talk, TimeProvider clock, ILogger logger,
         IReadOnlyList<AITool>? curatedTools = null, ILoggerFactory? loggerFactory = null,
         string? conversationId = null, CallRecordRecorder? recordRecorder = null,

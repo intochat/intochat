@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.Modules.AI.Conversations;
@@ -11,7 +11,7 @@ internal static class ConversationChatClientStream
     private static readonly object Check = new();
 
     public static async IAsyncEnumerable<ChatResponseUpdate> StreamRunEventsAsync(
-        IConversation conversation,
+        ChatThreadHandle conversation,
         ChannelReader<object> reader,
         ChannelWriter<object> writer,
         string runId,
@@ -32,7 +32,7 @@ internal static class ConversationChatClientStream
             if (delta is not null && delta.Entry != replyEntry) { continue; }
             if (delta is null || delta.At > emittedLength)
             {
-                var view = await conversation.Read(since).WaitAsync(cancellationToken).ConfigureAwait(false);
+                var view = await conversation.ReadAsync(since, cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
                 if (view.Revision > since) { since = view.Revision; }
                 var ours = view.Entries.Where(e => EntryIds.RunOf(e.Id) == runId).ToArray();
                 finalReply = ours.OfType<Said>().LastOrDefault(e => e.Id == replyEntry) ?? finalReply;

@@ -3,8 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Chat;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Modules.AI.Attachments;

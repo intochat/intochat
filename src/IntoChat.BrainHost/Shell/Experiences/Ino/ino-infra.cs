@@ -1,16 +1,16 @@
 using DigitalBrain;
+using IntoChat.Chat;
 using IntoChat.Contracts.Infra;
-using IntoChat.Modules.Flutter.Conversations;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
     if (!string.Equals(ev.Signal.ExperienceId, "infra", StringComparison.OrdinalIgnoreCase)) { continue; }
 
-    var conversation = Brain.Get<IConversation>(IConversation.KeyOf(ev.Signal.Id));
+    var convKey = ChatDefaults.KeyOf(ev.Signal.Id);
     var body = ev.Signal.Text.Trim();
     if (string.IsNullOrWhiteSpace(body))
     {
-        await conversation.PostReply("ino", "Specify an infrastructure action, e.g. `create postgres database invoices`.", ct: ct);
+        await Brain.SendAsync(new PostChatAssistantReply(convKey, "ino", "Specify an infrastructure action, e.g. `create postgres database invoices`."), ct);
         continue;
     }
 
@@ -24,15 +24,15 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var dbName = tokens.LastOrDefault();
     if (string.IsNullOrWhiteSpace(dbName))
     {
-        await conversation.PostReply("ino", "Specify a database name, e.g. `create database invoices`.", ct: ct);
+        await Brain.SendAsync(new PostChatAssistantReply(convKey, "ino", "Specify a database name, e.g. `create database invoices`."), ct);
         continue;
     }
 
     var result = await Brain.Get<IInfra>().CreateDatabase(dbName, engine, ct);
-    await conversation.PostReply(
+    await Brain.SendAsync(new PostChatAssistantReply(
+        convKey,
         "ino",
         result.Succeeded
             ? $"Created {result.Engine} database `{dbName}`."
-            : result.Error ?? $"Failed to create {engine} database `{dbName}`.",
-        ct: ct);
+            : result.Error ?? $"Failed to create {engine} database `{dbName}`."), ct);
 }

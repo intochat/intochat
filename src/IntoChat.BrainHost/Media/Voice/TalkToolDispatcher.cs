@@ -4,7 +4,6 @@ using IntoChat.Access;
 using IntoChat.Brains;
 using IntoChat.Host.Brains;
 using IntoChat.Modules.AI.Conversations;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -32,7 +31,7 @@ internal sealed partial class TalkToolDispatcher(
     private Task? _currentTask;
 
     internal static TalkToolDispatcher ForSession(
-        TalkWebSocketTransport transport, IRealtimeClientSession session, IConversation conversation, IIntoChatOSBrains brains,
+        TalkWebSocketTransport transport, IRealtimeClientSession session, ChatThreadHandle conversation, IIntoChatOSBrains brains,
         string brainId, ILogger logger, IReadOnlyList<AITool>? curatedTools = null, ILoggerFactory? loggerFactory = null,
         IBrainCapabilityPolicy? capabilityPolicy = null, Caller? caller = null)
         => new(
@@ -62,7 +61,7 @@ internal sealed partial class TalkToolDispatcher(
         => TalkCuratedTools.TryExecuteCuratedToolAsync(brain, brainId, toolName, arguments, ct);
 
     internal static Task<string> ExecuteBrainTurnAsync(
-        IConversation conversation, IIntoChatOSBrains brains, string brainId, string request, CancellationToken ct,
+        ChatThreadHandle conversation, IIntoChatOSBrains brains, string brainId, string request, CancellationToken ct,
         Func<TalkTool, CancellationToken, Task>? onToolEvent = null, ILogger<ConversationChatClient>? chatLogger = null)
         => TalkBrainTurnExecutor.ExecuteAsync(conversation, brains, brainId, request, ct, onToolEvent, chatLogger);
 

@@ -1,7 +1,7 @@
 using IntoChat.Access;
+using IntoChat.Chat;
 using IntoChat.Components;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -16,10 +16,8 @@ internal sealed partial class ConversationDirectoryNudge(
     Func<IDisposable?> ownModuleIfForeign,
     ILogger logger)
 {
-    public IThreadDirectory DirectoryOf(BrainId targetBrain)
-        => targetBrain == id.Brain
-            ? brain.Get<IThreadDirectory>(new NeuronId(targetBrain, Threads.Type, IThreadDirectory.DefaultKey))
-            : context.Get<IThreadDirectory>(new BindingTarget.Offered(targetBrain, new NeuronId(targetBrain, Threads.Type, IThreadDirectory.DefaultKey)));
+    public Task SendToShelfAsync(BrainId targetBrain, Signal signal)
+        => ChatRuntimeDispatcher.DispatchAsync(services, ChatDefaults.ShelfId(targetBrain), signal);
 
     public async Task<string?> ResolveHostDisplayNameAsync()
     {
@@ -48,9 +46,14 @@ internal sealed partial class ConversationDirectoryNudge(
     public async Task NudgeDirectoriesAsync(ConversationState state)
     {
         var preview = ConversationSupport.LatestPreview(state);
-        if (context.ClassOf(Threads.Type) is not null)
+        if (context.ClassOf(ChatDefaults.ShelfNeuronType) is not null)
         {
-            try { using var own = ownModuleIfForeign(); await DirectoryOf(id.Brain).Changed(id, state.Revision, preview); }
+            try
+            {
+                using var own = ownModuleIfForeign();
+                using var hop = ChatRuntimeDispatcher.EnterHop(services, id, context.ClassOf(id.Type));
+                await SendToShelfAsync(id.Brain, new RelayChatRevisionChanged(id, state.Revision, preview));
+            }
             catch (UnauthorizedAccessException refused) { WarnHostDirectoryRefusedChange(logger, refused); }
         }
 
@@ -59,17 +62,41 @@ internal sealed partial class ConversationDirectoryNudge(
         {
             foreach (var member in state.Members)
             {
-                try { await DirectoryOf(member.Brain).Changed(id, state.Revision, preview); }
+                try { await SendToShelfAsync(member.Brain, new RelayChatRevisionChanged(id, state.Revision, preview)); }
                 catch (UnauthorizedAccessException refused) { WarnParticipantDirectoryRefusedChange(logger, refused); }
             }
         }
     }
 
-    public async Task NotifyCallActivityAsync(ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled, string? hostBrain = null)
+    public async Task NotifyInviteAsync(BrainId targetBrain, string? title, ThreadKind kind)
     {
-        if (context.ClassOf(Threads.Type) is not null && callerBrain != id.Brain)
+        using (targetBrain == id.Brain
+            ? ChatRuntimeDispatcher.EnterHop(services, id, context.ClassOf(id.Type))
+            : EnterHostRelayScope(await ResolveHostRelayCallerAsync()))
         {
-            try { using var own = ownModuleIfForeign(); await DirectoryOf(id.Brain).CallActivity(id, roomId, active, videoEnabled, hostBrain: hostBrain, callerName: null); }
+            await SendToShelfAsync(targetBrain, new RelayChatInvite(id, title, kind));
+        }
+    }
+
+    public async Task NotifyRemovedAsync(BrainId targetBrain)
+    {
+        using (EnterHostRelayScope(await ResolveHostRelayCallerAsync()))
+        {
+            await SendToShelfAsync(targetBrain, new RelayChatRemoved(id));
+        }
+    }
+
+    public async Task NotifyCallActivityAsync(
+        ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled, string? hostBrain = null)
+    {
+        if (context.ClassOf(ChatDefaults.ShelfNeuronType) is not null && callerBrain != id.Brain)
+        {
+            try
+            {
+                using var own = ownModuleIfForeign();
+                using var hop = ChatRuntimeDispatcher.EnterHop(services, id, context.ClassOf(id.Type));
+                await SendToShelfAsync(id.Brain, new RelayChatCallActivity(id, roomId, active, videoEnabled, hostBrain, null));
+            }
             catch (Exception refused) when (refused is not OperationCanceledException) { WarnHostDirectoryRefusedCall(logger, refused); }
         }
 
@@ -78,7 +105,7 @@ internal sealed partial class ConversationDirectoryNudge(
         {
             foreach (var member in state.Members.Where(m => m.Brain != callerBrain))
             {
-                try { await DirectoryOf(member.Brain).CallActivity(id, roomId, active, videoEnabled, hostBrain: hostBrain, callerName: null); }
+                try { await SendToShelfAsync(member.Brain, new RelayChatCallActivity(id, roomId, active, videoEnabled, hostBrain, null)); }
                 catch (Exception refused) when (refused is not OperationCanceledException) { WarnParticipantDirectoryRefusedCall(logger, refused); }
             }
         }

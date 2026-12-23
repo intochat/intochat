@@ -22,7 +22,7 @@ internal static partial class AppUiEndpoints
     internal static async Task<IResult> ReadNode(
         string kind, string name, INeuronProxies brain, string scope, CancellationToken ct,
         ILogger? logger = null, IHostedAppTypes? hosted = null, Caller? caller = null,
-        IScreenTargetResolver? resolver = null, IHostedNeuronTypes? hostedNeurons = null, CallerAuthority? edge = null)
+        IScreenTargetResolver? resolver = null, IHostedNeuronTypes? hostedNeurons = null, IResourceGrantStore? grants = null)
     {
         if (kind == UIVocabulary.ConfirmationType)
         {
@@ -33,7 +33,7 @@ internal static partial class AppUiEndpoints
         var unit = kind is UIVocabulary.ViewType or "viewport" ? ScreenViewResolver.UnitAlias(scope, name) : null;
         if (unit is null && !ScreenViewResolver.OwnsUi(scope, name))
         {
-            return await ReadForeignShareableNodeAsync(kind, name, brain, scope, caller, hostedNeurons, edge, ct);
+            return await ReadForeignShareableNodeAsync(kind, name, brain, scope, caller, hostedNeurons, grants, ct);
         }
 
         var brainId = new BrainId(scope);
@@ -165,7 +165,7 @@ internal static partial class AppUiEndpoints
 
     private static async Task<IResult> ReadForeignShareableNodeAsync(
         string kind, string name, INeuronProxies brain, string scope, Caller? caller,
-        IHostedNeuronTypes? hostedNeurons, CallerAuthority? edge, CancellationToken ct)
+        IHostedNeuronTypes? hostedNeurons, IResourceGrantStore? grants, CancellationToken ct)
     {
         if (!string.Equals(kind, UIVocabulary.ViewType, StringComparison.Ordinal)
             || !TryParseForeignScreenAddress(scope, name, out var foreignBrain, out var foreignType, out var foreignKey))
@@ -173,7 +173,7 @@ internal static partial class AppUiEndpoints
             throw new UnauthorizedAccessException("The UI belongs to another brain.");
         }
 
-        var guestScreenId = await ResolveGuestShareableScreenAsync(brain, caller, foreignBrain, foreignType, foreignKey, false, hostedNeurons, edge, ct);
+        var guestScreenId = await ResolveGuestShareableScreenAsync(caller, foreignBrain, foreignType, foreignKey, false, hostedNeurons, ct, grants);
         return OkJson(ChildKeys.Screen(await brain.Get<IScreen>(guestScreenId).Read().WaitAsync(ct)), WorkspaceJsonContext.Default.PublishedView);
     }
 }

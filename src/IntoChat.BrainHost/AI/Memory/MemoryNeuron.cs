@@ -1,7 +1,8 @@
 using System.Diagnostics;
 using IntoChat.Access;
+using IntoChat.Chat;
 using IntoChat.Kernel;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
@@ -11,16 +12,18 @@ namespace IntoChat.Modules.AI.Memory;
 internal sealed class MemoryNeuron : Neuron<MemoryAggregateState>, IMemory, IMemoryScoped
 {
     private readonly IBrainActivityTap? _activityTap;
+    private readonly IServiceProvider? _services;
 
     internal IMemoryEmbedder Embedder { get; }
     internal MemoryAggregate Aggregate { get; private set; } = MemoryAggregate.Empty();
     internal DateTimeOffset NowUtc => Context.Time.GetUtcNow();
 
-    public MemoryNeuron(IMemoryEmbedder embedder, IBrainActivityTap? activityTap = null, ILogger<MemoryNeuron>? logger = null)
+    public MemoryNeuron(IMemoryEmbedder embedder, IBrainActivityTap? activityTap = null, ILogger<MemoryNeuron>? logger = null, IServiceProvider? services = null)
     {
         ArgumentNullException.ThrowIfNull(embedder);
         Embedder = embedder;
         _activityTap = activityTap;
+        _services = services;
         _ = logger;
     }
 
@@ -72,8 +75,11 @@ internal sealed class MemoryNeuron : Neuron<MemoryAggregateState>, IMemory, IMem
 
     internal bool IsAgentCaller() => Context.Caller?.Actor is Actor.Agent;
     internal void RequireSameBrainAccess() => RequireSameBrain();
-    internal Task<ConversationView> ReadConversationAsync(ConversationId convId)
-        => Get<IConversation>(new NeuronId(Id.Brain, IConversation.Type, IConversation.KeyOf(convId))).Read();
+    internal async Task<ConversationView> ReadConversationAsync(ConversationId convId)
+        => (await ChatRuntimeDispatcher.AskNeuronAsync<ChatConversationSnapshot>(
+            _services,
+            ChatDefaults.ThreadId(Id.Brain, convId),
+            new ReadChatConversation(ChatDefaults.KeyOf(convId)))).View;
 
     internal async Task EnsureLegacyMigratedAsync(MemoryScope scope)
     {

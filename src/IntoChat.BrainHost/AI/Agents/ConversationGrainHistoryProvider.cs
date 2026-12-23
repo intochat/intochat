@@ -1,17 +1,11 @@
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.Modules.AI.Agents;
 
-/// <summary>
-/// Idiomatic <see cref="ChatHistoryProvider"/> backed by a conversation slice or pre-projected message list.
-/// Stamps <see cref="EntryIdKey"/> onto projected <see cref="ChatMessage.AdditionalProperties"/> so
-/// <see cref="CheckpointingCompactionStrategy"/> checkpoints the exact last excluded <see cref="EntryId"/>
-/// without ever dropping preserved recent turns.
-/// </summary>
 internal sealed class ConversationGrainHistoryProvider : ChatHistoryProvider
 {
     internal const string EntryIdKey = "intochat.entry_id";

@@ -1,6 +1,6 @@
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Orchestration;
 using IntoChat.Modules.Apps.DevBox;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Modules.Linear;
 using IntoChat.Modules.Linear.Signals;
 using IntoChat.Modules.RelateDb;
@@ -85,7 +85,7 @@ await foreach (var ev in Brain.On([typeof(IssueRefined), typeof(StoryPrOpened), 
         await graph.UpsertNodeAsync("Milestone", "slug", milestone, new Dictionary<string, object?> { ["releaseEmitted"] = "true" }, ct: ct);
         var msRunId = OrchestrationId.From("swe:milestone", milestone);
         var orch = Brain.Get<IOrchestrator>(msRunId);
-        await orch.Start("swe:milestone", milestone, $"Milestone {milestone} Ready", IConversation.KeyOf(IntoChat.ConversationId.Parse("main")), [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Milestone {milestone} Ready", TotalSteps: 1)], ct: ct);
+        await orch.Start("swe:milestone", milestone, $"Milestone {milestone} Ready", ChatDefaults.KeyOf(IntoChat.ConversationId.Parse("main")), [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Milestone {milestone} Ready", TotalSteps: 1)], ct: ct);
         await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 1), ct);
         await Brain.Publish(new MilestoneReadyForRelease(milestone, $"milestone/{milestone}", devBoxId, [.. byId.Keys.Order(StringComparer.OrdinalIgnoreCase)]), ct);
     }

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
+using IntoChat.Chat;
 using IntoChat.Invocation;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.AI.Attachments;

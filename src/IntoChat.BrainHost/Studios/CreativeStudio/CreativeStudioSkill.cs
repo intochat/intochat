@@ -37,7 +37,7 @@ public sealed record CreativeStudioSkillDescriptor(
     {
         var scripts = Scripts.Select(static s => new ExperienceBehaviorScript(s.ScriptId, s.ReadSource(), s.ComputeSha256())).ToArray();
         ExperienceFeatureFile[] features = [new(FeatureFileName, ReadFeatureSpec())];
-        string[] requiredContracts = ["ai.llm", "conversation", "apps.artcraft-engine", "control.canvas"];
+        string[] requiredContracts = ["ai.llm", "apps.artcraft-engine", "control.canvas"];
         ExperienceOwnerRule[] rules = [new("Creative Studio Routing", "Route multi-channel creative briefs through @creative-director and specialized ArtCraft studios.", 9)];
         return StudioSkillBundleBuilder.FinalizeSignedBundle(
             Id, Title, Description, AppBundle.Manifest.Icon ?? "artcraft:figcraft", "Experience",

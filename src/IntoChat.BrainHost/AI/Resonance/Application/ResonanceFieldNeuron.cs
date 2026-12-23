@@ -1,13 +1,14 @@
 using IntoChat.Access;
+using IntoChat.Chat;
 using IntoChat.Contracts;
 using IntoChat.Modules.AI.Agents.Signals;
 using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance.Domain;
 using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -23,7 +24,7 @@ namespace IntoChat.Modules.AI.Resonance.Application;
 [Reacts(typeof(IInoWorkbench), typeof(DevBoxWorkspaceMutated))]
 [Reacts(typeof(IInoWorkbench), typeof(DevBoxGitChanged))]
 [Reacts(typeof(IOrchestrator), typeof(OrchestrationCodeChanged))]
-[Reacts(typeof(IConversation), typeof(TurnSettled))]
+[Reacts(typeof(ConversationNeuron), typeof(TurnSettled))]
 internal sealed partial class ResonanceFieldNeuron(
     BrainResonanceCoordinator? coordinator = null,
     CallerAuthority? edge = null,

@@ -1,7 +1,8 @@
 using IntoChat.Access;
+using IntoChat.Chat;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps.Behaviors;
@@ -137,10 +138,8 @@ internal sealed partial class BehaviorAuthoringNeuron(
         if (string.IsNullOrWhiteSpace(conversationKey)) { return; }
         try
         {
-            var convKey = conversationKey.Contains('/', StringComparison.Ordinal)
-                ? conversationKey.Trim()
-                : new NeuronId(Id.Brain, "conversation", conversationKey.Trim()).FullKey();
-            await Brain.Get<IConversation>(convKey).PostReply("ino", text, cards: null, ct).ConfigureAwait(true);
+            var convKey = conversationKey.Trim();
+            await ChatThreadHandle.For(services, Id.Brain, convKey).PostReplyAsync("ino", text, cards: null, ct).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

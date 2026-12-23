@@ -1,12 +1,12 @@
 using System.Globalization;
 using DigitalBrain;
+using IntoChat.Chat;
 using IntoChat.CiRunners;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Apps.Session;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -97,7 +97,7 @@ internal static class AspireAppObservatoryReader
         var (headCount, latestVersion) = await ReadDecisionGateHeadsAsync(app, brainId, logger, ct);
         var receiptsByTurn = new Dictionary<string, GiTurnReceipt>(StringComparer.Ordinal);
         await CollectSessionReceiptsAsync(app, brainId, receiptsByTurn, logger, ct);
-        await CollectConversationReceiptsAsync(app, brainId, receiptsByTurn, logger);
+        await CollectConversationReceiptsAsync(app, receiptsByTurn, logger, ct);
         var ordered = receiptsByTurn.Values.OrderBy(static r => r.TimestampUtc).TakeLast(12).ToArray();
         var recompileCount = ordered.Count(static r => r.TriggeredRecompile);
         foreach (var r in ordered) { if (r.AutoCompileVersion > latestVersion) { latestVersion = r.AutoCompileVersion; } }
@@ -138,12 +138,12 @@ internal static class AspireAppObservatoryReader
         catch (Exception ex) when (ex is not OperationCanceledException) { app.LogOptionalSourceFailure(logger, "codebase.session", ex); }
     }
 
-    private static async Task CollectConversationReceiptsAsync(AspireApp app, BrainId brainId, Dictionary<string, GiTurnReceipt> target, ILogger logger)
+    private static async Task CollectConversationReceiptsAsync(AspireApp app, Dictionary<string, GiTurnReceipt> target, ILogger logger, CancellationToken ct)
     {
-        if (app.TryGetContextClass(IConversation.Type) is null) { return; }
+        if (app.TryGetContextClass(ChatDefaults.ShelfNeuronType) is null) { return; }
         try
         {
-            var view = await app.GetBrainGrain<IConversation>(new NeuronId(brainId, IConversation.Type, "conversations/main")).Read();
+            var view = (await app.AskBrainAsync<ChatConversationSnapshot>(new ReadChatConversation(ChatDefaults.MainThreadId), ct)).Signal.View;
             foreach (var said in view.Entries.OfType<Said>())
             {
                 if (said.GiReceipt is { } r && !target.ContainsKey(r.TurnId)) { target[r.TurnId] = r; }

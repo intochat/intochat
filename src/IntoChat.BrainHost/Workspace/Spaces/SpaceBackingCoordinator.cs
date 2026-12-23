@@ -2,10 +2,13 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.State;
+using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Prompts;
 using IntoChat.Modules.Apps.Social;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -29,6 +32,7 @@ internal static partial class SpaceBackingCoordinator
     public static async Task InitializeChannelBackingAsync(
         IBrain brain,
         INeuronContext context,
+        IServiceProvider? services,
         BrainId hostBrain,
         string spaceTitle,
         SpaceChannelDto channel,
@@ -43,12 +47,12 @@ internal static partial class SpaceBackingCoordinator
         }
 
         if (channel.Kind is SpaceChannelKind.Text or SpaceChannelKind.AgentOps or SpaceChannelKind.MediaVault
-            && context.ClassOf(IConversation.Type) is not null)
+            && context.ClassOf(ChatDefaults.ThreadNeuronType) is not null)
         {
             try
             {
-                var conv = brain.Get<IConversation>(new NeuronId(hostBrain, IConversation.Type, SpaceAggregate.ConversationThreadIdOf(channel)));
-                await conv.Configure(ThreadTrustPosture.OwnerTrusted, ThreadKind.Squad, $"#{channel.Name}", InoAssistantDefinition.DefaultAgentId).ConfigureAwait(true);
+                await ChatThreadHandle.For(services, hostBrain, SpaceAggregate.ConversationThreadIdOf(channel))
+                    .ConfigureAsync(ThreadTrustPosture.OwnerTrusted, ThreadKind.Squad, $"#{channel.Name}", InoAssistantDefinition.DefaultAgentId, ct).ConfigureAwait(true);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -59,6 +63,7 @@ internal static partial class SpaceBackingCoordinator
 
     public static async Task SyncMemberOffersAsync(
         INeuronContext context,
+        IServiceProvider? services,
         NeuronId spaceNeuronId,
         SpaceChannelDto[] channels,
         string account,
@@ -67,13 +72,15 @@ internal static partial class SpaceBackingCoordinator
         ILogger logger,
         CancellationToken ct)
     {
+        if (services?.GetService<IResourceGrantStore>() is not { } grants) { return; }
         try
         {
-            await ApplyOfferAsync(context, spaceNeuronId, account, role, revoke, ct).ConfigureAwait(true);
+            var now = context.Time.GetUtcNow();
+            await ApplyOfferAsync(grants, spaceNeuronId, account, role, revoke, now, ct).ConfigureAwait(true);
             foreach (var ch in channels.Where(static c => c.Kind == SpaceChannelKind.Feed))
             {
                 var postsId = new NeuronId(spaceNeuronId.Brain, "social.posts", SpaceAggregate.PostsNeuronKeyOf(ch));
-                await ApplyOfferAsync(context, postsId, account, role, revoke, ct).ConfigureAwait(true);
+                await ApplyOfferAsync(grants, postsId, account, role, revoke, now, ct).ConfigureAwait(true);
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -97,7 +104,7 @@ internal static partial class SpaceBackingCoordinator
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         var cleanTitle = title.Trim();
-        var turns = await ReadChannelTurnsAsync(brain, context, hostBrain, channel, ct);
+        var turns = await ReadChannelTurnsAsync(brain, context, services, hostBrain, channel, ct);
         var resolvedSummary = ResolveSkillSummary(summary, turns.Count, channel.Name);
         var disambiguator = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{spaceId}|{channel.ChannelId}|{cleanTitle}|{now.ToUnixTimeMilliseconds()}")))[..8];
         var skillId = $"skill-{SpaceAggregate.Slugify(cleanTitle, "workflow")}-{now.ToUnixTimeSeconds()}-{disambiguator}";
@@ -108,7 +115,7 @@ internal static partial class SpaceBackingCoordinator
             ? await casStore.PutContentAsync(hostBrain, bytes, ct).ConfigureAwait(true)
             : Convert.ToHexStringLower(SHA256.HashData(bytes));
 
-        await TryPostSkillCardAsync(brain, context, hostBrain, channel, skillId, sha256, bytes.LongLength, cleanTitle, resolvedSummary, logger);
+        await TryPostSkillCardAsync(context, services, hostBrain, channel, skillId, sha256, bytes.LongLength, cleanTitle, resolvedSummary, logger);
         return new CrystallizedThreadSkillDto(skillId, cleanTitle, resolvedSummary, channel.BackingNeuronKey, sha256, bytes.LongLength, now);
     }
 
@@ -139,24 +146,24 @@ internal static partial class SpaceBackingCoordinator
         }
     }
 
-    private static Task ApplyOfferAsync(INeuronContext context, NeuronId targetId, string account, SpaceRole role, bool revoke, CancellationToken ct)
+    private static Task ApplyOfferAsync(IResourceGrantStore grants, NeuronId targetId, string account, SpaceRole role, bool revoke, DateTimeOffset now, CancellationToken ct)
         => revoke
-            ? context.Offers.Revoke(targetId, account, ct)
-            : context.Offers.Offer(targetId, account, SpaceAggregate.ToOfferRole(role), ct);
+            ? grants.RevokeAsync(targetId.Brain, targetId, new AccountId(account), ct)
+            : grants.GrantAsync(new ResourceGrant(targetId.Brain, targetId, new AccountId(account), SpaceAggregate.ToAccessRole(role), now), ct);
 
     private static async Task<List<CrystallizedTurnItem>> ReadChannelTurnsAsync(
         IBrain brain,
         INeuronContext context,
+        IServiceProvider? services,
         BrainId hostBrain,
         SpaceChannelDto channel,
         CancellationToken ct)
     {
         var turns = new List<CrystallizedTurnItem>();
         if (channel.Kind is SpaceChannelKind.Text or SpaceChannelKind.AgentOps or SpaceChannelKind.MediaVault
-            && context.ClassOf(IConversation.Type) is not null)
+            && context.ClassOf(ChatDefaults.ThreadNeuronType) is not null)
         {
-            var conv = brain.Get<IConversation>(new NeuronId(hostBrain, IConversation.Type, SpaceAggregate.ConversationThreadIdOf(channel)));
-            var view = await conv.Read().ConfigureAwait(true);
+            var view = await ChatThreadHandle.For(services, hostBrain, SpaceAggregate.ConversationThreadIdOf(channel)).ReadAsync(ct: ct).ConfigureAwait(true);
             foreach (var said in view.Entries.OfType<Said>().Where(static s => !s.Deleted && !string.IsNullOrWhiteSpace(s.Text)).TakeLast(40))
             {
                 var role = said.By is Participant.Assistant ? "assistant" : "user";
@@ -179,8 +186,8 @@ internal static partial class SpaceBackingCoordinator
             : (turnCount > 0 ? $"Crystallized {turnCount} verified turns from #{channelName}." : $"Reusable workflow skill crystallized from #{channelName}.");
 
     private static async Task TryPostSkillCardAsync(
-        IBrain brain,
         INeuronContext context,
+        IServiceProvider? services,
         BrainId hostBrain,
         SpaceChannelDto channel,
         string skillId,
@@ -190,11 +197,11 @@ internal static partial class SpaceBackingCoordinator
         string resolvedSummary,
         ILogger logger)
     {
-        if (channel.Kind is not (SpaceChannelKind.Text or SpaceChannelKind.AgentOps) || context.ClassOf(IConversation.Type) is null) { return; }
+        if (channel.Kind is not (SpaceChannelKind.Text or SpaceChannelKind.AgentOps) || context.ClassOf(ChatDefaults.ThreadNeuronType) is null) { return; }
         try
         {
-            var conv = brain.Get<IConversation>(new NeuronId(hostBrain, IConversation.Type, SpaceAggregate.ConversationThreadIdOf(channel)));
-            await conv.Post($"[intochatskill:{skillId}|{sha256}|{sizeBytes}|{cleanTitle}|{resolvedSummary}]", $"skill-{skillId}").ConfigureAwait(true);
+            await ChatThreadHandle.For(services, hostBrain, SpaceAggregate.ConversationThreadIdOf(channel))
+                .PostNoteAsync($"[intochatskill:{skillId}|{sha256}|{sizeBytes}|{cleanTitle}|{resolvedSummary}]", $"skill-{skillId}").ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -205,7 +212,7 @@ internal static partial class SpaceBackingCoordinator
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional IPosts feed bootstrap skipped for '{ChannelId}'.")]
     private static partial void LogFeedBootstrapSkipped(ILogger logger, Exception error, string channelId);
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional IConversation channel bootstrap skipped for '{ChannelId}'.")]
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional conversation channel bootstrap skipped for '{ChannelId}'.")]
     private static partial void LogConversationBootstrapSkipped(ILogger logger, Exception error, string channelId);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Space offer sync skipped for account '{Account}'.")]

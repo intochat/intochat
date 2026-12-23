@@ -1,34 +1,42 @@
+using System.Collections.Concurrent;
+using DigitalBrain;
 using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Components;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context.Signals;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
-using IntoChat.UI;
-using IntoChat.Units;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using ContractState = IntoChat.Modules.Flutter.Conversations.ConversationState;
 
 namespace IntoChat.Modules.AI.Conversations;
 
-[Neuron(IConversation.Type)]
-internal sealed class ConversationNeuron(
+[Neuron(ChatDefaults.ThreadNeuronType)]
+internal sealed partial class ConversationNeuron(
     IServiceProvider? services = null,
     ISecretRedactor? redactor = null,
     TimeProvider? clock = null,
-    ILogger<ConversationNeuron>? logger = null)
-    : Neuron<ConversationState>, IConversation
+    IModelInference? inference = null,
+    ILogger<ConversationNeuron>? logger = null,
+    ILoggerFactory? loggerFactory = null)
+    : Neuron<ConversationState>
 {
     internal const int CurrentStateSchemaVersion = 1;
 
-    internal SemaphoreSlim WriteGate { get; } = new(1, 1);
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeTurns = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Task<AgentTurnOutcome>> _inFlightByMessageKey = new(StringComparer.Ordinal);
+    private ConversationSupport? _sup;
+    private ChatThreadTurnCoordinator? _coordinator;
+    private ConversationTurnService? _turnService;
+    private ConversationMembershipHandler? _membership;
+    private string? _announcedLine;
+
     internal Dictionary<string, DateTimeOffset> Presence { get; } = new(StringComparer.Ordinal);
     internal Dictionary<string, ConversationReplyBuffer> Replies { get; } = new(StringComparer.Ordinal);
     internal Dictionary<string, GiTurnReceipt> PendingGiReceipts { get; } = new(StringComparer.Ordinal);
@@ -39,17 +47,11 @@ internal sealed class ConversationNeuron(
     internal ConversationSupport Sup => _sup ??= new(services, Context, Brain, Id, redactor, Clock, Logger);
     internal ConversationState StateValue => State;
     internal INeuronContext NeuronContextValue => Context;
-    internal IBrain BrainValue => Brain;
+    internal DigitalBrain.IBrain BrainValue => Brain;
     internal NeuronId NeuronIdValue => Id;
 
-    private ConversationSupport? _sup;
-    private ConversationResponderService? _responder;
-    private ConversationTurnService? _turnService;
-    private ConversationMembershipHandler? _membership;
-    private string? _announcedLine;
-
-    private ConversationResponderService Responder => _responder ??= new(this);
-    private ConversationTurnService TurnService => _turnService ??= new(this, Responder);
+    private ChatThreadTurnCoordinator Coordinator => _coordinator ??= new(this);
+    private ConversationTurnService TurnService => _turnService ??= new(this, Coordinator);
     private ConversationMembershipHandler Membership => _membership ??= new(this, TurnService);
 
     internal AccountId CallerAccountId() => Context.Caller?.For?.Account is { Length: > 0 } a ? new AccountId(a) : new AccountId(Id.Brain.Value);
@@ -75,128 +77,106 @@ internal sealed class ConversationNeuron(
         await base.OnDeactivate(cause, cancellationToken);
     }
 
-    protected override Task OnReminder(string name, CancellationToken cancellationToken) => Responder.OnReminderAsync(name);
-    Task<ContractState> IConversation.State(CancellationToken ct) => TurnService.GetStateAsync(ct);
+    protected override Task OnReminder(string name, CancellationToken cancellationToken) => Coordinator.OnReminderAsync(name);
 
-    public async Task<ConversationView> Read(long? sinceRevision = null)
+    internal void CancelActiveTurn(string runId)
     {
-        await ((IConversation)this).State();
-        return await Sup.BuildViewAsync(State, ConvId, Presence, Replies, sinceRevision, IsSameBrainCaller(), CallerAccountId().Value);
+        if (!string.IsNullOrWhiteSpace(runId) && _activeTurns.TryGetValue(runId, out var cts))
+        {
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException ex) { Logger.LogDebug(ex, "Turn cancellation source for {RunId} was already disposed.", runId); }
+        }
     }
 
-    public Task<ConversationEntry> PostUserMessage(string text, AttachmentRef[]? attachments = null, string? clientMessageId = null, CancellationToken ct = default)
-        => TurnService.PostUserMessageCoreAsync(text, model: null, attachments, clientMessageId, replyTo: null, ct);
-
-    public async Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
+    internal void LaunchBackgroundTurn(AgentTurnRequest request)
     {
-        if (State.TrustPosture != ThreadTrustPosture.CrossBrainShared && await Sup.ActiveInterruptReasonAsync(State) is { } hold)
+        var caller = Context.Caller;
+        var edge = services?.GetService<CallerAuthority>();
+        _ = Task.Run(async () =>
         {
-            throw new InvalidOperationException("Blocked: " + hold);
+            using var _ = edge is not null && caller is not null ? edge.Enter(caller) : null;
+            try
+            {
+                await ExecuteTurnDeduplicatedAsync(request, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Logger.LogWarning(ex, "Background turn execution failed for {ConversationKey}.", Id.FullKey());
+            }
+        });
+    }
+
+    internal Task<AgentTurnOutcome> ExecuteTurnDeduplicatedAsync(AgentTurnRequest request, CancellationToken ct)
+    {
+        var conversationKey = AgentTurnHelpers.NormalizeConversationKey(request.ConversationKey, Id.Brain);
+        if (string.IsNullOrWhiteSpace(request.MessageId))
+        {
+            return CreatePipeline().ExecuteTurnCoreAsync(request, conversationKey, Id, ct);
         }
 
-        var entry = await TurnService.PostUserMessageCoreAsync(text, model, attachments, messageId, replyTo, CancellationToken.None);
-        return State.TrustPosture == ThreadTrustPosture.CrossBrainShared ? null : EntryIds.RunOf(entry.Id);
+        var dedupKey = $"{conversationKey}::{request.MessageId.Trim()}";
+        return _inFlightByMessageKey.GetOrAdd(dedupKey, _ => RunDeduplicatedCoreAsync(dedupKey, request, conversationKey, ct));
     }
 
-    public Task CheckWatchdogAsync(EntryId entryId, CancellationToken ct = default) => Responder.CheckWatchdogAsync(entryId);
-    public Task<ReplyHandle> BeginReply(string agentHandle, string? inReplyToId = null, CancellationToken ct = default) => TurnService.BeginReplyAsync(agentHandle, inReplyToId, ct);
-    public Task<TurnSlice> BeginTurnSlice(string agentHandle, string? inReplyToId = null, CancellationToken ct = default) => TurnService.BeginTurnSliceAsync(agentHandle, inReplyToId, ct);
-    public Task AppendCompactionCheckpoint(string agentHandle, EntryId upTo, string summaryMarkdown, CancellationToken ct = default) => TurnService.AppendCompactionCheckpointAsync(agentHandle, upTo, summaryMarkdown, ct);
-    public Task StreamDelta(string replyId, string textDelta, CancellationToken ct = default) => TurnService.StreamDeltaAsync(replyId, textDelta, ct);
-    public Task CompleteReply(string replyId, UiCardPayload[]? cards = null, string? singleTool = null, CancellationToken ct = default, string? modelId = null) => TurnService.CompleteReplyAsync(replyId, cards, singleTool, ct, modelId);
-    public Task AttachGiReceipt(string replyId, GiTurnReceipt receipt, CancellationToken ct = default) => TurnService.AttachGiReceiptAsync(replyId, receipt, ct);
-    public Task FailReply(string replyId, string error, CancellationToken ct = default) => TurnService.FailReplyAsync(replyId, error, ct);
-    public Task RecordToolCall(string replyId, string callId, string toolName, string argumentsJson, CancellationToken ct = default) => TurnService.RecordToolCallAsync(replyId, callId, toolName, argumentsJson, ct);
-    public Task RecordToolResult(string replyId, string callId, string toolName, string resultJson, bool ok, CancellationToken ct = default) => TurnService.RecordToolResultAsync(replyId, callId, toolName, resultJson, ok, ct);
-    public Task<ConversationEntry> PostReply(string agentHandle, string text, UiCardPayload[]? cards = null, CancellationToken ct = default) => TurnService.PostReplyAsync(agentHandle, text, cards, ct);
-    public Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null) => TurnService.PostAsync(text, id, visibility, runId);
-    public Task PostCallSummary(CallSummaryDto summary, string id, CancellationToken ct = default) => TurnService.PostCallSummaryAsync(summary, id, ct);
-    public Task Voiced(string heard, string reply, ModelId model, string id) => TurnService.VoicedAsync(heard, reply, model, id);
-    public Task Stop() => TurnService.StopAsync();
-    public Task<string> Regenerate(EntryId reply) => TurnService.RegenerateAsync(reply);
-
-    public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Membership.ConfigureAsync(posture, kind, title, leadAgentId);
-
-    public async Task Rename(string title, CancellationToken ct = default)
+    private async Task<AgentTurnOutcome> RunDeduplicatedCoreAsync(
+        string dedupKey, AgentTurnRequest request, string conversationKey, CancellationToken ct)
     {
-        RequireSameBrain();
-        var validTitle = Threads.ValidTitle(title);
-        await WriteGate.WaitAsync(ct);
-        try { await CommitStateAsync(State with { Title = validTitle }, announce: true); }
-        finally { WriteGate.Release(); }
+        try
+        {
+            return await CreatePipeline().ExecuteTurnCoreAsync(request, conversationKey, Id, ct);
+        }
+        finally
+        {
+            _inFlightByMessageKey.TryRemove(dedupKey, out _);
+        }
     }
 
-    public async Task Archive(bool archived = true, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        await WriteGate.WaitAsync(ct);
-        try { await CommitStateAsync(State with { Archived = archived }, announce: true); }
-        finally { WriteGate.Release(); }
-    }
-
-    public new Task Seat(string agentId, AgentDefinition definition) => Membership.SeatAsync(agentId, definition);
-
-    [On]
-    public async Task On(ContextUpdated updated)
-    {
-        ArgumentNullException.ThrowIfNull(updated);
-        if (!updated.Ignored && State.ActiveRun is not null && await Sup.ActiveInterruptReasonAsync(State) is not null) { await Stop(); }
-    }
-
-    public Task<AgentDefinition?> ReadSeatedAgent(string agentId, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        if (string.IsNullOrWhiteSpace(agentId)) { return Task.FromResult<AgentDefinition?>(null); }
-        var token = agentId.Trim().TrimStart('@');
-        var match = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, token, StringComparison.OrdinalIgnoreCase) || string.Equals(a.Definition.Handle?.TrimStart('@'), token, StringComparison.OrdinalIgnoreCase));
-        return Task.FromResult(match?.Definition);
-    }
-
-    public Task Invite(AccountId friend, BrainId? friendBrain = null, Role role = Role.Editor) => Membership.InviteAsync(friend, friendBrain, role);
-    public Task RemoveMember(AccountId account) => Membership.RemoveMemberAsync(account);
-    public Task Pin(string screenType, string screenKey = "default") => Membership.PinAsync(screenType, screenKey);
-    public Task<PublishedView> Act(string screenType, string screenKey, Command command) => Membership.ActAsync(screenType, screenKey, command);
-    public async Task Here() => Presence[await Sup.Room.RequireSeat(State, requireEditor: false)] = Clock.GetUtcNow();
-
-    public async Task SetTyping(bool isTyping, CancellationToken ct = default)
-    {
-        var account = await Sup.Room.RequireSeat(State, requireEditor: false);
-        Presence[account] = Clock.GetUtcNow();
-        await PublishEphemeral(new ConversationTyping(ConvId, account, isTyping));
-    }
-
-    public Task Leave() => Membership.LeaveAsync();
-    public Task React(EntryId target, string emoji, bool remove = false) => Membership.ReactAsync(target, emoji, remove);
-    public Task Edit(EntryId target, string text) => Membership.EditAsync(target, text);
-    public Task Delete(EntryId target)
-        => TurnService.CommitEntryMutationAsync(target, (said, account) => ConversationEdits.ApplyDeleteToSaid(said, account, IsSameBrainCaller(), Clock.GetUtcNow()));
-
-    public async Task NotifyCallActivity(string roomId, bool active, bool videoEnabled = false, string? hostBrain = null, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
-        if (!IsSameBrainCaller()) { await Sup.Room.RequireSeat(State, requireEditor: false); }
-        await Sup.Room.NotifyCallActivityAsync(State, IsSameBrainCaller() ? Id.Brain : RequireCaller().Brain, roomId.Trim(), active, videoEnabled, hostBrain);
-    }
-
-    [On]
-    public async Task On(FriendRemoved removed)
-    {
-        ArgumentNullException.ThrowIfNull(removed);
-        Presence.Remove(removed.Account.Value);
-        await WriteGate.WaitAsync();
-        try { if (await Sup.Room.RevokeMemberAsync(State, removed.Account.Value) is { } next) { await CommitStateAsync(next, announce: false); } }
-        finally { WriteGate.Release(); }
-    }
+    private TurnExecutionPipeline CreatePipeline()
+        => new(Brain, Context, Id.Brain, services, inference, Logger, loggerFactory, _activeTurns);
 
     internal async Task CommitStateAsync(ConversationState next, bool announce, string? activityText = null)
     {
-        using var _ = Sup.OwnModuleIfForeign();
-        var committed = next with { SchemaVersion = next.SchemaVersion < CurrentStateSchemaVersion ? CurrentStateSchemaVersion : next.SchemaVersion, Revision = announce ? State.Revision + 1 : State.Revision };
+        using var moduleScope = Sup.OwnModuleIfForeign();
+        var committed = next with
+        {
+            SchemaVersion = next.SchemaVersion < CurrentStateSchemaVersion ? CurrentStateSchemaVersion : next.SchemaVersion,
+            Revision = announce ? State.Revision + 1 : State.Revision,
+        };
         committed = await ConversationCasPageStore.SealOverflowIfNeededAsync(committed, Id.Brain, Sup.CasStore);
         await Store(committed);
         if (!announce) { return; }
-        var latest = committed.ActiveRun is null && ConversationSupport.LatestPreview(committed) is var line && !string.Equals(line, _announcedLine ?? "", StringComparison.Ordinal) ? (_announcedLine = line) : null;
-        try { await Publish(new ConversationChanged(ConvId, committed.Revision) { ActivityText = activityText is null ? null : ConversationSupport.ClipActivity(activityText), LatestLine = latest }); }
-        catch (Exception error) { Logger.LogWarning(error, "ConversationChanged signal delivery failed."); }
+
+        var latest = committed.ActiveRun is null
+            && ConversationSupport.LatestPreview(committed) is var line
+            && !string.Equals(line, _announcedLine ?? string.Empty, StringComparison.Ordinal)
+                ? (_announcedLine = line)
+                : null;
+        var changed = new ConversationChanged(ConvId, committed.Revision)
+        {
+            ActivityText = activityText is null ? null : ConversationSupport.ClipActivity(activityText),
+            LatestLine = latest,
+        };
+        await Publish(changed);
+        if (committed.TrustPosture != ThreadTrustPosture.CrossBrainShared && Context.ClassOf(ChatDefaults.ShelfNeuronType) is not null && services is not null)
+        {
+            using var hop = ChatRuntimeDispatcher.EnterHop(services, Id, GetType());
+            _ = await ChatRuntimeDispatcher.DispatchAsync(services, ChatDefaults.ShelfId(Id.Brain), changed);
+        }
+    }
+
+    private async Task GuardedAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (ClaimRequiredException claim)
+        {
+            await Publish(new ChatOperationFaulted(typeof(ClaimRequiredException).FullName!, claim.Message, claim.Decision.Code));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await Publish(new ChatOperationFaulted(ex.GetType().FullName ?? ex.GetType().Name, ex.Message));
+        }
     }
 }

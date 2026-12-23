@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
+using IntoChat.Chat;
 using IntoChat.Components;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.State;
 
 namespace IntoChat.Modules.AI.Conversations;

@@ -1,7 +1,8 @@
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
-using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps.Spaces;
@@ -12,7 +13,7 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
 {
     static SpaceNeuron()
     {
-        RuntimeProtocol.Register(ChatWorkspaceJsonContext.Default);
+        RuntimeProtocol.Register(ChatJsonContext.Default);
         RuntimeProtocol.Register(WorkspaceJsonContext.Default);
     }
 
@@ -67,7 +68,7 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
         var (next, channel) = SpaceAggregate.CreateChannel(current, name, kind, categoryId, topic);
         await CommitAsync(next, "channel-created");
         using var own = EnterOwnModuleIfForeign();
-        await SpaceBackingCoordinator.InitializeChannelBackingAsync(Brain, Context, Id.Brain, next.Title, channel, next.Members, logger, ct);
+        await SpaceBackingCoordinator.InitializeChannelBackingAsync(Brain, Context, services, Id.Brain, next.Title, channel, next.Members, logger, ct);
         return channel;
     }
 
@@ -92,7 +93,7 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
         if (!isAgent && !string.Equals(member.Account.Value, Id.Brain.Value, StringComparison.OrdinalIgnoreCase))
         {
             using var own = EnterOwnModuleIfForeign();
-            await SpaceBackingCoordinator.SyncMemberOffersAsync(Context, Id, next.Channels, member.Account.Value, member.Role, revoke: false, logger, ct);
+            await SpaceBackingCoordinator.SyncMemberOffersAsync(Context, services, Id, next.Channels, member.Account.Value, member.Role, revoke: false, logger, ct);
         }
         return member;
     }
@@ -105,7 +106,7 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
         await CommitAsync(next, "member-removed");
 
         using var own = EnterOwnModuleIfForeign();
-        await SpaceBackingCoordinator.SyncMemberOffersAsync(Context, Id, next.Channels, account.Value.Trim(), SpaceRole.Guest, revoke: true, logger, ct);
+        await SpaceBackingCoordinator.SyncMemberOffersAsync(Context, services, Id, next.Channels, account.Value.Trim(), SpaceRole.Guest, revoke: true, logger, ct);
     }
 
     public async Task<string> CreateInviteUri(SpaceRole grantedRole = SpaceRole.Member, TimeSpan? ttl = null, CancellationToken ct = default)
@@ -141,7 +142,7 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
         await CommitAsync(next, "invite-redeemed");
 
         using var own = EnterOwnModuleIfForeign();
-        await SpaceBackingCoordinator.SyncMemberOffersAsync(Context, Id, next.Channels, member.Account.Value, member.Role, revoke: false, logger, ct);
+        await SpaceBackingCoordinator.SyncMemberOffersAsync(Context, services, Id, next.Channels, member.Account.Value, member.Role, revoke: false, logger, ct);
         return SpaceAggregate.ToSnapshot(next);
     }
 

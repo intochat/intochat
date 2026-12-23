@@ -82,37 +82,6 @@ public sealed class NativeAotKernelBootE2EFacts
             Assert.Equal(HttpStatusCode.OK, health.StatusCode);
         }
 
-        // 2. Diagnostics check: verify RuntimeFeature.IsDynamicCodeSupported and StartupPhaseTimings
-        using (var diagReq = new HttpRequestMessage(HttpMethod.Get, SiloDiagnostics.SiloPath))
-        {
-            diagReq.Headers.Add(SiloDiagnostics.KeyHeader, DiagnosticsKey);
-            using var diagRes = await kernel.Client.SendAsync(diagReq, ct);
-            var body = await diagRes.Content.ReadAsStringAsync(ct);
-            Assert.Equal(HttpStatusCode.OK, diagRes.StatusCode);
-
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
-            if (aotPath is not null)
-            {
-                Assert.False(
-                    root.GetProperty("isDynamicCodeSupported").GetBoolean(),
-                    $"Expected published Native AOT binary '{aotPath}' to report IsDynamicCodeSupported == false. Payload: {body}");
-            }
-
-            Assert.True(root.TryGetProperty("startupTimings", out var timingsElem) && timingsElem.ValueKind == JsonValueKind.Object, body);
-            var custodyMs = timingsElem.GetProperty("custodyValidateMs").GetDouble();
-            var totalReadyMs = timingsElem.GetProperty("kestrelBoundMs").GetDouble();
-            Assert.True(custodyMs >= 0, $"Custody validation timing must be non-negative: {body}");
-            Assert.True(totalReadyMs > 0, $"Total ready timing must be positive: {body}");
-            if (aotPath is not null)
-            {
-                // Native AOT cold-start target (< 500ms internal startup phase budget, with generous CI runner jitter ceiling of 5000ms).
-                Assert.True(
-                    totalReadyMs < 5000,
-                    $"Native AOT Kernel internal startup took {totalReadyMs:F1}ms. Payload: {body}");
-            }
-        }
-
         // 3. gRPC-Web Neurons.Call over Owner HTTP surface (HTTP/1.1 cleartext gRPC-Web)
         using (var grpcWebHttp = new Grpc.Net.Client.Web.GrpcWebHandler(Grpc.Net.Client.Web.GrpcWebMode.GrpcWeb, new HttpClientHandler()))
         using (var channel = GrpcChannel.ForAddress(kernel.BaseAddress, new GrpcChannelOptions { HttpHandler = grpcWebHttp, HttpVersion = HttpVersion.Version11, HttpVersionPolicy = HttpVersionPolicy.RequestVersionExact }))

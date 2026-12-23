@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Capabilities.Http;
-using IntoChat.Host.Conversations;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Media;
@@ -18,8 +17,7 @@ internal sealed partial class LiveKitMediaRoomAdapter(
     IConfiguration configuration,
     IEgress egress,
     TimeProvider clock,
-    ILogger<LiveKitMediaRoomAdapter> logger,
-    ConversationDefaults? defaults = null) : IMediaRoomPort
+    ILogger<LiveKitMediaRoomAdapter> logger) : IMediaRoomPort
 {
     internal const string HttpClientName = "ai.calls.livekit";
 
@@ -79,7 +77,7 @@ internal sealed partial class LiveKitMediaRoomAdapter(
         var voiceAgentName = configuration["LiveKit:VoiceAgentName"];
         if (string.IsNullOrWhiteSpace(voiceAgentName))
         {
-            voiceAgentName = $"{(defaults ?? ConversationDefaults.Generic).DefaultAgentId}-voice";
+            voiceAgentName = $"{IntoChat.Chat.ChatDefaults.DefaultAgentId}-voice";
         }
 
         var metadata = JsonSerializer.Serialize(

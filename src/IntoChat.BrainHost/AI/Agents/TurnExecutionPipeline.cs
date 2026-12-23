@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using IntoChat.Access;
-using IntoChat.Host.Conversations;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Decisions;
@@ -8,9 +8,7 @@ using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Perception;
-using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.AI.Resonance.Application;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Neurons;
 using IntoChat.UI;
 using Microsoft.Extensions.AI;
@@ -31,7 +29,11 @@ internal sealed class TurnExecutionPipeline(
 {
     private const int DefaultMaxModelCalls = 64;
 
-    public async Task<AgentTurnOutcome> ExecuteTurnCoreAsync(AgentTurnRequest request, string conversationKey, CancellationToken ct)
+    public async Task<AgentTurnOutcome> ExecuteTurnCoreAsync(
+        AgentTurnRequest request,
+        string conversationKey,
+        NeuronId threadNeuronId,
+        CancellationToken ct)
     {
         if (await AgentTurnContextLoader.IsPosturePausedAsync(brain, context, brainId, logger).ConfigureAwait(false))
         {
@@ -43,24 +45,25 @@ internal sealed class TurnExecutionPipeline(
             return new AgentTurnOutcome(false, Error: "UserMessage or an attachment is required.");
         }
 
-        var defaultAgent = (services?.GetService<ConversationDefaults>() ?? ConversationDefaults.Generic).DefaultAgentId;
-        var handle = string.IsNullOrWhiteSpace(request.AgentHandle) ? defaultAgent : request.AgentHandle.Trim().TrimStart('@');
-        var conversation = brain.Get<IConversation>(conversationKey);
-        var slice = await conversation.BeginTurnSlice(handle, request.MessageId, ct).ConfigureAwait(false);
+        var handle = string.IsNullOrWhiteSpace(request.AgentHandle) ? ChatDefaults.DefaultAgentId : request.AgentHandle.Trim().TrimStart('@');
+        var sliceReply = await ChatRuntimeDispatcher.AskNeuronAsync<TurnSliceInternal>(
+            services, threadNeuronId, new BeginTurnSliceInternal(handle, request.MessageId), ct).ConfigureAwait(false);
+        var slice = sliceReply.Slice;
         if (slice.AlreadyAnswered) { return new AgentTurnOutcome(true, ReplyMessageId: slice.Reply.EntryId.Value); }
         if (slice.Reply.Revision == slice.PriorRevision) { return new AgentTurnOutcome(false, ReplyMessageId: slice.Reply.EntryId.Value, Error: null); }
 
         if (string.IsNullOrWhiteSpace(request.UserMessage) && slice.CurrentSaid?.Attachments is not { Length: > 0 })
         {
-            await conversation.FailReply(slice.Reply.ReplyId, "UserMessage or an attachment is required.", ct).ConfigureAwait(false);
+            await ChatRuntimeDispatcher.DispatchAsync(
+                services, threadNeuronId, new FailChatReply(conversationKey, slice.Reply.ReplyId, "UserMessage or an attachment is required."), ct).ConfigureAwait(false);
             return new AgentTurnOutcome(false, ReplyMessageId: slice.Reply.EntryId.Value, Error: "UserMessage or an attachment is required.");
         }
 
-        return await ExecutePreparedTurnAsync(request, conversationKey, conversation, handle, slice, ct).ConfigureAwait(false);
+        return await ExecutePreparedTurnAsync(request, conversationKey, threadNeuronId, handle, slice, ct).ConfigureAwait(false);
     }
 
     private async Task<AgentTurnOutcome> ExecutePreparedTurnAsync(
-        AgentTurnRequest request, string conversationKey, IConversation conversation, string handle, TurnSlice slice, CancellationToken ct)
+        AgentTurnRequest request, string conversationKey, NeuronId threadNeuronId, string handle, TurnSlice slice, CancellationToken ct)
     {
         var isSharedRoom = slice.TrustPosture == ThreadTrustPosture.CrossBrainShared;
         var seated = ResolveSeatedAgent(slice.SeatedAgent, slice.Title, isSharedRoom);
@@ -78,12 +81,12 @@ internal sealed class TurnExecutionPipeline(
         var turnWorkId = await AgentTurnContextLoader.TryBeginTurnWorkAsync(brain, context, isSharedRoom, handle, recallQuery, slice.Reply.ReplyId, maxSteps, conversationKey, logger, ct).ConfigureAwait(false);
 
         return await ExecuteActiveRunAsync(
-            request, conversationKey, conversation, handle, slice, seated, resolvedModel, window, recallQuery,
+            request, conversationKey, threadNeuronId, handle, slice, seated, resolvedModel, window, recallQuery,
             fastPathHint, instructions, maxSteps, turnWorkId, isSharedRoom, ct).ConfigureAwait(false);
     }
 
     private async Task<AgentTurnOutcome> ExecuteActiveRunAsync(
-        AgentTurnRequest request, string conversationKey, IConversation conversation, string handle, TurnSlice slice,
+        AgentTurnRequest request, string conversationKey, NeuronId threadNeuronId, string handle, TurnSlice slice,
         AgentDefinition? seated, ModelSelection? resolvedModel, ModelWindow window, string recallQuery,
         SystemOneHint? fastPathHint, string instructions, int maxSteps, string? turnWorkId, bool isSharedRoom, CancellationToken ct)
     {
@@ -94,24 +97,32 @@ internal sealed class TurnExecutionPipeline(
         try
         {
             result = await RunDispatchScopedAsync(
-                request, conversationKey, conversation, handle, slice, seated, resolvedModel, window, recallQuery,
+                request, conversationKey, threadNeuronId, handle, slice, seated, resolvedModel, window, recallQuery,
                 fastPathHint, instructions, maxSteps, turnWorkId, isSharedRoom, result.ActualModelId, turnCts.Token).ConfigureAwait(false);
             if (result.FailureError is "__CALLER_REFUSED__") { return new AgentTurnOutcome(false, ReplyMessageId: slice.Reply.EntryId.Value, Error: result.SingleTool); }
         }
         catch (OperationCanceledException) when (turnCts.IsCancellationRequested) { result = result with { CancelledByStop = true }; }
-        catch (Exception ex) when (turnCts.IsCancellationRequested && !ct.IsCancellationRequested) { logger.LogDebug(ex, "AgentTurnEngineNeuron turn cancelled during teardown for {ConversationKey}.", conversationKey); result = result with { CancelledByStop = true }; }
-        catch (Exception ex) when (ex is not OperationCanceledException) { result = result with { FailureError = AgentTurnHelpers.SanitizeTurnError(ex.Message) }; logger.LogWarning(ex, "AgentTurnEngineNeuron turn failed for {ConversationKey}.", conversationKey); }
+        catch (Exception ex) when (turnCts.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "Turn cancelled during teardown for {ConversationKey}.", conversationKey);
+            result = result with { CancelledByStop = true };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            result = result with { FailureError = AgentTurnHelpers.SanitizeTurnError(ex.Message) };
+            logger.LogWarning(ex, "Turn failed for {ConversationKey}.", conversationKey);
+        }
         finally
         {
             activeTurns.TryRemove(slice.Reply.ReplyId, out _);
-            await TurnCommitter.ResetTypingSafeAsync(conversation, slice.Reply.ReplyId, logger).ConfigureAwait(false);
+            await TurnCommitter.ResetTypingSafeAsync(services, threadNeuronId, conversationKey, slice.Reply.ReplyId, logger).ConfigureAwait(false);
         }
 
-        return await TurnCommitter.CommitTurnAsync(brain, context, brainId, conversation, slice.Reply, turnWorkId, result, isSharedRoom, logger, ct).ConfigureAwait(false);
+        return await TurnCommitter.CommitTurnAsync(services, brain, context, brainId, threadNeuronId, conversationKey, slice.Reply, turnWorkId, result, isSharedRoom, logger, ct).ConfigureAwait(false);
     }
 
     private async Task<TurnDispatchResult> RunDispatchScopedAsync(
-        AgentTurnRequest request, string conversationKey, IConversation conversation, string handle, TurnSlice slice,
+        AgentTurnRequest request, string conversationKey, NeuronId threadNeuronId, string handle, TurnSlice slice,
         AgentDefinition? seated, ModelSelection? resolvedModel, ModelWindow window, string recallQuery,
         SystemOneHint? fastPathHint, string instructions, int maxSteps, string? turnWorkId, bool isSharedRoom,
         string? actualModelId, CancellationToken turnCt)
@@ -123,7 +134,7 @@ internal sealed class TurnExecutionPipeline(
             context, brainId, isSharedRoom, edge, scoped, request.OriginPersonAccount, slice.Reply.ReplyId, conversationKey, logger, turnCt).ConfigureAwait(false);
         if (callerRefusal is not null)
         {
-            await conversation.FailReply(slice.Reply.ReplyId, callerRefusal, turnCt).ConfigureAwait(false);
+            await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new FailChatReply(conversationKey, slice.Reply.ReplyId, callerRefusal), turnCt).ConfigureAwait(false);
             return new TurnDispatchResult(callerRefusal, actualModelId, "__CALLER_REFUSED__", null, false);
         }
 
@@ -133,12 +144,12 @@ internal sealed class TurnExecutionPipeline(
         var canRunLoop = scoped?.GetService<ModelCatalog>() is not null && (scoped?.GetService<IChatClient>() is not null || (inference ?? scoped?.GetService<IModelInference>()) is not null || scoped?.GetService<IAiCredentials>() is not null);
         if (!canRunLoop)
         {
-            return await TurnFallbackRunner.RunAsync(brain, loggerFactory, handle, resolvedModel, instructions, window.Messages, windowSummary, inputMessage, conversation, slice.Reply.ReplyId, seated, scoped, edge, capturedCaller, conversationKey, provider, actualModelId, turnCt).ConfigureAwait(false);
+            return await TurnFallbackRunner.RunAsync(services, brain, loggerFactory, handle, resolvedModel, instructions, window.Messages, windowSummary, inputMessage, threadNeuronId, slice.Reply.ReplyId, seated, scoped, edge, capturedCaller, conversationKey, provider, actualModelId, turnCt).ConfigureAwait(false);
         }
 
-        var plan = BuildTurnPlan(conversationKey, handle, slice, seated, resolvedModel, window, windowSummary, inputMessage, instructions, maxSteps, fastPathHint, isSharedRoom);
+        var plan = BuildTurnPlan(conversationKey, threadNeuronId, handle, slice, seated, resolvedModel, window, windowSummary, inputMessage, instructions, maxSteps, fastPathHint, isSharedRoom);
         var loop = new AgentTurnLoop(scoped!, logger: loggerFactory?.CreateLogger<AgentTurnLoop>(), loggerFactory: loggerFactory);
-        return await TurnCommitter.ConsumeStreamAsync(loop.Run(plan, provider, turnCt), brain, context, conversation, slice.Reply.ReplyId, turnWorkId, edge, capturedCaller, provider, actualModelId, logger, turnCt).ConfigureAwait(false);
+        return await TurnCommitter.ConsumeStreamAsync(loop.Run(plan, provider, turnCt), services, brain, context, threadNeuronId, conversationKey, slice.Reply.ReplyId, turnWorkId, edge, capturedCaller, provider, actualModelId, logger, turnCt).ConfigureAwait(false);
     }
 
     private static AgentDefinition? ResolveSeatedAgent(AgentDefinition? seated, string? title, bool isSharedRoom)
@@ -181,17 +192,22 @@ internal sealed class TurnExecutionPipeline(
     private static string ResolveRecallQuery(AgentTurnRequest request, Said? currentSaid)
         => !string.IsNullOrWhiteSpace(request.UserMessage) ? request.UserMessage : currentSaid is not null ? ConversationSupport.SummarizePrompt(currentSaid.Text, currentSaid.Attachments) : string.Empty;
 
-    private ResonanceContextProvider CreateResonanceProvider(string conversationKey, string replyId, string recallQuery, Said? currentSaid, AgentDefinition? seated, IServiceProvider? scoped, CallerAuthority? edge, Caller? capturedCaller, bool isSharedRoom)
+    private ResonanceContextProvider CreateResonanceProvider(
+        string conversationKey, string replyId, string recallQuery, Said? currentSaid, AgentDefinition? seated,
+        IServiceProvider? scoped, CallerAuthority? edge, Caller? capturedCaller, bool isSharedRoom)
         => new(new ResonanceTurnContext(
             Brain: brainId, ReplyId: replyId, ConversationKey: conversationKey, RecallQuery: recallQuery,
             CurrentSaid: currentSaid, Seated: seated, ScopedServices: scoped, Edge: edge, CapturedCaller: capturedCaller,
-            ResonanceField: !isSharedRoom && context.ClassOf("ai.resonance") is not null ? brain.Get<IResonanceField>(IResonanceField.DefaultKey) : null,
+            ResonanceField: !isSharedRoom && context.ClassOf("ai.resonance") is not null ? brain.Get<Resonance.IResonanceField>(Resonance.IResonanceField.DefaultKey) : null,
             DecisionGate: !isSharedRoom && context.ClassOf("ai.decision-gate") is not null ? brain.Get<IDecisionGate>(IDecisionGate.DefaultKey) : null,
             EntityPerception: !isSharedRoom && context.ClassOf("ai.perception") is not null ? brain.Get<IEntityPerception>(IEntityPerception.DefaultKey) : null,
             DocumentationEntity: !isSharedRoom && context.ClassOf("ai.entity.docs") is not null ? brain.Get<IDocumentationEntity>(IDocumentationEntity.DefaultKey) : null,
             IsSharedRoom: isSharedRoom));
 
-    private TurnPlan BuildTurnPlan(string conversationKey, string handle, TurnSlice slice, AgentDefinition? seated, ModelSelection? resolvedModel, ModelWindow window, string? windowSummary, AiMessage inputMessage, string instructions, int maxSteps, SystemOneHint? fastPathHint, bool isSharedRoom)
+    private TurnPlan BuildTurnPlan(
+        string conversationKey, NeuronId threadNeuronId, string handle, TurnSlice slice, AgentDefinition? seated,
+        ModelSelection? resolvedModel, ModelWindow window, string? windowSummary, AiMessage inputMessage,
+        string instructions, int maxSteps, SystemOneHint? fastPathHint, bool isSharedRoom)
     {
         var baseline = UniversalAgentCapabilities.InoContexts;
         var contexts = isSharedRoom ? [] : seated?.Contexts is { Length: > 0 } sc ? [.. sc.Concat(baseline).Select(c => AgentTurnHelpers.NormalizeContextKey(c, brainId.Value)).Distinct(StringComparer.Ordinal)] : baseline;
@@ -205,8 +221,8 @@ internal sealed class TurnExecutionPipeline(
             FastPath = fastPathHint,
             TranscriptSources = window.Sources,
             OnCompactionCheckpoint = (summary, excludedUpTo, token) =>
-                excludedUpTo is { } aid && !string.IsNullOrWhiteSpace(aid.Value)
-                    ? brain.Get<IConversation>(conversationKey).AppendCompactionCheckpoint(handle, aid, summary, token)
+                excludedUpTo is { } aid && !string.IsNullOrWhiteSpace(aid.Value) && services is not null
+                    ? ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new AppendCompactionInternal(handle, aid, summary), token)
                     : Task.CompletedTask,
         };
     }

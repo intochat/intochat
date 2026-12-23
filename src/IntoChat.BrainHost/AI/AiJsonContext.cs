@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Conversations;
@@ -8,10 +9,8 @@ using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Tasks;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Modules.Flutter.Conversations;
 
 namespace IntoChat.Modules.AI;
 
@@ -73,7 +72,7 @@ internal sealed partial class AiModuleWebJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Conversations.ConversationState))]
-[JsonSerializable(typeof(Flutter.Conversations.ConversationState), TypeInfoPropertyName = "ContractConversationState")]
+[JsonSerializable(typeof(ChatShelfState))]
 [JsonSerializable(typeof(ConversationView))]
 [JsonSerializable(typeof(ConversationEntry))]
 [JsonSerializable(typeof(CallSummaryDto))]
@@ -89,6 +88,13 @@ internal sealed partial class AiModuleWebJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(ReplyRequested))]
 [JsonSerializable(typeof(DirectAssistantReplyRequested))]
 [JsonSerializable(typeof(ExperienceRequestRouted))]
+[JsonSerializable(typeof(ChatOperationFaulted))]
+[JsonSerializable(typeof(BeginTurnSliceInternal))]
+[JsonSerializable(typeof(TurnSliceInternal))]
+[JsonSerializable(typeof(AppendCompactionInternal))]
+[JsonSerializable(typeof(RecordToolCallInternal))]
+[JsonSerializable(typeof(RecordToolResultInternal))]
+[JsonSerializable(typeof(AttachGiReceiptInternal))]
 [JsonSerializable(typeof(ConversationLogPage))]
 [JsonSerializable(typeof(ConversationLogPageRef))]
 [JsonSerializable(typeof(ConversationLogPageRef[]))]

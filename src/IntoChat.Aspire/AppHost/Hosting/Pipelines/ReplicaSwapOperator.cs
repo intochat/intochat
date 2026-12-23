@@ -2,7 +2,7 @@ using IntoChat.Capabilities.Http;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Boot.Contracts;
 using IntoChat.Host.ServiceDefaults;
-using IntoChat.Release;
+using IntoChat.Release.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -38,7 +38,6 @@ public interface IRollingReplicaOperator
 
 internal sealed class AspireRollingReplicaOperator(
     IConfiguration configuration,
-    ISovereignRelease? release,
     IEgress egress,
     ResourceCommandService? commands,
     TimeProvider? timeProvider = null,
@@ -49,7 +48,7 @@ internal sealed class AspireRollingReplicaOperator(
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public Task<CandidateVerificationReport> VerifyCandidateAsync(string repoRoot, CancellationToken ct)
-        => new CandidateVerifier(configuration, release, egress, logger).VerifyAsync(repoRoot, ct);
+        => new CandidateVerifier(configuration, egress, logger).VerifyAsync(repoRoot, ct);
 
     public Task<IReadOnlyDictionary<string, string>> StageRevisionAsync(
         string repoRoot,

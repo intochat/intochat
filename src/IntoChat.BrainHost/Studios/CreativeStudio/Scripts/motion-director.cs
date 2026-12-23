@@ -1,7 +1,7 @@
 using System.Text.Json;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
@@ -28,8 +28,8 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var audioOutcome = await engine.Execute("soundcraft", "audio.masterLufs", "{\"targetLufs\":-14.0}", "/work/podcast-ep1.scproj", "mcp");
     var sceneOutcome = await engine.Execute("solidcraft", "scene.subdivideAndExportGltf", "{\"subdivisionLevels\":2}", "/work/product-scene.glb", "mcp");
 
-    await Brain.Get<IConversation>(IConversation.KeyOf(routed.Id)).PostReply(
+    await Brain.SendAsync(new PostChatAssistantReply(
+        ChatDefaults.KeyOf(routed.Id),
         "motion-director",
-        $"Motion deliverables prepared for \"{brief}\" ({storyboard}): Cut ({cutOutcome.CommandId}), Grade ({gradeOutcome.CommandId}), Audio ({audioOutcome.OutputDocument}), 3D Cue ({sceneOutcome.OutputDocument}).",
-        ct: ct);
+        $"Motion deliverables prepared for \"{brief}\" ({storyboard}): Cut ({cutOutcome.CommandId}), Grade ({gradeOutcome.CommandId}), Audio ({audioOutcome.OutputDocument}), 3D Cue ({sceneOutcome.OutputDocument})."), ct);
 }

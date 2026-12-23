@@ -41,6 +41,7 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
             .AddSingleton(Edge)
             .AddSingleton<ISignalStream>(_journaledSignals)
             .AddSingleton(Signals)
+            .AddSingleton<Func<BrainId, IBrain>>(ForBrain)
             .AddNeuronProxies()
             .Replace(ServiceDescriptor.Singleton<IOrleansNeuronInvoker>(sp =>
                 new LocalDigitalBrainNeuronInvoker(
@@ -159,6 +160,7 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
         var engine = id == Options.DefaultBrain
             ? BrainHost.Brain
             : new DigitalBrain.Engine.Brain(id, neuronRuntime: Runtime, signalStream: _journaledSignals);
+        Services.GetService<DefaultBrainTopologyInitializer>()?.EnsureInMemoryWired(engine, Runtime);
         return new TestHostBrain(this, id, engine);
     });
 

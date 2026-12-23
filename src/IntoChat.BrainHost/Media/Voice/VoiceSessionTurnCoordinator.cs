@@ -1,6 +1,6 @@
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Calls.Infrastructure;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -8,7 +8,7 @@ namespace IntoChat.Modules.AI.Voice;
 
 internal sealed class VoiceSessionTurnCoordinator(
     IRealtimeClientSession session,
-    IConversation conversation,
+    ChatThreadHandle conversation,
     TalkVoice talk,
     ICallAudioOutput audioOutput,
     ICallEventSink eventSink,
@@ -192,7 +192,7 @@ internal sealed class VoiceSessionTurnCoordinator(
             var exchangeHeard = !string.IsNullOrWhiteSpace(heard) ? heard : lastUtterance?.Invoke();
             if (!string.IsNullOrWhiteSpace(exchangeHeard))
             {
-                try { await conversation.Voiced(exchangeHeard.Trim(), reply, model, replyTurnId).WaitAsync(ct).ConfigureAwait(false); }
+                try { await conversation.VoicedAsync(exchangeHeard.Trim(), reply, model, replyTurnId, ct).WaitAsync(ct).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     logger.LogDebug(ex, "Could not persist voice exchange.");
