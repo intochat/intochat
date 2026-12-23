@@ -1,6 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.AI.Models;
@@ -20,10 +19,15 @@ internal sealed partial class LayeredCredentialResolver(
 
     public async ValueTask<ResolvedCredentials> ResolveAsync(BrainId? brainId, AiProvider provider, CancellationToken ct = default)
     {
-        if (!AiIntegrations.KeyedProviders.Contains(provider)) { return new ResolvedCredentials(null); }
+        if (!AiIntegrations.IsKeyed(provider) && provider != AiProvider.TypeSafe)
+        {
+            return new ResolvedCredentials(null);
+        }
 
         var integrationId = AiIntegrations.IdOf(provider);
-        var apiKey = await TryReadBrainVaultKeyAsync(brainId, integrationId, ct).ConfigureAwait(false);
+        var apiKey = AiIntegrations.IsKeyed(provider)
+            ? await TryReadBrainVaultKeyAsync(brainId, integrationId, ct).ConfigureAwait(false)
+            : null;
         var deploymentEndpoint = configuration?.IntegrationValue(integrationId, AiIntegrations.EndpointField);
         apiKey ??= configuration?.IntegrationValue(integrationId, AiIntegrations.ApiKeyField);
 

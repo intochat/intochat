@@ -1,6 +1,5 @@
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Capabilities.Secrets;
 
 namespace IntoChat.Modules.AI;
 
@@ -28,6 +27,10 @@ internal static class AiIntegrations
     internal static IntegrationSchema TypeSafe { get; } = Provider("typesafe", "TypeSafe Jev");
     internal static IntegrationSchema[] All { get; } = [.. Definitions, TypeSafe];
 
+    internal static bool IsKeyed(AiProvider provider) => provider is
+        AiProvider.OpenAI or AiProvider.Anthropic or AiProvider.Google or
+        AiProvider.XAI or AiProvider.OpenRouter or AiProvider.AzureFoundry;
+
     internal static string IdOf(AiProvider provider) => provider switch
     {
         AiProvider.OpenAI => "openai",
@@ -36,6 +39,7 @@ internal static class AiIntegrations
         AiProvider.XAI => "xai",
         AiProvider.OpenRouter => "openrouter",
         AiProvider.AzureFoundry => "azure-foundry",
+        AiProvider.TypeSafe => TypeSafe.Id,
         _ => throw new NotSupportedException($"{provider} is not a key-based provider."),
     };
 

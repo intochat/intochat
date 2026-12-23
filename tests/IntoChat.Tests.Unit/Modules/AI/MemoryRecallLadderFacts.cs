@@ -28,14 +28,10 @@ public sealed class MemoryRecallLadderFacts
         public ValueTask<int> TailLength(CancellationToken cancellationToken) => ValueTask.FromResult(0);
     }
 
-    private sealed class NoOpAiCredentials : IAiCredentials
+    private sealed class NoOpAiCredentials : ICredentialResolver
     {
-        public Task<IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
-            => Task.FromResult(new IntegrationSnapshot { IntegrationId = integrationId, Status = IntegrationStatus.Unconfigured });
-        public Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default) => Task.FromResult(0L);
-        public Task<ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+        public ValueTask<ResolvedCredentials> ResolveAsync(BrainId? brainId, AiProvider provider, CancellationToken ct = default)
+            => ValueTask.FromResult(new ResolvedCredentials(null));
     }
 
     private sealed class EchoChatClient : IChatClient
@@ -60,7 +56,7 @@ public sealed class MemoryRecallLadderFacts
     {
         var sc = new ServiceCollection()
             .AddSingleton<ISecretRedactor>(new NoOpSecretRedactor())
-            .AddSingleton<IAiCredentials>(new NoOpAiCredentials())
+            .AddSingleton<ICredentialResolver>(new NoOpAiCredentials())
             .AddSingleton(new NeuronSurface())
             .AddSingleton<IChatClient>(new EchoChatClient())
             .AddSingleton<ModelCatalog>()

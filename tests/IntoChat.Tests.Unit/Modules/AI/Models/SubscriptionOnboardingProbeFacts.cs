@@ -94,19 +94,10 @@ public sealed class SubscriptionOnboardingProbeFacts : IDisposable
         Assert.Contains("Not detected", codexRow.Status, StringComparison.Ordinal);
     }
 
-    private sealed class StubAiCredentials(IReadOnlyCollection<string> readyIds) : IAiCredentials
+    private sealed class StubAiCredentials(IReadOnlyCollection<string> readyIds) : ICredentialResolver
     {
-        public Task<IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
-            => Task.FromResult(new IntegrationSnapshot
-            {
-                IntegrationId = integrationId,
-                Status = readyIds.Contains(integrationId) ? IntegrationStatus.Ready : IntegrationStatus.Unconfigured,
-            });
-
-        public Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default) => Task.FromResult(0L);
-        public Task<ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+        public ValueTask<ResolvedCredentials> ResolveAsync(DigitalBrain.BrainId? brainId, AiProvider provider, CancellationToken ct = default)
+            => ValueTask.FromResult(new ResolvedCredentials(readyIds.Contains(AiIntegrations.IdOf(provider)) ? "test-key" : null));
     }
 
     private sealed class StubHardwareProbe(Hardware hardware) : IHardwareProbe

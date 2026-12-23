@@ -1,4 +1,5 @@
 using System.ClientModel;
+using IntoChat.Capabilities.Http;
 using IntoChat.Modules.AI.Models.Cli;
 using IntoChat.Modules.AI.Connections;
 using Microsoft.Extensions.AI;
@@ -20,12 +21,7 @@ internal sealed partial class ProviderClientBuilder
         if (TryCreateCliChatClient(resolved) is { } cliClient) { return cliClient; }
         if (LocalRuntimeInventory.IsDeviceProvider(resolved.Provider)) { return await CreateDeviceChatClientAsync(resolved, ct).ConfigureAwait(false); }
 
-        var credentials = CredentialsFor(brainId);
-        var egressHost = CurrentEgressHost();
-
-        return new RebuildingChatClient(
-            token => BuildCloudChatClientAsync(brainId, resolved, egressHost, token),
-            token => AiIntegrations.KeyedProviders.Contains(resolved.Provider) ? credentials.GenerationOf(AiIntegrations.IdOf(resolved.Provider), token) : Task.FromResult(0L));
+        return await BuildCloudChatClientAsync(brainId, resolved, CurrentEgressHost(), ct).ConfigureAwait(false);
     }
 
     private static IChatClient? TryCreateCliChatClient(ResolvedModel resolved) => resolved.Provider switch
@@ -67,19 +63,9 @@ internal sealed partial class ProviderClientBuilder
 
     private async Task<IChatClient> BuildCloudChatClientAsync(string? brainId, ResolvedModel resolved, EgressHost egressHost, CancellationToken ct)
     {
-        var deployment = DeploymentCredentials;
-        if (brainId is not null && BrainId.IsValid(brainId) && AiIntegrations.KeyedProviders.Contains(resolved.Provider)
-            && await deployment.BrainKey(brainId, resolved.Provider, ct).ConfigureAwait(false) is { Length: > 0 } key)
-        {
-            var publicEndpoint = resolved.Provider == AiProvider.AzureFoundry
-                ? resolved.Endpoint
-                : _services!.GetRequiredService<ProviderPublicEndpoints>().Of(resolved.Provider);
-            return await ProviderFactoryRegistry.CreateChatClientAsync(
-                resolved.Provider, resolved.Model, egressHost,
-                new BrainKeyCredentials(AiIntegrations.IdOf(resolved.Provider), key), publicEndpoint, ct).ConfigureAwait(false);
-        }
-
-        return await ProviderFactoryRegistry.CreateChatClientAsync(resolved.Provider, resolved.Model, egressHost, deployment, resolved.Endpoint, ct).ConfigureAwait(false);
+        BrainId? brain = brainId is not null && BrainId.IsValid(brainId) ? new BrainId(brainId) : null;
+        return await ProviderFactoryRegistry.CreateChatClientAsync(
+            resolved.Provider, resolved.Model, egressHost, Credentials, brain, resolved.Endpoint, ct).ConfigureAwait(false);
     }
 
     private static bool HasProfileEndpoint(ResolvedModel resolved) => false;

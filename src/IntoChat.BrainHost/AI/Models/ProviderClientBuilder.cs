@@ -26,9 +26,8 @@ internal sealed partial class ProviderClientBuilder
 
     private readonly IServiceProvider? _services;
     private readonly IOptionsMonitor<AiRuntimeOptions>? _options;
-    private readonly IAiCredentials? _credentials;
+    private readonly ICredentialResolver? _credentials;
     private readonly IConfiguration? _configuration;
-    private readonly ProviderPublicEndpoints? _publicEndpoints;
     private readonly ILoggerFactory _loggerFactory;
     private readonly AzureFoundryProviderFactory _foundryFactory;
     private readonly LocalRuntimeInventory _inventory;
@@ -55,10 +54,9 @@ internal sealed partial class ProviderClientBuilder
     }
 
     internal ProviderClientBuilder(
-        IAiCredentials credentials,
+        ICredentialResolver credentials,
         IConfiguration configuration,
         LocalRuntimeInventory inventory,
-        ProviderPublicEndpoints? publicEndpoints = null,
         ILoggerFactory? loggerFactory = null,
         AzureFoundryProviderFactory? foundryFactory = null,
         VettedConnect.Resolver? realtimeResolve = null,
@@ -73,15 +71,13 @@ internal sealed partial class ProviderClientBuilder
         _credentials = credentials;
         _configuration = configuration;
         _inventory = inventory;
-        _publicEndpoints = publicEndpoints;
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _foundryFactory = foundryFactory ?? new AzureFoundryProviderFactory();
         _realtimeResolve = realtimeResolve;
         _realtimeProvider = realtimeProvider ?? services?.GetService<IRealtimeClientProvider>();
     }
 
-    internal IAiCredentials DeploymentCredentials => _credentials ?? _services!.GetRequiredService<IAiCredentials>();
-    internal ProviderPublicEndpoints? PublicEndpoints => _publicEndpoints ?? _services?.GetService<ProviderPublicEndpoints>();
+    internal ICredentialResolver Credentials => _credentials ?? _services!.GetRequiredService<ICredentialResolver>();
     internal IServiceProvider? Services => _services;
     internal LocalRuntimeInventory Inventory => _inventory;
     internal AzureFoundryProviderFactory FoundryFactory => _foundryFactory;
@@ -90,26 +86,21 @@ internal sealed partial class ProviderClientBuilder
     internal ILoggerFactory LoggerFactory => _loggerFactory;
 
     internal bool HasHostChatClient
-        => _services?.GetService<IChatClient>() is not null and not RebuildingChatClient;
+        => _services?.GetService<IChatClient>() is { } client && client.GetType().Name != "LazyDefaultChatClient";
 
-    internal IAiCredentials CredentialsFor(string? brainId)
-        => brainId is not null && BrainId.IsValid(brainId) && _services?.GetService<BrainKeyAvailability>() is { } keys
-            ? new BrainAwareCredentials(DeploymentCredentials, keys, brainId)
-            : DeploymentCredentials;
-
-    internal async Task<ProviderReadiness> ReadReadinessAsync(IAiCredentials credentials, CancellationToken ct)
+    internal async Task<ProviderReadiness> ReadReadinessAsync(BrainId? brainId, CancellationToken ct)
     {
         var configured = ImmutableHashSet.CreateBuilder<AiProvider>();
         foreach (var provider in LocalRuntimeInventory.CloudChatProviders)
         {
             if (HasHostChatClient && provider is AiProvider.Antigravity or AiProvider.ClaudeCli or AiProvider.CodexCli) { continue; }
-            if (await ProviderFactoryRegistry.IsConfiguredAsync(provider, credentials, ct).ConfigureAwait(false))
+            if (await ProviderFactoryRegistry.IsConfiguredAsync(provider, brainId, Credentials, ct).ConfigureAwait(false))
             {
                 configured.Add(provider);
             }
         }
 
-        var typeSafeReady = await credentials.IsReady(AiIntegrations.TypeSafe.Id, ct).ConfigureAwait(false);
+        var typeSafeReady = (await Credentials.ResolveAsync(brainId, AiProvider.TypeSafe, ct).ConfigureAwait(false)).IsConfigured;
         return new ProviderReadiness(configured.ToImmutable(), typeSafeReady, HasHostChatClient);
     }
 

@@ -50,7 +50,8 @@ internal sealed class ImageGeneratorNeuron(IServiceProvider services) : MediaNeu
     public async Task<MediaCapabilities> Describe()
     {
         var images = services.GetService<IImageGeneration>();
-        return new(MediaOperation.ImageGeneration, images is not null && (images is not IConditionallyAvailable conditional || await conditional.IsAvailableAsync()), MaxPayloadBytes);
+        var available = images is not null && (images is not IntoChat.Modules.AI.Media.OpenAIImageGeneration openAi || await openAi.IsAvailableAsync());
+        return new(MediaOperation.ImageGeneration, available, MaxPayloadBytes);
     }
 
     public Task<ImageGenerationResult> Generate(ImageGenerationRequest request, CancellationToken cancellationToken = default)

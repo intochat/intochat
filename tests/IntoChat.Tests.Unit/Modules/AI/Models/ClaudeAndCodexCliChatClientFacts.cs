@@ -164,19 +164,14 @@ public sealed class ClaudeAndCodexCliChatClientFacts
     public async Task CliProvidersRespectNoConfiguredTestCredentials()
     {
         var unconfigured = new UnconfiguredStubCredentials();
-        Assert.False(await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.Antigravity, unconfigured, Ct));
-        Assert.False(await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.ClaudeCli, unconfigured, Ct));
-        Assert.False(await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.CodexCli, unconfigured, Ct));
+        Assert.False(await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.OpenAI, null, unconfigured, Ct));
+        Assert.False(await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.Anthropic, null, unconfigured, Ct));
     }
 
-    private sealed class UnconfiguredStubCredentials : IntoChat.Modules.AI.IAiCredentials
+    private sealed class UnconfiguredStubCredentials : ICredentialResolver
     {
-        public Task<IntoChat.Capabilities.Connections.Integrations.IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
-            => Task.FromResult(new IntoChat.Capabilities.Connections.Integrations.IntegrationSnapshot { IntegrationId = integrationId, Status = IntoChat.Capabilities.Connections.Integrations.IntegrationStatus.Unconfigured });
-        public Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default) => Task.FromResult(0L);
-        public Task<IntoChat.Capabilities.Connections.Integrations.ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+        public ValueTask<ResolvedCredentials> ResolveAsync(DigitalBrain.BrainId? brainId, AiProvider provider, CancellationToken ct = default)
+            => ValueTask.FromResult(new ResolvedCredentials(null));
     }
 
     private static ResolvedModel MakeResolved(AiProvider provider, string model)

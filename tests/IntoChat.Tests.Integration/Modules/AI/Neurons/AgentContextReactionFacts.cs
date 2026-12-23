@@ -103,24 +103,16 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
         {
             services.AddSingleton<IChatClient>(StubChatClient.StreamingOnly((_, _, token) => Endless(started, token)));
             services.AddSingleton(new NeuronSurface());
-            services.AddSingleton<IAiCredentials, NoProviders>();
+            services.AddSingleton<ICredentialResolver, NoProviders>();
             services.AddSingleton<ISecretRedactor, NoSecrets>();
             services.AddOptions<AiRuntimeOptions>();
             services.AddSingleton<ModelCatalog>();
         });
 
-    private sealed class NoProviders : IAiCredentials
+    private sealed class NoProviders : ICredentialResolver
     {
-        public Task<IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
-            => Task.FromResult(new IntegrationSnapshot { IntegrationId = integrationId, Status = IntegrationStatus.Unconfigured });
-
-        public Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default) => Task.FromResult(0L);
-
-        public Task<ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+        public ValueTask<ResolvedCredentials> ResolveAsync(BrainId? brainId, AiProvider provider, CancellationToken ct = default)
+            => ValueTask.FromResult(new ResolvedCredentials(null));
     }
 
     // The run masks what it stores and announces; with no vault there is nothing to mask.

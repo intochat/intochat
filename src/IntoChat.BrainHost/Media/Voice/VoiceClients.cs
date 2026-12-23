@@ -39,28 +39,28 @@ internal sealed partial class VoiceClients : IVoiceClients
     private readonly ConcurrentDictionary<(string Brain, ModelRole Role, string ModelId), CachedVerdict> _verdicts = new();
 
     public VoiceClients(
-        INeuronProxies neurons, IEnumerable<ILocalRuntime> runtimes, IAiCredentials credentials,
-        IConfiguration configuration, IServiceProvider services, ProviderPublicEndpoints? publicEndpoints = null,
+        INeuronProxies neurons, IEnumerable<ILocalRuntime> runtimes, ICredentialResolver credentials,
+        IConfiguration configuration, IServiceProvider services,
         IVoiceActivityDetector? vad = null, ILoggerFactory? loggerFactory = null, TimeProvider? clock = null)
-        : this(neurons, runtimes, credentials, configuration, vad, publicEndpoints, DefaultChatFactory(neurons, services, loggerFactory), loggerFactory, null, null, clock, null, services)
+        : this(neurons, runtimes, credentials, configuration, vad, DefaultChatFactory(neurons, services, loggerFactory), loggerFactory, null, null, clock, null, services)
     {
     }
 
     internal VoiceClients(
-        INeuronProxies neurons, IEnumerable<ILocalRuntime> runtimes, IAiCredentials credentials,
-        IConfiguration configuration, IVoiceActivityDetector? vad = null, ProviderPublicEndpoints? publicEndpoints = null,
+        INeuronProxies neurons, IEnumerable<ILocalRuntime> runtimes, ICredentialResolver credentials,
+        IConfiguration configuration, IVoiceActivityDetector? vad = null,
         Func<string, ConversationId, CancellationToken, Task<IChatClient?>>? chatFactory = null, ILoggerFactory? loggerFactory = null,
         AzureFoundryProviderFactory? foundryFactory = null, VettedConnect.Resolver? realtimeResolve = null,
         TimeProvider? clock = null, Func<string, ModelCard, ISpeechToTextClient, CancellationToken, Task<ProbeResult>>? hearProbe = null)
-        : this(neurons, runtimes, credentials, configuration, vad, publicEndpoints,
+        : this(neurons, runtimes, credentials, configuration, vad,
             chatFactory is null ? null : (brain, conversation, _, ct) => chatFactory(brain, conversation, ct),
             loggerFactory, foundryFactory, realtimeResolve, clock, hearProbe)
     {
     }
 
     internal VoiceClients(
-        INeuronProxies neurons, IEnumerable<ILocalRuntime> runtimes, IAiCredentials credentials,
-        IConfiguration configuration, IVoiceActivityDetector? vad, ProviderPublicEndpoints? publicEndpoints,
+        INeuronProxies neurons, IEnumerable<ILocalRuntime> runtimes, ICredentialResolver credentials,
+        IConfiguration configuration, IVoiceActivityDetector? vad,
         Func<string, ConversationId, Func<TalkTool, CancellationToken, Task>?, CancellationToken, Task<IChatClient?>>? chatFactory,
         ILoggerFactory? loggerFactory = null, AzureFoundryProviderFactory? foundryFactory = null,
         VettedConnect.Resolver? realtimeResolve = null, TimeProvider? clock = null,
@@ -84,7 +84,7 @@ internal sealed partial class VoiceClients : IVoiceClients
             ? new LocalRuntimeInventory(services, runtimes, inventoryLogger)
             : new LocalRuntimeInventory(runtimes, logger: inventoryLogger);
         _candidates = new VoiceClientCandidateResolver(inventory, configuration[IntoChatOSNames.TopologyKey], _logger);
-        _clientBuilder = new ProviderClientBuilder(credentials, configuration, inventory, publicEndpoints, loggerFactory, foundryFactory, realtimeResolve, services);
+        _clientBuilder = new ProviderClientBuilder(credentials, configuration, inventory, loggerFactory, foundryFactory, realtimeResolve, services);
     }
 
     private string? Topology => _configuration[IntoChatOSNames.TopologyKey];

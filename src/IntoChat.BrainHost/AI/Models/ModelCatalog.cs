@@ -205,20 +205,26 @@ public sealed class ModelCatalog
     private async Task<ResolvedModel> DecideCore(
         string? brainId, ModelRole role, ModelSelection? turn, bool requiresTools, Func<CancellationToken, Task<UserSettingsState?>>? personSettingsReader, CancellationToken ct)
     {
-        var credentials = _clientBuilder.CredentialsFor(brainId);
+        var parsedBrain = !string.IsNullOrWhiteSpace(brainId) && BrainId.IsValid(brainId) ? new BrainId(brainId) : (BrainId?)null;
         turn ??= new();
         var turnKey = ModelDecisionPolicy.Clean(turn.Model);
         var person = turnKey is null ? await ReadPersonSettingsAsync(brainId, personSettingsReader, ct).ConfigureAwait(false) : null;
         var explicitKey = turnKey ?? ModelDecisionPolicy.Clean(person?.RoleOf(role)?.Value);
-        var readiness = await _clientBuilder.ReadReadinessAsync(credentials, ct).ConfigureAwait(false);
-        var parsedBrain = !string.IsNullOrWhiteSpace(brainId) && BrainId.IsValid(brainId) ? new BrainId(brainId) : (BrainId?)null;
+        var readiness = await _clientBuilder.ReadReadinessAsync(parsedBrain, ct).ConfigureAwait(false);
         var local = ModelDecisionPolicy.NeedsLocalProbeForExplicit(explicitKey, readiness, requiresTools) ? await _inventory.ProbeAsync(parsedBrain, ct).ConfigureAwait(false) : LocalRuntimeSnapshot.Empty;
-        return await MaterializeDecisionAsync(ModelDecisionPolicy.Decide(role, turn, person, Topology, local, readiness, requiresTools), credentials, ct).ConfigureAwait(false);
+        return await MaterializeDecisionAsync(ModelDecisionPolicy.Decide(role, turn, person, Topology, local, readiness, requiresTools), parsedBrain, ct).ConfigureAwait(false);
     }
 
-    private async Task<ResolvedModel> MaterializeDecisionAsync(ModelDecision decision, IAiCredentials credentials, CancellationToken ct)
+    private async Task<ResolvedModel> MaterializeDecisionAsync(ModelDecision decision, BrainId? brainId, CancellationToken ct)
     {
-        if (decision.MissingCredentialProvider is { } missing) { await credentials.RequireReady(missing == AiProvider.TypeSafe ? AiIntegrations.TypeSafe.Id : AiIntegrations.IdOf(missing), ct).ConfigureAwait(false); }
+        if (decision.MissingCredentialProvider is { } missing)
+        {
+            var resolvedCreds = await _clientBuilder.Credentials.ResolveAsync(brainId, missing, ct).ConfigureAwait(false);
+            if (!resolvedCreds.IsConfigured)
+            {
+                throw new ProviderUnavailableException(AiIntegrations.IdOf(missing), "Unconfigured", [AiIntegrations.ApiKeyField]);
+            }
+        }
         if (decision.UnavailableDetail is { Length: > 0 } detail) { throw new NoProviderConfiguredException(detail); }
         var resolved = decision.Model ?? throw new NoProviderConfiguredException("No AI provider is configured.");
         if (decision.FallbackFromDeviceModelId is { Length: > 0 } deviceModelId) { _logger.LogInformation("device-fallback: device model '{DeviceModel}' fell back to cloud model '{FallbackModel}' (reason: {Reason}).", deviceModelId, resolved.Model, decision.FallbackReason); }

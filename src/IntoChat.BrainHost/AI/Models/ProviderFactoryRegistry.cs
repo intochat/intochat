@@ -25,54 +25,46 @@ internal static class ProviderFactoryRegistry
             or AiProvider.ClaudeCli
             or AiProvider.CodexCli;
 
-    internal static Task<bool> IsConfiguredAsync(
+    internal static async Task<bool> IsConfiguredAsync(
         AiProvider provider,
-        IAiCredentials credentials,
+        BrainId? brainId,
+        ICredentialResolver credentials,
         CancellationToken ct = default)
     {
         if (provider == AiProvider.AzureFoundry)
         {
-            return Foundry.IsConfigured(credentials, ct);
+            return await Foundry.IsConfiguredAsync(credentials, brainId, ct).ConfigureAwait(false);
         }
 
         if (provider is AiProvider.Antigravity or AiProvider.ClaudeCli or AiProvider.CodexCli)
         {
-            return IsCliProviderConfiguredAsync(provider, credentials, ct);
+            var binary = provider switch
+            {
+                AiProvider.Antigravity => "agy",
+                AiProvider.ClaudeCli => "claude",
+                _ => "codex",
+            };
+            return File.Exists(ExecutableLocator.Resolve(binary));
         }
 
-        return Supports(provider)
-            ? credentials.IsReady(AiIntegrations.IdOf(provider), ct)
-            : Task.FromResult(false);
-    }
-
-    private static async Task<bool> IsCliProviderConfiguredAsync(AiProvider provider, IAiCredentials credentials, CancellationToken ct)
-    {
-        var (binary, integrationId) = provider switch
-        {
-            AiProvider.Antigravity => ("agy", "antigravity"),
-            AiProvider.ClaudeCli => ("claude", "claude-cli"),
-            _ => ("codex", "codex-cli"),
-        };
-        if (!File.Exists(ExecutableLocator.Resolve(binary))) { return false; }
-
-        var root = credentials is BrainAwareCredentials aware ? aware.Deployment : credentials;
-        return root is RegistrationCredentials || await credentials.IsReady(integrationId, ct).ConfigureAwait(false);
+        return Supports(provider) && (await credentials.ResolveAsync(brainId, provider, ct).ConfigureAwait(false)).IsConfigured;
     }
 
     internal static async Task<IChatClient> CreateChatClientAsync(
         AiProvider provider,
         string model,
         EgressHost egressHost,
-        IAiCredentials credentials,
+        ICredentialResolver credentials,
+        BrainId? brainId = null,
         string? endpoint = null,
         CancellationToken ct = default)
     {
         return provider switch
         {
-            AiProvider.AzureFoundry => await Foundry.CreateChatClient(model, egressHost, credentials, endpoint, ct).ConfigureAwait(false),
-            AiProvider.Anthropic => await CreateAnthropicChatClientAsync(model, egressHost, credentials, endpoint, ct).ConfigureAwait(false),
+            AiProvider.AzureFoundry => await Foundry.CreateChatClient(model, egressHost, credentials, brainId, endpoint, ct).ConfigureAwait(false),
+            AiProvider.Anthropic => await CreateAnthropicChatClientAsync(model, egressHost, credentials, brainId, endpoint, ct).ConfigureAwait(false),
             AiProvider.OpenAI or AiProvider.Google or AiProvider.XAI or AiProvider.OpenRouter
-                => await CreateOpenAiChatClientAsync(provider, model, egressHost, credentials, endpoint, ct).ConfigureAwait(false),
+                => await CreateOpenAiChatClientAsync(provider, model, egressHost, credentials, brainId, endpoint, ct).ConfigureAwait(false),
             _ => throw new NotSupportedException($"Provider '{provider}' does not have a registered cloud factory."),
         };
     }
@@ -80,7 +72,7 @@ internal static class ProviderFactoryRegistry
     internal static async Task<IEmbeddingGenerator<string, Embedding<float>>> CreateEmbeddingGenerator(
         ModelCard card,
         EgressHost egressHost,
-        IAiCredentials credentials,
+        ICredentialResolver credentials,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(card);
@@ -94,25 +86,25 @@ internal static class ProviderFactoryRegistry
             throw new NotSupportedException("Anthropic does not provide embedding models.");
         }
 
-        var client = await CreateOpenAiClientAsync(card.Provider, egressHost, credentials, null, ct).ConfigureAwait(false);
+        var client = await CreateOpenAiClientAsync(card.Provider, egressHost, credentials, null, null, ct).ConfigureAwait(false);
         return client.GetEmbeddingClient(card.Id.Value).AsIEmbeddingGenerator();
     }
 
     private static async Task<IChatClient> CreateAnthropicChatClientAsync(
         string model,
         EgressHost egressHost,
-        IAiCredentials credentials,
+        ICredentialResolver credentials,
+        BrainId? brainId,
         string? endpoint,
         CancellationToken ct)
     {
-        var integrationId = AiIntegrations.IdOf(AiProvider.Anthropic);
-        var material = await credentials.MaterializeAsync(integrationId, ct).ConfigureAwait(false);
-        var uri = ResolveEndpoint(AiProvider.Anthropic, material.Snapshot, endpoint);
+        var resolved = await RequireCredentialsAsync(credentials, brainId, AiProvider.Anthropic, ct).ConfigureAwait(false);
+        var uri = ResolveEndpoint(AiProvider.Anthropic, resolved.Endpoint, endpoint);
         var baseUrl = ProviderEndpointHttp.Require(uri, egressHost).OriginalString;
         var httpClient = ProviderEndpointHttp.Client(egressHost);
         return new AnthropicMessagesChatClient(
             httpClient,
-            material.Values[AiIntegrations.ApiKeyField],
+            resolved.ApiKey!,
             baseUrl,
             model,
             disposeHttp: false);
@@ -122,11 +114,12 @@ internal static class ProviderFactoryRegistry
         AiProvider provider,
         string model,
         EgressHost egressHost,
-        IAiCredentials credentials,
+        ICredentialResolver credentials,
+        BrainId? brainId,
         string? endpoint,
         CancellationToken ct)
     {
-        var client = await CreateOpenAiClientAsync(provider, egressHost, credentials, endpoint, ct).ConfigureAwait(false);
+        var client = await CreateOpenAiClientAsync(provider, egressHost, credentials, brainId, endpoint, ct).ConfigureAwait(false);
         var builder = new ChatClientBuilder(client.GetChatClient(model).AsIChatClient());
         if (provider is AiProvider.OpenAI && model.StartsWith("gpt-5.6", StringComparison.OrdinalIgnoreCase))
         {
@@ -151,25 +144,36 @@ internal static class ProviderFactoryRegistry
     private static async Task<OpenAIClient> CreateOpenAiClientAsync(
         AiProvider provider,
         EgressHost egressHost,
-        IAiCredentials credentials,
+        ICredentialResolver credentials,
+        BrainId? brainId,
         string? pinnedEndpoint,
         CancellationToken ct)
     {
-        var integrationId = AiIntegrations.IdOf(provider);
-        var material = await credentials.MaterializeAsync(integrationId, ct).ConfigureAwait(false);
-        var endpoint = ResolveEndpoint(provider, material.Snapshot, pinnedEndpoint);
+        var resolved = await RequireCredentialsAsync(credentials, brainId, provider, ct).ConfigureAwait(false);
+        var endpoint = ResolveEndpoint(provider, resolved.Endpoint, pinnedEndpoint);
         var options = new OpenAIClientOptions
         {
             NetworkTimeout = RequestTimeout,
             Endpoint = ProviderEndpointHttp.Require(endpoint, egressHost),
             Transport = ProviderEndpointHttp.Transport(egressHost),
         };
-        return new OpenAIClient(new ApiKeyCredential(material.Values[AiIntegrations.ApiKeyField]), options);
+        return new OpenAIClient(new ApiKeyCredential(resolved.ApiKey!), options);
     }
 
-    private static Uri ResolveEndpoint(AiProvider provider, IntegrationSnapshot snapshot, string? pinned)
+    private static async Task<ResolvedCredentials> RequireCredentialsAsync(
+        ICredentialResolver credentials, BrainId? brainId, AiProvider provider, CancellationToken ct)
+    {
+        var resolved = await credentials.ResolveAsync(brainId, provider, ct).ConfigureAwait(false);
+        if (!resolved.IsConfigured)
+        {
+            throw new ProviderUnavailableException(AiIntegrations.IdOf(provider), IntegrationStatus.Unconfigured.ToString(), [AiIntegrations.ApiKeyField]);
+        }
+
+        return resolved;
+    }
+
+    private static Uri ResolveEndpoint(AiProvider provider, string? configured, string? pinned)
         => new(pinned is { Length: > 0 }
             ? pinned
-            : snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField)
-                ?? AiIntegrations.DefaultEndpointOf(provider));
+            : configured is { Length: > 0 } ? configured : AiIntegrations.DefaultEndpointOf(provider));
 }

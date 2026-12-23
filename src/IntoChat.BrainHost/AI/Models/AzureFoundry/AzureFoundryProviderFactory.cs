@@ -30,36 +30,36 @@ internal sealed class AzureFoundryProviderFactory
 
     private static string IntegrationId => AiIntegrations.IdOf(AiProvider.AzureFoundry);
 
-    public async Task<bool> IsConfigured(IAiCredentials credentials, CancellationToken cancellationToken = default)
+    public async Task<bool> IsConfiguredAsync(ICredentialResolver credentials, BrainId? brainId = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(credentials);
 
-        var snapshot = await credentials.StatusOf(IntegrationId, cancellationToken).ConfigureAwait(false);
-        var rawEndpoint = snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField);
-        if (!TryNormalizeEndpoint(rawEndpoint, out var normalized))
+        var resolved = await credentials.ResolveAsync(brainId, AiProvider.AzureFoundry, cancellationToken).ConfigureAwait(false);
+        if (!TryNormalizeEndpoint(resolved.Endpoint, out var normalized))
         {
             return false;
         }
 
-        return snapshot.Status == IntegrationStatus.Ready || IsTrustedEntraHost(normalized);
+        return resolved.IsConfigured || IsTrustedEntraHost(normalized);
     }
 
-    public Task<IChatClient> CreateChatClient(ModelCard card, EgressHost egressHost, IAiCredentials credentials, CancellationToken cancellationToken = default)
+    public Task<IChatClient> CreateChatClient(ModelCard card, EgressHost egressHost, ICredentialResolver credentials, BrainId? brainId = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(card);
-        return CreateChatClient(card.Id.Value, egressHost, credentials, endpoint: null, cancellationToken);
+        return CreateChatClient(card.Id.Value, egressHost, credentials, brainId, endpoint: null, cancellationToken);
     }
 
     public async Task<IChatClient> CreateChatClient(
         string model,
         EgressHost egressHost,
-        IAiCredentials credentials,
+        ICredentialResolver credentials,
+        BrainId? brainId = null,
         string? endpoint = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         var deployment = DeploymentNameOf(model);
-        var client = await CreateOpenAIClientAsync(egressHost, credentials, endpoint, cancellationToken).ConfigureAwait(false);
+        var client = await CreateOpenAIClientAsync(egressHost, credentials, brainId, endpoint, cancellationToken).ConfigureAwait(false);
 
         return new ChatClientBuilder(client.GetChatClient(deployment).AsIChatClient())
             .ConfigureOptions(static options =>
@@ -77,21 +77,22 @@ internal sealed class AzureFoundryProviderFactory
     public async Task<IEmbeddingGenerator<string, Embedding<float>>> CreateEmbeddingGenerator(
         ModelCard card,
         EgressHost egressHost,
-        IAiCredentials credentials,
+        ICredentialResolver credentials,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(card);
-        var client = await CreateOpenAIClientAsync(egressHost, credentials, pinnedEndpoint: null, cancellationToken).ConfigureAwait(false);
+        var client = await CreateOpenAIClientAsync(egressHost, credentials, brainId: null, pinnedEndpoint: null, cancellationToken).ConfigureAwait(false);
         return client.GetEmbeddingClient(DeploymentNameOf(card.Id.Value)).AsIEmbeddingGenerator();
     }
 
     internal async Task<OpenAIClient> CreateOpenAIClientAsync(
         EgressHost egressHost,
-        IAiCredentials credentials,
+        ICredentialResolver credentials,
+        BrainId? brainId = null,
         string? pinnedEndpoint = null,
         CancellationToken cancellationToken = default)
     {
-        var (endpoint, apiKey, policy) = await ResolveAuthAsync(credentials, pinnedEndpoint, brainId: null, cancellationToken).ConfigureAwait(false);
+        var (endpoint, apiKey, policy) = await ResolveAuthAsync(credentials, pinnedEndpoint, brainId, cancellationToken).ConfigureAwait(false);
         var options = new OpenAIClientOptions
         {
             NetworkTimeout = RequestTimeout,
@@ -104,20 +105,20 @@ internal sealed class AzureFoundryProviderFactory
     }
 
     internal async Task<(Uri Endpoint, string? ApiKey, AuthenticationPolicy? Policy)> ResolveAuthAsync(
-        IAiCredentials credentials,
+        ICredentialResolver credentials,
         string? pinnedEndpoint,
-        string? brainId,
+        BrainId? brainId,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(credentials);
 
-        var (explicitKey, integrationEndpoint) = await ReadCredentialsAsync(credentials, brainId, cancellationToken).ConfigureAwait(false);
-        var rawEndpoint = pinnedEndpoint is { Length: > 0 } ? pinnedEndpoint : integrationEndpoint;
+        var resolved = await credentials.ResolveAsync(brainId, AiProvider.AzureFoundry, cancellationToken).ConfigureAwait(false);
+        var rawEndpoint = pinnedEndpoint is { Length: > 0 } ? pinnedEndpoint : resolved.Endpoint;
         var endpoint = NormalizeEndpoint(rawEndpoint);
 
-        if (explicitKey is { Length: > 0 })
+        if (resolved.IsConfigured)
         {
-            return (endpoint, explicitKey, null);
+            return (endpoint, resolved.ApiKey, null);
         }
 
         if (IsTrustedEntraHost(endpoint))
@@ -126,30 +127,6 @@ internal sealed class AzureFoundryProviderFactory
         }
 
         throw new ProviderUnavailableException(IntegrationId, IntegrationStatus.Unconfigured.ToString(), [AiIntegrations.ApiKeyField]);
-    }
-
-    private static async Task<(string? Key, string? Endpoint)> ReadCredentialsAsync(
-        IAiCredentials credentials,
-        string? brainId,
-        CancellationToken ct)
-    {
-        if (!string.IsNullOrWhiteSpace(brainId)
-            && await credentials.BrainKey(brainId, AiProvider.AzureFoundry, ct).ConfigureAwait(false) is { Length: > 0 } brainKey)
-        {
-            return (brainKey, null);
-        }
-
-        var snapshot = await credentials.StatusOf(IntegrationId, ct).ConfigureAwait(false);
-        var endpoint = snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField);
-        if (snapshot.Status != IntegrationStatus.Ready)
-        {
-            return (null, endpoint);
-        }
-
-        var material = await credentials.MaterializeAsync(IntegrationId, ct).ConfigureAwait(false);
-        endpoint = material.Snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField) ?? endpoint;
-        var key = material.Values.TryGetValue(AiIntegrations.ApiKeyField, out var k) && !string.IsNullOrWhiteSpace(k) ? k : null;
-        return (key, endpoint);
     }
 
     internal async Task<string> AcquireRealtimeBearerTokenAsync(CancellationToken cancellationToken)

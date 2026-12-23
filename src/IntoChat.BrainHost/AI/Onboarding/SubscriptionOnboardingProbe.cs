@@ -29,11 +29,12 @@ public sealed record OnboardingProbeResponse(
 
 internal sealed class SubscriptionOnboardingProbe(
     IHardwareProbe? hardwareProbe = null,
-    IAiCredentials? credentials = null,
+    ICredentialResolver? credentials = null,
     IEnumerable<ILocalRuntime>? localRuntimes = null,
     string? userHomeDirectory = null,
     Func<string, bool>? executableDetector = null,
-    Func<CancellationToken, Task<bool>>? ollamaDetector = null)
+    Func<CancellationToken, Task<bool>>? ollamaDetector = null,
+    BrainId? brainId = null)
 {
     private static readonly AiProvider[] KeyedCloudProviders =
     [
@@ -118,7 +119,7 @@ internal sealed class SubscriptionOnboardingProbe(
     {
         try
         {
-            return await credentials!.IsReady(AiIntegrations.IdOf(provider), ct).ConfigureAwait(false);
+            return (await credentials!.ResolveAsync(brainId, provider, ct).ConfigureAwait(false)).IsConfigured;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

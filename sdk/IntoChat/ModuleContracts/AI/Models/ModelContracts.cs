@@ -59,7 +59,10 @@ namespace IntoChat.Modules.AI.Models
         public string[] Missing { get; } = missing;
     }
 
-    public sealed record ResolvedCredentials(string? ApiKey, string? Endpoint = null);
+    public sealed record ResolvedCredentials(string? ApiKey, string? Endpoint = null)
+    {
+        public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
+    }
 
     public interface ICredentialResolver
     {
