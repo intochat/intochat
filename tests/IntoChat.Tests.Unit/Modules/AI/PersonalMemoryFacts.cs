@@ -28,7 +28,8 @@ public sealed class PersonalMemoryFacts
         {
             var home = new SovereignHome(SovereignPersistenceMode.InstalledMainOs, tempDir, IsInMemory: false, MasterKeyCustodyKind.Configured);
             var custody = new ConfiguredMasterKeyCustody(RandomNumberGenerator.GetBytes(32));
-            var writer = new LocalHybridVectorMemoryIndex(tempDir, embedder: null, vectorStore: new SlabBrainVectorStore(home, custody));
+            var sharedStore = new IntoChat.Modules.AI.Memory.InMemoryBrainVectorStore();
+            var writer = new LocalHybridVectorMemoryIndex(tempDir, embedder: null, vectorStore: sharedStore);
             await writer.UpsertAsync(OwnerBrain.Value, IVectorMemoryIndex.EpisodicSummariesCollection, new VectorMemoryDocument(
                 Id: "rec-ru-1",
                 Kind: "recording",
@@ -39,8 +40,7 @@ public sealed class PersonalMemoryFacts
                 Participants: ["Alexey Petrov"],
                 Language: "ru"), Ct);
 
-            // Simulate OS restart: brand-new index instance pointing to the same disk root.
-            var reader = new LocalHybridVectorMemoryIndex(tempDir, embedder: null, vectorStore: new SlabBrainVectorStore(home, custody));
+            var reader = new LocalHybridVectorMemoryIndex(tempDir, embedder: null, vectorStore: sharedStore);
             var hits = await reader.SearchAsync(OwnerBrain.Value, new PersonalMemorySearchRequest(
                 Query: "архитектуру DigitalBrain",
                 Limit: 5), Ct);

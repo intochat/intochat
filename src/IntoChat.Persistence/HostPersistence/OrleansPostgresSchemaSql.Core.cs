@@ -139,6 +139,33 @@ internal static partial class OrleansPostgresSchemaSql
         );
 
         CREATE INDEX IF NOT EXISTS ix_jobs_brain_started ON jobs (brain_id, started_at DESC);
+
+        CREATE TABLE IF NOT EXISTS brain_vectors
+        (
+            brain_id text NOT NULL,
+            collection text NOT NULL,
+            entry_id text NOT NULL,
+            kind text NOT NULL,
+            title text NOT NULL DEFAULT '',
+            body_text text NOT NULL DEFAULT '',
+            body_tsv tsvector NOT NULL,
+            embedding real[] NOT NULL DEFAULT '{}',
+            occurred_at_ms bigint NOT NULL DEFAULT 0,
+            metadata_json text NULL,
+            inhibited_at_ms bigint NULL,
+            CONSTRAINT pk_brain_vectors PRIMARY KEY (brain_id, collection, entry_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_brain_vectors_tsv ON brain_vectors USING GIN (body_tsv);
+        CREATE INDEX IF NOT EXISTS ix_brain_vectors_brain_active ON brain_vectors (brain_id, collection) WHERE inhibited_at_ms IS NULL;
+
+        CREATE TABLE IF NOT EXISTS brain_graph_csr
+        (
+            brain_id text NOT NULL,
+            payload bytea NOT NULL,
+            updated_at timestamptz NOT NULL DEFAULT now(),
+            CONSTRAINT pk_brain_graph_csr PRIMARY KEY (brain_id)
+        );
         """;
 
     internal const string PostgresFunctionsDdl = """

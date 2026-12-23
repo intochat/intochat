@@ -19,7 +19,7 @@ internal static class SkillCliCsrExporter
         var home = SovereignHome.Resolve(new ConfigurationBuilder().AddInMemoryCollection(cfgDict).Build());
         if (!File.Exists(home.BrainGraphBCsrPath(brainId))) { return null; }
         IMasterKeyCustody? custody = !string.IsNullOrWhiteSpace(masterKeyBase64) ? new ConfiguredMasterKeyCustody(Convert.FromBase64String(masterKeyBase64)) : null;
-        var coordinator = new BrainResonanceCoordinator(csrStore: new SovereignGraphBCsrStore(home, custody));
+        var coordinator = new BrainResonanceCoordinator(csrStore: new IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore());
         var brain = new BrainId(brainId);
         await coordinator.EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
         var fullPack = BuildSanitizedPack(coordinator, brain);
