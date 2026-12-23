@@ -5,7 +5,7 @@ namespace IntoChat.Modules.Configuration;
 
 public static class ModuleConfiguration
 {
-    private static string Root => ModuleConfigurationOptions.Current.Root;
+    public const string Root = "IntoChatOS";
 
     public static string ModulesSectionName => $"{Root}:Modules";
 

@@ -12,11 +12,6 @@ public static partial class IntoChatOSHostingExtensions
 {
     private const string OrleansResourceSuffix = "intochat-os";
 
-    static IntoChatOSHostingExtensions() => InitializeConfigurationRoot();
-
-    [ModuleInitializer]
-    internal static void InitializeConfigurationRoot() => ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
-
     public static IResourceBuilder<ParameterResource> AddOptionalParameter(this IDistributedApplicationBuilder builder, string name, bool secret = false)
     {
         ArgumentNullException.ThrowIfNull(builder);

@@ -12,7 +12,7 @@ namespace IntoChat.Host.Http.Surface;
 
 public sealed class ForwardedHeadersSetup(IConfiguration configuration, string? section = null) : IStartupFilter
 {
-    public static string DefaultSection => $"{ModuleConfigurationOptions.Current.Root}:ForwardedHeaders";
+    public static string DefaultSection => $"{ModuleConfiguration.Root}:ForwardedHeaders";
 
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {

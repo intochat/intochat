@@ -11,19 +11,7 @@ public sealed partial class ModuleOptionValidationFacts
     [InlineData("hosting-action")]
     [InlineData("hosting-value")]
     [InlineData("module-action")]
-    public void AllEntryPathsRejectRequiredSettingsBeforeCustomValidation(string entry)
-    {
-        CheckedOptions? observed = null;
-        var failure = Assert.Throws<ModuleValidationException>(() => Invoke(entry, options => observed = options));
-        Assert.Equal(ModuleOptionsSerialization.OptionsKey("checked") + ":Endpoint", Assert.Single(failure.Issues).Path);
-        Assert.Equal(0, Assert.IsType<CheckedOptions>(observed).ValidationCount);
-    }
-
-    [Theory]
-    [InlineData("hosting-action")]
-    [InlineData("hosting-value")]
-    [InlineData("module-action")]
-    public void AllEntryPathsRunCustomValidationOnceWithSafeNormalizedIssues(string entry)
+    public void AllEntryPathsRunCustomValidationOnceWithSafeIssues(string entry)
     {
         CheckedOptions? observed = null;
         var failure = Assert.Throws<ModuleValidationException>(() => Invoke(entry, options =>
@@ -32,7 +20,7 @@ public sealed partial class ModuleOptionValidationFacts
             options.Endpoint = new("https://example.test/secret-sentinel");
             options.Reject = true;
         }));
-        Assert.Equal(ModuleOptionsSerialization.OptionsKey("checked") + ":Endpoint", Assert.Single(failure.Issues).Path);
+        Assert.Equal("Endpoint", Assert.Single(failure.Issues).Path);
         Assert.Equal(1, Assert.IsType<CheckedOptions>(observed).ValidationCount);
         Assert.DoesNotContain("secret-sentinel", failure.ToString());
         Assert.DoesNotContain("secret-sentinel", failure.Issues[0].Message);
@@ -71,7 +59,7 @@ public sealed partial class ModuleOptionValidationFacts
 
     public sealed class CheckedOptions : IModuleOptions
     {
-        [Setting(Required = true)] public Uri? Endpoint { get; set; }
+        public Uri? Endpoint { get; set; }
         public bool Reject { get; set; }
         public int ValidationCount { get; private set; }
         public void Validate()

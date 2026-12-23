@@ -32,7 +32,10 @@ public static class BrainHostSiloExtensions
         var selected = modules.ToArray();
         _ = silo.Services.AddSingleton(provider => new ModuleInventory(selected, provider.GetService<IReadOnlyList<ModuleStatus>>()));
         silo.Services.TryAddSingleton<IntoChat.Host.Http.Surface.IContractAssemblySource>(provider => provider.GetRequiredService<ModuleInventory>());
-        foreach (var module in selected) { ModuleDescriptorBinding.BindOptions(module, silo.Services); }
+        foreach (var module in selected)
+        {
+            foreach (var setting in module.Settings) { setting.Bind?.Invoke(silo.Services); }
+        }
         _ = silo.Services.AddMachineId();
         silo.Services.TryAddSingleton(provider => new CompiledTypes(
             provider.GetRequiredService<ModuleInventory>(),

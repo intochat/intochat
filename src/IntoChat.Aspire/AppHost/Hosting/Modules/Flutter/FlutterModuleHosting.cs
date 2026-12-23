@@ -17,8 +17,9 @@ public sealed class FlutterHostOptions
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(configuration);
-        var hosting = ModuleOptionsSerialization
-            .GetModuleOptions<FlutterModuleOptions>(configuration, "flutter").Hosting;
+        var moduleOptions = configuration.GetSection(ModuleConfiguration.ModuleOptionsSection("flutter")).Get<FlutterModuleOptions>() ?? new FlutterModuleOptions();
+        moduleOptions.Validate();
+        var hosting = moduleOptions.Hosting;
         options.ResourceName = hosting.ResourceName;
         options.ShellName = hosting.ShellName;
         options.ChatName = hosting.ChatName;

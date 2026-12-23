@@ -150,8 +150,7 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
 
         try
         {
-            IntoChat.Modules.ModuleDescriptorBinding.InitializeConfigurationRoot();
-
+    
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions
             {
                 EnvironmentName = "Development",

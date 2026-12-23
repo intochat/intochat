@@ -37,31 +37,6 @@ public static class HttpProblems
         return ReadCoreAsync(request, typeInfo, maxBodyBytes, CancellationToken.None);
     }
 
-    public static async Task<(T? Body, IResult? Failure)> ReadValidatedAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] T>(
-        HttpRequest request, IModuleValidator<T> validator, int maxBodyBytes = MaxBodyBytes, CancellationToken cancellationToken = default) where T : class
-    {
-        ArgumentNullException.ThrowIfNull(validator);
-        var (body, failure) = await ReadCoreAsync<T>(request, null, maxBodyBytes, cancellationToken).ConfigureAwait(false);
-        return failure is not null ? (null, failure) : ValidateParsedBody(request, body!, validator, cancellationToken);
-    }
-
-    public static async Task<(T? Body, IResult? Failure)> ReadValidatedAsync<T>(
-        HttpRequest request, IModuleValidator<T> validator, JsonTypeInfo<T> typeInfo, int maxBodyBytes = MaxBodyBytes, CancellationToken cancellationToken = default) where T : class
-    {
-        ArgumentNullException.ThrowIfNull(validator);
-        ArgumentNullException.ThrowIfNull(typeInfo);
-        var (body, failure) = await ReadCoreAsync(request, typeInfo, maxBodyBytes, cancellationToken).ConfigureAwait(false);
-        return failure is not null ? (null, failure) : ValidateParsedBody(request, body!, validator, cancellationToken);
-    }
-
-    private static (T? Body, IResult? Failure) ValidateParsedBody<T>(HttpRequest request, T body, IModuleValidator<T> validator, CancellationToken cancellationToken) where T : class
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        request.HttpContext.RequestAborted.ThrowIfCancellationRequested();
-        var issues = ModuleValidation.Validate(body, validator);
-        return issues.Length == 0 ? (body, null) : (null, Validation(issues));
-    }
-
     private static async Task<(T? Body, IResult? Failure)> ReadCoreAsync<T>(HttpRequest request, JsonTypeInfo<T>? typeInfo, int maxBodyBytes, CancellationToken cancellationToken) where T : class
     {
         ArgumentNullException.ThrowIfNull(request);

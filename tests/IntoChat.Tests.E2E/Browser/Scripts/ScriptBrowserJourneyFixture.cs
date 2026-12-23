@@ -154,8 +154,7 @@ public sealed class ScriptBrowserJourneyFixture(WarmBrowserFixture browser) : IA
         try
         {
             var bundle = await WebBundle.Ensure(TestHome.RepoRoot(), "apps/gallery/view");
-            IntoChat.Modules.ModuleDescriptorBinding.InitializeConfigurationRoot();
-
+    
             var originPort = FreePort();
             var kernelPort = FreePort();
             var siloPort = FreePort();

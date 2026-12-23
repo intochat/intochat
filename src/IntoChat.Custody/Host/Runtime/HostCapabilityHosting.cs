@@ -22,7 +22,7 @@ public sealed class HostSecretsCapability(
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
     private readonly ICallerAmbient _callers = callers ?? OrleansCallerAmbient.Instance;
 
-    public ModuleDeclarations Declarations { get; init; } = ModuleDeclarations.None;
+    public CapabilityPolicy Declarations { get; init; } = CapabilityPolicy.Empty;
 
     public async Task<SecretRef> Set(string name, string label, string value, CancellationToken cancellationToken = default)
     {
@@ -160,10 +160,10 @@ internal static class HostCapabilityHosting
         services.AddHostOperationsAndSynapses();
     }
 
-    private static ModuleDeclarations ResolveDeclarations(IServiceProvider sp)
+    private static CapabilityPolicy ResolveDeclarations(IServiceProvider sp)
     {
         var inventory = sp.GetService<ModuleInventory>();
-        return inventory is null ? ModuleDeclarations.None : new ModuleDeclarations(inventory.Modules);
+        return inventory is null ? CapabilityPolicy.Empty : new CapabilityPolicy(inventory.Modules);
     }
 
     private static void AddKeyedFallback(IServiceCollection services, Type serviceType, string key, Func<IServiceProvider, object?, object> factory)
