@@ -6,7 +6,6 @@ using IntoChat.Kernel.Infra;
 using IntoChat.Kernel.Mcp;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 #if !INTOCHAT_OS_AOT
-using IntoChat.Kernel.DevUI;
 using IntoChat.Kernel.Http;
 #endif
 
@@ -41,9 +40,6 @@ public static class KernelHost
         ArgumentNullException.ThrowIfNull(app);
         _ = app.MapIntoChatOSServer(beforeAccountSession);
         app.MapIntoChatOSMcp();
-#if !INTOCHAT_OS_AOT
-        app.MapDevUIForIno();
-#endif
         configureApp?.Invoke(app);
         return app;
     }
@@ -144,7 +140,6 @@ public static class KernelHost
         }
         builder.Services.AddIntoChatOSMcp(builder.Configuration);
 #if !INTOCHAT_OS_AOT
-        builder.AddDevUIForIno();
         if (OpenApiContract.IsGenerating) { _ = builder.Services.AddOpenApiContract(); }
 #endif
     }

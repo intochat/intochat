@@ -123,7 +123,10 @@ public static partial class ServerHostingExtensions
         ConfigureSiloMembershipAndTimeouts(silo, builder);
         _ = silo.Services.AddIntoChatOSClient();
 #if !INTOCHAT_OS_AOT
-        _ = silo.AddOrleansDashboard(definition.Dashboard);
+        if (definition.Dashboard)
+        {
+            _ = Orleans.Dashboard.ServiceCollectionExtensions.AddDashboard(silo);
+        }
 #endif
         _ = silo.AddIntoChatOS(modules);
         SecretsBackendHosting.RegisterPinVaultProvider(PinVaultHostingRegistration.RegisterServices);
