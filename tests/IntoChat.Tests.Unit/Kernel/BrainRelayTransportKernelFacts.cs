@@ -9,7 +9,7 @@ using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
 using IntoChat.Testing;
-using IntoChat.Kernel.Platform;
+using IntoChat.Runtime.Relay;
 using IntoChat.Modules.Identity;
 using IntoChat.Modules.Crypto.Contracts;
 using IntoChat.Modules.Identity.Keys;
@@ -62,7 +62,7 @@ public sealed class BrainRelayTransportKernelFacts
         var sealedTransport = Assert.IsType<SealedRelayBrainTransport>(transport);
         var receiver = provider.GetRequiredService<BrainEnvelopeReceiver>();
         var directory = provider.GetRequiredService<IBrainKeyDirectory>();
-        var relayProvider = provider.GetRequiredService<KernelBrainRelayClientProvider>();
+        var relayProvider = provider.GetRequiredService<BrainRelayClientProvider>();
 
         Assert.NotNull(sealedTransport);
         Assert.NotNull(receiver);
@@ -114,7 +114,7 @@ public sealed class BrainRelayTransportKernelFacts
         Assert.False(alicePublicKeys.Matches(bobPublicKeys));
 
         // 2. Pin each brain's public keys & account binding in the Kernel directory.
-        var kernelDirectory = provider.GetRequiredService<KernelBrainKeyDirectory>();
+        var kernelDirectory = provider.GetRequiredService<BrainRelayKeyDirectory>();
         await directory.PinAsync(aliceBrain, alicePublicKeys, ct);
         await directory.PinAsync(bobBrain, bobPublicKeys, ct);
         kernelDirectory.PinAccount(bobBrain, "bob");
@@ -191,7 +191,7 @@ public sealed class BrainRelayTransportKernelFacts
         }
 
         // 7. Cold-start inbound delivery with empty in-memory pins and callers.Current == null reads IFriends(targetBrain).List() under module scope.
-        var coldDirectory = new KernelBrainKeyDirectory(provider, callers: null);
+        var coldDirectory = new BrainRelayKeyDirectory(provider, callers: null);
         Assert.Null(os.Callers.Current);
         var charlieBrain = new BrainId("charlie");
         using var charlieKeys = BrainKeyPair.Generate();

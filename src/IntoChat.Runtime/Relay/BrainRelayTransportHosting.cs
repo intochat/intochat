@@ -1,17 +1,16 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Invocation;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Orleans;
+using IntoChat.Invocation;
 using IntoChat.Mesh.Domain;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Devices.Link;
-using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Kernel.Platform;
+namespace IntoChat.Runtime.Relay;
 
 public static class BrainRelayTransportHosting
 {
@@ -22,67 +21,66 @@ public static class BrainRelayTransportHosting
     public static IServiceCollection AddKernelBrainRelayTransport(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        ConfigureRelayOptions(services);
+        _ = services.AddOptions<BrainRelayOptions>()
+            .Configure<IServiceProvider>(static (opts, sp) => sp.GetService<IConfiguration>()?.GetSection(BrainRelayOptions.SectionName).Bind(opts));
         _ = services.AddHttpClient(HttpClientName, static client => client.Timeout = TimeSpan.FromSeconds(60));
         services.TryAddSingleton(TimeProvider.System);
-        RegisterDirectoriesAndProviders(services);
+        RegisterRelayServices(services);
+        return services;
+    }
+
+    private static void RegisterRelayServices(IServiceCollection services)
+    {
+        services.TryAddSingleton(static sp =>
+        {
+            var opts = sp.GetRequiredService<IOptionsMonitor<BrainRelayOptions>>().CurrentValue;
+            var skew = opts.MaxClockSkew > TimeSpan.Zero ? opts.MaxClockSkew : BrainEnvelopeSealer.DefaultMaxClockSkew;
+            var capacity = opts.ReplayCacheCapacity > 0 ? opts.ReplayCacheCapacity : BrainEnvelopeReplayCache.DefaultCapacity;
+            return new BrainEnvelopeReplayCache(capacity, skew + skew);
+        });
+        services.TryAddSingleton(static sp => new BrainRelayKeyDirectory(sp, sp.GetService<ICallerAmbient>(), sp.GetService<IOptionsMonitor<BrainRelayOptions>>()));
+        services.TryAddSingleton<IBrainKeyDirectory>(static sp => sp.GetRequiredService<BrainRelayKeyDirectory>());
+        services.TryAddSingleton(static sp => new BrainRelayClientProvider(
+            sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<IOptionsMonitor<BrainRelayOptions>>(),
+            sp.GetService<TimeProvider>(), sp.GetService<IServiceAssertionSigner>(), sp.GetService<ICallerAmbient>(),
+            sp.GetService<IDeviceLinkCredentialsProvider>(), sp.GetService<ILogger<BrainRelayClientProvider>>()));
+        services.TryAddSingleton<IBrainRelayClientProvider>(static sp => sp.GetRequiredService<BrainRelayClientProvider>());
         services.TryAddSingleton(BuildSealedTransport);
         services.TryAddSingleton<IBrainTransport>(static sp => sp.GetRequiredService<SealedRelayBrainTransport>());
         services.TryAddSingleton(BuildEnvelopeReceiver);
         services.TryAddSingleton<IBrainEnvelopeReceiver>(static sp => sp.GetRequiredService<BrainEnvelopeReceiver>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, BrainRelayPollService>());
-        return services;
-    }
-
-    private static void ConfigureRelayOptions(IServiceCollection services)
-        => _ = services.AddOptions<BrainRelayOptions>()
-            .Configure<IServiceProvider>(static (options, sp) => sp.GetService<IConfiguration>()?.GetSection(BrainRelayOptions.SectionName).Bind(options))
-            .PostConfigure<IServiceProvider>(static (options, sp) =>
-            {
-                var explicitPollLoop = sp.GetService<IConfiguration>()?.GetSection(BrainRelayOptions.SectionName)[nameof(BrainRelayOptions.EnablePollLoop)];
-                if (!string.IsNullOrWhiteSpace(explicitPollLoop)) { options.EnablePollLoopExplicitlyConfigured = true; }
-                if (!options.AutoBindDeviceCredentials || options.RelayBaseUri is not null || sp.GetService<IServiceAssertionSigner>() is { IsConfigured: true }) { return; }
-                if (sp.GetService<IDeviceLinkCredentialsProvider>()?.TryGetServerUri() is not { } serverUri) { return; }
-                options.RelayBaseUri = serverUri;
-                if (!options.EnablePollLoopExplicitlyConfigured) { options.EnablePollLoop = true; }
-            });
-
-    private static void RegisterDirectoriesAndProviders(IServiceCollection services)
-    {
-        services.TryAddSingleton(static sp =>
-        {
-            var opts = sp.GetRequiredService<IOptions<BrainRelayOptions>>().Value;
-            var skew = opts.MaxClockSkew > TimeSpan.Zero ? opts.MaxClockSkew : BrainEnvelopeSealer.DefaultMaxClockSkew;
-            var capacity = opts.ReplayCacheCapacity > 0 ? opts.ReplayCacheCapacity : BrainEnvelopeReplayCache.DefaultCapacity;
-            return new BrainEnvelopeReplayCache(capacity, skew + skew);
-        });
-        services.TryAddSingleton(static sp => new KernelBrainKeyDirectory(sp, sp.GetService<ICallerAmbient>(), sp.GetService<IOptions<BrainRelayOptions>>()));
-        services.TryAddSingleton<IBrainKeyDirectory>(static sp => sp.GetRequiredService<KernelBrainKeyDirectory>());
-        services.TryAddSingleton(static sp => new KernelBrainRelayClientProvider(
-            sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<IOptions<BrainRelayOptions>>(),
-            sp.GetService<TimeProvider>(), sp.GetService<IServiceAssertionSigner>(), sp.GetService<ICallerAmbient>(),
-            sp.GetService<IDeviceLinkCredentialsProvider>(), sp.GetService<ILogger<KernelBrainRelayClientProvider>>()));
-        services.TryAddSingleton<IBrainRelayClientProvider>(static sp => sp.GetRequiredService<KernelBrainRelayClientProvider>());
     }
 
     private static SealedRelayBrainTransport BuildSealedTransport(IServiceProvider sp)
     {
-        var opts = sp.GetRequiredService<IOptions<BrainRelayOptions>>().Value;
+        var opts = sp.GetRequiredService<IOptionsMonitor<BrainRelayOptions>>().CurrentValue;
         var callers = sp.GetRequiredService<ICallerAmbient>();
-        var relayProvider = sp.GetRequiredService<KernelBrainRelayClientProvider>();
+        var relayProvider = sp.GetRequiredService<BrainRelayClientProvider>();
         var directMesh = sp.GetService<MeshDirectEnvelopeTransport>();
         var skew = opts.MaxClockSkew > TimeSpan.Zero ? opts.MaxClockSkew : BrainEnvelopeSealer.DefaultMaxClockSkew;
         BrainId? localBrain = !string.IsNullOrWhiteSpace(opts.LocalBrainId) ? new BrainId(opts.LocalBrainId) : null;
+
         return new SealedRelayBrainTransport(
-            sp.GetRequiredService<IBrainKeySigner>(), sp.GetRequiredService<IBrainKeyDirectory>().GetPinnedKeysAsync, callers,
-            (envelope, ct) => RelayWaitAsync(directMesh, relayProvider, envelope, ct).AsTask(),
-            (envelope, ct) => PostRelayAsync(directMesh, relayProvider, envelope, ct).AsTask(),
+            sp.GetRequiredService<IBrainKeySigner>(),
+            sp.GetRequiredService<IBrainKeyDirectory>().GetPinnedKeysAsync,
+            callers,
+            (envelope, ct) => DeliverAsync(directMesh, relayProvider, envelope, waitForReply: true, ct).AsTask(),
+            async (envelope, ct) => _ = await DeliverAsync(directMesh, relayProvider, envelope, waitForReply: false, ct).ConfigureAwait(false),
             brain => IsRemoteBrain(brain, directMesh, relayProvider, localBrain, callers),
-            localBrain, sp.GetService<TimeProvider>() ?? TimeProvider.System, skew, sp.GetRequiredService<BrainEnvelopeReplayCache>(), IsFriendHandshakeCall);
+            localBrain,
+            sp.GetService<TimeProvider>() ?? TimeProvider.System,
+            skew,
+            sp.GetRequiredService<BrainEnvelopeReplayCache>(),
+            IsFriendHandshakeCall);
     }
 
-    private static async ValueTask<BrainEnvelope> RelayWaitAsync(
-        MeshDirectEnvelopeTransport? directMesh, KernelBrainRelayClientProvider relayProvider, BrainEnvelope envelope, CancellationToken ct)
+    private static async ValueTask<BrainEnvelope> DeliverAsync(
+        MeshDirectEnvelopeTransport? directMesh,
+        BrainRelayClientProvider relayProvider,
+        BrainEnvelope envelope,
+        bool waitForReply,
+        CancellationToken ct)
     {
         if (directMesh is not null && directMesh.HasDirectMeshRoute(envelope.To)
             && await directMesh.TryDeliverDirectAsync(envelope, ct).ConfigureAwait(false) is { } directReply)
@@ -92,56 +90,43 @@ public static class BrainRelayTransportHosting
 
         var client = relayProvider.TryGetClient()
             ?? throw new InvalidOperationException("Cannot send remote brain envelope: neither a direct :7443 Sovereign Mesh peer route nor IntoChatOS:BrainRelay:RelayBaseUri is configured.");
-        return await client.SendAndWaitReplyAsync(envelope, ct).ConfigureAwait(false);
-    }
 
-    private static async ValueTask PostRelayAsync(
-        MeshDirectEnvelopeTransport? directMesh, KernelBrainRelayClientProvider relayProvider, BrainEnvelope envelope, CancellationToken ct)
-    {
-        if (directMesh is not null && directMesh.HasDirectMeshRoute(envelope.To)
-            && await directMesh.TryDeliverDirectAsync(envelope, ct).ConfigureAwait(false) is not null)
+        if (waitForReply)
         {
-            return;
+            return await client.SendAndWaitReplyAsync(envelope, ct).ConfigureAwait(false);
         }
 
-        var client = relayProvider.TryGetClient()
-            ?? throw new InvalidOperationException("Cannot post one-way remote brain envelope: neither a direct :7443 Sovereign Mesh peer route nor IntoChatOS:BrainRelay:RelayBaseUri is configured.");
         await client.SendOneWayAsync(envelope, ct).ConfigureAwait(false);
+        return envelope;
     }
 
     private static bool IsRemoteBrain(
-        BrainId brain, MeshDirectEnvelopeTransport? directMesh, KernelBrainRelayClientProvider relayProvider, BrainId? localBrain, ICallerAmbient callers)
+        BrainId brain, MeshDirectEnvelopeTransport? directMesh, BrainRelayClientProvider relayProvider, BrainId? localBrain, ICallerAmbient callers)
     {
         if (brain.IsSystem) { return false; }
-        var hasDirectP2p = directMesh is not null && directMesh.HasDirectMeshRoute(brain);
-        if (!relayProvider.IsConfigured && !hasDirectP2p) { return false; }
+        if (!relayProvider.IsConfigured && !(directMesh?.HasDirectMeshRoute(brain) ?? false)) { return false; }
         if (localBrain is { } configuredLocal) { return brain != configuredLocal; }
         return callers.Current?.Brain is { IsSystem: false } active && brain != active;
     }
 
     private static BrainEnvelopeReceiver BuildEnvelopeReceiver(IServiceProvider sp)
     {
-        var opts = sp.GetRequiredService<IOptions<BrainRelayOptions>>().Value;
+        var opts = sp.GetRequiredService<IOptionsMonitor<BrainRelayOptions>>().CurrentValue;
         var directory = sp.GetRequiredService<IBrainKeyDirectory>();
-        var kernelDirectory = sp.GetService<KernelBrainKeyDirectory>();
+        var relayDirectory = sp.GetService<BrainRelayKeyDirectory>();
         var skew = opts.MaxClockSkew > TimeSpan.Zero ? opts.MaxClockSkew : BrainEnvelopeSealer.DefaultMaxClockSkew;
         BrainId? localBrain = !string.IsNullOrWhiteSpace(opts.LocalBrainId) ? new BrainId(opts.LocalBrainId) : null;
-        Func<BrainId, BrainId, CancellationToken, ValueTask<BrainPublicKeys?>> keyLookup = kernelDirectory is not null
-            ? kernelDirectory.GetPinnedKeysForAsync
-            : (_, sender, ct) => directory.GetPinnedKeysAsync(sender, ct);
-        Func<BrainId, BrainId, string, CancellationToken, ValueTask<bool>> verifyCallerAccount = kernelDirectory is not null
-            ? kernelDirectory.VerifyCallerAccountForAsync
-            : static (_, _, _, _) => ValueTask.FromResult(false);
+
         return new BrainEnvelopeReceiver(
             brain => !brain.IsSystem && (localBrain is null || brain == localBrain.Value),
             sp.GetRequiredService<IBrainKeySigner>(),
-            keyLookup,
+            relayDirectory is not null ? relayDirectory.GetPinnedKeysForAsync : (_, sender, ct) => directory.GetPinnedKeysAsync(sender, ct),
             sp.GetRequiredService<CallerAuthority>(),
             (target, call, ct) => sp.GetRequiredService<IOrleansNeuronInvoker>().InvokeAsync(target, call, ct),
             (target, call) => sp.GetRequiredService<IOrleansNeuronInvoker>().InvokeAsync(target, call, CancellationToken.None),
             sp.GetService<TimeProvider>() ?? TimeProvider.System,
             skew,
-            verifyCallerAccount,
+            relayDirectory is not null ? relayDirectory.VerifyCallerAccountForAsync : static (_, _, _, _) => ValueTask.FromResult(false),
             sp.GetRequiredService<BrainEnvelopeReplayCache>(),
             verifyViaOffer: null,
             allowUnpinnedHandshake: IsAllowedUnpinnedFriendHandshake);
@@ -175,5 +160,4 @@ public static class BrainRelayTransportHosting
             return false;
         }
     }
-
 }

@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using IntoChat.Invocation;
-using IntoChat.Kernel.Platform;
+using IntoChat.Runtime.Relay;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Devices.Link;
 using Microsoft.AspNetCore.Builder;

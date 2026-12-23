@@ -1,35 +1,29 @@
 using IntoChat.Invocation;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Kernel.Platform;
+namespace IntoChat.Runtime.Relay;
 
 public sealed class BrainRelayPollService(
-    IOptions<BrainRelayOptions> options,
-    KernelBrainRelayClientProvider clientProvider,
+    IOptionsMonitor<BrainRelayOptions> options,
+    BrainRelayClientProvider clientProvider,
     BrainEnvelopeReceiver receiver,
     TimeProvider timeProvider,
     ILogger<BrainRelayPollService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var opts = options.Value;
-        if ((opts.EnablePollLoopExplicitlyConfigured && !opts.EnablePollLoop)
-            || (!opts.EnablePollLoop && !clientProvider.CanWatchDynamicEnrollment))
-        {
-            return;
-        }
+        var opts = options.CurrentValue;
+        var shouldRun = opts.EnablePollLoop ?? clientProvider.CanWatchDynamicEnrollment;
+        if (!shouldRun) { return; }
 
         var watchInterval = opts.EnrollmentWatchInterval > TimeSpan.Zero ? opts.EnrollmentWatchInterval : TimeSpan.FromSeconds(5);
         while (!stoppingToken.IsCancellationRequested)
         {
-            if (!await RunIterationAsync(opts, watchInterval, stoppingToken).ConfigureAwait(false))
-            {
-                break;
-            }
+            if (!await RunIterationAsync(watchInterval, stoppingToken).ConfigureAwait(false)) { break; }
         }
     }
 
-    private async Task<bool> RunIterationAsync(BrainRelayOptions opts, TimeSpan watchInterval, CancellationToken stoppingToken)
+    private async Task<bool> RunIterationAsync(TimeSpan watchInterval, CancellationToken stoppingToken)
     {
         var client = clientProvider.TryGetClient();
         if (client is null)
@@ -39,10 +33,10 @@ public sealed class BrainRelayPollService(
 
         try
         {
-            var task = opts.PreferWebSocket
+            var loop = options.CurrentValue.PreferWebSocket
                 ? client.RunStreamLoopAsync(receiver, stoppingToken)
                 : client.RunPollLoopAsync(receiver, stoppingToken);
-            await task.ConfigureAwait(false);
+            await loop.ConfigureAwait(false);
             return true;
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
