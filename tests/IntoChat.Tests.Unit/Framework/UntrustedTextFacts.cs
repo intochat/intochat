@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using IntoChat.Host.Surface;
+using IntoChat.Provisioning.Security;
 
 namespace IntoChat.Tests.Unit.Framework;
 

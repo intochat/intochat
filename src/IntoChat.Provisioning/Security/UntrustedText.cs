@@ -1,4 +1,4 @@
-namespace IntoChat.Host.Surface;
+namespace IntoChat.Provisioning.Security;
 
 public static class UntrustedText
 {

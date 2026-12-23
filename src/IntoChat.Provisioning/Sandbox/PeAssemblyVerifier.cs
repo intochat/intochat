@@ -1,14 +1,38 @@
-using System.Collections.Immutable;
+using System.Collections.Frozen;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using IntoChat.Host.Surface;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Provisioning.Sandbox;
 
-public static class PeMetadataSafetyVerifier
+public static class PeAssemblyVerifier
 {
     public const int MaxAssemblyBytes = 1024 * 1024;
+
+    private static readonly FrozenSet<string> AdmittedAssemblies = FrozenSet.ToFrozenSet(
+    [
+        "IntoChat",
+        "IntoChat.UI",
+        "DigitalBrain",
+        "Microsoft.Extensions.Logging.Abstractions",
+        "netstandard",
+        "mscorlib",
+        "System",
+        "System.Private.CoreLib",
+        "System.Runtime",
+        "System.Collections",
+        "System.Collections.Concurrent",
+        "System.Collections.Immutable",
+        "System.Linq",
+        "System.Memory",
+        "System.Text.Json",
+        "System.Text.RegularExpressions",
+        "System.Threading",
+        "System.Threading.Tasks",
+    ], StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsAssemblyAllowed(string? assemblyName)
+        => !string.IsNullOrWhiteSpace(assemblyName) && AdmittedAssemblies.Contains(assemblyName);
 
     public static string[] VerifyAdmittedSurfaceAndNoPInvoke(ReadOnlySpan<byte> peBytes)
     {
@@ -25,7 +49,8 @@ public static class PeMetadataSafetyVerifier
         var errors = new List<string>();
         try
         {
-            using var pe = new PEReader(ImmutableArray.Create(peBytes));
+            using var stream = new MemoryStream(peBytes.ToArray(), writable: false);
+            using var pe = new PEReader(stream);
             if (!pe.HasMetadata)
             {
                 return ["Compiled PE image does not contain CLI metadata."];
@@ -48,25 +73,15 @@ public static class PeMetadataSafetyVerifier
             errors.Add("Compiled CLI metadata image is not a valid managed assembly.");
         }
 
-        CheckAssemblyReferences(reader, errors);
-        CheckPInvokeMethods(reader, errors);
-        CheckExplicitLayouts(reader, errors);
-    }
-
-    private static void CheckAssemblyReferences(MetadataReader reader, List<string> errors)
-    {
         foreach (var handle in reader.AssemblyReferences)
         {
             var refName = reader.GetString(reader.GetAssemblyReference(handle).Name);
-            if (!SandboxAdmittedReferences.IsAssemblyAllowed(refName))
+            if (!IsAssemblyAllowed(refName))
             {
-                errors.Add($"Referenced assembly '{refName}' is not permitted by SandboxAdmittedReferences.");
+                errors.Add($"Referenced assembly '{refName}' is not permitted by PeAssemblyVerifier.");
             }
         }
-    }
 
-    private static void CheckPInvokeMethods(MetadataReader reader, List<string> errors)
-    {
         foreach (var handle in reader.MethodDefinitions)
         {
             var method = reader.GetMethodDefinition(handle);
@@ -75,10 +90,7 @@ public static class PeMetadataSafetyVerifier
                 errors.Add($"P/Invoke '{reader.GetString(method.Name)}' is restricted in behavior scripts.");
             }
         }
-    }
 
-    private static void CheckExplicitLayouts(MetadataReader reader, List<string> errors)
-    {
         foreach (var handle in reader.TypeDefinitions)
         {
             var type = reader.GetTypeDefinition(handle);
