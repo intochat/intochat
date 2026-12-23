@@ -14,7 +14,6 @@ internal static class SalesIcpQualifierSkill
 
     private static SkillBundle Build()
     {
-        var head = ShippedSkillBuilder.TrainAligned384Head("sales-icp-qualifier:scorer:v1", Domain, BuildTrainingSamples(), 0.42f);
         return ShippedSkillBuilder.CreateDecisionSkill(new DecisionSkillSpec(
             SkillId,
             "Sales ICP Qualifier",
@@ -22,7 +21,6 @@ internal static class SalesIcpQualifierSkill
             "target",
             "Sales",
             [],
-            [head],
             BuildZettels(),
             BuildScripts(),
             BuildFeatures(),

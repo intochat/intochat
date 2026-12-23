@@ -14,7 +14,6 @@ internal static class MeetingZettelkastenSkill
 
     private static SkillBundle Build()
     {
-        var head = ShippedSkillBuilder.TrainAligned384Head("meeting-zettelkasten:classifier:v1", Domain, BuildTrainingSamples(), 0.35f);
         return ShippedSkillBuilder.CreateDecisionSkill(new DecisionSkillSpec(
             SkillId,
             "Meeting Zettelkasten",
@@ -22,7 +21,6 @@ internal static class MeetingZettelkastenSkill
             "notebook-pen",
             "Productivity",
             [],
-            [head],
             BuildZettels(),
             BuildScripts(),
             BuildFeatures(),

@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using IntoChat.Contracts.Decisions;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,24 +64,6 @@ internal static partial class SkillActivationPipeline
             }
         }
         return (null, mountedScreenKeys);
-    }
-
-    public static List<CompiledDecisionHead> DecodeAndAlignHeads(SkillBundle bundle)
-    {
-        var decoded = new List<CompiledDecisionHead>(bundle.CompiledHeads?.Length ?? 0);
-        var blobsBySha = (bundle.WeightBlobs ?? []).ToDictionary(static b => b.CasSha256, StringComparer.OrdinalIgnoreCase);
-        foreach (var headRef in bundle.CompiledHeads ?? [])
-        {
-            if (!blobsBySha.TryGetValue(headRef.WeightsCasSha256, out var blob)) { continue; }
-            var head = SkillWeightSerializer.Deserialize(headRef, blob);
-            var isStandard = head.Tag.Representation is "image-spectral-64" or "code-stack-768" or "aligned-384";
-            if (!isStandard && head.Tag.Dimensions != EmbeddingGuard.CanonicalDimensions)
-            {
-                head = AlignHeadToCanonical384(head);
-            }
-            decoded.Add(head);
-        }
-        return decoded;
     }
 
     public static async Task<(bool Passed, string? Error)> DryRunFeaturesAsync(
@@ -177,50 +158,6 @@ internal static partial class SkillActivationPipeline
             }
         }
         return firstError;
-    }
-
-    private static CompiledDecisionHead AlignHeadToCanonical384(CompiledDecisionHead head)
-    {
-        const int targetDim = EmbeddingGuard.CanonicalDimensions;
-        var srcDim = head.Tag.Dimensions;
-        var aCount = head.Actions.Length;
-        var aligned = head.Kind is HeadKind.Rank16BilinearAwr or HeadKind.Rank16BilinearBc
-            ? AlignBilinearWeights(head, srcDim, targetDim, aCount)
-            : AlignLinearWeights(head, srcDim, targetDim, aCount);
-        var alignedTag = new VectorTag("canonical-384", 1, "aligned-384", targetDim, head.Tag.Fields);
-        var sha = CompiledDecisionHead.ComputeWeightsSha256(head.Kind, alignedTag, head.Actions, aligned, head.Biases, head.Temperature, head.AbstentionThreshold);
-        return head with { Tag = alignedTag, Weights = aligned, WeightsSha256 = sha };
-    }
-
-    private static float[] AlignBilinearWeights(CompiledDecisionHead head, int srcDim, int targetDim, int aCount)
-    {
-        const int rank = CompiledDecisionHead.BilinearRank;
-        var uLen = aCount * rank;
-        var aligned = new float[uLen + (rank * targetDim)];
-        Array.Copy(head.Weights, 0, aligned, 0, Math.Min(uLen, head.Weights.Length));
-        for (var r = 0; r < rank; r++)
-        {
-            var srcOff = uLen + (r * srcDim);
-            if (srcOff + srcDim <= head.Weights.Length)
-            {
-                Array.Copy(EmbeddingGuard.FitToDimensions(head.Weights.AsSpan(srcOff, srcDim), targetDim), 0, aligned, uLen + (r * targetDim), targetDim);
-            }
-        }
-        return aligned;
-    }
-
-    private static float[] AlignLinearWeights(CompiledDecisionHead head, int srcDim, int targetDim, int aCount)
-    {
-        var aligned = new float[aCount * targetDim];
-        for (var a = 0; a < aCount; a++)
-        {
-            var srcOff = a * srcDim;
-            if (srcOff + srcDim <= head.Weights.Length)
-            {
-                Array.Copy(EmbeddingGuard.FitToDimensions(head.Weights.AsSpan(srcOff, srcDim), targetDim), 0, aligned, a * targetDim, targetDim);
-            }
-        }
-        return aligned;
     }
 
     [GeneratedRegex(@"(?m)^\s*Feature\s*:", RegexOptions.CultureInvariant)]

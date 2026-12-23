@@ -101,23 +101,9 @@ internal sealed partial class SkillPackagerNeuron(
         return new(normId, full.ExportedAtUnixMs, zettels, rules);
     }
 
-    private async Task<(List<CompiledHeadBlobRef> Heads, List<SkillWeightBlob> Blobs)> ExportMatchedHeadsAsync(
+    private static Task<(List<CompiledHeadBlobRef> Heads, List<SkillWeightBlob> Blobs)> ExportMatchedHeadsAsync(
         string normId, string slug, HashSet<string> prefixes, ExperienceBehaviorScript[] scripts, CancellationToken ct)
-    {
-        var headRefs = new List<CompiledHeadBlobRef>();
-        var weightBlobs = new List<SkillWeightBlob>();
-        if (Context.ClassOf("ai.decision-gate") is null) { return (headRefs, weightBlobs); }
-        var allHeads = await Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey).ReadHeadsAsync(ct).ConfigureAwait(true);
-        var casStore = ResolveCas();
-        foreach (var dto in allHeads.Where(h => SkillPackagerHelpers.MatchesSkillHead(h, normId, slug, prefixes, scripts)))
-        {
-            var (hr, blob, raw) = SkillWeightSerializer.SerializeDto(dto, useFloat16: false);
-            _ = await casStore.PutAsync(Id.Brain.Value, raw, ct).ConfigureAwait(true);
-            headRefs.Add(hr);
-            weightBlobs.Add(blob);
-        }
-        return (headRefs, weightBlobs);
-    }
+        => Task.FromResult((new List<CompiledHeadBlobRef>(), new List<SkillWeightBlob>()));
 
     private async Task<(ExperienceBehaviorScript[], ExperienceFeatureFile[], string, string, string[], string[])> CollectScriptsAndFeaturesAsync(
         string normId, string slug, CancellationToken ct)
