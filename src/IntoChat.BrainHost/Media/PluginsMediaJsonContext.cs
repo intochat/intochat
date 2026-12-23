@@ -43,6 +43,8 @@ namespace IntoChat.Modules.AI.Media;
 [JsonSerializable(typeof(InoActionDecisionPacket))]
 [JsonSerializable(typeof(MeshWebRtcSignalEnvelope))]
 [JsonSerializable(typeof(MeshWebRtcSignalEnvelope[]))]
+[JsonSerializable(typeof(CloudRtcTokenWireRequest))]
+[JsonSerializable(typeof(CloudRtcTokenWireResponse))]
 [JsonSerializable(typeof(TalkEvent))]
 [JsonSerializable(typeof(SpeechRequest))]
 [JsonSerializable(typeof(TranscriptionResponse))]

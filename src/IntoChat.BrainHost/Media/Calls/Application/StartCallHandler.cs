@@ -17,7 +17,8 @@ internal sealed partial class StartCallHandler(
     ICallRoomRepository? rooms = null,
     IMediaRoomPort? mediaRoom = null,
     IAiCredentials? credentials = null,
-    ILogger<StartCallHandler>? logger = null)
+    ILogger<StartCallHandler>? logger = null,
+    ICallTransportResolver? transportResolver = null)
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(8);
 
@@ -50,13 +51,13 @@ internal sealed partial class StartCallHandler(
     {
         var conversationBrain = hostBrain ?? caller.Brain;
         var isConversationHost = conversationBrain == caller.Brain;
-        var liveKitConfigured = mediaRoom?.IsConfigured
-            ?? !string.IsNullOrWhiteSpace(configuration[$"{LiveKitOptions.SectionName}:ServerUrl"]);
+        var peerTransportReady = (transportResolver?.IsConfigured ?? false)
+            || (mediaRoom?.IsConfigured ?? !string.IsNullOrWhiteSpace(configuration[$"{LiveKitOptions.SectionName}:ServerUrl"]));
 
-        if (ShouldUsePeerRoom(isConversationHost, preference, includeIno, videoEnabled, liveKitConfigured))
+        if (ShouldUsePeerRoom(isConversationHost, preference, includeIno, videoEnabled, peerTransportReady))
         {
             return await StartPeerRoomAsync(
-                caller.Brain, conversationBrain, isConversationHost, conversationId, includeIno, roomId, videoEnabled, liveKitConfigured, ct).ConfigureAwait(false);
+                caller.Brain, conversationBrain, isConversationHost, conversationId, includeIno, roomId, videoEnabled, peerTransportReady, ct).ConfigureAwait(false);
         }
 
         var (localPlan, unavailableReason) = await TryStartLocalTalkAsync(caller, conversationId, ct).ConfigureAwait(false);

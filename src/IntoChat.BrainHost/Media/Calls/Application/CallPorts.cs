@@ -101,8 +101,17 @@ internal interface ICallRoomRepository
     Task<CallTranscriptLine[]> ReadTranscriptAsync(BrainId hostBrain, CallId callId, CancellationToken ct);
 }
 
+internal enum CallTransportKind
+{
+    MeshDirect,
+    CloudRtc,
+    LocalLiveKit,
+}
+
 internal interface ICallTransport
 {
+    CallTransportKind Kind => CallTransportKind.LocalLiveKit;
+    bool IsConfigured => true;
     Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct);
     Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct);
 
@@ -115,9 +124,14 @@ internal interface ICallTransport
         => DispatchAgentAsync(roomId, brainId, conversationId, ct);
 }
 
+internal interface ICallTransportResolver
+{
+    bool IsConfigured { get; }
+    ICallTransport Resolve(CallTransportKind? preferred = null);
+}
+
 internal interface IMediaRoomPort : ICallTransport
 {
-    bool IsConfigured => true;
     Task<RoomJoinToken> IssueJoinTokenAsync(CallId roomId, Participant participant, CancellationToken ct);
 
     Task<RoomJoinToken> ICallTransport.ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)

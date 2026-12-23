@@ -3,14 +3,12 @@ using IntoChat.Host.Brains;
 using IntoChat.Host.Http;
 using IntoChat.Modules.AI.Calls.Infrastructure;
 using IntoChat.Modules.AI.Calls.Presentation;
-using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Voice;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -18,8 +16,6 @@ namespace IntoChat.Modules.AI.Media;
 
 internal sealed class AiMediaExtension : IAiMediaExtension
 {
-    private static readonly HashSet<string> OggExtensions = new(StringComparer.OrdinalIgnoreCase) { ".ogg", ".oga", ".opus" };
-
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -78,64 +74,24 @@ internal sealed class AiMediaExtension : IAiMediaExtension
             return Results.Problem(ex.Message, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var voice = await clients.Hear(caller.Brain.Value, ct).ConfigureAwait(false);
-        if (voice.Client is null)
-        {
-            return Results.Problem(voice.Unavailable ?? "Speech recognition is unavailable.", statusCode: StatusCodes.Status503ServiceUnavailable);
-        }
-
-        using var client = voice.Client;
-        return await ExecuteTranscribeAsync(client, voice.Model, audioBytes, mediaType, fileName, audioConverter, ct).ConfigureAwait(false);
-    }
-
-    private static async Task<IResult> ExecuteTranscribeAsync(
-        ISpeechToTextClient client, ModelId? modelId, byte[] audioBytes, string mediaType,
-        string fileName, IAudioConverter? audioConverter, CancellationToken ct)
-    {
-        string? tempInput = null;
-        string? tempWav = null;
+        var transcription = new TranscriptionService(clients, audioConverter);
         try
         {
-            var audioStream = await OpenUploadStreamAsync(audioBytes, mediaType, fileName, audioConverter, p => tempInput = p, p => tempWav = p, ct).ConfigureAwait(false);
-            await using (audioStream.ConfigureAwait(false))
+            var (result, unavailable) = await transcription.TranscribeAsync(
+                caller.Brain.Value, audioBytes, mediaType, fileName, ct).ConfigureAwait(false);
+            if (result is null)
             {
-                var response = await client.GetTextAsync(audioStream, new SpeechToTextOptions { ModelId = modelId?.Value }, ct).ConfigureAwait(false);
-                var text = response.Text?.Trim() ?? string.Empty;
-                if (text.Length > 1_000_000) { return Results.Problem("Transcription exceeds the response limit.", statusCode: StatusCodes.Status409Conflict); }
-                var model = !string.IsNullOrWhiteSpace(response.ModelId) ? response.ModelId : modelId?.Value ?? string.Empty;
-                return Results.Json(new TranscriptionResponse(text, model), PluginsMediaJsonContext.Default.TranscriptionResponse);
+                return Results.Problem(unavailable ?? "Speech recognition is unavailable.", statusCode: StatusCodes.Status503ServiceUnavailable);
             }
+
+            if (result.Text.Length > 1_000_000) { return Results.Problem("Transcription exceeds the response limit.", statusCode: StatusCodes.Status409Conflict); }
+            return Results.Json(new TranscriptionResponse(result.Text, result.Model), PluginsMediaJsonContext.Default.TranscriptionResponse);
         }
         catch (NotSupportedException error) { return Results.Problem(error.Message, statusCode: StatusCodes.Status503ServiceUnavailable); }
         catch (ArgumentException error) { return Results.Problem(error.Message, statusCode: StatusCodes.Status400BadRequest); }
         catch (UnauthorizedAccessException error) { return Results.Problem(error.Message, statusCode: StatusCodes.Status403Forbidden); }
         catch (InvalidOperationException error) { return Results.Problem(error.Message, statusCode: StatusCodes.Status409Conflict); }
-        finally { DeleteIfPresent(tempWav); DeleteIfPresent(tempInput); }
     }
-
-    private static async Task<Stream> OpenUploadStreamAsync(
-        byte[] audioBytes, string mediaType, string fileName, IAudioConverter? audioConverter,
-        Action<string> setInput, Action<string> setWav, CancellationToken ct)
-    {
-        if (IsOggOrOpus(fileName, mediaType) && audioConverter is not null)
-        {
-            var ext = Path.GetExtension(fileName);
-            if (string.IsNullOrWhiteSpace(ext)) { ext = ".ogg"; }
-            var tempInput = Path.Combine(Path.GetTempPath(), $"db_voice_{Guid.NewGuid():N}{ext}");
-            setInput(tempInput);
-            await File.WriteAllBytesAsync(tempInput, audioBytes, ct).ConfigureAwait(false);
-            var tempWav = audioConverter.ConvertToWav(tempInput);
-            setWav(tempWav);
-            return File.OpenRead(tempWav);
-        }
-
-        return new MemoryStream(audioBytes, writable: false);
-    }
-
-    private static bool IsOggOrOpus(string fileName, string mediaType)
-        => OggExtensions.Contains(Path.GetExtension(fileName))
-            || string.Equals(mediaType, "audio/ogg", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(mediaType, "audio/opus", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<(byte[] Bytes, string MediaType, string FileName)> ReadAudioUploadAsync(HttpRequest request, CancellationToken ct)
     {
@@ -189,10 +145,5 @@ internal sealed class AiMediaExtension : IAiMediaExtension
 
         if (total == 0) { throw new ArgumentException("Media must contain between 1 byte and 8 MiB."); }
         return ms.ToArray();
-    }
-
-    private static void DeleteIfPresent(string? path)
-    {
-        if (path is not null && File.Exists(path)) { File.Delete(path); }
     }
 }
