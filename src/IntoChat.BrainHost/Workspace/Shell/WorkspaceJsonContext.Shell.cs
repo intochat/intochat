@@ -3,7 +3,6 @@ using IntoChat.Invocation;
 using IntoChat.Units;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Apps.Social;
-using IntoChat.Modules.Apps.Spaces;
 using IntoChat.Modules.Flutter;
 using IntoChat.Modules.Flutter.Screens;
 using IntoChat.Modules.Flutter.WebBrowser;
@@ -42,25 +41,9 @@ namespace IntoChat.Modules.Apps;
 [JsonSerializable(typeof(StudioRecordRecentResponse))]
 [JsonSerializable(typeof(PortableBrainSnapshot))]
 [JsonSerializable(typeof(BehaviorScriptManifest))]
-[JsonSerializable(typeof(CreateSpaceRequest))]
-[JsonSerializable(typeof(ConfigureSpaceRequest))]
-[JsonSerializable(typeof(UpsertCategoryRequest))]
-[JsonSerializable(typeof(CreateChannelRequest))]
-[JsonSerializable(typeof(UpsertSpaceMemberRequest))]
-[JsonSerializable(typeof(CreateInviteRequest))]
-[JsonSerializable(typeof(InviteUriResponse))]
-[JsonSerializable(typeof(RedeemSpaceInviteRequest))]
-[JsonSerializable(typeof(CrystallizeSkillRequest))]
-[JsonSerializable(typeof(PublishFeedPostRequest))]
-[JsonSerializable(typeof(ReactFeedPostRequest))]
-[JsonSerializable(typeof(CommentFeedPostRequest))]
-[JsonSerializable(typeof(IdResponse))]
 [JsonSerializable(typeof(PostPage))]
 [JsonSerializable(typeof(SocialPost))]
 [JsonSerializable(typeof(SocialPost[]))]
-[JsonSerializable(typeof(CrystallizedThreadBundlePayload))]
-[JsonSerializable(typeof(CrystallizedTurnItem))]
-[JsonSerializable(typeof(CrystallizedTurnItem[]))]
 [JsonSerializable(typeof(Dictionary<string, bool>), TypeInfoPropertyName = "DictionaryStringBoolean")]
 [JsonSerializable(typeof(FriendsRecord))]
 [JsonSerializable(typeof(PendingFriendCode))]
@@ -70,7 +53,6 @@ namespace IntoChat.Modules.Apps;
 [JsonSerializable(typeof(FriendsChanged))]
 [JsonSerializable(typeof(FriendAdded))]
 [JsonSerializable(typeof(FriendRemoved))]
-[JsonSerializable(typeof(FlutterJsonRpcWire))]
 [JsonSerializable(typeof(ConnectResponse))]
 [JsonSerializable(typeof(ActDeliveredResponse))]
 [JsonSerializable(typeof(SpecialistOpenPayload))]
@@ -100,18 +82,8 @@ namespace IntoChat.Modules.Apps;
 [JsonSerializable(typeof(WebBrowserEndpoints.BrowserDisconnect))]
 [JsonSerializable(typeof(WebBrowserEndpoints.BrowserUnavailable))]
 [JsonSerializable(typeof(DeliveredResponse))]
-[JsonSerializable(typeof(ProblemReportInput))]
-[JsonSerializable(typeof(ProblemReport))]
 [JsonSerializable(typeof(WorkspaceEndpoints.NavigationCommand))]
 [JsonSerializable(typeof(WorkspaceEndpoints.NeuronCommand))]
-[JsonSerializable(typeof(DynamicScreenState))]
-[JsonSerializable(typeof(ComposedViewSpec))]
-[JsonSerializable(typeof(ComposedNodeSpec))]
-[JsonSerializable(typeof(ComposedNodeSpec[]))]
-[JsonSerializable(typeof(ActionBinding))]
-[JsonSerializable(typeof(ActionBinding[]))]
-[JsonSerializable(typeof(DynamicScreenComposeResult))]
-[JsonSerializable(typeof(DynamicScreenAct))]
 internal sealed partial class WorkspaceJsonContext : JsonSerializerContext;
 
 internal static class FriendsJson

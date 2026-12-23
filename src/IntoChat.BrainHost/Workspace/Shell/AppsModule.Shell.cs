@@ -1,7 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Chat;
 using IntoChat.Invocation;
-using IntoChat.Modules.Apps.Spaces;
 using IntoChat.Modules.ArtCraft.Backends;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -31,6 +30,5 @@ public sealed partial class WorkspaceModule
     {
         AppsEndpoints.Map(endpoints);
         ArtCraftWebEndpoints.Map(endpoints);
-        SpaceEndpoints.Map(endpoints);
     }
 }
