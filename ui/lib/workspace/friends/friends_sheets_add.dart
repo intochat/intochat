@@ -135,7 +135,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
               ),
               const SizedBox(height: 16),
               if (activeError != null) ...[
-                UiErrorBanner(
+                FriendlyErrorBanner(
                   key: const ValueKey('add-friend-sheet-error'),
                   error: activeError,
                   margin: const EdgeInsets.only(bottom: 12),

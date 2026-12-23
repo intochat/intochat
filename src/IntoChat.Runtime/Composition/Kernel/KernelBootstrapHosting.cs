@@ -53,7 +53,7 @@ internal static class KernelBootstrapHosting
                 : (builder.Configuration[IntoChatOSNames.TopologyKey] ?? IntoChatOSNames.TopologyLocal),
             [IntoChatOSNames.BindKey] = manifest.AllowLanMobile ? "0.0.0.0" : null,
             [IntoChatOSNames.SocketPathKey] = manifest.SocketPath,
-            [IntoChat.Host.Custody.HostCustodyHosting.PortablePassphraseConfigurationKey] = manifest.PortablePassphrase,
+            ["IntoChatOS:Custody:PortablePassphrase"] = manifest.PortablePassphrase,
         });
 
         if (string.IsNullOrWhiteSpace(manifest.SocketPath) || manifest.AllowLanMobile)

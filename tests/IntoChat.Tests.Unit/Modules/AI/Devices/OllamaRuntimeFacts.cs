@@ -128,20 +128,6 @@ public sealed class OllamaRuntimeFacts
         var delScript = new Script("{}", HttpStatusCode.OK);
         await Runtime(delScript).Remove(new ModelId("qwen3.5:4b"), Ct);
         Assert.Equal(HttpMethod.Delete, delScript.RequestMethod);
-
-        using var writer = new StringWriter();
-        var sink = new ConsolePullProgress(writer);
-        await foreach (var update in OllamaRuntime.Pull(new Script("{\"status\":\"pulling manifest\"}\n{\"status\":\"pulling manifest\"}\n{\"status\":\"success\"}"), new Uri("http://localhost:11434"), new ModelId("qwen3.5:4b"), Ct))
-        {
-            sink.Report(update);
-        }
-        Assert.Equal(2, writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
-
-        var okEnv = FakeProbeEnvironment.FromJson(NoModelWithPull("{\"status\":\"success\"}"));
-        using var pullWriter = new StringWriter();
-        Assert.Equal(0, await Preflight.PullIfRequestedAsync(okEnv, LauncherCommand.Parse(["preflight", "--pull"]), await Collected(okEnv), pullWriter, Ct));
-        var badEnv = FakeProbeEnvironment.FromJson(NoModelWithPull("{\"error\":\"nope\"}"));
-        Assert.Equal(1, await Preflight.PullIfRequestedAsync(badEnv, LauncherCommand.Parse(["preflight", "--pull"]), await Collected(badEnv), pullWriter, Ct));
     }
 
     [Fact]
@@ -199,13 +185,4 @@ public sealed class OllamaRuntimeFacts
         Assert.False((await failRuntime.Probe(Ct)).Reachable);
         Assert.Equal(2, failCalls);
     }
-
-    private static Task<PreflightReport> Collected(IProbeEnvironment environment)
-        => Preflight.CollectAsync(environment, new PreflightOptions(new LocalModelOptions(), true, "repo"), Ct);
-
-    private static string NoModelWithPull(string pullBody)
-        => "{\"os\":\"linux\",\"freeBytes\":{\"*\":200000000000},\"http\":{"
-            + "\"GET http://localhost:11434/api/version\":{\"status\":200,\"body\":\"{}\"},"
-            + "\"GET http://localhost:11434/api/tags\":{\"status\":200,\"body\":\"{\\\"models\\\":[]}\"},"
-            + "\"POST http://localhost:11434/api/pull\":{\"status\":200,\"body\":" + JsonSerializer.Serialize(pullBody) + "}}}";
 }

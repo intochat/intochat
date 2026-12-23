@@ -49,16 +49,15 @@ internal static class AiIntegrations
         _ => throw new NotSupportedException($"{provider} has no hosted endpoint."),
     };
 
-    internal static AiProvider[] KeyedProviders { get; } = [.. BrainEntries.KeyedProviderIds.Select(id => id switch
-    {
-        "openai" => AiProvider.OpenAI,
-        "anthropic" => AiProvider.Anthropic,
-        "google" => AiProvider.Google,
-        "xai" => AiProvider.XAI,
-        "openrouter" => AiProvider.OpenRouter,
-        "azure-foundry" => AiProvider.AzureFoundry,
-        _ => throw new NotSupportedException($"'{id}' has no AI provider."),
-    })];
+    internal static AiProvider[] KeyedProviders { get; } =
+    [
+        AiProvider.OpenAI,
+        AiProvider.Anthropic,
+        AiProvider.Google,
+        AiProvider.XAI,
+        AiProvider.OpenRouter,
+        AiProvider.AzureFoundry,
+    ];
 
     private static IntegrationSchema Provider(string id, string displayName)
         => IntegrationSchema.For(id, displayName).RequiresSecret(ApiKeyField).OffersSetting(EndpointField);

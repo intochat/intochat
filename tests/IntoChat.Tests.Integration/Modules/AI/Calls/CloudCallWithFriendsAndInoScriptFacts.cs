@@ -1,17 +1,16 @@
 using System.Text;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Capabilities.Http;
 using IntoChat.Components;
 using IntoChat.Testing;
-using IntoChat.Apps.Creator;
 using IntoChat.Modules.AI.Calls;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Calls.Infrastructure;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Tests.Integration.Journeys;
+using IntoChat.Tests.Support.Chat;
 using IntoChat.Tests.Support.Fakes;
 using IntoChat.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.AI;
@@ -30,8 +29,6 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static NeuronId IndexOf(Person person) => new(person.Brain, Threads.Type, IThreadDirectory.DefaultKey);
-
     [Fact]
     public async Task CloudVideoCallWithFriends_JoinsPlansAndKeepsADurablePerParticipantTranscript()
     {
@@ -40,25 +37,19 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
             fakes => fakes.Llm(LlmScript.New()).Configure(services =>
             {
                 services.AddSingleton<IChatClient>(new RecordingChatClient("unused"));
-                services.AddSingleton(new IntoChat.Host.Conversations.ConversationDefaults("ino"));
             }),
             Ct);
 
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
         await alice.Befriend(bob, Ct);
 
-        // 1. A shared room for Alice + Bob; the default Ino scripts are mounted without a call script.
-        var aliceIndex = alice.Get<IThreadDirectory>(IndexOf(alice));
+        var aliceIndex = TestChatShelf.For(alice);
         var conversationId = await aliceIndex.CreateShared("Weekend Trip Call", ThreadKind.SharedRoom, "weekend-trip-call");
-        await alice.Get<IConversation>(conversationId).Configure(
+        await TestChatThread.For(alice, conversationId).Configure(
             ThreadTrustPosture.CrossBrainShared,
             ThreadKind.SharedRoom,
             "Weekend Trip Call");
-        await alice.Get<IConversation>(conversationId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
-
-        Assert.DoesNotContain(
-            InoBehaviorScripts.DefaultScripts,
-            static s => s.ScriptId == "ino/ino-call-orchestrator");
+        await TestChatThread.For(alice, conversationId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
 
         // 2. Plan and join a cloud LiveKit video call through the call transport boundary.
         var config = new ConfigurationBuilder()

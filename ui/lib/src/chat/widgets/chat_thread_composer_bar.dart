@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../design/patterns/patterns.dart';
+import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
 import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';

@@ -1,10 +1,9 @@
-using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Host.Orleans;
-using IntoChat.Testing;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Prompts;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Testing;
+using IntoChat.Tests.Support.Chat;
 using IntoChat.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,8 +28,8 @@ public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
         using var owner = edge.Enter(edge.Person("owner", "owner", brain));
 
         var id = ConversationId.New();
-        var thread = SiloNeurons.Get<IConversation>(host.Services, new NeuronId(brain, IConversation.Type, IConversation.KeyOf(id)));
-        var directory = SiloNeurons.Get<IThreadDirectory>(host.Services, new NeuronId(brain, Threads.Type, IThreadDirectory.DefaultKey));
+        var thread = new TestChatThread(host.Services, ChatDefaults.ThreadId(brain, id));
+        var directory = new TestChatShelf(host.Services, brain);
         await directory.Open(id.Value);
         await thread.Seat("ino", InoAssistantDefinition.For(new UserSettingsState { DisplayName = "Owner" }));
 
@@ -68,6 +67,6 @@ public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
         script.ShouldBeFinished();
     }
 
-    private static Task<ConversationView> WaitAsync(IConversation thread, Func<ConversationView, bool> done)
+    private static Task<ConversationView> WaitAsync(TestChatThread thread, Func<ConversationView, bool> done)
         => AsyncWait.ForValueAsync(() => thread.Read(), done, timeout: TimeSpan.FromSeconds(10), ct: Ct);
 }

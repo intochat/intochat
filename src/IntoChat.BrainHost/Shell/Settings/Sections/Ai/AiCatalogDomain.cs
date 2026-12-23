@@ -4,7 +4,7 @@ using IntoChat.Rules;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI.Connections;
-using IntoChat.Host.Client;
+using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;

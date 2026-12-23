@@ -18,17 +18,28 @@ public sealed partial class NeuronsEdge
         return await _client.ConnectSynapseAsync(request, new CallOptions(_headers, cancellationToken: ct)).ConfigureAwait(false);
     }
 
-    internal async ValueTask DisconnectSynapseAsync(string synapseId, CancellationToken ct = default)
+    public ValueTask DisconnectSynapseAsync(string synapseId, CancellationToken ct = default)
     {
         var request = new DisconnectSynapseRequest { BrainId = _brain, SynapseId = synapseId };
-        _ = await _client.DisconnectSynapseAsync(request, new CallOptions(_headers, cancellationToken: ct)).ConfigureAwait(false);
+        _ = _client.DisconnectSynapse(request, new CallOptions(_headers, cancellationToken: ct));
+        return ValueTask.CompletedTask;
     }
 
-    internal async ValueTask<string> SendSignalAsync(string signalName, string payloadJson, CancellationToken ct = default)
+    public async ValueTask<string> SendSignalAsync(string signalName, string payloadJson, CancellationToken ct = default)
     {
         var request = new SendSignalRequest { BrainId = _brain, SignalName = signalName, PayloadJson = payloadJson };
         var reply = await _client.SendSignalAsync(request, new CallOptions(_headers, cancellationToken: ct)).ConfigureAwait(false);
         return reply.CauseId;
+    }
+
+    public async ValueTask<(string CauseId, string SourceNeuronId, string PayloadJson)> AskSignalJsonAsync(
+        string requestSignalName,
+        string requestPayloadJson,
+        string expectedReplySignalName,
+        CancellationToken ct = default)
+    {
+        var proto = await AskSignalAsync(requestSignalName, requestPayloadJson, expectedReplySignalName, ct).ConfigureAwait(false);
+        return (proto.CauseId, proto.SourceNeuronId, proto.PayloadJson);
     }
 
     internal async ValueTask<BrainImpulseProto> AskSignalAsync(string requestSignalName, string requestPayloadJson, string expectedReplySignalName, CancellationToken ct = default)

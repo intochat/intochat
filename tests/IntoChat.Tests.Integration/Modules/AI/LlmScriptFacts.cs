@@ -1,9 +1,9 @@
-using DigitalBrain;
-using IntoChat.Testing;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Modules.Web;
+using IntoChat.Testing;
 using IntoChat.Tests.Integration.Journeys;
+using IntoChat.Tests.Support.Chat;
 using IntoChat.Tests.Support.Fakes;
 using IntoChat.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.AI;
@@ -29,8 +29,7 @@ public sealed class LlmScriptFacts
             ct);
 
         var ada = os.Person("ada");
-        var conversation = ada.Get<IConversation>(
-            new NeuronId(ada.Brain, IConversation.Type, IConversation.KeyOf(ConversationId.Parse("main"))));
+        var conversation = TestChatThread.For(ada, ChatDefaults.ThreadId(ada.Brain, ConversationId.Parse("main")));
         await conversation.Seat("assistant", new AgentDefinition());
 
         await conversation.Say("What does Acme do?");
@@ -64,8 +63,7 @@ public sealed class LlmScriptFacts
             ct);
 
         var ada = os.Person("ada");
-        var conversation = ada.Get<IConversation>(
-            new NeuronId(ada.Brain, IConversation.Type, IConversation.KeyOf(ConversationId.Parse("extra"))));
+        var conversation = TestChatThread.For(ada, ChatDefaults.ThreadId(ada.Brain, ConversationId.Parse("extra")));
         await conversation.Seat("assistant", new AgentDefinition());
 
         await conversation.Say("First question.");
@@ -98,7 +96,7 @@ public sealed class LlmScriptFacts
         Assert.Contains("turn", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static Task<ConversationView> WaitForRunAsync(JourneyOS os, IConversation conversation, int expectedRuns, CancellationToken ct)
+    private static Task<ConversationView> WaitForRunAsync(JourneyOS os, TestChatThread conversation, int expectedRuns, CancellationToken ct)
         => AsyncWait.ForValueAsync(
             () => conversation.Read(),
             view => view.Active is null && view.Runs.Length >= expectedRuns,

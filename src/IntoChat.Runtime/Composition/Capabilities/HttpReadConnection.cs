@@ -1,5 +1,4 @@
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
@@ -27,14 +26,11 @@ public static class HttpConnectionHosting
     public static ModuleDescriptor Descriptor { get; } = new(
         new IntoChat.Modules.Options.ModuleId(Id),
         typeof(HttpConnectionHosting),
-        [typeof(HttpReadConnection)],
-        [],
-        [])
+        ConfigureServices)
     {
         Provides = [Capability.Http.V1],
         Secrets = [Secret.Named(AuthMethod)],
         Connectors = [Connector],
-        ConfigureServicesAction = ConfigureServices,
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)

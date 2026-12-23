@@ -3,9 +3,10 @@
 #:project ../../src/Modules/Infrastructure/Contracts/IntoChat.Modules.Infrastructure.Contracts.csproj
 #:property PublishAot=false
 using System.Text;
+using IntoChat.Chat;
 using IntoChat.Client;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Behaviors;
 using IntoChat.Modules.Linear.Signals;
 using IntoChat.Modules.RelateDb;
 
@@ -15,7 +16,7 @@ var model = Environment.GetEnvironmentVariable("SCRUM_MODEL"); // null = brain's
 using var brain = new Brain("scrum-master");
 var graph = brain.Get<IRelateGraph>();
 
-await foreach (var e in brain.On(typeof(LinearIssueCreated), typeof(LinearIssueUpdated), typeof(LinearCommentAdded), typeof(ReplyRequested)))
+await foreach (var e in brain.On(typeof(LinearIssueCreated), typeof(LinearIssueUpdated), typeof(LinearCommentAdded), typeof(AgentRequestRouted)))
 {
     switch (e.Signal)
     {
@@ -29,18 +30,18 @@ await foreach (var e in brain.On(typeof(LinearIssueCreated), typeof(LinearIssueU
             Console.WriteLine($"synced comment {comment.CommentId} on {comment.Identifier}");
             break;
 
-        case ReplyRequested msg when string.Equals(msg.AgentId, "scrum-master", StringComparison.OrdinalIgnoreCase):
+        case AgentRequestRouted msg when string.Equals(msg.TargetHandle, "scrum-master", StringComparison.OrdinalIgnoreCase):
             var context = await BuildGraphContextAsync(graph);
-            var reply = await brain.Get<IAgentAsk>($"scrum-{msg.Id.Value}-{msg.Entry.Value}")
+            var reply = await brain.Get<IAgentAsk>($"scrum-{msg.ConversationId.Value}-{msg.EntryId}")
                 .Ask(
                     "You are a concise, practical Scrum Master. Answer sprint and blocker questions using the Linear issue graph below. Use Linear MCP tools if additional live details or updates are needed.",
                     $"User message:\n{msg.Text}\n\nLinear issue graph:\n{context}",
                     model,
                     toolSources: ["connection/mcp/linear"]);
 
-            var conversation = brain.Get<IConversation>(IConversation.KeyOf(msg.Id));
-            await conversation.Post(reply, $"scrum-{msg.RunId}", runId: msg.RunId);
-            Console.WriteLine($"replied to {msg.Id.Value}/{msg.Entry.Value}");
+            var threadKey = ChatDefaults.KeyOf(msg.ConversationId);
+            await brain.SendAsync(new PostChatNote(threadKey, reply, $"scrum-{msg.EntryId}"));
+            Console.WriteLine($"replied to {msg.ConversationId.Value}/{msg.EntryId}");
             break;
     }
 }

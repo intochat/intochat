@@ -7,7 +7,6 @@ using IntoChat.Host.Primitives;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Mcp;
 using IntoChat.Treg;
@@ -306,73 +305,5 @@ public sealed class SkillImportFacts
             new Dictionary<string, string>(StringComparer.Ordinal) { [TregPreset.SlotName] = tregConnectionKey });
         Assert.Equal(tregConnectionKey, bound.Connections[TregPreset.SlotName]);
         Assert.Equal("Reverse Engineer Holiday Marketing", bound.Manifest.Title);
-    }
-
-    [Neuron(IConversation.Type)]
-    private sealed class RecordingConversation : Neuron, IConversation
-    {
-        private readonly List<ConversationEntry> _entries = [];
-        private readonly List<AgentRun> _runs = [];
-        private long _revision;
-
-        public static List<(string AgentId, AgentDefinition Definition)> SeatedCalls { get; } = [];
-        public static List<string> SaidTexts { get; } = [];
-
-        public static void Reset()
-        {
-            SeatedCalls.Clear();
-            SaidTexts.Clear();
-        }
-
-        public new Task Seat(string agentId, AgentDefinition definition)
-        {
-            SeatedCalls.Add((agentId, definition));
-            return Task.CompletedTask;
-        }
-
-        public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
-
-        public async Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
-        {
-            SaidTexts.Add(text);
-            var runId = $"r{_runs.Count + 1}";
-            var now = DateTimeOffset.UtcNow;
-            var userEntry = new Said(EntryIds.Said(runId), new Participant.Human(new AccountId("local")), now, text);
-            var replyEntry = new Said(EntryIds.Reply(runId), new Participant.Assistant("agent-rea-marketing"), now.AddMilliseconds(5), $"Teardown: {text}");
-            _entries.Add(userEntry);
-            _entries.Add(replyEntry);
-            _runs.Add(new AgentRun(runId, AgentRunStatus.Completed, text, now, now.AddMilliseconds(5), $"Teardown: {text}"));
-            _revision++;
-            await Publish(new ConversationChanged(ConversationId.Parse(Id.Key["conversations/".Length..]), _revision));
-            return runId;
-        }
-
-        public Task Stop() => Task.CompletedTask;
-        public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
-        public Task Invite(AccountId friend, BrainId? friendBrain = null, IntoChat.Components.Role role = IntoChat.Components.Role.Editor) => Task.CompletedTask;
-        public Task RemoveMember(AccountId account) => Task.CompletedTask;
-        public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;
-        public Task<IntoChat.Units.PublishedView> Act(string screenType, string screenKey, IntoChat.UI.Command command) => throw new NotSupportedException();
-        public Task Here() => Task.CompletedTask;
-        public Task Leave() => Task.CompletedTask;
-        public Task React(EntryId target, string emoji, bool remove = false) => Task.CompletedTask;
-        public Task Edit(EntryId target, string text) => Task.CompletedTask;
-        public Task Delete(EntryId target) => Task.CompletedTask;
-        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null) => Task.CompletedTask;
-        public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
-
-        public Task<ConversationView> Read(long? sinceRevision = null)
-        {
-            var convId = ConversationId.Parse(Id.Key["conversations/".Length..]);
-            return Task.FromResult(new ConversationView(
-                convId,
-                _revision,
-                [],
-                [.. _entries],
-                null,
-                [.. _runs],
-                false,
-                []));
-        }
     }
 }

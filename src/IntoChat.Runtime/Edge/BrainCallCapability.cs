@@ -10,7 +10,6 @@ using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Kernel.Composition.Kernel;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Integrations;
 
 namespace IntoChat.Kernel.Platform;
 

@@ -148,7 +148,7 @@ class _ShareFriendCodeSheetState extends State<_ShareFriendCodeSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (ctrl.error != null)
-                UiErrorBanner(
+                FriendlyErrorBanner(
                   error: ctrl.error!,
                   margin: const EdgeInsets.only(bottom: 12),
                   onDismiss: ctrl.dismissError,

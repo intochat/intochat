@@ -10,9 +10,9 @@ using IntoChat.Host.Http;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Calls.Infrastructure;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Voice;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -232,7 +232,7 @@ public sealed class SovereignUnixSocketAndCgroupFacts
         var audioOut = new CountingAudioOutput();
         var sink = new RecordingCallEventSink();
         var transcripts = new RecordingTranscriptWriter();
-        var conversation = NoOpProxy.Create<IConversation>();
+        var conversation = default(ChatThreadHandle);
         var talk = new TalkVoice(new StubRealtimeClient(session), new ModelId("local-voice"), RecordsItself: true, InputRate: 24_000, Unavailable: null);
         var tools = new TalkToolDispatcher(
             static (_, _) => Task.CompletedTask,

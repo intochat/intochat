@@ -5,8 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-const _conversationContract =
-    'IntoChat.OS.Modules.Flutter.Conversations.IConversation';
+const _conversationNeuronType = 'conversation';
 
 Map<String, dynamic> _delta(
   String entry,
@@ -71,7 +70,7 @@ void main() {
                 watched.add((contract, key, signal));
                 return deltas.stream;
               },
-              callNeuron: (contract, key, method, args) async {
+              askSignal: (_, _, _) async {
                 reads++;
                 return null;
               },
@@ -102,7 +101,11 @@ void main() {
     expect(loads, 1);
     expect(reads, 0);
     expect(watched, [
-      (_conversationContract, 'conversations/c-1', 'TextDelta'),
+      (
+        _conversationNeuronType,
+        'conversations/c-1',
+        'conversation.text-delta',
+      ),
     ]);
   });
 
@@ -110,7 +113,7 @@ void main() {
     final deltas = StreamController<Map<String, dynamic>>.broadcast();
     addTearDown(deltas.close);
     var reads = 0;
-    final calls = <(String, String, String, List<Object?>)>[];
+    final asked = <(String, Map<String, Object?>, String)>[];
 
     await tester.pumpWidget(
       MaterialApp(
@@ -127,11 +130,13 @@ void main() {
               knowsApp: (_) => false,
               watch: (_, _) => const Stream.empty(),
               watchSignal: (_, _, _) => deltas.stream,
-              callNeuron: (contract, key, method, args) async {
+              askSignal: (signalName, payload, expectedReply) async {
                 reads++;
-                calls.add((contract, key, method, args));
+                asked.add((signalName, payload, expectedReply));
                 return {
-                  'active': {'runId': 'r1', 'reply': 'hello '},
+                  'view': {
+                    'active': {'runId': 'r1', 'reply': 'hello '},
+                  },
                 };
               },
               onAction: (_) async => null,
@@ -152,14 +157,10 @@ void main() {
 
     expect(find.textContaining('hello world!'), findsOneWidget);
     expect(reads, 1);
-    expect(calls, [
-      (
-        _conversationContract,
-        'conversations/c-1',
-        'Read',
-        const <Object?>[null],
-      ),
-    ]);
+    expect(asked, hasLength(1));
+    expect(asked.single.$1, 'chat.conversation.read');
+    expect(asked.single.$2, {'threadId': 'conversations/c-1'});
+    expect(asked.single.$3, 'chat.conversation.snapshot');
   });
 
   testWidgets('an overlapping delta is not doubled', (tester) async {
@@ -290,7 +291,7 @@ void main() {
   });
 
   testWidgets(
-    'nested slot ViewHost inherits watchSignal and callNeuron from parent ViewHost',
+    'nested slot ViewHost inherits watchSignal and askSignal from parent ViewHost',
     (tester) async {
       final deltas = StreamController<Map<String, dynamic>>.broadcast();
       addTearDown(deltas.close);
@@ -307,10 +308,12 @@ void main() {
                 knowsApp: (_) => false,
                 watch: (_, _) => const Stream.empty(),
                 watchSignal: (_, _, _) => deltas.stream,
-                callNeuron: (_, _, _, _) async {
+                askSignal: (_, _, _) async {
                   reads++;
                   return {
-                    'active': {'runId': 'r1', 'reply': 'nested '},
+                    'view': {
+                      'active': {'runId': 'r1', 'reply': 'nested '},
+                    },
                   };
                 },
                 onAction: (_) async => null,

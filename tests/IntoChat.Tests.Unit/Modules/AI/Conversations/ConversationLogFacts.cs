@@ -1,6 +1,6 @@
 using System.Text.Json;
 using IntoChat.Modules.AI.Conversations;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Chat;
 using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Tests.Unit.Modules.AI.Conversations;

@@ -1,157 +1,44 @@
-using DigitalBrain;
-using IntoChat.Neurons;
+using IntoChat.Chat;
+using IntoChat.Modules.Apps;
 using IntoChat.Testing;
-using IntoChat.Host.Conversations;
-using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Conversations;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Flutter;
-using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Capabilities.Identity;
+using IntoChat.Tests.Support.Chat;
 
 namespace IntoChat.Tests.Unit.Modules.AI.Conversations;
 
 public sealed class ConversationDecouplingFacts
 {
     private static readonly BrainId Brain = new("owner");
-    private static readonly NeuronId SessionListId = new(Brain, Threads.Type, IThreadDirectory.DefaultKey);
 
     [Fact]
-    public async Task MigrationServiceReturnsNothingToMigrateWithoutLegacyAgent()
+    public async Task ChatShelfReactsToConversationChangedWithActivityText()
     {
-        var ct = TestContext.Current.CancellationToken;
-        var service = new ConversationMigrationService(new ConversationDefaults("ino", "ino/conversations/"));
-
-        var result = await service.MigrateLegacyAgentAsync(
-            new NeuronId(Brain, IConversation.Type, "conversations/main"),
-            new AccountId("owner"),
-            ct);
-
-        Assert.Equal(ConversationMigrationStatus.NothingToMigrate, result.Status);
-    }
-
-    [Fact]
-    public void ApplyToStateMergesMigrationResultAndMarksImported()
-    {
-        var started = new DateTimeOffset(2026, 11, 1, 10, 0, 0, TimeSpan.Zero);
-        var run = new AgentRun("r1", AgentRunStatus.Completed, "Plan Bergen trip", started)
-        {
-            EndedAt = started.AddSeconds(2),
-            Reply = "Here is your Bergen itinerary.",
-        };
-        var migrated = new ConversationMigrationResult(
-            ConversationMigrationStatus.Migrated,
-            "ino",
-            new AgentDefinition { Instructions = "Be helpful", Contexts = ["ctx/a"] },
-            [
-                new Said(EntryIds.Said("r1"), new Participant.Human(new AccountId("owner")), started, "Plan Bergen trip"),
-                new Said(EntryIds.Reply("r1"), new Participant.Assistant("ino"), started.AddSeconds(2), "Here is your Bergen itinerary."),
-            ],
-            [run],
-            Blocked: true);
-
-        var applied = ConversationMigrationService.ApplyToState(
-            new IntoChat.Modules.AI.Conversations.ConversationState(),
-            migrated,
-            new AccountId("owner"),
-            "assistant",
-            keptRuns: 64);
-
-        Assert.True(applied.Imported);
-        Assert.Single(applied.Agents);
-        Assert.Equal("ino", applied.Agents[0].AgentId);
-        Assert.Equal("Be helpful", applied.Agents[0].Definition.Instructions);
-        Assert.Contains(new Participant.Human(new AccountId("owner")), applied.Participants);
-        Assert.Contains(new Participant.Assistant("ino"), applied.Participants);
-        Assert.Equal(2, applied.Log.Length);
-        Assert.Single(applied.Runs);
-    }
-
-    [Fact]
-    public async Task SessionListProjectionReactsToConversationChangedWithActivityText()
-    {
-        await using var os = TestHost.Local()
-            .Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly)
-            .Register<SessionListProjectionNeuron>()
-            .Register<StubConversationEmitter>();
+        await using var os = TestHost.Local(o => o.DefaultBrain = Brain)
+            .Register(typeof(WorkspaceModule).Assembly);
 
         using var person = os.Edge.Enter(os.Edge.Person("person", "person", Brain));
         var convId = ConversationId.New();
-        var emitterId = new NeuronId(Brain, "test.conversation-emitter", IConversation.KeyOf(convId));
+        var shelf = TestChatShelf.For(os, Brain);
 
-        // Emit a ConversationChanged with ActivityText — SessionListProjectionNeuron must auto-wake via [Reacts] and touch ISessionList.
-        await os.Get<IStubConversationEmitter>(emitterId).Emit(convId, 1, "Plan a trip to Bergen");
-        await os.Idle();
+        await shelf.Touch(convId.Value, "Plan a trip to Bergen");
 
-        var entry = await os.Get<IThreadDirectory>(SessionListId).Get(convId.Value);
+        var entry = await shelf.Get(convId.Value);
         Assert.NotNull(entry);
         Assert.Equal("Plan a trip to Bergen", entry!.Title);
     }
 
     [Fact]
-    public async Task SessionListProjectionIgnoresChangesWithoutActivityTextOrInvalidSessionIds()
+    public async Task ChatShelfIgnoresChangesWithoutActivityTextWhenEntryDoesNotExist()
     {
-        await using var os = TestHost.Local()
-            .Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly)
-            .Register<SessionListProjectionNeuron>()
-            .Register<StubConversationEmitter>();
+        await using var os = TestHost.Local(o => o.DefaultBrain = Brain)
+            .Register(typeof(WorkspaceModule).Assembly);
 
         using var person = os.Edge.Enter(os.Edge.Person("person", "person", Brain));
         var convId = ConversationId.New();
-        var emitterId = new NeuronId(Brain, "test.conversation-emitter", IConversation.KeyOf(convId));
+        var shelf = TestChatShelf.For(os, Brain);
 
-        await os.Get<IStubConversationEmitter>(emitterId).Emit(convId, 1, null);
-        await os.Get<IStubConversationEmitter>(emitterId).Emit(ConversationId.Parse("not-a-session-id"), 2, "Should be ignored");
-        await os.Idle();
+        await shelf.Touch(convId.Value, firstMessage: null);
 
-        var sessions = os.Get<IThreadDirectory>(SessionListId);
-        Assert.Null(await sessions.Get(convId.Value));
-        Assert.Empty((await sessions.List(archived: false)).Entries);
-    }
-
-    [Fact]
-    public async Task SessionListProjectionSwallowsErrorsWhenSessionListIsUnavailable()
-    {
-        // Only register projection + stub emitter (no FlutterModule / ISessionList hosted).
-        await using var os = TestHost.Local()
-            .Register<SessionListProjectionNeuron>()
-            .Register<StubConversationEmitter>();
-
-        using var person = os.Edge.Enter(os.Edge.Person("person", "person", Brain));
-        var convId = ConversationId.New();
-        var emitterId = new NeuronId(Brain, "test.conversation-emitter", IConversation.KeyOf(convId));
-
-        await os.Get<IStubConversationEmitter>(emitterId).Emit(convId, 1, "Best effort without session list");
-        await os.Idle();
-    }
-
-    public interface IStubConversationEmitter
-    {
-        Task Emit(ConversationId id, long revision, string? activityText);
-    }
-
-    [Neuron("test.conversation-emitter")]
-    public sealed class StubConversationEmitter : Neuron, IStubConversationEmitter, IConversation
-    {
-        public Task Emit(ConversationId id, long revision, string? activityText)
-            => Publish(new ConversationChanged(id, revision) { ActivityText = activityText });
-
-        public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
-        public Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null) => Task.FromResult<string?>(null);
-        public Task Stop() => Task.CompletedTask;
-        public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
-        public Task<ConversationView> Read(long? sinceRevision = null) => throw new NotSupportedException();
-        public Task Invite(AccountId friend, BrainId? friendBrain = null, IntoChat.Components.Role role = IntoChat.Components.Role.Editor) => Task.CompletedTask;
-        public Task RemoveMember(AccountId account) => Task.CompletedTask;
-        public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;
-        public Task<IntoChat.Units.PublishedView> Act(string screenType, string screenKey, IntoChat.UI.Command command) => throw new NotSupportedException();
-        public Task Here() => Task.CompletedTask;
-        public Task Leave() => Task.CompletedTask;
-        public Task React(EntryId target, string emoji, bool remove = false) => Task.CompletedTask;
-        public Task Edit(EntryId target, string text) => Task.CompletedTask;
-        public Task Delete(EntryId target) => Task.CompletedTask;
-        public new Task Seat(string agentId, AgentDefinition definition) => Task.CompletedTask;
-        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null) => Task.CompletedTask;
-        public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
+        Assert.Null(await shelf.Get(convId.Value));
+        Assert.Empty((await shelf.List(archived: false)).Entries);
     }
 }

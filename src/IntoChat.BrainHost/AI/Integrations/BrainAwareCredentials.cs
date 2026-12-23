@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Integrations;
-using IntoChat.Host.Client;
+using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.AI.Models;
 

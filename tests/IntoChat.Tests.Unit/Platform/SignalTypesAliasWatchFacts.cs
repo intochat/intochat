@@ -1,10 +1,10 @@
-using DigitalBrain;
-using IntoChat.Testing;
+using IntoChat.Chat;
 using IntoChat.Host.Kernel;
 using IntoChat.Kernel.Platform;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Testing;
+using IntoChat.Tests.Support.Chat;
 
 namespace IntoChat.Tests.Unit.Platform;
 
@@ -37,12 +37,11 @@ public sealed class SignalTypesAliasWatchFacts
     public async Task ConversationNeuron_BeginReply_PublishesConversationChangedWithActiveRun()
     {
         var brain = new BrainId("local");
-        using var person = IntoChat.Tests.TestEdge.Authority.Enter(
-            IntoChat.Tests.TestEdge.Authority.Person("local", "local", brain));
-        await using var os = TestHost.Local()
+        await using var os = TestHost.Local(o => o.DefaultBrain = brain)
             .Register<ConversationNeuron>();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
 
-        var conv = os.Get<IConversation>(new NeuronId(brain, "conversation", "conversations/main"));
+        var conv = TestChatThread.For(os, new NeuronId(brain, "conversation", "conversations/main"));
         await conv.Configure(ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant, "Ino", "ino");
         var before = await conv.Read();
 

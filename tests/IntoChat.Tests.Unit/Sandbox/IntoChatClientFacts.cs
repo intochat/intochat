@@ -243,6 +243,13 @@ public sealed class IntoChatClientFacts
                 return JsonResponse(new SandboxInvokeResponse("null"));
             }
 
+            if (request.Uri.AbsolutePath == "/edge/sandbox/brain/send")
+            {
+                invokedArgs.Add(request.Body);
+                bodyFinished.TrySetResult();
+                return JsonResponse(new { causeId = "c-1" });
+            }
+
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
 
@@ -251,9 +258,8 @@ public sealed class IntoChatClientFacts
 
         const string scriptV1 = """
             using DigitalBrain;
-            using IntoChat.Modules.Flutter.Conversations;
+            using IntoChat.Chat;
 
-            var conv = Brain.Get<IConversation>("worker-slot");
             await foreach (var ev in Brain.On<LocalSampleSignal>(ct: ct))
             {
                 if (ev.Signal.Status == "boom")
@@ -262,7 +268,7 @@ public sealed class IntoChatClientFacts
                 }
 
                 await Task.Yield();
-                await conv.PostReply("bot", "v1:" + ev.Signal.Status, ct: ct);
+                await Brain.SendAsync(new PostChatAssistantReply("worker-slot", "bot", "v1:" + ev.Signal.Status), ct);
             }
 
             [Signal("sample.signal")]
@@ -271,12 +277,11 @@ public sealed class IntoChatClientFacts
 
         const string scriptV2 = """
             using DigitalBrain;
-            using IntoChat.Modules.Flutter.Conversations;
+            using IntoChat.Chat;
 
-            var conv = Brain.Get<IConversation>("worker-slot");
             await foreach (var ev in Brain.On<LocalSampleSignal>(ct: ct))
             {
-                await conv.PostReply("bot", "v2:" + ev.Signal.Status, ct: ct);
+                await Brain.SendAsync(new PostChatAssistantReply("worker-slot", "bot", "v2:" + ev.Signal.Status), ct);
             }
 
             [Signal("sample.signal")]

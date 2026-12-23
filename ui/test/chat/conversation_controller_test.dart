@@ -132,14 +132,13 @@ Map<String, dynamic> _delta(
 
 void main() {
   group('ConversationRpc', () {
-    test('exposes canonical IConversation contract and methods', () {
-      expect(
-        ConversationRpc.contract,
-        'IntoChat.OS.Modules.Flutter.Conversations.IConversation',
-      );
-      expect(ConversationRpc.textDeltaSignal, 'TextDelta');
-      expect(ConversationRpc.readMethod, 'Read');
-      expect(ConversationRpc.sayMethod, 'Say');
+    test('exposes canonical conversation signal aliases', () {
+      expect(ConversationRpc.neuronType, 'conversation');
+      expect(ConversationRpc.textDeltaSignal, 'conversation.text-delta');
+      expect(ConversationRpc.readSignal, 'chat.conversation.read');
+      expect(ConversationRpc.snapshotSignal, 'chat.conversation.snapshot');
+      expect(ConversationRpc.sendMessageSignal, 'chat.message.send');
+      expect(ConversationRpc.messageSentSignal, 'chat.message.sent');
     });
 
     test('normalizeConversationKey trims and prefixes bare ids', () {
@@ -415,7 +414,7 @@ void main() {
           sentDraft = draft;
           sentAttachments = attachments;
         },
-        callNeuron: null,
+        askSignal: null,
         conversationKey: null,
       );
 
@@ -425,32 +424,33 @@ void main() {
     });
 
     test(
-      'falls back to callNeuron with ConversationRpc.contract and Say',
+      'falls back to askSignal with chat.message.send',
       () async {
         final controller = ConversationController();
         addTearDown(controller.dispose);
-        final calls = <(String, String, String, List<Object?>)>[];
+        final asked = <(String, Map<String, Object?>, String)>[];
 
         final ok = await controller.sendWithAttachments(
           draft: 'voice note',
           attachments: [_attachment()],
           explicitSend: null,
-          callNeuron: (contract, key, method, args) async {
-            calls.add((contract, key, method, args));
+          askSignal: (signalName, payload, expectedReply) async {
+            asked.add((signalName, payload, expectedReply));
             return null;
           },
           conversationKey: 'c-42',
         );
 
         expect(ok, isTrue);
-        expect(calls, hasLength(1));
-        final (contract, key, method, args) = calls.single;
-        expect(contract, ConversationRpc.contract);
-        expect(key, 'conversations/c-42');
-        expect(method, ConversationRpc.sayMethod);
-        expect(args[0], 'voice note');
-        expect(args[1], isNull);
-        expect(args[2], [ConversationRpc.attachmentToWireJson(_attachment())]);
+        expect(asked, hasLength(1));
+        final (signalName, payload, expectedReply) = asked.single;
+        expect(signalName, ConversationRpc.sendMessageSignal);
+        expect(expectedReply, ConversationRpc.messageSentSignal);
+        expect(payload['threadId'], 'conversations/c-42');
+        expect(payload['text'], 'voice note');
+        expect(payload['attachments'], [
+          ConversationRpc.attachmentToWireJson(_attachment()),
+        ]);
       },
     );
 
@@ -462,7 +462,7 @@ void main() {
         draft: 'nope',
         attachments: [_attachment()],
         explicitSend: null,
-        callNeuron: null,
+        askSignal: null,
         conversationKey: null,
       );
 

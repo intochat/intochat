@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Host.Client;
+using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Configuration;

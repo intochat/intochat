@@ -1,4 +1,4 @@
-using IntoChat.Aspire.Hosting;
+using IntoChat.Release.Hosting;
 
 namespace IntoChat.Aspire.Hosting;
 

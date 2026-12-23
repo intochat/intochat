@@ -76,6 +76,48 @@ class _TestUdsNeuronsService extends rpc.NeuronsServiceBase {
     grpc.ServiceCall call,
     pb.InspectBrainElementRequest request,
   ) async => pb.InspectBrainElementReply();
+
+  @override
+  Future<pb.SynapsesReply> getSynapses(
+    grpc.ServiceCall call,
+    pb.BrainScopeRequest request,
+  ) async => pb.SynapsesReply();
+
+  @override
+  Future<pb.SynapseProto> connectSynapse(
+    grpc.ServiceCall call,
+    pb.ConnectSynapseRequest request,
+  ) async => pb.SynapseProto();
+
+  @override
+  Future<pb.DisconnectSynapseReply> disconnectSynapse(
+    grpc.ServiceCall call,
+    pb.DisconnectSynapseRequest request,
+  ) async => pb.DisconnectSynapseReply();
+
+  @override
+  Future<pb.SendSignalReply> sendSignal(
+    grpc.ServiceCall call,
+    pb.SendSignalRequest request,
+  ) async => pb.SendSignalReply(causeId: 'c-1');
+
+  @override
+  Future<pb.BrainImpulseProto> askSignal(
+    grpc.ServiceCall call,
+    pb.AskSignalRequest request,
+  ) async => pb.BrainImpulseProto(causeId: 'c-1', payloadJson: '{}');
+
+  @override
+  Stream<pb.BrainImpulseProto> propagateSignal(
+    grpc.ServiceCall call,
+    pb.SendSignalRequest request,
+  ) async* {}
+
+  @override
+  Future<pb.LearnOutcomeReply> learnOutcome(
+    grpc.ServiceCall call,
+    pb.LearnOutcomeRequest request,
+  ) async => pb.LearnOutcomeReply(learned: true);
 }
 
 void main() {

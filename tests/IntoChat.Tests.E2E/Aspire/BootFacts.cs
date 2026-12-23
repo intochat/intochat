@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
@@ -219,7 +218,7 @@ public sealed class BootFacts(OsAppHostFixture host)
     {
         _ = scope;
         var payload = JsonSerializer.Serialize(new SendChatMessage("main", prompt), ChatJsonContext.Default.SendChatMessage);
-        _ = await edge.AskSignalAsync("chat.message.send", payload, "chat.message.sent", ct);
+        _ = await edge.AskSignalJsonAsync("chat.message.send", payload, "chat.message.sent", ct);
     }
 
     private static async Task WaitForChatThreadTextAsync(NeuronsEdge edge, string scope, string expectedText, CancellationToken ct)
@@ -230,7 +229,7 @@ public sealed class BootFacts(OsAppHostFixture host)
         var lastSnapshot = string.Empty;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            var reply = await edge.AskSignalAsync("chat.thread.read", payload, "chat.thread.snapshot", ct);
+            var reply = await edge.AskSignalJsonAsync("chat.thread.read", payload, "chat.thread.snapshot", ct);
             lastSnapshot = reply.PayloadJson;
             if (lastSnapshot.Contains(expectedText, StringComparison.Ordinal)) { return; }
             await Task.Delay(100, ct);
