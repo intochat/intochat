@@ -17,10 +17,10 @@ public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
     private readonly Func<IReadOnlyList<MeshPeerTarget>> _peersSource;
     private readonly byte[] _encryptionKey32;
     private readonly Func<ECDsa> _signingKeyFactory;
-    private readonly ShardProtectionMode _protectionMode;
+    private readonly bool _isPublic;
     private readonly ConcurrentDictionary<string, string> _chunkToCipherCid = new(StringComparer.OrdinalIgnoreCase);
 
-    public ShardProtectionMode ProtectionMode => _protectionMode;
+    public bool IsPublic => _isPublic;
 
     public MeshPeerCasVfsBackend(
         BrainId brainId,
@@ -29,7 +29,7 @@ public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
         ReadOnlySpan<byte> encryptionKey32,
         Func<ECDsa> signingKeyFactory,
         TimeProvider? clock = null,
-        ShardProtectionMode protectionMode = ShardProtectionMode.PersonalAeadV2)
+        bool isPublic = false)
         : base(DefaultBackendId, BackendKind, httpClientFactory, clock)
     {
         ArgumentNullException.ThrowIfNull(peersSource);
@@ -43,7 +43,7 @@ public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
         _peersSource = peersSource;
         _encryptionKey32 = encryptionKey32[..32].ToArray();
         _signingKeyFactory = signingKeyFactory;
-        _protectionMode = protectionMode;
+        _isPublic = isPublic;
     }
 
     public override bool IsConnected => _peersSource().Count > 0;
@@ -53,7 +53,7 @@ public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
 
     public override async Task<string?> PutChunkWithCidAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
     {
-        var (cid, payload) = _protectionMode == ShardProtectionMode.PublicSignedV1
+        var (cid, payload) = _isPublic
             ? (ShardCid.Compute(bytes.Span), bytes.ToArray())
             : ZeroKnowledgeShardSealer.SealShard(_encryptionKey32, _brainId, DeriveShardIndex(chunkSha256), bytes.Span);
         _chunkToCipherCid[chunkSha256.ToLowerInvariant()] = cid.Value;
@@ -104,7 +104,7 @@ public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
     }
 
     private byte[] UnsealOrVerifyShard(string chunkSha256, ShardCid expectedCid, byte[] payload)
-        => _protectionMode == ShardProtectionMode.PublicSignedV1
+        => _isPublic
             ? (ShardCid.Compute(payload) == expectedCid ? payload : throw new CryptographicException($"Public shard CID mismatch for '{expectedCid}'."))
             : ZeroKnowledgeShardSealer.OpenShard(_encryptionKey32, _brainId, DeriveShardIndex(chunkSha256), expectedCid, payload);
 

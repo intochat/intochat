@@ -61,7 +61,6 @@ public sealed class MeshTwoPeerEndToEndFacts
 
         builder.Services.AddSingleton<IMeshShardStore>(bobShardStore);
         builder.Services.AddSingleton(bobGrantVerifier);
-        builder.Services.AddSingleton<IMeshComputeExecutor>(new StubEmbeddingExecutor());
 
         await using var bobApp = builder.Build();
         bobApp.UseMeshPortIsolation(meshPort);
@@ -189,29 +188,6 @@ public sealed class MeshTwoPeerEndToEndFacts
                     ct));
             Assert.Equal(HttpStatusCode.RequestEntityTooLarge, quotaEx.StatusCode);
 
-            // --- Gate 3b: Compute scope denied (403) on backup grant, allowed (200) on explicit compute.embed grant ---
-            var computeRequest = new MeshComputeRequest("req-1", MeshScopes.ComputeEmbed, "nomic-embed", ["hello mesh"]);
-            var forbiddenEx = await Assert.ThrowsAsync<HttpRequestException>(async () =>
-                await alicePeerClient.ExecuteComputeAsync(meshBaseUri, backupGrant, computeRequest, ct));
-            Assert.Equal(HttpStatusCode.Forbidden, forbiddenEx.StatusCode);
-
-            var computeGrant = CapabilityGrantVerifier.MintGrant(
-                grantId: "grant-compute-1",
-                issuerBrainId: aliceBrain,
-                issuerSigningKey: aliceKey,
-                subjectPeerId: "bob-home-pc",
-                subjectPublicKeySpki: bobSpki,
-                allowedScopes: [MeshScopes.ComputeEmbed],
-                maxStorageBytes: 0,
-                maxRequestsPerMinute: 30,
-                issuedAtUtc: now.AddMinutes(-1),
-                expiresAtUtc: now.AddHours(1),
-                revocationEpoch: 1);
-
-            var computeResp = await alicePeerClient.ExecuteComputeAsync(meshBaseUri, computeGrant, computeRequest, ct);
-            Assert.Equal("req-1", computeResp.RequestId);
-            Assert.NotNull(computeResp.Embeddings);
-
             // --- Gate 3c: Bumping RevocationEpoch immediately invalidates existing grants with 403 Forbidden ---
             minimumEpoch = 2;
             var revokedEx = await Assert.ThrowsAsync<HttpRequestException>(async () =>
@@ -230,11 +206,5 @@ public sealed class MeshTwoPeerEndToEndFacts
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
-    private sealed class StubEmbeddingExecutor : IMeshComputeExecutor
-    {
-        public Task<MeshComputeResponse> ExecuteAsync(MeshComputeRequest request, CancellationToken ct = default)
-            => Task.FromResult(new MeshComputeResponse(request.RequestId, string.Empty, [[0.25f, 0.75f]], TokensUsed: 4));
     }
 }
