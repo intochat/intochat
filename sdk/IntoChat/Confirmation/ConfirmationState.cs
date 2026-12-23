@@ -33,6 +33,18 @@ public sealed record ConfirmationState
     public ConfirmationResult? Known(string planId)
         => Entries.FirstOrDefault(entry => entry.Request.PlanId == planId)?.Result;
 
+    public ConfirmationResult? Known(string planId, DateTimeOffset now)
+    {
+        if (Entries.FirstOrDefault(entry => entry.Request.PlanId == planId) is not { } entry) { return null; }
+        if (entry.Result is not null) { return entry.Result; }
+        return entry.Request.ExpiresAt <= now
+            ? new ConfirmationResult(planId, ConfirmationOutcome.Expired, ConfirmationDenyReason.Expired, false)
+            : null;
+    }
+
+    public ConfirmationRequested[] Pending(DateTimeOffset now)
+        => [.. Entries.Where(entry => entry.Result is null && entry.Request.ExpiresAt > now).Select(entry => entry.Request)];
+
     public Outcome<ConfirmationState> Request(
         ConfirmationPlan plan, ConfirmationPrincipal requester, string raisedBy, ConfirmationPolicy policy, DateTimeOffset now)
     {
@@ -45,7 +57,7 @@ public sealed record ConfirmationState
             return SameRaiser(known, requester, raisedBy) && sameShape
                 ? new ConfirmationRefusals.AlreadyAsked(plan.Id) : new ConfirmationRefusals.AlreadyRequested(plan.Id);
         }
-        if (Entries.Count(entry => entry.Result is null && SameRaiser(entry, requester, raisedBy)) >= PendingLimit) { return new ConfirmationRefusals.TooManyWaiting(); }
+        if (Entries.Count(entry => entry.Result is null && entry.Request.ExpiresAt > now && SameRaiser(entry, requester, raisedBy)) >= PendingLimit) { return new ConfirmationRefusals.TooManyWaiting(); }
         var maxExpiry = plan.RequiresPerson ? MaxPersonExpiry : ConfirmationRules.DefaultExpiry;
         var expiry = plan.Expiry < maxExpiry ? plan.Expiry : maxExpiry;
         var request = new ConfirmationRequested(plan.Id, plan with { Expiry = expiry }, requester, policy, now + expiry);
@@ -71,7 +83,7 @@ public sealed record ConfirmationState
     {
         ArgumentNullException.ThrowIfNull(answerer);
 
-        if (Entries.FirstOrDefault(entry => entry.Request.PlanId == planId && entry.Result is null) is { } open
+        if (Entries.FirstOrDefault(entry => entry.Request.PlanId == planId && entry.Result is null && entry.Request.ExpiresAt > now) is { } open
             && open.Request.Plan.RequiresPerson
             && !answerer.IsPerson)
         {
@@ -94,7 +106,7 @@ public sealed record ConfirmationState
     {
         ArgumentNullException.ThrowIfNull(answerer);
 
-        if (Entries.FirstOrDefault(entry => entry.Request.PlanId == planId && entry.Result is null) is not { } open)
+        if (Entries.FirstOrDefault(entry => entry.Request.PlanId == planId && entry.Result is null && entry.Request.ExpiresAt > now) is not { } open)
         {
             return new ConfirmationRefusals.NotOpen(planId);
         }
@@ -117,6 +129,18 @@ public sealed record ConfirmationState
 
     public Outcome<ConfirmationState> Withdraw(string planId, DateTimeOffset now)
         => End(planId, ConfirmationOutcome.Denied, ConfirmationDenyReason.PlanInvalid, null, now);
+
+    public Outcome<ConfirmationState> Withdraw(string planId, Answerer caller, string raisedBy, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (Entries.FirstOrDefault(entry => entry.Request.PlanId == planId && entry.Result is null && entry.Request.ExpiresAt > now) is { } open
+            && !caller.IsPerson
+            && !string.Equals(open.RaisedBy, raisedBy, StringComparison.Ordinal))
+        {
+            return new ConfirmationRefusals.NotRaiser(planId);
+        }
+        return Withdraw(planId, now);
+    }
 
     public Outcome<ConfirmationState> Expire(string planId, DateTimeOffset now)
         => End(planId, ConfirmationOutcome.Expired, ConfirmationDenyReason.Expired, null, now);
