@@ -1,13 +1,9 @@
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart'
     show ButtonVariant, ControlSize;
 
-import '../../design/cards/approval_card.dart';
-import '../../design/cards/chart/chart_card.dart';
-import '../../design/cards/draft_card.dart';
-import '../../design/cards/job_card.dart';
-import '../../design/cards/secret_card.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/cards/approval_card.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/cards/chart/chart_card.dart';
 import '../../primitives/actions/button.dart';
-import '../../primitives/primitives.dart' show TagTone;
 import '../../primitives/primitives.dart' show IcInlineSaveState;
 import '../../wire/wire.dart';
 
@@ -69,51 +65,3 @@ ChartKind parseChartKind(String kind) => switch (parseWireChartKind(kind)) {
   WireChartKind.pie => ChartKind.pie,
   WireChartKind.columns => ChartKind.columns,
 };
-
-(String, TagTone) parseDiffChangeBadge(String changeKind) =>
-    switch (parseWireDiffChangeVariant(changeKind)) {
-      DiffChangeVariant.added => ('A', TagTone.done),
-      DiffChangeVariant.deleted => ('D', TagTone.error),
-      DiffChangeVariant.renamed => ('R', TagTone.accent),
-      DiffChangeVariant.modified => ('M', TagTone.working),
-    };
-
-DraftChannel parseDraftChannel(String channel) =>
-    switch (parseWireDraftChannel(channel)) {
-      WireDraftChannel.slack => DraftChannel.slack,
-      WireDraftChannel.sms => DraftChannel.sms,
-      WireDraftChannel.email => DraftChannel.email,
-    };
-
-DraftState parseDraftState(String status) =>
-    switch (parseWireDraftState(status)) {
-      WireDraftState.sending => DraftState.sending,
-      WireDraftState.sent => DraftState.sent,
-      WireDraftState.scheduled => DraftState.scheduled,
-      WireDraftState.discarded => DraftState.discarded,
-      WireDraftState.error => DraftState.error,
-      WireDraftState.pending => DraftState.pending,
-    };
-
-StepStatus parseJobStepStatus(String status) =>
-    switch (parseWireJobStepStatus(status)) {
-      WireJobStepStatus.running => StepStatus.running,
-      WireJobStepStatus.done => StepStatus.done,
-      WireJobStepStatus.failed => StepStatus.failed,
-      WireJobStepStatus.waiting => StepStatus.waiting,
-    };
-
-JobState parseJobState(String status) => switch (parseWireJobState(status)) {
-  WireJobState.done => JobState.done,
-  WireJobState.cancelled => JobState.cancelled,
-  WireJobState.error => JobState.error,
-  WireJobState.running => JobState.running,
-};
-
-SecretState parseSecretState(String status) =>
-    switch (parseWireSecretState(status)) {
-      WireSecretState.entering => SecretState.entering,
-      WireSecretState.saved => SecretState.saved,
-      WireSecretState.skipped => SecretState.skipped,
-      WireSecretState.pending => SecretState.pending,
-    };

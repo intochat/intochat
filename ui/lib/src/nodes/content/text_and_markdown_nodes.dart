@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../design/patterns/ui_markdown.dart';
+import 'package:intochat_os_flutter_shell/src/primitives/text/ui_markdown.dart';
 
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';

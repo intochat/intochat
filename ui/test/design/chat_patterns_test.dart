@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/src/design/patterns/patterns.dart';
+import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
 import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 

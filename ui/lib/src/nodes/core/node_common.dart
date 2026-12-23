@@ -8,7 +8,7 @@ import 'node_renderer.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../primitives/primitives.dart';
-import '../../design/cards/card_shell.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/cards/card_shell.dart';
 import '../../theme/icons/brand_visuals.dart';
 import '../../wire/wire.dart';
 

@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/src/chat/conversation_view.dart';
 import 'package:intochat_os_flutter_shell/src/composition/shell_activation.dart';
-import 'package:intochat_os_flutter_shell/src/design/patterns/patterns.dart';
+import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
 import 'package:intochat_os_flutter_shell/src/nodes/node_context.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_workspace_client.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/skill_bundle_card.dart';

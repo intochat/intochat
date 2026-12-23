@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../design/cards/chart/chart_card.dart';
-import '../../design/cards/table_card.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/cards/chart/chart_card.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/cards/table_card.dart';
 import '../../wire/wire.dart';
 import '../core/node_common.dart';
 import '../core/wire_widget_mappers.dart';
