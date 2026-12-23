@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using IntoChat.Modules.ArtCraft;
-using IntoChat.Modules.Google.Gmail;
 using IntoChat.Modules.Mcp;
 using IntoChat.Modules.Passenger;
 using IntoChat.Modules.Tools;
@@ -18,29 +17,6 @@ internal sealed record GitHubAppJwtWire(
     [property: JsonPropertyName("iat")] long Iat,
     [property: JsonPropertyName("exp")] long Exp,
     [property: JsonPropertyName("iss")] string Iss);
-
-internal sealed record GoogleDriveMetadataWire(
-    [property: JsonPropertyName("name")] string? Name = null,
-    [property: JsonPropertyName("mimeType")] string? MimeType = null,
-    [property: JsonPropertyName("parents")] string[]? Parents = null,
-    [property: JsonPropertyName("trashed")] bool? Trashed = null);
-
-internal sealed record GmailPageContinuationWire(
-    string ProviderToken,
-    string Connection,
-    string Mailbox,
-    long Generation);
-
-internal sealed record GmailWatchWireRequest(
-    [property: JsonPropertyName("topicName")] string TopicName,
-    [property: JsonPropertyName("labelIds")] string[] LabelIds,
-    [property: JsonPropertyName("labelFilterBehavior")] string LabelFilterBehavior);
-
-internal sealed record GmailCreateDraftWireRequest(
-    [property: JsonPropertyName("message")] GmailRawMessageWire Message);
-
-internal sealed record GmailRawMessageWire(
-    [property: JsonPropertyName("raw")] string Raw);
 
 internal sealed record McpSeedPayloadWire(
     [property: JsonPropertyName("url")] string? Url,
@@ -64,19 +40,11 @@ internal sealed record McpSeedPayloadWire(
 [JsonSerializable(typeof(FigCraftExportSummary))]
 [JsonSerializable(typeof(GitHubInstallTokenWire))]
 [JsonSerializable(typeof(GitHubAppJwtWire))]
-[JsonSerializable(typeof(GoogleDriveMetadataWire))]
-[JsonSerializable(typeof(GmailDraftRequest))]
-[JsonSerializable(typeof(GmailPageContinuationWire))]
-[JsonSerializable(typeof(GmailWatchWireRequest))]
-[JsonSerializable(typeof(GmailCreateDraftWireRequest))]
 [JsonSerializable(typeof(RemoteMcpPayload))]
 [JsonSerializable(typeof(McpSeedPayloadWire))]
 internal sealed partial class PluginsPascalJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(GmailWatchPush))]
-[JsonSerializable(typeof(GmailPubSubPush))]
-[JsonSerializable(typeof(GmailPubSubMessage))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Dictionary<string, object?>))]
 [JsonSerializable(typeof(SearxngResponse))]
@@ -100,17 +68,3 @@ internal sealed partial class PluginsWebJsonContext : JsonSerializerContext;
     PropertyNameCaseInsensitive = true)]
 internal sealed partial class PluginsCamelJsonContext : JsonSerializerContext;
 
-[JsonSourceGenerationOptions(
-    JsonSerializerDefaults.Web,
-    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-    PropertyNameCaseInsensitive = false)]
-[JsonSerializable(typeof(GmailInboxRequest))]
-[JsonSerializable(typeof(GmailInboxResult))]
-[JsonSerializable(typeof(GmailDraftRequest))]
-[JsonSerializable(typeof(GmailDraftPreviewResult))]
-[JsonSerializable(typeof(GmailCreateDraftRequest))]
-[JsonSerializable(typeof(GmailDraftCreationResult))]
-[JsonSerializable(typeof(GmailDraftOperationRequest))]
-[JsonSerializable(typeof(GmailDraftOperationResult))]
-[JsonSerializable(typeof(GmailFailure))]
-internal sealed partial class GmailStrictToolJsonContext : JsonSerializerContext;

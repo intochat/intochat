@@ -14,7 +14,6 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
-    <EmbeddedResource Include="Release/Distribution/companion-toolchain.json" LogicalName="IntoChat.Release.Distribution.companion-toolchain.json" />
     <AdditionalFiles Include="**/*.spec.md" />
   </ItemGroup>
   <ItemGroup>
@@ -28,11 +27,9 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
     <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Playwright" />
-    <PackageReference Include="MimeKit.Core" />
     <PackageReference Include="ModelContextProtocol.Core" />
     <PackageReference Include="Polly.Core" />
   </ItemGroup>
