@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 using IntoChat.Modules.Configuration;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Boot.Contracts;
-using IntoChat.Modules.Flutter.Aspire.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -158,7 +157,7 @@ public static class DevicesHostingExtensions
 
     internal static IEnumerable<string> PresenceTokens(IntoChatOSBuilder? brain)
     {
-        if (ShellHostingExtensions.TryGetPresenceToken(brain) is { Length: > 0 } shellToken)
+        if (ShellDevHosting.TryGetPresenceToken(brain) is { Length: > 0 } shellToken)
         {
             yield return shellToken;
         }

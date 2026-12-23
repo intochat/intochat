@@ -7,7 +7,7 @@ void main() {
       NodeContracts.of('view').contract,
       'IntoChat.Modules.Flutter.Views.IView',
     );
-    expect(NodeContracts.of('view').changed, 'FlutterViewChanged');
+    expect(NodeContracts.of('view').changed, 'ViewChanged');
     expect(
       NodeContracts.of('viewport').contract,
       'IntoChat.Modules.Flutter.Viewport.IViewport',

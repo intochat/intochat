@@ -134,7 +134,6 @@ public static partial class VisualCatalog
         ("Salesforce", "brand:salesforce", "#00A1E0", "Connector", ["ISalesforce", "salesforce", "brand:salesforce"]),
         ("Memory", "capability:memory", "#8B5CF6", "Intelligence", ["IMemory", "IMemoryEntry", "IPersonalMemory", "ai.memory", "ai.memory-entry", "ai.personal-memory", "memory", "capability:memory"]),
         ("Passenger IDE", "capability:codegraph", "#10B981", "Developer", ["passenger", "IMcpToolConnection", "connection/mcp/passenger", "passenger_activate_ide", "capability:codegraph"]),
-        ("Flutter UI", "capability:flutter", "#0EA5E9", "Developer", ["IFlutter", "flutter.ui", "flutter/ui", "flutter", "capability:flutter"]),
         ("Ino Studio", "brand:intochat", "#6366F1", "Studio", ["studio", "ino.studio", "ino/studio", "synapse.studio", "ino", "brand:intochat"]),
         ("System Traces", "capability:traces", "#F59E0B", "Diagnostics", ["ITraceReader", "trace.reader", "traces", "capability:traces"]),
         ("Web HTTPS", "capability:http", "#0EA5E9", "Network", ["IHttpRead", "http@1", "http", "capability:http"]),

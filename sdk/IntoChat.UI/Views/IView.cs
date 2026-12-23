@@ -13,4 +13,4 @@ public interface IView
 }
 
 [Signal("ui.view-changed")]
-public sealed record FlutterViewChanged(string Name, long Generation) : DigitalBrain.Signal;
+public sealed record ViewChanged(string Name, long Generation) : DigitalBrain.Signal;

@@ -2,7 +2,7 @@ using IntoChat.Modules.Flutter.Compute;
 
 namespace IntoChat.Modules.Flutter;
 
-public sealed class FlutterModuleOnTestOS
+public sealed class ComputeQuotaFacts
 {
     [Fact]
     public void ComputeBudgetResolvesTheBrainCapThenTheDeploymentCapThenUncapped()

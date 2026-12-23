@@ -1,3 +1,5 @@
+using IntoChat.Provisioning.Software;
+using IntoChat.Software;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
@@ -7,6 +9,7 @@ namespace IntoChat.Runtime.Hosting;
 public static partial class StaticWebShellExtensions
 {
     private const string ArtCraftPath = "/artcraft";
+    private static readonly SoftwareId ShellSoftwareId = new("intochat", "shell");
 
     public static WebApplication UseStaticWebShell(this WebApplication app)
     {
@@ -16,20 +19,93 @@ public static partial class StaticWebShellExtensions
             _ = app.UseResponseCompression();
         }
 
-        var webRoot = ResolveWebRoot(app.Environment, app.Logger);
-        if (webRoot is null)
-        {
-            return app;
-        }
-
-        var fileProvider = new PhysicalFileProvider(webRoot);
-        _ = app.Lifetime.ApplicationStopped.Register(fileProvider.Dispose);
         var contentTypes = new FileExtensionContentTypeProvider();
         contentTypes.Mappings[".wasm"] = "application/wasm";
-        _ = app.UseWhen(static context => !context.Request.Path.StartsWithSegments(ArtCraftPath), shell => ConfigureStaticShell(shell, fileProvider, contentTypes));
+
+        var softwareHost = app.Services.GetService<ISoftwareWebBundleHost>();
+        var softwareDescriptor = app.Services.GetService<ISoftwareRegistry>()?.Find(ShellSoftwareId);
+        if (softwareHost is not null && softwareDescriptor?.Hosting?.WebBundle is { ReleaseZipUrl.Length: > 0 })
+        {
+            _ = app.UseWhen(
+                static context => !context.Request.Path.StartsWithSegments(ArtCraftPath),
+                shell => shell.Use((context, next) => ServeSoftwareWebBundleAsync(context, next, softwareHost, softwareDescriptor, contentTypes)));
+        }
+
+        var webRoot = ResolveWebRoot(app.Environment, app.Logger);
+        if (webRoot is not null)
+        {
+            var fileProvider = new PhysicalFileProvider(webRoot);
+            _ = app.Lifetime.ApplicationStopped.Register(fileProvider.Dispose);
+            _ = app.UseWhen(
+                static context => !context.Request.Path.StartsWithSegments(ArtCraftPath),
+                shell => ConfigureStaticShell(shell, fileProvider, contentTypes));
+        }
+
         _ = app.Use(HandleMissingConfigJsonAsync);
         _ = app.UseRouting();
         return app;
+    }
+
+    private static async Task ServeSoftwareWebBundleAsync(
+        HttpContext context,
+        RequestDelegate next,
+        ISoftwareWebBundleHost softwareHost,
+        SoftwareDescriptor descriptor,
+        FileExtensionContentTypeProvider contentTypes)
+    {
+        if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        var path = context.Request.Path.Value ?? "/";
+        if (path == "/" || IsJoinSpaRoute(path))
+        {
+            var html = await softwareHost.ReadIndexHtmlAsync(descriptor, context.RequestAborted).ConfigureAwait(false);
+            if (html is not null)
+            {
+                context.Response.ContentType = "text/html; charset=utf-8";
+                if (HttpMethods.IsGet(context.Request.Method))
+                {
+                    await context.Response.WriteAsync(html, context.RequestAborted).ConfigureAwait(false);
+                }
+
+                return;
+            }
+        }
+        else
+        {
+            var assetPath = path.TrimStart('/');
+            var asset = await softwareHost.OpenAssetAsync(
+                descriptor,
+                assetPath,
+                context.Request.Headers.AcceptEncoding.ToString(),
+                context.RequestAborted).ConfigureAwait(false);
+            if (asset is not null)
+            {
+                await using (asset.Content.ConfigureAwait(false))
+                {
+                    if (!string.IsNullOrWhiteSpace(asset.ContentEncoding))
+                    {
+                        context.Response.Headers.ContentEncoding = asset.ContentEncoding;
+                        context.Response.Headers.Vary = "Accept-Encoding";
+                    }
+
+                    context.Response.ContentType = contentTypes.TryGetContentType(assetPath, out var mime)
+                        ? mime
+                        : "application/octet-stream";
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await asset.Content.CopyToAsync(context.Response.Body, context.RequestAborted).ConfigureAwait(false);
+                    }
+                }
+
+                return;
+            }
+        }
+
+        await next(context).ConfigureAwait(false);
     }
 
     private static Task HandleMissingConfigJsonAsync(HttpContext context, RequestDelegate next)
@@ -69,15 +145,18 @@ public static partial class StaticWebShellExtensions
     {
         if ((HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method))
             && ctx.Request.Path.Value is { } p
-            && p.StartsWith("/join/", StringComparison.OrdinalIgnoreCase)
-            && p["/join/".Length..].Trim('/') is { Length: >= 3 and <= 200 } code
-            && !code.Contains('/', StringComparison.Ordinal))
+            && IsJoinSpaRoute(p))
         {
             ctx.Request.Path = "/index.html";
         }
 
         return next(ctx);
     }
+
+    private static bool IsJoinSpaRoute(string path)
+        => path.StartsWith("/join/", StringComparison.OrdinalIgnoreCase)
+            && path["/join/".Length..].Trim('/') is { Length: >= 3 and <= 200 } code
+            && !code.Contains('/', StringComparison.Ordinal);
 
     private static string? ResolveWebRoot(IWebHostEnvironment environment, ILogger logger)
     {

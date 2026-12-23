@@ -17,7 +17,7 @@ internal sealed class ViewNeuron : UiNeuron<ViewState>, IView, IScreen
         var json = ViewValidation.Serialize(view);
         if (generation < Snapshot.Source || json == Snapshot.Json) { return; }
         var next = checked(Snapshot.Generation + 1);
-        await Save(new() { Json = json, Generation = next, Source = generation, Changes = Snapshot.Changes + 1 }, new FlutterViewChanged(FullKey, next));
+        await Save(new() { Json = json, Generation = next, Source = generation, Changes = Snapshot.Changes + 1 }, new ViewChanged(FullKey, next));
     }
 
     [Orleans.Concurrency.ReadOnly]

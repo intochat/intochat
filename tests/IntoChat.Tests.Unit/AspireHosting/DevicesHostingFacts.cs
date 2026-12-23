@@ -6,7 +6,6 @@ using Aspire.Hosting.ApplicationModel;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Aspire.Hosting;
 using IntoChat.Modules.Devices.Aspire.Hosting;
-using IntoChat.Modules.Flutter.Aspire.Hosting;
 using IntoChat.Boot.Contracts;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;
@@ -95,7 +94,7 @@ public sealed class DevicesHostingFacts
             var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions())
                 .WithShellFront(front);
 
-            Assert.Null(ShellHostingExtensions.TryGetPresenceToken(brain));
+            Assert.Null(ShellDevHosting.TryGetPresenceToken(brain));
             Assert.Null(DevicesHostingExtensions.ResolvePresenceToken(brain));
         }
         finally
@@ -125,7 +124,7 @@ public sealed class DevicesHostingFacts
             var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions())
                 .WithShellFront(front);
 
-            Assert.Null(ShellHostingExtensions.TryGetPresenceToken(brain));
+            Assert.Null(ShellDevHosting.TryGetPresenceToken(brain));
             var token = DevicesHostingExtensions.ResolvePresenceToken(brain);
             Assert.Equal(Base64Url.EncodeToString(rawBytes), token);
             Assert.Equal(PresenceProof.ComputeTokenHash(rawBytes), PresenceProof.ComputeTokenHash(token!));

@@ -1,6 +1,5 @@
 using Aspire.Hosting.Pipelines;
 using IntoChat.Host.Execution;
-using IntoChat.Modules.Flutter.Aspire.Hosting;
 using IntoChat.Release.Distribution;
 using Microsoft.Extensions.Configuration;
 
@@ -49,9 +48,9 @@ public static class LocalDevPipelineExtensions
 
     private static async Task BuildAndroidAsync(IDistributedApplicationBuilder builder, PipelineStepContext context)
     {
-        var (toolchain, flutterOptions) = ResolveToolchain(builder);
-        var isRelease = builder.Configuration.GetValue<bool>("Android:Release") || flutterOptions.ReleaseBuild;
-        await using var task = await context.ReportingStep.CreateTaskAsync($"Building IntoChat Flutter Android APK ({(isRelease ? "release" : "debug")})", context.CancellationToken);
+        var toolchain = ResolveToolchain(builder);
+        var isRelease = builder.Configuration.GetValue<bool>("Android:Release") || builder.Configuration.GetValue<bool>("IntoChatOS:Modules:shell:Hosting:ReleaseBuild");
+        await using var task = await context.ReportingStep.CreateTaskAsync($"Building IntoChat Shell Android APK ({(isRelease ? "release" : "debug")})", context.CancellationToken);
         var apkPath = await toolchain.BuildAndroidApkAsync(isRelease, builder.Configuration["Android:UiBase"], context.CancellationToken);
         await task.SucceedAsync($"Built Android APK: {apkPath}", context.CancellationToken);
     }
@@ -59,29 +58,28 @@ public static class LocalDevPipelineExtensions
     private static async Task BuildIosAsync(IDistributedApplicationBuilder builder, PipelineStepContext context)
     {
         RequireMacOs("iOS app", "build-ios");
-        var (toolchain, flutterOptions) = ResolveToolchain(builder);
-        var isRelease = builder.Configuration.GetValue<bool>("Ios:Release") || flutterOptions.ReleaseBuild;
+        var toolchain = ResolveToolchain(builder);
+        var isRelease = builder.Configuration.GetValue<bool>("Ios:Release") || builder.Configuration.GetValue<bool>("IntoChatOS:Modules:shell:Hosting:ReleaseBuild");
         var codesign = builder.Configuration.GetValue<bool>("Ios:Codesign");
-        await using var task = await context.ReportingStep.CreateTaskAsync($"Building IntoChat Flutter iOS app ({(isRelease ? "release" : "debug")}{(codesign ? ", signed" : ", no-codesign")})", context.CancellationToken);
-        var artifactPath = await toolchain.BuildIosAsync(isRelease, codesign, builder.Configuration["Ios:UiBase"] ?? flutterOptions.IosUiBase, context.CancellationToken);
+        await using var task = await context.ReportingStep.CreateTaskAsync($"Building IntoChat Shell iOS app ({(isRelease ? "release" : "debug")}{(codesign ? ", signed" : ", no-codesign")})", context.CancellationToken);
+        var artifactPath = await toolchain.BuildIosAsync(isRelease, codesign, builder.Configuration["Ios:UiBase"], context.CancellationToken);
         await task.SucceedAsync($"Built iOS artifact: {artifactPath}", context.CancellationToken);
     }
 
     private static async Task BuildMacOsAsync(IDistributedApplicationBuilder builder, PipelineStepContext context)
     {
         RequireMacOs("macOS app", "build-macos");
-        var (toolchain, flutterOptions) = ResolveToolchain(builder);
-        var isRelease = builder.Configuration.GetValue<bool>("MacOs:Release") || flutterOptions.ReleaseBuild;
-        await using var task = await context.ReportingStep.CreateTaskAsync($"Building IntoChat Flutter macOS app ({(isRelease ? "release" : "debug")})", context.CancellationToken);
+        var toolchain = ResolveToolchain(builder);
+        var isRelease = builder.Configuration.GetValue<bool>("MacOs:Release") || builder.Configuration.GetValue<bool>("IntoChatOS:Modules:shell:Hosting:ReleaseBuild");
+        await using var task = await context.ReportingStep.CreateTaskAsync($"Building IntoChat Shell macOS app ({(isRelease ? "release" : "debug")})", context.CancellationToken);
         var appPath = await toolchain.BuildMacOsDesktopAsync(isRelease, context.CancellationToken);
         await task.SucceedAsync($"Built macOS app: {appPath}", context.CancellationToken);
     }
 
-    private static (FlutterToolchain Toolchain, FlutterHostOptions Options) ResolveToolchain(IDistributedApplicationBuilder builder)
+    private static FlutterToolchain ResolveToolchain(IDistributedApplicationBuilder builder)
     {
-        var options = FlutterHostOptions.Overlay(new FlutterHostOptions(), builder.Configuration);
-        var uiDir = ShellHostingExtensions.ResolveFlutterWorkingDirectory(builder.AppHostDirectory, options.WorkingDirectory);
-        return (new FlutterToolchain(uiDir, FlutterHostLaunch.ResolveFlutterCommand(options, builder.Configuration)), options);
+        var uiDir = ShellDevHosting.ResolveUiDirectory(builder.AppHostDirectory, builder.Configuration["IntoChatOS:Modules:shell:Hosting:WorkingDirectory"]);
+        return new FlutterToolchain(uiDir, ShellDevHosting.ResolveFlutterCommand(builder.Configuration));
     }
 
     private static void RequireMacOs(string targetDescription, string stepName)
