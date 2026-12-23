@@ -65,7 +65,7 @@ internal sealed class CompanionSection : ISettingsSection
     private static Node PersonaButton(string id, string label, string current)
     {
         var selected = string.Equals(id, current, StringComparison.OrdinalIgnoreCase);
-        return (selected ? PrimaryButton(label) : SoftButton(label)).Key($"companion:persona:{id}").Small().Style(OsMixStyles.FilterPill(selected)).Sends(new SettingsSetVariable(MascotPersonaVariable, id)).ToNode();
+        return (selected ? PrimaryButton(label) : SoftButton(label)).Key($"companion:persona:{id}").Small().Sends(new SettingsSetVariable(MascotPersonaVariable, id)).ToNode();
     }
 
     private static Node ToggleButton(string key, string variableKey, bool enabled)

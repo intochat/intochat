@@ -52,7 +52,7 @@ internal sealed class AiSection : ISettingsSection
     ];
 
     private static Node AiTab(string id, string label, string selectedTab) => (selectedTab == id ? PrimaryButton(label) : Button(label))
-        .Key($"models:tab:{id}").Small().Style(OsMixStyles.FilterPill(selectedTab == id)).Sends(new SettingsNavigate("models", id)).ToNode();
+        .Key($"models:tab:{id}").Small().Sends(new SettingsNavigate("models", id)).ToNode();
 
     private static SettingsGroupModel PresetGroup(SettingsContext context) => SettingsFields.Group("preset", "Preset", context, [
         new ChoiceField("models:preset", "Start from a preset", "Applies one coordinated set of models.", SettingsControls.AiStackPreset,
@@ -127,7 +127,7 @@ internal sealed class AiSection : ISettingsSection
                 new("bill-limit", "Monthly spend limit", state.ComputeBudgetExceeded ? "Cap reached" : "Within the cap", Control: _ => Text(state.ComputeBudgetUsd).Tabular()),
                 new("billing:caps", "Change the cap", "Cloud model requests stop at this amount each month.", Below: _ => OverflowSafeActionRow([
                     CapButton(state, 10_000_000L, "$10"), CapButton(state, 50_000_000L, "$50"), CapButton(state, 200_000_000L, "$200"),
-                    Button("Inherit deployment cap", "gauge").Key("billing-cap-inherit").Small().Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros <= 0)).Guard(SettingsRules.ValidateBudget(0)).Sends(new SettingsSetBudget(0)).ToNode(),
+                    Button("Inherit deployment cap", "gauge").Key("billing-cap-inherit").Small().Guard(SettingsRules.ValidateBudget(0)).Sends(new SettingsSetBudget(0)).ToNode(),
                     SoftButton("Usage details", "wallet").Key("billing-open-usage").Small().WithIntent(IntentKind.OpenWindow, UsageDetailsUri).ToNode(),
                 ], maxVisible: 4, automationName: "Monthly budget cap presets")),
             ]),
@@ -151,7 +151,7 @@ internal sealed class AiSection : ISettingsSection
     {
         var selected = state.MonthlyBudgetMicros == micros;
         return (selected ? PrimaryButton($"Set {label} cap", "gauge") : Button($"Set {label} cap", "gauge"))
-            .Key($"billing-cap-{label.TrimStart('$')}").Small().Style(OsMixStyles.FilterPill(selected)).Guard(SettingsRules.ValidateBudget(micros)).Sends(new SettingsSetBudget(micros));
+            .Key($"billing-cap-{label.TrimStart('$')}").Small().Guard(SettingsRules.ValidateBudget(micros)).Sends(new SettingsSetBudget(micros));
     }
 
     internal sealed record CloudSubscriptionSyncView(string TierLabel, string StatusLabel, string QuotaSummary, string UsagePercentLabel)

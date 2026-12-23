@@ -38,7 +38,7 @@ internal static partial class TasksApprovalViews
         {
             var gateCards = BuildApprovalGateCards("tab", approvals, confirmations, focusedConfirmationId: null, includeBadges: false);
             sections.Add(Surface(SurfaceKind.Elevated, "Pending Confirmations", string.Create(CultureInfo.InvariantCulture, $"{gateCards.Count} item(s)"))
-                .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
+                [
                 VStack(Space.Sm, [.. gateCards])
             ]);
         }
@@ -81,7 +81,7 @@ internal static partial class TasksApprovalViews
         }
 
         return Surface(SurfaceKind.Elevated, $"Task Details · {selected.Title}", $"ID: {selected.Id}")
-            .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
+            [
             VStack(Space.Sm, [.. detailNodes])
         ];
     }

@@ -119,7 +119,7 @@ internal sealed class AppearanceSection : ISettingsSection
     private static Node Pills(string key, (string Id, string Label)[] choices, string selected, string appearanceKey) => OverflowSafeActionRow(
     [
         .. choices.Select(c => (selected == c.Id ? PrimaryButton(c.Label) : Button(c.Label))
-            .Key($"appearance:{key}:{c.Id}").Small().Style(OsMixStyles.FilterPill(selected == c.Id)).Sends(new SettingsSetAppearance(appearanceKey, c.Id)).ToNode())
+            .Key($"appearance:{key}:{c.Id}").Small().Sends(new SettingsSetAppearance(appearanceKey, c.Id)).ToNode())
     ], maxVisible: Math.Max(4, choices.Length), automationName: $"{key} options");
 
     private static IReadOnlyList<ComboBoxOption> ComboOptions(IReadOnlyList<SettingChoice> choices, string? current)
@@ -141,5 +141,5 @@ internal sealed class AppearanceSection : ISettingsSection
     }
 
     private static Node PrefButton(GeneralAppearanceState state, string id, string label, bool selected, string? model = null, string? preset = null, string? barLayout = null, string? themeMode = null, string? desktopTone = null, string? icon = null)
-        => (selected ? PrimaryButton(label, icon) : Button(label, icon)).Key(id).Small().Style(OsMixStyles.FilterPill(selected)).Sends(PrefSave(state, model, preset, barLayout, themeMode, desktopTone)).ToNode();
+        => (selected ? PrimaryButton(label, icon) : Button(label, icon)).Key(id).Small().Sends(PrefSave(state, model, preset, barLayout, themeMode, desktopTone)).ToNode();
 }

@@ -32,7 +32,7 @@ internal static class LinearAppView
 
         var form = formBuilder(LinearApp.ApiKeyFormKey, new FormProps([new FormInput("apiKey", "Personal API key", FormFieldKind.Secret, Placeholder: "lin_api_…")], "Connect with API key", AutomationName: "Connect Linear with an API key"));
         var card = Card("Connect Linear", "Sign in once; Ino then follows your issues and can work on them with the Linear twins and tools.")
-            .Style(OsMixStyles.Card())[
+            [
             VStack(Space.Md)[
                 BuildNoticeCard(state, isDisconnected: true),
                 Empty("Linear workspace disconnected", "Connect your Linear workspace to browse issues in Master-Detail and collaborate with Ino."),
@@ -92,7 +92,7 @@ internal static class LinearAppView
         ? Empty("Select an issue", "Choose a Linear issue from the master list to inspect status, assignee, and actions.")
         : VStack(
             Space.Md,
-            Card(selected.Title, selected.Identifier).Style(OsMixStyles.Card())[
+            Card(selected.Title, selected.Identifier)[
                 VStack(
                     Space.Sm,
                     HStack(Space.Sm)[

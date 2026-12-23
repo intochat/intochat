@@ -21,7 +21,7 @@ internal sealed class VaultSection : ISettingsSection
         var unlockedCount = pinEntries.Count(static e => e.UnlockedInRam);
         var isPinUnlocked = pinEntries.Length > 0 && unlockedCount == pinEntries.Length;
 
-        var custodyPrompt = new SettingsCustomField(_ => VaultCustodyPrompt(
+        var custodyPrompt = new SettingsCustomField(_ => VaultCustodyPromptView.Build(
             "Brain Vault & PIN Custody",
             "Credentials seal into encrypted storage and resolve only via secret:// or pinvault:// references at execution time.",
             secretName: "BRAIN_VAULT_MASTER", isUnlocked: isPinUnlocked, keyPrefix: "vault-custody-main"));

@@ -77,10 +77,10 @@ internal static class TasksScreenView
         var isIno = string.Equals(state.Query.Owner, "ino", StringComparison.Ordinal);
         return OverflowSafeActionRow(
         [
-            (isAll ? PrimaryButton("All") : GhostButton("All")).Key("tasks:filter:all").Small().Style(OsMixStyles.FilterPill(isAll)).Sends(new TasksFilter()).ToNode(),
-            (isRunning ? PrimaryButton("Active") : GhostButton("Active")).Key("tasks:filter:running").Small().Style(OsMixStyles.FilterPill(isRunning)).Sends(new TasksToggleStatusFilter("Running")).ToNode(),
-            (isWaiting ? PrimaryButton("Review") : GhostButton("Review")).Key("tasks:filter:waiting").Small().Style(OsMixStyles.FilterPill(isWaiting)).Sends(new TasksToggleStatusFilter("Waiting")).ToNode(),
-            (isIno ? PrimaryButton("@Ino's") : GhostButton("@Ino's")).Key("tasks:filter:ino").Small().Style(OsMixStyles.FilterPill(isIno)).Sends(new TasksToggleOwnerFilter("ino")).ToNode(),
+            (isAll ? PrimaryButton("All") : GhostButton("All")).Key("tasks:filter:all").Small().Sends(new TasksFilter()).ToNode(),
+            (isRunning ? PrimaryButton("Active") : GhostButton("Active")).Key("tasks:filter:running").Small().Sends(new TasksToggleStatusFilter("Running")).ToNode(),
+            (isWaiting ? PrimaryButton("Review") : GhostButton("Review")).Key("tasks:filter:waiting").Small().Sends(new TasksToggleStatusFilter("Waiting")).ToNode(),
+            (isIno ? PrimaryButton("@Ino's") : GhostButton("@Ino's")).Key("tasks:filter:ino").Small().Sends(new TasksToggleOwnerFilter("ino")).ToNode(),
         ], maxVisible: 4, overflowLabel: "Filters", automationName: "Task filters");
     }
 

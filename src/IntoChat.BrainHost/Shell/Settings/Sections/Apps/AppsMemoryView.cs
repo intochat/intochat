@@ -115,7 +115,7 @@ internal static class AppsMemory
     private static Node ScopePill(string scopeId, string label, string activeScope)
     {
         var selected = string.Equals(scopeId, activeScope, StringComparison.OrdinalIgnoreCase);
-        return (selected ? PrimaryButton(label) : GhostButton(label)).Key($"memory:scope:{scopeId}").Small().Style(OsMixStyles.FilterPill(selected)).Sends(new SettingsMemorySetScope(scopeId)).ToNode();
+        return (selected ? PrimaryButton(label) : GhostButton(label)).Key($"memory:scope:{scopeId}").Small().Sends(new SettingsMemorySetScope(scopeId)).ToNode();
     }
 
     internal static MemoryEntryView[] FilterByScope(MemoryEntryView[] items, string scope) => (scope ?? "all").Trim().ToLowerInvariant() switch

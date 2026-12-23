@@ -158,7 +158,7 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
         var altSection = isRuntime ? "overview" : "runtime";
         var altLabel = isRuntime ? "Switch to Orleans Overview" : "Switch to DevUI Runtime";
         var route = isRuntime ? DevUiAppState.DefaultRuntimeBase : DevUiAppState.DefaultOrleansBase;
-        return Card($"{name} is disabled", $"This host disabled {name} via configuration or topology policy.").Style(OsMixStyles.Card())[
+        return Card($"{name} is disabled", $"This host disabled {name} via configuration or topology policy.")[
             VStack(
                 Space.Md,
                 ErrorBoundaryCard($"{name} unavailable", "The embedded dashboard route is disabled by host configuration or topology policy.", $"Route: {route}\nEnable setting: {flag}", altLabel, Sends(new DevUiSelectSection(altSection))),

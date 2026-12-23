@@ -2,20 +2,20 @@ namespace IntoChat.UI;
 
 public static class Space
 {
-    public const double Xxs = DesignTokens.Space2;
-    public const double Xs = DesignTokens.Space4;
-    public const double S6 = DesignTokens.Space6;
-    public const double Sm = DesignTokens.Space8;
-    public const double S10 = DesignTokens.Space10;
-    public const double Md = DesignTokens.Space12;
-    public const double S14 = DesignTokens.Space14;
-    public const double Lg = DesignTokens.Space16;
-    public const double S18 = DesignTokens.Space18;
-    public const double S20 = DesignTokens.Space20;
-    public const double Xl = DesignTokens.Space24;
-    public const double S28 = DesignTokens.Space28;
-    public const double Xxl = DesignTokens.Space32;
-    public const double Xxxl = DesignTokens.Space48;
+    public const double Xxs = 2;
+    public const double Xs = 4;
+    public const double S6 = 6;
+    public const double Sm = 8;
+    public const double S10 = 10;
+    public const double Md = 12;
+    public const double S14 = 14;
+    public const double Lg = 16;
+    public const double S18 = 18;
+    public const double S20 = 20;
+    public const double Xl = 24;
+    public const double S28 = 28;
+    public const double Xxl = 32;
+    public const double Xxxl = 48;
 }
 
 public enum StatusKind
