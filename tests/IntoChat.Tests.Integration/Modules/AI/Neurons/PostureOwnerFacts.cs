@@ -16,7 +16,6 @@ public sealed class PostureOwnerFixture : BothRuntimesFixture
 
     protected override void ConfigureSilo(IServiceCollection services)
     {
-        services.AddJournalPayloads(typeof(IntoChat.Modules.AI.Agents.IAgentAsk).Assembly);
         services.OwnedBy(PostureOwnerFacts.Owner);
     }
 }
@@ -139,7 +138,7 @@ public sealed class PostureOwnerFacts(PostureOwnerFixture fixture) : IClassFixtu
     public async Task OwnerSurfacesBareNoOwnerFailClosedAndUntrustedInterruptsBehaveAsSpecified()
     {
         await using var runtime = await fixture.Start(NeuronRuntimeKind.TestOS, Ct);
-        foreach (var surface in new[] { "app.settings", "chat.workspace" })
+        foreach (var surface in new[] { "app.settings", "chat.shelf" })
         {
             Assert.Contains(surface, SecurityPosture.OwnerSurfaces);
             var through = runtime.Edge.RelayedPerson(Owner, Owner, runtime.Brain, new NeuronId(runtime.Brain, surface, "default"));

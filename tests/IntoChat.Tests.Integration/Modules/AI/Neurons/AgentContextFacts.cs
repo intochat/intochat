@@ -16,7 +16,6 @@ public sealed class AgentContextFixture : BothRuntimesFixture
 
     protected override void ConfigureSilo(IServiceCollection services)
     {
-        services.AddJournalPayloads(typeof(IntoChat.Modules.AI.Agents.IAgentAsk).Assembly);
         services.OwnedBy("acc");
     }
 }

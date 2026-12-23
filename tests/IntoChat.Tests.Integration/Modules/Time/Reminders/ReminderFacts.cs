@@ -125,7 +125,7 @@ public sealed class ReminderFacts(TimeFixture fixture)
         var runtime = await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>
         {
             services.UseReminderControl(control);
-            services.UseVirtualGrainTime(fakeTime);
+            services.AddSingleton<TimeProvider>(fakeTime);
         });
         await using var _ = runtime;
         var id = runtime.Id("reminder", "reactivate");

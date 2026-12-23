@@ -1,23 +1,7 @@
-using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace IntoChat.Testing;
-
-public static class TestServiceCollectionExtensions
-{
-    public static IServiceCollection AddJournalPayloads(this IServiceCollection services, params Assembly[] assemblies)
-    {
-        _ = assemblies;
-        return services;
-    }
-
-    public static IServiceCollection UseVirtualGrainTime(this IServiceCollection services, TimeProvider? clock = null)
-    {
-        _ = clock;
-        return services;
-    }
-}
 
 public sealed class JourneyOS : IAsyncDisposable
 {

@@ -81,8 +81,6 @@ public sealed class ApprovalsFacts
 
         protected override void ConfigureSilo(IServiceCollection services)
         {
-            services.AddJournalPayloads(typeof(WorkspaceModule).Assembly);
-            services.AddJournalPayloads(typeof(IntoChat.Modules.AI.Agents.Context.Signals.ContextUpdated).Assembly);
             services.TryAddSingleton(TimeProvider.System);
             services.AddSingleton<ISynapseHost, StagedHost>();
         }

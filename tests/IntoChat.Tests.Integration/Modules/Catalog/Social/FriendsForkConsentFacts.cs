@@ -62,11 +62,6 @@ public sealed class FriendsForkConsentFacts
         protected override void ConfigureSilo(IServiceCollection services)
         {
             WorkspaceModule.ConfigureServices(services, new ConfigurationBuilder().Build());
-            services.AddJournalPayloads(typeof(IApp).Assembly);
-            services.AddJournalPayloads(typeof(WorkspaceModule).Assembly);
-            services.AddJournalPayloads(typeof(IntoChat.Modules.AI.Agents.Context.Signals.ContextUpdated).Assembly);
-            services.AddJournalPayloads(typeof(IntoChat.Modules.Flutter.Views.IView).Assembly);
-            services.AddJournalPayloads(typeof(IntoChat.Signals.Activated).Assembly);
             services.TryAddSingleton<ICapabilityConnections, EmptyCapabilityConnections>();
             services.TryAddSingleton(TimeProvider.System);
         }
