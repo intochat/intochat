@@ -72,7 +72,11 @@ public static partial class ServerHostingExtensions
             return;
         }
 #if !INTOCHAT_OS_AOT
-        _ = app.MapOrleansDashboard(dashboard);
+        _ = Orleans.Dashboard.ServiceCollectionExtensions.MapOrleansDashboard(app, routePrefix: "/orleans")
+            .AddEndpointFilter(static (context, next) =>
+                context.HttpContext.RequestServices.GetService<IntoChat.Access.ICallerAmbient>()?.Current is not null
+                    ? next(context)
+                    : ValueTask.FromResult<object?>(Results.Unauthorized()));
 #endif
         _ = app.MapRelateDashboard();
     }

@@ -38,13 +38,10 @@
     <DefineConstants>$(DefineConstants);INTOCHAT_OS_OPENAPI</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(PublishAot)' == 'true'">
-    <Compile Remove="Observatory/**/*.cs" />
+    <Compile Remove="Http/OpenApiContract.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(PublishAot)' != 'true'">
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.Agents.AI.DevUI" />
-    <PackageReference Include="Microsoft.Agents.AI.Hosting.AGUI.AspNetCore" />
-    <PackageReference Include="Microsoft.Agents.AI.Hosting.OpenAI" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.Orleans.Dashboard" />
   </ItemGroup>

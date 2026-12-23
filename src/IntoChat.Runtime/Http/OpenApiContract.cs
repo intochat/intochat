@@ -28,7 +28,6 @@ public static class OpenApiContract
             [IntoChatOSNames.FrontEnabledKey] = "false",
             ["IntoChatOS:MasterKey"] = Convert.ToBase64String(new byte[32]),
             ["OrleansDashboard:Enabled"] = "false",
-            [DevUI.DevUIHosting.EnabledKey] = "false",
         });
     }
 
