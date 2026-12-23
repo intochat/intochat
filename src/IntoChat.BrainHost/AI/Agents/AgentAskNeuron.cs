@@ -83,7 +83,7 @@ internal sealed partial class AgentAskNeuron(
         string[] contracts, string[] normalizedSources, IReadOnlyList<AIFunction> scopedTools, int maxSteps, CancellationToken ct)
     {
         var hasCatalog = services?.GetService<ModelCatalog>() is not null
-            && (services.GetService<IChatClient>() is not null || inference is not null || services.GetService<IModelInference>() is not null || services.GetService<IAiCredentials>() is not null);
+            && (services.GetService<IChatClient>() is not null || inference is not null || services.GetService<IModelInference>() is not null || services.GetService<ICredentialResolver>() is not null);
         if (!hasCatalog || (contracts.Length == 0 && scopedTools.Count == 0))
         {
             var (directAnswer, directModel) = await AgentAskDirectHelper.AnswerDirectAsync(services, inference, Brain, Context, Id.Brain, instructions, request.Prompt, model, request.ResponseSchemaJson, ct);
@@ -158,20 +158,12 @@ internal sealed partial class AgentAskNeuron(
     {
         try
         {
-            if (Context.ClassOf(IBrainMemory.NeuronType) is not null && string.Equals(memoryScope, IMemory.DefaultKey, StringComparison.Ordinal))
+            if (Context.ClassOf(IBrainMemory.NeuronType) is not null)
             {
-                var pack = await Brain.Get<IBrainMemory>(IBrainMemory.DefaultKey).AssembleTurnPack(prompt, activeScope: "owner", limit: 6, ct: ct);
+                var scope = string.Equals(memoryScope, IMemory.DefaultKey, StringComparison.Ordinal) ? "owner" : memoryScope;
+                var pack = await Brain.Get<IBrainMemory>(IBrainMemory.DefaultKey).AssembleTurnPack(prompt, activeScope: scope, limit: 6, ct: ct);
                 return string.IsNullOrWhiteSpace(pack.FormattedInstructionsBlock) ? instructions
                     : string.IsNullOrWhiteSpace(instructions) ? pack.FormattedInstructionsBlock : instructions + "\n\n" + pack.FormattedInstructionsBlock;
-            }
-
-            if (Context.ClassOf("ai.memory") is not null && await Brain.Get<IMemory>(memoryScope).Search(prompt, limit: 6) is { Length: > 0 } hits)
-            {
-                var sb = new StringBuilder(instructions);
-                if (sb.Length > 0) { sb.AppendLine().AppendLine(); }
-                sb.AppendLine("Recalled memory:");
-                foreach (var hit in hits) { sb.Append("- ").AppendLine(hit.Snippet); }
-                return sb.ToString().Trim();
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogDebug(ex, "Memory recall skipped for ai.ask key {Key}.", Id.Key); }
@@ -185,12 +177,31 @@ internal sealed partial class AgentAskNeuron(
         catch (Exception error) when (error is not OperationCanceledException) { WarnResolvingToolSources(_logger, error); return []; }
     }
 
-    private Task<(string Answer, string? ModelId, string[] ToolsCalled)> RunScopedAgentLoopAsync(
+    private async Task<(string Answer, string? ModelId, string[] ToolsCalled)> RunScopedAgentLoopAsync(
         string instructions, string question, string? model, string[] contracts, string[]? toolSources,
         IReadOnlyList<AIFunction> onlyTools, string? memoryScope, int maxSteps, CancellationToken ct)
-        => ScopedAgentStepRunner.RunAsync(
-            services!, loggerFactory, Context.Caller, Id.Brain.Value, Id.FullKey(), Id.Key,
-            instructions, question, model, contracts, toolSources, onlyTools, memoryScope, maxSteps, ct);
+    {
+        var plan = new TurnPlan(
+            Id.Brain.Value, Id.FullKey(), Id.Key, [], null, new IntoChat.Modules.AI.Inference.AiMessage("user", [new IntoChat.Modules.AI.Inference.AiText(question)]),
+            instructions, [], string.IsNullOrWhiteSpace(model) ? null : new ModelSelection(model), null, maxSteps, Streaming: false)
+        {
+            AgentName = "ai.runtime",
+            RequestedContracts = contracts.Length > 0 ? contracts : null,
+            ToolSources = contracts.Length > 0 && toolSources is { Length: > 0 } ? toolSources : null,
+            OnlyTools = contracts.Length == 0 && onlyTools.Count > 0 ? onlyTools : null,
+            MemoryScopeKey = memoryScope,
+        };
+        var loop = new AgentTurnLoop(services!, logger: loggerFactory?.CreateLogger<AgentTurnLoop>(), loggerFactory: loggerFactory);
+        var sink = new BufferedTurnSink(model);
+        var edge = services!.GetService<CallerAuthority>();
+        using (edge is not null && Context.Caller is not null ? edge.Enter(Context.Caller) : null)
+        {
+            await loop.ExecuteAsync(plan, sink, ct);
+        }
+
+        if (sink.Failure is not null) { throw new InvalidOperationException(sink.Failure.Message); }
+        return (sink.Answer, sink.SelectedModel, sink.ToolsCalled);
+    }
 
     private async Task<string> CoerceJsonSchemaAsync(string candidate, string schemaJson, string instructions, string? model, CancellationToken ct)
     {

@@ -20,7 +20,6 @@ internal static class VoiceContextAssembler
     private static readonly Type[] VoiceDirectContracts =
     [
         typeof(IBrainMemory),
-        typeof(IPersonalMemory),
         typeof(ITasks),
         typeof(IBehaviorAuthoring),
     ];
@@ -43,10 +42,7 @@ internal static class VoiceContextAssembler
             return sb.ToString();
         }
 
-        if (!await TryAppendUnifiedTurnPackAsync(sb, neurons, hostBrain, edge, logger, ct).ConfigureAwait(false))
-        {
-            await AppendFallbackMemoryAsync(sb, neurons, hostBrain, logger, ct).ConfigureAwait(false);
-        }
+        await TryAppendUnifiedTurnPackAsync(sb, neurons, hostBrain, edge, logger, ct).ConfigureAwait(false);
 
         await AppendCodebaseContextAsync(sb, neurons, hostBrain, logger, ct).ConfigureAwait(false);
         sb.AppendLine().AppendLine().Append(VoiceSpeechSanitizer.AsdSte100VoiceDirective);
@@ -93,38 +89,6 @@ internal static class VoiceContextAssembler
         {
             logger.LogDebug(ex, "Unified IBrainMemory preload skipped for voice session instructions; falling back.");
             return false;
-        }
-    }
-
-    private static async Task AppendFallbackMemoryAsync(StringBuilder sb, INeuronProxies neurons, BrainId hostBrain, ILogger logger, CancellationToken ct)
-    {
-        try
-        {
-            var activeScope = MemoryContextProjector.PrimaryScope("owner");
-            var pack = await neurons.Get<IMemory>(new NeuronId(hostBrain, "ai.memory", activeScope))
-                .RecallPack("voice call rules preferences", activeScope: activeScope, limit: 8).WaitAsync(ct).ConfigureAwait(false);
-            var personal = await TryReadPersonalTurnContextAsync(neurons, hostBrain, logger, ct).ConfigureAwait(false);
-            var projected = MemoryContextProjector.Project(pack, personal, userSlice: null, limit: 6);
-            MemoryContextProjector.AppendBlock(sb, projected.FormattedInstructionsBlock);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Owner rules recall skipped for voice session instructions.");
-        }
-    }
-
-    private static async Task<PersonalTurnContext?> TryReadPersonalTurnContextAsync(
-        INeuronProxies neurons, BrainId hostBrain, ILogger logger, CancellationToken ct)
-    {
-        try
-        {
-            return await neurons.Get<IPersonalMemory>(new NeuronId(hostBrain, "ai.personal-memory", IPersonalMemory.DefaultKey))
-                .BuildTurnContext("today recent calls conversations preferences", limit: 6, ct).WaitAsync(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Personal memory context skipped for voice session instructions.");
-            return null;
         }
     }
 
