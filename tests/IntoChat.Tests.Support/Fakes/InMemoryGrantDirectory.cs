@@ -99,7 +99,6 @@ internal sealed class InMemoryGrantDirectory(InMemoryGrantStore store) : IIdenti
     public Task RemoveMember(string brainScopeId, string accountId) => throw Unsupported();
     public Task RemovePrincipalMember(string brainScopeId, string principalId) => throw Unsupported();
     public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => throw Unsupported();
-    public Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null) => throw Unsupported();
 
     private static NotSupportedException Unsupported() => new("The grants fake keeps only the authority state that grant admission reads.");
 }

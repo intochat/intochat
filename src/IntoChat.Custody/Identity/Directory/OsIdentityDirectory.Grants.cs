@@ -5,8 +5,6 @@ using IntoChat.Capabilities.Identity.Model;
 using IntoChat.Host.Directory;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Rules;
-using IntoChat.Rules;
 
 namespace IntoChat.Modules.Identity.Directory;
 
@@ -17,6 +15,7 @@ public sealed partial class OsIdentityDirectory
         ArgumentNullException.ThrowIfNull(member);
         if (_ephemeral is not null && _ephemeral.Contains(member.BrainId)) { return Task.FromResult<Member?>(null); }
         var caller = Stamped();
+        if (_grains is not null) { return _grains.GetGrain<IBrainAccessGrain>(member.BrainId).EnsureMemberAsync(caller, member).WaitAsync(cancellationToken); }
         return MutateAsync<Member?>(state =>
         {
             var brain = state.Brain(member.BrainId);
@@ -67,6 +66,8 @@ public sealed partial class OsIdentityDirectory
         var caller = Stamped();
         if (_ephemeral is not null && _ephemeral.TryGetAuthorityRow(caller.Brain.Value, out var row))
         { return Task.FromResult(BrainAuthorityDecisions.Decide(row, caller, request)); }
+
+        if (_grains is not null) { return _grains.GetGrain<IBrainAccessGrain>(caller.Brain.Value).AuthorizeAsync(caller, request).WaitAsync(cancellationToken); }
 
         return MutateAsync<CallDecision?>(state =>
         {
@@ -192,20 +193,6 @@ public sealed partial class OsIdentityDirectory
         if (!revoked) { throw new UnauthorizedAccessException("Only the current brain owner can manage grants."); }
     }
 
-    public async Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(issuer);
-        ArgumentException.ThrowIfNullOrWhiteSpace(email);
-        var issuerRule = new IssuerIsKnown(issuer, _auth?.Value.TrustedIssuers ?? []);
-        if (issuerRule.Broken) { throw new RuleViolationException(new Rejected("RedeemExternalTicket", [issuerRule.Name], [issuerRule.Message])); }
-
-        var normalizedEmail = ExternalSignInTicket.NormalizeEmail(email) ?? email.Trim();
-        var principalId = External.ExternalSignIn.PrincipalOf(issuer, normalizedEmail);
-        var name = string.IsNullOrWhiteSpace(displayName) ? normalizedEmail : displayName.Trim();
-        return await ((IIdentityClient)this).CompleteRegistration(principalId).ConfigureAwait(false)
-            ?? await ((IIdentityClient)this).RegisterPrincipal(principalId, name).ConfigureAwait(false);
-    }
-
     public Task<BrainProvision> ClaimEphemeralBrain(string brainScopeId, string principalId, string displayName, Grant[]? carriedGrants = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainScopeId);
@@ -233,7 +220,6 @@ public sealed partial class OsIdentityDirectory
         }, CancellationToken.None);
     }
 
-    private bool Owns(BrainDirectory brain, Caller caller)
-        => AuthorityShadow.Compare("identity.directory.owned-by", brain.OwnedBy(caller),
-            string.Equals(caller.Brain.Value, brain.BrainId, StringComparison.Ordinal) && !caller.RemoteVerified && caller.Conversation is null && caller.IsOwnerPresent, caller, _logger);
+    private static bool Owns(BrainDirectory brain, Caller caller)
+        => brain.OwnedBy(caller);
 }
