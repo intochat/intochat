@@ -1,9 +1,41 @@
-using System.Collections.Immutable;
 using System.Text.Json.Serialization;
+using DigitalBrain;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Capabilities.Identity.Model;
 
 namespace IntoChat.Host.Directory;
+
+public sealed record PrincipalRecord
+{
+    public string PrincipalId { get; init; } = "";
+    public Member? DefaultMembership { get; init; }
+    public bool RegistrationComplete { get; init; }
+
+    public PrincipalRecord() { }
+
+    public PrincipalRecord(string principalId, Member? defaultMembership, bool registrationComplete = false)
+    {
+        PrincipalId = principalId;
+        DefaultMembership = defaultMembership;
+        RegistrationComplete = registrationComplete;
+    }
+}
+
+public sealed record BrainCreation
+{
+    public string AccountId { get; init; } = "";
+    public string OperationId { get; init; } = "";
+    public required Member Member { get; init; }
+
+    public BrainCreation() { }
+
+    [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
+    public BrainCreation(string accountId, string operationId, Member member)
+    {
+        AccountId = accountId;
+        OperationId = operationId;
+        Member = member;
+    }
+}
 
 public sealed record BrainRow
 {
@@ -51,6 +83,12 @@ public sealed record DirectoryState
     internal BrainRow? BrainOf(string brainId) => Brains.FirstOrDefault(b => b.BrainId == brainId);
     internal Member? OwnerMemberOf(string brainId) => Members.FirstOrDefault(m => m.BrainId == brainId && m.Role == MemberRole.Owner);
     internal Member? MemberOf(string brainScopeId, string principalId) => Members.FirstOrDefault(m => m.BrainId == brainScopeId && m.PrincipalId == principalId);
+    internal bool IsRegistered(string principalId) => PrincipalOf(principalId)?.RegistrationComplete == true;
+
+    internal BrainProvision? CompleteRegistration(string principalId)
+        => PrincipalOf(principalId) is { RegistrationComplete: true, DefaultMembership: { } member }
+            ? new BrainProvision(member, false)
+            : null;
 
     internal Account? OwnerAccountOf(string brainId)
     {
@@ -58,32 +96,63 @@ public sealed record DirectoryState
         return accountId is null ? null : AccountOf(accountId);
     }
 
-    internal BrainDirectory Brain(string brainId)
+    internal (DirectoryState Next, bool Added) EnsureAccount(
+        string accountId, string name, string ownerPrincipalId, DateTimeOffset createdAt, DateTimeOffset now)
     {
-        var brain = BrainOf(brainId);
-        var accountId = brain?.AccountId ?? OwnerMemberOf(brainId)?.AccountId ?? "";
-        return new BrainDirectory
+        ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
+        if (AccountOf(accountId) is not null) { return (this, false); }
+        var account = new Account { AccountId = accountId, Name = name, OwnerPrincipalId = ownerPrincipalId, CreatedAt = createdAt == default ? now : createdAt };
+        return (this with { Accounts = [.. Accounts, account] }, true);
+    }
+
+    internal (DirectoryState Next, BrainProvision Provision) CreateBrain(
+        string accountId, string principalId, string operationId, string displayName, BrainKind kind, DateTimeOffset now)
+    {
+        if (Operations.FirstOrDefault(op => op.AccountId == accountId && op.OperationId == operationId) is { } existing)
         {
-            BrainId = brainId,
-            AccountId = accountId,
-            Kind = brain?.Kind ?? BrainKind.Personal,
-            Members = [.. Members.Where(m => m.BrainId == brainId)],
-            Grants = [.. Grants.Where(g => g.WorkspaceId == brainId)],
+            return (this, new BrainProvision(existing.Member, false));
+        }
+        var (withAccount, _) = EnsureAccount(accountId, displayName, principalId, default, now);
+        var brainId = $"brain-{Guid.NewGuid():N}";
+        var owner = new Member { PrincipalId = principalId, AccountId = accountId, BrainId = brainId, Role = MemberRole.Owner, DisplayName = displayName, JoinedAt = now };
+        var next = withAccount with
+        {
+            Operations = [.. withAccount.Operations, new BrainCreation(accountId, operationId, owner)],
+            Brains = [.. withAccount.Brains, new BrainRow { BrainId = brainId, AccountId = accountId, Kind = kind }],
+            Members = [.. withAccount.Members, owner],
         };
+        return (next, new BrainProvision(owner, true));
     }
 
-    internal DirectoryState With(BrainDirectory brain)
+    internal (DirectoryState Next, BrainProvision Provision) RegisterPrincipal(string principalId, string displayName, DateTimeOffset now)
     {
-        var otherMembers = Members.Where(m => m.BrainId != brain.BrainId);
-        var otherGrants = Grants.Where(g => g.WorkspaceId != brain.BrainId);
-        var brains = Brains.Any(b => b.BrainId == brain.BrainId)
-            ? Brains
-            : [.. Brains, new BrainRow { BrainId = brain.BrainId, AccountId = brain.AccountId, Kind = brain.Kind }];
-        return this with { Brains = brains, Members = [.. otherMembers, .. brain.Members], Grants = [.. otherGrants, .. brain.Grants] };
+        if (PrincipalOf(principalId) is { RegistrationComplete: true, DefaultMembership: { } existing })
+        {
+            return (this, new BrainProvision(existing, false));
+        }
+        var suffix = BrainId.IsValid($"brain-{principalId}") ? principalId : Guid.NewGuid().ToString("N");
+        var accountId = $"account-{suffix}";
+        var brainId = $"brain-{suffix}";
+        var name = string.IsNullOrWhiteSpace(displayName) ? principalId : displayName;
+        var (withAccount, _) = EnsureAccount(accountId, name, principalId, now, now);
+        var owner = new Member { PrincipalId = principalId, AccountId = accountId, BrainId = brainId, Role = MemberRole.Owner, DisplayName = name, JoinedAt = now };
+        var next = withAccount with
+        {
+            Principals = [.. withAccount.Principals.Where(p => p.PrincipalId != principalId), new PrincipalRecord(principalId, owner, true)],
+            Brains = [.. withAccount.Brains, new BrainRow { BrainId = brainId, AccountId = accountId, Kind = BrainKind.Personal }],
+            Members = [.. withAccount.Members, owner],
+        };
+        return (next, new BrainProvision(owner, true));
     }
 
-    internal AccountBook ToAccountBook() => new() { Accounts = [.. Accounts], Principals = [.. Principals], Operations = [.. Operations] };
-    internal DirectoryState With(AccountBook book) => this with { Accounts = [.. book.Accounts], Principals = [.. book.Principals], Operations = [.. book.Operations] };
+    internal DirectoryState WithBrainGrants(string brainId, Grant[] brainGrants)
+    {
+        var otherGrants = Grants.Where(g => g.WorkspaceId != brainId);
+        var brains = Brains.Any(b => b.BrainId == brainId)
+            ? Brains
+            : [.. Brains, new BrainRow { BrainId = brainId, AccountId = OwnerMemberOf(brainId)?.AccountId ?? "", Kind = BrainKind.Personal }];
+        return this with { Brains = brains, Grants = [.. otherGrants, .. brainGrants] };
+    }
 
     internal BrainEntry[] BrainsOf(string principalId)
         => [.. Members
@@ -113,17 +182,17 @@ public sealed record DirectoryState
 
 internal static class DirectoryClaimHelper
 {
-    public static (AccountBook Book, string AccountId, ImmutableArray<Signal> Facts) EnsureClaimAccount(DirectoryState state, PrincipalRecord? existingPrincipal, string principalId, string displayName, DateTimeOffset now)
+    public static (DirectoryState Next, string AccountId) EnsureClaimAccount(
+        DirectoryState state, PrincipalRecord? existingPrincipal, string principalId, string displayName, DateTimeOffset now)
     {
-        var book = state.ToAccountBook();
         if (existingPrincipal?.DefaultMembership is { } existingDefault)
         {
-            var (nextBook, _, facts) = book.EnsureAccount(existingDefault.AccountId, existingDefault.DisplayName, principalId, existingDefault.JoinedAt, now);
-            return (nextBook, existingDefault.AccountId, facts);
+            var (next, _) = state.EnsureAccount(existingDefault.AccountId, existingDefault.DisplayName, principalId, existingDefault.JoinedAt, now);
+            return (next, existingDefault.AccountId);
         }
         var accountId = Guid.NewGuid().ToString("N");
-        var (createdBook, _, createdFacts) = book.EnsureAccount(accountId, displayName, principalId, now, now);
-        return (createdBook, accountId, createdFacts);
+        var (created, _) = state.EnsureAccount(accountId, displayName, principalId, now, now);
+        return (created, accountId);
     }
 
     public static DirectoryState ApplyClaimState(DirectoryState next, string brainScopeId, string accountId, Member member, PrincipalRecord? existingPrincipal, Grant[]? carriedGrants, DateTimeOffset now)
