@@ -73,22 +73,22 @@ internal static class TalkCuratedTools
 
     private static async Task<string> ReadPersonalMemoryEntryAsync(INeuronProxies brain, BrainId brainId, string memoryId, CancellationToken ct)
     {
-        var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.DefaultKey));
-        var entry = await memory.ReadEntry(memoryId, ct).ConfigureAwait(false);
-        return entry is null ? $"Memory '{memoryId}' was not found." : JsonSerializer.Serialize(entry, AiModulePascalJsonContext.Default.MemoryEntryRecord);
+        var memory = brain.Get<IBrainMemory>(new NeuronId(brainId, IBrainMemory.NeuronType, IBrainMemory.DefaultKey));
+        var detail = await memory.ReadMemoryDetail(memoryId, ct).ConfigureAwait(false);
+        return detail is null ? $"Memory '{memoryId}' was not found." : $"{detail.Title}\n{detail.Body}";
     }
 
     private static async Task<string> SearchPersonalMemoryAsync(
         INeuronProxies brain, BrainId brainId, string query, string? person, int limit, CancellationToken ct)
     {
-        var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.DefaultKey));
-        var hits = await memory.Search(new PersonalMemorySearchRequest(query, Person: person, Limit: limit <= 0 ? 8 : Math.Min(limit, 20)), ct).ConfigureAwait(false);
-        return JsonSerializer.Serialize(hits, AiModulePascalJsonContext.Default.PersonalMemoryHitArray);
+        var memory = brain.Get<IBrainMemory>(new NeuronId(brainId, IBrainMemory.NeuronType, IBrainMemory.DefaultKey));
+        var hits = await memory.SearchMemory(query, person: person, limit: limit <= 0 ? 8 : Math.Min(limit, 20), ct: ct).ConfigureAwait(false);
+        return string.Join("\n", hits.Select(static h => $"[{h.Id}] ({h.Kind}) {h.Title}: {h.Snippet}"));
     }
 
     private static async Task<string> ReadPersonBriefAsync(INeuronProxies brain, BrainId brainId, string nameOrEmail, CancellationToken ct)
     {
-        var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.DefaultKey));
+        var memory = brain.Get<IBrainMemory>(new NeuronId(brainId, IBrainMemory.NeuronType, IBrainMemory.DefaultKey));
         var brief = await memory.PersonBrief(nameOrEmail, ct).ConfigureAwait(false);
         return brief is null ? "No collaborator brief found." : JsonSerializer.Serialize(brief, AiModulePascalJsonContext.Default.PersonBriefResult);
     }

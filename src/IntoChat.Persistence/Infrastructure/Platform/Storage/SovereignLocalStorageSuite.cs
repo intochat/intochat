@@ -2,8 +2,10 @@ using DigitalBrain.Runtime.Orleans.Persistence;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Persistence;
 using IntoChat.Host.Strategies;
+using IntoChat.Memory;
 using IntoChat.Modules.Infrastructure.Storage;
 using IntoChat.Modules.Postgres.Tables;
+using IntoChat.Persistence.Memory;
 using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -59,6 +61,7 @@ public sealed class SovereignLocalStorageSuite : IBrainStorageSuite
         services.TryAddSingleton<InMemoryBrainGraphStore>();
         services.TryAddSingleton<InMemoryTableStore>();
         services.TryAddSingleton<InMemoryBrainPersistenceStore>();
+        services.TryAddSingleton<InMemoryMemoryStore>();
         services.TryAddSingleton<StorageMigrationDetector>();
         services.Replace(ServiceDescriptor.Singleton<IBrainStateStore>(static sp =>
             sp.GetService<PostgresBrainStateStore>() ?? (IBrainStateStore)sp.GetRequiredService<InMemoryBrainStateStore>()));
@@ -68,6 +71,10 @@ public sealed class SovereignLocalStorageSuite : IBrainStorageSuite
             sp.GetService<NpgsqlDataSource>() is { } ds
                 ? new PostgresBrainPersistenceStore(ds)
                 : sp.GetRequiredService<InMemoryBrainPersistenceStore>()));
+        services.Replace(ServiceDescriptor.Singleton<IMemoryStore>(static sp =>
+            sp.GetService<NpgsqlDataSource>() is { } ds
+                ? new PostgresMemoryStore(ds)
+                : sp.GetRequiredService<InMemoryMemoryStore>()));
         services.TryAddSingleton<IBrainGraphStore>(static sp =>
             sp.GetService<NpgsqlDataSource>() is { } ds
                 ? new PostgresBrainGraphStore(ds)

@@ -1,184 +1,222 @@
+using System.Globalization;
+using System.Text;
+using IntoChat.Memory;
 using IntoChat.Neurons;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Memory;
 
 [Neuron(IBrainMemory.NeuronType), StatelessNeuron]
-internal sealed class BrainMemoryNeuron : Neuron, IBrainMemory
+internal sealed class BrainMemoryNeuron(
+    IMemoryStore store,
+    IMemoryEmbedder? embedder = null) : Neuron, IBrainMemory
 {
-    public BrainMemoryNeuron(ILogger<BrainMemoryNeuron>? logger = null) => _ = logger;
-
     public async Task<BrainMemoryHit[]> SearchMemory(
         string query, string? person = null, string? fromIso = null, string? toIso = null, int limit = 8, CancellationToken ct = default)
     {
-        RequireSameBrain();
+        _ = RequireSameBrain();
         var bounded = Math.Clamp(limit, 1, 24);
-        var scope = ActiveScope();
+        var embedding = await TryEmbedAsync(query, ct);
+        var results = await store.SearchAsync(new MemorySearchQuery(
+            BrainId: Id.Brain.Value,
+            Text: query ?? string.Empty,
+            AllowedScopes: ResolveAllowedScopes(),
+            QueryEmbedding: embedding,
+            Person: person,
+            FromUtc: ParseIso(fromIso),
+            ToUtc: ParseIso(toIso),
+            Limit: bounded), ct);
 
-        var archive = Context.ClassOf("ai.personal-memory") is not null
-            ? await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey).Search(
-                new PersonalMemorySearchRequest(query ?? string.Empty, FromIso: fromIso, ToIso: toIso, Person: person, Limit: bounded), ct)
-            : [];
-        var memory = Context.ClassOf("ai.memory") is not null && !string.IsNullOrWhiteSpace(query)
-            ? await Brain.Get<IMemory>(scope.ToString()).Search(query, bounded)
-            : [];
-
-        return BrainMemoryHelpers.MergeSearchHits(archive, memory, bounded);
+        return [.. results.Select(static r => new BrainMemoryHit(
+            r.Item.Id,
+            r.Item.Kind.ToString().ToLowerInvariant(),
+            r.Item.Title,
+            r.Item.Content,
+            r.Score,
+            r.Item.OccurredAt))];
     }
 
     public async Task<BrainMemoryDetail?> ReadMemoryDetail(string memoryIdOrRef, CancellationToken ct = default)
     {
-        RequireSameBrain();
+        _ = RequireSameBrain();
         if (string.IsNullOrWhiteSpace(memoryIdOrRef)) { return null; }
-
-        var target = memoryIdOrRef.Trim();
-        var scope = ActiveScope();
-        if (target.Contains('#', StringComparison.Ordinal) && Context.ClassOf("ai.memory") is not null)
-        {
-            var expanded = await Brain.Get<IMemory>(scope.ToString()).Expand(target, neighbors: 4);
-            return new BrainMemoryDetail(expanded.Ref, expanded.Kind, expanded.Scope, expanded.Text, [], []);
-        }
-
-        if (await TryReadPersonalEntryAsync(target, ct) is { } personalDetail) { return personalDetail; }
-        return await TryReadMemoryRefAsync(scope, target);
+        var item = await store.GetAsync(Id.Brain.Value, memoryIdOrRef.Trim(), ResolveAllowedScopes(), ct);
+        return item is null
+            ? null
+            : new BrainMemoryDetail(item.Id, item.Kind.ToString().ToLowerInvariant(), item.Title, item.Content, [], []);
     }
 
     public async Task<string> RememberFactOrRule(
         string subject, string text, string kind = "fact", string scope = "owner", int importance = 7, CancellationToken ct = default)
     {
-        _ = ct;
-        RequireSameBrain();
+        _ = RequireSameBrain();
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
 
-        var mem = Brain.Get<IMemory>(ActiveScope().ToString());
-        return (kind?.Trim().ToLowerInvariant() ?? "fact") switch
-        {
-            "rule" => (await mem.RememberRule(subject, text, scope, importance)).Id,
-            "preference" => (await mem.RememberPreference(scope, subject, text, importance)).Id,
-            _ => (await mem.RememberFact(subject, text, importance)).Id,
-        };
+        var title = subject.Trim();
+        var content = text.Trim();
+        var normalizedScope = NormalizeScope(scope);
+        var embedding = await TryEmbedAsync($"{title}\n{content}", ct);
+        var item = new MemoryItem(
+            Id: Guid.NewGuid().ToString("N"),
+            BrainId: Id.Brain.Value,
+            ScopeId: normalizedScope,
+            Kind: ParseKind(kind),
+            Title: title,
+            Content: content,
+            InformationCid: null,
+            Importance: Math.Clamp(importance, 1, 10),
+            OccurredAt: Context.Time.GetUtcNow(),
+            Embedding: embedding);
+
+        return await store.UpsertAsync(item, ct);
     }
 
-    public async Task<bool> ForgetMemory(string memoryIdOrItemId, CancellationToken ct = default)
+    public Task<bool> ForgetMemory(string memoryIdOrItemId, CancellationToken ct = default)
     {
-        RequireSameBrain();
-        if (string.IsNullOrWhiteSpace(memoryIdOrItemId)) { return false; }
-
-        var target = memoryIdOrItemId.Trim();
-        if (MemoryRecall.TryParseRef(target, out var refScope, out var itemId) && Context.ClassOf("ai.memory") is not null)
-        {
-            return await Brain.Get<IMemory>(refScope.ToString()).Delete(itemId, ct);
-        }
-
-        var deletedAny = false;
-        if (Context.ClassOf("ai.personal-memory") is not null) { deletedAny |= await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey).ForgetEntry(target, ct); }
-        if (Context.ClassOf("ai.memory") is not null) { deletedAny |= await Brain.Get<IMemory>(ActiveScope().ToString()).Delete(target, ct); }
-        return deletedAny;
+        _ = RequireSameBrain();
+        return string.IsNullOrWhiteSpace(memoryIdOrItemId)
+            ? Task.FromResult(false)
+            : store.DeleteAsync(Id.Brain.Value, memoryIdOrItemId.Trim(), ct);
     }
 
     public async Task<string> UpsertWorkingNote(string slice = "scratchpad", string? content = null, CancellationToken ct = default)
     {
-        _ = ct;
-        RequireSameBrain();
-        var scope = ActiveScope();
-        var wm = Brain.Get<IWorkingMemory>(scope.IsAgentAssignable ? scope.ToString() : IWorkingMemory.DefaultKey);
-        var normalized = slice?.Trim().ToLowerInvariant() ?? "scratchpad";
-
-        if (normalized is "user" or "soul" or "project")
+        _ = RequireSameBrain();
+        var noteId = $"note:{(string.IsNullOrWhiteSpace(slice) ? "scratchpad" : slice.Trim().ToLowerInvariant())}";
+        if (content is null)
         {
-            var kind = normalized switch { "soul" => WorkingMemorySliceKind.Soul, "project" => WorkingMemorySliceKind.Project, _ => WorkingMemorySliceKind.User };
-            return content is null ? (await wm.GetSlice(kind))?.Content ?? string.Empty : (await wm.SetSlice(kind, content)).Content;
+            var existing = await store.GetAsync(Id.Brain.Value, noteId, ResolveAllowedScopes(), ct);
+            return existing?.Content ?? string.Empty;
         }
 
-        return content is null
-            ? (await wm.Read()).LiveScratchpad.FormatMarkdown()
-            : (await wm.UpsertScratchpad(WorkingMemorySection.EnvironmentNotes, content)).FormatMarkdown();
+        var trimmed = content.Trim();
+        var embedding = await TryEmbedAsync(trimmed, ct);
+        _ = await store.UpsertAsync(new MemoryItem(
+            Id: noteId,
+            BrainId: Id.Brain.Value,
+            ScopeId: ActiveScopeKey(),
+            Kind: MemoryKind.Preference,
+            Title: noteId,
+            Content: trimmed,
+            InformationCid: null,
+            Importance: 8,
+            OccurredAt: Context.Time.GetUtcNow(),
+            Embedding: embedding), ct);
+        return trimmed;
     }
 
-    public Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default)
+    public async Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default)
     {
-        RequireSameBrain();
-        return Context.ClassOf("ai.personal-memory") is null
-            ? Task.FromResult<PersonBriefResult?>(null)
-            : Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey).PersonBrief(nameOrEmail, ct);
+        _ = RequireSameBrain();
+        if (string.IsNullOrWhiteSpace(nameOrEmail)) { return null; }
+        var needle = nameOrEmail.Trim().TrimStart('@');
+        var hits = await SearchMemory(needle, person: needle, limit: 8, ct: ct);
+        if (hits.Length == 0) { return null; }
+
+        var mentions = hits.Select(static h => new PersonMention(h.Id, h.Title, h.OccurredAt, h.Snippet)).ToArray();
+        return new PersonBriefResult(needle, null, null, [], mentions);
     }
 
     public async Task<BrainMemoryTurnPack> AssembleTurnPack(string query, string? activeScope = "owner", int limit = 8, CancellationToken ct = default)
     {
-        RequireSameBrain();
-        var bounded = Math.Clamp(limit, 1, 20);
-        var scope = MemoryScope.FromMethodScope(activeScope);
+        _ = RequireSameBrain();
+        var scopes = ResolveAllowedScopes(activeScope);
+        var rules = await store.ListByKindAsync(Id.Brain.Value, scopes, MemoryKind.Rule, 12, ct);
+        var prefs = await store.ListByKindAsync(Id.Brain.Value, scopes, MemoryKind.Preference, 12, ct);
+        var hits = string.IsNullOrWhiteSpace(query) ? [] : await SearchMemory(query, limit: Math.Clamp(limit, 1, 20), ct: ct);
 
-        var pack = Context.ClassOf("ai.memory") is not null
-            ? await Brain.Get<IMemory>(scope.ToString()).RecallPack(query ?? string.Empty, activeScope: scope.ToString(), bounded).WaitAsync(ct)
-            : null;
-        var personal = Context.ClassOf("ai.personal-memory") is not null
-            ? await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey).BuildTurnContext(query ?? string.Empty, bounded, ct).WaitAsync(ct)
-            : null;
-        var workingKey = scope.IsAgentAssignable ? scope.ToString() : IWorkingMemory.DefaultKey;
-        var userSlice = Context.ClassOf(IWorkingMemory.NeuronType) is not null
-            ? await Brain.Get<IWorkingMemory>(workingKey).GetSlice(WorkingMemorySliceKind.User).WaitAsync(ct)
-            : null;
-
-        return MemoryContextProjector.Project(pack, personal, userSlice?.Content, bounded);
+        var standingRules = rules.Select(static r => $"{r.Title}: {r.Content}").ToArray();
+        var learnedPrefs = prefs.Select(static p => $"{p.Title}: {p.Content}").ToArray();
+        var recalled = hits.Select(static h => $"[{h.Kind}] {h.Title}: {h.Snippet}").ToArray();
+        var block = FormatTurnBlock(standingRules, learnedPrefs, recalled);
+        return new BrainMemoryTurnPack(standingRules, learnedPrefs, recalled, block);
     }
 
     public async Task RecordSettledTurn(
         string conversationId, string runId, string agentId, string? userText, string? replyText,
         string? memoryScopeKey = null, string? squadScopeKey = null, CancellationToken ct = default)
     {
-        RequireSameBrain();
-        var summary = MemoryConsolidationNeuron.Episode(userText, replyText);
+        _ = RequireSameBrain();
+        var summary = BuildTurnSummary(userText, replyText);
         if (summary.Length == 0) { return; }
 
-        var agent = string.IsNullOrWhiteSpace(agentId) ? "agent" : agentId.Trim();
-        await CaptureScopedEpisodeAsync(agent, summary, memoryScopeKey, squadScopeKey);
-
-        if (Context.ClassOf("ai.personal-memory") is not null
-            && BrainMemoryHelpers.BuildDailyArchiveEpisode(Id.Brain.Value, conversationId, runId, agent, userText, replyText, Context.Time.GetUtcNow()) is { } ep)
-        {
-            await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey).RecordEpisode(ep, ct);
-        }
+        var scope = NormalizeScope(memoryScopeKey ?? squadScopeKey ?? "owner");
+        var embedding = await TryEmbedAsync(summary, ct);
+        var id = string.IsNullOrWhiteSpace(runId) ? Guid.NewGuid().ToString("N") : $"turn:{conversationId}:{runId}";
+        _ = await store.UpsertAsync(new MemoryItem(
+            Id: id,
+            BrainId: Id.Brain.Value,
+            ScopeId: scope,
+            Kind: MemoryKind.Episode,
+            Title: string.IsNullOrWhiteSpace(agentId) ? "turn" : agentId.Trim(),
+            Content: summary,
+            InformationCid: null,
+            Importance: 5,
+            OccurredAt: Context.Time.GetUtcNow(),
+            Embedding: embedding), ct);
     }
 
-    private async Task<BrainMemoryDetail?> TryReadPersonalEntryAsync(string target, CancellationToken ct)
+    private async Task<float[]?> TryEmbedAsync(string? text, CancellationToken ct)
     {
-        if (Context.ClassOf("ai.personal-memory") is null) { return null; }
-        var entry = await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey).ReadEntry(target, ct);
-        return entry is { Deleted: false }
-            ? new BrainMemoryDetail(entry.MemoryId, entry.Kind.ToString(), entry.Title, BrainMemoryHelpers.FormatArchiveBody(entry), entry.Decisions ?? [], entry.ActionItems ?? [])
+        if (embedder is null || string.IsNullOrWhiteSpace(text)) { return null; }
+        var vec = await embedder.EmbedAsync(text, ct);
+        return vec.Length > 0 ? vec : null;
+    }
+
+    private string ActiveScopeKey()
+        => string.Equals(Id.Key, IBrainMemory.DefaultKey, StringComparison.Ordinal) ? "owner" : NormalizeScope(Id.Key);
+
+    private string[] ResolveAllowedScopes(string? requested = null)
+    {
+        var primary = NormalizeScope(requested ?? ActiveScopeKey());
+        return string.Equals(primary, "owner", StringComparison.OrdinalIgnoreCase)
+            ? ["owner"]
+            : ["owner", primary];
+    }
+
+    private static string NormalizeScope(string? scope)
+        => string.IsNullOrWhiteSpace(scope) ? "owner" : scope.Trim();
+
+    private static MemoryKind ParseKind(string? kind)
+        => (kind?.Trim().ToLowerInvariant() ?? "fact") switch
+        {
+            "rule" => MemoryKind.Rule,
+            "preference" => MemoryKind.Preference,
+            "decision" => MemoryKind.Decision,
+            "commitment" => MemoryKind.Commitment,
+            "episode" => MemoryKind.Episode,
+            _ => MemoryKind.Fact,
+        };
+
+    private static DateTimeOffset? ParseIso(string? iso)
+        => !string.IsNullOrWhiteSpace(iso) && DateTimeOffset.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt)
+            ? dt
             : null;
-    }
 
-    private async Task<BrainMemoryDetail?> TryReadMemoryRefAsync(MemoryScope scope, string target)
+    private static string BuildTurnSummary(string? userText, string? replyText)
     {
-        if (Context.ClassOf("ai.memory") is null) { return null; }
-        try
-        {
-            var expanded = await Brain.Get<IMemory>(scope.ToString()).Expand(MemoryRecall.RefOf(scope.ToString(), target), neighbors: 4);
-            return new BrainMemoryDetail(expanded.Ref, expanded.Kind, expanded.Scope, expanded.Text, [], []);
-        }
-        catch (KeyNotFoundException)
-        {
-            return null;
-        }
+        var u = userText?.Trim() ?? string.Empty;
+        var r = replyText?.Trim() ?? string.Empty;
+        if (u.Length == 0 && r.Length == 0) { return string.Empty; }
+        var combined = u.Length == 0 ? r : r.Length == 0 ? u : $"User: {u}\nAssistant: {r}";
+        return combined.Length <= 1_200 ? combined : combined[..1_200];
     }
 
-    private async Task CaptureScopedEpisodeAsync(string agent, string summary, string? memoryScopeKey, string? squadScopeKey)
+    private static string FormatTurnBlock(string[] rules, string[] prefs, string[] recalled)
     {
-        if (Context.ClassOf("ai.memory") is null) { return; }
-        if (MemoryScope.TryParseKey(memoryScopeKey, out var agentScope) && agentScope.IsAgentAssignable)
-        {
-            await Brain.Get<IMemory>(agentScope.ToString()).CaptureEpisode(agent, summary, importance: 6);
-        }
-        if (MemoryScope.TryParseKey(squadScopeKey, out var squadScope) && squadScope.Kind == MemoryScope.Variant.Squad)
-        {
-            await Brain.Get<IMemory>(squadScope.ToString()).CaptureEpisode(agent, summary, importance: 6);
-        }
+        if (rules.Length == 0 && prefs.Length == 0 && recalled.Length == 0) { return string.Empty; }
+        var sb = new StringBuilder();
+        AppendSection(sb, "Standing Rules", rules);
+        AppendSection(sb, "Preferences", prefs);
+        AppendSection(sb, "Recalled Memory", recalled);
+        return sb.ToString().TrimEnd();
     }
 
-    private MemoryScope ActiveScope()
-        => Id.Key == IBrainMemory.DefaultKey ? MemoryScope.Brain
-            : MemoryScope.TryParseKey(Id.Key, out var scope) ? scope : MemoryScope.Brain;
+    private static void AppendSection(StringBuilder sb, string heading, string[] lines)
+    {
+        if (lines.Length == 0) { return; }
+        _ = sb.AppendLine($"### {heading}");
+        foreach (var line in lines) { _ = sb.Append("- ").AppendLine(line); }
+        _ = sb.AppendLine();
+    }
 }
