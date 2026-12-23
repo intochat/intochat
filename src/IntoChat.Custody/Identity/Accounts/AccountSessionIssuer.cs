@@ -25,7 +25,6 @@ internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<Ac
         var principal = SessionPrincipal.Create(request, issued, CookieAuthenticationDefaults.AuthenticationScheme);
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
             new AuthenticationProperties { ExpiresUtc = issued.ExpiresAt, IsPersistent = request.Lifetime is not null }).ConfigureAwait(false);
-        await SignedInAsync(request.Member, http).ConfigureAwait(false);
         return issued;
     }
 
@@ -59,19 +58,4 @@ internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<Ac
 
     private static DateTimeOffset Expires(SessionRequest request)
         => DateTimeOffset.UtcNow + (request.Lifetime is { } lifetime && lifetime > TimeSpan.Zero ? lifetime : TimeSpan.FromDays(14));
-
-    private static async Task SignedInAsync(Member member, HttpContext http)
-    {
-        var handlers = http.RequestServices.GetServices<ISignInHandler>().ToArray();
-        if (handlers.Length == 0) { return; }
-        using var signedIn = http.RequestServices.GetRequiredService<CallerAuthority>().Enter(
-            AccountSession.ForMember(http.RequestServices.GetRequiredService<CallerAuthority>(), member));
-        var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ISignInHandler));
-        foreach (var handler in handlers)
-        {
-            try { await handler.SignedIn(member, http.RequestAborted); }
-            catch (Exception error) when (error is not OperationCanceledException)
-            { logger.LogWarning(error, "Sign-in handler {Handler} failed for {Principal}", handler.GetType().Name, member.PrincipalId); }
-        }
-    }
 }

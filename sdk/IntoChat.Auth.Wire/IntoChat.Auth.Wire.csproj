@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>IntoChat.Auth.Wire</PackageId>
+    <Description>Zero-dependency AOT-safe ES256 wire tokens (ExternalSignInTicket, ServiceAssertion) shared between IntoChat OS and IntoChat Cloud.</Description>
+    <NoWarn>$(NoWarn);CS1591;EnableGenerateDocumentationFile;IDE0058;IDE0290;CA1031</NoWarn>
+  </PropertyGroup>
+</Project>

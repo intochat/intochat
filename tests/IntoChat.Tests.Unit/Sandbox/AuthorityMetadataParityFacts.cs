@@ -20,7 +20,6 @@ public sealed class AuthorityMetadataParityFacts
         typeof(IntoChat.Capabilities.Identity.IIdentityProvider),
         typeof(IntoChat.Capabilities.Identity.IIdentityDirectoryPort),
         typeof(IntoChat.Capabilities.Identity.IIdentitySessionPort),
-        typeof(IntoChat.Capabilities.Identity.ISignInHandler),
         typeof(IntoChat.Capabilities.Secrets.ISecrets),
         typeof(IntoChat.Capabilities.Secrets.ISecretRedactor),
         typeof(IntoChat.Capabilities.Secrets.ISecretStoreBackend),

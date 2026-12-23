@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Capabilities.Identity;
@@ -8,9 +7,6 @@ namespace IntoChat.Capabilities.Identity;
 public interface IBrainBirths
 {
     Task<Member> Born(BrainProvision provision);
-
-    Task<Member> BornEphemeral(Member owner, BrainResidency.Ephemeral residency)
-        => throw new NotSupportedException("Implementations must explicitly provide BornEphemeral.");
 }
 
 [Internal]
@@ -55,9 +51,6 @@ public interface IIdentityClient
     Task<Grant> GrantAsOwner(string brainId, Grant grant);
 
     Task RevokeAsOwner(string brainId, string grantId);
-
-    Task<BrainProvision> ClaimEphemeralBrain(string brainScopeId, string principalId, string displayName, Grant[]? carriedGrants = null)
-        => throw new NotSupportedException();
 }
 
 [Internal]
@@ -66,14 +59,4 @@ public interface IServiceAssertions
     Task<string?> Verify(string? authorization, string operation, string method, string pathAndQuery, ReadOnlyMemory<byte> body, CancellationToken cancellationToken);
 
     Task<string?> VerifyForwardedWebhook(string? authorization, string audience, string brain, string pathAndQuery, ReadOnlyMemory<byte> body, CancellationToken cancellationToken);
-}
-
-[Internal]
-public interface IServiceAssertionSigner
-{
-    bool IsConfigured { get; }
-
-    Uri? ServiceUri { get; }
-
-    string Sign(string brainId, string purpose, string method, string pathAndQuery, ReadOnlySpan<byte> body);
 }

@@ -1,15 +1,6 @@
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Capabilities.Identity;
-
-public static class ActingApp
-{
-    public const string HeaderName = "X-IntoChat-App";
-
-    public static bool IsEdgeApp(string? key) => string.Equals(key, CallerApps.Cli, StringComparison.Ordinal)
-        || (key is { Length: > 7 } && key.StartsWith("script.", StringComparison.Ordinal) && key.Skip(7).All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.'));
-}
 
 public static class AuthKeys
 {
@@ -39,21 +30,6 @@ public static class CallerProofKinds
     public const string Presence = "presence";
     public const string Loopback = "loopback";
     public const string Declared = "declared";
-}
-
-public sealed class EphemeralBrainOptions
-{
-    public const string SectionName = "IntoChatOS:Ephemeral";
-
-    public int MaxMemoryBytes { get; set; } = BrainResidency.Ephemeral.DefaultMaxMemoryBytes;
-    public TimeSpan IdleTtl { get; set; } = BrainResidency.Ephemeral.DefaultIdleTtl;
-    public int MaxTrialTurns { get; set; } = BrainResidency.Ephemeral.DefaultMaxTrialTurns;
-    public int MaxActiveBrains { get; set; } = 512;
-    public long TotalMemoryBudgetBytes { get; set; } = 512L * 1024 * 1024;
-    public int MintPerMinutePerIpPrefix { get; set; } = 20;
-    public TimeSpan SweepInterval { get; set; } = TimeSpan.FromMinutes(1);
-
-    public BrainResidency.Ephemeral ToResidency() => new(MaxMemoryBytes, IdleTtl, MaxTrialTurns);
 }
 
 public sealed class IdentityHostOptions
