@@ -23,7 +23,7 @@ public sealed class TimeNeuronFacts(TimeFixture fixture) : IClassFixture<TimeFix
         var ct = TestContext.Current.CancellationToken;
         var fakeTime = new FakeTimeProvider(TimeProvider.System.GetUtcNow());
         await using var ownedSilo = kind == NeuronRuntimeKind.Silo
-            ? await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: s => s.UseVirtualGrainTime(fakeTime))
+            ? await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: s => s.AddSingleton<TimeProvider>(fakeTime))
             : null;
         var runtime = ownedSilo ?? await fixture.Runtime(kind);
         using var person = runtime.As(Who.Person);
@@ -71,7 +71,7 @@ public sealed class TimeNeuronFacts(TimeFixture fixture) : IClassFixture<TimeFix
         var ct = TestContext.Current.CancellationToken;
         var fakeTime = new FakeTimeProvider(TimeProvider.System.GetUtcNow());
         await using var ownedSilo = kind == NeuronRuntimeKind.Silo
-            ? await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: s => s.UseVirtualGrainTime(fakeTime))
+            ? await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: s => s.AddSingleton<TimeProvider>(fakeTime))
             : null;
         var runtime = ownedSilo ?? await fixture.Runtime(kind);
         using var person = runtime.As(Who.Person);
@@ -100,7 +100,7 @@ public sealed class TimeNeuronFacts(TimeFixture fixture) : IClassFixture<TimeFix
         await using var runtime = await fixture.Start(
             NeuronRuntimeKind.Silo,
             ct,
-            siloServices: services => services.UseVirtualGrainTime(fakeTime));
+            siloServices: services => services.AddSingleton<TimeProvider>(fakeTime));
         using var person = runtime.As(Who.Person);
         var id = runtime.Id("reminder", "durable");
         var timerId = runtime.Id("timer", "restarted");

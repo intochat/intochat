@@ -34,7 +34,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj" />
-    <Project Path="tests/IntoChat.Tests.Browser/IntoChat.Tests.Browser.csproj" />
     <Project Path="tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj" />
     <Project Path="tests/IntoChat.Tests.Integration/IntoChat.Tests.Integration.csproj" />
     <Project Path="tests/IntoChat.Tests.Support/IntoChat.Tests.Support.csproj" />

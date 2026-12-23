@@ -11,6 +11,4 @@ public sealed class FlutterFixture : BothRuntimesFixture
     protected override IReadOnlyList<Type> Modules { get; } = [typeof(IntoChat.Modules.Apps.WorkspaceModule)];
 
     // The controls' [Signal] records live in the contracts assembly, beside the module's.
-    protected override void ConfigureSilo(IServiceCollection services)
-        => services.AddJournalPayloads(typeof(Views.IView).Assembly);
 }

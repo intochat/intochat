@@ -13,7 +13,6 @@
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
     <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
-    <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />

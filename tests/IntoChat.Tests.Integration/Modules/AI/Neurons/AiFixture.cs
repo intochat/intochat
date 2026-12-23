@@ -17,20 +17,14 @@ public sealed class AiFixture : BothRuntimesFixture
     {
         services.AddSingleton<IntoChat.Modules.AI.Models.IModelInference>(Inference);
         services.AddSingleton<IntoChat.Modules.AI.Memory.IMemoryEmbedder>(new IntoChat.Modules.AI.Memory.HybridMemoryEmbedder());
-        services.AddSingleton<IntoChat.Modules.AI.Conversations.IConversationMigrationService, IntoChat.Modules.AI.Conversations.ConversationMigrationService>();
         services.AddSingleton<ISecretRedactor, NoSecrets>();
         services.AddSingleton(TimeProvider.System);
     }
 
-    // The AI neurons' [Signal] records live in the contracts assembly, beside the module's.
     protected override void ConfigureSilo(IServiceCollection services)
     {
-        services.AddJournalPayloads(typeof(IntoChat.Modules.AI.Agents.IAgentAsk).Assembly);
-        // ConversationChanged lives in Shell.Contracts; ConversationNeuron lives in AIModule.
-        services.AddJournalPayloads(typeof(IntoChat.Modules.Flutter.Conversations.ConversationChanged).Assembly);
         services.AddSingleton<IntoChat.Modules.AI.Models.IModelInference>(Inference);
         services.AddSingleton<IntoChat.Modules.AI.Memory.IMemoryEmbedder>(new IntoChat.Modules.AI.Memory.HybridMemoryEmbedder());
-        services.AddSingleton<IntoChat.Modules.AI.Conversations.IConversationMigrationService, IntoChat.Modules.AI.Conversations.ConversationMigrationService>();
         services.AddSingleton<ISecretRedactor, NoSecrets>();
     }
 

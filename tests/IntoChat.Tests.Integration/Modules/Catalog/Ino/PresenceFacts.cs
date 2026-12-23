@@ -6,8 +6,9 @@ using IntoChat.Testing;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Chat;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -51,9 +52,6 @@ public sealed class PresenceFacts
 
         protected override void ConfigureSilo(IServiceCollection services)
         {
-            services.AddJournalPayloads(typeof(WorkspaceModule).Assembly);
-            services.AddJournalPayloads(typeof(ConversationChanged).Assembly);
-            services.AddJournalPayloads(typeof(Worked).Assembly);
             services.TryAddSingleton(TimeProvider.System);
             services.OwnedBy();
         }
@@ -61,10 +59,10 @@ public sealed class PresenceFacts
 
     private static IPresence Presence(INeuronRuntime runtime) => runtime.Get<IPresence>(IPresence.Key(runtime.Brain.Value));
 
-    private static IConversation ConversationOf(INeuronRuntime runtime, string id = "main")
-        => runtime.Get<IConversation>(new NeuronId(runtime.Brain, IConversation.Type, IConversation.KeyOf(ConversationId.Parse(id))));
+    private static TestChatThread ConversationOf(INeuronRuntime runtime, string id = "main")
+        => TestChatThread.For(runtime, ChatDefaults.KeyOf(ConversationId.Parse(id)));
 
-    private static async Task<IConversation> StartListeningTurn(INeuronRuntime runtime, string conversationId = "main", string text = "hi")
+    private static async Task<TestChatThread> StartListeningTurn(INeuronRuntime runtime, string conversationId = "main", string text = "hi")
     {
         var conversation = ConversationOf(runtime, conversationId);
         await conversation.Seat("ino", new AgentDefinition
@@ -72,7 +70,7 @@ public sealed class PresenceFacts
             DisplayName = "Ino",
             Responder = "script.test-presence",
         });
-        await conversation.Say(text);
+        _ = await conversation.Say(text);
         return conversation;
     }
 
@@ -88,7 +86,7 @@ public sealed class PresenceFacts
     {
         var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct, siloServices: siloServices);
         using var person = runtime.As(Who.Person);
-        await runtime.Get<IThreadDirectory>(new NeuronId(runtime.Brain, Threads.Type, IThreadDirectory.DefaultKey)).Open("main");
+        await TestChatShelf.For(runtime).Open("main");
         await Presence(runtime).Read(Ct);
         return runtime;
     }

@@ -45,10 +45,6 @@ public sealed class IntrospectorScreensFixture : BothRuntimesFixture
 
     protected override void ConfigureSilo(IServiceCollection services)
     {
-        services.AddJournalPayloads(typeof(IUiIntrospector).Assembly);
-        services.AddJournalPayloads(typeof(AIModule).Assembly);
-        services.AddJournalPayloads(typeof(WorkspaceModule).Assembly);
-        services.AddJournalPayloads(typeof(IWorkspace).Assembly);
     }
 }
 
