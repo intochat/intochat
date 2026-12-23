@@ -1,7 +1,6 @@
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.Session;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
@@ -74,10 +73,5 @@ internal static class TurnCommitter
     {
         if (giReceipt is null) { return; }
         await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new AttachGiReceiptInternal(replyId, giReceipt), ct).ConfigureAwait(false);
-        if (!isSharedRoom && context.ClassOf("codebase.session") is not null)
-        {
-            try { _ = await brain.Get<ICodebaseSession>(ICodebaseSession.Key(brainId)).AttachGiReceipt(giReceipt, ct).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogDebug(ex, "Optional codebase.session AttachGiReceipt skipped for {ReplyId}.", replyId); }
-        }
     }
 }

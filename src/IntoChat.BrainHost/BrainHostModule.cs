@@ -29,7 +29,6 @@ public sealed class BrainHostModule : IModule
         Connectors = [.. AIModule.Connectors, .. WebHosting.Connectors],
         Screens =
         [
-            new(typeof(IntoChat.Apps.Codebase.CodebaseSessionScreen), "app.codebase", "codebase", "Codebase", "", "folder-tree", "Engineering", null, 0, false, static () => IntoChat.Apps.Codebase.CodebaseSessionScreen.Bundle),
             new(typeof(IntoChat.Apps.DevUI.DevUiApp), "app.devui", "devui", "DevUI", "", "terminal", "Developer", null, 1, false, static () => IntoChat.Apps.DevUI.DevUiApp.Bundle),
             new(typeof(IntoChat.Apps.Gallery.GalleryApp), "app.gallery", "gallery", "UI Kit", "", "layout-grid", "Developer", null, 0, false, static () => IntoChat.Apps.Gallery.GalleryApp.Bundle),
             new(typeof(IntoChat.Modules.Linear.Screens.LinearApp), "app.linear", "linear", "Linear", "", "list-checks", "Business", null, 0, false, static () => IntoChat.Modules.Linear.Screens.LinearApp.Bundle),

@@ -73,8 +73,6 @@ public static class McpHosting
             .WithTools<Tools.NeuronTools>(mcpSerializerOptions)
             .WithTools<Tools.ReactiveWaitTools>(mcpSerializerOptions)
             .WithTools<Tools.ScreenTools>(mcpSerializerOptions)
-            .WithTools<Tools.CodebaseTools>(mcpSerializerOptions)
-            .WithTools<Tools.FlutterTools>(mcpSerializerOptions)
             .WithTools<Tools.ArtCraftTools>(mcpSerializerOptions)
             .WithTools<Tools.CiRunnerTools>(mcpSerializerOptions)
             .WithTools<Tools.BrainEngineTools>(mcpSerializerOptions)

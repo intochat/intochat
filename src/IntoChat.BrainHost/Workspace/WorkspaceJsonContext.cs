@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Apps.DevBox;
-using IntoChat.Modules.Apps.Session;
 
 namespace IntoChat.Modules.Apps;
 
@@ -43,7 +42,6 @@ namespace IntoChat.Modules.Apps;
 [JsonSerializable(typeof(OrchestratorSlotFsResponse))]
 [JsonSerializable(typeof(OrchestratorAuthUnlockRequest))]
 [JsonSerializable(typeof(OrchestratorAuthUnlockResponse))]
-[JsonSerializable(typeof(CodebaseSessionInfo))]
 [JsonSerializable(typeof(AppSnapshot))]
 [JsonSerializable(typeof(AppState))]
 [JsonSerializable(typeof(AppPublication))]

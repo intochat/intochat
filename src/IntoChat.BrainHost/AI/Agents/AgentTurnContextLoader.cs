@@ -6,7 +6,6 @@ using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Venn;
-using IntoChat.Modules.Apps.Session;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,42 +93,6 @@ internal static class AgentTurnContextLoader
         {
             logger.LogDebug(ex, "System-1 tool precedent lookup skipped.");
             return null;
-        }
-    }
-
-    public static async Task<string> LoadCodebaseBlockAsync(IBrain brain, INeuronContext context, BrainId brainId, ILogger logger, CancellationToken ct)
-    {
-        try
-        {
-            if (context.ClassOf("codebase.session") is null)
-            {
-                return string.Empty;
-            }
-
-            var state = await brain.Get<ICodebaseSession>(ICodebaseSession.Key(brainId)).State(ct).ConfigureAwait(false);
-            if (state.Selection is not { } selection || selection.Kind == CodebaseSelectionKind.None)
-            {
-                return string.Empty;
-            }
-
-            var active = (state.Tasks ?? []).Where(static t => t.IsActive).Take(6).ToArray();
-            var lines = new StringBuilder().Append("Codebase session pointer:").AppendLine().Append("- ").AppendLine(selection.Describe());
-            if (!string.IsNullOrWhiteSpace(state.Repository))
-            {
-                lines.Append("- Repository: ").AppendLine(state.Repository);
-            }
-
-            if (active.Length > 0)
-            {
-                lines.Append("- Open tasks: ").AppendLine(string.Join("; ", active.Select(static t => $"{t.WorkId} [{t.Phase}] {t.Title} ({t.Done}/{t.Total})")));
-            }
-
-            return lines.ToString().Trim();
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogDebug(error, "The codebase session selection block was skipped for this turn.");
-            return string.Empty;
         }
     }
 

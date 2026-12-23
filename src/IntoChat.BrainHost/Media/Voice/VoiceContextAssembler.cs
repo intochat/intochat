@@ -6,7 +6,6 @@ using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Apps.Tasks;
 using IntoChat.Modules.Behaviors;
 using IntoChat.Neurons;
@@ -44,7 +43,6 @@ internal static class VoiceContextAssembler
 
         await TryAppendUnifiedTurnPackAsync(sb, neurons, hostBrain, edge, logger, ct).ConfigureAwait(false);
 
-        await AppendCodebaseContextAsync(sb, neurons, hostBrain, logger, ct).ConfigureAwait(false);
         sb.AppendLine().AppendLine().Append(VoiceSpeechSanitizer.AsdSte100VoiceDirective);
         return sb.ToString();
     }
@@ -90,37 +88,6 @@ internal static class VoiceContextAssembler
             logger.LogDebug(ex, "Unified IBrainMemory preload skipped for voice session instructions; falling back.");
             return false;
         }
-    }
-
-    private static async Task AppendCodebaseContextAsync(StringBuilder sb, INeuronProxies neurons, BrainId hostBrain, ILogger logger, CancellationToken ct)
-    {
-        try
-        {
-            var codebase = await BuildCodebaseBlockAsync(neurons, hostBrain, ct).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(codebase)) { sb.AppendLine().AppendLine().AppendLine(codebase); }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Codebase session pointer skipped for voice session instructions.");
-        }
-    }
-
-    private static async Task<string> BuildCodebaseBlockAsync(INeuronProxies neurons, BrainId hostBrain, CancellationToken ct)
-    {
-        var state = await neurons.Get<ICodebaseSession>(ICodebaseSession.Key(hostBrain)).State(ct).WaitAsync(ct).ConfigureAwait(false);
-        var selection = state.Selection;
-        if (selection is null || selection.Kind == CodebaseSelectionKind.None) { return string.Empty; }
-
-        var active = (state.Tasks ?? []).Where(static t => t.IsActive).Take(6).ToArray();
-        var sb = new StringBuilder();
-        sb.AppendLine("Codebase session pointer:").Append("- ").AppendLine(selection.Describe());
-        if (!string.IsNullOrWhiteSpace(state.Repository)) { sb.Append("- Repository: ").AppendLine(state.Repository); }
-        if (active.Length > 0)
-        {
-            sb.Append("- Open tasks: ").AppendLine(string.Join("; ", active.Select(static t => $"{t.WorkId} [{t.Phase}] {t.Title} ({t.Done}/{t.Total})")));
-        }
-
-        return sb.ToString().Trim();
     }
 
     public static async Task<IReadOnlyList<AITool>> BuildVoiceToolsAsync(

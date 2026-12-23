@@ -13,11 +13,9 @@ using IntoChat.Apps.Settings;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Linear.Screens;
 using IntoChat.Modules.UI;
 using IntoChat.Modules.UI.Controls;
-using IntoChat.Modules.Workspace.Session;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -216,67 +214,6 @@ public sealed class LauncherVisibilityAndSetupFacts
 
             var linearView = await os.Get<IScreen>(new NeuronId(OwnerBrain, "app.linear", "default")).Open();
             Assert.Contains("Connect Linear", linearView!.View.GetRawText(), StringComparison.Ordinal);
-        }
-    }
-
-    [Fact]
-    public async Task CodebaseSessionScreen_ExposesOneClickWorkspaceOpenWhenUnbound_AndOpensRepo()
-    {
-        using var person = IntoChat.Tests.TestEdge.Authority.Enter(
-            IntoChat.Tests.TestEdge.Authority.Person("local", "local", OwnerBrain));
-
-        var tempDir = Directory.CreateTempSubdirectory("intochat-launcher-repo-");
-        try
-        {
-            File.WriteAllText(Path.Combine(tempDir.FullName, "Program.cs"), "Console.WriteLine(\"ok\");");
-
-            var config = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["IntoChatOS:Repositories:os"] = tempDir.FullName,
-                })
-                .Build();
-            var services = new ServiceCollection()
-                .AddSingleton<IConfiguration>(config)
-                .BuildServiceProvider();
-
-            await using var os = TestHost.Local(o =>
-            {
-                o.DefaultBrain = OwnerBrain;
-                o.Services = services;
-            });
-            os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
-            os.Register<CodebaseSessionNeuron>();
-            os.Register<CodebaseSessionViewNeuron>();
-            os.Register<CodebaseSessionScreen>();
-            os.Register<JobTrackerNeuron>();
-            os.Register<TreeNeuron>().Register<KanbanNeuron>().Register<SearchBoxNeuron>();
-
-            var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.codebase", "default"));
-            var unbound = await screen.Open();
-            Assert.NotNull(unbound);
-
-            var unboundJson = JsonSerializer.Serialize(unbound);
-            Assert.Contains("Open Current Workspace", unboundJson, StringComparison.Ordinal);
-            Assert.Contains("codebase:open-workspace", unboundJson, StringComparison.Ordinal);
-            Assert.Contains("codebase:repo-input", unboundJson, StringComparison.Ordinal);
-
-            await screen.Dispatch(new Command(
-                ".",
-                "codebase.open",
-                RuntimeProtocol.SerializeToElement(new CodebaseOpen(), typeof(CodebaseOpen))));
-            await os.Idle();
-
-            var info = await os.Get<ICodebaseSession>(ICodebaseSession.Key(OwnerBrain)).State(TestContext.Current.CancellationToken);
-            Assert.Equal(Path.GetFullPath(tempDir.FullName), info.Repository);
-
-            var opened = await screen.Read();
-            Assert.DoesNotContain("codebase:open-workspace", JsonSerializer.Serialize(opened), StringComparison.Ordinal);
-        }
-        finally
-        {
-            try { tempDir.Delete(recursive: true); }
-            catch (IOException) { }
         }
     }
 
