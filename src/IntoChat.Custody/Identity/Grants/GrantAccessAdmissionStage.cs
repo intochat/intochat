@@ -21,7 +21,6 @@ public sealed class GrantAccessAdmissionStage(
         if (caller.Actor is Actor.Kernel) { return; }
 
         ValidateCallerContractAccess(caller, target, call);
-        if (IsTrustedDomainTwinCollaboratorHop(caller, target, call)) { return; }
 
         var operation = $"{NeuronProxy.ContractName(call.Contract)}.{call.Method}";
         var request = new CallRequest { TargetNeuron = targetNeuron, Operation = operation, TargetScope = target.Brain.Value, EnforceTarget = true };
@@ -46,25 +45,5 @@ public sealed class GrantAccessAdmissionStage(
             throw new UnauthorizedAccessException(
                 $"Internal contract '{call.Contract.Name}.{call.Method}' is not reachable by '{caller.Actor.GetType().Name}'.");
         }
-    }
-
-    private static bool IsTrustedDomainTwinCollaboratorHop(Caller caller, NeuronId target, AccessCall call)
-    {
-        if (!caller.Inside || caller.Via is not { } via || via.Brain != target.Brain) { return false; }
-
-        if (via.Type is "apps.app" or "behavior.host"
-            || via.Type.StartsWith("apps.", StringComparison.Ordinal)
-            || via.Type.StartsWith("synapse.", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (via.Type.StartsWith("app.", StringComparison.Ordinal) && (!call.ReadOnly || CapabilityGrantPolicy.IsAppCaller(caller)))
-        {
-            return false;
-        }
-
-        return !CapabilityGrantPolicy.IsSecretContract(target, call)
-            && call.Contract != typeof(IntoChat.Capabilities.Connections.IConnection);
     }
 }

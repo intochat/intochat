@@ -24,7 +24,7 @@ public sealed record EntrySummary(
     [property: Id(5)] DateTimeOffset UpdatedAt);
 
 [Alias("brain.entries"), Orleans.Metadata.DefaultGrainType("brain.entries")]
-[Internal]
+[Internal, Secret]
 public interface IBrainEntries : IGrainWithStringKey
 {
     [PersonOnly("Installed apps cannot use brain entries.")]

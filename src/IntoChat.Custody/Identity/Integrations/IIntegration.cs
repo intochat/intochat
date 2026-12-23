@@ -6,7 +6,7 @@ namespace IntoChat.Modules.Identity.Integrations;
 
 [Alias("integration.registration")]
 [Orleans.Metadata.DefaultGrainType("integration.registration")]
-[Internal]
+[Internal, Secret]
 internal interface IIntegration : IGrainWithStringKey
 {
     [ReadOnly]

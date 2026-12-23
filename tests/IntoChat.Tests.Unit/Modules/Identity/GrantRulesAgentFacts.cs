@@ -56,32 +56,15 @@ public sealed class GrantRulesAgentFacts
         Assert.Contains("Internal contract", error.Message, StringComparison.Ordinal);
     }
 
-    // The command-line host acts as the app "cli" for a person: it reads runs, sends app commands and starts workflows, and never reaches confirmations.
-    [Theory]
-    [InlineData("runs/test-brain/runs/index", true)]
-    [InlineData("flows/test-brain/flows/index", true)]
-    [InlineData("app.run/test-brain/commands/ticker/1", true)]
-    [InlineData("workflow.run/test-brain/workflows/cli-1", true)]
-    [InlineData("flow.code-orchestration/test-brain/code-orchestration/1", true)]
-    [InlineData("runtime.confirmations/test-brain/confirmations", false)]
-    [InlineData("files.vfs/test-brain/main", false)]
-    [InlineData("runs/other-brain/runs/index", false)]
-    public void TheCliReachesOnlyItsImplicitTargets(string target, bool allowed)
-    {
-        var cli = IntoChat.Tests.TestEdge.Authority.App(CallerApps.Cli, TestUser, new BrainId("test-brain"));
-        var request = Req(target) with { TargetScope = target.Split('/')[1] };
-        var decision = CapabilityGrantPolicy.Evaluate(cli, request, MemberOf(cli), []);
-        Assert.True(allowed == decision!.Allowed, decision.Explanation);
-    }
-
     [Fact]
-    public void StoredCliGrantsReplaceTheImplicitCliAllowances()
+    public void StoredCliGrantsControlCliAccess()
     {
         Grant[] stored = [Grant.Tuple("brain:test-brain", "app:" + CallerApps.Cli, "runs/test-brain/runs/index", GrantRelations.Run)];
         var cli = IntoChat.Tests.TestEdge.Authority.App(CallerApps.Cli, TestUser, new BrainId("test-brain"));
 
         Assert.True(CapabilityGrantPolicy.Evaluate(cli, Req("runs/test-brain/runs/index") with { TargetScope = "test-brain" }, MemberOf(cli), stored)!.Allowed);
         Assert.False(CapabilityGrantPolicy.Evaluate(cli, Req("flows/test-brain/flows/index") with { TargetScope = "test-brain" }, MemberOf(cli), stored)!.Allowed);
+        Assert.False(CapabilityGrantPolicy.Evaluate(cli, Req("runs/test-brain/runs/index") with { TargetScope = "test-brain" }, MemberOf(cli), [])!.Allowed);
     }
 
     public interface IInternalProbe
