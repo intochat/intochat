@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using IntoChat.Host.Vault;
-using IntoChat.Modules.Identity.Secrets;
+using IntoChat.Host.Custody;
 using Microsoft.Extensions.Options;
 using Orleans.Configuration;
 

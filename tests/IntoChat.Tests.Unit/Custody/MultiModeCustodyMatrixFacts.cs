@@ -13,7 +13,6 @@ using IntoChat.Host.Custody.Tpm2;
 using IntoChat.Kernel.Platform;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Secrets;
 using IntoChat.Modules.Infrastructure.Secrets;
 using IntoChat.Modules.RelateDb;
 using Microsoft.Extensions.Configuration;
@@ -164,10 +163,10 @@ public sealed class MultiModeCustodyMatrixFacts
             })
             .Build();
 
-        // 1. AddMasterKeyWrapper refuses ConfiguredMasterKeyCustody fallback on sovereign
+        // 1. AddMasterKeyCustody refuses ConfiguredMasterKeyCustody fallback on sovereign
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(sovereignConfig);
-        services.AddMasterKeyWrapper();
+        services.AddMasterKeyCustody();
         using var provider = services.BuildServiceProvider();
         var custodyError = Assert.Throws<InvalidOperationException>(provider.GetRequiredService<IMasterKeyCustody>);
         Assert.Contains("forbids plaintext file or env-configured", custodyError.Message, StringComparison.Ordinal);

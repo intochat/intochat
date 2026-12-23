@@ -81,7 +81,7 @@ public sealed class LocalVaultPort(
         {
             return await ResolveExternalAsync(caller, reference, cancellationToken).ConfigureAwait(false);
         }
-        return await ResolveOwnedSecretAsync(caller, secret, reference, cancellationToken).ConfigureAwait(false);
+        return await ResolveOwnedSecretAsync(caller, secret, reference).ConfigureAwait(false);
     }
 
     public async Task<SealedSecret?> Seal(string context, ReadOnlyMemory<byte> plaintext, CancellationToken cancellationToken)
@@ -144,7 +144,7 @@ public sealed class LocalVaultPort(
         return SecretVaultResult.NotFound;
     }
 
-    private async Task<SecretVaultResult> ResolveOwnedSecretAsync(Caller caller, SecretRef secret, string reference, CancellationToken cancellationToken)
+    private async Task<SecretVaultResult> ResolveOwnedSecretAsync(Caller caller, SecretRef secret, string reference)
     {
         if (!reference.StartsWith(SecretScheme, StringComparison.Ordinal)) { return SecretVaultResult.NotFound; }
         var remainder = reference[SecretScheme.Length..];
@@ -154,22 +154,10 @@ public sealed class LocalVaultPort(
         var callerOwner = VaultPolicy.VaultOwner(caller);
         if (!string.Equals(owner, callerOwner, StringComparison.Ordinal))
         {
-            return await ResolvePromotedTrySecretAsync(caller, secret, reference, owner, remainder[(slash + 1)..], callerOwner, cancellationToken).ConfigureAwait(false);
+            return SecretVaultResult.Denied;
         }
         try { return SecretVaultResult.Resolved(await AsPlatform(() => Vault(owner).Resolve(secret)).ConfigureAwait(false)); }
         catch (InvalidOperationException ex) when (ex.Message.Contains("another owner", StringComparison.OrdinalIgnoreCase)) { return SecretVaultResult.Denied; }
-        catch (InvalidOperationException) { return SecretVaultResult.NotFound; }
-    }
-
-    private async Task<SecretVaultResult> ResolvePromotedTrySecretAsync(Caller caller, SecretRef secret, string reference, string owner, string secretName, string? callerOwner, CancellationToken cancellationToken)
-    {
-        if (callerOwner is null || !owner.StartsWith("try-", StringComparison.Ordinal) || !string.Equals(caller.Brain.Value, owner, StringComparison.Ordinal)
-            || !await IsDurableSecretsAllowedAsync(caller, reference, cancellationToken).ConfigureAwait(false))
-        {
-            return SecretVaultResult.Denied;
-        }
-        var promotedSecret = secret with { Reference = $"{SecretScheme}{callerOwner}/{secretName}" };
-        try { return SecretVaultResult.Resolved(await AsPlatform(() => Vault(callerOwner).Resolve(promotedSecret)).ConfigureAwait(false)); }
         catch (InvalidOperationException) { return SecretVaultResult.NotFound; }
     }
 

@@ -9,8 +9,7 @@ internal sealed class BrainClaimService(
     EphemeralBrainRegistry ephemeral,
     IIdentityClient identity,
     AuthorityNeurons neurons,
-    CallerAuthority edge,
-    Secrets.EphemeralSecretStore? guestSecrets = null)
+    CallerAuthority edge)
 {
     public string? ActiveEphemeralBrainId(HttpContext http)
     {
@@ -49,12 +48,6 @@ internal sealed class BrainClaimService(
     {
         var carriedGrants = ephemeral.SnapshotCarriedGrants(ephemeralBrainId);
         var provision = await identity.ClaimEphemeralBrain(ephemeralBrainId, ownerPrincipalId, displayName, carriedGrants).WaitAsync(ct).ConfigureAwait(false);
-        if (guestSecrets is not null)
-        {
-            var vault = neurons.Vault(ownerPrincipalId);
-            await guestSecrets.PromoteAsync(ephemeralBrainId, name => OwnerHolds(vault, ownerPrincipalId, name),
-                secret => edge.AsKernel(BrainId.Kernel, () => vault.Set(secret.Name, secret.Label, secret.Value))).ConfigureAwait(false);
-        }
 
         await edge.AsKernel(new BrainId(ephemeralBrainId), async () =>
         {
@@ -63,18 +56,5 @@ internal sealed class BrainClaimService(
         }).ConfigureAwait(false);
         ephemeral.MarkPromoted(ephemeralBrainId, ownerPrincipalId);
         return provision.Member;
-    }
-
-    private async Task<bool> OwnerHolds(IntoChat.Host.Vault.IVault vault, string owner, string name)
-    {
-        try
-        {
-            await edge.AsKernel(BrainId.Kernel, () => vault.Resolve(Secrets.EphemeralSecretStore.Reference(owner, name, name))).ConfigureAwait(false);
-            return true;
-        }
-        catch (InvalidOperationException error) when (error.Message.Contains("not present", StringComparison.Ordinal))
-        {
-            return false;
-        }
     }
 }

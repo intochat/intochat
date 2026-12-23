@@ -21,7 +21,8 @@ using IntoChat.Modules.Identity.Grants;
 using IntoChat.Modules.Identity.Hosting;
 using IntoChat.Modules.Identity.Integrations;
 using IntoChat.Modules.Identity.Keys;
-using IntoChat.Modules.Identity.Secrets;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Vault;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -59,7 +60,7 @@ public static class PlatformHosting
         services.TryAddSingleton<IBrainKeySigner, IdentityBrainKeySigner>();
         services.TryAddSingleton<DeploymentStorageIdentity>();
         silo.AddStartupTask<IdentityStartup>();
-        services.AddMasterKeyWrapper();
+        services.AddMasterKeyCustody().AddSecretVault();
         services.TryAddSingleton<ModulePriceListRegistry>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddGrantAdmission();
@@ -120,7 +121,7 @@ public static class PlatformHosting
     public static IEndpointRouteBuilder MapIntoChatOSPlatform(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        endpoints.MapSecrets();
+        endpoints.MapVault();
         endpoints.MapIntegrations();
         endpoints.MapConnectionNeurons();
         BrainEntriesEndpoints.MapBrainEntries(endpoints);
