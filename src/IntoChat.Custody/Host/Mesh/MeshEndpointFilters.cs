@@ -12,7 +12,7 @@ internal static class MeshEndpointFilters
     public static string EncodeGrantHeader(PeerCapabilityGrant grant)
     {
         ArgumentNullException.ThrowIfNull(grant);
-        var json = JsonSerializer.SerializeToUtf8Bytes(grant, MeshJsonContext.Default.PeerCapabilityGrant);
+        var json = JsonSerializer.SerializeToUtf8Bytes(grant, MeshGrantJsonContext.Default.PeerCapabilityGrant);
         return Base64Url.EncodeToString(json);
     }
 
@@ -22,7 +22,7 @@ internal static class MeshEndpointFilters
         try
         {
             var json = Base64Url.DecodeFromChars(encoded.Trim());
-            return JsonSerializer.Deserialize(json, MeshJsonContext.Default.PeerCapabilityGrant);
+            return JsonSerializer.Deserialize(json, MeshGrantJsonContext.Default.PeerCapabilityGrant);
         }
         catch (Exception ex) when (ex is FormatException or JsonException or ArgumentException)
         {

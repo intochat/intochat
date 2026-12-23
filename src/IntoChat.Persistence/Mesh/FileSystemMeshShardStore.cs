@@ -5,35 +5,6 @@ using IntoChat.Capabilities.Storage.Confinement;
 
 namespace IntoChat.Capabilities.Mesh;
 
-public sealed class MeshQuotaExceededException(string message) : InvalidOperationException(message);
-
-public sealed class MeshManifestSequenceConflictException(long existingSequence, long attemptedSequence)
-    : InvalidOperationException($"Manifest sequence {attemptedSequence} must be strictly greater than existing sequence {existingSequence}.")
-{
-    public long ExistingSequence { get; } = existingSequence;
-    public long AttemptedSequence { get; } = attemptedSequence;
-}
-
-public interface IMeshShardStore
-{
-    ValueTask PutShardAsync(string ownerScopeId, ShardCid cid, ReadOnlyMemory<byte> ciphertext, long quotaBytes, CancellationToken ct = default);
-    ValueTask<byte[]?> GetShardAsync(string ownerScopeId, ShardCid cid, CancellationToken ct = default);
-    ValueTask<bool> HasShardAsync(string ownerScopeId, ShardCid cid, CancellationToken ct = default);
-    ValueTask<long> GetUsedBytesAsync(string ownerScopeId, CancellationToken ct = default);
-    ValueTask PutManifestAsync(string ownerScopeId, EncryptedBrainManifest manifest, CancellationToken ct = default);
-    ValueTask<EncryptedBrainManifest?> GetManifestAsync(string ownerScopeId, string brainId, CancellationToken ct = default);
-}
-
-public interface IMeshComputeExecutor
-{
-    Task<MeshComputeResponse> ExecuteAsync(MeshComputeRequest request, CancellationToken ct = default);
-}
-
-public interface IStreamingMeshComputeExecutor
-{
-    IAsyncEnumerable<MeshComputeStreamDelta> StreamAsync(MeshComputeRequest request, CancellationToken ct = default);
-}
-
 public sealed class FileSystemMeshShardStore : IMeshShardStore, IDisposable
 {
     private readonly string _rootDirectory;

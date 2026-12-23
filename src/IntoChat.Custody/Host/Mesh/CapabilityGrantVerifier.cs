@@ -1,8 +1,35 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text.Json.Serialization;
 using IntoChat.Invocation;
 
 namespace IntoChat.Capabilities.Mesh;
+
+public static class MeshScopes
+{
+    public const string ShardReadWrite = "mesh.shard.rw";
+    public const string ShardRead = "mesh.shard.read";
+    public const string EnvelopeRelay = "mesh.envelope.relay";
+    public const string OwnerEdgeTunnel = "mesh.owner.edge";
+}
+
+public sealed record PeerCapabilityGrant(
+    string GrantId,
+    string IssuerBrainId,
+    byte[] IssuerPublicKeySpki,
+    string SubjectPeerId,
+    byte[] SubjectPublicKeySpki,
+    string[] AllowedScopes,
+    long MaxStorageBytes,
+    int MaxRequestsPerMinute,
+    DateTimeOffset IssuedAtUtc,
+    DateTimeOffset ExpiresAtUtc,
+    long RevocationEpoch,
+    byte[] IssuerSignature);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(PeerCapabilityGrant))]
+public sealed partial class MeshGrantJsonContext : JsonSerializerContext;
 
 public enum CapabilityGrantFailure
 {
@@ -18,7 +45,10 @@ public enum CapabilityGrantFailure
     StorageQuotaExceeded,
 }
 
-public readonly record struct CapabilityGrantDecision(bool Allowed, CapabilityGrantFailure Failure = CapabilityGrantFailure.None)
+[GenerateSerializer, Immutable]
+public readonly record struct CapabilityGrantDecision(
+    [property: Id(0)] bool Allowed,
+    [property: Id(1)] CapabilityGrantFailure Failure = CapabilityGrantFailure.None)
 {
     public static CapabilityGrantDecision Allow() => new(true, CapabilityGrantFailure.None);
     public static CapabilityGrantDecision Deny(CapabilityGrantFailure failure) => new(false, failure);
@@ -111,7 +141,7 @@ public sealed class CapabilityGrantVerifier(
     private static bool ScopeSatisfied(string[] allowedScopes, string requiredScope)
         => allowedScopes.Contains(requiredScope, StringComparer.Ordinal)
             || (string.Equals(requiredScope, MeshScopes.ShardRead, StringComparison.Ordinal)
-                && allowedScopes.Contains(MeshScopes.ShardReadWrite, StringComparer.Ordinal));
+                && allowedScopes.Contains(MeshScopes.ShardReadWrite, StringComparison.Ordinal));
 
     private void PruneRateWindows(long currentBucket)
     {

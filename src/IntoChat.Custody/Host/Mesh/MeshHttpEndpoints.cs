@@ -56,9 +56,6 @@ public static class MeshHttpEndpoints
         group.MapPut("/manifests/{brainId}", (string brainId, HttpContext http, IMeshShardStore store, CapabilityGrantVerifier verifier, CancellationToken ct) => PutManifestAsync(brainId, http, store, verifier, time, ct));
         group.MapGet("/manifests/{brainId}", (string brainId, HttpContext http, IMeshShardStore store, CapabilityGrantVerifier verifier, CancellationToken ct) => GetManifestAsync(brainId, http, store, verifier, time, ct));
         group.MapPost("/envelopes", (HttpContext http, CapabilityGrantVerifier verifier, CancellationToken ct) => PostEnvelopeAsync(http, verifier, time, ct));
-        group.MapPost("/compute/execute", (HttpContext http, CapabilityGrantVerifier verifier, CancellationToken ct) => PostComputeExecuteAsync(http, verifier, time, ct));
-        group.MapPost("/compute/stream", (HttpContext http, CapabilityGrantVerifier verifier, CancellationToken ct) => PostComputeStreamAsync(http, verifier, time, ct));
-        group.MapPost("/attestation/quote", (HttpContext http, CapabilityGrantVerifier verifier, CancellationToken ct) => PostAttestationQuoteAsync(http, verifier, time, ct));
         return group;
     }
 
@@ -152,67 +149,5 @@ public static class MeshHttpEndpoints
         if (err is not null) { return err; }
         var response = await receiver.DeliverAsync(envelope!, ct).ConfigureAwait(false);
         return Results.Json(response, MeshJsonContext.Default.BrainEnvelope);
-    }
-
-    private static async Task<IResult> PostComputeExecuteAsync(HttpContext http, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)
-    {
-        var (request, err) = await MeshEndpointFilters.ReadJsonAsync(http.Request, MeshJsonContext.Default.MeshComputeRequest, "Malformed MeshComputeRequest JSON.", ct).ConfigureAwait(false);
-        if (err is not null) { return err; }
-        if (request!.Scope != MeshScopes.ComputeEmbed && request.Scope != MeshScopes.ComputeLlm) { return Results.BadRequest("Invalid MeshComputeRequest or unsupported compute scope."); }
-        if (!MeshEndpointFilters.TryAuthorize(http, verifier, request.Scope, 0, time, out _, out var denial)) { return denial!; }
-        if (http.RequestServices.GetService<IMeshComputeExecutor>() is not { } executor) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
-        try { return Results.Json(await executor.ExecuteAsync(request, ct).ConfigureAwait(false), MeshJsonContext.Default.MeshComputeResponse); }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { http.Response.Headers.RetryAfter = "2"; return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); }
-    }
-
-    private static async Task PostComputeStreamAsync(HttpContext http, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)
-    {
-        var (request, err) = await MeshEndpointFilters.ReadJsonAsync(http.Request, MeshJsonContext.Default.MeshComputeRequest, "Malformed MeshComputeRequest JSON.", ct).ConfigureAwait(false);
-        if (err is not null || request!.Scope != MeshScopes.ComputeLlm) { http.Response.StatusCode = StatusCodes.Status400BadRequest; return; }
-        if (!MeshEndpointFilters.TryAuthorize(http, verifier, request.Scope, 0, time, out _, out var denial)) { await denial!.ExecuteAsync(http).ConfigureAwait(false); return; }
-        var streaming = http.RequestServices.GetService<IStreamingMeshComputeExecutor>();
-        var unary = http.RequestServices.GetService<IMeshComputeExecutor>();
-        if (streaming is null && unary is null) { http.Response.StatusCode = StatusCodes.Status403Forbidden; return; }
-        http.Response.StatusCode = StatusCodes.Status200OK;
-        http.Response.ContentType = "application/x-ndjson";
-        http.Response.Headers.CacheControl = "no-store";
-        await WriteComputeStreamAsync(http.Response.Body, request, streaming, unary, ct).ConfigureAwait(false);
-    }
-
-    private static async Task WriteComputeStreamAsync(Stream body, MeshComputeRequest request, IStreamingMeshComputeExecutor? streaming, IMeshComputeExecutor? unary, CancellationToken ct)
-    {
-        if (streaming is not null)
-        {
-            await foreach (var delta in streaming.StreamAsync(request, ct).ConfigureAwait(false)) { await WriteNdjsonLineAsync(body, delta, ct).ConfigureAwait(false); }
-            return;
-        }
-        try
-        {
-            var result = await unary!.ExecuteAsync(request, ct).ConfigureAwait(false);
-            var delta = new MeshComputeStreamDelta(request.RequestId, result.OutputText, Done: true, PromptTokens: result.PromptTokens, CompletionTokens: result.CompletionTokens ?? result.TokensUsed);
-            await WriteNdjsonLineAsync(body, delta, ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            await WriteNdjsonLineAsync(body, new MeshComputeStreamDelta(request.RequestId, null, Done: true, PreemptedByOwner: true), ct).ConfigureAwait(false);
-        }
-    }
-
-    private static async Task WriteNdjsonLineAsync(Stream body, MeshComputeStreamDelta delta, CancellationToken ct)
-    {
-        await body.WriteAsync(JsonSerializer.SerializeToUtf8Bytes(delta, MeshJsonContext.Default.MeshComputeStreamDelta), ct).ConfigureAwait(false);
-        await body.WriteAsync("\n"u8.ToArray(), ct).ConfigureAwait(false);
-        await body.FlushAsync(ct).ConfigureAwait(false);
-    }
-
-    private static async Task<IResult> PostAttestationQuoteAsync(HttpContext http, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)
-    {
-        if (!MeshEndpointFilters.TryAuthorize(http, verifier, MeshScopes.ComputeLlm, 0, time, out _, out var denial)
-            && !MeshEndpointFilters.TryAuthorize(http, verifier, MeshScopes.ShardReadWrite, 0, time, out _, out denial)) { return denial!; }
-        if (http.RequestServices.GetService<IMeshQuoteCollector>() is not { } collector) { return Results.StatusCode(StatusCodes.Status501NotImplemented); }
-        var (challenge, err) = await MeshEndpointFilters.ReadJsonAsync(http.Request, MeshJsonContext.Default.ConfidentialAttestationChallenge, "Malformed ConfidentialAttestationChallenge JSON.", ct).ConfigureAwait(false);
-        if (err is not null) { return err; }
-        if (challenge!.Nonce32 is not { Length: 32 }) { return Results.BadRequest("Attestation challenge requires a 32-byte Nonce32."); }
-        return Results.Json(await collector.CollectQuoteAsync(challenge, ct).ConfigureAwait(false), MeshJsonContext.Default.ConfidentialEnclaveQuoteBundle);
     }
 }

@@ -81,41 +81,6 @@ public sealed class MeshPeerClient
         return PostJsonAsync(peerBaseUri, "/mesh/v1/envelopes", grant, envelope, MeshJsonContext.Default.BrainEnvelope, MeshJsonContext.Default.BrainEnvelope, "Mesh peer returned an empty BrainEnvelope.", ct);
     }
 
-    public Task<ConfidentialEnclaveQuoteBundle> GetAttestationQuoteAsync(Uri peerBaseUri, PeerCapabilityGrant grant, ConfidentialAttestationChallenge challenge, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(challenge);
-        if (challenge.Nonce32 is not { Length: 32 }) { throw new ArgumentException("Attestation challenge Nonce32 must be 32 bytes.", nameof(challenge)); }
-        return PostJsonAsync(peerBaseUri, "/mesh/v1/attestation/quote", grant, challenge, MeshJsonContext.Default.ConfidentialAttestationChallenge, MeshJsonContext.Default.ConfidentialEnclaveQuoteBundle, "Mesh enclave peer returned an empty attestation quote.", ct);
-    }
-
-    public Task<MeshComputeResponse> ExecuteComputeAsync(Uri peerBaseUri, PeerCapabilityGrant grant, MeshComputeRequest computeRequest, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(computeRequest);
-        return PostJsonAsync(peerBaseUri, "/mesh/v1/compute/execute", grant, computeRequest, MeshJsonContext.Default.MeshComputeRequest, MeshJsonContext.Default.MeshComputeResponse, "Mesh compute peer returned an empty response.", ct);
-    }
-
-    public async IAsyncEnumerable<MeshComputeStreamDelta> StreamComputeAsync(
-        Uri peerBaseUri,
-        PeerCapabilityGrant grant,
-        MeshComputeRequest computeRequest,
-        [EnumeratorCancellation] CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(computeRequest);
-        using var client = _egress.Client(_egressClientName);
-        using var request = CreateJsonRequest(HttpMethod.Post, BuildUri(peerBaseUri, "/mesh/v1/compute/stream"), grant, computeRequest, MeshJsonContext.Default.MeshComputeRequest);
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
-        {
-            if (string.IsNullOrWhiteSpace(line)) { continue; }
-            if (JsonSerializer.Deserialize(line, MeshJsonContext.Default.MeshComputeStreamDelta) is not { } delta) { continue; }
-            yield return delta;
-            if (delta.Done) { yield break; }
-        }
-    }
-
     private async Task<TRes> PostJsonAsync<TReq, TRes>(Uri peerBaseUri, string path, PeerCapabilityGrant grant, TReq payload, JsonTypeInfo<TReq> reqType, JsonTypeInfo<TRes> resType, string emptyError, CancellationToken ct)
     {
         using var client = _egress.Client(_egressClientName);

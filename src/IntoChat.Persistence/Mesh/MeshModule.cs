@@ -66,14 +66,7 @@ public sealed partial class MeshModule
 
     private static void RegisterDecentralizedMeshServices(IServiceCollection services)
     {
-        services.TryAddSingleton<ICapabilityChainVerifier>(sp =>
-        {
-            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
-            return new UcanCapabilityChainVerifier(brainId => trust.GetMinimumRevocationEpoch(brainId.Value));
-        });
-
         services.TryAddSingleton<SystematicReedSolomonCodec>();
-        services.TryAddSingleton<IProofOfStorageVerifier>(sp => sp.GetRequiredService<SystematicReedSolomonCodec>());
         services.TryAddSingleton<ReciprocityLedger>();
         services.TryAddSingleton(sp =>
         {
