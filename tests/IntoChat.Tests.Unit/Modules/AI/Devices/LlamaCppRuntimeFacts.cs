@@ -222,7 +222,6 @@ public sealed class LlamaCppRuntimeFacts : IDisposable
     private sealed class FixedHardware(Hardware hw) : IHardwareProbe
     {
         public Hardware Read() => hw;
-        public void ReportNpu() { }
     }
 
     private sealed class StubEgress(HttpMessageHandler handler) : IEgress

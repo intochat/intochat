@@ -2,7 +2,7 @@ using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules.Configuration;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Host.Configuration;
-using IntoChat.Host.Devices;
+using IntoChat.Provisioning;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -15,7 +15,7 @@ internal sealed class AIHostingState(
 {
     internal const string OllamaImageTag = "0.40.6";
 
-    private static readonly Lazy<bool> NvidiaGpuAvailable = new(static () => NvidiaSmi.Query().Length > 0);
+    private static readonly Lazy<bool> NvidiaGpuAvailable = new(HostHardwareProbe.HasNvidiaGpu);
     private readonly HashSet<ModelId> _models = [];
     private readonly HashSet<AiProvider> _requestedProviders = [];
     private readonly Dictionary<ModelId, IResourceBuilder<OllamaModelResource>> _ollamaModels = [];

@@ -5,7 +5,6 @@ using IntoChat.Host.Configuration;
 using IntoChat.Host.Devices;
 using IntoChat.Host.Execution;
 using IntoChat.Modules;
-using IntoChat.Modules.Cli;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Mcp;
@@ -36,7 +35,6 @@ public sealed class ProvisioningModule : IModule
         [
             CiRunnersModule.ManifestName,
             BrowserModule.ManifestName,
-            "cli",
             "mcp",
             "tools",
             "passenger",
@@ -54,7 +52,7 @@ public sealed class ProvisioningModule : IModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.TryAddSingleton<IHardwareProbe, HardwareProbe>();
+        services.TryAddSingleton<IHardwareProbe, HostHardwareProbe>();
         services.TryAddSingleton<IConsentedFolderRootProvider, HostAccessRootProvider>();
         services.TryAddSingleton<IntoChat.Host.Execution.IProcessRunner, IntoChat.Host.Execution.SystemProcessRunner>();
         services.TryAddSingleton<IntoChat.Host.Execution.IConfinedProcessRunner>(static sp =>
@@ -62,7 +60,6 @@ public sealed class ProvisioningModule : IModule
 
         CiRunnersModule.ConfigureServices(services, configuration);
         BrowserModule.ConfigureServices(services, configuration);
-        if (LocalRunDefaults.IsEnabled(configuration, CliHosting.ManifestName)) { CliHosting.ConfigureServices(services, configuration); }
         if (LocalRunDefaults.IsEnabled(configuration, McpHosting.ManifestName)) { McpHosting.ConfigureServices(services, configuration); }
         if (LocalRunDefaults.IsEnabled(configuration, "tools")) { ToolsHosting.ConfigureServices(services, configuration); }
         if (LocalRunDefaults.IsEnabled(configuration, PassengerHosting.ManifestName)) { PassengerHosting.ConfigureServices(services, configuration); }

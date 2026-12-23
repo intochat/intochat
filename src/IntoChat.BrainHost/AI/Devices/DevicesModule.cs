@@ -177,7 +177,7 @@ public static class DevicesHosting
     {
         services.TryAddSingleton<IFoundryLocalApi, SdkFoundryLocalApi>();
         services.TryAddSingleton<FoundryLocalHost>();
-        services.AddSingleton<ILocalRuntime>(static sp => new FoundryLocalRuntime(sp.GetRequiredService<FoundryLocalHost>(), sp.GetService<IHardwareProbe>(), sp.GetRequiredService<ILogger<FoundryLocalRuntime>>()));
+        services.AddSingleton<ILocalRuntime>(static sp => new FoundryLocalRuntime(sp.GetRequiredService<FoundryLocalHost>(), sp.GetRequiredService<ILogger<FoundryLocalRuntime>>()));
     }
 
     private static void RegisterSherpaOnnx(IServiceCollection services)

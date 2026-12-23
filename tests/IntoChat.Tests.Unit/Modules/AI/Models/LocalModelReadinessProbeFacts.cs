@@ -121,7 +121,6 @@ public sealed class LocalModelReadinessProbeFacts
     private sealed class StubHardwareProbe(Hardware hardware) : IHardwareProbe
     {
         public Hardware Read() => hardware;
-        public void ReportNpu() { }
     }
 
     private sealed class StubVad(bool ready) : IVoiceActivityDetector

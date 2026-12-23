@@ -112,6 +112,5 @@ public sealed class SubscriptionOnboardingProbeFacts : IDisposable
     private sealed class StubHardwareProbe(Hardware hardware) : IHardwareProbe
     {
         public Hardware Read() => hardware;
-        public void ReportNpu() { }
     }
 }
