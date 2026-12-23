@@ -19,7 +19,6 @@ using IntoChat.Modules.AI.Connections;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.AI.Pricing;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.AI.Resonance.Application;
@@ -163,7 +162,6 @@ public sealed partial class AIModule
         services.TryAddSingleton<HttpSystemOne>();
         services.TryAddSingleton<ModelCatalog>();
         services.TryAddSingleton<LocalModelReadinessProbe>(static sp => new LocalModelReadinessProbe(sp));
-        services.TryAddSingleton<EntityPerceptionService>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
         services.TryAddSingleton<NeuronSurface>();
         RegisterImageGeneration(services);

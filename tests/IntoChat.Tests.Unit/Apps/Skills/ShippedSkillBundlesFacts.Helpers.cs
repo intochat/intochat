@@ -3,7 +3,6 @@ using IntoChat.Apps.Skills;
 using IntoChat.Contracts.Decisions;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Installations;
@@ -117,7 +116,7 @@ public sealed partial class ShippedSkillBundlesFacts
         return SkillWeightSerializer.Deserialize(headRef, blobs[headRef.WeightsCasSha256]);
     }
 
-    private static async Task AssertReviewProbesAsync(EntityPerceptionService perception, CompiledDecisionHead reviewHead)
+    private static void AssertReviewProbes(CompiledDecisionHead reviewHead)
     {
         (string Prompt, string Expected)[] probes =
         [
@@ -131,7 +130,7 @@ public sealed partial class ShippedSkillBundlesFacts
         var correct = 0;
         foreach (var (prompt, expected) in probes)
         {
-            var vec = (await perception.InspectCodeTaskAsync(string.Empty, prompt, Ct)).Vector;
+            var vec = SkillVectorEncoders.BuildCodeStack768(prompt);
             var res = reviewHead.Evaluate(vec);
             if (!res.Abstained && string.Equals(res.ChosenAction, expected, StringComparison.Ordinal))
             {
@@ -162,18 +161,17 @@ public sealed partial class ShippedSkillBundlesFacts
         os.Register<InstallationLedgerNeuron>();
         os.Register<InstallationActivationProjection>();
         os.Register<SkillMasteryNeuron>();
-        os.Register<EntityPerceptionNeuron>();
         return os;
     }
 
-    private static async Task<int> EvaluateHeldOutPassCountAsync(IEntityPerception perception, IDecisionGate gate)
+    private static async Task<int> EvaluateHeldOutPassCountAsync(IDecisionGate gate)
     {
         var passed = 0;
         foreach (var item in HeldOutCases)
         {
-            var percept = await perception.InspectCodeTaskAsync(string.Empty, item.Prompt, Ct);
+            var vec = SkillVectorEncoders.BuildCodeStack768(item.Prompt);
             var eval = await gate.EvaluateAsync(
-                new DecisionStimulus(item.Domain, item.Prompt, item.Candidates, percept.Vector, percept.Representation),
+                new DecisionStimulus(item.Domain, item.Prompt, item.Candidates, vec, SkillVectorEncoders.CodeStackRepresentation),
                 Ct);
             if (!eval.Abstained && string.Equals(eval.ChosenAction, item.Expected, StringComparison.Ordinal))
             {

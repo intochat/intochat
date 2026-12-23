@@ -2,7 +2,6 @@ using System.Diagnostics;
 using IntoChat.Graph;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.Apps.Session;
 using IntoChat.Neurons;
 using IntoChat.Sandbox.Wire;
@@ -29,13 +28,13 @@ internal sealed record VennGateEvaluationOutput(
 internal static class ResonanceContextTelemetryHelper
 {
     public static async Task<VennGateEvaluationOutput> EvaluateVennGateAsync(
-        ResonanceTurnContext turn, string query, EntityPerceptionVector perception, bool hasEngIntent, CancellationToken ct)
+        ResonanceTurnContext turn, string query, float[] vector, string representation, bool hasEngIntent, CancellationToken ct)
     {
         var matchedSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (ResolveDecisionGate(turn) is not { } gate) { return new VennGateEvaluationOutput(matchedSkills, 0, null, null, null, 0.0, null); }
         try
         {
-            var batch = await gate.EvaluateBatchAsync(query, perception.Vector, perception.Representation, hasEngIntent, allowEscalation: false, ct).ConfigureAwait(false);
+            var batch = await gate.EvaluateBatchAsync(query, vector, representation, hasEngIntent, allowEscalation: false, ct).ConfigureAwait(false);
             return ProjectVennBatch(batch, matchedSkills);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -58,19 +57,6 @@ internal static class ResonanceContextTelemetryHelper
             return new VennGateEvaluationOutput(matchedSkills, batch.MaxCompiledVersion, h.Domain, ResonanceContextReceiptHelper.MapGateSource(r.Source), r.ChosenAction!, r.Confidence, headId);
         }
         return new VennGateEvaluationOutput(matchedSkills, batch.MaxCompiledVersion, null, null, null, 0.0, null);
-    }
-
-    public static async Task<EntityPerceptionVector> InspectPerceptionAsync(
-        ResonanceTurnContext? turn, EntityPerceptionService localPerception, string query, bool isImageTurn, bool hasEngIntent, CancellationToken ct)
-    {
-        if (!isImageTurn && !hasEngIntent) { return new EntityPerceptionVector("aligned-384", HybridMemoryEmbedder.LocalDeterministicEmbed(query), 0.0, true, [], 0); }
-        var workspacePath = isImageTurn ? string.Empty : await ResolveWorkspaceRepoAsync(turn, ct).ConfigureAwait(false);
-        if ((turn?.EntityPerception ?? ResolveOptionalGrain<IEntityPerception>(turn, "ai.perception", IEntityPerception.DefaultKey)) is { } grain)
-        {
-            try { return isImageTurn ? await grain.InspectImageAsync(query, ct).ConfigureAwait(false) : await grain.InspectCodeTaskAsync(workspacePath, query, ct).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Trace.TraceInformation($"IEntityPerception grain skipped: {ex.Message}"); }
-        }
-        return isImageTurn ? await localPerception.InspectImageAsync(query, ct).ConfigureAwait(false) : await localPerception.InspectCodeTaskAsync(workspacePath, query, ct).ConfigureAwait(false);
     }
 
     public static async Task<(bool TriggeredRecompile, int AutoCompileVersion)> RecordFailureOutcomeAsync(

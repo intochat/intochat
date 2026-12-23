@@ -32,7 +32,6 @@ using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Apps;

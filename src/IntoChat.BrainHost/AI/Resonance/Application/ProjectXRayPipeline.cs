@@ -4,7 +4,6 @@ using IntoChat.Graph;
 using IntoChat.Host.Strategies;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI;
-using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.AI.Resonance.Domain;
 using IntoChat.State;
 using Microsoft.Extensions.AI;
@@ -70,7 +69,7 @@ internal static class ProjectXRayPipeline
         foreach (var sub in Directory.EnumerateDirectories(dir))
         {
             var name = Path.GetFileName(sub);
-            if (!name.StartsWith('.') && !WorkspaceSourceWalker.IgnoredDirectories.Contains(name, StringComparer.OrdinalIgnoreCase))
+            if (!name.StartsWith('.') && !RepoFileEnumerator.IgnoredDirectories.Contains(name))
             {
                 target.Add(prefix + name);
             }
@@ -129,7 +128,7 @@ internal static class ProjectXRayPipeline
     private static List<string> CollectSkeletonFiles(string root, HashSet<string> stacks, int maxCandidates)
     {
         var highPriority = new List<(string Path, int Priority)>();
-        foreach (var file in WorkspaceSourceWalker.EnumerateFiles(root, maxDepth: 4, maxFiles: maxCandidates * 12))
+        foreach (var file in RepoFileEnumerator.EnumerateFiles(root, maxDepth: 4, maxFiles: maxCandidates * 12))
         {
             var rel = Path.GetRelativePath(root, file);
             var depth = rel.Count(static c => c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar);

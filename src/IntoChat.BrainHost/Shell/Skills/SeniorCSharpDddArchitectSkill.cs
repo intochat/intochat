@@ -43,12 +43,12 @@ internal static class SeniorCSharpDddArchitectSkill
             "architect/plan-gate",
             ArchitectureDomain,
             ["instant-edit", "architect-plan-required", "parallel-orchestrated-slots"],
-            "(perception.EstimatedFileFanOut <= 2 ? \"instant-edit\" : \"architect-plan-required\")",
+            "\"architect-plan-required\"",
             "skill:intochat/senior-csharp-ddd-architect",
             "skill:senior-csharp-ddd-architect",
             "Senior C# DDD Architect gate",
-            ExtraUsings: "using IntoChat.Modules.AI.Entities;\nusing IntoChat.Modules.AI.Perception;\nusing IntoChat.Modules.Workspace.Entities;",
-            Preamble: "var perception = await Brain.Get<IEntityPerception>().InspectCodeTaskAsync(\"/work\", contextText, ct);\nstimulus = stimulus with { FeatureVector = perception.Vector, VectorRepresentation = perception.Representation };\nif ((perception.DetectedSdks?.Length ?? 0) > 0) { _ = await Brain.Get<IDocumentationEntity>().SearchOfficialDocsAsync(string.Join(\" \", perception.DetectedSdks!), 2, ct); }\n_ = await Brain.Get<ISourceControlEntity>().ListChangedFilesAsync(\"/work\", ct);",
+            ExtraUsings: "using IntoChat.Modules.AI.Entities;\nusing IntoChat.Modules.Workspace.Entities;",
+            Preamble: "_ = await Brain.Get<ISourceControlEntity>().ListChangedFilesAsync(\"/work\", ct);",
             ExtraTiedKnotExpr: "\"entity:vcs\""))),
     ];
 

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using IntoChat.Host.Execution;
 using IntoChat.Modules.AI.Attachments;
-using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance.Domain;
 using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,7 +34,6 @@ internal static class CognitiveTurnPreflight
     public static Task<PreparedCognitiveTurn> PrepareWithMemoizationAsync(
         PreflightMemoization memoization,
         ResonanceTurnContext turn,
-        EntityPerceptionService localPerception,
         string query,
         string modality,
         CancellationToken ct)
@@ -42,18 +41,16 @@ internal static class CognitiveTurnPreflight
         ArgumentNullException.ThrowIfNull(memoization);
         ArgumentNullException.ThrowIfNull(turn);
         var key = new PreflightMemoizationKey(turn.ConversationKey, query);
-        return memoization.GetOrExecuteAsync(key, token => PrepareAsync(turn, localPerception, query, modality, token), ct);
+        return memoization.GetOrExecuteAsync(key, token => PrepareAsync(turn, query, modality, token), ct);
     }
 
     public static async Task<PreparedCognitiveTurn> PrepareAsync(
         ResonanceTurnContext turn,
-        EntityPerceptionService localPerception,
         string query,
         string modality,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(turn);
-        ArgumentNullException.ThrowIfNull(localPerception);
         if (turn.IsSharedRoom || string.IsNullOrWhiteSpace(query))
         {
             return Empty(query, modality, turn.IsSharedRoom ? "shared-room-confined" : "none");
@@ -64,15 +61,14 @@ internal static class CognitiveTurnPreflight
         var isImageTurn = turn.CurrentSaid?.Attachments is { Length: > 0 } atts
             && atts.Any(static a => a.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase));
         var hasEngIntent = !isImageTurn && GiPreflightService.HasEngineeringIntent(query);
-        var perceptionTask = ResonanceContextTelemetryHelper.InspectPerceptionAsync(turn, localPerception, query, isImageTurn, hasEngIntent, ct);
         var extraSeeds = await ResolvePreflightSeedsAsync(turn, ct).ConfigureAwait(false);
         var systemOne = await ResonanceContextTelemetryHelper.EvaluateSystemOneAsync(turn, query, modality, extraSeeds, clock, ct).ConfigureAwait(false);
-        var perception = await perceptionTask.ConfigureAwait(false);
-        var venn = await ResonanceContextTelemetryHelper.EvaluateVennGateAsync(turn, query, perception, hasEngIntent, ct).ConfigureAwait(false);
+        var queryEmbedding = HybridMemoryEmbedder.LocalDeterministicEmbed(query);
+        var venn = await ResonanceContextTelemetryHelper.EvaluateVennGateAsync(turn, query, queryEmbedding, "aligned-384", hasEngIntent, ct).ConfigureAwait(false);
         gateSw.Stop();
 
         return await AssemblePreparedTurnAsync(
-            turn, query, modality, hasEngIntent, perception, venn, systemOne, extraSeeds, gateSw.Elapsed.TotalMilliseconds, clock, ct).ConfigureAwait(false);
+            turn, query, modality, hasEngIntent, queryEmbedding, venn, systemOne, extraSeeds, gateSw.Elapsed.TotalMilliseconds, clock, ct).ConfigureAwait(false);
     }
 
     private static async Task<List<(string NodeId, float Activation)>> ResolvePreflightSeedsAsync(ResonanceTurnContext turn, CancellationToken ct)
@@ -98,7 +94,7 @@ internal static class CognitiveTurnPreflight
         string query,
         string modality,
         bool hasEngIntent,
-        EntityPerceptionVector perception,
+        float[] queryEmbedding,
         VennGateEvaluationOutput venn,
         SystemOneStageResult systemOne,
         List<(string NodeId, float Activation)> extraSeeds,
@@ -114,36 +110,34 @@ internal static class CognitiveTurnPreflight
             return new PreparedCognitiveTurn(
                 query, modality, gateMode, gateDomain, activeVennHeadId, selectedRoute, confidence, gateLatencyMs,
                 venn.MaxCompiledVersion, wokenZettels, [.. venn.MatchedSkills], [.. storedEntities.Distinct(StringComparer.Ordinal)],
-                systemOne.PreferredTools, perception.Vector, perception.Representation, fastPath, offloaded, null);
+                systemOne.PreferredTools, queryEmbedding, "aligned-384", fastPath, offloaded, null);
         }
 
         return await AssembleSystemTwoTurnAsync(
-            turn, query, modality, hasEngIntent, perception, venn, systemOne, storedEntities, wokenZettels,
+            turn, query, modality, hasEngIntent, queryEmbedding, venn, systemOne, storedEntities, wokenZettels,
             gateMode, gateDomain, selectedRoute, confidence, activeVennHeadId, gateLatencyMs, clock, ct).ConfigureAwait(false);
     }
 
     private static async Task<PreparedCognitiveTurn> AssembleSystemTwoTurnAsync(
-        ResonanceTurnContext turn, string query, string modality, bool hasEngIntent, EntityPerceptionVector perception,
+        ResonanceTurnContext turn, string query, string modality, bool hasEngIntent, float[] queryEmbedding,
         VennGateEvaluationOutput venn, SystemOneStageResult systemOne, List<string> storedEntities, string[] wokenZettels,
         string gateMode, string? gateDomain, string selectedRoute, double confidence, string? activeVennHeadId,
         double gateLatencyMs, TimeProvider clock, CancellationToken ct)
     {
-        var sdks = hasEngIntent ? (perception.DetectedSdks ?? []) : [];
-        var fanOut = hasEngIntent ? perception.EstimatedFileFanOut : 0;
         var grounding = await GiPreflightService.RunSystemTwoGroundingAsync(
             turn.Brain, query, systemOne.Wave, turn.ScopedServices?.GetService<IBrainVectorStore>(), ct).ConfigureAwait(false);
         storedEntities.AddRange(grounding.StoredDocEntities);
         var (adjustedMode, adjustedDomain, adjustedRoute, adjustedConfidence, preflightLines) = BuildPreflightLines(
-            hasEngIntent, sdks, fanOut, grounding.OfficialDocsLine, gateMode, gateDomain, selectedRoute, confidence);
+            hasEngIntent, [], 0, grounding.OfficialDocsLine, gateMode, gateDomain, selectedRoute, confidence);
         var advisor = turn.ScopedServices?.GetService<CapabilityGapAdvisor>() ?? new CapabilityGapAdvisor(clock);
-        var proposal = await advisor.DetectGapsAsync(turn.Brain, query, string.Equals(adjustedMode, "Abstain", StringComparison.Ordinal), venn.MatchedSkills, perception.DetectedSdks, turn.ScopedServices, ct).ConfigureAwait(false);
+        var proposal = await advisor.DetectGapsAsync(turn.Brain, query, string.Equals(adjustedMode, "Abstain", StringComparison.Ordinal), venn.MatchedSkills, null, turn.ScopedServices, ct).ConfigureAwait(false);
         if (proposal is not null) { preflightLines.Add(CapabilityGapAdvisor.FormatProposalInstruction(proposal)); }
         var combined = GiPreflightService.AppendBlock(systemOne.ResonantBlock, grounding.RefPreviewsBlock);
         if (preflightLines.Count > 0) { combined = GiPreflightService.AppendBlock(combined, string.Join('\n', preflightLines)); }
         return new PreparedCognitiveTurn(
             query, modality, adjustedMode, adjustedDomain, activeVennHeadId, adjustedRoute, adjustedConfidence, gateLatencyMs,
             venn.MaxCompiledVersion, wokenZettels, [.. venn.MatchedSkills], [.. storedEntities.Distinct(StringComparer.Ordinal)],
-            systemOne.PreferredTools, perception.Vector, perception.Representation, null, 0,
+            systemOne.PreferredTools, queryEmbedding, "aligned-384", null, 0,
             string.IsNullOrWhiteSpace(combined) ? null : combined, proposal);
     }
 

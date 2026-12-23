@@ -2,7 +2,6 @@ using System;
 using System.Text.RegularExpressions;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.ArtCraft;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
@@ -35,20 +34,17 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var slash = normalized.LastIndexOf('/');
     var outputPath = (dot > slash ? normalized[..dot] : normalized) + ".nobg.png";
 
-    var perception = await Brain.Get<IEntityPerception>().InspectImageAsync(normalized, ct);
     var gate = Brain.Get<IDecisionGate>();
     var gateResult = await gate.EvaluateAsync(
         new DecisionStimulus(
             Domain: "photocraft.remove-bg.strategy",
             ContextText: normalized,
-            CandidateActions: ["fast-white-mask", "chroma-key-fast", "neural-matting"],
-            FeatureVector: perception.Vector,
-            VectorRepresentation: perception.Representation),
+            CandidateActions: ["fast-white-mask", "chroma-key-fast", "neural-matting"]),
         ct);
 
     var strategy = !gateResult.Abstained && !string.IsNullOrWhiteSpace(gateResult.ChosenAction)
         ? gateResult.ChosenAction!
-        : (perception.FastBackdropCandidate ? "fast-white-mask" : "neural-matting");
+        : "neural-matting";
 
     if (gateResult.Abstained)
     {
@@ -57,9 +53,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
                 Domain: "photocraft.remove-bg.strategy",
                 ContextText: normalized,
                 Action: strategy,
-                OutcomeScore: 1.0,
-                FeatureVector: perception.Vector,
-                VectorRepresentation: perception.Representation),
+                OutcomeScore: 1.0),
             ct);
     }
 
