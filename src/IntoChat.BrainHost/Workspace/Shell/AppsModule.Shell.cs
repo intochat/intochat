@@ -22,9 +22,6 @@ public sealed partial class WorkspaceModule
         services.TryAddSingleton<IFriendCheck>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
         services.TryAddSingleton<IFriendPeerDirectory>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
 
-        services.AddHostedService<FilesHost>();
-        StorageContentHosting.AddServices(services);
-
         services.TryAddSingleton<ArtCraftStudioDocumentNotifier>();
         services.TryAddSingleton<IStudioDocumentNotifier>(static sp => sp.GetRequiredService<ArtCraftStudioDocumentNotifier>());
         services.TryAddSingleton<IStudio3dDocumentSink>(static sp => sp.GetRequiredService<ArtCraftStudioDocumentNotifier>());

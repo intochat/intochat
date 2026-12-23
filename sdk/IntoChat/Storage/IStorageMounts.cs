@@ -8,3 +8,13 @@ public interface IStorageMounts
 }
 
 public sealed record StorageMount(string ConnectionKey, string Label, IStorage Storage);
+
+public static class StorageMountsExtensions
+{
+    public static async Task<IStorage?> TryGetWorkspaceAsync(this IStorageMounts mounts, BrainId brain, CancellationToken ct = default)
+    {
+        var list = await mounts.ListAsync(brain, ct).ConfigureAwait(false);
+        return list.FirstOrDefault(c =>
+            c.ConnectionKey.StartsWith($"{brain.Value}/local-cloud/", StringComparison.Ordinal))?.Storage;
+    }
+}

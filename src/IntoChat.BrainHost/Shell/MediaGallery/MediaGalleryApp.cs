@@ -1,4 +1,5 @@
 using IntoChat.Access;
+using IntoChat.Capabilities.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using static IntoChat.UI.Kit;
@@ -11,9 +12,14 @@ public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>
 {
     public const string AppName = "media";
     private readonly ILogger<MediaGalleryApp> _logger;
+    private readonly IStorageMounts? _mounts;
 
     [ActivatorUtilitiesConstructor]
-    public MediaGalleryApp(ILogger<MediaGalleryApp> logger) => _logger = logger;
+    public MediaGalleryApp(ILogger<MediaGalleryApp> logger, IStorageMounts? mounts = null)
+    {
+        _logger = logger;
+        _mounts = mounts;
+    }
 
     public static AppBundle Bundle => AppBundle.FromScreen<MediaGalleryApp>(
         AppName,
@@ -128,17 +134,21 @@ public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>
 
     private async Task RefreshFromWorkspaceAsync()
     {
-        if (GetOptional<IWorkspaceFiles>(WorkspaceFilesDefaults.Key, _logger) is not { } files) { return; }
+        if (_mounts is null) { return; }
         try
         {
-            var entries = await files.List(string.Empty);
+            if (await _mounts.TryGetWorkspaceAsync(Id.Brain) is not { } storage) { return; }
+            var roots = await storage.Roots();
+            if (roots.Count == 0) { return; }
+            var page = await storage.List(roots[0].Id, new ListQuery(PageSize: 500));
             var assets = new List<MediaGalleryAssetEntry>();
-            foreach (var file in entries.Where(static f => !f.IsFolder))
+            foreach (var file in page.Items.Where(static i => i.Kind == ItemKind.File))
             {
-                if (MediaGalleryCategories.ClassifyFile(file.Path) is { } info)
+                var path = "/work/" + file.Name;
+                if (MediaGalleryCategories.ClassifyFile(path) is { } info)
                 {
                     var provenance = info.Category == MediaGalleryCategories.AiSpaceMedia ? "AI & Space Media" : "Workspace Creation";
-                    assets.Add(new MediaGalleryAssetEntry(file.Path, file.Name, info.Category, info.StudioId, info.StudioTitle, provenance));
+                    assets.Add(new MediaGalleryAssetEntry(path, file.Name, info.Category, info.StudioId, info.StudioTitle, provenance));
                 }
             }
 

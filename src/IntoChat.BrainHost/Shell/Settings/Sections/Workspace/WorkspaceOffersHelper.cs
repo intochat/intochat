@@ -60,11 +60,6 @@ internal static class WorkspaceOffersHelper
     {
         switch (permission)
         {
-            case "files.read":
-                resource = FileSharesDefaults.Id(brain.Value);
-                role = AccessRole.Viewer;
-                matchType = FileSharesDefaults.TypeName;
-                return true;
             case "rooms.edit":
                 resource = new NeuronId(brain, ConversationType, "default");
                 role = AccessRole.Editor;
@@ -88,7 +83,6 @@ internal static class WorkspaceOffersHelper
 
     private static string ToGrantToken(ResourceGrant grant) => grant.Resource.Type switch
     {
-        FileSharesDefaults.TypeName => $"{grant.Grantee.Value}:files.read",
         ConversationType => $"{grant.Grantee.Value}:rooms.edit",
         _ => $"{grant.Grantee.Value}:{grant.Resource.Type}/{grant.Resource.Key}:{grant.Role.ToString().ToLowerInvariant()}",
     };
