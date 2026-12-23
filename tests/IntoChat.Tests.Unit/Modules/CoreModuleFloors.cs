@@ -10,8 +10,6 @@ public sealed class BrowserModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Bro
 
 public sealed class CiRunnersModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.CiRunners.CiRunnersModule>;
 
-public sealed class ComputeFabricModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.ComputeFabric.ComputeFabricModule>;
-
 public sealed class IdentityModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.Identity.IdentityModule>;
 
 public sealed class InfrastructureModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.Infrastructure.InfrastructureModule>;

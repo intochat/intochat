@@ -1,5 +1,4 @@
 using IntoChat.Rules;
-using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Boot.Contracts;
@@ -90,57 +89,6 @@ public sealed partial class DevicesSettingsDomain
             DesktopNetworkSettings.Write(Path.Combine(home, "run"), new DesktopNetworkSettings(AllowLanMobile: on));
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Skipping desktop network settings persistence."); }
-    }
-
-    public Task<(SettingsAppState Next, SettingsActionResult Outcome)> UpdateGpuSharePolicyAsync(SettingsTurn turn, SettingsAppState state, SettingsUpdateGpuSharePolicy request)
-        => RunComputeActionAsync(state, turn, async computeNode =>
-        {
-            var basePolicy = state.Devices.ComputeFabric?.SharePolicy ?? new GpuSharePolicy(true, false);
-            var updated = basePolicy with
-            {
-                AllowPersonalPairCluster = request.AllowPair,
-                AllowMeshFriendLending = request.AllowMeshFriends,
-                MinBatteryPercentOnUnplugged = request.MinBatteryPercent,
-                MaxGpuTemperatureCelsius = request.MaxTempC,
-                PauseDuringOwnerVoiceCall = request.PauseDuringVoiceCall,
-            };
-            var snapshot = await computeNode.UpdateSharePolicy(updated);
-            return (state with { Devices = state.Devices with { ComputeFabric = snapshot } }, new SettingsActionResult("Updated Sovereign GPU sharing policy."));
-        });
-
-    public Task<(SettingsAppState Next, SettingsActionResult Outcome)> StartNvidiaPairPinAsync(SettingsTurn turn, SettingsAppState state, SettingsStartNvidiaPairPin request)
-        => RunComputeActionAsync(state, turn, async computeNode =>
-        {
-            var label = string.IsNullOrWhiteSpace(request.ClusterLabel) ? "Personal RTX Cluster" : request.ClusterLabel.Trim();
-            var ticket = await computeNode.StartNvidiaPairPinPairing(label);
-            var next = state.Devices with { ActivePairPinTicket = ticket, DevicePairingFeedback = $"Generated NVIDIA PAIR 6-digit PIN ({ticket.SixDigitPin}) valid for 5 minutes on wg-personal0.", DevicePairingFeedbackIsError = false };
-            return (state with { Devices = next }, new SettingsActionResult("Started NVIDIA PAIR 6-digit PIN pairing."));
-        });
-
-    public Task<(SettingsAppState Next, SettingsActionResult Outcome)> CompleteNvidiaPairPinAsync(SettingsTurn turn, SettingsAppState state, SettingsCompleteNvidiaPairPin request)
-        => RunComputeActionAsync(state, turn, async computeNode =>
-        {
-            var snapshot = await computeNode.CompleteNvidiaPairPinPairing(request.PeerEndpoint, request.SixDigitPin);
-            var next = state.Devices with { ComputeFabric = snapshot, ActivePairPinTicket = null, DevicePairingFeedback = $"Paired personal GPU node at {request.PeerEndpoint}.", DevicePairingFeedbackIsError = false };
-            return (state with { Devices = next }, new SettingsActionResult("Completed NVIDIA PAIR cluster pairing."));
-        });
-
-    public Task<(SettingsAppState Next, SettingsActionResult Outcome)> RemoveNvidiaPairNodeAsync(SettingsTurn turn, SettingsAppState state, SettingsRemoveNvidiaPairNode request)
-        => RunComputeActionAsync(state, turn, async computeNode =>
-        {
-            var snapshot = await computeNode.RemovePairedNode(request.NodeId);
-            return (state with { Devices = state.Devices with { ComputeFabric = snapshot } }, new SettingsActionResult($"Removed paired GPU node '{request.NodeId}'."));
-        });
-
-    private static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> RunComputeActionAsync(
-        SettingsAppState state, SettingsTurn turn, Func<IComputeNode, Task<(SettingsAppState, SettingsActionResult)>> action)
-    {
-        if (turn.OptionalNeuron<IComputeNode>(IComputeNode.DefaultKey) is not { } computeNode) { return FailPairing(state, "ComputeFabric neuron is unavailable in this host."); }
-        try { return await action(computeNode); }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.Security.Cryptography.CryptographicException)
-        {
-            return FailPairing(state, ex.Message);
-        }
     }
 
     public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> RevokeMeshPeerAsync(SettingsTurn turn, SettingsAppState state, SettingsRevokeMeshPeer request)

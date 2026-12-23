@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Modules.Devices;
@@ -38,8 +37,6 @@ public sealed record DevicesSettingsState(
     [JsonIgnore] public string? MintedEnrollmentHandoffUri { get; init; }
     [JsonIgnore] public string? PendingEnrollmentServerOrigin { get; init; }
     [JsonIgnore] public DateTimeOffset? PendingEnrollmentExpiresAt { get; init; }
-    [JsonIgnore] public ComputeFabricSnapshot? ComputeFabric { get; init; }
-    [JsonIgnore] public NvidiaPairPinTicket? ActivePairPinTicket { get; init; }
     [JsonIgnore] public MeshStatusSnapshot? MeshStatus { get; init; }
     [JsonIgnore] public HostSystemUpdateSnapshot? SystemUpdate { get; init; }
     [JsonIgnore] public HostSiliconReport? SiliconSelfTest { get; init; }

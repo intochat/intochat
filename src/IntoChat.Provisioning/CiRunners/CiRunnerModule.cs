@@ -1,7 +1,6 @@
 using IntoChat.Modules;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
-using IntoChat.ComputeFabric.Domain;
 using IntoChat.Host.Execution;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -74,7 +73,7 @@ public sealed partial class CiRunnersModule
         services.TryAddSingleton(sp =>
         {
             var opts = sp.GetRequiredService<CiRunnerOptions>();
-            return new CiRunnerSchedulePolicy(sp.GetService<LocalPriorityScheduler>(), opts.MemoryFloorMiB, opts.PauseDuringVoiceCall);
+            return new CiRunnerSchedulePolicy(opts.MemoryFloorMiB, opts.PauseDuringVoiceCall);
         });
         services.TryAddSingleton(sp => CreateControlClient(sp, configuration));
     }
