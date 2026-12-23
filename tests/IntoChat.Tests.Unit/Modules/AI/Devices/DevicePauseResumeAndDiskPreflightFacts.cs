@@ -193,6 +193,5 @@ public sealed class DevicePauseResumeAndDiskPreflightFacts : IDisposable
     private sealed class StubHardwareProbe(Hardware hardware) : IHardwareProbe
     {
         public Hardware Read() => hardware;
-        public void ReportNpu() { }
     }
 }

@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using IntoChat.Host.Devices;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices.Runtimes.FoundryLocal;
 using Microsoft.Extensions.AI;
@@ -11,7 +10,6 @@ namespace IntoChat.Modules.Devices;
 
 internal sealed partial class FoundryLocalRuntime(
     FoundryLocalHost host,
-    IHardwareProbe? hardware = null,
     ILogger<FoundryLocalRuntime>? logger = null) : ILocalRuntime
 {
     private readonly ILogger<FoundryLocalRuntime> _logger = logger ?? NullLogger<FoundryLocalRuntime>.Instance;
@@ -24,8 +22,7 @@ internal sealed partial class FoundryLocalRuntime(
     {
         try
         {
-            var models = await host.ListCatalogAsync(ct).ConfigureAwait(false);
-            if (models.Any(static m => m.HasNpuVariant)) { hardware?.ReportNpu(); }
+            _ = await host.ListCatalogAsync(ct).ConfigureAwait(false);
             return new RuntimeStatus(Id, Reachable: true, Version: SdkVersion, Endpoint: host.WebServiceEndpoint);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -47,7 +44,6 @@ internal sealed partial class FoundryLocalRuntime(
             yield break;
         }
 
-        if (models.Any(static m => m.HasNpuVariant)) { hardware?.ReportNpu(); }
         foreach (var model in models)
         {
             ct.ThrowIfCancellationRequested();

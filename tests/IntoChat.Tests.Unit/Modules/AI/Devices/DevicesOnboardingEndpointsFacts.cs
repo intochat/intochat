@@ -134,6 +134,5 @@ public sealed class DevicesOnboardingEndpointsFacts : IDisposable
     private sealed class StubHardwareProbe(Hardware hardware) : IHardwareProbe
     {
         public Hardware Read() => hardware;
-        public void ReportNpu() { }
     }
 }
