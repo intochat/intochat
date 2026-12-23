@@ -6,7 +6,7 @@ using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Components;
 using IntoChat.Contracts;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.Apps;
@@ -114,12 +114,12 @@ internal static class AgentTools
 
     private static (ToolSchema Schema, bool IsCore)[] CompileContractSchemas(Type contract)
     {
-        if (NeuronContractDiscovery.IsAuthorityOrInternal(contract))
+        if (ContractCatalog.IsAuthorityOrInternal(contract))
         {
             return [];
         }
 
-        var callableMethods = NeuronContractDiscovery.Describe(contract).Methods.Select(static m => m.Name).ToHashSet(StringComparer.Ordinal);
+        var callableMethods = ContractCatalog.Describe(contract).Methods.Select(static m => m.Name).ToHashSet(StringComparer.Ordinal);
         return [.. ToolSchemas.Of(contract)
             .Where(s => callableMethods.Contains(s.Method))
             .Select(static s => (s, IsCoreTool(s.Contract, s.Method)))];

@@ -4,7 +4,7 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Kernel;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps.Scripts;
@@ -205,11 +205,11 @@ internal sealed class MountedBehaviorBrain(
 
     private void EnsureScopedContract(Type contractType)
     {
-        if (NeuronContractDiscovery.IsAuthorityOrInternal(contractType))
+        if (ContractCatalog.IsAuthorityOrInternal(contractType))
         {
             throw new UnauthorizedAccessException($"Behavior script '{instance.ScriptId}' cannot access authority contract '{contractType.FullName}'.");
         }
-        if (!NeuronContractDiscovery.IsContractAllowed(contractType.FullName ?? contractType.Name, contractType, _allowedScopes))
+        if (!ContractCatalog.IsAllowed(contractType.FullName ?? contractType.Name, contractType, _allowedScopes))
         {
             var granted = _allowedScopes.Count == 0 ? "<none>" : string.Join(", ", _allowedScopes.Order(StringComparer.Ordinal));
             throw new UnauthorizedAccessException($"Contract '{contractType.FullName}' is outside behavior script '{instance.ScriptId}' ScopedContracts [{granted}].");

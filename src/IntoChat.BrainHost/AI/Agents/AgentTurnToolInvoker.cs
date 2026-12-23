@@ -1,6 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
@@ -158,10 +158,10 @@ internal static class AgentTurnToolInvoker
         List<AIFunction> routable, List<AIFunction> all, ILogger logger, CancellationToken ct)
     {
         Func<Type, bool> roomFilter = plan.TrustPosture == ThreadTrustPosture.CrossBrainShared
-            ? static c => SharedRoomAgentPolicy.IsRoomSafeContract(c) && !NeuronContractDiscovery.IsAuthorityOrInternal(c)
-            : static c => !NeuronContractDiscovery.IsAuthorityOrInternal(c);
+            ? static c => SharedRoomAgentPolicy.IsRoomSafeContract(c) && !ContractCatalog.IsAuthorityOrInternal(c)
+            : static c => !ContractCatalog.IsAuthorityOrInternal(c);
         var roomFiltered = await surface.ForCallerAsync(agentCaller, roomFilter, ct).ConfigureAwait(false);
-        IReadOnlyList<string> callable = [.. (await roomFiltered.Contracts(ct).ConfigureAwait(false)).Where(name => !NeuronContractDiscovery.IsAuthorityOrInternal(roomFiltered.FindContract(name)))];
+        IReadOnlyList<string> callable = [.. (await roomFiltered.Contracts(ct).ConfigureAwait(false)).Where(name => !ContractCatalog.IsAuthorityOrInternal(roomFiltered.FindContract(name)))];
         if (plan.RequestedContracts is { Length: > 0 } requested)
         {
             var wanted = requested.Select(surface.CurrentName).ToHashSet(StringComparer.Ordinal);

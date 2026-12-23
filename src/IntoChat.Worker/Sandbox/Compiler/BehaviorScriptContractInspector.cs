@@ -1,5 +1,5 @@
 using DigitalBrain;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,7 +9,7 @@ namespace IntoChat.Modules.Apps;
 internal sealed partial class BehaviorScriptSemanticInspector
 {
     private static bool HasDiscoverableContractsInNamespace(string nsName)
-        => NeuronContractDiscovery.Discover().Any(c =>
+        => ContractCatalog.Discover().Any(c =>
             string.Equals(c.Namespace, nsName, StringComparison.OrdinalIgnoreCase)
             || (c.Namespace?.StartsWith(nsName + ".", StringComparison.OrdinalIgnoreCase) == true));
 
@@ -122,7 +122,7 @@ internal sealed partial class BehaviorScriptSemanticInspector
         if (named.TypeKind == TypeKind.Interface)
         {
             var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(named));
-            if (NeuronContractDiscovery.IsAuthorityContract(fullName) || (resolved is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolved)))
+            if (ContractCatalog.IsAuthority(fullName) || (resolved is not null && ContractCatalog.IsAuthorityOrInternal(resolved)))
             {
                 errors.Add($"Authority or internal contract '{fullName}' cannot be referenced by behavior scripts.");
             }
@@ -154,13 +154,13 @@ internal sealed partial class BehaviorScriptSemanticInspector
     {
         var fullName = AppPackageCompiler.FullTypeName(contractSym);
         var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(contractSym));
-        if (NeuronContractDiscovery.IsAuthorityContract(fullName) || (resolved is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolved)))
+        if (ContractCatalog.IsAuthority(fullName) || (resolved is not null && ContractCatalog.IsAuthorityOrInternal(resolved)))
         {
             errors.Add($"Authority or internal contract '{fullName}' cannot be acquired by behavior scripts.");
             return;
         }
 
-        scopedContracts.Add(resolved is not null ? NeuronContractDiscovery.CanonicalAliasOf(resolved) : fullName);
+        scopedContracts.Add(resolved is not null ? ContractCatalog.CanonicalAliasOf(resolved) : fullName);
     }
 
     private void RecordSignalAlias(INamedTypeSymbol sigSym)
@@ -197,7 +197,7 @@ internal sealed partial class BehaviorScriptSemanticInspector
 
         var fullName = AppPackageCompiler.FullTypeName(iface);
         var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(iface));
-        if (NeuronContractDiscovery.IsAuthorityContract(fullName) || (resolved is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolved)))
+        if (ContractCatalog.IsAuthority(fullName) || (resolved is not null && ContractCatalog.IsAuthorityOrInternal(resolved)))
         {
             errors.Add($"Authority or internal contract '{fullName}' cannot be referenced by behavior scripts.");
             return;
@@ -210,7 +210,7 @@ internal sealed partial class BehaviorScriptSemanticInspector
         }
 
         var hasPersonOnly = HasMethodAttribute(method, PersonOnlyAttrFullName)
-            || (resolved is not null && NeuronContractDiscovery.Describe(resolved).Methods.FirstOrDefault(m => string.Equals(m.Name, method.Name, StringComparison.Ordinal))?.RequiresPersonApproval == true);
+            || (resolved is not null && ContractCatalog.Describe(resolved).Methods.FirstOrDefault(m => string.Equals(m.Name, method.Name, StringComparison.Ordinal))?.RequiresPersonApproval == true);
         if (hasPersonOnly)
         {
             personOnlyCalls.Add($"{iface.Name}.{method.Name}");

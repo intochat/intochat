@@ -2,7 +2,7 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Logging;
 using Idn = IntoChat.Capabilities.Identity;
@@ -147,7 +147,7 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
     private static string[] ExpandCompanionContracts(IReadOnlyList<string> scopedContracts, IEnumerable<System.Reflection.Assembly>? assemblies = null)
     {
         var expanded = new HashSet<string>(scopedContracts, StringComparer.Ordinal);
-        foreach (var d in NeuronContractDiscovery.Discover(assemblies: assemblies, filterAliases: [.. scopedContracts]))
+        foreach (var d in ContractCatalog.Discover(filterAliases: [.. scopedContracts]))
         {
             if (!string.IsNullOrWhiteSpace(d.DefaultNeuronType)) { expanded.Add(d.DefaultNeuronType); }
             if (!string.IsNullOrWhiteSpace(d.Alias)) { expanded.Add(d.Alias); }

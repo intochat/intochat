@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using IntoChat.Host.Surface;
+using IntoChat.Provisioning.Sandbox;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Scripts;
@@ -104,7 +104,7 @@ internal sealed partial class InProcessRoslynCompiler : IBehaviorScriptCompiler
         var bytes = emit.Success ? peStream.ToArray() : [];
         if (emit.Success)
         {
-            var peFindings = PeMetadataSafetyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(bytes);
+            var peFindings = PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(bytes);
             if (peFindings.Length > 0)
             {
                 errors = [.. peFindings];
@@ -159,7 +159,7 @@ internal sealed partial class InProcessRoslynCompiler : IBehaviorScriptCompiler
             foreach (var path in tpa.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             {
                 var name = Path.GetFileNameWithoutExtension(path);
-                if (!string.IsNullOrWhiteSpace(name) && SandboxAdmittedReferences.IsAssemblyAllowed(name) && File.Exists(path) && !byName.ContainsKey(name))
+                if (!string.IsNullOrWhiteSpace(name) && PeAssemblyVerifier.IsAssemblyAllowed(name) && File.Exists(path) && !byName.ContainsKey(name))
                 {
                     byName[name] = MetadataReference.CreateFromFile(path);
                 }
@@ -173,7 +173,7 @@ internal sealed partial class InProcessRoslynCompiler : IBehaviorScriptCompiler
                 continue;
             }
             var name = asm.GetName().Name;
-            if (name is not null && SandboxAdmittedReferences.IsAssemblyAllowed(name) && !byName.ContainsKey(name))
+            if (name is not null && PeAssemblyVerifier.IsAssemblyAllowed(name) && !byName.ContainsKey(name))
             {
                 byName[name] = MetadataReference.CreateFromFile(asm.Location);
             }

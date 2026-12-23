@@ -1,3 +1,4 @@
+using IntoChat.Provisioning.Sandbox;
 using IntoChat.Modules.Apps;
 using IntoChat.Sandbox.Wire;
 
@@ -35,7 +36,7 @@ internal sealed class SandboxScriptCompiler(AppPackageCompiler? inner = null) : 
         var compiled = _compiler.CompileBehaviorScript(scriptId, csharpSource);
         if (compiled.Succeeded)
         {
-            var peViolations = PeMetadataSafetyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes);
+            var peViolations = PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes);
             if (peViolations.Length > 0)
             {
                 var caps = compiled.Capabilities with { IsValid = false, ValidationErrors = peViolations };
@@ -52,7 +53,7 @@ internal sealed class SandboxScriptCompiler(AppPackageCompiler? inner = null) : 
         var compiled = _compiler.Compile(package);
         if (compiled.Succeeded)
         {
-            var peViolations = PeMetadataSafetyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes);
+            var peViolations = PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes);
             if (peViolations.Length > 0)
             {
                 return Task.FromResult(new CompiledAppPackage(false, [], null, peViolations));
@@ -90,7 +91,7 @@ internal sealed class SandboxScriptCompiler(AppPackageCompiler? inner = null) : 
             return new CompileScriptWireResponse(false, caps.Sha256, null, caps.ScopedContracts, caps.SubscribedSignals, caps.PersonOnlyCalls, errors.Length > 0 ? errors : ["Behavior script compilation failed."]);
         }
 
-        var peViolations = PeMetadataSafetyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compilation.AssemblyBytes);
+        var peViolations = PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compilation.AssemblyBytes);
         if (peViolations.Length > 0)
         {
             return new CompileScriptWireResponse(false, caps.Sha256, null, caps.ScopedContracts, caps.SubscribedSignals, caps.PersonOnlyCalls, [.. errors, .. peViolations]);

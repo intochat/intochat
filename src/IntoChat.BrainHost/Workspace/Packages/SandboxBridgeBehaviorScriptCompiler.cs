@@ -52,7 +52,7 @@ internal sealed class SandboxBridgeBehaviorScriptCompiler(IRoslynSandboxBridge b
         byte[] peBytes;
         try { peBytes = Convert.FromBase64String(response.AssemblyBase64!); }
         catch (FormatException ex) { return ([], [$"Sandbox returned invalid base64 PE payload: {ex.Message}"]); }
-        var violations = PeMetadataSafetyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBytes);
+        var violations = IntoChat.Provisioning.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBytes);
         if (!string.Equals(response.Sha256, expectedSha, StringComparison.OrdinalIgnoreCase))
         {
             violations = [.. violations, $"{label} SHA-256 mismatch (expected '{expectedSha}', received '{response.Sha256}')."];

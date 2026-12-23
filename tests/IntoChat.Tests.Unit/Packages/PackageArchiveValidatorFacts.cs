@@ -106,7 +106,7 @@ public sealed class PackageArchiveValidatorFacts
         var sig = PackageArchiveValidator.SignManifest(unsigned, seed);
         var signed = unsigned with { Publisher = unsigned.Publisher with { Signature = sig } };
         var signedJson = JsonSerializer.SerializeToUtf8Bytes(signed, PackageJsonContext.Default.PackageManifest);
-        var hugePe = new byte[PeMetadataSafetyVerifier.MaxAssemblyBytes + 1];
+        var hugePe = new byte[IntoChat.Provisioning.Sandbox.PeAssemblyVerifier.MaxAssemblyBytes + 1];
 
         var result = PackageArchiveValidator.ValidateArchive(BuildZip(
             (PackageManifest.ManifestFileName, signedJson),

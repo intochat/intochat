@@ -872,7 +872,7 @@ internal static class SkillTransferVerificationSupport
             Assert.True(compiled.Succeeded, string.Join("; ", compiled.Errors));
             if (compiled.AssemblyBytes is { Length: > 0 })
             {
-                var peFindings = PeMetadataSafetyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes);
+                var peFindings = IntoChat.Provisioning.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes);
                 Assert.Empty(peFindings);
             }
         }

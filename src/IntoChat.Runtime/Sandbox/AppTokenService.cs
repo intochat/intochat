@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using IntoChat.Kernel.Mcp;
 using Microsoft.Extensions.Options;
 
@@ -40,8 +40,8 @@ internal sealed class AppTokenService
     public string IssueScoped(BrainId brainId, string appKey, IEnumerable<string> allowedContracts, TimeSpan? ttl = null)
     {
         ArgumentNullException.ThrowIfNull(allowedContracts);
-        var normalized = NeuronContractDiscovery.NormalizeScopeList(allowedContracts);
-        var forbidden = normalized.Where(NeuronContractDiscovery.IsAuthorityContract).ToArray();
+        var normalized = ContractCatalog.NormalizeScopeList(allowedContracts);
+        var forbidden = normalized.Where(ContractCatalog.IsAuthority).ToArray();
         if (forbidden.Length > 0)
         {
             throw new UnauthorizedAccessException($"Cannot mint a scoped AppToken granting authority contract(s): {string.Join(", ", forbidden)}.");
@@ -75,7 +75,7 @@ internal sealed class AppTokenService
         if (payload is null || string.IsNullOrWhiteSpace(payload.BrainId) || string.IsNullOrWhiteSpace(payload.AppKey)) { return false; }
         var expires = DateTimeOffset.FromUnixTimeSeconds(payload.ExpiresUnix);
         if (expires <= _time.GetUtcNow()) { return false; }
-        var scopes = payload.AllowedContracts is null ? null : NeuronContractDiscovery.NormalizeScopeList(payload.AllowedContracts);
+        var scopes = payload.AllowedContracts is null ? null : ContractCatalog.NormalizeScopeList(payload.AllowedContracts);
         verified = new VerifiedAppToken(payload.BrainId, payload.AppKey, expires, scopes);
         return true;
     }

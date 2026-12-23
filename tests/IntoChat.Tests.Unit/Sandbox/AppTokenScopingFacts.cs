@@ -2,7 +2,7 @@ using System.Text.Json;
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Confirmation;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using IntoChat.Kernel.Sandbox;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.Apps;
@@ -17,7 +17,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace IntoChat.Tests.Unit.Sandbox;
 
-[NeuronContract("demo.widgets")]
+[NeuronAlias("demo.widgets")]
 public interface IDemoWidgetContract
 {
     Task<string> ListWidgetsAsync(CancellationToken ct = default);
@@ -27,7 +27,7 @@ public interface IDemoWidgetContract
 }
 
 [IntoChat.Access.Internal]
-[NeuronContract("demo.internal")]
+[NeuronAlias("demo.internal")]
 public interface IDemoInternalContract
 {
     Task SecretOpAsync();
@@ -47,7 +47,8 @@ public sealed class AppTokenScopingFacts
     [Fact]
     public void ContractDiscoveryFindsNeuronContractInterfacesAndPersonOnlyMethods()
     {
-        var contracts = NeuronContractDiscovery.Discover([typeof(IDemoWidgetContract).Assembly, typeof(IGitHubRepo).Assembly, typeof(IMemory).Assembly]);
+        ContractCatalog.Register(ContractCatalog.Describe(typeof(IDemoWidgetContract)), ContractCatalog.Describe(typeof(IDemoInternalContract)));
+        var contracts = ContractCatalog.Discover();
 
         var demo = Assert.Single(contracts, c => c.FullName == typeof(IDemoWidgetContract).FullName);
         Assert.Equal("demo.widgets", demo.Alias);
@@ -63,16 +64,10 @@ public sealed class AppTokenScopingFacts
         Assert.DoesNotContain(contracts, c => c.FullName == typeof(IApprovals).FullName);
 
         // Real OS contracts (github.repo, ai.memory) are discoverable and filterable by alias.
-        var scoped = NeuronContractDiscovery.Discover(
-            [typeof(IGitHubRepo).Assembly, typeof(IMemory).Assembly, typeof(IFiles).Assembly],
-            filterAliases: ["github.repo", "ai.memory"]);
+        var scoped = ContractCatalog.Discover(filterAliases: ["github.repo", "ai.memory"]);
         Assert.Contains(scoped, c => c.FullName == typeof(IGitHubRepo).FullName);
         Assert.Contains(scoped, c => c.FullName == typeof(IMemory).FullName);
         Assert.DoesNotContain(scoped, c => c.FullName == typeof(IFiles).FullName);
-
-        var prompt = NeuronContractDiscovery.FormatPromptCatalog([demo]);
-        Assert.Contains("os.Get<" + typeof(IDemoWidgetContract).FullName + ">(key)", prompt, StringComparison.Ordinal);
-        Assert.Contains("[PersonOnly]", prompt, StringComparison.Ordinal);
     }
 
     [Fact]

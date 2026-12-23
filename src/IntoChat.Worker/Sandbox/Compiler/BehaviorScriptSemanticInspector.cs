@@ -1,7 +1,7 @@
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Neurons;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -76,7 +76,7 @@ internal sealed partial class BehaviorScriptSemanticInspector(
             if (typeofType is INamedTypeSymbol { TypeKind: TypeKind.Interface } iface)
             {
                 var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(iface));
-                if (resolved is not null && NeuronContractDiscovery.IsDiscoverableContract(resolved))
+                if (resolved is not null && ContractCatalog.IsDiscoverable(resolved))
                 {
                     RecordScopedContract(iface);
                 }
@@ -141,7 +141,7 @@ internal sealed partial class BehaviorScriptSemanticInspector(
             {
                 errors.Add($"Forbidden namespace import '{nsName}' in behavior scripts.");
             }
-            else if (NeuronContractDiscovery.IsAuthorityContract(nsName) && !HasDiscoverableContractsInNamespace(nsName))
+            else if (ContractCatalog.IsAuthority(nsName) && !HasDiscoverableContractsInNamespace(nsName))
             {
                 errors.Add($"Authority or internal namespace '{nsName}' cannot be imported in behavior scripts.");
             }

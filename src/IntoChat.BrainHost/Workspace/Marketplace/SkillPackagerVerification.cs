@@ -68,7 +68,7 @@ internal static partial class SkillPackagerVerification
                 if (!compiled.Succeeded) { errors.Add($"Script '{script.ScriptId}' failed compilation: {string.Join("; ", compiled.Errors)}"); }
                 else if (compiled.AssemblyBytes is { Length: > 0 })
                 {
-                    var peErrors = PeMetadataSafetyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes);
+                    var peErrors = IntoChat.Provisioning.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes);
                     if (peErrors.Length > 0) { errors.AddRange(peErrors.Select(e => $"Script '{script.ScriptId}' PE safety violation: {e}")); }
                     else { peBlobs.Add(compiled.AssemblyBytes); }
                 }

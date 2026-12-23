@@ -1,5 +1,5 @@
 using DigitalBrain;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using IntoChat.Kernel.Composition.Kernel;
 using IntoChat.Capabilities.Identity;
 
@@ -50,15 +50,15 @@ internal static partial class SandboxEdgeEndpoints
         }
 
         var resolvedType = KernelInvocationSink.ContractOf(requestedContract);
-        if (NeuronContractDiscovery.IsAuthorityContract(requestedContract)
-            || (resolvedType is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolvedType)))
+        if (ContractCatalog.IsAuthority(requestedContract)
+            || (resolvedType is not null && ContractCatalog.IsAuthorityOrInternal(resolvedType)))
         {
             throw new UnauthorizedAccessException(
                 $"Contract '{requestedContract}' is restricted and cannot be invoked with a scoped AppToken.");
         }
 
         var allowed = identity.AllowedContracts ?? [];
-        if (!NeuronContractDiscovery.IsContractAllowed(requestedContract, resolvedType, allowed))
+        if (!ContractCatalog.IsAllowed(requestedContract, resolvedType, allowed))
         {
             var granted = allowed.Length == 0 ? "<none>" : string.Join(", ", allowed);
             throw new UnauthorizedAccessException(
