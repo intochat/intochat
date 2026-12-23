@@ -7,7 +7,6 @@ using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.UI;
 using IntoChat.Aspire.Screens;
-using IntoChat.Muncly.Screens;
 using IntoChat.Apps.Codebase;
 using IntoChat.Apps.DevUI;
 using IntoChat.Apps.Settings;
@@ -271,19 +270,15 @@ public sealed class LauncherVisibilityAndSetupFacts
             Assert.Contains("\"kind\":\"webBrowser\"", orleansView!.View.GetRawText(), StringComparison.Ordinal);
         }
 
-        // 3. LinearApp and MunclyApp render clean connect cards when unconfigured.
+        // 3. LinearApp renders a clean connect card when unconfigured.
         await using (var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain))
         {
             os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
             os.Register<FormNeuron>();
             os.Register<LinearApp>();
-            os.Register<MunclyApp>();
 
             var linearView = await os.Get<IScreen>(new NeuronId(OwnerBrain, "app.linear", "default")).Open();
             Assert.Contains("Connect Linear", linearView!.View.GetRawText(), StringComparison.Ordinal);
-
-            var munclyView = await os.Get<IScreen>(new NeuronId(OwnerBrain, "app.muncly", "default")).Open();
-            Assert.Contains("Connect Muncly CRM", munclyView!.View.GetRawText(), StringComparison.Ordinal);
         }
     }
 

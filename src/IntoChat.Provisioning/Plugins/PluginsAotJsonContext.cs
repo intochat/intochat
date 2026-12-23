@@ -5,7 +5,6 @@ using IntoChat.Modules.ArtCraft;
 using IntoChat.Modules.Google.Gmail;
 using IntoChat.Modules.Mcp;
 using IntoChat.Modules.Passenger;
-using IntoChat.Modules.Salesforce;
 using IntoChat.Modules.Tools;
 using IntoChat.Modules.Web.Search;
 
@@ -52,12 +51,6 @@ internal sealed record McpSeedPayloadWire(
     [property: JsonPropertyName("allowedTools")] string[]? AllowedTools,
     [property: JsonPropertyName("confirmationMode")] string ConfirmationMode);
 
-internal sealed record SalesforceUntrustedDataWire(
-    [property: JsonPropertyName("data")] JsonElement Data);
-
-internal sealed record SalesforceTextWire(
-    [property: JsonPropertyName("text")] string Text);
-
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(string?[]))]
@@ -78,15 +71,12 @@ internal sealed record SalesforceTextWire(
 [JsonSerializable(typeof(GmailCreateDraftWireRequest))]
 [JsonSerializable(typeof(RemoteMcpPayload))]
 [JsonSerializable(typeof(McpSeedPayloadWire))]
-[JsonSerializable(typeof(SalesforceUntrustedDataWire))]
-[JsonSerializable(typeof(SalesforceTextWire))]
 internal sealed partial class PluginsPascalJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(GmailWatchPush))]
 [JsonSerializable(typeof(GmailPubSubPush))]
 [JsonSerializable(typeof(GmailPubSubMessage))]
-[JsonSerializable(typeof(SoqlQuery))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Dictionary<string, object?>))]
 [JsonSerializable(typeof(SearxngResponse))]

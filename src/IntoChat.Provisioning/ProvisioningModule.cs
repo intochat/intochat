@@ -1,31 +1,16 @@
 using IntoChat.Browser;
-using IntoChat.Capabilities;
-using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.CiRunners;
 using IntoChat.ComputeFabric;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Devices;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Provisioning;
-using IntoChat.Limits;
 using IntoChat.Modules;
-using IntoChat.Modules.ArtCraft;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Google.Auth;
-using IntoChat.Modules.Google.Drive;
-using IntoChat.Modules.Google.Gmail;
 using IntoChat.Modules.Infrastructure.HostEdge;
-using IntoChat.Modules.Linear;
-using IntoChat.Modules.Mcp;
-using IntoChat.Modules.Microsoft.GitHub;
-using IntoChat.Modules.Microsoft.Playwright;
 using IntoChat.Modules.Microsoft.Windows;
-using IntoChat.Modules.Passenger;
 using IntoChat.Modules.Plugins;
-using IntoChat.Modules.Salesforce;
-using IntoChat.Modules.Web;
-using IntoChat.Muncly;
 using IntoChat.SystemLifecycle;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,22 +24,8 @@ public sealed partial class ProvisioningModule : IModule
     public const string ManifestName = "provisioning";
 
     private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
-        => descriptor with
+        => PluginsModule.AppendTo(descriptor with
         {
-            ContractsAssembly = typeof(IMcpToolConnection).Assembly,
-            Provides = [Capability.Storage.V1, Capability.Tools.V1],
-            Needs =
-            [
-                Need.HttpClient("github", requestsPerMinute: 120),
-                Need.Webhook("/hooks/github/{hook}", "github.repo"),
-                Need.HttpClient("gmail", ModuleConfiguration.ModuleOptionsSection("gmail") + ":ApiBaseUri", requestsPerMinute: 120),
-                Need.Webhook(GmailHosting.WatchPath, "gmail"),
-                Need.HttpClient(LinearHosting.ManifestName, requestsPerMinute: 120),
-                Need.Webhook("/hooks/linear/{hook}", LinearKeys.TeamNeuronType),
-                Need.HttpClient("mcp", requestsPerMinute: 120),
-                Need.HttpClient(WebHosting.ManifestName, requestsPerMinute: 60),
-                Need.HttpClient(PassengerBinary.HttpClientName, requestsPerMinute: 10),
-            ],
             SubModuleIds =
             [
                 PluginsModule.ManifestName,
@@ -64,8 +35,6 @@ public sealed partial class ProvisioningModule : IModule
                 BrowserModule.ManifestName,
                 "host-edge",
                 "windows",
-                "artcraft", "cli", "github", "google-auth", "google-drive", "gmail", "linear",
-                "mcp", "tools", "muncly", "playwright", "passenger", "salesforce", "webtools",
             ],
             Settings =
             [
@@ -73,48 +42,9 @@ public sealed partial class ProvisioningModule : IModule
                 Setting.Of<CiRunnerOptions>(ModuleConfiguration.ModuleOptionsSection(CiRunnersModule.ManifestName)),
                 Setting.Of<SystemLifecycleOptions>(ModuleConfiguration.ModuleOptionsSection(SystemLifecycleModule.ManifestName)),
                 Setting.Of<WindowsOptions>(ModuleConfiguration.ModuleOptionsSection(WindowsHosting.ManifestName)),
-                Setting.Of<ArtCraftModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ArtCraftHosting.ManifestName)),
-                Setting.Of<GitHubModuleOptions>(ModuleConfiguration.ModuleOptionsSection(GitHubHosting.ManifestName)),
-                Setting.Of<GoogleAuthModuleOptions>(ModuleConfiguration.ModuleOptionsSection(GoogleAuthHosting.ModuleName)),
-                Setting.Of<DriveModuleOptions>(ModuleConfiguration.ModuleOptionsSection(DriveHosting.ModuleName)),
-                Setting.Of<GmailModuleOptions>(ModuleConfiguration.ModuleOptionsSection("gmail")),
-                Setting.Of<LinearOptions>(ModuleConfiguration.ModuleOptionsSection(LinearHosting.ManifestName)),
-                Setting.Of<McpModuleOptions>(ModuleConfiguration.ModuleOptionsSection(McpHosting.ManifestName)),
-                Setting.Of<MunclyOptions>(ModuleConfiguration.ModuleOptionsSection(MunclyHosting.ManifestName)),
-                Setting.Of<PlaywrightModuleOptions>(ModuleConfiguration.ModuleOptionsSection(PlaywrightHosting.ManifestName)),
-                Setting.Of<SalesforceModuleOptions>(ModuleConfiguration.ModuleOptionsSection("salesforce")),
-                Setting.Of<WebModuleOptions>(ModuleConfiguration.ModuleOptionsSection(WebHosting.ManifestName)),
             ],
-            ScopedSecrets = new Dictionary<string, IReadOnlyList<Secret>>(StringComparer.Ordinal)
-            {
-                [GitHubHosting.ManifestName] = [Secret.Named("private-key-pem"), Secret.Named("client-secret"), Secret.Named("webhook-secret")],
-                [GoogleAuthHosting.ModuleName] = [Secret.Named("client-id"), Secret.Named("client-secret")],
-                ["salesforce"] = [Secret.Named("consumer-key"), Secret.Named("consumer-secret")],
-            },
-            Actions = [.. GitHubHosting.Actions, .. GmailHosting.Actions, .. McpHosting.Actions, .. SalesforceHosting.Actions],
-            Integrations =
-            [
-                GitHubHosting.Integration,
-                GoogleAuthHosting.Integration,
-                GmailHosting.Integration,
-                LinearHosting.Integration,
-                MunclyHosting.Integration,
-                SalesforceHosting.Integration,
-                .. WebHosting.Integrations,
-            ],
-            Connectors =
-            [
-                GitHubHosting.Connector,
-                DriveHosting.Connector,
-                .. GmailHosting.Connectors,
-                LinearHosting.Connector,
-                McpHosting.Connector,
-                MunclyHosting.Connector,
-                WindowsHosting.Connector,
-                .. SalesforceHosting.Connectors,
-                .. WebHosting.Connectors,
-            ],
-        };
+            Connectors = [WindowsHosting.Connector],
+        });
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
