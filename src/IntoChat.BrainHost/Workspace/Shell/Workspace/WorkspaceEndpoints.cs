@@ -25,7 +25,6 @@ internal static class WorkspaceEndpoints
             => Respond(async () => EndpointErrorResults.Json(await Workspace(intoChatOS).Home(input.OperationId, input.ExpectedRevision).WaitAsync(ct), WorkspaceJsonContext.Default.WorkspaceState)));
         brain.MapPost("/close", (NeuronCommand input, INeuronProxies intoChatOS, CancellationToken ct)
             => Respond(async () => EndpointErrorResults.Json(await Workspace(intoChatOS).Close(input.App, input.OperationId, input.ExpectedRevision).WaitAsync(ct), WorkspaceJsonContext.Default.WorkspaceState)));
-        brain.MapPost("/reports", (ProblemReportInput input, INeuronProxies intoChatOS, CancellationToken ct) => ProblemReportEndpoint.File(input, intoChatOS, ct));
     }
 
     private static IWorkspace Workspace(INeuronProxies intoChatOS) => intoChatOS.Get<IWorkspace>(IWorkspace.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()));

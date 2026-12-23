@@ -15,7 +15,6 @@ internal static class CoreScreenToolFactory
         var directoryKey = string.IsNullOrWhiteSpace(brainId) ? IScreenDirectory.DefaultKey : IScreenDirectory.Key(brainId);
         return
         [
-            CreateComposeTool(restrictedSurface, edge, conversation, brainId),
             CreateListTool(restrictedSurface, edge, conversation, directoryKey),
             CreateReadTool(restrictedSurface, edge, conversation, directoryKey),
             CreateActTool(restrictedSurface, edge, conversation, directoryKey),
@@ -52,52 +51,6 @@ internal static class CoreScreenToolFactory
                 AdditionalProperties = AgentToolSet.CoreToolProperties,
                 SerializerOptions = AgentToolSetJsonContext.Default.Options,
             });
-
-    private static AIFunction CreateComposeTool(NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation, string brainId)
-        => AIFunctionFactory.Create(
-            async (
-                [Description("ComposedViewSpec JSON: {\"screenId\":\"calc\",\"title\":\"Calculator\",\"nodes\":[{\"key\":\"d\",\"component\":\"Display/Text\",\"label\":\"0\"},{\"key\":\"b1\",\"component\":\"Control/Button\",\"label\":\"1\",\"value\":\"1\",\"actionKey\":\"digit\"}],\"actions\":[{\"actionKey\":\"digit\",\"targetContract\":\"screen.dynamic\",\"operation\":\"calc.digit\",\"consented\":true}]}.")] string specJson,
-                [Description("Optional dynamic screen id (defaults to spec.screenId or 'main').")] string? screenId = null,
-                CancellationToken ct = default) =>
-                await InvokeComposeAsync(restrictedSurface, edge, conversation, brainId, specJson, screenId, ct).ConfigureAwait(false),
-            new AIFunctionFactoryOptions
-            {
-                Name = CanonicalScreenTools.ComposeName,
-                Description = CanonicalScreenTools.ComposeDescription,
-                AdditionalProperties = AgentToolSet.CoreToolProperties,
-                SerializerOptions = AgentToolSetJsonContext.Default.Options,
-            });
-
-    private static Task<object> InvokeComposeAsync(
-        NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation, string brainId, string specJson, string? screenId, CancellationToken ct)
-    {
-        if (specJson.TrimStart().StartsWith("<a2ui", StringComparison.OrdinalIgnoreCase))
-        {
-            var dslTargetId = !string.IsNullOrWhiteSpace(screenId) ? screenId.Trim() : IDynamicScreen.DefaultKey;
-            var dslDynamicKey = string.IsNullOrWhiteSpace(brainId) ? dslTargetId : IDynamicScreen.Key(brainId, dslTargetId);
-            var dslArgs = $"{{\"dsl\":{QuoteJson(specJson)},\"screenId\":{QuoteJson(dslTargetId)}}}";
-            return AgentTools.Marked(edge, conversation, async () =>
-            {
-                var result = await restrictedSurface.Call(typeof(IDynamicScreen).FullName!, dslDynamicKey, nameof(IDynamicScreen.ComposeDsl), dslArgs, ct).ConfigureAwait(false);
-                return result is { } el ? el : new ScreenComposeFallbackResult(true, dslTargetId);
-            });
-        }
-
-        using var doc = JsonDocument.Parse(specJson);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object)
-        {
-            throw new ArgumentException("specJson must be a valid ComposedViewSpec JSON object or <a2ui> Express DSL.", nameof(specJson));
-        }
-
-        var specScreenId = doc.RootElement.TryGetProperty("screenId", out var idEl) && idEl.ValueKind == JsonValueKind.String ? idEl.GetString() : null;
-        var targetId = !string.IsNullOrWhiteSpace(screenId) ? screenId.Trim() : !string.IsNullOrWhiteSpace(specScreenId) ? specScreenId.Trim() : IDynamicScreen.DefaultKey;
-        var dynamicKey = string.IsNullOrWhiteSpace(brainId) ? targetId : IDynamicScreen.Key(brainId, targetId);
-        return AgentTools.Marked(edge, conversation, async () =>
-        {
-            var result = await restrictedSurface.Call(typeof(IDynamicScreen).FullName!, dynamicKey, nameof(IDynamicScreen.Compose), $"{{\"spec\":{specJson}}}", ct).ConfigureAwait(false);
-            return result is { } el ? el : new ScreenComposeFallbackResult(true, targetId);
-        });
-    }
 
     private static AIFunction CreateListTool(NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation, string directoryKey)
         => AIFunctionFactory.Create(

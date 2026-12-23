@@ -15,10 +15,10 @@ internal sealed record ComputeLedgerState(
 }
 
 [Neuron("ui.compute")]
-internal sealed class ComputeNeuron(IOptions<FlutterModuleOptions>? options = null) : Neuron<ComputeLedgerState>, ICompute
+internal sealed class ComputeNeuron(IOptions<ComputeOptions>? options = null) : Neuron<ComputeLedgerState>, ICompute
 {
     private ComputeQuotaLedger? _ledger;
-    private long ConfiguredBudget => (options?.Value.Compute ?? ComputeOptions.Default).MonthlyBudgetMicros;
+    private long ConfiguredBudget => (options?.Value ?? ComputeOptions.Default).MonthlyBudgetMicros;
     private long EffectiveBudget => ComputeLimits.Resolve(State.ExplicitBudgetMicros, ConfiguredBudget);
     private ComputeQuotaLedger Ledger => _ledger ??= new ComputeQuotaLedger(State.Rows ?? [], EffectiveBudget);
 

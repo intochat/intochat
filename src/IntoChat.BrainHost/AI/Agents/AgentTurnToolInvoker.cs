@@ -209,7 +209,7 @@ internal static class AgentTurnToolInvoker
 
     private static void AddDynamicScreenTools(ActiveToolSurface toolSurface, CallerAuthority? edge, string conversation)
     {
-        if (toolSurface.Restricted is null || !Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IDynamicScreen))) { return; }
+        if (toolSurface.Restricted is null || !Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IScreenDirectory))) { return; }
         var existing = toolSurface.RoutableTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var screenTool in AgentToolSet.CreateCoreScreenTools(toolSurface.Restricted, edge, conversation).Where(t => existing.Add(t.Name)))
         {

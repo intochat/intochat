@@ -53,11 +53,6 @@ internal sealed partial class ScreenTargetResolver(
             if (await TryResolveAppAsync(brainId, appRef, ct) is { } appTarget) { return appTarget; }
         }
 
-        if (_hostedNeurons.Length == 0 || IsHostedScreenNeuron(IDynamicScreen.TypeName))
-        {
-            if (await TryResolveDynamicAsync(brainId, normalized, ct) is { } dynamicTarget) { return dynamicTarget; }
-        }
-
         if (HostUnitAlias.TryParse(normalized, out var unit)
             && (_hostedNeurons.Length == 0 || IsHostedScreenNeuron(unit.StateNeuron(brainId).Type))
             && await Published(() => proxies.Get<IScreen>(unit.StateNeuron(brainId)).Read(unit.Value), $"unit '{unit.Value}'", ct))
@@ -86,27 +81,6 @@ internal sealed partial class ScreenTargetResolver(
         return await Published(() => proxies.Get<IView>(viewId).Read(), $"view of '{appRef.Name}'", ct)
             ? new ScreenTarget(viewId, IScreenTargetResolver.ViewKind)
             : null;
-    }
-
-    private async Task<ScreenTarget?> TryResolveDynamicAsync(BrainId brainId, string normalized, CancellationToken ct)
-    {
-        var dynamicKey = normalized.StartsWith(IDynamicScreen.TypeName + "/", StringComparison.Ordinal)
-            ? normalized[(IDynamicScreen.TypeName.Length + 1)..]
-            : normalized;
-        if (string.IsNullOrWhiteSpace(dynamicKey) || dynamicKey.Contains('/', StringComparison.Ordinal)) { return null; }
-
-        var dynamicId = new NeuronId(brainId, IDynamicScreen.TypeName, dynamicKey);
-        try
-        {
-            return await proxies.Get<IDynamicScreen>(dynamicId).ReadSpec().WaitAsync(ct) is not null
-                ? new ScreenTarget(dynamicId, DynamicScreenKind)
-                : null;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            if (logger is not null) { WarnDynamicScreenReadFailed(logger, ex, dynamicKey); }
-            return null;
-        }
     }
 
     private bool IsHostedScreenNeuron(string neuronType) => _hostedNeurons.Any(item => item.IsHosted(neuronType));

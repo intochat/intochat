@@ -10,7 +10,6 @@ internal static class ToolCatalogScoring
     private static readonly FrozenSet<string> HiddenContractNames = new[]
     {
         typeof(IScreenDirectory).FullName!,
-        typeof(IDynamicScreen).FullName!,
     }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly char[] TermSeparators =
