@@ -6,7 +6,7 @@ using IntoChat.Kernel.Infra;
 using IntoChat.Kernel.Mcp;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 #if !INTOCHAT_OS_AOT
-using IntoChat.Kernel.Http;
+using Microsoft.OpenApi;
 #endif
 
 namespace IntoChat.Kernel;
@@ -20,7 +20,7 @@ public static class KernelHost
     {
         ArgumentNullException.ThrowIfNull(builder);
 #if !INTOCHAT_OS_AOT
-        if (OpenApiContract.IsGenerating) { OpenApiContract.ApplyBuildDefaults(builder.Configuration); }
+        if (IsOpenApiDocumentGeneration()) { ConfigureOpenApiBuildDefaults(builder.Configuration); }
 #endif
         LocalRunDefaults.Apply(builder.Configuration);
         var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
@@ -91,7 +91,7 @@ public static class KernelHost
     internal static bool IsGeneratingOpenApi()
     {
 #if !INTOCHAT_OS_AOT
-        return OpenApiContract.IsGenerating;
+        return IsOpenApiDocumentGeneration();
 #else
         return false;
 #endif
@@ -140,7 +140,41 @@ public static class KernelHost
         }
         builder.Services.AddIntoChatOSMcp(builder.Configuration);
 #if !INTOCHAT_OS_AOT
-        if (OpenApiContract.IsGenerating) { _ = builder.Services.AddOpenApiContract(); }
+        if (IsOpenApiDocumentGeneration()) { AddOpenApiContract(builder.Services); }
 #endif
     }
+
+#if !INTOCHAT_OS_AOT
+    private static bool IsOpenApiDocumentGeneration() =>
+        string.Equals(
+            Assembly.GetEntryAssembly()?.GetName().Name,
+            "GetDocument.Insider",
+            StringComparison.OrdinalIgnoreCase);
+
+    private static void ConfigureOpenApiBuildDefaults(ConfigurationManager configuration)
+    {
+        var home = Path.Combine(Path.GetTempPath(), "intochat-os-openapi");
+        _ = Directory.CreateDirectory(home);
+        _ = configuration.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologyLocal,
+            [IntoChatOSNames.HomeKey] = home,
+            [IntoChatOSNames.ShellEnabledKey] = "false",
+            [IntoChatOSNames.FrontEnabledKey] = "false",
+            ["IntoChatOS:MasterKey"] = Convert.ToBase64String(new byte[32]),
+            ["OrleansDashboard:Enabled"] = "false",
+        });
+    }
+
+    private static void AddOpenApiContract(IServiceCollection services)
+    {
+        _ = services.AddOpenApi("v1", static options => _ = options.AddDocumentTransformer(static (doc, _, _) =>
+        {
+            doc.Info.Title = "IntoChat OS API";
+            doc.Info.Version = "v1";
+            doc.Servers = [new OpenApiServer { Url = "http://localhost:5310", Description = "A local IntoChat OS kernel" }];
+            return Task.CompletedTask;
+        }));
+    }
+#endif
 }
