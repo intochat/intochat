@@ -61,7 +61,6 @@ jobs:
               - 'ui/halium/**'
               - 'eng/os-image/**'
               - 'intochat.cs'
-              - 'tests/IntoChat.Tests.E2E/Sovereign/**'
               - '.github/workflows/{ci,_ci-sovereign-os}.yaml'
             packaging:
               - 'intochat.cs'

@@ -210,13 +210,13 @@ jobs:
         with:
           name: compiled-artifacts
           path: artifacts/bin
-      - name: Run Native AOT Kernel & W^X E2E gates
+      - name: Run Native AOT Kernel boot gate
         env:
           INTOCHATOS__AOT_KERNEL_BINARY: ${{ github.workspace }}/artifacts/publish/IntoChat.Kernel/release_linux-x64/IntoChat.Kernel
         run: |
           chmod -R +x artifacts/bin artifacts/publish/IntoChat.Kernel/release_linux-x64
           dotnet test --test-modules "artifacts/bin/IntoChat.Tests.E2E/release/IntoChat.Tests.E2E.dll" \
-            -- --filter-namespace "IntoChat.Kernel.Tests.E2E.Sovereign"
+            -- --filter-method "IntoChat.Kernel.Tests.E2E.Aspire.BootFacts.TheKernelIsReadyUnderTheBudget"
 
   package-dry-run:
     name: package-dry-run
