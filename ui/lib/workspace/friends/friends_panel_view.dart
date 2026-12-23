@@ -156,7 +156,7 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
                       _buildHeader(context, compact),
                       if (_controller.error != null) ...[
                         const SizedBox(height: 14),
-                        UiErrorBanner(
+                        FriendlyErrorBanner(
                           key: const ValueKey('friends-panel-error'),
                           error: _controller.error!,
                           margin: EdgeInsets.zero,

@@ -1,15 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../design/cards/approval_card.dart';
-import '../../design/cards/choice_card.dart';
-import '../../design/cards/draft_card.dart';
-import '../../design/cards/job_card.dart';
-import '../../design/cards/record_card.dart';
-import '../../design/cards/secret_card.dart';
-import '../../primitives/primitives.dart';
-import '../../theme/mix/ui_theme.dart';
-import '../actions/button_nodes.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/cards/approval_card.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/cards/record_card.dart';
+import 'package:intochat_os_flutter_shell/src/primitives/primitives.dart';
+import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import '../core/node_common.dart';
 import '../core/wire_widget_mappers.dart';
 import '../node_context.dart';
@@ -57,39 +52,6 @@ Widget renderApprovalCard(ApprovalCardNode node, NodeContext ctx) {
   );
 }
 
-Widget renderChoiceCard(ChoiceCardNode node, NodeContext ctx) => ChoiceCard(
-  source: cardSource('Ino'),
-  question: node.question,
-  options: [
-    for (final option in node.options)
-      ChoiceOption(option.title, detail: option.detail),
-  ],
-  picked: node.pickedIndex,
-  onPick: ctx.interactive && node.pickedIndex == null
-      ? (i) {
-          final pick = node.options.elementAtOrNull(i)?.pick;
-          if (pick != null && pick.enabled) {
-            pressCommand(pick.key, pick.command, ctx, null);
-          }
-        }
-      : null,
-);
-
-Widget renderDraftCard(DraftCardNode node, NodeContext ctx) => DraftCard(
-  key: ValueKey('draft:${node.id}'),
-  source: cardSource(node.channel),
-  data: DraftData(
-    channel: parseDraftChannel(node.channel),
-    to: node.to,
-    body: node.body,
-    from: node.from,
-    subject: node.subject,
-  ),
-  state: parseDraftState(node.status),
-  onSend: pressOf(node.send, ctx),
-  onDiscard: pressOf(node.discard, ctx),
-);
-
 Widget renderRecordCard(RecordCardNode node, NodeContext ctx) => RecordCard(
   source: cardSource(node.objectLabel),
   data: RecordData(
@@ -103,39 +65,6 @@ Widget renderRecordCard(RecordCardNode node, NodeContext ctx) => RecordCard(
     ],
   ),
   onOpen: pressOf(node.open, ctx),
-);
-
-Widget renderSecretCard(SecretCardNode node, NodeContext ctx) => SecretCard(
-  source: cardSource(node.savedIn),
-  data: SecretRequestData(
-    name: node.name,
-    why: node.why,
-    savedIn: node.savedIn,
-  ),
-  state: parseSecretState(node.status),
-  onEnter: pressOf(node.enter, ctx),
-  onSkip: pressOf(node.skip, ctx),
-);
-
-Widget renderJobCard(JobCardNode node, NodeContext ctx) => JobCard(
-  source: cardSource('Job'),
-  data: JobData(
-    title: node.title,
-    progress: node.progress > 1 ? node.progress / 100 : node.progress,
-    resultText: node.resultText,
-    steps: [
-      for (final step in node.steps)
-        JobStep(
-          step.label,
-          detail: step.detail,
-          status: parseJobStepStatus(step.status),
-        ),
-    ],
-  ),
-  state: parseJobState(node.status),
-  onCancel: pressOf(node.cancel, ctx),
-  onOpenArtifact: pressOf(node.openArtifact, ctx),
-  openArtifactLabel: node.openArtifact?.label ?? 'Open artifact',
 );
 
 Widget renderStatCard(StatCardNode node, NodeContext ctx) => Semantics(

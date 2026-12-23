@@ -326,7 +326,7 @@ void main() {
     }
 
     testWidgets(
-      'sanitizes 4 KB HTTP 500 stack trace into bounded UiErrorBanner with zero overflow',
+      'sanitizes 4 KB HTTP 500 stack trace into bounded FriendlyErrorBanner with zero overflow',
       (tester) async {
         tester.view.physicalSize = const Size(640, 420);
         tester.view.devicePixelRatio = 1.0;
