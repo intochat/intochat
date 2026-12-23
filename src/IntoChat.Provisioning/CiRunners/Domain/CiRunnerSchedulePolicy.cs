@@ -1,5 +1,4 @@
 using System.Globalization;
-using IntoChat.ComputeFabric.Domain;
 
 namespace IntoChat.CiRunners;
 
@@ -12,17 +11,14 @@ public sealed class CiRunnerSchedulePolicy
 {
     public const long DefaultMemoryFloorMiB = 4096;
 
-    private readonly LocalPriorityScheduler? _priorityScheduler;
     private readonly long _memoryFloorMiB;
     private readonly bool _pauseDuringVoiceCall;
 
     public CiRunnerSchedulePolicy(
-        LocalPriorityScheduler? priorityScheduler = null,
         long memoryFloorMiB = DefaultMemoryFloorMiB,
         bool pauseDuringVoiceCall = true)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(memoryFloorMiB, 256);
-        _priorityScheduler = priorityScheduler;
         _memoryFloorMiB = memoryFloorMiB;
         _pauseDuringVoiceCall = pauseDuringVoiceCall;
     }
@@ -35,7 +31,7 @@ public sealed class CiRunnerSchedulePolicy
         bool pausedAutomatically,
         bool? voiceCallActiveOverride = null)
     {
-        var voiceActive = voiceCallActiveOverride ?? _priorityScheduler?.IsOwnerVoiceCallActive ?? false;
+        var voiceActive = voiceCallActiveOverride ?? false;
         if (_pauseDuringVoiceCall && voiceActive)
         {
             return new CiRunnerScheduleDecision(!currentlyPaused, false, "p0_voice_call_active");

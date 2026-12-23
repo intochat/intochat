@@ -41,12 +41,6 @@ public sealed record SettingsActionResult(
     public static SettingsActionResult Refused(Rejected rejection) => new(string.Join(" ", rejection.Messages), rejection);
 }
 
-[Signal("settings.compute.update-share-policy")]
-public sealed record SettingsUpdateGpuSharePolicy(bool AllowPair = true, bool AllowMeshFriends = false, int MinBatteryPercent = 40, int MaxTempC = 83, bool PauseDuringVoiceCall = true) : Signal;
-
-[Signal("settings.compute.pair-pin-start")] public sealed record SettingsStartNvidiaPairPin(string ClusterLabel = "Personal RTX Cluster") : Signal;
-[Signal("settings.compute.pair-pin-complete")] public sealed record SettingsCompleteNvidiaPairPin(string PeerEndpoint = "", string SixDigitPin = "") : Signal;
-[Signal("settings.compute.pair-node-remove")] public sealed record SettingsRemoveNvidiaPairNode(string NodeId = "") : Signal;
 [Signal("settings.compute.mesh-peer-revoke")] public sealed record SettingsRevokeMeshPeer(string PeerId = "") : Signal;
 [Signal("settings.system-update.check")] public sealed record SettingsCheckSystemUpdate : Signal;
 [Signal("settings.system-update.stage")] public sealed record SettingsStageSystemUpdate : Signal;

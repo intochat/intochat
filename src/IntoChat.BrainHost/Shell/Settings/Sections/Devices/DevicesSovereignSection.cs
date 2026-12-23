@@ -1,5 +1,3 @@
-using System.Globalization;
-using IntoChat.ComputeFabric;
 using IntoChat.Modules.Infrastructure.Cloud;
 using static IntoChat.UI.Kit;
 
@@ -33,62 +31,6 @@ internal static class DevicesSovereignSection
             ], maxVisible: 3, automationName: "System update actions")));
 
         return new SettingsGroupModel("sovereign-system-update", "Sovereign OS System Update", rows);
-    }
-
-    internal static SettingsGroupModel BuildSovereignComputeFabricGroup(DevicesSettingsState state)
-    {
-        var fabric = state.ComputeFabric;
-        var policy = fabric?.SharePolicy ?? new GpuSharePolicy(AllowPersonalPairCluster: true, AllowMeshFriendLending: false);
-        var rows = new List<SettingsRowModel>();
-        if (fabric is not null)
-        {
-            rows.Add(new SettingsRowModel("devices:compute-telemetry", "Local GPU & thermal telemetry",
-                FormatVramAndThermalSummary(fabric.Telemetry), Below: _ => RenderTelemetryBadges(fabric)));
-        }
-
-        rows.Add(BuildGpuShareActionsRow(policy));
-        if (state.ActivePairPinTicket is { } pin)
-        {
-            rows.Add(new SettingsRowModel("devices:compute-active-pin", $"NVIDIA PAIR PIN · {pin.SixDigitPin}",
-                $"Bound strictly to wg-personal0 (no LAN mDNS) · Expires {pin.ExpiresAtUtc.UtcDateTime:HH:mm:ss} UTC"));
-        }
-
-        AppendPairAndMeshRows(rows, fabric, state);
-        return new SettingsGroupModel("sovereign-compute-fabric", "Sovereign ComputeFabric & NVIDIA PAIR", rows);
-    }
-
-    private static SettingsRowModel BuildGpuShareActionsRow(GpuSharePolicy policy) => new(
-        "devices:compute-share-actions", "Sovereign GPU cluster & Mesh lending",
-        $"Battery floor {policy.MinBatteryPercentOnUnplugged}% · Max temp {policy.MaxGpuTemperatureCelsius}°C · Voice P0 preemption {(policy.PauseDuringOwnerVoiceCall ? "active" : "off")}",
-        Below: _ => OverflowSafeActionRow([
-            SoftButton(policy.AllowPersonalPairCluster ? "Disable NVIDIA PAIR" : "Enable NVIDIA PAIR", "cpu").Key("settings:compute:toggle-pair").Small()
-                .Sends(new SettingsUpdateGpuSharePolicy(!policy.AllowPersonalPairCluster, policy.AllowMeshFriendLending, policy.MinBatteryPercentOnUnplugged, policy.MaxGpuTemperatureCelsius, policy.PauseDuringOwnerVoiceCall)).ToNode(),
-            SoftButton(policy.AllowMeshFriendLending ? "Disable Friend GPU lending" : "Allow Friend GPU lending", "share-2").Key("settings:compute:toggle-mesh-friends").Small()
-                .Sends(new SettingsUpdateGpuSharePolicy(policy.AllowPersonalPairCluster, !policy.AllowMeshFriendLending, policy.MinBatteryPercentOnUnplugged, policy.MaxGpuTemperatureCelsius, policy.PauseDuringOwnerVoiceCall)).ToNode(),
-            PrimaryButton("Pair Personal RTX (6-digit PIN)", Icons.KeyRound).Key("settings:compute:start-pair-pin").Small().Sends(new SettingsStartNvidiaPairPin("Personal RTX Cluster")).ToNode(),
-        ], maxVisible: 3, automationName: "Compute cluster actions"));
-
-    private static void AppendPairAndMeshRows(List<SettingsRowModel> rows, ComputeFabricSnapshot? fabric, DevicesSettingsState state)
-    {
-        foreach (var node in fabric?.PairNodes ?? [])
-        {
-            rows.Add(new SettingsRowModel($"devices:pair-node:{node.NodeId}", $"{node.ClusterLabel} ({node.NodeId})", node.WireGuardEndpoint,
-                Control: _ => DangerButton("Unpair", Icons.Trash2).Key($"settings:compute:remove-pair:{node.NodeId}").Small().Sends(new SettingsRemoveNvidiaPairNode(node.NodeId))));
-        }
-
-        foreach (var peer in state.MeshStatus?.Peers ?? [])
-        {
-            var routeMode = state.MeshTunnelStatus?.Routes.FirstOrDefault(r => string.Equals(r.PeerId, peer.PeerId, StringComparison.Ordinal))?.Mode;
-            var transportTag = routeMode switch
-            {
-                HostMeshTunnelMode.UserspaceWireGuard => "Userspace WireGuard",
-                HostMeshTunnelMode.DirectTls7443 => ":7443 Direct mTLS",
-                HostMeshTunnelMode.BlindRelayFallback => "BlindMeshRelay",
-                _ => !string.IsNullOrWhiteSpace(peer.WireGuardEndpointHint) ? "WireGuard / :7443" : ":7443 Direct mTLS",
-            };
-            rows.Add(new SettingsRowModel($"devices:mesh-peer:{peer.PeerId}", $"Mesh peer · {peer.PeerId}", $"{peer.EndpointUri} · {transportTag} · {peer.MaxRequestsPerMinute} req/min",
-                Control: _ => DangerButton("Revoke", Icons.Trash2).Key($"settings:compute:revoke-mesh:{peer.PeerId}").Small().Sends(new SettingsRevokeMeshPeer(peer.PeerId))));
-        }
     }
 
     internal static SettingsGroupModel BuildSovereignMeshAndCloudVfsGroup(DevicesSettingsState state)
@@ -156,21 +98,4 @@ internal static class DevicesSovereignSection
         StatusPill(snap.DmVerityVerified ? StatusKind.Done : StatusKind.NeedsYou, snap.DmVerityVerified ? "dm-verity Verified" : "dm-verity Pending"),
         StatusPill(snap.Phase == HostSystemUpdatePhase.ReadyToReboot ? StatusKind.Working : StatusKind.Idle, snap.Phase.ToString())
     ];
-
-    private static string FormatVramAndThermalSummary(ThermalBatterySnapshot telemetry)
-    {
-        var freeGiB = Math.Max(0, telemetry.TotalVramBytes - telemetry.UsedVramBytes) / (1024d * 1024d * 1024d);
-        var totalGiB = telemetry.TotalVramBytes / (1024d * 1024d * 1024d);
-        var power = telemetry.OnAcPower ? "AC" : $"Battery {telemetry.BatteryPercent}%";
-        return string.Create(CultureInfo.InvariantCulture, $"{telemetry.GpuName} · {freeGiB:0.##}/{totalGiB:0.##} GiB VRAM free · {telemetry.TemperatureCelsius}°C · {power}");
-    }
-
-    private static Node RenderTelemetryBadges(ComputeFabricSnapshot fabric)
-    {
-        var thermalThrottled = fabric.Telemetry.TemperatureCelsius >= fabric.SharePolicy.MaxGpuTemperatureCelsius;
-        return HStack(Space.Sm)[
-            StatusPill(thermalThrottled ? StatusKind.Error : StatusKind.Done, thermalThrottled ? "Thermal throttled" : "Thermal nominal"),
-            StatusPill(fabric.SharePolicy.AllowPersonalPairCluster ? StatusKind.Done : StatusKind.Idle, fabric.SharePolicy.AllowPersonalPairCluster ? "NVIDIA PAIR ready" : "PAIR paused")
-        ];
-    }
 }

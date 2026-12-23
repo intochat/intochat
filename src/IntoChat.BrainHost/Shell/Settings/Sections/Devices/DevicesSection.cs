@@ -18,11 +18,10 @@ internal sealed class DevicesSection : ISettingsSection
         return new SettingsPageModel(
             "devices",
             "Connect this PC to IntoChat Cloud",
-            "Manage Sovereign ComputeFabric GPUs, personal NVIDIA PAIR clusters, Tailscale-free Sovereign Mesh pairing, and IntoChat Cloud VFS.",
+            "Manage Tailscale-free Sovereign Mesh pairing and IntoChat Cloud VFS.",
             [
                 DevicesSovereignSection.BuildSovereignSystemUpdateGroup(state),
                 DevicesSovereignSection.BuildSovereignMeshAndCloudVfsGroup(state),
-                DevicesSovereignSection.BuildSovereignComputeFabricGroup(state),
                 new SettingsGroupModel("cloud-pairing", "IntoChat Cloud Relay (Optional)", pairingRows),
                 BuildPcAccessGroup(state),
             ],

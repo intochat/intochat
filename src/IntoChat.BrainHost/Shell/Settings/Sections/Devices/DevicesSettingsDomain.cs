@@ -1,5 +1,4 @@
 using IntoChat.Rules;
-using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Devices.Link;
@@ -53,11 +52,6 @@ public sealed partial class DevicesSettingsDomain(
 
     private async Task<DevicesSettingsState> HydrateMeshAndFabricAsync(SettingsTurn turn, DevicesSettingsState next, bool isCloud)
     {
-        if (!isCloud && await turn.ReadOptionalAsync<IComputeNode, ComputeFabricSnapshot>(IComputeNode.DefaultKey, static c => c.Read(), "IComputeNode.Read") is { } fabric)
-        {
-            next = next with { ComputeFabric = fabric };
-        }
-
         if (!isCloud && await turn.ReadOptionalAsync<IMesh, MeshStatusSnapshot>(IMesh.DefaultKey, static m => m.Status(), "IMesh.Status") is { } meshSnap)
         {
             next = next with

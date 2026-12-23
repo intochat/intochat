@@ -32,10 +32,6 @@ public sealed partial class SettingsApp
     [On] public Task MintEnrollmentCode(SettingsMintEnrollmentCode r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Devices.MintEnrollmentCodeAsync(Turn, State, r)); }
     [On] public Task RevokeEnrolledDevice(SettingsRevokeEnrolledDevice r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Devices.RevokeEnrolledDeviceAsync(Turn, State, r)); }
     [On] public Task SetDeviceConsent(SettingsSetDeviceConsent r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Devices.SetDeviceConsentAsync(Turn, State, r)); }
-    [On] public Task UpdateGpuSharePolicy(SettingsUpdateGpuSharePolicy r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Devices.UpdateGpuSharePolicyAsync(Turn, State, r)); }
-    [On] public Task StartNvidiaPairPin(SettingsStartNvidiaPairPin r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Devices.StartNvidiaPairPinAsync(Turn, State, r)); }
-    [On] public Task CompleteNvidiaPairPin(SettingsCompleteNvidiaPairPin r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Devices.CompleteNvidiaPairPinAsync(Turn, State, r)); }
-    [On] public Task RemoveNvidiaPairNode(SettingsRemoveNvidiaPairNode r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Devices.RemoveNvidiaPairNodeAsync(Turn, State, r)); }
     [On] public Task RevokeMeshPeer(SettingsRevokeMeshPeer r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Devices.RevokeMeshPeerAsync(Turn, State, r)); }
     [On] public Task CheckSystemUpdate(SettingsCheckSystemUpdate _) => RunAsync(Router.Devices.CheckSystemUpdateAsync(State));
     [On] public Task StageSystemUpdate(SettingsStageSystemUpdate _) => RunAsync(Router.Devices.StageSystemUpdateAsync(State));
