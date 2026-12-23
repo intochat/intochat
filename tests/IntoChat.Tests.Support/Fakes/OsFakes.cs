@@ -148,7 +148,6 @@ public static class OsFakes
             .Configure(services =>
             {
                 AIModule.ConfigureServices(services, new ConfigurationBuilder().Build());
-                services.RemoveAll<BrainKeyAvailability>();
                 services.RemoveAll<IBrainObserver>();
                 services.AddSingleton<IBrainObserver, CompiledBrainObserver>();
                 services.RemoveAll<NeuronTypeSearch>();
@@ -169,7 +168,7 @@ public static class OsFakes
             })
             .Add<LlmScript, LlmScript>(script)
             .Add<IChatClient, ScriptedChatClient>(client)
-            .Add<IAiCredentials, NoConfiguredProviders>(new())
+            .Add<ICredentialResolver, NoConfiguredProviders>(new())
             .Add<ISecretRedactor, NoOpSecretRedactor>(new());
     }
 
@@ -258,22 +257,10 @@ public static class OsFakes
             => ValueTask.FromResult(0);
     }
 
-    private sealed class NoConfiguredProviders : IAiCredentials
+    private sealed class NoConfiguredProviders : ICredentialResolver
     {
-        public Task<IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
-            => Task.FromResult(new IntegrationSnapshot { IntegrationId = integrationId, Status = IntegrationStatus.Unconfigured });
-
-        public Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default)
-            => Task.FromResult(0L);
-
-        public Task<ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default)
-            => Task.FromResult<string?>(null);
+        public ValueTask<ResolvedCredentials> ResolveAsync(BrainId? brainId, AiProvider provider, CancellationToken ct = default)
+            => ValueTask.FromResult(new ResolvedCredentials(null));
     }
 
     private sealed class CompiledBrainObserver : IBrainObserver

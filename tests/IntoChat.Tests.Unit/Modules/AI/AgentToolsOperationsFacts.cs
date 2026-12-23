@@ -107,7 +107,7 @@ public sealed class AgentToolsOperationsFacts
         var chatClient = new RecordingChatClient();
         var services = new ServiceCollection();
         services.AddOptions<AiRuntimeOptions>();
-        services.AddSingleton<IAiCredentials>(new FixedAiCredentials());
+        services.AddSingleton<ICredentialResolver>(new LayeredCredentialResolver());
         services.AddSingleton<ModelCatalog>();
         services.AddSingleton<IChatClient>(chatClient);
         services.AddSingleton<INeuronProxies>(os.Proxies);

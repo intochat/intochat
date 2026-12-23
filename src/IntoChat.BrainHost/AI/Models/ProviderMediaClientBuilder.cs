@@ -149,7 +149,7 @@ internal static class ProviderMediaClientBuilder
         try
         {
             var (endpoint, apiKey, _) = await builder.FoundryFactory.ResolveAuthAsync(
-                builder.CurrentOptions(), builder.DeploymentCredentials, null, BrainId.IsValid(brain) ? brain : null, ct).ConfigureAwait(false);
+                builder.Credentials, null, BrainId.IsValid(brain) ? new BrainId(brain) : null, ct).ConfigureAwait(false);
             var vetted = await ProviderEndpointHttp.RequireRealtime(endpoint, builder.CurrentOptions(), builder.RealtimeResolve, ct).ConfigureAwait(false);
             var bearerOrKey = apiKey ?? await builder.FoundryFactory.AcquireRealtimeBearerTokenAsync(ct).ConfigureAwait(false);
             return (new RealtimeEndpointSpec(AiProvider.AzureFoundry, AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value),
@@ -169,7 +169,7 @@ internal static class ProviderMediaClientBuilder
             try
             {
                 var (endpoint, apiKey, policy) = await builder.FoundryFactory.ResolveAuthAsync(
-                    builder.CurrentOptions(), builder.DeploymentCredentials, null, BrainId.IsValid(brain) ? brain : null, ct).ConfigureAwait(false);
+                    builder.Credentials, null, BrainId.IsValid(brain) ? new BrainId(brain) : null, ct).ConfigureAwait(false);
                 var deploymentName = AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value);
                 var clientOptions = ProviderEndpointHttp.OpenAI(builder.CurrentOptions(), endpoint, AudioTimeout);
                 clientOptions.AddPolicy(new AzureFoundryAudioRoutePolicy(endpoint, deploymentName, apiKey is not null), PipelinePosition.BeforeTransport);
@@ -199,46 +199,20 @@ internal static class ProviderMediaClientBuilder
     private static async Task<(string? ApiKey, string? Endpoint, string? Error)> ResolveOpenAiCredentialsAsync(
         ProviderClientBuilder builder, string brain, ModelCard card, ModelRole role, CancellationToken ct)
     {
-        var credentials = builder.DeploymentCredentials;
-        if (BrainId.IsValid(brain) && await credentials.BrainKey(brain, AiProvider.OpenAI, ct).ConfigureAwait(false) is { Length: > 0 } brainKey)
-        {
-            return (brainKey, builder.PublicEndpoints?.Of(AiProvider.OpenAI) ?? AiIntegrations.DefaultEndpointOf(AiProvider.OpenAI), null);
-        }
-
-        try
-        {
-            var material = await credentials.MaterializeAsync(AiIntegrations.IdOf(AiProvider.OpenAI), ct).ConfigureAwait(false);
-            if (!material.Values.TryGetValue(AiIntegrations.ApiKeyField, out var apiKey) || string.IsNullOrWhiteSpace(apiKey))
-            {
-                return (null, null, $"{card.Name} needs an OpenAI API key for the {role} role.");
-            }
-            return (apiKey, material.Snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField), null);
-        }
-        catch (InvalidOperationException)
-        {
-            return (null, null, $"{card.Name} needs an OpenAI API key for the {role} role.");
-        }
+        BrainId? brainId = BrainId.IsValid(brain) ? new BrainId(brain) : null;
+        var resolved = await builder.Credentials.ResolveAsync(brainId, AiProvider.OpenAI, ct).ConfigureAwait(false);
+        return resolved.IsConfigured
+            ? (resolved.ApiKey, resolved.Endpoint, null)
+            : (null, null, $"{card.Name} needs an OpenAI API key for the {role} role.");
     }
 
     private static async Task<(string? ApiKey, string? Error)> ResolveGoogleApiKeyAsync(
         ProviderClientBuilder builder, string brain, ModelCard card, ModelRole role, CancellationToken ct)
     {
-        var credentials = builder.DeploymentCredentials;
-        if (BrainId.IsValid(brain) && await credentials.BrainKey(brain, AiProvider.Google, ct).ConfigureAwait(false) is { Length: > 0 } brainKey)
-        {
-            return (brainKey, null);
-        }
-
-        try
-        {
-            var material = await credentials.MaterializeAsync(AiIntegrations.IdOf(AiProvider.Google), ct).ConfigureAwait(false);
-            return material.Values.TryGetValue(AiIntegrations.ApiKeyField, out var apiKey) && !string.IsNullOrWhiteSpace(apiKey)
-                ? (apiKey, null)
-                : (null, $"{card.Name} needs a Google Gemini API key for the {role} role.");
-        }
-        catch (InvalidOperationException)
-        {
-            return (null, $"{card.Name} needs a Google Gemini API key for the {role} role.");
-        }
+        BrainId? brainId = BrainId.IsValid(brain) ? new BrainId(brain) : null;
+        var resolved = await builder.Credentials.ResolveAsync(brainId, AiProvider.Google, ct).ConfigureAwait(false);
+        return resolved.IsConfigured
+            ? (resolved.ApiKey, null)
+            : (null, $"{card.Name} needs a Google Gemini API key for the {role} role.");
     }
 }

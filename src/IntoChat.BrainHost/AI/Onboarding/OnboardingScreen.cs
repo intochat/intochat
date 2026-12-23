@@ -22,7 +22,7 @@ public sealed class OnboardingScreen : WorkbenchScreenBase<OnboardingState>
         _services = services;
         _probe = new SubscriptionOnboardingProbe(
             services?.GetService<IHardwareProbe>(),
-            services?.GetService<IAiCredentials>(),
+            services?.GetService<ICredentialResolver>(),
             services?.GetService<IEnumerable<ILocalRuntime>>());
     }
 

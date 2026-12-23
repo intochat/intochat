@@ -16,7 +16,7 @@ internal sealed partial class StartCallHandler(
     IConfiguration configuration,
     ICallRoomRepository? rooms = null,
     IMediaRoomPort? mediaRoom = null,
-    IAiCredentials? credentials = null,
+    ICredentialResolver? credentials = null,
     ILogger<StartCallHandler>? logger = null,
     ICallTransportResolver? transportResolver = null)
 {
@@ -185,13 +185,12 @@ internal sealed partial class StartCallHandler(
         }
     }
 
-    private async Task<bool> HasProviderKeyAsync(IAiCredentials creds, string brainId, AiProvider provider, CancellationToken ct)
+    private async Task<bool> HasProviderKeyAsync(ICredentialResolver creds, string brainId, AiProvider provider, CancellationToken ct)
     {
         try
         {
-            if (!string.IsNullOrWhiteSpace(await creds.BrainKey(brainId, provider, ct).ConfigureAwait(false))) { return true; }
-            var released = await creds.MaterializeAsync(AiIntegrations.IdOf(provider), ct).ConfigureAwait(false);
-            return released.Values.Values.Any(static v => !string.IsNullOrWhiteSpace(v));
+            BrainId? brain = BrainId.IsValid(brainId) ? new BrainId(brainId) : null;
+            return (await creds.ResolveAsync(brain, provider, ct).ConfigureAwait(false)).IsConfigured;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -16,22 +16,23 @@ public sealed class BrainKeyAvailabilityFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task TheKeyCheck_ReadsTheEntriesVersion_WithNoCallerAndUnderAPerson()
+    public async Task TheKeyCheck_ReadsTheVault_WithNoCallerAndUnderAPerson()
     {
         await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
-        var keys = host.Services.GetRequiredService<BrainKeyAvailability>();
+        var credentials = host.Services.GetRequiredService<ICredentialResolver>();
         var edge = host.Services.GetRequiredService<CallerAuthority>();
+        var brainId = new BrainId(host.Scope);
 
         // A worker with only the brain id: no caller is stamped.
         Orleans.Runtime.RequestContext.Clear();
-        var (hasKey, _) = await keys.Read(host.Scope, AiProvider.OpenAI, Ct);
-        Assert.False(hasKey);
+        var resolved = await credentials.ResolveAsync(brainId, AiProvider.OpenAI, Ct);
+        Assert.False(resolved.IsConfigured);
         Assert.Null(edge.Current);
 
         // Inside a person's request the stamped caller stays the person.
-        using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(host.Scope))))
+        using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brainId)))
         {
-            Assert.False((await keys.Read(host.Scope, AiProvider.OpenAI, Ct)).HasKey);
+            Assert.False((await credentials.ResolveAsync(brainId, AiProvider.OpenAI, Ct)).IsConfigured);
             Assert.IsType<Actor.Person>(edge.Current!.Actor);
         }
     }

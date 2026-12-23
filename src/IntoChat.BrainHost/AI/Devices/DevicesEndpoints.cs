@@ -121,15 +121,12 @@ internal static partial class DevicesEndpoints
     private static SubscriptionOnboardingProbe CreateOnboardingProbe(IServiceProvider services)
     {
         if (services.GetService<SubscriptionOnboardingProbe>() is { } custom) { return custom; }
-        var deploymentCreds = services.GetService<IAiCredentials>();
-        var keys = services.GetService<BrainKeyAvailability>();
-        var scopedCreds = deploymentCreds is not null && keys is not null
-            ? new BrainAwareCredentials(deploymentCreds, keys, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId())
-            : deploymentCreds;
+        var brainId = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
         return new SubscriptionOnboardingProbe(
             services.GetService<IHardwareProbe>(),
-            scopedCreds,
-            services.GetServices<ILocalRuntime>());
+            services.GetService<ICredentialResolver>(),
+            services.GetServices<ILocalRuntime>(),
+            brainId: BrainId.IsValid(brainId) ? new BrainId(brainId) : null);
     }
 
     private static async Task PostDeviceQueueActionAsync(HttpContext http, Func<IDevice, ModelId, Task> action)

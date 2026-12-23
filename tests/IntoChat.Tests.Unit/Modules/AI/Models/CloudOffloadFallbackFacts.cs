@@ -74,7 +74,7 @@ public sealed class CloudOffloadFallbackFacts
             ["IntoChatOS:Cloud:ComputeEntitlementToken"] = jwt,
         }).Build();
         var services = new ServiceCollection()
-            .AddSingleton<IConfiguration>(config).AddSingleton(clock).AddSingleton<IAiCredentials>(new StubAiCredentials()).BuildServiceProvider();
+            .AddSingleton<IConfiguration>(config).AddSingleton(clock).AddSingleton<ICredentialResolver>(new StubAiCredentials()).BuildServiceProvider();
         var catalog = new ModelCatalog(services, new StaticOptionsMonitor(new AiRuntimeOptions()));
         Assert.Null(catalog.TryResolveEntitledCloudProxy(ModelRole.Chat));
         try
@@ -147,14 +147,10 @@ public sealed class CloudOffloadFallbackFacts
     private static string EncodeB64(string text)
         => Convert.ToBase64String(Encoding.UTF8.GetBytes(text)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    private sealed class StubAiCredentials : IAiCredentials
+    private sealed class StubAiCredentials : ICredentialResolver
     {
-        public Task<IntegrationSnapshot> StatusOf(string id, CancellationToken ct = default)
-            => Task.FromResult(new IntegrationSnapshot { IntegrationId = id, Status = IntegrationStatus.Unconfigured });
-        public Task<long> GenerationOf(string id, CancellationToken ct = default) => Task.FromResult(0L);
-        public Task<ReleasedIntegration> MaterializeAsync(string id, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<string> ReleaseSecretAsync(string id, string field, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken ct = default) => Task.FromResult<string?>(null);
+        public ValueTask<ResolvedCredentials> ResolveAsync(DigitalBrain.BrainId? brainId, AiProvider provider, CancellationToken ct = default)
+            => ValueTask.FromResult(new ResolvedCredentials(null));
     }
 
     private sealed class StaticOptionsMonitor(AiRuntimeOptions current) : IOptionsMonitor<AiRuntimeOptions>

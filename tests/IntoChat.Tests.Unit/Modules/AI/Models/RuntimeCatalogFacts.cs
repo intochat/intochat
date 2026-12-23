@@ -104,7 +104,7 @@ public sealed class RuntimeCatalogFacts
     {
         var services = new ServiceCollection();
         services.AddOptions<AiRuntimeOptions>();
-        services.AddSingleton<IAiCredentials>(new FixedAiCredentials());
+        services.AddSingleton<ICredentialResolver>(new LayeredCredentialResolver());
         services.AddSingleton<IPriceList, ModelPriceList>();
         foreach (var runtime in runtimes)
         {
@@ -312,7 +312,7 @@ public sealed class RuntimeCatalogFacts
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(config);
         services.AddOptions<AiRuntimeOptions>();
-        services.AddSingleton<IAiCredentials>(new FixedAiCredentials());
+        services.AddSingleton<ICredentialResolver>(new LayeredCredentialResolver());
         services.AddSingleton<IPriceList, ModelPriceList>();
         services.AddSingleton<ILocalRuntime>(runtime);
         AIModule.RegisterAiClientDefaults(services);

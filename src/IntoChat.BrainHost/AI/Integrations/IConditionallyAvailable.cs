@@ -1,6 +1,0 @@
-namespace IntoChat.Modules.AI;
-
-internal interface IConditionallyAvailable
-{
-    Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default);
-}
