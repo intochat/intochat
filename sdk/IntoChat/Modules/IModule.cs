@@ -11,9 +11,3 @@ public interface IModule
     {
     }
 }
-
-[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
-public sealed class IntoChatModuleAttribute(Type moduleType) : Attribute
-{
-    public Type ModuleType { get; } = moduleType ?? throw new ArgumentNullException(nameof(moduleType));
-}

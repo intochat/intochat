@@ -15,12 +15,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.Provisioning;
 
 [Module(ManifestName)]
-public sealed partial class ProvisioningModule : IModule
+public sealed class ProvisioningModule : IModule
 {
     public const string ManifestName = "provisioning";
 
-    private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
-        => PluginsModule.AppendTo(descriptor with
+    public static ModuleDescriptor Descriptor { get; } = PluginsModule.AppendTo(
+        new ModuleDescriptor(new IntoChat.Modules.Options.ModuleId(ManifestName), typeof(ProvisioningModule), ConfigureServices)
         {
             SubModuleIds =
             [

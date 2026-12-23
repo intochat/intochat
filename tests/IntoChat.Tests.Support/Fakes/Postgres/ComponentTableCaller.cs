@@ -37,4 +37,7 @@ public sealed class ComponentTableCallerNeuron : Neuron, IComponentTableCaller
 }
 
 [Module("test-component-table-caller")]
-public sealed partial class ComponentTableCallerModule : IModule;
+public sealed class ComponentTableCallerModule : IModule
+{
+    public static ModuleDescriptor Descriptor { get; } = new(new("test-component-table-caller"), typeof(ComponentTableCallerModule));
+}

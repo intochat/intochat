@@ -56,10 +56,12 @@ public sealed partial class ModuleOptionValidationFacts
     }
 
     [IntoChat.Modules.Module("checked")]
-    public sealed partial class CheckedModule : IntoChat.Modules.IModule
+    public sealed class CheckedModule : IntoChat.Modules.IModule
     {
-        private static IntoChat.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.Modules.ModuleDescriptor descriptor)
-            => descriptor with { Settings = [IntoChat.Modules.Setting.Of<CheckedOptions>(IntoChat.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("checked"))] };
+        public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("checked"), typeof(CheckedModule))
+        {
+            Settings = [IntoChat.Modules.Setting.Of<CheckedOptions>(IntoChat.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("checked"))],
+        };
     }
 
     public sealed class CheckedHosting : ModuleHosting<CheckedModule>

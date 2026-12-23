@@ -26,10 +26,9 @@ public sealed record ModuleAuth(string Scheme, IReadOnlyList<string> Scopes);
 public sealed record ModuleDescriptor(
     ModuleId Id,
     Type ModuleType,
-    IReadOnlyList<Type> NeuronTypes,
-    IReadOnlyList<ScreenDescriptor> Screens,
-    IReadOnlyList<Type> SignalTypes)
+    Action<IServiceCollection, IConfiguration>? ConfigureServicesAction = null)
 {
+    public IReadOnlyList<ScreenDescriptor> Screens { get; init; } = [];
     public IReadOnlyList<CapabilityId> Provides { get; init; } = [];
     public IReadOnlyList<CapabilityId> Requires { get; init; } = [];
     public IReadOnlyList<Need> Needs { get; init; } = [];
@@ -47,7 +46,6 @@ public sealed record ModuleDescriptor(
     public int Order { get; init; }
     public string? LicenseProduct { get; init; }
     public Func<string?, bool>? LoadsUnder { get; init; }
-    public Action<IServiceCollection, IConfiguration>? ConfigureServicesAction { get; init; }
 
     public bool SupportsTopology(string? topology) => LoadsUnder is null || LoadsUnder(topology);
 

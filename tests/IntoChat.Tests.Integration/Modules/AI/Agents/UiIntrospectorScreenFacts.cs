@@ -37,7 +37,10 @@ public sealed class IntrospectSiloPanel : Screen<IntrospectSiloState>
 }
 
 [Module("test-introspect-screens")]
-public sealed partial class IntrospectScreensModule : IntoChat.Modules.IModule;
+public sealed class IntrospectScreensModule : IntoChat.Modules.IModule
+{
+    public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("test-introspect-screens"), typeof(IntrospectScreensModule));
+}
 
 public sealed class IntrospectorScreensFixture : BothRuntimesFixture
 {

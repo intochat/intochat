@@ -8,7 +8,7 @@ public static class ModuleCatalog
 {
     public static ModuleDescriptor Resolve<TModule>() where TModule : IModule => TModule.Descriptor;
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "IModule types are preserved via IntoChatModuleAttribute and GeneratedModuleRegistry.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "IModule types declare public static ModuleDescriptor Descriptor.")]
     public static ModuleDescriptor Resolve(Type moduleType)
     {
         ArgumentNullException.ThrowIfNull(moduleType);
