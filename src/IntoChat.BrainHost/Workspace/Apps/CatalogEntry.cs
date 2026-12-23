@@ -1,5 +1,3 @@
-using IntoChat.Modules.Apps.Routing;
-
 namespace IntoChat.Modules.Apps;
 
 internal enum CatalogGroup
@@ -143,7 +141,6 @@ internal sealed class CatalogEntry
     public MarketplaceListing ToMarketplaceListing() => new(Publisher, Source, Name, Title, Description, Version, Icon, Requires);
     public GalleryEntry ToGalleryEntry(string? currentAccountId) => CatalogEntryProjections.ToGalleryEntry(this, currentAccountId);
     public AppDetail ToAppDetail(bool releaseAvailable = true, string? reason = null) => CatalogEntryProjections.ToAppDetail(this, releaseAvailable, reason);
-    public IReadOnlyList<MenuOperation> ToMenuOperations() => CatalogEntryProjections.ToMenuOperations(this);
     public static bool IsUpdateAvailable(AppSnapshot snapshot, IReadOnlyList<MarketplaceListing> listings) => CatalogEntryProjections.IsUpdateAvailable(snapshot, listings);
     public static string? ResolveOwnerKey(MarketplaceListing listing) => CatalogEntryProjections.ResolveOwnerKey(listing);
 }

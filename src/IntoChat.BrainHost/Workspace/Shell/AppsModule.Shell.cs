@@ -1,7 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Chat;
 using IntoChat.Invocation;
-using IntoChat.Modules.Apps.Routing;
 using IntoChat.Modules.Apps.Spaces;
 using IntoChat.Modules.ArtCraft.Backends;
 using Microsoft.AspNetCore.Routing;
@@ -23,7 +22,6 @@ public sealed partial class WorkspaceModule
         services.TryAddSingleton<IFriendCheck>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
         services.TryAddSingleton<IFriendPeerDirectory>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
 
-        services.AddHostedService<AppMenuHost>();
         services.AddHostedService<FilesHost>();
         StorageContentHosting.AddServices(services);
 

@@ -1,5 +1,3 @@
-using IntoChat.Modules.Apps.Routing;
-
 namespace IntoChat.Modules.Apps;
 
 internal static class CatalogEntryProjections
@@ -55,12 +53,6 @@ internal static class CatalogEntryProjections
             [.. entry.Slots],
             DetermineStatus(entry, releaseAvailable),
             reason ?? (!releaseAvailable ? "This release is no longer available." : null));
-
-    internal static IReadOnlyList<MenuOperation> ToMenuOperations(CatalogEntry entry)
-        => [.. entry.Operations.Select(op => new MenuOperation(
-            entry.Name,
-            op.Name,
-            string.IsNullOrWhiteSpace(op.Description) ? null : op.Description))];
 
     internal static bool IsUpdateAvailable(AppSnapshot snapshot, IReadOnlyList<MarketplaceListing> listings)
     {
