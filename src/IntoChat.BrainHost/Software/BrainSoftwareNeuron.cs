@@ -1,0 +1,94 @@
+using IntoChat.Access;
+using IntoChat.Invocation;
+using IntoChat.Provisioning.Software;
+using IntoChat.Software;
+
+namespace IntoChat.BrainHost.Software;
+
+[GenerateSerializer, Alias("software.brain-state")]
+internal sealed record BrainSoftwareState
+{
+    [Id(0)] public Dictionary<string, BrainSoftwareEntry> Entries { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+[Neuron("brain.software")]
+[OwnerSurface]
+[Publishes(typeof(SoftwareInstalled))]
+[Publishes(typeof(SoftwareUninstalled))]
+[Publishes(typeof(SoftwareOverrideChanged))]
+internal sealed class BrainSoftwareNeuron(
+    ISoftwareRegistry registry,
+    TimeProvider clock) : Neuron<BrainSoftwareState>, IBrainSoftware
+{
+    static BrainSoftwareNeuron() => RuntimeProtocol.Register(SoftwareManifestJsonContext.Default);
+
+    public Task<BrainSoftwareEntry[]> ListAsync(CancellationToken ct = default)
+    {
+        _ = RequireSameBrain();
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(State.Entries.Values.OrderBy(static e => e.Id.FullName, StringComparer.Ordinal).ToArray());
+    }
+
+    public Task<BrainSoftwareEntry?> GetAsync(SoftwareId id, CancellationToken ct = default)
+    {
+        _ = RequireSameBrain();
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(State.Entries.GetValueOrDefault(id.FullName));
+    }
+
+    public async Task<BrainSoftwareEntry> InstallAsync(SoftwareId id, SoftwareOverride? @override = null, CancellationToken ct = default)
+    {
+        _ = RequireSameBrain();
+        ct.ThrowIfCancellationRequested();
+        var descriptor = registry.Find(id)
+            ?? throw new KeyNotFoundException($"Software '{id}' is not available in the host registry.");
+
+        var entry = new BrainSoftwareEntry(
+            descriptor.Id,
+            descriptor.Version,
+            descriptor.MerkleRootCid,
+            @override ?? new SoftwareOverride(descriptor.Id),
+            clock.GetUtcNow());
+
+        var next = new Dictionary<string, BrainSoftwareEntry>(State.Entries, StringComparer.OrdinalIgnoreCase)
+        {
+            [descriptor.Id.FullName] = entry
+        };
+
+        await Save(State with { Entries = next }, new SoftwareInstalled(entry.Id, entry.Version, entry.MerkleRootCid)).ConfigureAwait(true);
+        return entry;
+    }
+
+    public async Task<bool> UninstallAsync(SoftwareId id, CancellationToken ct = default)
+    {
+        _ = RequireSameBrain();
+        ct.ThrowIfCancellationRequested();
+        if (!State.Entries.ContainsKey(id.FullName)) { return false; }
+
+        var next = new Dictionary<string, BrainSoftwareEntry>(State.Entries, StringComparer.OrdinalIgnoreCase);
+        _ = next.Remove(id.FullName);
+
+        await Save(State with { Entries = next }, new SoftwareUninstalled(id)).ConfigureAwait(true);
+        return true;
+    }
+
+    public async Task<BrainSoftwareEntry> ApplyOverrideAsync(SoftwareOverride nextOverride, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(nextOverride);
+        _ = RequireSameBrain();
+        ct.ThrowIfCancellationRequested();
+        if (!State.Entries.TryGetValue(nextOverride.Id.FullName, out var current))
+        {
+            throw new KeyNotFoundException($"Software '{nextOverride.Id}' is not installed.");
+        }
+
+        var updated = current with { Override = nextOverride };
+        var next = new Dictionary<string, BrainSoftwareEntry>(State.Entries, StringComparer.OrdinalIgnoreCase)
+        {
+            [nextOverride.Id.FullName] = updated
+        };
+
+        await Save(State with { Entries = next }, new SoftwareOverrideChanged(nextOverride.Id)).ConfigureAwait(true);
+        return updated;
+    }
+}
