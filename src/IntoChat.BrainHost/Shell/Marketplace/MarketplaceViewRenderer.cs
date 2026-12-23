@@ -5,7 +5,7 @@ namespace IntoChat.Apps.Marketplace;
 
 internal static class MarketplaceViewRenderer
 {
-    public static Node Render(MarketplaceAppState state, ScreenControlKit? controls = null)
+    public static Node Render(MarketplaceAppState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         var (skills, experiences, apps, packs) = MarketplaceCatalogItemBuilders.DeduplicateCatalog(state);
@@ -13,21 +13,21 @@ internal static class MarketplaceViewRenderer
         var catalogItems = MarketplaceCatalogItemBuilders.BuildCatalogItems(state, skills, experiences, apps, packs, installedMap, installedSkillSet, inhibitedSkillSet);
         var masterNodes = new List<Node>
         {
-            BuildSearchNode(state, controls),
-            BuildTabsNode(state, apps.Length, packs.Length, skills.Length + experiences.Length, controls),
+            BuildSearchNode(state),
+            BuildTabsNode(state, apps.Length, packs.Length, skills.Length + experiences.Length),
         };
         if (string.Equals(NormalizeActiveTab(state.Tab), "skills", StringComparison.Ordinal))
         {
             masterNodes.Add(BuildSkillFilterRow(state.SkillFilter));
         }
-        masterNodes.Add(BuildCatalogListNode(state, catalogItems, SelectedCompositeId(state), controls));
+        masterNodes.Add(BuildCatalogListNode(state, catalogItems, SelectedCompositeId(state)));
 
         return MasterDetail(
             key: "marketplace-shell",
             title: "Marketplace",
             subtitle: "Install apps, knowledge packs, and skills.",
             master: VStack(Space.Md, [.. masterNodes]),
-            detail: MarketplaceCatalogItemBuilders.RenderDetailPane(state, installedMap, installedSkillSet, inhibitedSkillSet, controls),
+            detail: MarketplaceCatalogItemBuilders.RenderDetailPane(state, installedMap, installedSkillSet, inhibitedSkillSet),
             headerActions: GhostButton("Refresh", "refresh-cw").Small().Key("marketplace:refresh").Sends(new MarketplaceRefresh()).ToNode(),
             banner: BuildBannerStack(state),
             masterWidth: 348);
@@ -48,25 +48,12 @@ internal static class MarketplaceViewRenderer
         _ => "all",
     };
 
-    private static Node BuildSearchNode(MarketplaceAppState state, ScreenControlKit? controls)
-        => controls is { } ui
-            ? ui.SearchBox("marketplace:search", "Search apps, knowledge packs, and skills…", value: state.SearchQuery, onSearch: Sends(new MarketplaceSearch()))
-            : SearchField("Search apps, knowledge packs, and skills…").Key("marketplace:search").NoLabel().Value(state.SearchQuery).SendsOnChange(Sends(new MarketplaceSearch()));
+    private static Node BuildSearchNode(MarketplaceAppState state)
+        => SearchField("Search apps, knowledge packs, and skills…").Key("marketplace:search").NoLabel().Value(state.SearchQuery).SendsOnChange(Sends(new MarketplaceSearch()));
 
-    private static Node BuildTabsNode(MarketplaceAppState state, int appsCount, int packsCount, int skillsCount, ScreenControlKit? controls)
+    private static Node BuildTabsNode(MarketplaceAppState state, int appsCount, int packsCount, int skillsCount)
     {
         var active = NormalizeActiveTab(state.Tab);
-        if (controls is { } ui)
-        {
-            TabStripItem[] items =
-            [
-                new("apps", "Apps", Icon: "layout-grid", Badge: $"{appsCount}"),
-                new("knowledge packs", "Knowledge Packs", Icon: "network", Badge: $"{packsCount}"),
-                new("skills", "Skills", Icon: "sparkles", Badge: $"{skillsCount}"),
-            ];
-            return ui.Tabs("marketplace:tabs", items, selectedId: active, onSelect: Sends(new MarketplaceSetTab()));
-        }
-
         return HStack(Space.Xs)[
             TabPill("apps", $"Apps ({appsCount})", active),
             TabPill("knowledge packs", $"Knowledge Packs ({packsCount})", active),
@@ -93,7 +80,7 @@ internal static class MarketplaceViewRenderer
         => (string.Equals(id, active, StringComparison.OrdinalIgnoreCase) ? PrimaryButton(label) : GhostButton(label))
             .Small().Key($"marketplace:skill-filter:{id}").Sends(new MarketplaceSetSkillFilter(id)).ToNode();
 
-    private static Node BuildCatalogListNode(MarketplaceAppState state, List<ListBoxItem> items, string? selectedId, ScreenControlKit? controls)
+    private static Node BuildCatalogListNode(MarketplaceAppState state, List<ListBoxItem> items, string? selectedId)
     {
         if (items.Count == 0)
         {
@@ -103,11 +90,6 @@ internal static class MarketplaceViewRenderer
                     ? "Refresh the catalog to browse apps, knowledge packs, and skills."
                     : $"Nothing matched '{state.SearchQuery}'.")
             ];
-        }
-
-        if (controls is { } ui)
-        {
-            return ui.ListView("marketplace:catalog", items, selectedId, showAppIcons: true, automationName: "Marketplace catalog", onSelect: Sends(new MarketplaceSelectCatalogItem()));
         }
 
         return VStack(Space.Xs, [.. items.Select(item => NavItem(

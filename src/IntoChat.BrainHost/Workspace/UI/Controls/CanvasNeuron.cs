@@ -12,8 +12,9 @@ namespace IntoChat.Modules.UI.Controls;
 [Publishes(typeof(CanvasSceneImported))]
 [Publishes(typeof(CanvasCleared))]
 [Publishes(typeof(SelectionChanged))]
-public sealed partial class CanvasNeuron : ControlNeuron<CanvasState, CanvasProps>, IMarkdrawCanvas
+public sealed partial class CanvasNeuron : Screen<CanvasState>, IMarkdrawCanvas
 {
+    private string Key => ControlKeys.Of(Id);
     [On]
     public Task AddNode(AddNode command)
     {
@@ -44,7 +45,7 @@ public sealed partial class CanvasNeuron : ControlNeuron<CanvasState, CanvasProp
         var toId = command.ToNodeId.Trim();
         if (!State.Elements.Any(e => e.Id == fromId) || !State.Elements.Any(e => e.Id == toId))
         {
-            throw new ActivationRefusedException(CanvasRefusals.UnknownNode);
+            throw new ActivationRefusedException("control.unknownNode");
         }
 
         var id = command.Id.Trim();
@@ -61,7 +62,7 @@ public sealed partial class CanvasNeuron : ControlNeuron<CanvasState, CanvasProp
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Id);
         if (command.ExpectedRevision is { } expected && expected != State.Revision)
         {
-            throw new ActivationRefusedException(CanvasRefusals.RevisionConflict);
+            throw new ActivationRefusedException("control.revisionConflict");
         }
 
         var id = command.Id.Trim();
@@ -101,7 +102,7 @@ public sealed partial class CanvasNeuron : ControlNeuron<CanvasState, CanvasProp
         ArgumentNullException.ThrowIfNull(command);
         ArgumentException.ThrowIfNullOrWhiteSpace(command.MermaidSource);
         var (elements, edges) = ParseAndLayoutMermaid(command.MermaidSource);
-        if (elements.Count == 0) { throw new ActivationRefusedException(CanvasRefusals.InvalidMermaid); }
+        if (elements.Count == 0) { throw new ActivationRefusedException("control.invalidMermaid"); }
 
         var nextRev = State.Revision + 1;
         return Show(
@@ -146,6 +147,6 @@ public sealed partial class CanvasNeuron : ControlNeuron<CanvasState, CanvasProp
         {
             if (State.Elements[i].Id == id) { return i; }
         }
-        throw new ActivationRefusedException(CanvasRefusals.UnknownNode);
+        throw new ActivationRefusedException("control.unknownNode");
     }
 }

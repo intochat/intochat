@@ -83,7 +83,7 @@ framework/src/                     # Frozen cognitive runtime (5 projects)
 
 sdk/                               # Public authoring SDK referenced by software/<owner>/<name>
 ├── IntoChat                       # SoftwareDescriptor, SoftwareOverride, SoftwareIsolation, [NeuronAlias]
-├── IntoChat.UI                    # Screen<TState>, View, Kit, ControlProps, 18 I*Control contracts
+├── IntoChat.UI                    # Screen<TState>, View, Kit, stateless Nodes, domain Screen contracts
 ├── IntoChat.Generators            # Roslyn generator & IC0100 safety analyzer
 └── IntoChat.Client                # External CLI / IPC IBrain client
 

@@ -10,8 +10,9 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.Modules.UI.Controls;
 
 [Neuron("control.chatThread"), Publishes(typeof(MessageAppended)), Publishes(typeof(MessageUpdated)), Publishes(typeof(RetryRequested)), Publishes(typeof(Submitted)), Publishes(typeof(StopRequested)), Publishes(typeof(ChatModelSelected)), Publishes(typeof(ContextCleared))]
-public sealed class ChatThreadNeuron : ControlNeuron<ChatThreadState, ChatThreadProps>, IChatThreadControl
+public sealed class ChatThreadNeuron : Screen<ChatThreadState>, IChatThreadControl
 {
+    private string Key => ControlKeys.Of(Id);
     [On]
     public Task AppendMessage(AppendMessage command)
     {
@@ -42,9 +43,7 @@ public sealed class ChatThreadNeuron : ControlNeuron<ChatThreadState, ChatThread
     {
         ArgumentNullException.ThrowIfNull(command);
         var next = ChatThreadRenderer.Merge(command.Replace ? [] : State.Messages, command.Messages ?? []);
-        var (stop, retry) = Props is { } routed ? (routed.Working, routed.Error?.Retry == true) : (State.ShowsStop, State.ShowsRetry);
-        var accepts = Props is { } given ? given.CanSend && given.IsEnabled : State.AcceptsText;
-        var updated = State with { Messages = next, ShowsStop = stop, ShowsRetry = retry, AcceptsText = accepts };
+        var updated = State with { Messages = next };
         return updated.Equals(State) ? Task.CompletedTask : Show(updated);
     }
 
@@ -61,7 +60,7 @@ public sealed class ChatThreadNeuron : ControlNeuron<ChatThreadState, ChatThread
     public Task SubmitText(SubmitText command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (!State.AcceptsText) { throw new ActivationRefusedException(ControlProps.Disabled); }
+        if (!State.AcceptsText) { throw new ActivationRefusedException("control.disabled"); }
         return string.IsNullOrWhiteSpace(command.Value) ? Task.CompletedTask : Publish(new Submitted(new Dictionary<string, string>(StringComparer.Ordinal) { ["text"] = command.Value }));
     }
 
@@ -88,8 +87,9 @@ public sealed class ChatThreadNeuron : ControlNeuron<ChatThreadState, ChatThread
 }
 
 [Neuron("control.codeDiff"), Publishes(typeof(DiffUpdated)), Publishes(typeof(DiffCommentAdded))]
-public sealed class DiffNeuron : ControlNeuron<CodeDiffState, CodeDiffProps>, IDiffControl
+public sealed class DiffNeuron : Screen<CodeDiffState>, IDiffControl
 {
+    private string Key => ControlKeys.Of(Id);
     [On]
     public Task SetDiff(SetDiff command)
     {
@@ -126,14 +126,15 @@ public sealed class DiffNeuron : ControlNeuron<CodeDiffState, CodeDiffProps>, ID
 }
 
 [Neuron("control.kanban"), Publishes(typeof(SelectionChanged)), Publishes(typeof(CardMoved))]
-public sealed class KanbanNeuron : ControlNeuron<KanbanState, KanbanProps>, IKanbanControl
+public sealed class KanbanNeuron : Screen<KanbanState>, IKanbanControl
 {
+    private string Key => ControlKeys.Of(Id);
+
     [On]
     public Task Select(Select command)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Id);
-        if (Props?.SelectedCardId is not null) { return Publish(new SelectionChanged(command.Id)); }
         return command.Id == State.SelectedCardId ? Task.CompletedTask : Show(State with { SelectedCardId = command.Id }, new SelectionChanged(command.Id));
     }
 
@@ -151,8 +152,9 @@ public sealed class KanbanNeuron : ControlNeuron<KanbanState, KanbanProps>, IKan
 }
 
 [Neuron("control.liveChart"), Publishes(typeof(ChartChanged))]
-public sealed class LiveChartNeuron : ControlNeuron<LiveChartState, LiveChartProps>, ILiveChartControl
+public sealed class LiveChartNeuron : Screen<LiveChartState>, ILiveChartControl
 {
+    private string Key => ControlKeys.Of(Id);
     [On]
     public Task Replace(Replace command) { ArgumentNullException.ThrowIfNull(command); ArgumentNullException.ThrowIfNull(command.Points); return Change([.. command.Points.TakeLast(LiveChartState.MaxPoints)]); }
 
@@ -172,8 +174,9 @@ public sealed class LiveChartNeuron : ControlNeuron<LiveChartState, LiveChartPro
 }
 
 [Neuron("control.queryTable"), Publishes(typeof(TableChanged)), Publishes(typeof(RowSelected))]
-public sealed partial class QueryTableNeuron(ILogger<QueryTableNeuron> logger) : ControlNeuron<QueryTableState, QueryTableProps>, IQueryTableControl
+public sealed partial class QueryTableNeuron(ILogger<QueryTableNeuron> logger) : Screen<QueryTableState>, IQueryTableControl
 {
+    private string Key => ControlKeys.Of(Id);
     private Shown? _shown;
     private sealed record Shown(IReadOnlyList<string> ColumnIds, IReadOnlyList<IReadOnlyList<string>> Rows, int Total, string? Error);
 
@@ -182,7 +185,6 @@ public sealed partial class QueryTableNeuron(ILogger<QueryTableNeuron> logger) :
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Column);
-        if (Props is { } props && props.Columns.All(c => c.Id != command.Column)) { throw new ArgumentException($"Column '{command.Column}' is not shown.", nameof(command)); }
         return Change(State with { SortBy = command.Column, Descending = State.SortBy == command.Column && !State.Descending, Page = 1 });
     }
 
@@ -197,30 +199,10 @@ public sealed partial class QueryTableNeuron(ILogger<QueryTableNeuron> logger) :
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentException.ThrowIfNullOrWhiteSpace(command.RowId);
-        if (Props?.SelectedRowId is not null) { return Publish(new RowSelected(command.RowId)); }
         return command.RowId == State.SelectedRowId ? Task.CompletedTask : Show(State with { SelectedRowId = command.RowId }, new RowSelected(command.RowId));
     }
 
-    private async Task Change(QueryTableState next) { _shown = await Read(next).ConfigureAwait(true); await Show(next, new TableChanged(next.Filter, next.SortBy, next.Descending, next.Page)).ConfigureAwait(true); }
-
-    private async Task<Shown> Read(QueryTableState query)
-    {
-        if (Props is not { } props) { Log.NoSource(logger, Id.ToString()); return new Shown([], [], 0, "The table has no source."); }
-        IReadOnlyList<string> columnIds = [.. props.Columns.Select(static c => c.Id)];
-        if (props.Rows is not null) { return new Shown(columnIds, [], 0, null); }
-        var source = props.SourceAddress ?? "";
-        if (!NeuronId.TryParse(source, out var address) || !Implements<ITableSource>(address)) { Log.NotASource(logger, source, Id.ToString()); return new Shown(columnIds, [], 0, "The table's source is not a table source."); }
-        try
-        {
-            var page = await Brain.Get<ITableSource>(address).Query(new TableQuery(query.Filter, query.SortBy, query.Descending, query.Page, QueryTableState.PageSize)).ConfigureAwait(true);
-            return new Shown(columnIds, [.. page.Rows.Select(row => (IReadOnlyList<string>)[.. columnIds.Select(id => row.TryGetValue(id, out var v) ? v : "")])], page.Total, null);
-        }
-        catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
-        {
-            Log.SourceFailed(logger, error, source, Id.ToString());
-            return new Shown(columnIds, [], 0, "The table's source did not answer.");
-        }
-    }
+    private Task Change(QueryTableState next) => Show(next, new TableChanged(next.Filter, next.SortBy, next.Descending, next.Page));
 
     protected override View Render(QueryTableState state)
     {
