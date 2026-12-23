@@ -84,7 +84,7 @@ public sealed class ConceptTokenizerFacts
             var brainId = new BrainId("rust-test");
             var home = new SovereignHome(SovereignPersistenceMode.PortableStateful, stateRoot, IsInMemory: false, MasterKeyCustodyKind.Configured);
             var custody = new ConfiguredMasterKeyCustody(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
-            var vectors = new SlabBrainVectorStore(home, custody);
+            var vectors = new IntoChat.Modules.AI.Memory.InMemoryBrainVectorStore();
             var coordinator = new BrainResonanceCoordinator(vectorStore: vectors);
 
             var status = await coordinator.IngestSourceAsync(

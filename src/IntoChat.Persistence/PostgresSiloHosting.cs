@@ -2,7 +2,6 @@ using IntoChat.Host.Configuration;
 using IntoChat.Host.Persistence;
 using IntoChat.Host.Storage;
 using IntoChat.Host.Strategies;
-using IntoChat.Hosting;
 using IntoChat.Modules.Infrastructure.Storage;
 using IntoChat.State;
 using Microsoft.Extensions.Configuration;
@@ -79,9 +78,34 @@ public static class PostgresSiloHosting
     private static void RegisterCoreStorageSuite(IServiceCollection services, SovereignHome home)
     {
         if (services.Any(static d => d.ServiceType == typeof(IBrainStateStore))) { return; }
-        var suite = SovereignLocalStorageSuite.ForHome(home);
-        _ = services.AddDigitalBrain().UseStorageSuite(suite);
+        _ = services.AddSingleton(home);
+        services.TryAddSingleton<InMemoryBrainStateStore>();
+        services.TryAddSingleton<InMemoryBrainGraphStore>();
+        services.TryAddSingleton<InMemoryTableStore>();
+        services.TryAddSingleton<DigitalBrain.Runtime.Orleans.Persistence.InMemoryBrainPersistenceStore>();
+        services.TryAddSingleton<IntoChat.Persistence.Memory.InMemoryMemoryStore>();
+        services.TryAddSingleton<IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore>();
+        services.Replace(ServiceDescriptor.Singleton<IBrainStateStore>(static sp =>
+            sp.GetService<PostgresBrainStateStore>() ?? (IBrainStateStore)sp.GetRequiredService<InMemoryBrainStateStore>()));
+        services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Runtime.Orleans.Persistence.IBrainPersistenceStore>(static sp =>
+            sp.GetService<NpgsqlDataSource>() is { } ds
+                ? new PostgresBrainPersistenceStore(ds)
+                : sp.GetRequiredService<DigitalBrain.Runtime.Orleans.Persistence.InMemoryBrainPersistenceStore>()));
+        services.Replace(ServiceDescriptor.Singleton<IntoChat.Memory.IMemoryStore>(static sp =>
+            sp.GetService<NpgsqlDataSource>() is { } ds
+                ? new IntoChat.Persistence.Memory.PostgresMemoryStore(ds)
+                : sp.GetRequiredService<IntoChat.Persistence.Memory.InMemoryMemoryStore>()));
+        services.TryAddSingleton<IBrainVectorStore>(static sp =>
+            sp.GetService<NpgsqlDataSource>() is { } ds
+                ? new IntoChat.Persistence.Postgres.PostgresVectorStore(ds)
+                : throw new InvalidOperationException("No NpgsqlDataSource or in-memory IBrainVectorStore is registered."));
+        services.Replace(ServiceDescriptor.Singleton<IntoChat.Modules.AI.Resonance.IGraphBCsrStore>(static sp =>
+            sp.GetService<NpgsqlDataSource>() is { } ds
+                ? new IntoChat.Persistence.Postgres.PostgresGraphBCsrStore(ds)
+                : sp.GetRequiredService<IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore>()));
+        services.TryAddSingleton<IBrainCasStore>(sp => new SealedCasBlobStore(home, sp.GetService<IntoChat.Host.Custody.IMasterKeyCustody>()));
         services.TryAddSingleton<IBrainGraphStore, RelateDbBrainGraphStore>();
+        services.TryAddSingleton<IntoChat.Modules.Postgres.Tables.ITableStore>(static sp => sp.GetRequiredService<InMemoryTableStore>());
         services.TryAddSingleton<Microsoft.AspNetCore.DataProtection.Repositories.IXmlRepository>(static sp =>
             new BrainStateDataProtectionRepository(sp.GetRequiredService<IBrainStateStore>()));
     }

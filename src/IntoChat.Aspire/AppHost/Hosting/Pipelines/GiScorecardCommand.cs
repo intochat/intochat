@@ -64,7 +64,7 @@ public static class GiScorecardCommand
         IMasterKeyCustody? custody = !string.IsNullOrWhiteSpace(masterKeyBase64)
             ? new ConfiguredMasterKeyCustody(Convert.FromBase64String(masterKeyBase64))
             : null;
-        var coordinator = new BrainResonanceCoordinator(csrStore: new SovereignGraphBCsrStore(home, custody));
+        var coordinator = new BrainResonanceCoordinator(csrStore: new IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore());
         await coordinator.EnsureHydratedAsync(new BrainId(brainId)).ConfigureAwait(false);
         var score = coordinator.GetReadinessScorecard(new BrainId(brainId));
         await WriteMetricsAsync(score, output).ConfigureAwait(false);

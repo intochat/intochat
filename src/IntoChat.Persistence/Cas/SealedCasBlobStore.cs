@@ -1,12 +1,8 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
-using DigitalBrain.Runtime.Orleans.Persistence;
 using IntoChat.Host.Custody;
-using IntoChat.Host.Persistence;
 using IntoChat.Host.Strategies;
 using IntoChat.State;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Host.Storage;
 
@@ -138,50 +134,4 @@ public sealed class SealedCasBlobStore : IBrainCasStore
 
     private static bool IsHex64(string? value)
         => value is { Length: 64 } && value.All(Uri.IsHexDigit);
-}
-
-public static class SovereignStorageSuites
-{
-    public static IBrainStorageSuite EmbeddedSovereign(SovereignHome home)
-    {
-        ArgumentNullException.ThrowIfNull(home);
-        return new ConfiguredSovereignSuite("EmbeddedSovereign", isVolatile: false, home);
-    }
-
-    public static IBrainStorageSuite AmnesicRam(SovereignHome? home = null)
-    {
-        var resolved = home is { IsInMemory: true }
-            ? home
-            : new SovereignHome(SovereignPersistenceMode.PortableAmnesic, Path.Combine(Path.GetTempPath(), "intochat-amnesic-ram"), IsInMemory: true, MasterKeyCustodyKind.EphemeralRam);
-        return new ConfiguredSovereignSuite("AmnesicRam", isVolatile: true, resolved);
-    }
-
-    public static IBrainStorageSuite ForHome(SovereignHome home)
-    {
-        ArgumentNullException.ThrowIfNull(home);
-        return home.IsInMemory ? AmnesicRam(home) : EmbeddedSovereign(home);
-    }
-
-    private sealed class ConfiguredSovereignSuite(string name, bool isVolatile, SovereignHome home) : IBrainStorageSuite
-    {
-        public string Name { get; } = name;
-
-        public bool IsVolatile { get; } = isVolatile;
-
-        public void Register(IServiceCollection services)
-        {
-            ArgumentNullException.ThrowIfNull(services);
-            _ = services.AddSingleton(home);
-            services.TryAddSingleton<IntoChat.Modules.Infrastructure.Storage.InMemoryBrainStateStore>();
-            services.TryAddSingleton(sp => new SlabBrainVectorStore(home, sp.GetService<IMasterKeyCustody>()));
-            services.TryAddSingleton(sp => new SovereignGraphBCsrStore(home, sp.GetService<IMasterKeyCustody>()));
-            services.TryAddSingleton<InMemoryBrainPersistenceStore>();
-            services.Replace(ServiceDescriptor.Singleton<IBrainStateStore>(static sp =>
-                sp.GetService<IntoChat.Modules.Infrastructure.Storage.PostgresBrainStateStore>()
-                ?? (IBrainStateStore)sp.GetRequiredService<IntoChat.Modules.Infrastructure.Storage.InMemoryBrainStateStore>()));
-            services.Replace(ServiceDescriptor.Singleton<IBrainVectorStore>(static sp => sp.GetRequiredService<SlabBrainVectorStore>()));
-            services.Replace(ServiceDescriptor.Singleton<IBrainCasStore>(sp => new SealedCasBlobStore(home, sp.GetService<IMasterKeyCustody>())));
-            services.Replace(ServiceDescriptor.Singleton<IBrainPersistenceStore>(static sp => sp.GetRequiredService<InMemoryBrainPersistenceStore>()));
-        }
-    }
 }

@@ -78,7 +78,7 @@ public sealed class NodeBasedGiBenchmarksAndSyncFacts
             IsInMemory: true,
             IntoChat.Host.Custody.MasterKeyCustodyKind.EphemeralRam);
         var brain = new BrainId("owner");
-        var vectors = new SlabBrainVectorStore(amnesicHome);
+        var vectors = new IntoChat.Modules.AI.Memory.InMemoryBrainVectorStore();
         var coordinator = new BrainResonanceCoordinator(vectors);
         var arena = coordinator.ArenaFor(brain);
 
