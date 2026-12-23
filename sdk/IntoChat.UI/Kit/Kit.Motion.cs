@@ -16,12 +16,6 @@ public static class MotionAssets
 
 public static partial class Kit
 {
-    [DesignComponent(
-        "Media/Lottie",
-        flutterSymbol: "UiLottie",
-        csharpSnippet: """Lottie(MotionAssets.InoThinking, width: 48, height: 48, fallbackIcon: Icons.Sparkles)""",
-        flutterTemplate: """UiLottie(asset: "{Asset}", width: {Width}, height: {Height}, loop: {Loop}, autoplay: {Autoplay}, speed: {Speed})""",
-        CatalogKind = "lottie")]
     public static LottieNode Lottie(
         string asset,
         double width = 48,

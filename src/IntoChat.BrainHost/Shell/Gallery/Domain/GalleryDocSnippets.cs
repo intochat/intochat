@@ -129,13 +129,7 @@ internal static class GalleryDocSnippets
                 toolbar: ui.Tabs("files", tabs, state.ActiveTab, onSelect: Sends(new SelectTab())),
                 stage: CodeBlock("Kit.cs", sourceCode, "csharp"));
             """,
-        _ => GalleryDocCatalog.ComponentsByCatalogKind.TryGetValue(page.Id, out var bindings)
-            ? $"""
-            using static IntoChat.UI.Kit;
-
-            {string.Join("\n\n", bindings.Select(static b => $"FigCraft '{b.Component}' -> Flutter `{b.FlutterSymbol}`:\n{b.CSharpSnippet}"))}
-            """
-            : $$"""
+        _ => $$"""
             using static IntoChat.UI.Kit;
 
             Card("{{GalleryDocCatalog.DisplayTitleOf(page)}}")[

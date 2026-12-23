@@ -1,9 +1,32 @@
+using System.Collections.Frozen;
 using IntoChat.UI;
 
 namespace IntoChat.Modules.Flutter.Screens;
 
 public static class DynamicScreenGate
 {
+    private static readonly string[] RuntimeAllowedComponentPrefixes = ["Control/", "Data/", "Display/"];
+
+    public static FrozenSet<string> RuntimeAllowedComponents { get; } = new[]
+    {
+        "Control/Button", "Control/IconButton", "Control/TextField", "Control/CheckBox",
+        "Control/ToggleSwitch", "Control/Slider", "Control/ComboBox", "Control/SearchBox",
+        "Control/TabStrip", "Control/Expander", "Control/ListBox", "Control/Form",
+        "Data/Table", "Data/Chart", "Data/JsonTree", "Data/Kanban", "Data/Tree", "Data/CodeDiff",
+        "Display/Text", "Display/Heading", "Display/Badge", "Display/Card", "Display/Divider",
+        "Display/Markdown", "Display/CodeBlock", "Display/StatCard", "Display/MetricTile",
+        "Display/InfoBar", "Display/Progress", "Display/Image", "Display/TagPill", "Display/KeyCap",
+        "Display/Toast", "Display/Lottie", "Display/MasteryBadge",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    public static bool IsRuntimeComponentAllowed(string? component, IReadOnlySet<string>? allowList = null)
+    {
+        if (string.IsNullOrWhiteSpace(component)) { return false; }
+        var trimmed = component.Trim();
+        return RuntimeAllowedComponentPrefixes.Any(prefix => trimmed.StartsWith(prefix, StringComparison.Ordinal))
+            && (allowList ?? RuntimeAllowedComponents).Contains(trimmed);
+    }
+
     private static readonly string[] ForbiddenTargetTokens =
     [
         "pin-vault", "pin_vault", "pinvault",
@@ -22,7 +45,7 @@ public static class DynamicScreenGate
         var violations = new List<string>();
         if (string.IsNullOrWhiteSpace(spec.ScreenId)) { violations.Add("ScreenId must not be empty."); }
         if (string.IsNullOrWhiteSpace(spec.Title)) { violations.Add("Title must not be empty."); }
-        if (!string.IsNullOrWhiteSpace(spec.SurfaceToken) && !DesignComponentCatalog.IsSemanticTokenAllowed(spec.SurfaceToken))
+        if (!string.IsNullOrWhiteSpace(spec.SurfaceToken) && !SemanticTokens.IsValid(spec.SurfaceToken))
         {
             violations.Add($"SurfaceToken '{spec.SurfaceToken}' is not a valid IcSemantic token.");
         }
@@ -78,11 +101,11 @@ public static class DynamicScreenGate
         if (string.IsNullOrWhiteSpace(node.Key)) { violations.Add("ComposedNodeSpec.Key must not be empty."); }
         else if (!seenKeys.Add(node.Key)) { violations.Add($"Duplicate node key '{node.Key}'."); }
 
-        if (!DesignComponentCatalog.IsRuntimeComponentAllowed(node.Component, componentAllowList))
+        if (!IsRuntimeComponentAllowed(node.Component, componentAllowList))
         {
             violations.Add($"Node '{node.Key}' uses disallowed component '{node.Component}'. Only Control/*, Data/*, and Display/* catalog components are permitted.");
         }
-        if (!string.IsNullOrWhiteSpace(node.SemanticToken) && !DesignComponentCatalog.IsSemanticTokenAllowed(node.SemanticToken))
+        if (!string.IsNullOrWhiteSpace(node.SemanticToken) && !SemanticTokens.IsValid(node.SemanticToken))
         {
             violations.Add($"Node '{node.Key}' uses invalid IcSemantic token '{node.SemanticToken}'.");
         }

@@ -25,12 +25,6 @@ public static partial class Kit
         return new SplitPane(leading, trailing, leadingExtent, gap);
     }
 
-    [DesignComponent(
-        "Layout/SplitPane",
-        flutterSymbol: "UiSplitPane",
-        csharpSnippet: """SplitPane(leading, trailing, leadingExtent: 280, sidebarCollapsible: true, minLeadingExtent: 220, maxLeadingExtent: 420)""",
-        flutterTemplate: """UiSplitPane(leading: leading, trailing: trailing, leadingExtent: {LeadingExtent}, sidebarCollapsible: {SidebarCollapsible})""",
-        CatalogKind = "splitPane")]
     public static SplitPane SplitPane(
         Node leading,
         Node trailing,
@@ -58,26 +52,9 @@ public static partial class Kit
     public static SplitPane ResponsiveSplit(Node leading, Node trailing, double leadingExtent = 260, double gap = Space.Lg)
         => Split(leading, trailing, leadingExtent, gap);
 
-    [DesignComponent(
-        "Card",
-        flutterSymbol: "UiMixSurface",
-        csharpSnippet: """Card("{Title}", "{Subtitle}")[ Heading("{Title}"), Text("{Body}") ]""",
-        flutterTemplate: """UiMixSurface(child: child)""",
-        CatalogKind = "card")]
-    [DesignComponent(
-        "Surface/CardShell",
-        flutterSymbol: "UiMixSurface",
-        csharpSnippet: """Card("{Title}", "{Subtitle}")[ {Header}, {Body}, {Footer} ]""",
-        flutterTemplate: """UiMixSurface(variant: UiMixSurfaceVariant.card, child: child)""")]
     public static CardBuilder Card(string title, string subtitle = "", params Node?[] children)
         => new(title, subtitle, children);
 
-    [DesignComponent(
-        "Overlay/Popover",
-        flutterSymbol: "UiPopover",
-        csharpSnippet: """Surface(SurfaceKind.Elevated, title, subtitle)[ body ]""",
-        flutterTemplate: """UiPopover(trigger: trigger, popoverBuilder: (_) => {Body})""",
-        CatalogKind = "surface")]
     public static SurfaceBuilder Surface(
         string kind = SurfaceKind.Elevated,
         string? title = null,
@@ -86,12 +63,6 @@ public static partial class Kit
         params Node?[] children)
         => new(kind, title, subtitle, padding, children);
 
-    [DesignComponent(
-        "Surface/SheetFrame",
-        flutterSymbol: "UiSheet",
-        csharpSnippet: """Sheet(title, subtitle)[ body ]""",
-        flutterTemplate: """UiSheet(title: title, child: {Body}, footer: {Footer})""",
-        CatalogKind = "surface")]
     public static SurfaceBuilder Sheet(
         string title,
         string? subtitle = null,
@@ -111,20 +82,9 @@ public static partial class Kit
 
     public static Heading SectionHeader(string title, string? subtitle = null) => new(title, 6, subtitle);
 
-    [DesignComponent(
-        "Overlay/Menu",
-        flutterSymbol: "UiMenu",
-        csharpSnippet: """Toolbar(items)""",
-        flutterTemplate: """UiMenu(node: menuNode, action: resolveAction)""")]
     public static Surface Toolbar(params Node?[] items)
         => new(StackBuilder.FilterNulls(items), "toolbar", Padding: 8);
 
-    [DesignComponent(
-        "Actions/OverflowSafeActionRow",
-        flutterSymbol: "UiOverflowSafeActionRow",
-        csharpSnippet: """OverflowSafeActionRow([PrimaryButton("Install"), Button("Inspect"), DangerButton("Uninstall")], maxVisible: 2)""",
-        flutterTemplate: """UiOverflowSafeActionRow(actions: actions, maxVisible: {MaxVisible}, overflowLabel: "{OverflowLabel}")""",
-        CatalogKind = "actionRow")]
     public static ActionRowNode OverflowSafeActionRow(
         IReadOnlyList<Node> actions,
         int maxVisible = 3,
@@ -134,11 +94,6 @@ public static partial class Kit
         string automationName = "")
         => new(actions ?? [], maxVisible, overflowLabel ?? "More", gap ?? "sm", alignment ?? "start", automationName ?? "");
 
-    [DesignComponent(
-        "Navigation/AdaptiveToolbar",
-        flutterSymbol: "UiAdaptiveToolbar",
-        csharpSnippet: """AdaptiveToolbar("Skills", subtitle: "Installed capabilities", actions: [PrimaryButton("Install"), Button("Inspect")])""",
-        flutterTemplate: """UiAdaptiveToolbar(title: "{Title}", subtitle: "{Subtitle}", actions: actions)""")]
     public static Surface AdaptiveToolbar(
         string title,
         string? subtitle = null,
@@ -172,12 +127,6 @@ public static partial class Kit
     public static Surface CodeBlock(string title, string code, string language = "csharp", double maxHeight = 360)
         => new([], $"code:{language}", title, code, maxHeight);
 
-    [DesignComponent(
-        "Display/CodeFeatureBlock",
-        flutterSymbol: "UiCodeFeatureBlock",
-        csharpSnippet: """CodeFeatureBlock("skill.feature", gherkinSource, language: "gherkin")""",
-        flutterTemplate: """UiCodeFeatureBlock(title: "{Title}", code: code, language: "{Language}", showLineNumbers: {ShowLineNumbers}, allowCopy: {AllowCopy})""",
-        CatalogKind = "codeBlock")]
     public static CodeBlockNode CodeFeatureBlock(
         string? title,
         string code,

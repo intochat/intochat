@@ -8,9 +8,9 @@ namespace IntoChat.Tests.Unit;
 public sealed class DynamicScreenTests
 {
     [Fact]
-    public void DesignComponentCatalog_RuntimeAllowList_OnlyPermitsControlDataDisplay()
+    public void DynamicScreenGate_RuntimeAllowList_OnlyPermitsControlDataDisplay()
     {
-        var allowed = DesignComponentCatalog.RuntimeAllowedComponents;
+        var allowed = DynamicScreenGate.RuntimeAllowedComponents;
 
         Assert.NotEmpty(allowed);
         Assert.All(allowed, component =>
@@ -20,21 +20,21 @@ public sealed class DynamicScreenTests
                 || component.StartsWith("Display/", StringComparison.Ordinal),
                 $"Unexpected component in runtime allow-list: {component}"));
 
-        Assert.True(DesignComponentCatalog.IsRuntimeComponentAllowed("Control/Button"));
-        Assert.False(DesignComponentCatalog.IsRuntimeComponentAllowed("Overlay/Tooltip"));
-        Assert.False(DesignComponentCatalog.IsRuntimeComponentAllowed("Custom/ArbitraryWidget"));
-        Assert.False(DesignComponentCatalog.IsRuntimeComponentAllowed(null));
+        Assert.True(DynamicScreenGate.IsRuntimeComponentAllowed("Control/Button"));
+        Assert.False(DynamicScreenGate.IsRuntimeComponentAllowed("Overlay/Tooltip"));
+        Assert.False(DynamicScreenGate.IsRuntimeComponentAllowed("Custom/ArbitraryWidget"));
+        Assert.False(DynamicScreenGate.IsRuntimeComponentAllowed(null));
     }
 
     [Fact]
-    public void DesignComponentCatalog_SemanticTokens_AllowCanonicalIcSemanticOnly()
+    public void SemanticTokens_AllowCanonicalIcSemanticOnly()
     {
-        Assert.True(DesignComponentCatalog.IsSemanticTokenAllowed("surfacePage"));
-        Assert.True(DesignComponentCatalog.IsSemanticTokenAllowed("IcSemantic.accentPrimary"));
-        Assert.True(DesignComponentCatalog.IsSemanticTokenAllowed("statusDone"));
-        Assert.False(DesignComponentCatalog.IsSemanticTokenAllowed("#FFFFFF"));
-        Assert.False(DesignComponentCatalog.IsSemanticTokenAllowed("notAToken"));
-        Assert.False(DesignComponentCatalog.IsSemanticTokenAllowed(""));
+        Assert.True(SemanticTokens.IsValid("surfacePage"));
+        Assert.True(SemanticTokens.IsValid("IcSemantic.accentPrimary"));
+        Assert.True(SemanticTokens.IsValid("statusDone"));
+        Assert.False(SemanticTokens.IsValid("#FFFFFF"));
+        Assert.False(SemanticTokens.IsValid("notAToken"));
+        Assert.False(SemanticTokens.IsValid(""));
     }
 
     [Fact]
