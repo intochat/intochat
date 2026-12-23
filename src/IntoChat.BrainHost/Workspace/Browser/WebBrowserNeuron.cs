@@ -93,7 +93,7 @@ internal sealed partial class WebBrowserNeuron(ILogger<WebBrowserNeuron> logger)
         if (_session is { } session)
         {
             try { await Driver.Detach(session, cancellationToken).WaitAsync(cancellationToken); }
-            catch (Exception error) { WarnDetachingDriverSession(logger, error); }
+            catch (Exception error) when (error is IOException or InvalidOperationException or TimeoutException or OperationCanceledException) { WarnDetachingDriverSession(logger, error); }
         }
     }
 
@@ -146,7 +146,7 @@ internal sealed partial class WebBrowserNeuron(ILogger<WebBrowserNeuron> logger)
             _actualUrl = observed.Url;
             if (_connection is not BrowserConnection.Attached || _error.Length > 0) { await Observe(BrowserConnection.Attached, ""); }
         }
-        catch (Exception error)
+        catch (Exception error) when (error is IOException or HttpRequestException or InvalidOperationException or TimeoutException or OperationCanceledException)
         {
             LogBrowserShowFailed(logger, error, uri);
             await Observe(BrowserConnection.Failed, uri.Length == 0 ? error.Message : $"Browser could not load {uri}: {error.Message}");

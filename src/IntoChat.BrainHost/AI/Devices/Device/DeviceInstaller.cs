@@ -92,7 +92,7 @@ internal sealed partial class DeviceInstaller(CallerAuthority? edge = null, ILog
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(reports);
 
-        InstallProgress? replay = null;
+        InstallProgress? replay;
         bool activeNow;
         lock (_gate)
         {

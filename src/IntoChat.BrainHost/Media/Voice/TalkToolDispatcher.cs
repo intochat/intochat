@@ -102,7 +102,7 @@ internal sealed partial class TalkToolDispatcher(
             }
         }
         catch (OperationCanceledException) { return; }
-        catch (Exception error) { if (logger is not null) { WarnBackgroundExec(logger, error); } }
+        catch (Exception error) when (error is HttpRequestException or IOException or System.Net.WebSockets.WebSocketException or InvalidOperationException or TimeoutException) { if (logger is not null) { WarnBackgroundExec(logger, error); } }
         finally
         {
             lock (_gate) { if (ReferenceEquals(_currentCts, nextCts)) { _currentCts = null; } }
@@ -154,6 +154,7 @@ internal sealed partial class TalkToolDispatcher(
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Voice tool boundary converts brain turn failure into spoken fallback text.")]
     private async Task<string> ExecuteSingleCallAsync(
         FunctionCallContent call, Func<string?> peekHeard, Action markDelegated,
         CancellationToken ct, CancellationToken sessionCt, Func<string?>? peekSpeaker)
@@ -183,6 +184,7 @@ internal sealed partial class TalkToolDispatcher(
         catch (Exception error) { if (logger is not null) { WarnBrainTurnFailed(logger, error); } return "I could not complete that action right now."; }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Voice tool boundary converts arbitrary curated tool failure into spoken error text.")]
     private async Task<string> ExecuteCuratedCallAsync(FunctionCallContent call, Action markDelegated, CancellationToken ct)
     {
         if (curatedTools is null || !curatedTools.TryGetValue(call.Name, out var curatedFn))

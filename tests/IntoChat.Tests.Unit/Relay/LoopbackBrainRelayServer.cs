@@ -72,7 +72,7 @@ internal sealed class LoopbackBrainRelayServer : IAsyncDisposable
         {
             _ = ex;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or HttpListenerException or InvalidOperationException or ObjectDisposedException or System.Text.Json.JsonException)
         {
             _ = ex;
             TryCloseWithError(context.Response);

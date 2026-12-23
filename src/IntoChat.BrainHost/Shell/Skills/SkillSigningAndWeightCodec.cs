@@ -8,11 +8,6 @@ namespace IntoChat.Apps.Skills;
 
 internal static class SkillSigningAndWeightCodec
 {
-    private const uint Magic = 0x48574349;
-    private const byte FormatVersion = 2;
-    private const int HeaderBytes = 16;
-    private const int MetadataDigestBytes = 32;
-
     private static readonly Lazy<(byte[] PrivateKey32, byte[] PublicKey32)> ShippedKeyPair = new(static () =>
     {
         var seed = SHA256.HashData("intochat-first-party-skill-ed25519-publisher-v1"u8);

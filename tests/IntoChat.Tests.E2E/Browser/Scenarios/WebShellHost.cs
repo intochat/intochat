@@ -111,13 +111,13 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        if (_origin is not null) { try { await _origin.DisposeAsync(); } catch { /* best effort */ } }
+        if (_origin is not null) { try { await _origin.DisposeAsync(); } catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or ObjectDisposedException) { _ = ex; } }
         if (App is not null)
         {
-            try { using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30)); await App.StopAsync(stop.Token); } catch { /* best effort */ }
-            try { await App.DisposeAsync(); } catch { /* best effort */ }
+            try { using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30)); await App.StopAsync(stop.Token); } catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or ObjectDisposedException) { _ = ex; }
+            try { await App.DisposeAsync(); } catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or ObjectDisposedException) { _ = ex; }
         }
-        if (_builder is IAsyncDisposable disposable) { try { await disposable.DisposeAsync(); } catch { /* best effort */ } }
+        if (_builder is IAsyncDisposable disposable) { try { await disposable.DisposeAsync(); } catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or ObjectDisposedException) { _ = ex; } }
         _home.Dispose();
     }
 }

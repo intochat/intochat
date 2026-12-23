@@ -35,13 +35,6 @@ public sealed partial class CiRunnersModule
 {
     public const string ManifestName = ICiRunnerPool.ModuleId;
 
-    private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
-        => descriptor with
-        {
-            ContractsAssembly = typeof(ICiRunnerPool).Assembly,
-            Settings = [Setting.Of<CiRunnerOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        };
-
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);

@@ -68,18 +68,4 @@ public sealed class InoWorkbenchFigCraftAndVramFitFacts
         var agentContracts = (await AgentSurfaceProbe.OwnerAgentContractsAsync(ct: Ct)).Select(static type => type.FullName!).ToArray();
         Assert.Contains(typeof(IResonanceField).FullName!, agentContracts);
     }
-
-    private static string FindRepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (Directory.Exists(Path.Combine(dir.FullName, ".git")) || File.Exists(Path.Combine(dir.FullName, ".git")))
-            {
-                return dir.FullName;
-            }
-            dir = dir.Parent;
-        }
-        return Environment.CurrentDirectory;
-    }
 }

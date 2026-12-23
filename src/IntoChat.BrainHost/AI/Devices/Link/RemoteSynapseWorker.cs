@@ -84,6 +84,7 @@ internal abstract class RemoteSynapseHandler<TRequest, TResult, TChunk>(ILogger 
         public string? Failure;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Remote synapse RPC stream boundary serializes handler failure into wire frame.")]
     private async Task<TChunk?> TryMoveNextChunkAsync(IAsyncEnumerator<TChunk> chunks, TRequest request, StreamState state, CancellationToken ct)
     {
         try
@@ -108,6 +109,7 @@ internal abstract class RemoteSynapseHandler<TRequest, TResult, TChunk>(ILogger 
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Remote synapse RPC unary boundary serializes handler failure into wire result.")]
     private async Task<TResult> AnswerAsync(TRequest request, CancellationToken ct)
     {
         if (Refused(request) is { } refusal) { return Failure(request, refusal); }

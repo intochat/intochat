@@ -10,8 +10,6 @@ namespace IntoChat.Tests.Unit.Modules.Workspace;
 
 public sealed class SettingsAuthorityAndAotFacts
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public void UserSettingsNeuron_HasOwnerSurfaceAttribute()
     {

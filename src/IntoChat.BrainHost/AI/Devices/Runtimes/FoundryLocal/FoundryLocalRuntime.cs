@@ -26,7 +26,7 @@ internal sealed partial class FoundryLocalRuntime(
             return new RuntimeStatus(Id, Reachable: true, Version: SdkVersion, Endpoint: host.WebServiceEndpoint);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException)
         {
             Warn_probing_Foundry_Local_runtime(_logger, error);
             return new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: null);
@@ -38,7 +38,7 @@ internal sealed partial class FoundryLocalRuntime(
         IReadOnlyList<FoundryCatalogModel> models;
         try { models = await host.ListCatalogAsync(ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException)
         {
             Warn_listing_Foundry_Local_catalog(_logger, error);
             yield break;
@@ -56,7 +56,7 @@ internal sealed partial class FoundryLocalRuntime(
         IReadOnlyList<FoundryCatalogModel> models;
         try { models = await host.ListCachedAsync(ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException)
         {
             Warn_listing_cached_Foundry_Local_models(_logger, error);
             yield break;
@@ -73,7 +73,7 @@ internal sealed partial class FoundryLocalRuntime(
     {
         try { return await host.ListLoadedAsync(ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException)
         {
             Warn_listing_loaded_Foundry_Local_models(_logger, error);
             return [];
@@ -103,7 +103,7 @@ internal sealed partial class FoundryLocalRuntime(
             progress?.Report(new InstallProgress(id, InstallState.Ready, 100, totalBytes, totalBytes));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException)
         {
             Warn_installing_Foundry_Local_model(_logger, error, id.Value);
             progress?.Report(new InstallProgress(id, InstallState.Failed, lastPercent, lastBytes, totalBytes, error.Message));
@@ -121,7 +121,7 @@ internal sealed partial class FoundryLocalRuntime(
             return matched?.FileSizeBytes ?? 0;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException)
         {
             Warn_reading_Foundry_Local_model_size_for(_logger, error, modelId);
             return 0;
@@ -142,6 +142,7 @@ internal sealed partial class FoundryLocalRuntime(
         await installTask.ConfigureAwait(false);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Forwards channel producer fault to ChannelWriter<T> consumer.")]
     private async Task RunInstallToChannelAsync(
         ModelId id,
         IProgress<InstallProgress> progress,

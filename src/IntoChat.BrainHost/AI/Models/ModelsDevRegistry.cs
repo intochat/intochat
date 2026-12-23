@@ -148,7 +148,7 @@ public sealed class ModelsDevRegistry
 
             _loadedAt = File.GetLastWriteTimeUtc(_cachePath);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             _logger.LogDebug(ex, "Could not load cached models.dev snapshot from {CachePath}.", _cachePath);
         }
@@ -166,7 +166,7 @@ public sealed class ModelsDevRegistry
 
             File.WriteAllText(_cachePath, json);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             _logger.LogDebug(ex, "Could not persist models.dev snapshot to {CachePath}.", _cachePath);
         }

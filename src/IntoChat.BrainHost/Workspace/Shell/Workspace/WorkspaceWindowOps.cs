@@ -180,7 +180,4 @@ internal static class WorkspaceWindowOps
         }
         return WorkspaceWindows.Reconcile(windows, nextViews, newView.Id);
     }
-
-    private static string BrainIdOrFallback(this WorkspaceStorage state, string fallback)
-        => state.Path.Length > 0 ? state.Path[0] : fallback;
 }

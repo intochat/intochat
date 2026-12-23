@@ -88,26 +88,6 @@ internal static class ModelRoleClientResolver
         return new ResolvedRoleClient(client, resolved, desc, selection);
     }
 
-    private static async Task<ResolvedRoleClient?> TryResolveEphemeralFastAsync(
-        ModelCatalog catalog, BrainId brain, bool requiresTools, bool invokesTools,
-        Action<FunctionInvokingChatClient>? configureFunctionInvocation, int? ollamaContextWindowTokens, CancellationToken ct)
-    {
-        try
-        {
-            var fast = await catalog.Decide(brain.Value, ModelRole.Fast, null, requiresTools, ct).ConfigureAwait(false);
-            if (fast.Provider != AiProvider.Host || catalog.ClientBuilder.HasHostChatClient)
-            {
-                return await BuildRoleClientAsync(catalog, brain, ModelRole.Fast, null, requiresTools, fast, invokesTools, configureFunctionInvocation, ollamaContextWindowTokens, ct).ConfigureAwait(false);
-            }
-        }
-        catch (InvalidOperationException ex)
-        {
-            catalog.Logger.LogDebug(ex, "Fast model override skipped for ephemeral brain '{BrainId}'.", brain.Value);
-        }
-
-        return null;
-    }
-
     private static void GuardThinkDowngrade(bool rejectDowngradedThink, ModelRole role, ModelSelection? explicitSelection, ResolvedModel resolved)
     {
         if (rejectDowngradedThink && role == ModelRole.Think && explicitSelection is null && resolved.Profile is null

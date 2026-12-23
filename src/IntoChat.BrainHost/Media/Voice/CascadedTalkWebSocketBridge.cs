@@ -118,7 +118,7 @@ internal sealed partial class CascadedTalkWebSocketBridge(
             heard = speech.Text?.Trim();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
-        catch (Exception ex) { WarnTranscribing(Logger, ex); await Transport.SendEventAsync(new TalkError(ex.Message), ct).ConfigureAwait(false); return; }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException or System.ClientModel.ClientResultException) { WarnTranscribing(Logger, ex); await Transport.SendEventAsync(new TalkError(ex.Message), ct).ConfigureAwait(false); return; }
 
         if (string.IsNullOrWhiteSpace(heard)) { return; }
         callRecord.Heard(heard);

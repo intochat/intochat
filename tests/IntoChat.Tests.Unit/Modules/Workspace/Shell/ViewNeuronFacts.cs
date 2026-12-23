@@ -24,8 +24,6 @@ public sealed class ViewNeuronFacts
         new NavItemNode("nav-filter", "All", "list", "filter-all", Command: new Command(".", "filter", JsonSerializer.SerializeToElement("all"))),
     ]));
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static TestHost Started() => TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
 
     [Fact]

@@ -164,14 +164,14 @@ internal sealed class InoLiveKitSessionHost(
     internal async Task DisconnectAndDisposeRoomAsync(Room room)
     {
         try { if (room.IsConnected) { await room.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false); } }
-        catch (Exception ex) { logger.LogDebug(ex, "Error disconnecting LiveKit room."); }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException or IOException or InvalidOperationException or ObjectDisposedException) { logger.LogDebug(ex, "Error disconnecting LiveKit room."); }
         finally { SafeDisposeRoom(room); }
     }
 
     private void SafeDisposeRoom(Room room)
     {
         try { room.Dispose(); }
-        catch (Exception ex) { logger.LogDebug(ex, "Error disposing LiveKit room."); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException) { logger.LogDebug(ex, "Error disposing LiveKit room."); }
     }
 
     internal sealed class ActiveSession(string roomId, Room room, CancellationTokenSource cts, bool captionsOnly)

@@ -75,6 +75,7 @@ internal static class ReactiveWaitCore
         where TSignal : Signal
         => Task.Run(() => PumpSignalsAsync(watchTarget, watch, events, subscribed, filter, logWatchWarning, waitCt), CancellationToken.None);
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Forwards pump failure to TaskCompletionSource and ChannelWriter consumers.")]
     private static async Task PumpSignalsAsync<TSignal>(
         object watchTarget, ISignalWatch watch, Channel<TSignal?> events, TaskCompletionSource subscribed,
         Func<TSignal, bool> filter, Action<Exception> logWatchWarning, CancellationToken waitCt)

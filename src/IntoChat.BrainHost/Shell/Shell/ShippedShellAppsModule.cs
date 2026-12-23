@@ -13,13 +13,6 @@ public sealed partial class ShellModule
 {
     public const string ManifestName = "shell";
 
-    private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
-        => descriptor with
-        {
-            ContractsAssembly = typeof(ShellModule).Assembly,
-            SubModuleIds = ["os-apps"],
-        };
-
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);

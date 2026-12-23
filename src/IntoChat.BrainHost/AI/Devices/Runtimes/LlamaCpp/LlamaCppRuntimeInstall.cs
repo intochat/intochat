@@ -24,7 +24,7 @@ internal sealed partial class LlamaCppRuntime
             writer.TryWrite(new InstallProgress(id, InstallState.Ready, 100, totalBytes, totalBytes));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or TimeoutException)
         {
             _logger.LogWarning(error, "Failed installing {Model} for llama.cpp.", id.Value);
             writer.TryWrite(new InstallProgress(id, InstallState.Failed, 0, completedBytes, totalBytes, $"Install failed: {error.Message}"));

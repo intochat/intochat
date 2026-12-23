@@ -211,7 +211,7 @@ public sealed class ScriptBrowserJourneyFixture(WarmBrowserFixture browser) : IA
     {
         if (_origin is not null)
         {
-            try { await _origin.DisposeAsync(); } catch { /* best effort */ }
+            try { await _origin.DisposeAsync(); } catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or ObjectDisposedException) { _ = ex; }
         }
 
         if (_kernelApp is not null)
@@ -221,9 +221,9 @@ public sealed class ScriptBrowserJourneyFixture(WarmBrowserFixture browser) : IA
                 using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
                 await _kernelApp.StopAsync(stop.Token);
             }
-            catch { /* best effort */ }
+            catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or ObjectDisposedException) { _ = ex; }
 
-            try { await _kernelApp.DisposeAsync(); } catch { /* best effort */ }
+            try { await _kernelApp.DisposeAsync(); } catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or ObjectDisposedException) { _ = ex; }
         }
 
         _home.Dispose();

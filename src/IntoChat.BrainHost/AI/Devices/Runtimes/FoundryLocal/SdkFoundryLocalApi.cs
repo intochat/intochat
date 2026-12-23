@@ -43,7 +43,7 @@ internal sealed partial class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> log
         {
             throw;
         }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Runtime.InteropServices.ExternalException)
         {
             Warn_registering_Foundry_Local_execution_(logger, error);
         }

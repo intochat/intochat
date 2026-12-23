@@ -43,7 +43,7 @@ public sealed class BrainRelayPollService(
         {
             return false;
         }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or System.Net.WebSockets.WebSocketException or TimeoutException or InvalidOperationException)
         {
             logger.LogWarning(error, "Brain relay receiver loop encountered an error; backing off before retry.");
             return await DelaySafeAsync(TimeSpan.FromSeconds(5), stoppingToken).ConfigureAwait(false);

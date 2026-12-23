@@ -61,7 +61,7 @@ internal sealed class LiveKitSessionRunner(
             await InitializeAndRunLoopAsync(convKey, convSlot, talk, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { logger.LogDebug("Assistant LiveKit session cancelled for room {RoomId}.", roomId.Value); }
-        catch (Exception ex) { logger.LogError(ex, "Assistant LiveKit session error in room {RoomId}.", roomId.Value); await eventSink.PublishErrorAsync(ex.Message, CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TimeoutException or ObjectDisposedException or System.Net.WebSockets.WebSocketException or Orleans.Runtime.OrleansException) { logger.LogError(ex, "Assistant LiveKit session error in room {RoomId}.", roomId.Value); await eventSink.PublishErrorAsync(ex.Message, CancellationToken.None).ConfigureAwait(false); }
         finally { await CleanupAsync().ConfigureAwait(false); }
     }
 
@@ -141,7 +141,7 @@ internal sealed class LiveKitSessionRunner(
         tracker.DetachEvents();
         active.Cts.Cancel();
         try { await Task.WhenAll(_trackTasks.ToArray()).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
-        catch (Exception ex) { logger.LogDebug(ex, "Track pump drain notice for room {RoomId}.", roomId.Value); }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException or IOException or ObjectDisposedException or InvalidOperationException) { logger.LogDebug(ex, "Track pump drain notice for room {RoomId}.", roomId.Value); }
 
         if (_conversation is { } conv && !active.SuppressSummary)
         {
@@ -161,19 +161,21 @@ internal sealed class LiveKitSessionRunner(
     private async Task DisposeResourcesAsync()
     {
         if (_voice is null) { return; }
-        if (_voice.CascadedResponder is not null)
-        {
-            try { await _voice.CascadedResponder.DisposeAsync().ConfigureAwait(false); }
-            catch (Exception ex) { logger.LogDebug(ex, "Error disposing cascaded responder for room {RoomId}.", roomId.Value); }
-        }
+        await DisposeBestEffortAsync(_voice.CascadedResponder, "cascaded responder").ConfigureAwait(false);
         _voice.CascadedPipeline?.Dispose();
         _voice.GroupSpeak?.Client?.Dispose();
-        if (_voice.RealtimeSession is not null)
-        {
-            try { await _voice.RealtimeSession.DisposeAsync().ConfigureAwait(false); }
-            catch (Exception ex) { logger.LogDebug(ex, "Error disposing realtime session for room {RoomId}.", roomId.Value); }
-        }
+        await DisposeBestEffortAsync(_voice.RealtimeSession, "realtime session").ConfigureAwait(false);
         _voice.RealtimeClient?.Dispose();
         await _voice.Egress.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private async ValueTask DisposeBestEffortAsync(IAsyncDisposable? resource, string name)
+    {
+        if (resource is null) { return; }
+        try { await resource.DisposeAsync().ConfigureAwait(false); }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException or TimeoutException)
+        {
+            logger.LogDebug(ex, "Error disposing {ResourceName} for room {RoomId}.", name, roomId.Value);
+        }
     }
 }

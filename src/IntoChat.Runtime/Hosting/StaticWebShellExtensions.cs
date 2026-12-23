@@ -101,7 +101,7 @@ public static partial class StaticWebShellExtensions
             _ = Directory.CreateDirectory(baseWebRoot);
             return Path.GetFullPath(baseWebRoot);
         }
-        catch (Exception error)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             LogWebRootCreateFailed(logger, error, baseWebRoot);
             return null;

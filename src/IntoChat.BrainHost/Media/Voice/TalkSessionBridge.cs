@@ -116,7 +116,7 @@ internal sealed partial class TalkSessionBridge : RealtimeWebSocketSessionBase
     {
         try { await _coordinator.RunAsync(pumpCts.Token).ConfigureAwait(false); }
         catch (OperationCanceledException) { return; }
-        catch (Exception error) { WarnPumpFailed(Logger, error); await Transport.SendEventAsync(new TalkError(error.Message), CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception error) when (error is HttpRequestException or IOException or System.Net.WebSockets.WebSocketException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException) { WarnPumpFailed(Logger, error); await Transport.SendEventAsync(new TalkError(error.Message), CancellationToken.None).ConfigureAwait(false); }
         finally { await pumpCts.CancelAsync().ConfigureAwait(false); }
     }
 

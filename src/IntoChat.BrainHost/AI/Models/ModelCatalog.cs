@@ -18,7 +18,6 @@ namespace IntoChat.Modules.AI.Models;
 public sealed class ModelCatalog
 {
     private readonly IServiceProvider _services;
-    private readonly IOptionsMonitor<AiRuntimeOptions> _options;
     private readonly LocalRuntimeInventory _inventory;
     private readonly ProviderClientBuilder _clientBuilder;
     private readonly ILogger _logger;
@@ -34,7 +33,6 @@ public sealed class ModelCatalog
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(options);
         _services = services;
-        _options = options;
         _logger = (ILogger?)logger ?? NullLogger<ModelCatalog>.Instance;
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _inventory = new LocalRuntimeInventory(services, localRuntimes, _loggerFactory.CreateLogger<LocalRuntimeInventory>());

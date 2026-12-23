@@ -32,6 +32,7 @@ internal static class AgentToolCallMiddleware
             || name.Contains("read_memory", StringComparison.OrdinalIgnoreCase);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Captures tool invocation fault into ExceptionDispatchInfo for HandleToolFaultAsync.")]
     public static async Task<(object? Result, string Serialized, ExceptionDispatchInfo? Fault)> ExecuteToolCallAsync(
         FunctionInvocationContext context, FunctionCallContent call, bool sensitiveTelemetry, CancellationToken invCt)
     {

@@ -14,8 +14,6 @@ public sealed class OrleansAppFacts
 {
     private static readonly BrainId TestBrain = new("infra-test");
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static IDisposable EnterPerson()
         => IntoChat.Tests.TestEdge.Authority.Enter(
             IntoChat.Tests.TestEdge.Authority.Person("owner", "owner", TestBrain));

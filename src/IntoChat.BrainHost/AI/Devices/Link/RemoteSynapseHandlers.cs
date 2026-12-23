@@ -74,7 +74,7 @@ internal sealed class ChatSynapseHandler(DeviceCapabilityReporter capabilities, 
     {
         try { return await updates.MoveNextAsync().ConfigureAwait(false) ? updates.Current : null; }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException or System.ClientModel.ClientResultException)
         {
             Logger.LogWarning("Device job {JobId} on model {Model} failed with {ErrorType}.", job.JobId, job.Model, error.GetType().Name);
             activity?.SetStatus(ActivityStatusCode.Error, error.GetType().Name);

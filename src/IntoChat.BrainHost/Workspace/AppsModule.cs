@@ -25,17 +25,6 @@ public sealed partial class WorkspaceModule
     static partial void ConfigureShellServices(IServiceCollection services, IConfiguration configuration);
     static partial void MapShellEndpoints(IEndpointRouteBuilder endpoints);
 
-    private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
-        => descriptor with
-        {
-            ContractsAssembly = Contracts,
-            SubModuleIds = ["apps", "devbox", "diagnostics", "flutter", "ui"],
-            Settings =
-            [
-                Setting.Of<AppsOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("apps"))),
-            ],
-        };
-
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);

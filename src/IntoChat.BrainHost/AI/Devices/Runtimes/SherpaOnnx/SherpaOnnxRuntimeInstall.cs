@@ -50,7 +50,7 @@ internal sealed partial class SherpaOnnxRuntime
         {
             return;
         }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or TimeoutException)
         {
             _logger.LogWarning(error, "Failed installing {Model} for sherpa-onnx.", id.Value);
             writer.TryWrite(new InstallProgress(id, InstallState.Failed, 0, downloadedTotal, spec.TotalBytes, $"Install failed: {error.Message}"));

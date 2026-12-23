@@ -90,8 +90,9 @@ internal static class ChatRuntimeDispatcher
                 using var hop = EnterHop(services, from, fromClass);
                 _ = await DispatchAsync(services, target, signal).ConfigureAwait(false);
             }
-            catch
+            catch (Exception error) when (error is OperationCanceledException or InvalidOperationException or TimeoutException or IOException or Orleans.Runtime.OrleansException)
             {
+                System.Diagnostics.Trace.TraceWarning("Detached signal dispatch to {0} failed: {1}", target, error.Message);
             }
         });
     }

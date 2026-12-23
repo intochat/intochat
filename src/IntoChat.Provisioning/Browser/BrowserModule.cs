@@ -12,12 +12,6 @@ public sealed partial class BrowserModule
 {
     public const string ManifestName = "browser";
 
-    private static IntoChat.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.Modules.ModuleDescriptor descriptor)
-        => descriptor with
-        {
-            ContractsAssembly = typeof(IBrowserSession).Assembly,
-        };
-
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);

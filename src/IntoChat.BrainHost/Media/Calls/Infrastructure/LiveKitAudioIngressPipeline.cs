@@ -76,7 +76,7 @@ internal sealed class LiveKitAudioIngressPipeline(
             }
         }
         catch (OperationCanceledException) { logger.LogDebug("LiveKit ingress stream cancelled."); }
-        catch (Exception ex) { logger.LogDebug(ex, "LiveKit ingress stream ended."); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException or TimeoutException) { logger.LogDebug(ex, "LiveKit ingress stream ended."); }
     }
 
     private async Task ConsumeFramesAsync(
@@ -100,7 +100,7 @@ internal sealed class LiveKitAudioIngressPipeline(
             }
         }
         catch (OperationCanceledException) { return; }
-        catch (Exception ex) { logger.LogDebug(ex, "LiveKit ingress consumer stopped."); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or ObjectDisposedException or TimeoutException or System.Net.WebSockets.WebSocketException) { logger.LogDebug(ex, "LiveKit ingress consumer stopped."); }
     }
 
     private ParticipantSpeechTranscriber CreateTranscriber(

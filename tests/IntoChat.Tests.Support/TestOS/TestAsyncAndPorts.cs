@@ -20,8 +20,9 @@ namespace IntoChat.Testing
             {
                 if (Directory.Exists(path)) { Directory.Delete(path, recursive: true); }
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                _ = ex;
             }
         }
 
@@ -162,7 +163,7 @@ namespace IntoChat.Testing.Orleans
         {
             foreach (var listener in _listeners)
             {
-                try { listener.Stop(); } catch { }
+                try { listener.Stop(); } catch (Exception ex) when (ex is SocketException or ObjectDisposedException) { _ = ex; }
             }
         }
 

@@ -170,7 +170,7 @@ internal sealed partial class GeminiLiveRealtimeSession : IRealtimeClientSession
             }
         }
         catch (OperationCanceledException) { return; }
-        catch (Exception error)
+        catch (Exception error) when (error is WebSocketException or IOException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException or ObjectDisposedException)
         {
             if (_logger is not null) { WarnReceivingFrame(_logger, error); }
             _output.Writer.TryWrite(new ErrorRealtimeServerMessage { Type = RealtimeServerMessageType.Error, Error = new ErrorContent(error.Message) });

@@ -62,21 +62,4 @@ internal static class SalesIcpQualifierSkill
                 And script subscribes to "DecisionStimulus"
             """),
     ];
-
-    private static List<(string Action, string Prompt)> BuildTrainingSamples()
-    {
-        string[] tier1 = ["VP Engineering and CISO sponsor, approved 250k annual budget, SOC2 + Sovereign self-host requirement, Q1 deployment timeline #{0}", "CTO champion with signed security review, 400 seats, multi-year enterprise procurement active #{0}", "Director of Platform Engineering evaluating on-prem Sovereign AI cluster with allocated capex #{0}"];
-        string[] tier2 = ["Engineering manager exploring pilot in two quarters, no formal budget cycle yet, technical discovery stage #{0}", "Mid-market SaaS team comparing architecture options for next fiscal year roadmap #{0}", "Product lead interested in sandbox evaluation before executive committee review #{0}"];
-        string[] redFlag = ["Red flag: zero budget, free consumer hobbyist request, no executive sponsor, refuses compliance terms #{0}", "Red flag: unverified anonymous reseller demanding unrestricted API keys and bypassing security questionnaire #{0}", "Red flag: legacy single-user desktop request outside B2B enterprise ICP with zero timeline #{0}"];
-
-        var list = new List<(string Action, string Prompt)>(96);
-        for (var i = 0; i < 32; i++)
-        {
-            list.Add(("qualified-tier1", string.Format(tier1[i % tier1.Length], i)));
-            list.Add(("nurture-tier2", string.Format(tier2[i % tier2.Length], i)));
-            list.Add(("disqualified-red-flag", string.Format(redFlag[i % redFlag.Length], i)));
-        }
-
-        return list;
-    }
 }

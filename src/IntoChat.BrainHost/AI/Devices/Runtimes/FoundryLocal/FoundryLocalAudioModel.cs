@@ -96,7 +96,7 @@ internal sealed partial class FoundryLocalAudioModel(string modelId, ILogger log
         {
             await failedModel.UnloadAsync().ConfigureAwait(false);
         }
-        catch (Exception error)
+        catch (Exception error) when (error is InvalidOperationException or IOException or ObjectDisposedException or System.Runtime.InteropServices.ExternalException)
         {
             Warn_unloading_CUDA_Foundry_Local_model_b(logger, error);
         }
@@ -108,7 +108,7 @@ internal sealed partial class FoundryLocalAudioModel(string modelId, ILogger log
         {
             await target.UnloadAsync().ConfigureAwait(false);
         }
-        catch (Exception error)
+        catch (Exception error) when (error is InvalidOperationException or IOException or ObjectDisposedException or System.Runtime.InteropServices.ExternalException)
         {
             Warn_unloading_Foundry_Local_audio_model(log, error, target.Id);
         }

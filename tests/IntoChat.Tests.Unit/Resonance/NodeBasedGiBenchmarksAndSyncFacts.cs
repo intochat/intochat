@@ -70,11 +70,6 @@ public sealed class NodeBasedGiBenchmarksAndSyncFacts
     [Fact]
     public async Task Benchmark2_ParaphraseBasisResonance_MultiCompassCentroidActivatesSharedStablePatternAbove80PercentOverlap()
     {
-        var amnesicHome = new SovereignHome(
-            SovereignPersistenceMode.PortableAmnesic,
-            Path.Combine(Path.GetTempPath(), "ic-gi-bench2-" + Guid.NewGuid().ToString("N")),
-            IsInMemory: true,
-            IntoChat.Host.Custody.MasterKeyCustodyKind.EphemeralRam);
         var brain = new BrainId("owner");
         var vectors = new IntoChat.Modules.AI.Memory.InMemoryBrainVectorStore();
         var coordinator = new BrainResonanceCoordinator(vectors);

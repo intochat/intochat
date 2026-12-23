@@ -115,7 +115,7 @@ internal sealed class SandboxRuleExecutor(SandboxScriptCompiler? compiler = null
             alc.Unload();
             return (_cache[sourceSha], null);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is BadImageFormatException or FileLoadException or IOException or InvalidOperationException or TypeLoadException or MissingMethodException)
         {
             alc.Unload();
             return (null, Fail(compiledSha, $"Rule load failure: {ex.Message}"));

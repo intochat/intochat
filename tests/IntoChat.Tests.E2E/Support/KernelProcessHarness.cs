@@ -345,8 +345,9 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
                         .ConfigureAwait(false);
                     await _process.WaitForExitAsync(shutdownCts.Token).ConfigureAwait(false);
                 }
-                catch
+                catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or TimeoutException or InvalidOperationException)
                 {
+                    _ = ex;
                     TryKillProcess(_process);
                 }
             }
@@ -615,8 +616,9 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         {
             return process.HasExited ? process.ExitCode : -1;
         }
-        catch
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
         {
+            _ = ex;
             return -1;
         }
     }
@@ -627,8 +629,9 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         {
             return process.HasExited;
         }
-        catch
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
         {
+            _ = ex;
             return true;
         }
     }
@@ -643,8 +646,9 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
                 process.WaitForExit(TimeSpan.FromSeconds(5));
             }
         }
-        catch
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
         {
+            _ = ex;
         }
     }
 
@@ -666,8 +670,9 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
                 }
             }
         }
-        catch
+        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
         {
+            _ = ex;
         }
     }
 

@@ -135,7 +135,7 @@ public static class ShippedSkillCatalog
                     loaded.Add(bundle);
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException)
             {
                 Trace.TraceWarning($"[ShippedSkillCatalog] Skipping failed shipped skill bundle: {ex.GetType().Name}: {ex.Message}");
             }

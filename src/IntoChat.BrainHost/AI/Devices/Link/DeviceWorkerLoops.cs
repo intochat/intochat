@@ -96,7 +96,7 @@ internal sealed partial class DeviceWorker
         }
         catch (OperationCanceledException) when (sessionCt.IsCancellationRequested) { return TimeSpan.FromMilliseconds(-1); }
         catch (DeviceLinkRevokedException error) { onRevoked(error, "heartbeat"); return TimeSpan.FromMilliseconds(-1); }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException)
         {
             var backoff = ComputeBackoffDelay(failures + 1, _jitterProvider);
             _capabilities.MarkModelsDirty();
@@ -135,7 +135,7 @@ internal sealed partial class DeviceWorker
         }
         catch (OperationCanceledException) when (sessionCt.IsCancellationRequested) { return (false, TimeSpan.Zero); }
         catch (DeviceLinkRevokedException error) { onRevoked(error, "tunnel"); return (false, TimeSpan.Zero); }
-        catch (Exception error)
+        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException)
         {
             var backoff = ComputeBackoffDelay(failures + 1, _jitterProvider);
             _logger.LogWarning(error, "Device worker tunnel poll failed (attempt {Attempt}); backing off {DelayMs:F0} ms.", failures + 1, backoff.TotalMilliseconds);
@@ -148,7 +148,7 @@ internal sealed partial class DeviceWorker
         try { await _tunnel.ExecuteAsync(call, sessionCt).ConfigureAwait(false); }
         catch (OperationCanceledException ex) when (sessionCt.IsCancellationRequested) { _logger.LogDebug(ex, "Tunnel call {CallId} cancelled by session shutdown.", call.CallId); }
         catch (DeviceLinkRevokedException error) { onRevoked(error, call.Capability); }
-        catch (Exception error) { _logger.LogWarning(error, "Device worker could not answer tunnel call {CallId} ({Capability}) with {ErrorType}.", call.CallId, call.Capability, error.GetType().Name); }
+        catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException) { _logger.LogWarning(error, "Device worker could not answer tunnel call {CallId} ({Capability}) with {ErrorType}.", call.CallId, call.Capability, error.GetType().Name); }
     }
 
     private void OnSandboxConsentChanged(bool _) => ReleaseSignal(_heartbeatWake);

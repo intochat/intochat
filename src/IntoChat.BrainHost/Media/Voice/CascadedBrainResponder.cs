@@ -110,7 +110,7 @@ internal sealed class CascadedBrainResponder(
             await FinalizeTurnAsync(chat, prompt, finalText, replyTurnId, turnCts, sessionCt).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException or System.ClientModel.ClientResultException)
         {
             logger?.LogWarning(ex, "Cascaded voice turn failed.");
             await eventSink.PublishErrorAsync(ex.Message, CancellationToken.None).ConfigureAwait(false);

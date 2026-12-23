@@ -304,7 +304,7 @@ internal sealed class SiloRuntimeAdapter : INeuronRuntime
             {
                 if (host is not null)
                 {
-                    try { await host.StopAsync(CancellationToken.None).ConfigureAwait(false); } catch { }
+                    try { await host.StopAsync(CancellationToken.None).ConfigureAwait(false); } catch (Exception ex) when (ex is OperationCanceledException or TimeoutException or InvalidOperationException or ObjectDisposedException or IOException) { _ = ex; }
                     host.Dispose();
                 }
                 ports.Dispose();
@@ -375,8 +375,9 @@ internal sealed class SiloRuntimeAdapter : INeuronRuntime
             using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await _host.StopAsync(stopCts.Token).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException or InvalidOperationException or ObjectDisposedException or IOException)
         {
+            _ = ex;
         }
         _host.Dispose();
         _ports.Dispose();

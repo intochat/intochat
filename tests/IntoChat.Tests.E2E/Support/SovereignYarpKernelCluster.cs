@@ -151,8 +151,9 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
                         using var exitCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                         await proc.WaitForExitAsync(exitCts.Token).ConfigureAwait(false);
                     }
-                    catch
+                    catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or TimeoutException or InvalidOperationException)
                     {
+                        _ = ex;
                         if (!proc.HasExited)
                         {
                             proc.Kill(entireProcessTree: true);
@@ -248,7 +249,7 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
                 {
                     break;
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is HttpRequestException or IOException or TimeoutException or InvalidOperationException or TaskCanceledException)
                 {
                     Interlocked.Increment(ref total);
                     Interlocked.Increment(ref failed);

@@ -13,8 +13,6 @@ namespace IntoChat.Modules.Apps.Tests.Unit.Apps;
 
 public sealed class AppPrincipalFacts
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static readonly AppOrigin Shipped = new(ShippedApps.Publisher, new AppSource.Shipped(), "notes", "1.0.0");
 
     private static AppManifest Manifest(string title = "Notes") => new(title, "Keep notes", [], [], []);

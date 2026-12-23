@@ -175,12 +175,6 @@ public sealed class ConnectionsSettingsDomain(
                 new SettingsActionResult(result.Message, NavigateSection: "connections"))
             : (state with { Connections = state.Connections with { DeviceFlowStatus = result.Message } }, new SettingsActionResult(result.Message));
 
-    private static async Task<bool> IsManagedControlAsync(SettingsTurn turn, ConnectionsSettingsState connections, string control)
-    {
-        var managed = connections.ManagedControls ?? SettingsRules.ManagedControls((await turn.TryReadUserSettingsAsync())?.Variables);
-        return managed.Contains(control, StringComparer.Ordinal);
-    }
-
     internal static async Task<ConnectionsView> ProjectAsync(SettingsTurn turn)
         => turn.BrainId is { Value.Length: > 0 }
             ? await turn.ReadOptionalAsync<IConnectionCatalog, ConnectionsView>("main", static c => c.Project(), "IConnectionCatalog.Project", new ConnectionsView([], [])) ?? new ConnectionsView([], [])
