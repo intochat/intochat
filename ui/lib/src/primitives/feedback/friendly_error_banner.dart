@@ -5,13 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../primitives/actions/button.dart';
-import '../primitives/actions/icon_button.dart';
-import '../theme/colors/ui_colors.dart';
-import '../theme/tokens/ui_shadows.dart';
-import '../theme/mix/ui_theme.dart';
-import '../theme/tokens/ui_tokens.dart';
-import 'friendly_error_formatter.dart';
+import '../actions/button.dart';
+import '../actions/icon_button.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_shadows.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../core/friendly_error_formatter.dart';
 
 class FriendlyErrorBanner extends StatelessWidget {
   const FriendlyErrorBanner({
