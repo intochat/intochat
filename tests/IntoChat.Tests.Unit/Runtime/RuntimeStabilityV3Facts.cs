@@ -57,17 +57,6 @@ public sealed class RuntimeStabilityV3Facts
         Assert.Empty(logger.Levels);
     }
 
-    [Theory]
-    [InlineData("The SSL connection could not be established, see inner exception.", true)]
-    [InlineData("System.Security.Authentication.AuthenticationException: The remote certificate is invalid.", true)]
-    [InlineData("Connection refused", true)]
-    [InlineData("NullReferenceException in user script", false)]
-    [InlineData("", false)]
-    public void BehaviorHostNeuron_classifies_transient_ssl_and_transport_errors(string message, bool expected)
-    {
-        Assert.Equal(expected, BehaviorCompilationService.IsTransientTransportError(message));
-    }
-
     [Fact]
     public void Resonance_and_BrainMind_wire_methods_are_marked_Interleaves()
     {

@@ -1,200 +1,159 @@
-using System.Collections.Concurrent;
 using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Kernel;
 using IntoChat.Scripting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.Modules.Apps.Scripts;
 
 [Neuron("behavior.host")]
 [OwnerSurface]
-internal sealed partial class BehaviorHostNeuron(
-    IServiceProvider? services = null,
+internal sealed class BehaviorHostNeuron(
     IBehaviorScriptCompiler? compiler = null,
-    IHeldSynapses? held = null,
-    ISandboxRuntimeBridge? sandboxBridge = null,
-    IBehaviorSandboxExecutor? sandboxExecutor = null,
-    ISimulatedScriptRunner? simulatedRunner = null,
-    ILogger<BehaviorHostNeuron>? logger = null) : Neuron<BehaviorHostState>, IBehaviorHost
+    IBehaviorSandboxExecutor? executor = null,
+    IBehaviorGrantPort? grants = null) : Neuron<BehaviorHostState>, IBehaviorHost
 {
-    private readonly IHeldSynapses? _held = held;
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<BehaviorHostNeuron>.Instance;
-    private readonly ConcurrentDictionary<string, MountedBehaviorInstance> _mounted = new(StringComparer.Ordinal);
-    private readonly SemaphoreSlim _mountGate = new(1, 1);
-    private readonly BehaviorGrantCoordinator _grants = new(services, (ILogger?)logger ?? NullLogger<BehaviorHostNeuron>.Instance);
-    private readonly BehaviorCompilationService _compilerService = new(services, compiler, sandboxBridge, sandboxExecutor, simulatedRunner, (ILogger?)logger ?? NullLogger<BehaviorHostNeuron>.Instance);
-
     static BehaviorHostNeuron() => RuntimeProtocol.Register(BehaviorHostJsonContext.Default);
-
-    protected override async Task OnActivate(CancellationToken cancellationToken)
-    {
-        foreach (var record in State.Mounted ?? [])
-        {
-            if (cancellationToken.IsCancellationRequested) { break; }
-            try { await BehaviorHostLifecycleHelper.ActivatePersistedAsync(record, HostContext(), _mounted, _grants, _compilerService, _logger, cancellationToken).ConfigureAwait(true); }
-            catch (Exception error) when (error is not OperationCanceledException) { LogRestoreFailed(_logger, error, record.ScriptId); }
-        }
-    }
-
-    protected override async Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
-    {
-        var snapshot = _mounted.Values.ToArray();
-        foreach (var instance in snapshot) { await BehaviorHostLifecycleHelper.DrainAndUnloadAsync(instance, Id.Brain, _held, false, _logger, cancellationToken).ConfigureAwait(true); }
-        _mounted.Clear();
-        if ((State.Mounted?.Length ?? 0) > 0)
-        {
-            try { await Store(State with { Mounted = [.. snapshot.Select(static s => s.ToPersisted())] }).ConfigureAwait(true); }
-            catch (Exception error) when (error is not OperationCanceledException) { LogDeactivateFlushFailed(_logger, error); }
-        }
-    }
 
     public Task<BehaviorCapabilities> InspectCapabilities(string scriptId, string csharpSource, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
         ct.ThrowIfCancellationRequested();
-        return _compilerService.ResolveCompiler().InspectBehaviorCapabilitiesAsync(scriptId.Trim(), csharpSource ?? string.Empty, ct);
+        return ResolveCompiler().InspectBehaviorCapabilitiesAsync(scriptId.Trim(), csharpSource ?? string.Empty, ct);
     }
 
-    public async Task<BehaviorMountResult> Mount(string scriptId, string csharpSource, string approvedSha256, string? experienceId = null, CancellationToken ct = default)
+    public async Task<BehaviorMountResult> Mount(
+        string scriptId,
+        string csharpSource,
+        string approvedSha256,
+        string? experienceId = null,
+        CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
+        RequireMountAuthority(Context.Caller);
         var normalizedId = IScriptCursor.Name(scriptId.Trim());
         var source = csharpSource ?? string.Empty;
-        BehaviorGrantCoordinator.RequireMountAuthority(Context.Caller);
-        if (!BehaviorCompilationService.VerifyApprovedDigest(normalizedId, source, approvedSha256, out var digestError))
-        { return new BehaviorMountResult(false, null, [digestError!]); }
-        var compilation = await _compilerService.ResolveCompiler().CompileBehaviorScriptAsync(normalizedId, source, ct).ConfigureAwait(true);
-        if (!compilation.Succeeded) { return new BehaviorMountResult(false, null, compilation.Errors); }
-        await _mountGate.WaitAsync(ct).ConfigureAwait(true);
-        try { return await MountLockedAsync(normalizedId, source, compilation, experienceId, ct).ConfigureAwait(true); }
-        finally { _mountGate.Release(); }
+        if (!VerifyApprovedDigest(normalizedId, source, approvedSha256, out var digestError))
+        {
+            return new BehaviorMountResult(false, null, [digestError!]);
+        }
+
+        var compilation = await ResolveCompiler().CompileBehaviorScriptAsync(normalizedId, source, ct).ConfigureAwait(true);
+        if (!compilation.Succeeded)
+        {
+            return new BehaviorMountResult(false, null, compilation.Errors);
+        }
+
+        return await DeployAndStoreAsync(normalizedId, source, compilation, experienceId, ct).ConfigureAwait(true);
     }
 
     public async Task<bool> Unmount(string scriptId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
+        RequireMountAuthority(Context.Caller);
         var normalizedId = IScriptCursor.Name(scriptId.Trim());
-        BehaviorGrantCoordinator.RequireMountAuthority(Context.Caller);
-        await _mountGate.WaitAsync(ct).ConfigureAwait(true);
-        try
+        if (executor is not null)
         {
-            var removedLive = _mounted.TryRemove(normalizedId, out var existing);
-            if (existing is not null) { await BehaviorHostLifecycleHelper.DrainAndUnloadAsync(existing, Id.Brain, _held, true, _logger, ct).ConfigureAwait(true); }
-            else if (_held is not null) { await _held.Release(IScriptCursor.Subscriber(Id.Brain.Value, normalizedId, null), ct).ConfigureAwait(true); }
-            var current = State.Mounted ?? [];
-            var next = current.Where(r => !string.Equals(r.ScriptId, normalizedId, StringComparison.Ordinal)).ToArray();
-            if (next.Length != current.Length) { await Store(State with { Mounted = next }).ConfigureAwait(true); }
-            await _grants.RevokeGrantsAsync(Id.Brain, Context.Caller, normalizedId, ct).ConfigureAwait(true);
-            return removedLive || next.Length != current.Length;
+            await executor.UnloadBehaviorAsync(Id.Brain.Value, normalizedId, ct).ConfigureAwait(true);
         }
-        finally { _mountGate.Release(); }
+
+        if (grants is not null)
+        {
+            await grants.RevokeAsync(Id.Brain, normalizedId, ct).ConfigureAwait(true);
+        }
+
+        var next = State.Remove(normalizedId, out var removed);
+        if (removed)
+        {
+            await Store(next).ConfigureAwait(true);
+        }
+
+        return removed;
     }
 
     public async Task<bool> RefreshGrants(string scriptId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
+        RequireMountAuthority(Context.Caller);
         var normalizedId = IScriptCursor.Name(scriptId.Trim());
-        BehaviorGrantCoordinator.RequireMountAuthority(Context.Caller);
-        if (_mounted.TryGetValue(normalizedId, out var live))
+        if (State.Find(normalizedId) is not { } persisted)
         {
-            var scoped = live.Capabilities.ScopedContracts;
-            if (scoped.Length == 0 && !string.IsNullOrWhiteSpace(live.Source))
+            return false;
+        }
+
+        var scoped = persisted.ScopedContracts;
+        if (scoped.Length == 0 && !string.IsNullOrWhiteSpace(persisted.CSharpSource))
+        {
+            scoped = (await ResolveCompiler().InspectBehaviorCapabilitiesAsync(normalizedId, persisted.CSharpSource, ct).ConfigureAwait(true)).ScopedContracts;
+        }
+
+        if (grants is not null)
+        {
+            await grants.GrantAsync(Id.Brain, normalizedId, scoped, ct).ConfigureAwait(true);
+        }
+
+        return true;
+    }
+
+    public Task<BehaviorScriptManifest[]> ListMounted(CancellationToken ct = default)
+        => Task.FromResult((State.Mounted ?? []).Select(static r => r.ToManifest()).ToArray());
+
+    private async Task<BehaviorMountResult> DeployAndStoreAsync(
+        string normalizedId,
+        string source,
+        BehaviorScriptCompilation compilation,
+        string? experienceId,
+        CancellationToken ct)
+    {
+        if (grants is not null)
+        {
+            await grants.GrantAsync(Id.Brain, normalizedId, compilation.Capabilities.ScopedContracts, ct).ConfigureAwait(true);
+        }
+
+        if (executor is not null)
+        {
+            var deploy = await executor.DeployBehaviorAsync(
+                Id.Brain, normalizedId, compilation.Capabilities.Sha256, compilation.AssemblyBytes,
+                compilation.Capabilities.ScopedContracts, compilation.Capabilities.SubscribedSignals, ct).ConfigureAwait(true);
+            if (!deploy.Succeeded)
             {
-                scoped = (await _compilerService.ResolveCompiler().InspectBehaviorCapabilitiesAsync(normalizedId, live.Source, ct).ConfigureAwait(true)).ScopedContracts;
+                return new BehaviorMountResult(false, null, [deploy.Error ?? $"Sandbox rejected behavior '{normalizedId}'."]);
             }
-            await _grants.EnsureGrantsAsync(Id.Brain, Context.Caller, normalizedId, scoped, live.OwnerPrincipalId, live.OwnerAccountId, ct).ConfigureAwait(true);
+        }
+
+        var entry = new PersistedBehaviorScript(
+            normalizedId, compilation.Capabilities.Sha256, source,
+            compilation.Capabilities.ScopedContracts, compilation.Capabilities.SubscribedSignals,
+            BehaviorMountStatus.Running, [], experienceId, Context.Time.GetUtcNow(),
+            null, 0, Context.Caller?.For?.Principal, Context.Caller?.For?.Account);
+        await Store(State.Upsert(entry)).ConfigureAwait(true);
+        return new BehaviorMountResult(true, entry.ToManifest(), []);
+    }
+
+    private IBehaviorScriptCompiler ResolveCompiler()
+        => compiler
+            ?? IBehaviorScriptCompiler.TestDefault
+            ?? throw new InvalidOperationException($"{nameof(IBehaviorScriptCompiler)} is not registered.");
+
+    private static void RequireMountAuthority(Caller? caller)
+    {
+        if (caller is not null && caller.Actor is not (Actor.Person or Actor.Kernel))
+        {
+            throw new UnauthorizedAccessException(
+                $"Mounting or unmounting behavior scripts requires a Person or Kernel caller (received {caller.Actor.GetType().Name}).");
+        }
+    }
+
+    private static bool VerifyApprovedDigest(string scriptId, string source, string approvedSha256, out string? error)
+    {
+        var actualSha = CanonicalSha256.Hex(source);
+        if (!string.IsNullOrWhiteSpace(approvedSha256)
+            && string.Equals(approvedSha256.Trim(), actualSha, StringComparison.OrdinalIgnoreCase))
+        {
+            error = null;
             return true;
         }
 
-        if ((State.Mounted ?? []).FirstOrDefault(r => string.Equals(r.ScriptId, normalizedId, StringComparison.Ordinal)) is { } persisted)
-        {
-            var scoped = persisted.ScopedContracts;
-            if (scoped.Length == 0 && !string.IsNullOrWhiteSpace(persisted.CSharpSource))
-            {
-                scoped = (await _compilerService.ResolveCompiler().InspectBehaviorCapabilitiesAsync(normalizedId, persisted.CSharpSource, ct).ConfigureAwait(true)).ScopedContracts;
-            }
-            await _grants.EnsureGrantsAsync(Id.Brain, Context.Caller, normalizedId, scoped, persisted.OwnerPrincipalId, persisted.OwnerAccountId, ct).ConfigureAwait(true);
-            return true;
-        }
-
+        error = $"Approval digest mismatch for '{scriptId}': expected '{approvedSha256}', actual '{actualSha}'.";
         return false;
     }
-
-    public async Task<BehaviorScriptManifest[]> ListMounted(CancellationToken ct = default)
-    {
-        var list = new List<BehaviorScriptManifest>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var instance in _mounted.Values.OrderBy(static i => i.ScriptId, StringComparer.Ordinal))
-        {
-            seen.Add(instance.ScriptId);
-            list.Add(await BehaviorHostLifecycleHelper.BuildManifestAsync(instance, Id.Brain, _held, Context.SignalHistory, ct).ConfigureAwait(true));
-        }
-        foreach (var persisted in (State.Mounted ?? []).OrderBy(static r => r.ScriptId, StringComparer.Ordinal))
-        {
-            if (seen.Contains(persisted.ScriptId)) { continue; }
-            var cursors = persisted.Cursors.Select(static c => new BehaviorSignalCursor(c.SignalAlias, c.Position, c.Position, c.SourceFilter)).ToArray();
-            list.Add(new(persisted.ScriptId, persisted.Sha256, persisted.ScopedContracts, persisted.SubscribedSignals, persisted.Status, cursors,
-                persisted.ExperienceId, persisted.MountedAt, persisted.LastError, persisted.ProcessedCount, persisted.CSharpSource));
-        }
-        return [.. list];
-    }
-
-    private async Task<BehaviorMountResult> MountLockedAsync(
-        string normalizedId, string source, BehaviorScriptCompilation compilation, string? experienceId, CancellationToken ct)
-    {
-        var (ownerPrincipalId, ownerAccountId, preservedCursors) = await PrepareMountCursorsAsync(normalizedId, compilation.Capabilities.SubscribedSignals, ct).ConfigureAwait(true);
-        await _grants.EnsureGrantsAsync(Id.Brain, Context.Caller, normalizedId, compilation.Capabilities.ScopedContracts, ownerPrincipalId, ownerAccountId, ct).ConfigureAwait(true);
-        var instance = await _compilerService.StartMountAsync(HostContext(), normalizedId, source, compilation, preservedCursors,
-            experienceId, Context.Time.GetUtcNow(), 0, ownerPrincipalId, ownerAccountId, ct).ConfigureAwait(true);
-        _mounted[normalizedId] = instance;
-        await Store(State with { Mounted = [.. _mounted.Values.OrderBy(static i => i.ScriptId, StringComparer.Ordinal).Select(static i => i.ToPersisted())] }).ConfigureAwait(true);
-        return new BehaviorMountResult(true, await BehaviorHostLifecycleHelper.BuildManifestAsync(instance, Id.Brain, _held, Context.SignalHistory, ct).ConfigureAwait(true), []);
-    }
-
-    private async Task<(string? Principal, string? Account, Dictionary<string, PersistedBehaviorCursor> Cursors)> PrepareMountCursorsAsync(
-        string normalizedId, string[] aliases, CancellationToken ct)
-    {
-        string? ownerPrincipal = Context.Caller?.For?.Principal, ownerAccount = Context.Caller?.For?.Account;
-        var cursors = new Dictionary<string, PersistedBehaviorCursor>(StringComparer.Ordinal);
-        if (_mounted.TryRemove(normalizedId, out var existing))
-        {
-            ownerPrincipal ??= existing.OwnerPrincipalId; ownerAccount ??= existing.OwnerAccountId;
-            foreach (var c in existing.SnapshotCursors()) { cursors[c.StreamKey] = c; }
-            await BehaviorHostLifecycleHelper.DrainAndUnloadAsync(existing, Id.Brain, _held, false, _logger, ct).ConfigureAwait(true);
-        }
-        else if ((State.Mounted ?? []).FirstOrDefault(r => string.Equals(r.ScriptId, normalizedId, StringComparison.Ordinal)) is { } prior)
-        {
-            ownerPrincipal ??= prior.OwnerPrincipalId; ownerAccount ??= prior.OwnerAccountId;
-            foreach (var c in prior.Cursors) { cursors[c.StreamKey] = c; }
-        }
-        if (aliases.Length > 0)
-        {
-            var multiKey = MountedBehaviorInstance.StreamKeyOf(aliases, null);
-            var head = Context.SignalHistory is { } h ? (await h.Read(long.MaxValue, 1, ct).ConfigureAwait(true)).Last : 0;
-            if (!cursors.ContainsKey(multiKey)) { cursors[multiKey] = new(multiKey, aliases[0], head, null); }
-            if (_held is not null) { await _held.Hold(new(IScriptCursor.Subscriber(Id.Brain.Value, normalizedId, null), aliases, null), cursors[multiKey].Position, ct).ConfigureAwait(true); }
-        }
-        return (ownerPrincipal, ownerAccount, cursors);
-    }
-
-    private MountedBehaviorContext HostContext()
-        => new(Brain, Id.Brain, Context.Caller, _held, Context.SignalHistory, Context.Time, AckStreamAsync);
-
-    private async Task AckStreamAsync(MountedBehaviorInstance instance, string streamKey, string[] streamAliases, string signalAlias, string? sourceFilter, long sequence, CancellationToken ct)
-    {
-        instance.UpdateCursor(streamKey, signalAlias, sequence, sourceFilter);
-        if (_held is not null)
-        {
-            var source = IScriptCursor.Publisher(sourceFilter);
-            await _held.Advance(new(IScriptCursor.Subscriber(Id.Brain.Value, instance.ScriptId, source), streamAliases.Length > 0 ? streamAliases : [signalAlias], source), sequence, ct).ConfigureAwait(true);
-        }
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to restore mounted behavior script '{ScriptId}' on activation.")]
-    private static partial void LogRestoreFailed(ILogger logger, Exception error, string scriptId);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to flush behavior host state during deactivation.")]
-    private static partial void LogDeactivateFlushFailed(ILogger logger, Exception error);
 }

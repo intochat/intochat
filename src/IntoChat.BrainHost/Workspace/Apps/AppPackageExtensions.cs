@@ -1,7 +1,5 @@
 using System.Text;
-using System.Text.Json;
 using IntoChat.Invocation;
-using IntoChat.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -53,27 +51,4 @@ internal static partial class AppPackageExtensions
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Malformed package manifest JSON; synthesizing AppPackage from source files.")]
     private static partial void WarnMalformedManifest(ILogger logger, Exception exception);
-}
-
-internal sealed class NullSandboxRuntimeBridge : ISandboxRuntimeBridge
-{
-    public Task<SandboxDeploymentResult> DeployPackageAsync(string brainId, AppPackage package, string? settingsJson, string? stateJson, CancellationToken cancellationToken = default)
-        => DeployPackageAsync(brainId, package, [], stateJson, settingsJson, cancellationToken);
-
-    public Task<SandboxDeploymentResult> DeployPackageAsync(
-        string brainId, AppPackage package, byte[] assemblyBytes, string? stateJson, string? settingsJson, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(new SandboxDeploymentResult(true, null, package.Needs.Signals, package.Needs.Schedules,
-            [.. package.Needs.Commands.Select(c => c.Name)], new View(package.Title, new Column([new Text(package.Summary)]))));
-    }
-
-    public Task<SandboxDispatchResult> DispatchSignalAsync(string brainId, string appKey, string signalName, string payloadJson, CancellationToken cancellationToken = default)
-        => Task.FromResult(new SandboxDispatchResult(false, null, null, null, "External sandbox URL is not configured."));
-
-    public Task<SandboxDispatchResult> DispatchCommandAsync(string brainId, string appKey, string command, string? payloadJson = null, CancellationToken cancellationToken = default)
-        => Task.FromResult(new SandboxDispatchResult(false, null, null, null, "External sandbox URL is not configured."));
-
-    public Task ForwardSignalAsync(string brainId, string signalName, string payloadJson, CancellationToken cancellationToken = default) => Task.CompletedTask;
-    public Task UnloadAsync(string brainId, string appKey, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
