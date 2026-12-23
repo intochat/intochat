@@ -4,15 +4,13 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using IntoChat.Capabilities.Http;
-using IntoChat.Release;
-using IntoChat.Release.Distribution;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.Aspire.Hosting;
 
-public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRelease? release, IEgress? egress = null, ILogger? logger = null)
+public sealed class CandidateVerifier(IConfiguration configuration, IEgress? egress = null, ILogger? logger = null)
 {
     private readonly ILogger _logger = logger ?? NullLogger.Instance;
 

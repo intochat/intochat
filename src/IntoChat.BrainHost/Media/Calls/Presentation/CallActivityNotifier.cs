@@ -1,9 +1,9 @@
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Voice;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -23,13 +23,13 @@ internal static class CallActivityNotifier
         ILogger logger,
         string? callHost = null)
     {
+        _ = brains;
         try
         {
             var convKey = CallTargetResolver.NormalizeConversationKey(canonicalConversationId, hostBrain.Value);
-            var convNeuronId = new NeuronId(hostBrain, IConversation.Type, convKey);
             using var hostScope = await EnterHostScopeAsync(hostBrain, services).ConfigureAwait(false);
-            await brains.Get<IConversation>(convNeuronId)
-                .NotifyCallActivity(roomId, active, videoEnabled, hostBrain: callHost)
+            await ChatThreadHandle.For(services, hostBrain, convKey)
+                .NotifyCallActivityAsync(roomId, active, videoEnabled, hostBrain: callHost)
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

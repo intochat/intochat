@@ -1,9 +1,10 @@
 using DigitalBrain;
 using IntoChat.Brains;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.Apps.Social;
-using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -39,30 +40,30 @@ internal static class SpaceEndpoints
     private static void MapSpaceRoutes(RouteGroupBuilder group)
     {
         group.MapGet("", (INeuronProxies brain, CancellationToken ct) => EndpointErrorResults.RespondAsync(async () =>
-            EndpointErrorResults.Json(await Directory(brain).ListSpaces(ct).ConfigureAwait(false), ChatWorkspaceJsonContext.Default.SpaceSummaryDtoArray)));
+            EndpointErrorResults.Json(await Directory(brain).ListSpaces(ct).ConfigureAwait(false), ChatJsonContext.Default.SpaceSummaryDtoArray)));
 
         group.MapPost("", (CreateSpaceRequest body, INeuronProxies brain, CancellationToken ct) => EndpointErrorResults.RespondAsync(async () =>
         {
             ArgumentNullException.ThrowIfNull(body);
             var created = await Directory(brain).CreateSpace(body.Title, body.SpaceId, body.Icon, body.AccentHex, ct).ConfigureAwait(false);
-            return EndpointErrorResults.Json(created, ChatWorkspaceJsonContext.Default.SpaceSnapshotDto);
+            return EndpointErrorResults.Json(created, ChatJsonContext.Default.SpaceSnapshotDto);
         }));
 
         group.MapPost("/join", (RedeemSpaceInviteRequest body, INeuronProxies brain, CancellationToken ct) => EndpointErrorResults.RespondAsync(async () =>
         {
             ArgumentNullException.ThrowIfNull(body);
             var joined = await Directory(brain).JoinByInvite(body.InviteUri, body.DisplayName, ct).ConfigureAwait(false);
-            return EndpointErrorResults.Json(joined, ChatWorkspaceJsonContext.Default.SpaceSnapshotDto);
+            return EndpointErrorResults.Json(joined, ChatJsonContext.Default.SpaceSnapshotDto);
         }));
 
         group.MapGet("/{spaceId}", (string spaceId, INeuronProxies brain, CancellationToken ct) => EndpointErrorResults.RespondAsync(async () =>
-            EndpointErrorResults.Json(await Space(brain, spaceId).GetSnapshot(ct).ConfigureAwait(false), ChatWorkspaceJsonContext.Default.SpaceSnapshotDto)));
+            EndpointErrorResults.Json(await Space(brain, spaceId).GetSnapshot(ct).ConfigureAwait(false), ChatJsonContext.Default.SpaceSnapshotDto)));
 
         group.MapPut("/{spaceId}", (string spaceId, ConfigureSpaceRequest body, INeuronProxies brain, CancellationToken ct) => EndpointErrorResults.RespondAsync(async () =>
         {
             ArgumentNullException.ThrowIfNull(body);
             var snap = await Space(brain, spaceId).ConfigureSpace(body.Title, body.Icon, body.AccentHex, ct).ConfigureAwait(false);
-            return EndpointErrorResults.Json(snap, ChatWorkspaceJsonContext.Default.SpaceSnapshotDto);
+            return EndpointErrorResults.Json(snap, ChatJsonContext.Default.SpaceSnapshotDto);
         }));
     }
 
@@ -72,14 +73,14 @@ internal static class SpaceEndpoints
         {
             ArgumentNullException.ThrowIfNull(body);
             var cat = await Space(brain, spaceId).UpsertCategory(body.Title, body.CategoryId, body.Order, ct).ConfigureAwait(false);
-            return EndpointErrorResults.Json(cat, ChatWorkspaceJsonContext.Default.SpaceCategoryDto);
+            return EndpointErrorResults.Json(cat, ChatJsonContext.Default.SpaceCategoryDto);
         }));
 
         group.MapPost("/{spaceId}/channels", (string spaceId, CreateChannelRequest body, INeuronProxies brain, CancellationToken ct) => EndpointErrorResults.RespondAsync(async () =>
         {
             ArgumentNullException.ThrowIfNull(body);
             var ch = await Space(brain, spaceId).CreateChannel(body.Name, body.Kind, body.CategoryId, body.Topic, ct).ConfigureAwait(false);
-            return EndpointErrorResults.Json(ch, ChatWorkspaceJsonContext.Default.SpaceChannelDto);
+            return EndpointErrorResults.Json(ch, ChatJsonContext.Default.SpaceChannelDto);
         }));
 
         group.MapDelete("/{spaceId}/channels/{channelId}", (string spaceId, string channelId, INeuronProxies brain, CancellationToken ct) => EndpointErrorResults.RespondAsync(async () =>
@@ -92,7 +93,7 @@ internal static class SpaceEndpoints
         {
             ArgumentNullException.ThrowIfNull(body);
             var member = await Space(brain, spaceId).UpsertMember(new AccountId(body.Account), body.DisplayName, body.Role, body.IsAgent, ct).ConfigureAwait(false);
-            return EndpointErrorResults.Json(member, ChatWorkspaceJsonContext.Default.SpaceMemberDto);
+            return EndpointErrorResults.Json(member, ChatJsonContext.Default.SpaceMemberDto);
         }));
 
         group.MapDelete("/{spaceId}/members/{account}", (string spaceId, string account, INeuronProxies brain, CancellationToken ct) => EndpointErrorResults.RespondAsync(async () =>
@@ -112,7 +113,7 @@ internal static class SpaceEndpoints
         {
             ArgumentNullException.ThrowIfNull(body);
             var skill = await Space(brain, spaceId).CrystallizeThreadSkill(body.ChannelId, body.Title, body.Summary, ct).ConfigureAwait(false);
-            return EndpointErrorResults.Json(skill, ChatWorkspaceJsonContext.Default.CrystallizedThreadSkillDto);
+            return EndpointErrorResults.Json(skill, ChatJsonContext.Default.CrystallizedThreadSkillDto);
         }));
     }
 

@@ -1,13 +1,13 @@
 using System.Collections.Concurrent;
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Host.Brains;
-using IntoChat.Host.Conversations;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Voice;
 using IntoChat.Modules.Devices.Voice;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using LiveKit.Rtc;
 using Microsoft.Extensions.Configuration;
@@ -25,13 +25,13 @@ internal sealed class InoLiveKitSessionHost(
     CallerAuthority edge,
     TimeProvider clock,
     ILogger<InoLiveKitSessionHost> logger,
-    ConversationDefaults? defaults = null,
+    IServiceProvider services,
     IIdentityClient? identity = null,
     CallRecordRecorder? recordRecorder = null,
     NeuronSurface? surface = null,
     IVoiceActivityDetector? vad = null) : IInoCallAgentHost, IAsyncDisposable
 {
-    private string DefaultAgentId => (defaults ?? ConversationDefaults.Generic).DefaultAgentId;
+    private string DefaultAgentId => ChatDefaults.DefaultAgentId;
     internal string EventTopic => $"{DefaultAgentId}.call.events";
     internal string ControlTopic => $"{DefaultAgentId}.call.control";
     internal string AgentIdentity => $"agent-{DefaultAgentId}";
@@ -144,7 +144,7 @@ internal sealed class InoLiveKitSessionHost(
         tracker.AttachEvents(fallbackSink);
         var runtime = new LiveKitSessionRunner(
             this, active, hostBrain, roomId, conversationId, videoEnabled, voicePreferences, callRecord, tracker, transcript, transcripts, fallbackSink,
-            voiceClients, neuronProxies, brains, edge, clock, logger, identity, recordRecorder, surface, vad);
+            voiceClients, neuronProxies, brains, edge, clock, logger, services, identity, recordRecorder, surface, vad);
         await runtime.RunAsync(ct).ConfigureAwait(false);
     }
 

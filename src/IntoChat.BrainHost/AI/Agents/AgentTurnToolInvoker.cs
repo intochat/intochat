@@ -1,10 +1,10 @@
 using IntoChat.Access;
-using IntoChat.Host.Http.Surface;
+using IntoChat.Chat;
 using IntoChat.Contracts;
+using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Modules.Flutter.Screens;
 using IntoChat.Modules.Web;
 using IntoChat.Neurons;

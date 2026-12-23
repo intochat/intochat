@@ -1,6 +1,6 @@
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Prompts;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;

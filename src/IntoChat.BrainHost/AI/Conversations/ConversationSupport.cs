@@ -1,19 +1,17 @@
 using IntoChat.Access;
 using IntoChat.Brains;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Host.Conversations;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using IntoChat.State;
 using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using ContractState = IntoChat.Modules.Flutter.Conversations.ConversationState;
 
 namespace IntoChat.Modules.AI.Conversations;
 
@@ -33,17 +31,17 @@ internal sealed class ConversationSupport(
 
     public ISecretRedactor? Redactor { get; } = redactor ?? (services is not null ? new SecretRedactor(services) : null);
     public ConversationRoomSupport Room { get; } = new(services, context, brain, id, () => OwnModuleIfForeignCore(services, context, id), logger);
-    public ConversationDefaults Defaults => services?.GetService<ConversationDefaults>() ?? ConversationDefaults.Generic;
-    public string DefaultAgentId => Defaults.DefaultAgentId;
+    public string DefaultAgentId => ChatDefaults.DefaultAgentId;
     public bool IsVirtualClock => !ReferenceEquals(context.Time, TimeProvider.System);
     public string Scope => BrainKey.ScopeOf(id.FullKey()) ?? id.Brain.Value;
-    public IConversationMigrationService? MigrationService => services?.GetService<IConversationMigrationService>();
     public INeuronProxies? Proxies => services?.GetService<INeuronProxies>();
     public IBrainCasStore? CasStore => services?.GetService<IBrainCasStore>();
     private ConversationMessagePrep Prep => _prep ??= new(clock, DefaultAgentId, Mask, EnforceTrialTurnPolicyAsync, Attachments);
 
     public IPersonalMemory? PersonalMemory(BrainId targetBrain)
-        => targetBrain == id.Brain ? brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey) : Proxies?.Get<IPersonalMemory>(new NeuronId(targetBrain, "ai.personal-memory", IPersonalMemory.DefaultKey));
+        => targetBrain == id.Brain
+            ? brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
+            : Proxies?.Get<IPersonalMemory>(new NeuronId(targetBrain, "ai.personal-memory", IPersonalMemory.DefaultKey));
 
     public SharedThreadAttachments Attachments(ConversationId convId)
         => _attachments ??= new(services!, context, id, convId, Mask, OwnModuleIfForeign, logger);
@@ -55,28 +53,23 @@ internal sealed class ConversationSupport(
 
     public static ConversationId ParseConvId(NeuronId id)
     {
-        const string prefix = ConversationMigrationService.ConversationsKeyPrefix;
+        const string prefix = ChatDefaults.ThreadKeyPrefix;
         var raw = id.Key.StartsWith(prefix, StringComparison.Ordinal) ? id.Key[prefix.Length..] : id.Key.Replace('/', '-');
-        return ConversationId.TryParse(raw, out var parsed) ? parsed : ConversationId.Parse("main");
+        return ConversationId.TryParse(raw, out var parsed) ? parsed : ConversationId.Parse(ChatDefaults.MainThreadId);
     }
 
-    public static bool IsPostureLocked(ConversationState s) =>
-        s.PostureLocked || s.Log.Length > 0 || s.ArchivedPages.Length > 0 || s.Agents.Length > 0 || s.Participants.Length > 0 || s.Members.Length > 0 || s.PinnedScreens.Length > 0;
+    public static bool IsPostureLocked(ConversationState s)
+        => s.PostureLocked || s.Log.Length > 0 || s.ArchivedPages.Length > 0 || s.Agents.Length > 0 || s.Participants.Length > 0 || s.Members.Length > 0 || s.PinnedScreens.Length > 0;
 
     public static void ValidateKindMatchesPosture(ThreadTrustPosture posture, ThreadKind kind)
     {
-        var valid = posture switch { ThreadTrustPosture.OwnerTrusted => kind is ThreadKind.DirectAssistant or ThreadKind.Squad, ThreadTrustPosture.CrossBrainShared => kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom, _ => false };
+        var valid = (posture == ThreadTrustPosture.OwnerTrusted && kind is ThreadKind.DirectAssistant or ThreadKind.Squad)
+            || (posture == ThreadTrustPosture.CrossBrainShared && kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom);
         if (!valid) { throw new ArgumentException($"ThreadKind '{kind}' is incompatible with ThreadTrustPosture '{posture}'.", nameof(kind)); }
     }
 
     public IDisposable? OwnModuleIfForeign() => OwnModuleIfForeignCore(services, context, id);
-
-    public IDisposable? ModuleOf(BrainId targetBrain)
-    {
-        if (targetBrain == id.Brain) { return null; }
-        var edge = services?.GetService<CallerAuthority>();
-        return edge?.Enter(edge.Module(AIModule.ModuleName, targetBrain));
-    }
+    public IDisposable? ModuleOf(BrainId targetBrain) => targetBrain == id.Brain ? null : services?.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Module(AIModule.ModuleName, targetBrain)) : null;
 
     public async Task EnforceTrialTurnPolicyAsync()
     {
@@ -92,26 +85,6 @@ internal sealed class ConversationSupport(
                 $"You've reached the {ephemeral.MaxTrialTurns}-turn trial limit. Sign in to claim this workspace and continue your conversation without losing anything.",
                 id.FullKey(), CapabilityDecision.TrialTurnsExhaustedCode, remainingTurns: 0));
         }
-    }
-
-    public ContractState ToContractState(ConversationState s, ConversationId convId, Dictionary<string, DateTimeOffset> presence, IReadOnlyDictionary<string, ConversationReplyBuffer>? replies = null, LoggedEntry[]? hydratedLog = null)
-    {
-        var activeRun = s.ActiveRun is { } active && replies is not null && replies.TryGetValue(active.RunId, out var liveBuf) && liveBuf.Visible.Length > (active.Reply?.Length ?? 0) ? active with { Reply = liveBuf.Visible } : s.ActiveRun;
-        var effectiveLog = hydratedLog ?? s.Log;
-        return new(convId, s.Revision, [.. s.Participants], [.. effectiveLog.Select(static l => l.Entry)], activeRun, [.. s.Runs], s.Blocked,
-            s.TrustPosture == ThreadTrustPosture.CrossBrainShared ? [] : [.. s.Agents.SelectMany(static a => a.Definition.Contexts).Distinct(StringComparer.Ordinal)])
-        {
-            Replacing = s.Replacing,
-            TrustPosture = s.TrustPosture,
-            Kind = s.Kind,
-            Title = s.Title,
-            LeadAgentId = s.LeadAgentId,
-            PinnedScreens = s.PinnedScreens,
-            PresentAccounts = ActivePresence(presence),
-            SeatedAgents = ProjectAgents(s),
-            HandoffLimitNotice = s.HandoffLimitNotice,
-            Archived = s.Archived,
-        };
     }
 
     public string[] ActivePresence(Dictionary<string, DateTimeOffset> presence)
@@ -144,14 +117,27 @@ internal sealed class ConversationSupport(
     public static Participant[] WithParticipants(Participant[] existing, params Participant[] additions)
     {
         List<Participant>? list = null;
-        foreach (var addition in additions) { if (!(list is null ? existing.Contains(addition) : list.Contains(addition))) { list ??= [.. existing]; list.Add(addition); } }
+        foreach (var addition in additions)
+        {
+            if (!(list is null ? existing.Contains(addition) : list.Contains(addition)))
+            {
+                list ??= [.. existing];
+                list.Add(addition);
+            }
+        }
         return list is null ? existing : [.. list];
     }
 
     public static string LatestPreview(ConversationState state)
     {
-        for (var i = state.Log.Length - 1; i >= 0; i--) { if (state.Log[i].Entry is Said { Visible: Visibility.Everyone, Deleted: false } said && !string.IsNullOrWhiteSpace(said.Text)) { return Threads.PreviewFrom(said.Text) ?? ""; } }
-        return "";
+        for (var i = state.Log.Length - 1; i >= 0; i--)
+        {
+            if (state.Log[i].Entry is Said { Visible: Visibility.Everyone, Deleted: false } said && !string.IsNullOrWhiteSpace(said.Text))
+            {
+                return Threads.PreviewFrom(said.Text) ?? string.Empty;
+            }
+        }
+        return string.Empty;
     }
 
     public static string SummarizePrompt(string maskedText, AttachmentRef[]? attachments)
@@ -183,21 +169,17 @@ internal sealed class ConversationSupport(
         string text, AttachmentRef[]? attachments, string? clientMessageId, EntryId? replyTo, int maxSayChars, ModelId? model = null)
         => Prep.PrepareUserMessageAsync(state, convId, author, isSameBrain, callerBrain, text, attachments, clientMessageId, replyTo, maxSayChars, model);
 
-    public (ConversationState NextState, ConversationEntry Entry, AssistantReplyPosted? Signal) PrepareAssistantReply(ConversationState state, ConversationId convId, string replyId, EntryId entryId, string agentHandle, string maskedText, ModelId? model, Visibility visibility, UiCardPayload[]? cards, EntryId? replaces) => Prep.PrepareAssistantReply(state, convId, replyId, entryId, agentHandle, maskedText, model, visibility, cards, replaces);
+    public (ConversationState NextState, ConversationEntry Entry, AssistantReplyPosted? Signal) PrepareAssistantReply(
+        ConversationState state, ConversationId convId, string replyId, EntryId entryId, string agentHandle,
+        string maskedText, ModelId? model, Visibility visibility, UiCardPayload[]? cards, EntryId? replaces)
+        => Prep.PrepareAssistantReply(state, convId, replyId, entryId, agentHandle, maskedText, model, visibility, cards, replaces);
 
-    public Task<(ConversationState NextState, UserMessagePosted UserSignal, AssistantReplyPosted ReplySignal, string Activity)?> PrepareVoicedAsync(ConversationState state, ConversationId convId, AccountId account, string heard, string reply, ModelId model, string id) => Prep.PrepareVoicedAsync(state, convId, account, heard, reply, model, id);
+    public Task<(ConversationState NextState, UserMessagePosted UserSignal, AssistantReplyPosted ReplySignal, string Activity)?> PrepareVoicedAsync(
+        ConversationState state, ConversationId convId, AccountId account, string heard, string reply, ModelId model, string id)
+        => Prep.PrepareVoicedAsync(state, convId, account, heard, reply, model, id);
 
-    public static ConversationState? PrepareSeat(ConversationState state, string agentId, AgentDefinition definition, bool humanPresent) => ConversationMessagePrep.PrepareSeat(state, agentId, definition, humanPresent);
-
-    public async Task<(ConversationState NextState, bool Announce)?> TryImportLegacyAsync(ConversationState state, AccountId callerAccount)
-    {
-        if (state.Imported || state.TrustPosture == ThreadTrustPosture.CrossBrainShared || MigrationService is not { } svc) { return null; }
-        var migrated = await svc.MigrateLegacyAgentAsync(id, callerAccount);
-        if (migrated.Status == ConversationMigrationStatus.Failed) { return null; }
-        var next = migrated.Status == ConversationMigrationStatus.NothingToMigrate ? state with { Imported = true }
-            : ConversationMigrationService.ApplyToState(state, migrated, callerAccount, DefaultAgentId, 64) with { PostureLocked = true };
-        return (next, migrated.Status == ConversationMigrationStatus.Migrated);
-    }
+    public static ConversationState? PrepareSeat(ConversationState state, string agentId, AgentDefinition definition, bool humanPresent)
+        => ConversationMessagePrep.PrepareSeat(state, agentId, definition, humanPresent);
 
     internal static NeuronId NormalizeContextNeuronId(BrainId brainId, string key)
     {
@@ -217,15 +199,31 @@ internal sealed class ConversationSupport(
         return null;
     }
 
-    public async Task<ConversationView> BuildViewAsync(ConversationState state, ConversationId convId, Dictionary<string, DateTimeOffset> presence, IReadOnlyDictionary<string, ConversationReplyBuffer> replies, long? sinceRevision, bool isOwner, string ownerAccount)
+    public Task<ConversationView> BuildViewAsync(
+        ConversationState state, ConversationId convId, Dictionary<string, DateTimeOffset> presence,
+        IReadOnlyDictionary<string, ConversationReplyBuffer> replies, long? sinceRevision, bool isOwner, string ownerAccount)
+        => BuildViewCoreAsync(state, convId, presence, replies, sinceRevision, isOwner, ownerAccount);
+
+    private async Task<ConversationView> BuildViewCoreAsync(
+        ConversationState state, ConversationId convId, Dictionary<string, DateTimeOffset> presence,
+        IReadOnlyDictionary<string, ConversationReplyBuffer> replies, long? sinceRevision, bool isOwner, string ownerAccount)
     {
         var viewerAccount = isOwner ? ownerAccount : await Room.RequireSeat(state, requireEditor: false);
-        var blocked = state.Blocked || (isOwner && await ActiveInterruptReasonAsync(state) is not null);
+        var hold = isOwner ? await ActiveInterruptReasonAsync(state) : null;
         var combinedLog = await ConversationCasPageStore.LoadCombinedLogAsync(state, id.Brain, CasStore, sinceRevision);
-        var contract = ToContractState(state, convId, presence, replies, combinedLog) with { Blocked = blocked };
+        var activeRun = state.ActiveRun is { } active && replies.TryGetValue(active.RunId, out var liveBuf) && liveBuf.Visible.Length > (active.Reply?.Length ?? 0)
+            ? active with { Reply = liveBuf.Visible }
+            : state.ActiveRun;
         var entries = ConversationLog.Visible(combinedLog, sinceRevision, owner: isOwner).Select(e => ResolveSenderForViewer(e, viewerAccount)).ToArray();
-        var view = contract.ToView(entries);
-        return isOwner ? view : view with { Active = null, Runs = [], Blocked = false, Contexts = [] };
+        var contexts = isOwner && state.TrustPosture != ThreadTrustPosture.CrossBrainShared
+            ? state.Agents.SelectMany(static a => a.Definition.Contexts).Distinct(StringComparer.Ordinal).ToArray()
+            : [];
+        return new ConversationView(convId, state.Revision, [.. state.Participants], entries, isOwner ? activeRun : null, isOwner ? [.. state.Runs] : [], isOwner && (state.Blocked || hold is not null), contexts)
+        {
+            Replacing = state.Replacing, BlockedReason = isOwner ? hold : null, TrustPosture = state.TrustPosture, Kind = state.Kind,
+            Title = state.Title, LeadAgentId = state.LeadAgentId, PinnedScreens = state.PinnedScreens, PresentAccounts = ActivePresence(presence),
+            SeatedAgents = ProjectAgents(state), HandoffLimitNotice = state.HandoffLimitNotice, Archived = state.Archived,
+        };
     }
 
     internal static Caller HostCaller(CallerAuthority edge, string principal, string account, NeuronId thread)
@@ -235,6 +233,6 @@ internal sealed class ConversationSupport(
     {
         if (context.Caller is { Brain: var b } && b == id.Brain) { return null; }
         var edge = services?.GetService<CallerAuthority>();
-        return edge?.Enter(edge.Module(IConversation.Type, id.Brain));
+        return edge?.Enter(edge.Module(ChatDefaults.ThreadNeuronType, id.Brain));
     }
 }

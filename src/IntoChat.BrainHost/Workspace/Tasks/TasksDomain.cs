@@ -1,6 +1,7 @@
 using System.Globalization;
 using DigitalBrain;
 using IntoChat.Access;
+using IntoChat.Chat;
 using IntoChat.Confirmation;
 
 namespace IntoChat.Modules.Apps.Tasks;
@@ -90,7 +91,7 @@ internal static class TasksDomain
         var answerer = Answerer.Of(caller, brainId);
         var viaInoShell = caller is { Actor: Actor.Person, Inside: true, Conversation: null, For.Principal.Length: > 0 }
             && caller.Brain == brainId
-            && caller.Via is { Type: ChatWorkspaceDefaults.TypeName or "app.ino" } via
+            && caller.Via is { Type: ChatDefaults.ShelfNeuronType or "chat.workspace" or "app.ino" } via
             && via.Brain == brainId;
         if (!answerer.IsPerson && !viaInoShell)
         {

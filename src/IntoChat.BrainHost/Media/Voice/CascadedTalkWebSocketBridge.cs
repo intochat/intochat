@@ -2,8 +2,8 @@ using System.Threading.Channels;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Calls.Infrastructure;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.Devices.Voice;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -15,7 +15,7 @@ internal sealed partial class CascadedTalkWebSocketBridge(
     ITextToSpeechClient speak,
     IVoiceActivityDetector vad,
     Func<Func<TalkTool, CancellationToken, Task>, CancellationToken, Task<IChatClient>> openChatAsync,
-    IConversation conversation,
+    ChatThreadHandle conversation,
     BrainId hostBrain,
     string conversationId,
     string? voicePersona,

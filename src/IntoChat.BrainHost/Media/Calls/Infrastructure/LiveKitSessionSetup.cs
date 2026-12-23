@@ -4,9 +4,9 @@ using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Calls.Presentation;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Voice;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -26,18 +26,18 @@ internal sealed record LiveKitVoiceSetupResult(
 
 internal static class LiveKitSessionSetup
 {
-    internal static (string ConvKey, ConversationId ParsedConv, IConversation Slot) ResolveConversation(
-        INeuronProxies neuronProxies, BrainId hostBrain, string rawConvId)
+    internal static (string ConvKey, ConversationId ParsedConv, ChatThreadHandle Slot) ResolveConversation(
+        IServiceProvider services, BrainId hostBrain, string rawConvId)
     {
         var convKey = CallTargetResolver.NormalizeConversationKey(rawConvId, hostBrain.Value);
         var rawShort = convKey.StartsWith("conversations/", StringComparison.OrdinalIgnoreCase) ? convKey["conversations/".Length..] : convKey;
         if (!ConversationId.TryParse(rawShort, out var parsedConv)) { _ = ConversationId.TryParse("main", out parsedConv); }
-        return (convKey, parsedConv, neuronProxies.Get<IConversation>(new NeuronId(hostBrain, IConversation.Type, convKey)));
+        return (convKey, parsedConv, ChatThreadHandle.For(services, hostBrain, convKey));
     }
 
     internal static async Task<LiveKitVoiceSetupResult> SetupVoiceAsync(
         InoLiveKitSessionHost host, InoLiveKitSessionHost.ActiveSession active, BrainId hostBrain, CallId roomId,
-        string convKey, IConversation convSlot, TalkVoice talk, CallVoicePreferences? voicePreferences,
+        string convKey, ChatThreadHandle convSlot, TalkVoice talk, CallVoicePreferences? voicePreferences,
         VoiceLocalePolicy locale, ConversationFloor floor, CallRecord callRecord, LiveKitRoomParticipantTracker tracker,
         LiveKitTranscriptWriter transcripts, RoomDataChannelEventSink eventSink, IVoiceClients voiceClients,
         INeuronProxies neuronProxies, IIntoChatOSBrains brains, CallerAuthority edge, TimeProvider clock,
@@ -66,7 +66,7 @@ internal static class LiveKitSessionSetup
     }
 
     private static async Task<(CascadedVoicePipeline? Pipeline, Voice<ITextToSpeechClient>? GroupSpeak, CascadedBrainResponder? Responder)> AttachCascadedAsync(
-        InoLiveKitSessionHost host, BrainId hostBrain, IConversation convSlot, TalkVoice talk, string? rawVoice,
+        InoLiveKitSessionHost host, BrainId hostBrain, ChatThreadHandle convSlot, TalkVoice talk, string? rawVoice,
         LiveKitAudioEgressPipeline egress, RoomDataChannelEventSink eventSink, LiveKitTranscriptWriter transcripts,
         IVoiceClients voiceClients, IIntoChatOSBrains brains, CallRecord callRecord, TimeProvider clock, ILogger logger, CancellationToken ct)
     {
@@ -90,7 +90,7 @@ internal static class LiveKitSessionSetup
     }
 
     private static async Task<(IRealtimeClient Client, IRealtimeClientSession Session, TalkToolDispatcher Tools, RealtimeVoiceTurnEngine Engine)> AttachRealtimeAsync(
-        InoLiveKitSessionHost host, BrainId hostBrain, CallId roomId, string convKey, IConversation convSlot,
+        InoLiveKitSessionHost host, BrainId hostBrain, CallId roomId, string convKey, ChatThreadHandle convSlot,
         TalkVoice talk, string? rawVoice, VoiceLocalePolicy locale, ConversationFloor floor, CallRecord callRecord,
         LiveKitRoomParticipantTracker tracker, LiveKitTranscriptWriter transcripts, RoomDataChannelEventSink eventSink,
         LiveKitAudioEgressPipeline egress, INeuronProxies neuronProxies, IIntoChatOSBrains brains, CallerAuthority edge,

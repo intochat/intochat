@@ -92,7 +92,7 @@ public static class LottieCreatorSkill
             summary: "Universal 60fps .lottie animation creator for icons (64x64), loaders (128x128), micro-interactions (128x128), illustrations (800x600), mascots (700x700), and logo stings (1080x1080) using EffectCraft and dark-mode #0D1117 PNG QA.",
             icon: "sparkles",
             category: "Creative",
-            requiredEntityContracts: ["ai.llm", "conversation", "artcraft.studio"],
+            requiredEntityContracts: ["ai.llm", "artcraft.studio"],
             heads: [],
             zettels: zettels,
             rules: [],

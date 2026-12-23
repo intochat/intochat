@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using IntoChat.Access;
 using IntoChat.Brains;
-using IntoChat.Capabilities.Secrets;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Chat;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

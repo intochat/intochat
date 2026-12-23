@@ -1,5 +1,5 @@
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Conversations;

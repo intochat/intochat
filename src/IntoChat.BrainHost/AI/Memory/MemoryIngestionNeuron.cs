@@ -1,7 +1,8 @@
 using IntoChat.Access;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,12 +15,13 @@ internal interface IMemoryIngestionPump
 }
 
 [Neuron(NeuronType, State = "memory-ingestion")]
-[Reacts(typeof(IConversation), typeof(UserMessagePosted))]
+[Reacts(typeof(ConversationNeuron), typeof(UserMessagePosted))]
 [Reacts(typeof(IPersonalMemory), typeof(AttachmentStored))]
 [Reacts(typeof(IAttachments), typeof(AttachmentStored))]
 internal sealed partial class MemoryIngestionNeuron(
     CallerAuthority? edgeAuthority = null,
-    ILogger<MemoryIngestionNeuron>? logger = null) : Neuron<MemoryIngestionState>, IMemoryIngestionPump
+    ILogger<MemoryIngestionNeuron>? logger = null,
+    IServiceProvider? services = null) : Neuron<MemoryIngestionState>, IMemoryIngestionPump
 {
     internal const string NeuronType = "ai.memory.ingestion";
     internal const string OwnerId = "ino/ino-memory-import";
@@ -46,7 +48,7 @@ internal sealed partial class MemoryIngestionNeuron(
         ArgumentNullException.ThrowIfNull(posted);
         if (posted.TrustPosture == ThreadTrustPosture.CrossBrainShared || posted.Attachments is not { Length: > 0 }) { return; }
 
-        var conversationKey = IConversation.KeyOf(posted.Id);
+        var conversationKey = ChatDefaults.KeyOf(posted.Id);
         foreach (var attachment in posted.Attachments)
         {
             if (AttachmentValidator.IsSqliteMediaType(attachment.MediaType))
@@ -93,7 +95,7 @@ internal sealed partial class MemoryIngestionNeuron(
     {
         using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
         var match = await Brain.Get<ISqliteImporters>().Recognize(cleanId).ConfigureAwait(true);
-        await Brain.Get<IConversation>(conversationKey).PostReply("ino", match.Explain(fileName)).ConfigureAwait(true);
+        await PostChatReplyAsync(conversationKey, match.Explain(fileName), CancellationToken.None).ConfigureAwait(true);
         if (!match.Matched)
         {
             await Store(State with { Revision = State.Revision + 1, ProcessedAttachmentIds = nextProcessed }).ConfigureAwait(true);
@@ -152,7 +154,7 @@ internal sealed partial class MemoryIngestionNeuron(
         var currentWork = await Brain.Get<IOrchestrator>().Inspect(OrchestrationId.From(pending.OwnerScriptId, pending.AttachmentId), ct).ConfigureAwait(true);
         if (currentWork is { IsCancelled: true })
         {
-            await Brain.Get<IConversation>(pending.ConversationKey).PostReply("ino", $"Import of **{pending.FileName}** cancelled.", ct: ct).ConfigureAwait(true);
+            await PostChatReplyAsync(pending.ConversationKey, $"Import of **{pending.FileName}** cancelled.", ct).ConfigureAwait(true);
             await RemoveActiveImportAsync(pending.AttachmentId).ConfigureAwait(true);
             return;
         }
@@ -160,6 +162,13 @@ internal sealed partial class MemoryIngestionNeuron(
         var step = await Brain.Get<ISqliteImporters>().ImportPage(pending.AttachmentId, pending.FileName, pending.ImporterId, pending.ConversationKey, pending.OwnerScriptId, ct).ConfigureAwait(true);
         if (!step.HasMore || step.Cancelled) { await RemoveActiveImportAsync(pending.AttachmentId).ConfigureAwait(true); }
     }
+
+    private Task PostChatReplyAsync(string conversationKey, string text, CancellationToken ct)
+        => ChatRuntimeDispatcher.DispatchAsync(
+            services,
+            ChatDefaults.ThreadId(Id.Brain, conversationKey),
+            new PostChatAssistantReply(conversationKey, ChatDefaults.DefaultAgentId, text),
+            ct);
 
     private async Task RemoveActiveImportAsync(string attachmentId)
     {

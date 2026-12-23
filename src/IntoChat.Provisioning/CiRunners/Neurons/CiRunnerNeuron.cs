@@ -2,7 +2,6 @@ using IntoChat.Access;
 using IntoChat.Neurons;
 using IntoChat.State;
 using IntoChat.Host.Custody.PinVault;
-using IntoChat.Host.OciEngine;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -22,7 +21,6 @@ internal sealed record CiRunnerNeuronState(
 internal sealed class CiRunnerNeuron(
     CiRunnerControlClient? controlClient = null,
     CiRunnerSchedulePolicy? schedulePolicy = null,
-    IOciEngineSupervisor? ociSupervisor = null,
     PinVaultStatusReader? pinVaultReader = null,
     PinVaultProvisioner? pinVaultProvisioner = null,
     TimeProvider? clock = null,
@@ -60,7 +58,6 @@ internal sealed class CiRunnerNeuron(
         RequireOwnerOrModule();
         ArgumentNullException.ThrowIfNull(repositories);
         var cleaned = repositories.Where(static r => !string.IsNullOrWhiteSpace(r)).Select(static r => r.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (ociSupervisor is not null && cleaned.Length > 0) { _ = await ociSupervisor.EnsureStartedAsync(ct); }
         await Save(State with { MonitoredRepositories = cleaned }, new CiRunnerPoolStateChanged(State.Paused, "repositories_configured"));
         var tokenUnlocked = await IsCiTokenUnlockedInRamAsync(ct);
         var snapshot = await _client.GetStatusAsync(tokenUnlocked, cleaned, ct);

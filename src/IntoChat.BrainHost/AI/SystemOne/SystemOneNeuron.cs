@@ -1,4 +1,5 @@
 using IntoChat.Access;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.SystemOne;
@@ -14,7 +15,6 @@ internal sealed partial class SystemOneNeuron(
     ILogger<SystemOneNeuron> logger,
     HttpSystemOne? client = null,
     IServiceProvider? services = null,
-    IntoChat.Host.Conversations.ConversationDefaults? defaults = null,
     CallerAuthority? edgeAuthority = null,
     Resonance.BrainResonanceCoordinator? resonance = null,
     IMemoryEmbedder? embedder = null) : Neuron, ISystemOne
@@ -51,8 +51,7 @@ internal sealed partial class SystemOneNeuron(
             return ConversationRoutingPolicy.ParseDecision(localChosen.Value, localChosen.Confidence, VennModelName);
         }
 
-        var defaultAgent = (defaults ?? IntoChat.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
-        return new ConversationRouteDecision("DirectInoTurn", TargetAgent: defaultAgent, Confidence: 0.85, Model: VennModelName);
+        return new ConversationRouteDecision("DirectInoTurn", TargetAgent: ChatDefaults.DefaultAgentId, Confidence: 0.85, Model: VennModelName);
     }
 
     public async Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default)

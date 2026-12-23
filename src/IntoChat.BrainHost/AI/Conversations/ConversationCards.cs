@@ -1,5 +1,5 @@
 using System.Text.Json;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Chat;
 
 namespace IntoChat.Modules.AI.Conversations;
 

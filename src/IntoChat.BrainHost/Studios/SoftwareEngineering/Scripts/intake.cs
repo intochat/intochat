@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Orchestration;
 using IntoChat.Modules.Apps.DevBox;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Modules.Linear;
 using IntoChat.Modules.RelateDb;
 using IntoChat.SoftwareEngineering.Contracts;
@@ -22,10 +22,10 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var orch = Brain.Get<IOrchestrator>(runId);
     var existing = await orch.Inspect(runId, ct);
     if (existing is { Phase: TaskPhase.Completed }) { continue; }
-    await orch.Start("swe:intake", entryKey, $"Intake: {routed.Text}", IConversation.KeyOf(routed.Id), [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Intake: {routed.Text}", TotalSteps: 2)], ct: ct);
+    var convKey = ChatDefaults.KeyOf(routed.Id);
+    await orch.Start("swe:intake", entryKey, $"Intake: {routed.Text}", convKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Intake: {routed.Text}", TotalSteps: 2)], ct: ct);
 
     var goal = routed.Text?.Trim() ?? string.Empty;
-    var conv = Brain.Get<IConversation>(IConversation.KeyOf(routed.Id));
     var memory = Brain.Get<IMemory>(IMemory.DefaultKey);
     var llm = Brain.Get<ILLM>(ILLM.DefaultKey);
     var devBox = Brain.Get<IDevBox>(SweExperienceDefaults.DefaultDevBoxKey);
@@ -52,14 +52,14 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     {
         var ruleText = root.TryGetProperty("ruleText", out var rp) && !string.IsNullOrWhiteSpace(rp.GetString()) ? rp.GetString()!.Trim() : goal;
         await memory.RememberRule("swe-owner-rule", ruleText, SweExperienceDefaults.MemoryScope, 9);
-        await conv.PostReply("architect", $"Stored standing rule in `{SweExperienceDefaults.MemoryScope}`: \"{ruleText}\".", ct: ct);
+        await Brain.SendAsync(new PostChatAssistantReply(convKey, "architect", $"Stored standing rule in `{SweExperienceDefaults.MemoryScope}`: \"{ruleText}\"."), ct);
         await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2), ct);
         continue;
     }
 
     if (string.Equals(kind, "instant", StringComparison.OrdinalIgnoreCase))
     {
-        await conv.PostReply("ino", "Routing small targeted fix to instant delivery.", ct: ct);
+        await Brain.SendAsync(new PostChatAssistantReply(convKey, "ino", "Routing small targeted fix to instant delivery."), ct);
         await Brain.Publish(new InstantDeliveryRequested(routed.Id.Value, SweExperienceDefaults.DefaultDevBoxKey, goal), ct);
         await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2), ct);
         continue;
@@ -90,7 +90,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         }
     }
 
-    await conv.PostReply("architect", $"Planned `{projectSlug}` milestone `{milestoneSlug}` ({created.Count} stories: {string.Join(", ", created.Select(static x => x.Id))}).", ct: ct);
+    await Brain.SendAsync(new PostChatAssistantReply(convKey, "architect", $"Planned `{projectSlug}` milestone `{milestoneSlug}` ({created.Count} stories: {string.Join(", ", created.Select(static x => x.Id))})."), ct);
     foreach (var st in created)
     {
         var depTag = st.Deps.Length > 0 ? $" [DependsOn:{string.Join(",", st.Deps)}]" : string.Empty;

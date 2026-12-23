@@ -1,6 +1,7 @@
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents.Signals;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Venn;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -8,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace IntoChat.Modules.AI.Memory;
 
 [Neuron(NeuronType)]
-[Reacts(typeof(IConversation), typeof(TurnSettled))]
+[Reacts(typeof(ConversationNeuron), typeof(TurnSettled))]
 internal sealed class MemoryConsolidationNeuron(
     Resonance.BrainResonanceCoordinator? resonance = null,
     IMemoryEmbedder? embedder = null,

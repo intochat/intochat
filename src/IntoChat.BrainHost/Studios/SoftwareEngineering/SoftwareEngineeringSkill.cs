@@ -76,7 +76,7 @@ public static class SoftwareEngineeringSkill
 
     public static IReadOnlyList<string> RequiredContracts { get; } =
     [
-        "conversation", "ai.memory", "ai.llm", "ai.runtime", "ai.orchestration", "ai.orchestrator", "ai.resonance",
+        "ai.memory", "ai.llm", "ai.ask", "ai.orchestration", "ai.orchestrator", "ai.resonance",
         "workspace.files", "relate.graph", "linear.team", "linear.project", "linear.issue",
         "devbox", "passenger.ide", "devbox.aspire", "ino.workbench",
     ];

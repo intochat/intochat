@@ -22,7 +22,7 @@ internal static class CompiledApps
     static CompiledApps()
     {
         RegisterBuiltIn(typeof(FilesBrowserNeuron), FilesBrowserNeuron.Bundle);
-        RegisterBuiltIn(typeof(ChatWorkspaceNeuron), ChatWorkspaceNeuron.Bundle);
+        RegisterBuiltIn(typeof(ChatShelfNeuron), ChatShelfNeuron.Bundle);
         RegisterBuiltIn(typeof(SwarmScreenNeuron), SwarmScreenNeuron.Bundle);
     }
 

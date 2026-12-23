@@ -1,11 +1,12 @@
 using DigitalBrain;
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Components;
 using IntoChat.Modules.Apps;
-using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Flutter.Conversations;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class ThreadDirectoryRelayAuth(
     BrainId ownBrain,
@@ -54,12 +55,12 @@ internal sealed class ThreadDirectoryRelayAuth(
         if (FromOwnRoster()) { return; }
         if (services?.GetService(typeof(IBrainOwners)) is not IBrainOwners owners) { throw FriendRelay.Refused(); }
         var caller = getCaller();
-        var (account, brain) = await FriendRelay.Require(caller, IConversation.Type, owners, ResolvePeerAccountAsync, logger: logger);
+        var (account, brain) = await FriendRelay.Require(caller, ChatDefaults.ThreadNeuronType, owners, ResolvePeerAccountAsync, logger: logger);
         if (brain == ownBrain
             || invite.Brain != brain
             || !string.Equals(invite.By.Value, account, StringComparison.Ordinal)
             || caller?.Via is not { } relay
-            || !string.Equals(relay.Key, IConversation.KeyOf(invite.Conversation), StringComparison.Ordinal)
+            || !string.Equals(relay.Key, ChatDefaults.KeyOf(invite.Conversation), StringComparison.Ordinal)
             || !await IsFriendAsync(new AccountId(account)))
         {
             throw FriendRelay.Refused();
@@ -73,7 +74,7 @@ internal sealed class ThreadDirectoryRelayAuth(
         {
             if (caller.Brain == ownBrain) { return; }
             if (caller.Inside && caller.Via is { } ownThread
-                && string.Equals(ownThread.Type, IConversation.Type, StringComparison.Ordinal)
+                && string.Equals(ownThread.Type, ChatDefaults.ThreadNeuronType, StringComparison.Ordinal)
                 && ownThread == thread)
             {
                 return;
@@ -81,7 +82,7 @@ internal sealed class ThreadDirectoryRelayAuth(
             throw FriendRelay.Refused();
         }
 
-        if (!caller.Inside || !string.Equals(relay.Type, IConversation.Type, StringComparison.Ordinal) || relay != thread)
+        if (!caller.Inside || !string.Equals(relay.Type, ChatDefaults.ThreadNeuronType, StringComparison.Ordinal) || relay != thread)
         {
             throw FriendRelay.Refused();
         }

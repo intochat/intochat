@@ -1,13 +1,14 @@
 using System.Text;
 using IntoChat.Access;
+using IntoChat.Chat;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Apps.Tasks;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -25,7 +26,7 @@ internal static class VoiceContextAssembler
     ];
 
     public static async Task<string> BuildInstructionsAsync(
-        INeuronProxies neurons, BrainId hostBrain, IConversation conversation, string agentDisplayName,
+        INeuronProxies neurons, BrainId hostBrain, ChatThreadHandle conversation, string agentDisplayName,
         bool isSoloOwnerCall, ILogger logger, CancellationToken ct, VoiceLocalePolicy? localeOverride = null, CallerAuthority? edge = null)
     {
         var locale = localeOverride ?? await VoiceLocalePolicy.ResolveForBrainAsync(neurons, hostBrain, logger, ct).ConfigureAwait(false);
@@ -52,18 +53,18 @@ internal static class VoiceContextAssembler
         return sb.ToString();
     }
 
-    private static async Task AppendConversationHistoryAsync(StringBuilder sb, IConversation conversation, ILogger logger, CancellationToken ct)
+    private static async Task AppendConversationHistoryAsync(StringBuilder sb, ChatThreadHandle conversation, ILogger logger, CancellationToken ct)
     {
         try
         {
-            var view = await conversation.Read().WaitAsync(ct).ConfigureAwait(false);
+            var view = await conversation.ReadAsync(ct: ct).WaitAsync(ct).ConfigureAwait(false);
             var recent = view.Entries.OfType<Said>().TakeLast(16).ToArray();
             if (recent.Length == 0) { return; }
 
             sb.AppendLine().AppendLine().AppendLine("Recent conversation context:");
             foreach (var entry in recent)
             {
-                sb.Append(entry.By is IntoChat.Modules.Flutter.Conversations.Participant.Human ? "User" : "Assistant")
+                sb.Append(entry.By is IntoChat.Chat.Participant.Human ? "User" : "Assistant")
                     .Append(": ").AppendLine(entry.Text);
             }
         }

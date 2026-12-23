@@ -1,3 +1,4 @@
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
 using Microsoft.Agents.AI.Compaction;
@@ -122,7 +123,7 @@ internal static class TurnCompactionFactory
         int maxOutputTokens = DefaultMaxOutputTokens,
         int preserveToolResultGroups = 2,
         Func<string, CancellationToken, Task>? onSummaryPersisted = null,
-        Func<string, Flutter.Conversations.EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
+        Func<string, EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
     {
         var preservedGroups = Math.Max(1, preserveToolResultGroups);
         var stages = new List<CompactionStrategy>(3)
@@ -153,7 +154,7 @@ internal static class TurnCompactionFactory
         int preserveToolResultGroups = 2,
         Func<string, CancellationToken, Task>? onSummaryPersisted = null,
         ILoggerFactory? loggerFactory = null,
-        Func<string, Flutter.Conversations.EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
+        Func<string, EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
         => new(
             CreateStrategy(summarizerClient, summarizeThresholdTokens, summarizeMessageThreshold, maxContextWindowTokens, maxOutputTokens, preserveToolResultGroups, onSummaryPersisted, onCheckpointPersisted),
             stateKey: "ino.compaction",
@@ -164,7 +165,7 @@ internal static class TurnCompactionFactory
         IChatClient? summarizerClient = null,
         Func<string, CancellationToken, Task>? onSummaryPersisted = null,
         ILoggerFactory? loggerFactory = null,
-        Func<string, Flutter.Conversations.EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
+        Func<string, EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
         => CreateProvider(
             summarizerClient: summarizerClient,
             summarizeThresholdTokens: budget.SummarizeThresholdTokens,
@@ -187,7 +188,7 @@ internal static class TurnCompactionFactory
         Func<string, CancellationToken, Task>? onSummaryPersisted = null,
         ILogger? logger = null,
         CancellationToken ct = default,
-        Func<string, Flutter.Conversations.EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
+        Func<string, EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
     {
         var strategy = CreateStrategy(
             summarizerClient,
@@ -234,7 +235,7 @@ internal static class TurnCompactionFactory
         CompactionTrigger trigger,
         int preservedGroups,
         Func<string, CancellationToken, Task>? onSummaryPersisted,
-        Func<string, Flutter.Conversations.EntryId?, CancellationToken, Task>? onCheckpointPersisted)
+        Func<string, EntryId?, CancellationToken, Task>? onCheckpointPersisted)
     {
         var strategy = new SummarizationCompactionStrategy(client, trigger, minimumPreservedGroups: preservedGroups);
         stages.Add(onCheckpointPersisted is not null

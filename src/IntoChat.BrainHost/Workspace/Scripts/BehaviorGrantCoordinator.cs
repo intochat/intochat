@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Host.Http.Surface;
@@ -40,7 +39,7 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
         var identityClient = Resolve<IIdentityClient>();
         if (identityClient is null) { return; }
         var assemblies = Resolve<IContractAssemblySource>()?.ContractAssemblies();
-        var effectiveContracts = ExpandCompanionContracts(scopedContracts, assemblies);
+        var effectiveContracts = ExpandCompanionContracts(scopedContracts);
         var grantee = $"app:script.{scriptId}";
         if (Resolve<CallerAuthority>() is null)
         {
@@ -144,7 +143,7 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
         }
     }
 
-    private static string[] ExpandCompanionContracts(IReadOnlyList<string> scopedContracts, IEnumerable<System.Reflection.Assembly>? assemblies = null)
+    private static string[] ExpandCompanionContracts(IReadOnlyList<string> scopedContracts)
     {
         var expanded = new HashSet<string>(scopedContracts, StringComparer.Ordinal);
         foreach (var d in ContractCatalog.Discover(filterAliases: [.. scopedContracts]))
@@ -164,9 +163,9 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
         if (expanded.Contains("linear.issue") || expanded.Contains("linear.team") || expanded.Contains("linear.project"))
         { expanded.UnionWith(["linear.issue", "linear.team", "linear.project", "connections.catalog"]); }
         if (expanded.Contains("devbox.roslyn") || expanded.Contains("devbox.aspire")) { expanded.Add("devbox"); }
-        if (expanded.Contains("conversation")) { expanded.Add("threads"); }
+        if (expanded.Contains("conversation") || expanded.Contains("chat.shelf")) { expanded.UnionWith(["conversation", "chat.shelf"]); }
         if (expanded.Contains("ai.memory")) { expanded.Add("knowledge.store"); }
-        if (expanded.Contains("ai.runtime")) { expanded.UnionWith(["ai.turn", "ai.ask", "ai.llm", "ai.memory", "ai.resonance"]); }
+        if (expanded.Contains("ai.runtime") || expanded.Contains("ai.ask")) { expanded.UnionWith(["ai.ask", "ai.llm", "ai.memory", "ai.resonance"]); }
         if (expanded.Contains("ai.orchestration")) { expanded.Add("ai.orchestrator"); }
     }
 

@@ -1,10 +1,10 @@
 using System.Text.Json;
+using IntoChat.Chat;
 using IntoChat.Graph;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Orchestration;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.ArtCraft;
-using IntoChat.Modules.Flutter.Conversations;
 
 HashSet<string> seenEntries = new(StringComparer.Ordinal);
 
@@ -136,5 +136,5 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         ct);
 
     await orch.UpdateTask(new(IOrchestrator.MainTaskId, allOk ? TaskPhase.Completed : TaskPhase.Failed, DoneSteps: 4, Summary: summary), ct);
-    await Brain.Get<IConversation>(IConversation.KeyOf(routed.Id)).PostReply("lottie-creator", summary, ct: ct);
+    await Brain.SendAsync(new PostChatAssistantReply(ChatDefaults.KeyOf(routed.Id), "lottie-creator", summary), ct);
 }

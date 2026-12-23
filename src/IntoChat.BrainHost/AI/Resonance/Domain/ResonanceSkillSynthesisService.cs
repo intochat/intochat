@@ -181,7 +181,7 @@ internal static partial class ResonanceSkillSynthesisService
             Goal specification: {{goalSpecification}}{{repair}}
             RULES FOR C# BEHAVIOR SCRIPTS (`csharpSource`):
             1. Top-level C# script running with ambient `Brain` (`IBrain`) and `CancellationToken ct`.
-            2. Allowed namespaces: `IntoChat.Modules.AI.Memory`, `IntoChat.Modules.Flutter.Conversations`, `IntoChat.Modules.Microsoft.GitHub`, `IntoChat.Modules.Mcp`.
+            2. Allowed namespaces: `IntoChat.Modules.AI.Memory`, `IntoChat.Chat`, `IntoChat.Modules.Microsoft.GitHub`, `IntoChat.Modules.Mcp`.
             3. Subscribe to reactive signal streams using NAMED `ct: ct` (`await foreach (var ev in Brain.On<SignalType>(ct: ct))`).
             4. Never use `System.IO.File`, `HttpClient`, `Process`, or `Environment.Exit`.
             Respond ONLY with a single raw JSON object (no markdown fences):

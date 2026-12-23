@@ -1,75 +1,59 @@
 using IntoChat.Capabilities.Compute;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Flutter.Conversations;
 
 namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed class ConversationTurnStreamService(
     ConversationNeuron grain,
-    ConversationResponderService responder,
+    ChatThreadTurnCoordinator coordinator,
     ConversationReplyCommitter committer)
 {
     private ConversationState State => grain.StateValue;
     private ConversationSupport Sup => grain.Sup;
 
-    public async Task<ReplyHandle> BeginReplyAsync(string agentHandle, string? inReplyToId, CancellationToken ct)
+    public async Task<ReplyHandle> BeginReplyAsync(string agentHandle, string? inReplyToId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(agentHandle);
         grain.RequireSameBrainAccess();
         var cleanHandle = agentHandle.Trim();
-        var replyId = !string.IsNullOrWhiteSpace(inReplyToId) && EntryIds.RunOf(new EntryId(inReplyToId.Trim())) is { } parsed ? parsed : Guid.NewGuid().ToString("N");
+        var replyId = !string.IsNullOrWhiteSpace(inReplyToId) && EntryIds.RunOf(new EntryId(inReplyToId.Trim())) is { } parsed
+            ? parsed
+            : Guid.NewGuid().ToString("N");
         var entryId = EntryIds.Reply(replyId);
-        await grain.WriteGate.WaitAsync(ct);
-        try
-        {
-            responder.CancelWatchdog();
-            var (nextState, startedHandle, preCancelled) = AgentRunLifecycle.Begin(State, replyId, entryId, cleanHandle, grain.Clock.GetUtcNow(), TraceContext.Current?.TraceId);
-            if (preCancelled) { return startedHandle; }
-            TrackStarted(replyId, inReplyToId, cleanHandle, entryId);
-            await grain.CommitStateAsync(nextState, announce: true);
-            return new ReplyHandle(replyId, entryId, cleanHandle, State.Revision);
-        }
-        finally { grain.WriteGate.Release(); }
+        coordinator.ClearPendingRun(replyId);
+        var (nextState, startedHandle, preCancelled) = AgentRunLifecycle.Begin(State, replyId, entryId, cleanHandle, grain.Clock.GetUtcNow(), TraceContext.Current?.TraceId);
+        if (preCancelled) { return startedHandle; }
+        grain.Replies[replyId] = new ConversationReplyBuffer(cleanHandle, entryId);
+        await grain.CommitStateAsync(nextState, announce: true);
+        return new ReplyHandle(replyId, entryId, cleanHandle, State.Revision);
     }
 
-    public async Task<TurnSlice> BeginTurnSliceAsync(string agentHandle, string? inReplyToId, CancellationToken ct)
+    public async Task<TurnSlice> BeginTurnSliceAsync(string agentHandle, string? inReplyToId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(agentHandle);
         grain.RequireSameBrainAccess();
-        if (State.TrustPosture != ThreadTrustPosture.CrossBrainShared && await Sup.TryImportLegacyAsync(State, grain.CallerAccountId()) is { } imported)
-        {
-            await grain.WriteGate.WaitAsync(ct);
-            try { await grain.CommitStateAsync(imported.NextState, announce: imported.Announce); }
-            finally { grain.WriteGate.Release(); }
-        }
-
         var cleanHandle = agentHandle.Trim();
-        var replyId = !string.IsNullOrWhiteSpace(inReplyToId) && EntryIds.RunOf(new EntryId(inReplyToId.Trim())) is { } parsed ? parsed : Guid.NewGuid().ToString("N");
+        var replyId = !string.IsNullOrWhiteSpace(inReplyToId) && EntryIds.RunOf(new EntryId(inReplyToId.Trim())) is { } parsed
+            ? parsed
+            : Guid.NewGuid().ToString("N");
         var entryId = EntryIds.Reply(replyId);
-        await grain.WriteGate.WaitAsync(ct);
-        try { return await BuildAndCommitTurnSliceAsync(cleanHandle, inReplyToId, replyId, entryId); }
-        finally { grain.WriteGate.Release(); }
+        return await BuildAndCommitTurnSliceAsync(cleanHandle, inReplyToId, replyId, entryId);
     }
 
-    public async Task AppendCompactionCheckpointAsync(string agentHandle, EntryId upTo, string summaryMarkdown, CancellationToken ct)
+    public async Task AppendCompactionCheckpointAsync(string agentHandle, EntryId upTo, string summaryMarkdown)
     {
         grain.RequireSameBrainAccess();
         if (string.IsNullOrWhiteSpace(summaryMarkdown) || string.IsNullOrWhiteSpace(upTo.Value)) { return; }
         var cleanAgent = string.IsNullOrWhiteSpace(agentHandle) ? Sup.DefaultAgentId : agentHandle.Trim().TrimStart('@');
         var maskedSummary = await Sup.Mask(summaryMarkdown.Trim());
-        if (string.IsNullOrWhiteSpace(maskedSummary)) { return; }
+        if (string.IsNullOrWhiteSpace(maskedSummary) || !State.Log.Any(item => item.Entry.Id == upTo)) { return; }
 
-        await grain.WriteGate.WaitAsync(ct);
-        try
-        {
-            if (!State.Log.Any(item => item.Entry.Id == upTo)) { return; }
-            var lastSummaryIndex = ConversationLog.LastSummaryIndex(State.Log);
-            if (lastSummaryIndex >= 0 && State.Log[lastSummaryIndex].Entry is Summarized existing && existing.UpTo == upTo) { return; }
-            var summaryEntry = new Summarized(EntryIds.Summary(Guid.NewGuid().ToString("N")), new Participant.Assistant(cleanAgent), grain.Clock.GetUtcNow(), maskedSummary, upTo);
-            await grain.CommitStateAsync(State with { Log = ConversationLog.Append(State.Log, State.Revision + 1, summaryEntry) }, announce: false);
-        }
-        finally { grain.WriteGate.Release(); }
+        var lastSummaryIndex = ConversationLog.LastSummaryIndex(State.Log);
+        if (lastSummaryIndex >= 0 && State.Log[lastSummaryIndex].Entry is Summarized existing && existing.UpTo == upTo) { return; }
+        var summaryEntry = new Summarized(EntryIds.Summary(Guid.NewGuid().ToString("N")), new Participant.Assistant(cleanAgent), grain.Clock.GetUtcNow(), maskedSummary, upTo);
+        await grain.CommitStateAsync(State with { Log = ConversationLog.Append(State.Log, State.Revision + 1, summaryEntry) }, announce: false);
     }
 
     public async Task StreamDeltaAsync(string replyId, string textDelta, CancellationToken ct)
@@ -78,7 +62,9 @@ internal sealed class ConversationTurnStreamService(
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
         grain.RequireSameBrainAccess();
         if (string.IsNullOrEmpty(textDelta) || AgentRunLifecycle.IsTombstoned(State, replyId)) { return; }
-        var buf = grain.Replies.TryGetValue(replyId, out var found) ? found : (grain.Replies[replyId] = new ConversationReplyBuffer(Sup.DefaultAgentId, EntryIds.Reply(replyId)));
+        var buf = grain.Replies.TryGetValue(replyId, out var found)
+            ? found
+            : (grain.Replies[replyId] = new ConversationReplyBuffer(Sup.DefaultAgentId, EntryIds.Reply(replyId)));
         var holdback = buf.Holdback ??= await Sup.TailLength();
         var at = buf.StreamedLength;
         var delta = await buf.AppendAndMaskSafeDeltaAsync(textDelta, holdback, Sup.Mask);
@@ -99,89 +85,63 @@ internal sealed class ConversationTurnStreamService(
         await committer.CommitAssistantReplyAsync(replyId, buf?.EntryId ?? EntryIds.Reply(replyId), buf?.AgentHandle ?? Sup.DefaultAgentId, masked, model, Visibility.Everyone, cards, State.Replacing, singleTool, ct, requireOpenOrFreshRun: true);
     }
 
-    public async Task AttachGiReceiptAsync(string replyId, GiTurnReceipt receipt, CancellationToken ct)
+    public async Task AttachGiReceiptAsync(string replyId, GiTurnReceipt receipt)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
         ArgumentNullException.ThrowIfNull(receipt);
         grain.RequireSameBrainAccess();
         var cleanId = replyId.Trim();
         var replyEntryId = EntryIds.Reply(cleanId);
-        await grain.WriteGate.WaitAsync(ct);
-        try
+        if (TryPatchReceiptInLog(cleanId, replyEntryId, receipt, out var patchedLog))
         {
-            if (TryPatchReceiptInLog(cleanId, replyEntryId, receipt, out var patchedLog))
-            {
-                await grain.CommitStateAsync(State with { Log = patchedLog }, announce: true);
-                return;
-            }
-
-            if (grain.Replies.ContainsKey(cleanId) || (State.ActiveRun is { } active && string.Equals(active.RunId, cleanId, StringComparison.Ordinal)))
-            {
-                grain.PendingGiReceipts[cleanId] = receipt;
-            }
+            await grain.CommitStateAsync(State with { Log = patchedLog }, announce: true);
+            return;
         }
-        finally { grain.WriteGate.Release(); }
+
+        if (grain.Replies.ContainsKey(cleanId) || (State.ActiveRun is { } active && string.Equals(active.RunId, cleanId, StringComparison.Ordinal)))
+        {
+            grain.PendingGiReceipts[cleanId] = receipt;
+        }
     }
 
-    public async Task FailReplyAsync(string replyId, string error, CancellationToken ct)
+    public async Task FailReplyAsync(string replyId, string error)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
         grain.RequireSameBrainAccess();
         grain.Replies.Remove(replyId);
-        await grain.WriteGate.WaitAsync(ct);
-        try
-        {
-            var (next, applied) = AgentRunLifecycle.TryFail(State, replyId, error, grain.Clock.GetUtcNow());
-            if (applied) { await grain.CommitStateAsync(next, announce: true); }
-        }
-        finally { grain.WriteGate.Release(); }
+        var (next, applied) = AgentRunLifecycle.TryFail(State, replyId, error, grain.Clock.GetUtcNow());
+        if (applied) { await grain.CommitStateAsync(next, announce: true); }
     }
 
-    public async Task RecordToolCallAsync(string replyId, string callId, string toolName, string argumentsJson, CancellationToken ct)
+    public async Task RecordToolCallAsync(string replyId, string callId, string toolName, string argumentsJson)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
         ArgumentException.ThrowIfNullOrWhiteSpace(callId);
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
         grain.RequireSameBrainAccess();
-        await grain.WriteGate.WaitAsync(ct);
-        try
-        {
-            var hasBuf = grain.Replies.TryGetValue(replyId, out var buf);
-            var entry = new Called(EntryIds.Call(replyId, callId), new Participant.Assistant(hasBuf ? buf!.AgentHandle : Sup.DefaultAgentId), grain.Clock.GetUtcNow(), toolName, await Sup.Mask(argumentsJson ?? "{}"));
-            var activeRun = State.ActiveRun is { } open && string.Equals(open.RunId, replyId, StringComparison.Ordinal) && buf is not null && buf.Visible.Length > (open.Reply?.Length ?? 0)
-                ? open with { Reply = buf.Visible } : State.ActiveRun;
-            await grain.CommitStateAsync(State with { ActiveRun = activeRun, Log = ConversationLog.Append(State.Log, State.Revision + 1, entry) }, announce: true);
-        }
-        finally { grain.WriteGate.Release(); }
+        var hasBuf = grain.Replies.TryGetValue(replyId, out var buf);
+        var entry = new Called(EntryIds.Call(replyId, callId), new Participant.Assistant(hasBuf ? buf!.AgentHandle : Sup.DefaultAgentId), grain.Clock.GetUtcNow(), toolName, await Sup.Mask(argumentsJson ?? "{}"));
+        var activeRun = State.ActiveRun is { } open && string.Equals(open.RunId, replyId, StringComparison.Ordinal) && buf is not null && buf.Visible.Length > (open.Reply?.Length ?? 0)
+            ? open with { Reply = buf.Visible }
+            : State.ActiveRun;
+        await grain.CommitStateAsync(State with { ActiveRun = activeRun, Log = ConversationLog.Append(State.Log, State.Revision + 1, entry) }, announce: true);
     }
 
-    public async Task RecordToolResultAsync(string replyId, string callId, string toolName, string resultJson, bool ok, CancellationToken ct)
+    public async Task RecordToolResultAsync(string replyId, string callId, string toolName, string resultJson, bool ok)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
         ArgumentException.ThrowIfNullOrWhiteSpace(callId);
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
         grain.RequireSameBrainAccess();
-        await grain.WriteGate.WaitAsync(ct);
-        try
-        {
-            var hasBuf = grain.Replies.TryGetValue(replyId, out var buf);
-            buf?.Holdback = null;
-            var entry = new Returned(EntryIds.Result(replyId, callId), new Participant.Assistant(hasBuf ? buf!.AgentHandle : Sup.DefaultAgentId), grain.Clock.GetUtcNow(), toolName, await Sup.Mask(resultJson ?? "{}"), ok, null);
-            await grain.CommitStateAsync(State with { Log = ConversationLog.Append(State.Log, State.Revision + 1, entry) }, announce: true);
-        }
-        finally { grain.WriteGate.Release(); }
-    }
-
-    private void TrackStarted(string replyId, string? inReplyToId, string cleanHandle, EntryId entryId)
-    {
-        responder.TrackStartedReply(replyId);
-        if (!string.IsNullOrWhiteSpace(inReplyToId)) { responder.TrackStartedReply(inReplyToId.Trim()); }
-        grain.Replies[replyId] = new ConversationReplyBuffer(cleanHandle, entryId);
+        var hasBuf = grain.Replies.TryGetValue(replyId, out var buf);
+        buf?.Holdback = null;
+        var entry = new Returned(EntryIds.Result(replyId, callId), new Participant.Assistant(hasBuf ? buf!.AgentHandle : Sup.DefaultAgentId), grain.Clock.GetUtcNow(), toolName, await Sup.Mask(resultJson ?? "{}"), ok, ConversationCards.FromResult(resultJson));
+        await grain.CommitStateAsync(State with { Log = ConversationLog.Append(State.Log, State.Revision + 1, entry) }, announce: true);
     }
 
     private async Task<TurnSlice> BuildAndCommitTurnSliceAsync(string cleanHandle, string? inReplyToId, string replyId, EntryId entryId)
     {
-        responder.CancelWatchdog();
+        coordinator.ClearPendingRun(replyId);
         var priorRevision = State.Revision;
         var token = cleanHandle.TrimStart('@');
         var seated = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, token, StringComparison.OrdinalIgnoreCase) || string.Equals(a.Definition.Handle?.TrimStart('@'), token, StringComparison.OrdinalIgnoreCase))?.Definition;
@@ -193,11 +153,12 @@ internal sealed class ConversationTurnStreamService(
 
         var summaryIndex = ConversationLog.LastSummaryIndex(State.Log);
         var (latestSummary, summaryUpTo, startIndex) = summaryIndex >= 0 && State.Log[summaryIndex].Entry is Summarized sum
-            ? (sum.Summary, (EntryId?)sum.UpTo, ConversationLog.CoveredEndIndex(State.Log, summaryIndex) + 1) : (null, null, 0);
+            ? (sum.Summary, (EntryId?)sum.UpTo, ConversationLog.CoveredEndIndex(State.Log, summaryIndex) + 1)
+            : (null, null, 0);
         var postSummary = State.Log.Skip(startIndex).Select(static l => l.Entry).Where(e => e is not Summarized && (string.IsNullOrWhiteSpace(inReplyToId) || !string.Equals(e.Id.Value, inReplyToId.Trim(), StringComparison.Ordinal))).ToArray();
         var (nextState, startedHandle, preCancelled) = AgentRunLifecycle.Begin(State, replyId, entryId, cleanHandle, grain.Clock.GetUtcNow(), TraceContext.Current?.TraceId);
         if (preCancelled) { return new TurnSlice(startedHandle, priorRevision, State.TrustPosture, State.Title, seated, currentSaid, latestSummary, summaryUpTo, postSummary); }
-        TrackStarted(replyId, inReplyToId, cleanHandle, entryId);
+        grain.Replies[replyId] = new ConversationReplyBuffer(cleanHandle, entryId);
         await grain.CommitStateAsync(nextState, announce: true);
         return new TurnSlice(new ReplyHandle(replyId, entryId, cleanHandle, State.Revision), priorRevision, State.TrustPosture, State.Title, seated, currentSaid, latestSummary, summaryUpTo, postSummary);
     }
@@ -206,7 +167,10 @@ internal sealed class ConversationTurnStreamService(
     {
         var at = buf.StreamedLength;
         var (fullMasked, tail) = await buf.FlushAsync(Sup.Mask);
-        if (tail.Length > 0 && !AgentRunLifecycle.IsTombstoned(State, replyId)) { await grain.PublishEphemeralSignalAsync(new TextDelta(grain.ConvId, buf.EntryId, tail) { At = at }); }
+        if (tail.Length > 0 && !AgentRunLifecycle.IsTombstoned(State, replyId))
+        {
+            await grain.PublishEphemeralSignalAsync(new TextDelta(grain.ConvId, buf.EntryId, tail) { At = at });
+        }
         return fullMasked;
     }
 
@@ -217,8 +181,15 @@ internal sealed class ConversationTurnStreamService(
         for (var i = 0; i < State.Log.Length; i++)
         {
             var item = State.Log[i];
-            if (item.Entry is Said said && (said.Id == replyEntryId || string.Equals(said.Id.Value, cleanId, StringComparison.Ordinal))) { patchedLog[i] = item with { Entry = said with { GiReceipt = receipt } }; updated = true; }
-            else { patchedLog[i] = item; }
+            if (item.Entry is Said said && (said.Id == replyEntryId || string.Equals(said.Id.Value, cleanId, StringComparison.Ordinal)))
+            {
+                patchedLog[i] = item with { Entry = said with { GiReceipt = receipt } };
+                updated = true;
+            }
+            else
+            {
+                patchedLog[i] = item;
+            }
         }
 
         return updated;

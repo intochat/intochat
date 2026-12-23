@@ -1,15 +1,12 @@
 using IntoChat.Browser;
 using IntoChat.CiRunners;
 using IntoChat.ComputeFabric;
-using IntoChat.Host.Configuration;
 using IntoChat.Host.Devices;
-using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Provisioning;
 using IntoChat.Modules;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Infrastructure.HostEdge;
-using IntoChat.Modules.Microsoft.Windows;
 using IntoChat.Modules.Plugins;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,15 +29,12 @@ public sealed partial class ProvisioningModule : IModule
                 CiRunnersModule.ManifestName,
                 BrowserModule.ManifestName,
                 "host-edge",
-                "windows",
             ],
             Settings =
             [
                 Setting.Of<ComputeFabricOptions>(ModuleConfiguration.ModuleOptionsSection(ComputeFabricModule.ManifestName)),
                 Setting.Of<CiRunnerOptions>(ModuleConfiguration.ModuleOptionsSection(CiRunnersModule.ManifestName)),
-                Setting.Of<WindowsOptions>(ModuleConfiguration.ModuleOptionsSection(WindowsHosting.ManifestName)),
             ],
-            Connectors = [WindowsHosting.Connector],
         });
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -49,7 +43,7 @@ public sealed partial class ProvisioningModule : IModule
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.TryAddSingleton<IHardwareProbe, HardwareProbe>();
-        services.TryAddSingleton<IConsentedFolderRootProvider, WindowsConsentedFolderRootProvider>();
+        services.TryAddSingleton<IConsentedFolderRootProvider, HostAccessRootProvider>();
         services.TryAddSingleton<IntoChat.Host.Execution.IProcessRunner, IntoChat.Host.Execution.SystemProcessRunner>();
         services.TryAddSingleton<IntoChat.Host.Execution.IConfinedProcessRunner>(static sp =>
             IntoChat.Host.Execution.ConfinedProcessRunners.ForCurrentPlatform(sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()));
@@ -62,20 +56,5 @@ public sealed partial class ProvisioningModule : IModule
         CiRunnersModule.ConfigureServices(services, configuration);
         PluginsModule.ConfigureServices(services, configuration);
         BrowserModule.ConfigureServices(services, configuration);
-        ConfigureWindowsIfEnabled(services, configuration);
-    }
-
-    private static void ConfigureWindowsIfEnabled(IServiceCollection services, IConfiguration configuration)
-    {
-        var enabled = (OperatingSystem.IsWindows()
-            || string.Equals(configuration[LocalRunDefaults.EnabledKey(WindowsHosting.ManifestName)], "true", StringComparison.OrdinalIgnoreCase))
-            && LocalRunDefaults.IsEnabled(configuration, WindowsHosting.ManifestName);
-        if (!enabled)
-        {
-            return;
-        }
-
-        WindowsHosting.ConfigureServices(services, configuration);
-        _ = services.AddModuleEndpoints(WindowsEndpoints.Map);
     }
 }

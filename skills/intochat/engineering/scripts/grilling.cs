@@ -1,8 +1,8 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Passenger;
+using IntoChat.Chat;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Passenger;
 
 string[] lenses = ["architecture", "codebase", "simplicity", "readiness", "inventive"];
 
@@ -16,7 +16,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     }
 
     var goal = string.IsNullOrWhiteSpace(req.Text) ? "Critique current plan" : req.Text.Trim();
-    var convKey = IConversation.KeyOf(req.Id);
+    var convKey = ChatDefaults.KeyOf(req.Id);
     var runKey = string.IsNullOrWhiteSpace(req.EntryId.Value) ? $"grill-{ev.Cause}" : req.EntryId.Value;
     var runId = OrchestrationId.From("engineering:grill", runKey);
     var orch = Brain.Get<IOrchestrator>(runId);
@@ -50,5 +50,5 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         new ModelSelection("gemini-4-neon-low"),
         ct);
 
-    await Brain.Get<IConversation>(convKey).PostReply("grill", merged, ct: ct);
+    await Brain.SendAsync(new PostChatAssistantReply(convKey, "grill", merged), ct);
 }

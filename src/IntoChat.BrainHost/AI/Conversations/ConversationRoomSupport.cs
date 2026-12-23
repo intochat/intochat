@@ -1,8 +1,8 @@
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Components;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using IntoChat.UI;
 using IntoChat.Units;
@@ -30,29 +30,38 @@ internal sealed partial class ConversationRoomSupport(
         if (string.IsNullOrEmpty(account)) { throw new UnauthorizedAccessException($"Thread '{id.Key}' admits its host and the friends its host invited."); }
         var member = state.Members.FirstOrDefault(m => string.Equals(m.Account, account, StringComparison.Ordinal) && m.Brain == caller.Brain);
         if (member is null || !await IsFriendAsync(account)) { throw new UnauthorizedAccessException($"Thread '{id.Key}' admits its host and the friends its host invited."); }
-        if (requireEditor && member.Role != IntoChat.Components.Role.Editor) { throw new UnauthorizedAccessException($"Thread '{id.Key}' requires Editor role for this action."); }
+        if (requireEditor && member.Role != Role.Editor) { throw new UnauthorizedAccessException($"Thread '{id.Key}' requires Editor role for this action."); }
         return account;
     }
 
     public async Task SyncPersistedOffersAsync(ConversationState state, CancellationToken ct)
     {
-        if (state.TrustPosture != ThreadTrustPosture.CrossBrainShared || state.Members.Length == 0 || services?.GetService<IBrainOwners>() is not { } owners) { return; }
+        if (state.TrustPosture != ThreadTrustPosture.CrossBrainShared || state.Members.Length == 0 || services?.GetService<IBrainOwners>() is not { } owners || services?.GetService<IResourceGrantStore>() is not { } grants) { return; }
         var ownerAccount = await owners.OwnerAccount(id.Brain, ct);
+        var now = context.Time.GetUtcNow();
         foreach (var m in state.Members)
         {
             if (string.IsNullOrWhiteSpace(m.Account) || string.Equals(m.Account, ownerAccount, StringComparison.Ordinal)) { continue; }
-            try { if (await context.Offers.RoleOf(id, m.Account, ct) is null) { await context.Offers.Offer(id, m.Account, m.Role, ct); } }
+            try
+            {
+                var grantee = new AccountId(m.Account);
+                if (await grants.GetRoleAsync(id, grantee, ct) is null)
+                {
+                    await grants.GrantAsync(new ResourceGrant(id.Brain, id, grantee, ToAccessRole(m.Role), now), ct);
+                }
+            }
             catch (UnauthorizedAccessException error) { WarnMemberOfferRefused(logger, error); }
         }
     }
 
-    public IThreadDirectory DirectoryOf(BrainId targetBrain) => _nudge.DirectoryOf(targetBrain);
     public Task<string?> ResolveHostDisplayNameAsync() => _nudge.ResolveHostDisplayNameAsync();
     public Task NudgeDirectoriesAsync(ConversationState state) => _nudge.NudgeDirectoriesAsync(state);
+    public Task NotifyInviteAsync(BrainId targetBrain, string? title, ThreadKind kind) => _nudge.NotifyInviteAsync(targetBrain, title, kind);
+    public Task NotifyRemovedAsync(BrainId targetBrain) => _nudge.NotifyRemovedAsync(targetBrain);
     public Task NotifyCallActivityAsync(ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled, string? hostBrain = null)
         => _nudge.NotifyCallActivityAsync(state, callerBrain, roomId, active, videoEnabled, hostBrain);
 
-    public async Task<(ConversationState NextState, BrainId TargetBrain)> InviteAsync(ConversationState state, AccountId friend, BrainId? friendBrain, IntoChat.Components.Role role)
+    public async Task<(ConversationState NextState, BrainId TargetBrain)> InviteAsync(ConversationState state, AccountId friend, BrainId? friendBrain, Role role)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(friend.Value);
         if (state.TrustPosture != ThreadTrustPosture.CrossBrainShared) { throw new UnauthorizedAccessException("OwnerTrusted conversations cannot invite external friends; create a CrossBrainShared thread instead."); }
@@ -60,8 +69,17 @@ internal sealed partial class ConversationRoomSupport(
 
         var account = friend.Value.Trim();
         await context.Wires.Ensure<FriendRemoved>(FriendsDefaults.Id(id.Brain.Value));
-        await context.Offers.Offer(id, account, role);
-        foreach (var p in state.PinnedScreens) { await context.Offers.Offer(new NeuronId(id.Brain, p.ScreenType, p.ScreenKey), account, role); }
+        if (services?.GetService<IResourceGrantStore>() is { } grants)
+        {
+            var now = context.Time.GetUtcNow();
+            var grantee = new AccountId(account);
+            var accessRole = ToAccessRole(role);
+            await grants.GrantAsync(new ResourceGrant(id.Brain, id, grantee, accessRole, now));
+            foreach (var p in state.PinnedScreens)
+            {
+                await grants.GrantAsync(new ResourceGrant(id.Brain, new NeuronId(id.Brain, p.ScreenType, p.ScreenKey), grantee, accessRole, now));
+            }
+        }
         var members = state.Members.Where(m => !string.Equals(m.Account, account, StringComparison.Ordinal)).Append(new SeatedMember(account, targetBrain, role)).ToArray();
         return (state with { PostureLocked = true, Members = members, Participants = ConversationSupport.WithParticipants(state.Participants, new Participant.Human(new AccountId(account))) }, targetBrain);
     }
@@ -77,7 +95,14 @@ internal sealed partial class ConversationRoomSupport(
 
         var next = state with { PostureLocked = true, PinnedScreens = [.. state.PinnedScreens, new PinnedScreen(type, key)] };
         var screenId = new NeuronId(id.Brain, type, key);
-        foreach (var m in state.Members) { await context.Offers.Offer(screenId, m.Account, m.Role); }
+        if (services?.GetService<IResourceGrantStore>() is { } grants)
+        {
+            var now = context.Time.GetUtcNow();
+            foreach (var m in state.Members)
+            {
+                await grants.GrantAsync(new ResourceGrant(id.Brain, screenId, new AccountId(m.Account), ToAccessRole(m.Role), now));
+            }
+        }
         return next;
     }
 
@@ -99,8 +124,15 @@ internal sealed partial class ConversationRoomSupport(
     public async Task<ConversationState?> RevokeMemberAsync(ConversationState state, string account)
     {
         using var _ = ownModuleIfForeign();
-        await context.Offers.Revoke(id, account);
-        foreach (var p in state.PinnedScreens) { await context.Offers.Revoke(new NeuronId(id.Brain, p.ScreenType, p.ScreenKey), account); }
+        if (services?.GetService<IResourceGrantStore>() is { } grants)
+        {
+            var grantee = new AccountId(account);
+            await grants.RevokeAsync(id.Brain, id, grantee);
+            foreach (var p in state.PinnedScreens)
+            {
+                await grants.RevokeAsync(id.Brain, new NeuronId(id.Brain, p.ScreenType, p.ScreenKey), grantee);
+            }
+        }
         if (state.Members.All(m => !string.Equals(m.Account, account, StringComparison.Ordinal))) { return null; }
         return state with
         {
@@ -109,6 +141,8 @@ internal sealed partial class ConversationRoomSupport(
         };
     }
 
+    private static AccessRole ToAccessRole(Role role) => role == Role.Editor ? AccessRole.Editor : AccessRole.Viewer;
+
     private void RequirePinnableScreen(string screenType)
         => SharedRoomAgentPolicy.ValidateShareableScreenClass(screenType, context.ClassOf(screenType), $"thread '{id.Key}'");
 
@@ -116,7 +150,7 @@ internal sealed partial class ConversationRoomSupport(
     {
         if (services?.GetService<IFriendCheck>() is not { } roster) { return false; }
         var edge = services.GetService<CallerAuthority>();
-        using var module = edge?.Enter(edge.Module(IConversation.Type, id.Brain));
+        using var module = edge?.Enter(edge.Module(ChatDefaults.ThreadNeuronType, id.Brain));
         return await roster.IsFriend(id.Brain, account);
     }
 

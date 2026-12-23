@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using IntoChat.Chat;
 using IntoChat.Modules.Apps.Spaces;
-using IntoChat.Modules.Flutter.Conversations;
 
 namespace IntoChat.Modules.Apps;
 

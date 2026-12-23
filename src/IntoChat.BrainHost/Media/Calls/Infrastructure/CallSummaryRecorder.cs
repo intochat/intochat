@@ -1,8 +1,9 @@
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Voice;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
@@ -11,7 +12,7 @@ namespace IntoChat.Modules.AI.Calls.Infrastructure;
 internal static partial class CallSummaryRecorder
 {
     public static async Task PostVoiceSessionSummaryAsync(
-        IConversation conversation, CallRecord callRecord, Voice.CallTranscriptLine[] lines, string hostBrainId,
+        ChatThreadHandle conversation, CallRecord callRecord, Voice.CallTranscriptLine[] lines, string hostBrainId,
         string conversationId, DateTimeOffset startedAt, TimeProvider clock, CallRecordRecorder? recordRecorder, ILogger logger)
     {
         var elapsed = clock.GetElapsedTime(callRecord.Started);
@@ -22,7 +23,7 @@ internal static partial class CallSummaryRecorder
             var assistantName = await ResolveAssistantNameAsync(conversation).ConfigureAwait(false);
             if (callRecord.BuildSummary(callId, elapsed, endedAt, assistantName) is { } summary)
             {
-                await conversation.PostCallSummary(summary, callId).ConfigureAwait(false);
+                await conversation.PostCallSummaryAsync(summary, callId).ConfigureAwait(false);
             }
 
             if (recordRecorder is not null && lines.Length > 0 && !string.IsNullOrWhiteSpace(hostBrainId))
@@ -37,15 +38,15 @@ internal static partial class CallSummaryRecorder
         catch (Exception ex) when (ex is not OperationCanceledException) { WarnPostSummaryFailed(logger, ex); }
     }
 
-    private static async Task<string> ResolveAssistantNameAsync(IConversation conversation)
+    private static async Task<string> ResolveAssistantNameAsync(ChatThreadHandle conversation)
     {
-        var view = await conversation.Read().ConfigureAwait(false);
-        var agent = view.Entries.OfType<Said>().LastOrDefault(static s => s.By is IntoChat.Modules.Flutter.Conversations.Participant.Assistant)?.Sender?.DisplayName;
+        var view = await conversation.ReadAsync().ConfigureAwait(false);
+        var agent = view.Entries.OfType<Said>().LastOrDefault(static s => s.By is IntoChat.Chat.Participant.Assistant)?.Sender?.DisplayName;
         return string.IsNullOrWhiteSpace(agent) ? "Assistant" : agent;
     }
 
     public static async Task PostLiveKitSummaryAsync(
-        IConversation conversation, BrainId hostBrain, CallId roomId, string conversationId, bool videoEnabled,
+        ChatThreadHandle conversation, BrainId hostBrain, CallId roomId, string conversationId, bool videoEnabled,
         string assistantName, CallRecord callRecord, ICallTranscript transcript, INeuronProxies neuronProxies,
         string hostAccount, IReadOnlyDictionary<string, string>? observedHumans, TimeProvider clock, CallRecordRecorder? recordRecorder, ILogger logger)
     {
@@ -61,7 +62,7 @@ internal static partial class CallSummaryRecorder
             if (draft is null) { return; }
 
             var summary = draft with { Transcript = [.. lines.Select(static l => new CallTranscriptLineDto(l.Speaker, l.Text, l.At, l.SpeakerId))] };
-            await conversation.PostCallSummary(summary, $"livekit-call-{roomId.Value}-{callRecord.Started}").ConfigureAwait(false);
+            await conversation.PostCallSummaryAsync(summary, $"livekit-call-{roomId.Value}-{callRecord.Started}").ConfigureAwait(false);
             if (recordRecorder is null) { return; }
 
             await SaveLiveKitArchiveAsync(

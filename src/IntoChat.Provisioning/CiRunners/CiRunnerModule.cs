@@ -69,7 +69,6 @@ public sealed partial class CiRunnersModule
         _ = services.AddOptions<CiRunnerOptions>().BindConfiguration(section);
         _ = services.AddHttpClient(CiRunnerControlClient.HttpClientName, static client => client.Timeout = TimeSpan.FromSeconds(3));
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<CiRunnerOptions>>().Value);
-        services.TryAddSingleton<IOciEngineSupervisor>(sp => SharedMobyOciIsolationStrategy.CreatePlatformSupervisor(sp.GetService<IProcessRunner>()));
         services.TryAddSingleton(sp =>
         {
             var opts = sp.GetRequiredService<CiRunnerOptions>();

@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Signals.Watch;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -12,13 +12,13 @@ namespace IntoChat.Modules.AI.Conversations;
 public sealed partial class ConversationChatClient : IChatClient
 {
     private const int EventChannelCapacity = 256;
-    private readonly Func<CancellationToken, Task<(IConversation Conversation, ISignalWatch Watch)>> _open;
+    private readonly Func<CancellationToken, Task<(ChatThreadHandle Conversation, ISignalWatch Watch)>> _open;
     private readonly Func<ConversationToolEvent, CancellationToken, Task>? _onToolEvent;
     private readonly AiResponseModality _modality;
     private readonly ILogger _logger;
 
     private ConversationChatClient(
-        Func<CancellationToken, Task<(IConversation Conversation, ISignalWatch Watch)>> open,
+        Func<CancellationToken, Task<(ChatThreadHandle Conversation, ISignalWatch Watch)>> open,
         Func<ConversationToolEvent, CancellationToken, Task>? onToolEvent,
         AiResponseModality modality,
         ILogger<ConversationChatClient>? logger = null)
@@ -30,20 +30,19 @@ public sealed partial class ConversationChatClient : IChatClient
     }
 
     internal ConversationChatClient(
-        IConversation conversation,
+        ChatThreadHandle conversation,
         ISignalWatch watch,
         Func<ConversationToolEvent, CancellationToken, Task>? onToolEvent = null,
         ILogger<ConversationChatClient>? logger = null,
         AiResponseModality modality = AiResponseModality.Voice)
         : this(_ => Task.FromResult((conversation, watch)), onToolEvent, modality, logger)
     {
-        ArgumentNullException.ThrowIfNull(conversation);
         ArgumentNullException.ThrowIfNull(watch);
     }
 
     public AiResponseModality Modality => _modality;
 
-    public static IChatClient PerTurn(Func<CancellationToken, Task<(IConversation Conversation, ISignalWatch Watch)>> open, ILogger<ConversationChatClient>? logger = null)
+    public static IChatClient PerTurn(Func<CancellationToken, Task<(ChatThreadHandle Conversation, ISignalWatch Watch)>> open, ILogger<ConversationChatClient>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(open);
         return new ConversationChatClient(open, onToolEvent: null, AiResponseModality.Text, logger);
@@ -82,8 +81,8 @@ public sealed partial class ConversationChatClient : IChatClient
         {
             await Task.WhenAll(deltaReady.Task, changedReady.Task).WaitAsync(cancellationToken).ConfigureAwait(false);
             var voiceMsgId = _modality == AiResponseModality.Voice ? $"voice:{Guid.NewGuid():N}" : null;
-            var since = (await conversation.Read().WaitAsync(cancellationToken).ConfigureAwait(false)).Revision;
-            var runId = await conversation.Say(text, messageId: voiceMsgId).WaitAsync(cancellationToken).ConfigureAwait(false);
+            var since = (await conversation.ReadAsync(ct: cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false)).Revision;
+            var runId = await conversation.SayAsync(text, messageId: voiceMsgId, ct: cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
             if (runId is null) { Volatile.Write(ref completed, true); yield break; }
             Volatile.Write(ref sayStarted, true);
             if (cancellationToken.IsCancellationRequested) { await StopOnceAsync().ConfigureAwait(false); cancellationToken.ThrowIfCancellationRequested(); }
@@ -112,11 +111,11 @@ public sealed partial class ConversationChatClient : IChatClient
 
     public void Dispose() { }
 
-    private async Task PumpAsync<TSignal>(IConversation conversation, ISignalWatch watch, TaskCompletionSource ready, ChannelWriter<object> writer, CancellationToken ct) where TSignal : Signal
+    private async Task PumpAsync<TSignal>(ChatThreadHandle conversation, ISignalWatch watch, TaskCompletionSource ready, ChannelWriter<object> writer, CancellationToken ct) where TSignal : Signal
     {
         try
         {
-            await foreach (var signal in watch.On<TSignal>(conversation, () => { ready.TrySetResult(); return Task.CompletedTask; }, ct).ConfigureAwait(false))
+            await foreach (var signal in watch.On<TSignal>(conversation.Id, () => { ready.TrySetResult(); return Task.CompletedTask; }, ct).ConfigureAwait(false))
             {
                 await writer.WriteAsync(signal, ct).ConfigureAwait(false);
             }
@@ -125,9 +124,9 @@ public sealed partial class ConversationChatClient : IChatClient
         catch (Exception error) { LogSignalWatchFailed(_logger, error); ready.TrySetException(error); writer.TryComplete(error); }
     }
 
-    private async Task StopBestEffortAsync(IConversation conversation)
+    private async Task StopBestEffortAsync(ChatThreadHandle conversation)
     {
-        try { await conversation.Stop().ConfigureAwait(false); }
+        try { await conversation.StopAsync().ConfigureAwait(false); }
         catch (Exception error) when (error is not OperationCanceledException) { LogStopFailed(_logger, error); }
     }
 

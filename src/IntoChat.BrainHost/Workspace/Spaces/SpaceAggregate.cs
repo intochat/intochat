@@ -101,7 +101,7 @@ internal static partial class SpaceAggregate
     }
 
     public static bool HasAtLeastRole(SpaceRole actual, SpaceRole minimum) => (int)actual >= (int)minimum;
-    public static Role ToOfferRole(SpaceRole role) => role >= SpaceRole.Member ? Role.Editor : Role.Viewer;
+    public static IntoChat.Access.AccessRole ToAccessRole(SpaceRole role) => role >= SpaceRole.Member ? IntoChat.Access.AccessRole.Editor : IntoChat.Access.AccessRole.Viewer;
 
     public static SpaceRole ResolveRole(SpaceState state, string callerAccount, bool isHostOwner)
     {

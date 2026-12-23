@@ -1,7 +1,7 @@
 using System.Text.Json;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
@@ -27,8 +27,8 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var layoutOutcome = await engine.Execute("designcraft", "layout.preflightExport", "{\"profile\":\"PDF/X-4\",\"bleedMm\":3}", "/work/annual-report.dcproj", "mcp");
     var pdfOutcome = await engine.Execute("pdfcraft", "pdf.optimizeAndOcr", "{\"dpi\":300,\"compressImages\":true}", "/work/contract.pdf", "mcp");
 
-    await Brain.Get<IConversation>(IConversation.KeyOf(routed.Id)).PostReply(
+    await Brain.SendAsync(new PostChatAssistantReply(
+        ChatDefaults.KeyOf(routed.Id),
         "deck-producer",
-        $"Executive collateral compiled for \"{brief}\" ({outline}): Deck ({deckOutcome.OutputDocument}), Press Layout ({layoutOutcome.OutputDocument}), PDF Package ({pdfOutcome.OutputDocument}).",
-        ct: ct);
+        $"Executive collateral compiled for \"{brief}\" ({outline}): Deck ({deckOutcome.OutputDocument}), Press Layout ({layoutOutcome.OutputDocument}), PDF Package ({pdfOutcome.OutputDocument})."), ct);
 }

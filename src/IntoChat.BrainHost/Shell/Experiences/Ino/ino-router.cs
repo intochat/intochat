@@ -1,12 +1,11 @@
 using System;
 using System.Linq;
 using DigitalBrain;
-using IntoChat.Modules.AI.Agents;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.SystemOne;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Modules.Flutter.Conversations;
 
 static bool IsMountedExperience(string handle) => handle.Trim().TrimStart('@').ToLowerInvariant() is
     "architect" or "software-engineering" or "swe" or "self-hosting" or "swe-factory" or "intochat/self-hosting-factory"
@@ -18,12 +17,11 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
 {
     var posted = ev.Signal;
     if (posted.EntryId.Value.StartsWith("heard/", StringComparison.Ordinal)) { continue; }
-    var conversationKey = string.IsNullOrWhiteSpace(ev.Publisher.Key) ? IConversation.KeyOf(posted.Id) : ev.Publisher.Key;
-    var conversation = Brain.Get<IConversation>(conversationKey);
-    var state = await conversation.State(ct);
+    var conversationKey = string.IsNullOrWhiteSpace(ev.Publisher.Key) ? ChatDefaults.KeyOf(posted.Id) : ev.Publisher.Key;
+    var view = (await Brain.AskAsync<ChatConversationSnapshot>(new ReadChatConversation(conversationKey), ct)).Signal.View;
     var targetHandle = posted.TargetAgentHandle?.Trim().TrimStart('@');
-    if (state.TrustPosture == ThreadTrustPosture.CrossBrainShared && !string.Equals(targetHandle, "ino", StringComparison.OrdinalIgnoreCase)) { continue; }
-    var explicitTarget = !string.IsNullOrWhiteSpace(targetHandle) ? targetHandle : state.LeadAgentId?.Trim().TrimStart('@');
+    if (view.TrustPosture == ThreadTrustPosture.CrossBrainShared && !string.Equals(targetHandle, "ino", StringComparison.OrdinalIgnoreCase)) { continue; }
+    var explicitTarget = !string.IsNullOrWhiteSpace(targetHandle) ? targetHandle : view.LeadAgentId?.Trim().TrimStart('@');
     if (!string.IsNullOrWhiteSpace(explicitTarget) && !string.Equals(explicitTarget, "ino", StringComparison.OrdinalIgnoreCase))
     {
         if (IsMountedExperience(explicitTarget)) { await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, explicitTarget, posted.Text), ct); }
@@ -63,7 +61,7 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
     if (string.Equals(route.RouteKind, "StandingOwnerRule", StringComparison.OrdinalIgnoreCase) && !hasAttachments)
     {
         await Brain.Get<IMemory>().RememberRule("conversation-rule", trimmed);
-        await conversation.PostReply("ino", $"Remembered standing rule: {trimmed}", ct: ct);
+        await Brain.SendAsync(new PostChatAssistantReply(conversationKey, "ino", $"Remembered standing rule: {trimmed}"), ct);
         continue;
     }
     if (string.Equals(route.RouteKind, "TargetAgent", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(route.TargetAgent))
@@ -72,5 +70,5 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
         else { await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, route.TargetAgent, posted.Text, posted.ModelId, posted.AuthorAccount), ct); }
         continue;
     }
-    await Brain.Get<IAgentRuntime>().ExecuteConversationTurnAsync(new AgentTurnRequest("ino", conversationKey, posted.Text, posted.EntryId.Value, ModelId: posted.ModelId, OriginPersonAccount: posted.AuthorAccount), ct);
+    await Brain.SendAsync(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, "ino", posted.Text, posted.ModelId, posted.AuthorAccount), ct);
 }

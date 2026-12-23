@@ -1,6 +1,6 @@
 using IntoChat.Components;
+using IntoChat.Chat;
 using IntoChat.Invocation;
-using IntoChat.Host.Conversations;
 using IntoChat.Modules.Apps.Routing;
 using IntoChat.Modules.Apps.Spaces;
 using IntoChat.Modules.ArtCraft.Backends;
@@ -16,7 +16,7 @@ public sealed partial class WorkspaceModule
     static partial void ConfigureShellServices(IServiceCollection services, IConfiguration configuration)
     {
         RuntimeProtocol.Register(WorkspaceJsonContext.Default);
-        RuntimeProtocol.Register(ChatWorkspaceJsonContext.Default);
+        RuntimeProtocol.Register(ChatJsonContext.Default);
 
         services.TryAddSingleton<IBrainOwners, IdentityBrainOwners>();
         services.TryAddSingleton<FriendsFriendCheck>();
@@ -30,11 +30,6 @@ public sealed partial class WorkspaceModule
         services.TryAddSingleton<ArtCraftStudioDocumentNotifier>();
         services.TryAddSingleton<IStudioDocumentNotifier>(static sp => sp.GetRequiredService<ArtCraftStudioDocumentNotifier>());
         services.TryAddSingleton<IStudio3dDocumentSink>(static sp => sp.GetRequiredService<ArtCraftStudioDocumentNotifier>());
-
-        services.TryAddSingleton(new ConversationDefaults(
-            DefaultAgentId: "ino",
-            LegacyAgentKeyPrefix: "ino/conversations/",
-            AllowedInviteSurfaces: ["chat.workspace", "friends.links", "app.settings"]));
     }
 
     static partial void MapShellEndpoints(IEndpointRouteBuilder endpoints)

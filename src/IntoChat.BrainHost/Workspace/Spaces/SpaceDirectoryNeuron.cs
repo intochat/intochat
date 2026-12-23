@@ -1,5 +1,6 @@
 using DigitalBrain;
 using IntoChat.Access;
+using IntoChat.Chat;
 using IntoChat.Components;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
@@ -40,7 +41,7 @@ internal sealed partial class SpaceDirectoryNeuron(ILogger<SpaceDirectoryNeuron>
 {
     static SpaceDirectoryNeuron()
     {
-        RuntimeProtocol.Register(ChatWorkspaceJsonContext.Default);
+        RuntimeProtocol.Register(ChatJsonContext.Default);
         RuntimeProtocol.Register(WorkspaceJsonContext.Default);
     }
 

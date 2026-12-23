@@ -99,17 +99,6 @@ public sealed class UnixSocketEdgeFacts
             cancellationToken: Ct).ResponseAsync;
         Assert.NotNull(stateReply);
 
-        using (var streamCts = CancellationTokenSource.CreateLinkedTokenSource(Ct))
-        {
-            streamCts.CancelAfter(TimeSpan.FromSeconds(5));
-            using var activityCall = ownerClient.StreamBrainActivity(
-                new StreamBrainActivityRequest { BrainId = harness.Scope },
-                headers: presenceHeaders,
-                cancellationToken: streamCts.Token);
-            Assert.True(await activityCall.ResponseStream.MoveNext(streamCts.Token));
-            Assert.NotNull(activityCall.ResponseStream.Current);
-        }
-
         // 3. Forged X-Forwarded-For on Owner UDS -> PresenceProof rejected (401 Unauthorized)
         using (var forgedReq = new HttpRequestMessage(HttpMethod.Get, $"/brains/{harness.Scope}/grants"))
         {

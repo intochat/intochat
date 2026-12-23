@@ -1,6 +1,5 @@
 using Aspire.Hosting.Pipelines;
 using IntoChat.Host.Execution;
-using IntoChat.LocalSetup;
 using IntoChat.Modules.Flutter.Aspire.Hosting;
 using IntoChat.Release.Distribution;
 using Microsoft.Extensions.Configuration;
@@ -9,7 +8,6 @@ namespace IntoChat.Aspire.Hosting;
 
 public static class LocalDevPipelineExtensions
 {
-    public const string PreflightStepName = "preflight";
     public const string OpenApiCheckStepName = "openapi-check";
     public const string ResetStepName = "reset";
     public const string BuildAndroidStepName = "build-android";
@@ -19,25 +17,12 @@ public static class LocalDevPipelineExtensions
     public static IDistributedApplicationBuilder AddLocalDevPipeline(this IDistributedApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.Pipeline.AddStep(PreflightStepName, RunPreflightAsync);
         builder.Pipeline.AddStep(OpenApiCheckStepName, context => RunOpenApiCheckAsync(builder, context));
         builder.Pipeline.AddStep(ResetStepName, context => RunResetAsync(builder, context));
         builder.Pipeline.AddStep(BuildAndroidStepName, context => BuildAndroidAsync(builder, context));
         builder.Pipeline.AddStep(BuildIosStepName, context => BuildIosAsync(builder, context));
         builder.Pipeline.AddStep(BuildMacOsStepName, context => BuildMacOsAsync(builder, context));
         return builder;
-    }
-
-    private static async Task RunPreflightAsync(PipelineStepContext context)
-    {
-        await using var task = await context.ReportingStep.CreateTaskAsync("Running local IntoChat OS machine preflight checks", context.CancellationToken);
-        var exitCode = await Preflight.RunAsync(["preflight"], Console.Out, context.CancellationToken);
-        if (exitCode != 0)
-        {
-            throw new InvalidOperationException($"Local preflight failed with exit code {exitCode}.");
-        }
-
-        await task.SucceedAsync("Machine passed IntoChat OS preflight.", context.CancellationToken);
     }
 
     private static async Task RunOpenApiCheckAsync(IDistributedApplicationBuilder builder, PipelineStepContext context)

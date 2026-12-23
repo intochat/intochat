@@ -7,10 +7,9 @@
   "icon": "code-2",
   "category": "Engineering",
   "requiredEntityContracts": [
-    "conversation",
     "ai.orchestrator",
     "ai.llm",
-    "ai.runtime",
+    "ai.ask",
     "passenger.ide",
     "ino.workbench",
     "aspire"

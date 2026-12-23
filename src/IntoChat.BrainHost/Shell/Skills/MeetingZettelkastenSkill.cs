@@ -55,10 +55,10 @@ internal static class MeetingZettelkastenSkill
     private static string BuildCallAndOnboardingDistillerScript() => """
         using System;
         using DigitalBrain;
+        using IntoChat.Chat;
         using IntoChat.Graph;
         using IntoChat.Modules.AI.Orchestration;
         using IntoChat.Modules.AI.Resonance;
-        using IntoChat.Modules.Flutter.Conversations;
 
         await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         {
@@ -76,10 +76,10 @@ internal static class MeetingZettelkastenSkill
             {
                 var xray = await field.StartProjectXRay(text, "Codebase onboarding knowledge pack", 256, queueTeacherDistillation: false, ct);
                 await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2), ct);
-                await Brain.Get<IConversation>(IConversation.KeyOf(req.Id)).PostReply(
+                await Brain.SendAsync(new PostChatAssistantReply(
+                    ChatDefaults.KeyOf(req.Id),
                     "ino",
-                    $"Codebase onboarding X-Ray indexed {xray.SkeletonFilesIndexed} files into '{xray.ProjectKnotId}' in Graph B.",
-                    ct: ct);
+                    $"Codebase onboarding X-Ray indexed {xray.SkeletonFilesIndexed} files into '{xray.ProjectKnotId}' in Graph B."), ct);
                 continue;
             }
 
@@ -96,10 +96,10 @@ internal static class MeetingZettelkastenSkill
                     text),
                 ct);
             await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2), ct);
-            await Brain.Get<IConversation>(IConversation.KeyOf(req.Id)).PostReply(
+            await Brain.SendAsync(new PostChatAssistantReply(
+                ChatDefaults.KeyOf(req.Id),
                 "ino",
-                $"Call summary Zettel '{zettelId}' promoted into Resonance Field (Graph B).",
-                ct: ct);
+                $"Call summary Zettel '{zettelId}' promoted into Resonance Field (Graph B)."), ct);
         }
         """;
 

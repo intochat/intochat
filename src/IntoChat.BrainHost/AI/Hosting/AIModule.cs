@@ -24,9 +24,9 @@ using IntoChat.Modules.AI.Pricing;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Configuration;
-using IntoChat.Modules.Devices;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Capabilities.Secrets;
+using IntoChat.Chat;
+using IntoChat.Modules.Devices;
 using IntoChat.Modules.Infrastructure.Qdrant;
 using IntoChat.Modules.Options;
 using IntoChat.Neurons;
@@ -106,6 +106,7 @@ public sealed partial class AIModule
 
     private static void RegisterProtocols()
     {
+        RuntimeProtocol.Register(ChatJsonContext.Default);
         RuntimeProtocol.Register(ConversationJsonContext.Default);
         RuntimeProtocol.Register(OrchestrationJsonContext.Default);
         RuntimeProtocol.Register(AiInferenceJson.Default);
@@ -175,8 +176,6 @@ public sealed partial class AIModule
     private static void RegisterAgentAndResonanceServices(IServiceCollection services)
     {
         services.TryAddSingleton<IAiVoiceTurnPolicy, DefaultAiVoiceTurnPolicy>();
-        services.TryAddSingleton<IConversationMigrationService, ConversationMigrationService>();
-        services.TryAddSingleton<IConversationTurnRouter, DirectConversationTurnRouter>();
         services.TryAddSingleton<SandboxedRuleExpressionEvaluator>();
         services.TryAddSingleton<IRuleExpressionEvaluator>(static sp => sp.GetRequiredService<SandboxedRuleExpressionEvaluator>());
         services.TryAddSingleton<BrainResonanceCoordinator>(static sp => new BrainResonanceCoordinator(

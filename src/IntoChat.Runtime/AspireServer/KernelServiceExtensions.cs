@@ -19,7 +19,6 @@ using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Kernel.Composition.Kernel;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Kernel.Platform;
-using IntoChat.Kernel.Platform.BrainTelemetry;
 using IntoChat.Kernel.Sandbox;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Scripts;
@@ -42,14 +41,6 @@ namespace IntoChat.Kernel.AspireServer;
 
 public static partial class ServerHostingExtensions
 {
-    private static StartupPhaseTimings RegisterStartupTimings(IHostApplicationBuilder builder)
-    {
-        var startupTimings = new StartupPhaseTimings();
-        _ = builder.Services.AddSingleton(startupTimings);
-        _ = builder.Services.AddHostedService<StartupPhaseTimingsHostedService>();
-        return startupTimings;
-    }
-
     private static void ConfigureJsonSerialization(IHostApplicationBuilder builder)
     {
         RuntimeProtocol.Register(KernelMcpJsonContext.Default);
@@ -108,18 +99,17 @@ public static partial class ServerHostingExtensions
     }
 
     private static void ConfigureOrleansSilo(
-        IHostApplicationBuilder builder, IntoChatOSServerBuilder definition, IntoChat.Modules.ModuleDescriptor[] modules,
-        StartupPhaseTimings startupTimings)
-        => _ = builder.UseOrleans(silo => ConfigureSiloServices(silo, builder, definition, modules, startupTimings));
+        IHostApplicationBuilder builder, IntoChatOSServerBuilder definition, IntoChat.Modules.ModuleDescriptor[] modules)
+        => _ = builder.UseOrleans(silo => ConfigureSiloServices(silo, builder, definition, modules));
 
     private static void ConfigureSiloServices(
         ISiloBuilder silo, IHostApplicationBuilder builder, IntoChatOSServerBuilder definition,
-        IntoChat.Modules.ModuleDescriptor[] modules, StartupPhaseTimings startupTimings)
+        IntoChat.Modules.ModuleDescriptor[] modules)
     {
         HostCustodyHosting.AddHostMasterKeyCustody(silo.Services, silo.Configuration);
         SovereignStorageHosting.PreConfigureSiloJournaling(silo);
         _ = silo.AddIntoChatOrleansHost();
-        RegisterSiloTelemetryAndCustody(silo, startupTimings);
+        RegisterSiloCustodyAndSerialization(silo);
         ConfigureSiloMembershipAndTimeouts(silo, builder);
         _ = silo.Services.AddIntoChatOSClient();
 #if !INTOCHAT_OS_AOT
@@ -134,7 +124,7 @@ public static partial class ServerHostingExtensions
         SecretsBackendHosting.AddOnePasswordCredentialVault(silo.Services, silo.Configuration);
         SecretsBackendHosting.AddVaultwardenCredentialVault(silo.Services, silo.Configuration);
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppStorageHook, IntoChat.Modules.Postgres.Tables.TableStorageHook>());
-        silo.Services.TryAddSingleton<IConsentedFolderRootProvider, IntoChat.Modules.Microsoft.Windows.WindowsConsentedFolderRootProvider>();
+        silo.Services.TryAddSingleton<IConsentedFolderRootProvider, IntoChat.Modules.Infrastructure.HostEdge.HostAccessRootProvider>();
         _ = silo.AddIntoChatOSConnections();
         foreach (var module in modules)
         {
@@ -144,18 +134,13 @@ public static partial class ServerHostingExtensions
         OrleansAotResponses.Register(silo.Services);
     }
 
-    private static void RegisterSiloTelemetryAndCustody(ISiloBuilder silo, StartupPhaseTimings startupTimings)
+    private static void RegisterSiloCustodyAndSerialization(ISiloBuilder silo)
     {
-        silo.Services.TryAddSingleton<BrainActivityHub>();
-        _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.Kernel.IBrainActivityTap>(
-            static sp => sp.GetRequiredService<BrainActivityHub>()));
-        silo.Services.TryAddSingleton<WholeBrainGraphService>();
         _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(ServerHostingExtensions).Assembly));
         _ = silo.AddStartupTask((provider, cancellationToken) =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             BrainStoreCustody.Validate(provider);
-            startupTimings.MarkCustodyValidated();
             return Task.CompletedTask;
         });
         _ = silo.Services.AddSingleton<IGrainStorageSerializer>(static sp =>
@@ -210,6 +195,18 @@ public static partial class ServerHostingExtensions
         _ = builder.Services.Configure<BrotliCompressionProviderOptions>(static o => o.Level = CompressionLevel.Fastest);
         _ = builder.Services.Configure<GzipCompressionProviderOptions>(static o => o.Level = CompressionLevel.Fastest);
         _ = builder.AddIntoChatOSPlatform();
-        _ = builder.UseOrleans(static silo => silo.AddKernelPlatform());
+        _ = builder.Services.AddOptions<OsBrainStoreOptions>().BindConfiguration(OsBrainStoreOptions.Key)
+            .PostConfigure<IConfiguration>((options, configuration) =>
+            {
+                var home = configuration[IntoChatOSNames.HomeKey];
+                if (!string.IsNullOrWhiteSpace(home)) { options.Directory = Path.Combine(home, "state"); }
+            });
+        builder.Services.TryAddSingleton<IMasterKeyCustody>(provider => new ConfiguredMasterKeyCustody(
+            System.Text.Encoding.UTF8.GetBytes(provider.GetRequiredService<IOptions<MasterKeyOptions>>().Value.MasterKey)));
+        builder.Services.TryAddSingleton<IInvocationSink>(static sp => KernelInvocationSink.For(sp, string.Empty));
+        _ = builder.Services.AddGrpc(static options => options.Interceptors.Add<BrainCallInterceptor>());
+        builder.Services.TryAddSingleton<IntoChat.Host.Http.Surface.NeuronSurface>();
+        _ = builder.Services.AddKernelBrainRelayTransport();
+        _ = builder.Services.AddHealthChecks().AddCheck<OrleansSiloHealthCheck>("orleans-silo");
     }
 }

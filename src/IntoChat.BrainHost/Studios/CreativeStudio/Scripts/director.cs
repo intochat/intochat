@@ -1,6 +1,6 @@
 using System.Text.Json;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Flutter.Conversations;
 
 HashSet<string> allowedSpecialists = new(["brand-designer", "motion-director", "deck-producer"], StringComparer.OrdinalIgnoreCase);
 HashSet<string> seenEntries = new(StringComparer.Ordinal);
@@ -26,7 +26,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         await Brain.Publish(new ExperienceRequestRouted(routed.Id, routed.EntryId, specialist, trackBrief), ct);
     }
 
-    await Brain.Get<IConversation>(IConversation.KeyOf(routed.Id)).PostReply("creative-director", summary, ct: ct);
+    await Brain.SendAsync(new PostChatAssistantReply(ChatDefaults.KeyOf(routed.Id), "creative-director", summary), ct);
 }
 
 static (string Summary, List<(string Specialist, string Brief)> Tracks) ParsePlan(

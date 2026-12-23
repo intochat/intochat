@@ -4,9 +4,9 @@ using IntoChat.Host.Brains;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Voice;
 using IntoChat.Modules.Devices.Voice;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using LiveKit.Rtc;
@@ -33,6 +33,7 @@ internal sealed class LiveKitSessionRunner(
     CallerAuthority edge,
     TimeProvider clock,
     ILogger logger,
+    IServiceProvider services,
     IIdentityClient? identity,
     CallRecordRecorder? recordRecorder,
     NeuronSurface? surface,
@@ -40,7 +41,7 @@ internal sealed class LiveKitSessionRunner(
 {
     private readonly ConcurrentBag<Task> _trackTasks = [];
     private LiveKitVoiceSetupResult? _voice;
-    private IConversation? _conversation;
+    private ChatThreadHandle? _conversation;
     private Caller? _sessionCaller;
     private string? _lastFinalUtterance;
     private string? _answerReason;
@@ -53,7 +54,7 @@ internal sealed class LiveKitSessionRunner(
             using var callerScope = edge.Enter(_sessionCaller);
             if (!await tracker.WaitForHumanOrDisconnectAsync(ct).ConfigureAwait(false)) { return; }
 
-            var (convKey, parsedConv, convSlot) = LiveKitSessionSetup.ResolveConversation(neuronProxies, hostBrain, conversationId);
+            var (convKey, parsedConv, convSlot) = LiveKitSessionSetup.ResolveConversation(services, hostBrain, conversationId);
             _conversation = convSlot;
             var talk = voicePreferences?.CaptionsOnly == true
                 ? new TalkVoice(null, null, false, 24_000, "The assistant is not in this call.")
@@ -65,7 +66,7 @@ internal sealed class LiveKitSessionRunner(
         finally { await CleanupAsync().ConfigureAwait(false); }
     }
 
-    private async Task InitializeAndRunLoopAsync(string convKey, IConversation convSlot, TalkVoice talk, CancellationToken ct)
+    private async Task InitializeAndRunLoopAsync(string convKey, ChatThreadHandle convSlot, TalkVoice talk, CancellationToken ct)
     {
         var locale = await VoiceLocalePolicy.ResolveForBrainAsync(neuronProxies, hostBrain, logger, ct).ConfigureAwait(false);
         var floor = new ConversationFloor(clock);
@@ -143,12 +144,12 @@ internal sealed class LiveKitSessionRunner(
         try { await Task.WhenAll(_trackTasks.ToArray()).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
         catch (Exception ex) { logger.LogDebug(ex, "Track pump drain notice for room {RoomId}.", roomId.Value); }
 
-        if (_conversation is not null && !active.SuppressSummary)
+        if (_conversation is { } conv && !active.SuppressSummary)
         {
             using var scope = edge.Enter(_sessionCaller ?? edge.Module(AIModule.ModuleName, hostBrain));
             var hostAccount = _sessionCaller?.For?.Account ?? hostBrain.Value;
             await CallSummaryRecorder.PostLiveKitSummaryAsync(
-                _conversation, hostBrain, roomId, conversationId, videoEnabled, host.AgentDisplayName,
+                conv, hostBrain, roomId, conversationId, videoEnabled, host.AgentDisplayName,
                 callRecord, transcript, neuronProxies, hostAccount, tracker.ObservedHumans, clock, recordRecorder, logger).ConfigureAwait(false);
         }
 

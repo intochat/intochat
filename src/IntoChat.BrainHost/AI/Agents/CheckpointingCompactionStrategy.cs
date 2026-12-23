@@ -1,4 +1,4 @@
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Chat;
 using Microsoft.Agents.AI.Compaction;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;

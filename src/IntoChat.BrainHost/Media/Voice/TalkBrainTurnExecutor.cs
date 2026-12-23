@@ -1,6 +1,6 @@
+using IntoChat.Chat;
 using IntoChat.Host.Brains;
 using IntoChat.Modules.AI.Conversations;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -9,7 +9,7 @@ namespace IntoChat.Modules.AI.Voice;
 internal static class TalkBrainTurnExecutor
 {
     internal static async Task<string> ExecuteAsync(
-        IConversation conversation,
+        ChatThreadHandle conversation,
         IIntoChatOSBrains brains,
         string brainId,
         string request,
@@ -17,7 +17,6 @@ internal static class TalkBrainTurnExecutor
         Func<TalkTool, CancellationToken, Task>? onToolEvent = null,
         ILogger<ConversationChatClient>? chatLogger = null)
     {
-        ArgumentNullException.ThrowIfNull(conversation);
         ArgumentNullException.ThrowIfNull(brains);
         ArgumentException.ThrowIfNullOrWhiteSpace(request);
 

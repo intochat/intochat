@@ -17,9 +17,12 @@ internal static class PlainSubscription
         CancellationToken cancellationToken)
         where T : Signal
     {
-        var target = source is NeuronProxy proxy
-            ? proxy.Target
-            : throw new ArgumentException("Subscribe to a plain neuron obtained from this brain's Get.", nameof(source));
+        var target = source switch
+        {
+            NeuronProxy proxy => proxy.Target,
+            NeuronId id => id,
+            _ => throw new ArgumentException("Subscribe to a plain neuron proxy or NeuronId.", nameof(source)),
+        };
 
         var stream = services.GetRequiredService<ISignalStream>();
         return new WatchStream<T>(async ct =>

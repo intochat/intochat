@@ -9,7 +9,6 @@
   "requiredEntityContracts": [
     "ai.perception",
     "ai.decision-gate",
-    "conversation",
     "artcraft.studio",
     "entity.canvas.raster"
   ],

@@ -99,7 +99,7 @@ internal sealed class WorkingMemoryNeuron(ISecretRedactor? redactor = null)
         await Check("SetSlice", NoRawSecretRule(content));
         var masked = (await MaskAsync(content).ConfigureAwait(true)).Trim();
         var cap = MaxSliceChars(kind);
-        await Check("SetSlice", IntoChat.UI.Decision.Rule("slice_cap_exceeded", (Text: masked, Cap: cap),
+        await Check("SetSlice", IntoChat.Decision.Rule("slice_cap_exceeded", (Text: masked, Cap: cap),
             static s => s.Text.Length > s.Cap, $"Slice '{kind}' is {masked.Length} characters; cap is {cap} characters."));
 
         var slice = new WorkingMemorySlice(kind, masked, Context.Time.GetUtcNow());
@@ -122,8 +122,8 @@ internal sealed class WorkingMemoryNeuron(ISecretRedactor? redactor = null)
         var normalizedCategory = string.IsNullOrWhiteSpace(category) ? "project" : category.Trim().ToLowerInvariant();
         var maskedContent = (await MaskAsync(content).ConfigureAwait(true)).Trim();
         await Check("PutBrief",
-            IntoChat.UI.Decision.Rule("brief_key_too_long", normalizedKey, static k => k.Length > 120, "Context brief key must be at most 120 characters."),
-            IntoChat.UI.Decision.Rule("brief_cap_exceeded", maskedContent, static c => c.Length > MaxBriefCharacters, $"Context brief '{normalizedKey}' is {maskedContent.Length} characters; cap is {MaxBriefCharacters}."));
+            IntoChat.Decision.Rule("brief_key_too_long", normalizedKey, static k => k.Length > 120, "Context brief key must be at most 120 characters."),
+            IntoChat.Decision.Rule("brief_cap_exceeded", maskedContent, static c => c.Length > MaxBriefCharacters, $"Context brief '{normalizedKey}' is {maskedContent.Length} characters; cap is {MaxBriefCharacters}."));
 
         var brief = new ContextBrief(normalizedKey, title.Trim(), normalizedCategory, maskedContent, Context.Time.GetUtcNow());
         var updated = State.Briefs.Where(e => !string.Equals(e.Key, normalizedKey, StringComparison.OrdinalIgnoreCase)).Append(brief).TakeLast(MaxBriefCount).ToArray();

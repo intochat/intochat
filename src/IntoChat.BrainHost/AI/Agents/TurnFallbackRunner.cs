@@ -1,8 +1,9 @@
 using IntoChat.Access;
+using IntoChat.Chat;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance.Application;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -12,16 +13,16 @@ namespace IntoChat.Modules.AI.Agents;
 internal static class TurnFallbackRunner
 {
     public static async Task<TurnDispatchResult> RunAsync(
-        IBrain brain, ILoggerFactory? loggerFactory, string handle, ModelSelection? resolvedModel, string instructions,
-        AiMessage[] transcript, string? windowSummary, AiMessage inputMessage, IConversation conversation, string replyId,
-        AgentDefinition? seated, IServiceProvider? scoped, CallerAuthority? edge, Caller? capturedCaller,
+        IServiceProvider? services, IBrain brain, ILoggerFactory? loggerFactory, string handle, ModelSelection? resolvedModel,
+        string instructions, AiMessage[] transcript, string? windowSummary, AiMessage inputMessage, NeuronId threadNeuronId,
+        string replyId, AgentDefinition? seated, IServiceProvider? scoped, CallerAuthority? edge, Caller? capturedCaller,
         string conversationKey, ResonanceContextProvider provider, string? actualModelId, CancellationToken turnCt)
     {
         using var llmAdapter = new LlmContractChatClient(brain.Get<ILLM>(), resolvedModel);
         var fallbackTools = new List<string>();
         using var fastPathClient = new SystemOneFastPathChatClient(
             llmAdapter, provider, scoped, edge, capturedCaller, conversationKey, replyId, seated,
-            onEventAsync: (ev, evCt) => RecordEventAsync(ev, conversation, replyId, fallbackTools, evCt));
+            onEventAsync: (ev, evCt) => RecordEventAsync(ev, services, threadNeuronId, replyId, fallbackTools, evCt));
         var agent = BuildAgent(handle, fastPathClient, resolvedModel, instructions, transcript, windowSummary, provider, loggerFactory);
 
         using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
@@ -29,7 +30,10 @@ internal static class TurnFallbackRunner
             var session = await agent.CreateSessionAsync(turnCt).ConfigureAwait(false);
             await foreach (var update in agent.RunStreamingAsync([InferenceMapping.ToChatMessage(inputMessage)], session, cancellationToken: turnCt).ConfigureAwait(false))
             {
-                if (!string.IsNullOrEmpty(update.Text)) { await conversation.StreamDelta(replyId, update.Text, turnCt).ConfigureAwait(false); }
+                if (!string.IsNullOrEmpty(update.Text))
+                {
+                    await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new StreamChatDelta(conversationKey, replyId, update.Text), turnCt).ConfigureAwait(false);
+                }
             }
         }
 
@@ -55,16 +59,21 @@ internal static class TurnFallbackRunner
         }, loggerFactory);
     }
 
-    private static async Task RecordEventAsync(AgentTurnEvent ev, IConversation conversation, string replyId, List<string> fallbackTools, CancellationToken evCt)
+    private static async Task RecordEventAsync(
+        AgentTurnEvent ev, IServiceProvider? services, NeuronId threadNeuronId, string replyId, List<string> fallbackTools, CancellationToken evCt)
     {
         switch (ev)
         {
-            case AgentTurnEvent.ToolStarted ts: await conversation.RecordToolCall(replyId, ts.CallId, ts.Name, ts.Arguments, evCt).ConfigureAwait(false); break;
+            case AgentTurnEvent.ToolStarted ts:
+                await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new RecordToolCallInternal(replyId, ts.CallId, ts.Name, ts.Arguments), evCt).ConfigureAwait(false);
+                break;
             case AgentTurnEvent.ToolCompleted tc:
                 fallbackTools.Add(tc.Name);
-                await conversation.RecordToolResult(replyId, tc.CallId, tc.Name, tc.Result, ok: true, evCt).ConfigureAwait(false);
+                await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new RecordToolResultInternal(replyId, tc.CallId, tc.Name, tc.Result, Ok: true), evCt).ConfigureAwait(false);
                 break;
-            case AgentTurnEvent.ToolFailed tf: await conversation.RecordToolResult(replyId, tf.CallId, tf.Name, tf.Message, ok: false, evCt).ConfigureAwait(false); break;
+            case AgentTurnEvent.ToolFailed tf:
+                await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new RecordToolResultInternal(replyId, tf.CallId, tf.Name, tf.Message, Ok: false), evCt).ConfigureAwait(false);
+                break;
         }
     }
 }

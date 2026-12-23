@@ -1,11 +1,11 @@
 using System.Text.Json;
+using IntoChat.Chat;
+using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps.DevBox;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Modules.Linear;
 using IntoChat.Modules.Passenger;
 using IntoChat.SoftwareEngineering.Contracts;
@@ -14,33 +14,32 @@ const string reviewSchema = """{"type":"object","properties":{"verdict":{"enum":
 
 await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantDeliveryRequested)], ct: ct))
 {
-    var runtime = Brain.Get<IAgentRuntime>();
     var llm = Brain.Get<ILLM>(ILLM.DefaultKey);
     if (ev.Signal is InstantDeliveryRequested instant)
     {
-        var convKey = string.IsNullOrWhiteSpace(instant.ConversationId) ? IConversation.KeyOf(IntoChat.ConversationId.Parse("main")) : (instant.ConversationId.IndexOf('/') is var sl && sl >= 0 ? instant.ConversationId : IConversation.KeyOf(IntoChat.ConversationId.Parse(instant.ConversationId)));
+        var convKey = string.IsNullOrWhiteSpace(instant.ConversationId) ? ChatDefaults.KeyOf(IntoChat.ConversationId.Parse("main")) : ChatDefaults.KeyOf(instant.ConversationId);
         var instantRunId = OrchestrationId.From("swe:developer", $"instant-{ev.Sequence}");
         var instantOrch = Brain.Get<IOrchestrator>(instantRunId);
         await instantOrch.Start("swe:developer", $"instant-{ev.Sequence}", $"Instant fix: {instant.Goal}", convKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Instant fix: {instant.Goal}", TotalSteps: 1)], ct: ct);
         var devBox = Brain.Get<IDevBox>(DevBoxKeyCodec.NormalizeDevBoxKey(instant.DevBoxId));
         await devBox.EnsureReady(ct: ct);
         var wt = await devBox.ForkWorktree("feat/instant-fix", "main", ct);
-        _ = await runtime.ExecuteBoundedStepAsync(new AgentAskRequest(
+        _ = await Brain.Get<IAgentAsk>($"swe:instant:{ev.Sequence}").AskAgent(new AgentAskRequest(
             Prompt: $"Implement minimal instant fix inside DevBox worktreeId='{wt.WorktreeId}': {instant.Goal}",
             Instructions: "Inspect and update only the needed files inside the specified worktreeId using devbox and passenger.ide tools. Respect <=250 LOC C# and <=350 LOC Dart.",
             SpecialistHandle: "developer",
             Contracts: ["devbox", "passenger.ide"],
             Model: "gemini-4-neon-low",
-            MaxSteps: 8), $"swe:instant:{ev.Sequence}", ct);
+            MaxSteps: 8), ct);
         _ = await devBox.Exec("dotnet", ["test"], worktreeId: wt.WorktreeId, ct: ct);
         var sha = await devBox.GitCommit($"fix: {instant.Goal}", wt.WorktreeId, ct);
         await instantOrch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 1), ct);
-        await Brain.Get<IConversation>(convKey).PostReply("developer", $"Instant delivery verified on `feat/instant-fix` (`{sha}`).", ct: ct);
+        await Brain.SendAsync(new PostChatAssistantReply(convKey, "developer", $"Instant delivery verified on `feat/instant-fix` (`{sha}`)."), ct);
         continue;
     }
 
     var d = (IssueDispatchedToDev)ev.Signal;
-    var mainConv = IConversation.KeyOf(IntoChat.ConversationId.Parse("main"));
+    var mainConv = ChatDefaults.KeyOf(IntoChat.ConversationId.Parse("main"));
     var runId = OrchestrationId.From("swe:developer", d.LinearIssueId);
     var orch = Brain.Get<IOrchestrator>(runId);
     await orch.Start("swe:developer", d.LinearIssueId, $"Deliver {d.LinearIssueId}", mainConv, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Deliver {d.LinearIssueId}", TotalSteps: SweExperienceDefaults.MaxCodeReviewRounds)], ct: ct);
@@ -67,13 +66,13 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
 
     for (var round = 1; round <= SweExperienceDefaults.MaxCodeReviewRounds; round++)
     {
-        var step = await runtime.ExecuteBoundedStepAsync(new AgentAskRequest(
+        var step = await Brain.Get<IAgentAsk>($"swe:{d.LinearIssueId}:r{round}").AskAgent(new AgentAskRequest(
             Prompt: $"Issue: {d.LinearIssueId} ({issueState.Title})\nWorktreeId: {wtLease.WorktreeId}\nSpec: {d.SpecSummary ?? issueState.Description}\nOwnedPaths: {string.Join(", ", fence)}\nRules: {rules}\nPriorFeedback: {feedback}",
             Instructions: "Use devbox and passenger.ide tools on the provided worktreeId to implement or repair changes strictly within OwnedPaths (<=250 LOC C#, <=350 LOC Dart, 0 comments).",
             SpecialistHandle: "developer",
             Contracts: ["devbox", "passenger.ide"],
             Model: "gemini-4-neon-low",
-            MaxSteps: 10), $"swe:{d.LinearIssueId}:r{round}", ct);
+            MaxSteps: 10), ct);
         var testRes = await db.Exec("dotnet", ["test"], worktreeId: wtLease.WorktreeId, ct: ct);
         var diff = await db.GitDiff(wtLease.WorktreeId, ct);
         var revRaw = await llm.ClassifyJson($"Review round {round} for {d.LinearIssueId}\nStepSummary: {step.Answer}\nTestExit: {testRes.ExitCode}\nDiff:\n{diff}", reviewSchema, "Return JSON verdict (Approved or ChangesRequested) and feedback.", cancellationToken: ct);

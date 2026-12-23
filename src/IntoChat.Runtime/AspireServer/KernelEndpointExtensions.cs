@@ -43,7 +43,7 @@ public static partial class ServerHostingExtensions
         MapCoreEndpoints(app, meshOptions);
         _ = app.MapIntoChatOSModules();
         _ = app.MapIntoChatOSPlatform();
-        _ = app.MapKernelPlatform();
+        _ = app.MapGrpcService<NeuronsGrpcService>().WithMetadata(IntoChat.Host.Http.Surface.GuestSurface.Door.Instance);
         return app;
     }
 

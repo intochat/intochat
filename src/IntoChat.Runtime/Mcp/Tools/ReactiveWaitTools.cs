@@ -1,15 +1,17 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using DigitalBrain;
+using IntoChat.Chat;
+using IntoChat.Host.Runtime;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.AI.Models;
 using IntoChat.Neurons;
 using IntoChat.Signals.Watch;
-using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI;
-using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using OrleansBrainFactory = DigitalBrain.Runtime.Orleans.Hosting.OrleansBrainFactory;
 
 namespace IntoChat.Kernel.Mcp.Tools;
 
@@ -25,6 +27,7 @@ public sealed partial record McpChatTurnAwaitResult(
 internal sealed partial class ReactiveWaitTools(
     INeuronProxies brain,
     ISignalWatch watch,
+    IServiceProvider services,
     McpCaller caller,
     ILogger<ReactiveWaitTools> logger) : KernelToolBase(caller, logger)
 {
@@ -48,10 +51,10 @@ internal sealed partial class ReactiveWaitTools(
             return McpToolResults.Json(result, KernelMcpJsonContext.Default.McpOrchestrationAwaitResult);
         });
 
-    [McpServerTool(Name = ChatWaitTurnName), Description("Reactively await an in-flight conversation run (from IChatWorkspace.SendMessage or IConversation.Say) until the assistant turn settles, returning the final reply and tool trace with zero polling.")]
+    [McpServerTool(Name = ChatWaitTurnName), Description("Reactively await an in-flight conversation run (from SendChatMessage) until the assistant turn settles, returning the final reply and tool trace with zero polling.")]
     public Task<CallToolResult> WaitTurn(
         [Description("Thread id (e.g. 'main' or 'c-...') or canonical thread wire.")] string threadId,
-        [Description("Run id returned by SendMessage or Say.")] string runId,
+        [Description("Run id returned by SendChatMessage.")] string runId,
         [Description("Maximum seconds to wait before returning TimedOut=true (1..1800).")] int timeoutSeconds = 300,
         CancellationToken cancellationToken = default)
         => ExecuteAsync<ReactiveWaitTools>(async () =>
@@ -59,13 +62,13 @@ internal sealed partial class ReactiveWaitTools(
             ArgumentException.ThrowIfNullOrWhiteSpace(runId);
             var stamp = Stamp(ChatWaitTurnName);
             var cleanThreadId = string.IsNullOrWhiteSpace(threadId) ? "main" : threadId.Trim();
-            var conv = await ResolveConversationProxyAsync(brain, stamp.Brain, cleanThreadId, cancellationToken).ConfigureAwait(false);
+            var conv = await ResolveConversationHandleAsync(stamp.Brain, cleanThreadId, cancellationToken).ConfigureAwait(false);
             var result = await AwaitConversationRunCoreAsync(
                 conv, watch, cleanThreadId, runId.Trim(), startSayAsync: null, timeoutSeconds, Logger, cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(result, KernelMcpJsonContext.Default.McpChatTurnAwaitResult);
         });
 
-    [McpServerTool(Name = ChatAskAndWaitName), Description("Send a message to @Ino (or a seated thread assistant) via IChatWorkspace.SendMessage and reactively await turn completion in one zero-polling call.")]
+    [McpServerTool(Name = ChatAskAndWaitName), Description("Send a message to @Ino (or a seated thread assistant) via SendChatMessage and reactively await turn completion in one zero-polling call.")]
     public Task<CallToolResult> AskAndWait(
         [Description("Message prompt to send to the thread.")] string text,
         [Description("Target thread id (defaults to 'main').")] string threadId = "main",
@@ -78,12 +81,12 @@ internal sealed partial class ReactiveWaitTools(
             ArgumentException.ThrowIfNullOrWhiteSpace(text);
             var stamp = Stamp(ChatAskAndWaitName);
             var cleanThreadId = string.IsNullOrWhiteSpace(threadId) ? "main" : threadId.Trim();
-            var conv = await EnsureConversationProxyAsync(stamp.Brain, cleanThreadId, cancellationToken).ConfigureAwait(false);
+            var conv = await ResolveConversationHandleAsync(stamp.Brain, cleanThreadId, cancellationToken).ConfigureAwait(false);
             ModelId? explicitModel = string.IsNullOrWhiteSpace(model) ? null : new ModelId(model.Trim());
-            var chatWorkspace = brain.Get<IChatWorkspace>(ChatWorkspaceDefaults.Id(stamp.Brain));
+            var orleansBrain = await OpenWiredBrainAsync(stamp.Brain, cancellationToken).ConfigureAwait(false);
             var result = await AwaitConversationRunCoreAsync(
                 conv, watch, cleanThreadId, existingRunId: null,
-                async ct => (await chatWorkspace.SendMessage(cleanThreadId, text, explicitModel, null, clientMessageId, null, ct).ConfigureAwait(false)).RunId,
+                async ct => (await orleansBrain.AskAsync<ChatMessageSent>(new SendChatMessage(cleanThreadId, text, explicitModel, null, clientMessageId, null), ct).ConfigureAwait(false)).Signal.RunId,
                 timeoutSeconds, Logger, cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(result, KernelMcpJsonContext.Default.McpChatTurnAwaitResult);
         });
@@ -109,36 +112,39 @@ internal sealed partial class ReactiveWaitTools(
     }
 
     internal static Task<McpChatTurnAwaitResult> AwaitConversationRunCoreAsync(
-        IConversation conversation, ISignalWatch watch, string threadId, string? existingRunId,
+        ChatThreadHandle conversation, ISignalWatch watch, string threadId, string? existingRunId,
         Func<CancellationToken, Task<string?>>? startSayAsync, int timeoutSeconds, ILogger logger, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
         var runId = existingRunId;
         var clampedSeconds = Math.Clamp(timeoutSeconds, 1, 1_800);
         return ReactiveWaitCore.AwaitSignalStreamAsync<ConversationChanged, McpChatTurnAwaitResult>(
-            conversation, watch, timeoutSeconds, _ => true,
+            conversation.Id, watch, timeoutSeconds, _ => true,
             async waitCt =>
             {
                 if (startSayAsync is not null) { runId = await startSayAsync(waitCt).ConfigureAwait(false); }
                 if (!string.IsNullOrWhiteSpace(runId)) { return null; }
-                var snapView = await conversation.Read().WaitAsync(waitCt).ConfigureAwait(false);
+                var snapView = await conversation.ReadAsync(ct: waitCt).WaitAsync(waitCt).ConfigureAwait(false);
                 return new McpChatTurnAwaitResult(threadId, null, "no-run", true, false, string.Empty, null, [], null, snapView.Revision, sw.ElapsedMilliseconds);
             },
-            async waitCt => TryProjectClosedRun(await conversation.Read().WaitAsync(waitCt).ConfigureAwait(false), threadId, runId!, sw.ElapsedMilliseconds, out var settled) ? settled : null,
-            async (elapsed, token) => BuildChatTimeoutResult(await conversation.Read().WaitAsync(token).ConfigureAwait(false), threadId, runId, clampedSeconds, elapsed),
-            async (elapsed, token) => BuildChatClosedResult(await conversation.Read().WaitAsync(token).ConfigureAwait(false), threadId, runId, elapsed),
+            async waitCt => TryProjectClosedRun(await conversation.ReadAsync(ct: waitCt).WaitAsync(waitCt).ConfigureAwait(false), threadId, runId!, sw.ElapsedMilliseconds, out var settled) ? settled : null,
+            async (elapsed, token) => BuildChatTimeoutResult(await conversation.ReadAsync(ct: token).WaitAsync(token).ConfigureAwait(false), threadId, runId, clampedSeconds, elapsed),
+            async (elapsed, token) => BuildChatClosedResult(await conversation.ReadAsync(ct: token).WaitAsync(token).ConfigureAwait(false), threadId, runId, elapsed),
             ex => Warn_watching_ConversationChanged_signals(logger, ex), ct);
     }
 
-    private async Task<IConversation> EnsureConversationProxyAsync(BrainId ownBrain, string cleanThreadId, CancellationToken ct)
+    private ValueTask<IBrain> OpenWiredBrainAsync(BrainId ownBrain, CancellationToken ct)
+        => services.GetRequiredService<DefaultBrainTopologyInitializer>()
+            .OpenAndWireOrleansBrainAsync(services.GetRequiredService<OrleansBrainFactory>(), ownBrain, ct);
+
+    private async Task<ChatThreadHandle> ResolveConversationHandleAsync(BrainId ownBrain, string cleanThreadId, CancellationToken ct)
     {
-        var dir = brain.Get<IThreadDirectory>(new NeuronId(ownBrain, Threads.Type, IThreadDirectory.DefaultKey));
-        var entry = await dir.Get(cleanThreadId).WaitAsync(ct).ConfigureAwait(false);
-        if (entry is null && !NeuronId.TryParse(cleanThreadId, out _)) { entry = await dir.Open(cleanThreadId).WaitAsync(ct).ConfigureAwait(false); }
+        var orleansBrain = await OpenWiredBrainAsync(ownBrain, ct).ConfigureAwait(false);
+        var entry = (await orleansBrain.AskAsync<ChatDirectoryEntrySnapshot>(new ReadChatDirectoryEntry(cleanThreadId), ct).ConfigureAwait(false)).Signal.Entry;
         var convId = entry?.Thread is { IsEmpty: false } t
             ? t
             : (ThreadRef.TryParse(cleanThreadId, out var parsed) ? parsed.ToNeuronId() : ThreadRef.Local(ownBrain, cleanThreadId).ToNeuronId());
-        return brain.Get<IConversation>(convId);
+        return new ChatThreadHandle(services, convId);
     }
 
     private static bool IsOrchestrationSettled(Orchestration snap, bool haltOnBlocked)
@@ -200,16 +206,6 @@ internal sealed partial class ReactiveWaitTools(
 
     private static McpOrchestrationAwaitResult ToOrchestrationResult(Orchestration snap, bool settled, bool timedOut, long elapsedMs)
         => new(snap.Id, snap.Phase.ToString().ToLowerInvariant(), settled, timedOut, snap.DoneTasks, snap.TotalTasks, snap.Error, snap.BlockedQuestion, elapsedMs, snap);
-
-    private static async Task<IConversation> ResolveConversationProxyAsync(INeuronProxies brain, BrainId ownBrain, string cleanThreadId, CancellationToken ct)
-    {
-        var dir = brain.Get<IThreadDirectory>(new NeuronId(ownBrain, Threads.Type, IThreadDirectory.DefaultKey));
-        var entry = await dir.Get(cleanThreadId).WaitAsync(ct).ConfigureAwait(false);
-        var convId = entry?.Thread is { IsEmpty: false } t
-            ? t
-            : (ThreadRef.TryParse(cleanThreadId, out var parsed) ? parsed.ToNeuronId() : ThreadRef.Local(ownBrain, cleanThreadId).ToNeuronId());
-        return brain.Get<IConversation>(convId);
-    }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "watching OrchestrationChanged signals in orchestration_await")]
     private static partial void Warn_watching_OrchestrationChanged_signals(ILogger logger, Exception exception);

@@ -1,7 +1,7 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Chat;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Models;
 
 const string planSchema = """{"type":"object","properties":{"tasks":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"ownedPaths":{"type":"array","items":{"type":"string"}}}}}}}""";
 
@@ -15,7 +15,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     }
 
     var goal = string.IsNullOrWhiteSpace(req.Text) ? "Decompose engineering task" : req.Text.Trim();
-    var convKey = IConversation.KeyOf(req.Id);
+    var convKey = ChatDefaults.KeyOf(req.Id);
     var runKey = string.IsNullOrWhiteSpace(req.EntryId.Value) ? $"plan-{ev.Cause}" : req.EntryId.Value;
     var runId = OrchestrationId.From("engineering:plan", runKey);
     var raw = await Brain.Get<ILLM>().ClassifyJson(
@@ -30,7 +30,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var orch = Brain.Get<IOrchestrator>(runId);
     await orch.Start("engineering:plan", runKey, $"Plan: {goal}", convKey, allSpecs, ct: ct);
     await orch.UpdateTask(new("approve", TaskPhase.Blocked, Question: $"Approve {specs.Length} disjoint tasks for '{goal}'?"), ct);
-    await Brain.Get<IConversation>(convKey).PostReply("plan", $"Proposed {specs.Length} disjoint task(s) for `{goal}`. Unblock `approve` to start execution.", ct: ct);
+    await Brain.SendAsync(new PostChatAssistantReply(convKey, "plan", $"Proposed {specs.Length} disjoint task(s) for `{goal}`. Unblock `approve` to start execution."), ct);
 
     await foreach (var steerEv in Brain.On<OrchestrationSteered>(ct: ct))
     {

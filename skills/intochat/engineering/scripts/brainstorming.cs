@@ -1,8 +1,8 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Passenger;
+using IntoChat.Chat;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Passenger;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
@@ -14,7 +14,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     }
 
     var goal = string.IsNullOrWhiteSpace(req.Text) ? "Explore architecture options" : req.Text.Trim();
-    var convKey = IConversation.KeyOf(req.Id);
+    var convKey = ChatDefaults.KeyOf(req.Id);
     var runKey = string.IsNullOrWhiteSpace(req.EntryId.Value) ? $"brainstorm-{ev.Cause}" : req.EntryId.Value;
     var runId = OrchestrationId.From("engineering:brainstorm", runKey);
     var orch = Brain.Get<IOrchestrator>(runId);
@@ -40,5 +40,5 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var cause = await Brain.SendAsync(new OrchestrationCodeChanged(runId, "engineering:brainstorm", convKey, DateTimeOffset.UtcNow, [], $"Brainstormed options for {goal}"), ct);
     await Brain.LearnAsync(cause, string.IsNullOrWhiteSpace(brief) ? new Outcome(-0.4f) : Outcome.Success, ct);
     await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2, CauseId: cause.ToString(), Summary: brief), ct);
-    await Brain.Get<IConversation>(convKey).PostReply("engineering", brief, ct: ct);
+    await Brain.SendAsync(new PostChatAssistantReply(convKey, "engineering", brief), ct);
 }

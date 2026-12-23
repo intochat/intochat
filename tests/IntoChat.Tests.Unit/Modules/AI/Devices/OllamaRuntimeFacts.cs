@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using IntoChat.LocalSetup;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
 using Microsoft.Extensions.Options;
@@ -94,7 +93,7 @@ public sealed class OllamaRuntimeFacts
     [Fact]
     public async Task PullInstallCatalogShowLoadedRemoveAndPreflightBehaveAsSpecified()
     {
-        Assert.Null(typeof(Preflight).Assembly.GetType("IntoChat.LocalSetup.ModelPuller"));
+
 
         var states = await Collect(Runtime(new Script(Stream + "\n{\"status\":\"after success\"}")).Install(new ModelId("qwen3.5:4b"), Ct));
         Assert.Equal([InstallState.Downloading, InstallState.Downloading, InstallState.Downloading, InstallState.Verifying, InstallState.Ready], states.Select(static s => s.State));

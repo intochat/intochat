@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Http;
+using IntoChat.Chat;
 using IntoChat.Host.Brains;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI.Calls.Domain;
@@ -9,7 +10,6 @@ using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Models.AzureFoundry;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Devices.Voice;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Neurons;
 using IntoChat.Runtime;
 using Microsoft.Extensions.AI;
@@ -213,7 +213,7 @@ internal sealed partial class VoiceClients : IVoiceClients
         {
             if (services.GetService<IIntoChatOSBrains>() is { } brains && BrainScope.IsValidId(brain))
             {
-                var conv = neurons.Get<IConversation>(new NeuronId(new BrainId(brain), IConversation.Type, IConversation.KeyOf(conversation)));
+                var conv = ChatThreadHandle.For(services, new BrainId(brain), conversation);
                 return new ConversationChatClient(conv, brains.Open(brain), onToolEvent is null ? null : (ev, token) => onToolEvent(new TalkTool(ev.Id, ev.Name, ev.Status, ev.Label), token), chatLogger);
             }
 

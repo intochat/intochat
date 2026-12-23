@@ -35,7 +35,7 @@ public abstract class Neuron : INeuron
 
     protected INeuronContext Context => _context ?? throw new InvalidOperationException("The neuron is not attached to a runtime.");
 
-    protected IBrain Brain => _brain ??= new ContextBrain(Context);
+    protected IBrain Brain => _brain ??= Context.Brain ?? new ContextBrain(Context);
 
     protected internal bool IsAttached => _context is not null;
 

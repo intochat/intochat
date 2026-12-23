@@ -1,5 +1,5 @@
 using DigitalBrain;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Chat;
 
 namespace IntoChat.Modules.Apps;
 

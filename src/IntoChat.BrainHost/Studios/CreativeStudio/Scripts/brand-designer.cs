@@ -1,9 +1,9 @@
 using System.Text.Json;
-using IntoChat.UI.Commands;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Modules.UI.Controls;
+using IntoChat.UI.Commands;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
@@ -45,8 +45,8 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         "control.connectEdge",
         JsonSerializer.SerializeToElement(new ConnectEdge("mood-link", "mood-vector", "mood-raster", "Brand System", Directed: true), JsonSerializerOptions.Web)));
 
-    await Brain.Get<IConversation>(IConversation.KeyOf(routed.Id)).PostReply(
+    await Brain.SendAsync(new PostChatAssistantReply(
+        ChatDefaults.KeyOf(routed.Id),
         "brand-designer",
-        $"Brand identity & moodboard updated for \"{brief}\" ({direction}): VectorCraft ({vectorOutcome.Summary}) + PhotoCraft ({rasterOutcome.Summary}).",
-        ct: ct);
+        $"Brand identity & moodboard updated for \"{brief}\" ({direction}): VectorCraft ({vectorOutcome.Summary}) + PhotoCraft ({rasterOutcome.Summary})."), ct);
 }

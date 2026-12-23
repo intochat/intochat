@@ -1,7 +1,7 @@
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Voice;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -19,7 +19,7 @@ internal sealed class RealtimeVoiceTurnEngine(
     CallId roomId,
     string agentIdentity,
     string agentDisplayName,
-    IConversation conversation,
+    ChatThreadHandle conversation,
     TalkVoice talk,
     IRealtimeClientSession session,
     ICallAudioOutput audioOutput,

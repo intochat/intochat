@@ -1,7 +1,6 @@
 using Aspire.Hosting.Pipelines;
 using IntoChat.Capabilities.Http;
 using IntoChat.Host.ServiceDefaults;
-using IntoChat.Release;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -53,7 +52,7 @@ public static class CandidateVerificationExtensions
         try
         {
             var verifier = context.Services.GetService<CandidateVerifier>()
-                ?? new CandidateVerifier(builder.Configuration, context.Services.GetService<ISovereignRelease>(), context.Services.GetService<IEgress>(), context.Logger);
+                ?? new CandidateVerifier(builder.Configuration, context.Services.GetService<IEgress>(), context.Logger);
             report = await verifier.VerifyAsync(RepoRoot(builder), context.CancellationToken).ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -75,7 +74,7 @@ public static class CandidateVerificationExtensions
     private static async Task<ExecuteCommandResult> RunVerifyCommandAsync(ExecuteCommandContext context)
     {
         var verifier = context.Services.GetService<CandidateVerifier>()
-            ?? new CandidateVerifier(new ConfigurationBuilder().Build(), context.Services.GetService<ISovereignRelease>(), context.Services.GetService<IEgress>(), context.Logger);
+            ?? new CandidateVerifier(new ConfigurationBuilder().Build(), context.Services.GetService<IEgress>(), context.Logger);
         var report = await verifier.VerifyAsync(RepoRootFromOutput(), context.CancellationToken).ConfigureAwait(false);
         return report.Passed ? CommandResults.Success(report.Summary) : CommandResults.Failure(report.Summary);
     }

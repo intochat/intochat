@@ -2,16 +2,17 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Brains;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Host.Brains;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Media;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Models.AzureFoundry;
-using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
@@ -109,8 +110,8 @@ internal static partial class TalkEndpoint
         HttpContext http, INeuronProxies brain, IIntoChatOSBrains brains, Caller caller,
         ConversationId conversationId, TalkVoice talk, ILoggerFactory? loggerFactory, ILogger? logger, CancellationToken ct)
     {
-        var convKey = IConversation.KeyOf(conversationId);
-        var conversation = brain.Get<IConversation>(new NeuronId(caller.Brain, IConversation.Type, convKey));
+        var convKey = ChatDefaults.KeyOf(conversationId);
+        var conversation = ChatThreadHandle.For(http.RequestServices, caller.Brain, convKey);
         var voicePersona = await VoiceSettings.ReadVoicePersonaAsync(brain, caller.Brain, ct, logger).ConfigureAwait(false);
         var locale = await VoiceLocalePolicy.ResolveForBrainAsync(brain, caller.Brain, logger, ct).ConfigureAwait(false);
         var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
@@ -136,7 +137,7 @@ internal static partial class TalkEndpoint
     }
 
     private static async Task RunCascadedSessionAsync(
-        HttpContext http, CascadedVoicePipeline cascaded, IConversation conversation, Caller caller, ConversationId conversationId,
+        HttpContext http, CascadedVoicePipeline cascaded, ChatThreadHandle conversation, Caller caller, ConversationId conversationId,
         string? voicePersona, TimeProvider clock, ILogger? logger, CallRecordRecorder? recorder, VoiceLocalePolicy locale, CancellationToken limitCt)
     {
         using var _cascaded = cascaded;
@@ -149,7 +150,7 @@ internal static partial class TalkEndpoint
 
     private static async Task RunRealtimeSessionAsync(
         HttpContext http, INeuronProxies brain, IIntoChatOSBrains brains, Caller caller, ConversationId conversationId,
-        string convKey, IConversation conversation, TalkVoice talk, string? voicePersona, VoiceLocalePolicy locale,
+        string convKey, ChatThreadHandle conversation, TalkVoice talk, string? voicePersona, VoiceLocalePolicy locale,
         TimeProvider clock, CallRecordRecorder? recorder, ILoggerFactory? loggerFactory, ILogger? logger, CancellationToken limitCt, CancellationToken ct)
     {
         using var realtimeClient = talk.Client!;
@@ -190,7 +191,7 @@ internal static partial class TalkEndpoint
 
     private static async Task RunCloudOffloadSessionAsync(
         HttpContext http, INeuronProxies brain, IIntoChatOSBrains brains, Caller caller, ConversationId conversationId,
-        string convKey, IConversation conversation, Uri cloudWsUri, string entitlementToken, VoiceLocalePolicy locale,
+        string convKey, ChatThreadHandle conversation, Uri cloudWsUri, string entitlementToken, VoiceLocalePolicy locale,
         TimeProvider clock, CallRecordRecorder? recorder, ILoggerFactory? loggerFactory, ILogger? logger, CancellationToken limitCt, CancellationToken ct)
     {
         var surface = http.RequestServices.GetService<NeuronSurface>();

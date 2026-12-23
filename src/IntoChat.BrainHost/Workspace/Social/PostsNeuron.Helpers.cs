@@ -121,7 +121,11 @@ internal sealed partial class PostsNeuron
 
     private async Task OfferTo(string account, CancellationToken ct)
     {
-        try { await Context.Offers.Offer(Id, account, Role.Editor, ct).ConfigureAwait(true); }
+        if (services?.GetService(typeof(IResourceGrantStore)) is not IResourceGrantStore grants) { return; }
+        try
+        {
+            await grants.GrantAsync(new ResourceGrant(Id.Brain, Id, new AccountId(account), AccessRole.Editor, Context.Time.GetUtcNow()), ct).ConfigureAwait(true);
+        }
         catch (UnauthorizedAccessException refused) { await Faulted("posts.offer", refused).ConfigureAwait(true); }
     }
 
