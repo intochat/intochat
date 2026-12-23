@@ -4,7 +4,6 @@ using System.Text.Json;
 using IntoChat.Graph;
 using IntoChat.Host.Strategies;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.AI.Resonance.Domain;
 using IntoChat.State;
 using Microsoft.Extensions.AI;
@@ -56,7 +55,7 @@ internal static partial class KnotSourceIngestionPipeline
         var samples = new List<(string RelPath, string Preview, int Score)>(32);
         var indexed = 0;
 
-        foreach (var file in WorkspaceSourceWalker.EnumerateFiles(resolvedRoot, maxDepth: 16, maxFiles: cap * 4, ct))
+        foreach (var file in RepoFileEnumerator.EnumerateFiles(resolvedRoot, maxDepth: 16, maxFiles: cap * 4, ct))
         {
             if (indexed >= cap) { break; }
             if (BinaryExtensions.Contains(Path.GetExtension(file))) { continue; }

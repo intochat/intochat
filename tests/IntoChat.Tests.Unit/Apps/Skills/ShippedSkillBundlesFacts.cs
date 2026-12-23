@@ -1,7 +1,6 @@
 using DigitalBrain;
 using IntoChat.Apps.Skills;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.Apps;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -44,11 +43,10 @@ public sealed partial class ShippedSkillBundlesFacts
         var blobs = guardian.WeightBlobs.ToDictionary(static b => b.CasSha256, StringComparer.OrdinalIgnoreCase);
         var idiomHead = DeserializeHead(guardian, CodebaseGuardianSkill.IdiomDomain, blobs);
         var reviewHead = DeserializeHead(guardian, CodebaseGuardianSkill.ReviewDomain, blobs);
-        var perception = new EntityPerceptionService();
 
-        await AssertReviewProbesAsync(perception, reviewHead);
+        AssertReviewProbes(reviewHead);
 
-        var spanVec = (await perception.InspectCodeTaskAsync(string.Empty, "Use Span<float> TensorPrimitives.CosineSimilarity zero-alloc buffer", Ct)).Vector;
+        var spanVec = SkillVectorEncoders.BuildCodeStack768("Use Span<float> TensorPrimitives.CosineSimilarity zero-alloc buffer");
         var idiomRes = idiomHead.Evaluate(spanVec);
         Assert.False(idiomRes.Abstained);
         Assert.Equal("use-span-tensor-zero-alloc", idiomRes.ChosenAction);
@@ -66,8 +64,7 @@ public sealed partial class ShippedSkillBundlesFacts
         Assert.True(aRes.Succeeded, aRes.Error);
 
         var gate = os.Brain.Get<IDecisionGate>();
-        var perception = os.Brain.Get<IEntityPerception>();
-        var passed = await EvaluateHeldOutPassCountAsync(perception, gate);
+        var passed = await EvaluateHeldOutPassCountAsync(gate);
         var passAt1 = (double)passed / HeldOutCases.Length;
         Assert.True(passAt1 >= 0.80, $"Cold Brain B Turn-1 Held-Out Pass@1 expected >= 80%, got {passAt1:P1} ({passed}/{HeldOutCases.Length}).");
     }

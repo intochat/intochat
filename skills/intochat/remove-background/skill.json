@@ -7,7 +7,6 @@
   "icon": "artcraft:photocraft",
   "category": "Creative",
   "requiredEntityContracts": [
-    "ai.perception",
     "ai.decision-gate",
     "artcraft.studio",
     "entity.canvas.raster"

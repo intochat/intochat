@@ -7,7 +7,6 @@ using IntoChat.Apps.Marketplace;
 using IntoChat.Apps.Skills;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Installations;
@@ -47,7 +46,6 @@ public sealed class MarketplaceSkillUiFacts
         os.Register<InstallationLedgerNeuron>();
         os.Register<InstallationActivationProjection>();
         os.Register<SkillMasteryNeuron>();
-        os.Register<EntityPerceptionNeuron>();
         os.Register<TestMarketplaceGrainNeuron>();
         os.Register<TestSkillPackagerNeuron>();
         os.Register<TestBehaviorHostNeuron>();

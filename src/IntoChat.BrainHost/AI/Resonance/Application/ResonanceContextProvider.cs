@@ -2,7 +2,6 @@ using IntoChat.Access;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Perception;
 using IntoChat.Sandbox.Wire;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
@@ -22,7 +21,6 @@ internal sealed record ResonanceTurnContext(
     Caller? CapturedCaller = null,
     IResonanceField? ResonanceField = null,
     IDecisionGate? DecisionGate = null,
-    IEntityPerception? EntityPerception = null,
     bool IsSharedRoom = false,
     IReadOnlyList<string>? PreHashedAttachmentCasRefs = null);
 
@@ -36,7 +34,6 @@ internal sealed class ResonanceContextProvider : AIContextProvider
 {
     private readonly ResonanceTurnContext? _turn;
     private readonly string? _staticInstructions;
-    private readonly EntityPerceptionService _localPerception = new();
     private readonly PreflightMemoization _preflightMemoization = new();
 
     private List<AIFunction>? _routableTools;
@@ -137,7 +134,7 @@ internal sealed class ResonanceContextProvider : AIContextProvider
         var modality = _turn.CurrentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat";
         using var callerScope = _turn.Edge is not null && _turn.CapturedCaller is not null ? _turn.Edge.Enter(_turn.CapturedCaller) : null;
         var prepared = await CognitiveTurnPreflight.PrepareWithMemoizationAsync(
-            _preflightMemoization, _turn, _localPerception, query, modality, cancellationToken).ConfigureAwait(false);
+            _preflightMemoization, _turn, query, modality, cancellationToken).ConfigureAwait(false);
         ApplyPreparedTurn(prepared);
         return new AIContext { Instructions = ResonantPlaybookInstructions };
     }

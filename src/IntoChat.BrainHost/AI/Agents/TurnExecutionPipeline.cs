@@ -6,7 +6,6 @@ using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Neurons;
 using IntoChat.UI;
@@ -199,7 +198,6 @@ internal sealed class TurnExecutionPipeline(
             CurrentSaid: currentSaid, Seated: seated, ScopedServices: scoped, Edge: edge, CapturedCaller: capturedCaller,
             ResonanceField: !isSharedRoom && context.ClassOf("ai.resonance") is not null ? brain.Get<Resonance.IResonanceField>(Resonance.IResonanceField.DefaultKey) : null,
             DecisionGate: !isSharedRoom && context.ClassOf("ai.decision-gate") is not null ? brain.Get<IDecisionGate>(IDecisionGate.DefaultKey) : null,
-            EntityPerception: !isSharedRoom && context.ClassOf("ai.perception") is not null ? brain.Get<IEntityPerception>(IEntityPerception.DefaultKey) : null,
             IsSharedRoom: isSharedRoom));
 
     private TurnPlan BuildTurnPlan(
