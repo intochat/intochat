@@ -33,7 +33,6 @@ public static class McpHosting
         services.TryAddSingleton<IContractAssemblySource>(_ => new ModuleInventory(OperatingSystemModules.Modules));
         services.AddHttpContextAccessor();
         services.TryAddSingleton<McpCaller>();
-        services.TryAddSingleton<Auth.InternalPageInspector>();
         services.TryAddScoped<NeuronSurface>();
         RegisterMcpToolTypes(services);
         _ = configuration;
@@ -81,7 +80,6 @@ public static class McpHosting
             .WithTools<Tools.CiRunnerTools>(mcpSerializerOptions)
             .WithTools<Tools.TrainingGymTools>(mcpSerializerOptions)
             .WithTools<Tools.BrainEngineTools>(mcpSerializerOptions)
-            .WithTools<Tools.InternalPageTools>(mcpSerializerOptions)
             .WithTools<McpCaller>(mcpSerializerOptions);
     }
 

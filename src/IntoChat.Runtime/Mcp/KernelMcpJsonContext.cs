@@ -8,7 +8,6 @@ using IntoChat.Host.Http.Surface;
 using IntoChat.UI;
 using IntoChat.Units;
 using IntoChat.CiRunners;
-using IntoChat.Kernel.Auth;
 using IntoChat.Kernel.Mcp.Tools;
 using IntoChat.Kernel.Platform;
 using IntoChat.Kernel.Sandbox;
@@ -69,7 +68,6 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(AppInstallRequest))]
 [JsonSerializable(typeof(AppBundle))]
 [JsonSerializable(typeof(NotificationRequest))]
-[JsonSerializable(typeof(InternalPageReport))]
 [JsonSerializable(typeof(ConfirmationInbox))]
 [JsonSerializable(typeof(ConfirmationRequested))]
 [JsonSerializable(typeof(ConfirmationRequested[]))]
