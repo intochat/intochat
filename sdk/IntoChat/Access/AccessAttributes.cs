@@ -11,6 +11,8 @@ public sealed class PerAccountAttribute : AccessAttribute;
 
 public sealed class InternalAttribute : AccessAttribute;
 
+public sealed class SecretAttribute : AccessAttribute;
+
 [AttributeUsage(AttributeTargets.Interface | AttributeTargets.Method, Inherited = false)]
 public sealed class PersonOnlyAttribute(string? reason = null) : Attribute
 {

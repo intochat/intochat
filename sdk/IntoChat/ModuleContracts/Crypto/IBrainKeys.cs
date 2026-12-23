@@ -5,7 +5,7 @@ using IntoChat.Invocation;
 
 namespace IntoChat.Modules.Crypto.Contracts;
 
-[Internal, NeuronAlias(IBrainKeys.Type), DefaultNeuronType(IBrainKeys.Type)]
+[Internal, Secret, NeuronAlias(IBrainKeys.Type), DefaultNeuronType(IBrainKeys.Type)]
 [IntoChat.Brains.RequiresCapability(IntoChat.Brains.BrainCapability.DurableSecrets)]
 public interface IBrainKeys
 {
@@ -20,7 +20,7 @@ public interface IBrainKeys
     Task<BrainPublicKeys> Adopt(byte[] signingKeyPkcs8, byte[] exchangeKeyPkcs8, CancellationToken ct = default);
 }
 
-[Internal, DefaultNeuronType(IBrainKeys.Type)]
+[Internal, Secret, DefaultNeuronType(IBrainKeys.Type)]
 public interface IBrainKeysCrypto
 {
     Task<BrainPublicKeys> EnsurePublicKeys(CancellationToken ct = default);
