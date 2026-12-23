@@ -21,8 +21,10 @@ public static class CallerProofsHosting
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICallerProof, BasicBootstrapProof>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICallerProof, PresenceProofSource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICallerProof, LoopbackAgentProof>());
+        services.AddMemoryCache();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AuthOptions>, TrustedIssuersValidation>());
         services.TryAddSingleton<TrustedIssuerKeys>();
+        services.TryAddSingleton<JtiReplayGuard>();
         services.TryAddSingleton<IServiceAssertions, ServiceAssertions>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AuthOptions>, ServiceSignerValidation>());
         services.TryAddSingleton<IServiceAssertionSigner, ServiceAssertionSigner>();

@@ -37,13 +37,20 @@ internal static class ExternalSignIn
         => PrincipalPrefix + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(issuer + "\n" + email)))[..32];
 
     private static async Task<IResult> RedeemAsync(
-        HttpContext http, [FromServices] TrustedIssuerKeys issuers, [FromServices] AuthorityNeurons neurons,
-        [FromServices] IBrainBirths births, [FromServices] TimeProvider clock, [FromServices] IOptions<AuthOptions> auth,
+        HttpContext http,
+        [FromServices] TrustedIssuerKeys issuers,
+        [FromServices] JtiReplayGuard replay,
+        [FromServices] IIdentityClient identity,
+        [FromServices] IBrainBirths births,
+        [FromServices] ISessionIssuer sessions,
+        [FromServices] TimeProvider clock,
+        [FromServices] IOptions<AuthOptions> auth,
         [FromServices] ILoggerFactory logs)
     {
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers["Referrer-Policy"] = "no-referrer";
         var log = logs.CreateLogger(typeof(ExternalSignIn));
+
         var returnUrl = http.Request.Query["returnUrl"].FirstOrDefault() ?? "/";
         if (!new ReturnUrlValidator(auth.Value.ExternalReturnOrigins).IsAllowed(returnUrl))
         {
@@ -51,44 +58,38 @@ internal static class ExternalSignIn
             return InvalidTicketResult();
         }
 
-        var claims = await VerifyAndConsumeTicketAsync(http, issuers, neurons, clock, log).ConfigureAwait(false);
-        if (claims is null) { return InvalidTicketResult(); }
-
-        await SignInVerifiedClaimsAsync(http, claims, births, clock).ConfigureAwait(false);
-        return Results.Redirect(returnUrl);
-    }
-
-    private static async Task<ExternalSignInClaims?> VerifyAndConsumeTicketAsync(
-        HttpContext http, TrustedIssuerKeys issuers, AuthorityNeurons neurons, TimeProvider clock, ILogger log)
-    {
         var claims = ExternalSignInTicket.Verify(http.Request.Query["t"].FirstOrDefault(), issuers.Of, clock);
-        if (claims is null) { log.LogInformation("External sign-in refused: ticket did not verify"); return null; }
-        if (!await ConsumeTicketJtiAsync(neurons, claims, http.RequestAborted).ConfigureAwait(false))
+        if (claims is null)
         {
-            log.LogWarning("External sign-in refused: ticket from {Issuer} was already redeemed", claims.Issuer);
-            return null;
+            log.LogInformation("External sign-in refused: ticket did not verify");
+            return InvalidTicketResult();
         }
 
-        return claims;
+        if (!replay.TryConsume(claims.Issuer, claims.Jti, claims.ExpiresAt))
+        {
+            log.LogWarning("External sign-in refused: ticket from {Issuer} was already redeemed", claims.Issuer);
+            return InvalidTicketResult();
+        }
+
+        await SignInVerifiedClaimsAsync(http, claims, identity, births, sessions, clock).ConfigureAwait(false);
+        return Results.Redirect(returnUrl);
     }
 
     private static IResult InvalidTicketResult()
         => Results.Json(new IdentityCodePayload(InvalidCode), IdentityJsonContext.Default.IdentityCodePayload, statusCode: StatusCodes.Status400BadRequest);
 
-    private static async Task<bool> ConsumeTicketJtiAsync(AuthorityNeurons neurons, ExternalSignInClaims claims, CancellationToken ct)
-    {
-        using (neurons.Own())
-        {
-            return await neurons.ExternalTicketReplay(claims.Issuer, claims.Jti).Consume(claims.Jti, claims.ExpiresAt).WaitAsync(ct).ConfigureAwait(false);
-        }
-    }
-
-    private static async Task SignInVerifiedClaimsAsync(HttpContext http, ExternalSignInClaims claims, IBrainBirths births, TimeProvider clock)
+    private static async Task SignInVerifiedClaimsAsync(
+        HttpContext http,
+        ExternalSignInClaims claims,
+        IIdentityClient identity,
+        IBrainBirths births,
+        ISessionIssuer sessions,
+        TimeProvider clock)
     {
         var email = ExternalSignInTicket.NormalizeEmail(claims.Email)!;
         var principalId = PrincipalOf(claims.Issuer, email);
         var displayName = string.IsNullOrWhiteSpace(claims.Name) ? email : claims.Name.Trim();
-        var (member, _, _) = await ResolveMemberAsync(http, births, principalId, displayName, http.RequestAborted).ConfigureAwait(false);
+        var member = await ResolveMemberAsync(identity, births, principalId, displayName, http.RequestAborted).ConfigureAwait(false);
 
         var sessionClaims = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -100,32 +101,28 @@ internal static class ExternalSignIn
         };
         if (!string.IsNullOrWhiteSpace(claims.Picture)) { sessionClaims[PictureClaim] = claims.Picture; }
 
-        await http.RequestServices.GetRequiredService<ISessionIssuer>()
-            .IssueAsync(http, new SessionRequest { Member = member, Claims = sessionClaims }, http.RequestAborted)
-            .ConfigureAwait(false);
+        await sessions.IssueAsync(http, new SessionRequest { Member = member, Claims = sessionClaims }, http.RequestAborted).ConfigureAwait(false);
     }
 
-    internal static async Task<(Member Member, bool ClaimedInPlace, bool NewBrain)> ResolveMemberAsync(
-        HttpContext http,
+    private static async Task<Member> ResolveMemberAsync(
+        IIdentityClient identity,
         IBrainBirths births,
         string principalId,
         string displayName,
         CancellationToken ct)
     {
-        var provisioning = http.RequestServices.GetRequiredService<IIdentityClient>();
         BrainProvision provision;
         try
         {
-            provision = await provisioning.CompleteRegistration(principalId).WaitAsync(ct).ConfigureAwait(false)
-                ?? await provisioning.RegisterPrincipal(principalId, displayName).WaitAsync(ct).ConfigureAwait(false);
+            provision = await identity.CompleteRegistration(principalId).WaitAsync(ct).ConfigureAwait(false)
+                ?? await identity.RegisterPrincipal(principalId, displayName).WaitAsync(ct).ConfigureAwait(false);
         }
         catch (InvalidOperationException)
         {
-            provision = await provisioning.CompleteRegistration(principalId).WaitAsync(ct).ConfigureAwait(false)
+            provision = await identity.CompleteRegistration(principalId).WaitAsync(ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("External principal registration did not complete.");
         }
 
-        var member = await births.Born(provision).WaitAsync(ct).ConfigureAwait(false);
-        return (member, false, provision.NewBrain);
+        return await births.Born(provision).WaitAsync(ct).ConfigureAwait(false);
     }
 }

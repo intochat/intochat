@@ -8,7 +8,6 @@ using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Modules.Identity.External;
 
 namespace IntoChat.Modules.Identity;
 
@@ -22,7 +21,6 @@ internal sealed class AuthorityNeurons(
     public IVault Vault(string owner) => SiloNeurons.Get<IVault>(services, IVault.Key(owner));
     public IVault BrainVault(string brainId) => SiloNeurons.Get<IVault>(services, IVault.ForBrain(brainId));
     public IPrincipalCredential Credential(string principalId) => Resolve<IPrincipalCredential>(principalId);
-    public IExternalTicketReplay ExternalTicketReplay(string issuer, string jti) => Resolve<IExternalTicketReplay>(IExternalTicketReplay.Key(issuer, jti));
     public IConnectionCatalog Connections(string brainId) => SiloNeurons.Get<IConnectionCatalog>(services, IConnectionCatalog.Key(brainId));
     public IConnectionRequests ConnectionRequests(string brainId) => SiloNeurons.Get<IConnectionRequests>(services, IConnectionRequests.Key(brainId));
     public IConnection Connection(string connectionKey) => connectionOverride is not null ? connectionOverride(connectionKey) : services.GetConnection(connectionKey);
