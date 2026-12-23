@@ -32,7 +32,7 @@ extension BrainSessionSyncExtension on BrainSessionController {
                 '${v['value']}'.toLowerCase() == 'on',
           );
       if (settings != null) {
-        preferences.applyRemoteJson(settings);
+        preferences.applySettingsJson(settings);
       }
       final settingsName = (settings?['displayName'] as String?)?.trim();
       if (settingsName != null &&

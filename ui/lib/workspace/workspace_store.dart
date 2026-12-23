@@ -2,7 +2,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
-    show LocalPreferences, PreferenceStore, UiDensity, UiTheme;
+    show UiDensity, UiTheme;
 
 String _text(dynamic value, String fallback) =>
     value is String ? value : fallback;
@@ -102,42 +102,5 @@ class WorkspaceStore extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     super.dispose();
-  }
-}
-
-final class WorkspaceLocalPreferences implements LocalPreferences {
-  WorkspaceLocalPreferences(this.store);
-  final WorkspaceStore store;
-
-  @override
-  String? read(PreferenceStore store) {
-    final settings = this.store.settings;
-    return switch (store) {
-      PreferenceStore.localTheme => settings.theme,
-      PreferenceStore.localDensity => settings.density,
-      PreferenceStore.localCompactSpacing =>
-        settings.compactDensity ? 'on' : 'off',
-      PreferenceStore.localReducedMotion =>
-        settings.reducedMotion ? 'on' : 'off',
-    };
-  }
-
-  @override
-  Future<void> write(PreferenceStore store, String value) async {
-    final settings = this.store.settings;
-    switch (store) {
-      case PreferenceStore.localTheme:
-        settings.theme = UiTheme.paletteName(value);
-      case PreferenceStore.localDensity:
-        settings.density = value;
-      case PreferenceStore.localCompactSpacing:
-        settings.compactDensity = value == 'on';
-      case PreferenceStore.localReducedMotion:
-        settings.reducedMotion = value == 'on';
-    }
-    await this.store.save();
-    if (this.store.persistenceError case final String error) {
-      throw StateError(error);
-    }
   }
 }
