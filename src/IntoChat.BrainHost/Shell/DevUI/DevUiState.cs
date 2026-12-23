@@ -41,17 +41,17 @@ public sealed record DevUiAppState(
     {
     }
 
-    [Invariant("DashboardBase is always /devui/, /orleans, or a valid http/https endpoint."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidDashboardBaseInvariant => IsValidDashboardBase(DashboardBase);
 
-    [Invariant("Section is always one of runtime, overview, grains, silos, or reminders."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidSectionInvariant => SupportedSections.Contains(Section, StringComparer.Ordinal);
 
-    [Invariant("GrainFilter, when set, is a safe type token and only active on the grains view."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidGrainFilterInvariant =>
         GrainFilter is null || (string.Equals(Section, "grains", StringComparison.Ordinal) && IsValidGrainFilter(GrainFilter));
 
-    [Invariant("ReloadRevision stays within bounded toggle range [0, 1]."), JsonIgnore]
+    [JsonIgnore]
     public bool BoundedReloadInvariant => ReloadRevision is 0 or 1;
 
     [JsonIgnore]
@@ -97,7 +97,7 @@ public sealed record DevUiAppState(
         "Operator console base must be '/devui/', '/orleans', or a valid http:// / https:// endpoint.");
 
     public Decision<DevUiAppState> SelectSection(
-        [Sample("runtime", "overview", "grains", "silos", "reminders", "invalid-tab")] string? section)
+        string? section)
     {
         if (Decision.Check("select-section", SupportedSectionRule(section)) is { } refused) { return refused; }
         var canonical = ResolveCanonicalSection(section)!;
@@ -114,7 +114,7 @@ public sealed record DevUiAppState(
         });
     }
 
-    public Decision<DevUiAppState> FilterByGrain([Sample("AgentNeuron", "bad/grain?filter")] string? grainFilter)
+    public Decision<DevUiAppState> FilterByGrain(string? grainFilter)
     {
         if (Decision.Check("filter-grain", ValidGrainFilterRule(grainFilter)) is { } refused) { return refused; }
         var clean = grainFilter!.Trim();
@@ -140,7 +140,6 @@ public sealed record DevUiAppState(
         Status = $"Reloaded DevUI Operator Console · {FormatSectionLabel(Section)}",
     };
 
-    [IgnoreExplore]
     public Decision<DevUiAppState> ApplyOpen(string? section = null, string? grainFilter = null, string? route = null, string? baseUrl = null)
     {
         var (rules, routeSection, effectiveFilter) = ValidateOpenArgs(section, grainFilter, route, baseUrl);

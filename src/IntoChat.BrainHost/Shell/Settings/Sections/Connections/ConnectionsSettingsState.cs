@@ -15,7 +15,6 @@ public sealed record ConnectionsSettingsState(
     [JsonIgnore] public string? DeviceFlowVerificationUri { get; init; }
     [JsonIgnore] public string? DeviceFlowStatus { get; init; }
 
-    [IgnoreExplore]
     public ConnectionsSettingsState ClearDeviceFlow(string? status = null) => this with
     {
         DeviceFlowId = null,

@@ -54,15 +54,14 @@ public sealed record ModelsBillingSettingsState(
     [JsonIgnore]
     public string ComputeBudgetUsd => MonthlyBudgetMicros > 0 ? SettingsRules.FormatUsd(MonthlyBudgetMicros) : "Uncapped";
 
-    [Invariant("Monthly compute budget cap is non-negative and within platform bounds."), JsonIgnore]
+    [JsonIgnore]
     public Rule ValidBudgetCapInvariant => SettingsRules.ValidateBudget(MonthlyBudgetMicros);
 
-    public Decision<ModelsBillingSettingsState> ApplyBudgetCap([Sample(50_000_000L, 0L, 500_000L)] long monthlyBudgetMicros)
+    public Decision<ModelsBillingSettingsState> ApplyBudgetCap(long monthlyBudgetMicros)
         => Decision.Check("set-budget", SettingsRules.ValidateBudget(monthlyBudgetMicros)) is { } rejected
             ? rejected
             : Decision.Accept(this with { MonthlyBudgetMicros = monthlyBudgetMicros });
 
-    [IgnoreExplore]
     public ModelsBillingSettingsState WithUserVariables(UserSettingsState? user)
     {
         if (user is null) { return this; }
@@ -77,7 +76,6 @@ public sealed record ModelsBillingSettingsState(
         };
     }
 
-    [IgnoreExplore]
     public ModelsBillingSettingsState WithCatalog(
         (SettingsRoleRow[] Roles, SettingsProviderRow[] Providers, string? AutomaticModel, string LocalEndpoint, DeviceView? Device) info,
         bool useAutoModel = false,
@@ -90,7 +88,6 @@ public sealed record ModelsBillingSettingsState(
             Device = deviceOverride ?? info.Device ?? Device,
         };
 
-    [IgnoreExplore]
     public ModelsBillingSettingsState WithCompute(ComputeState? compute) => compute is null ? this : this with
     {
         ComputeSpendUsd = SettingsRules.FormatUsd(compute.SpentMicros),

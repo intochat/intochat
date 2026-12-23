@@ -207,33 +207,42 @@ public sealed class AspireAppFacts
     }
 
     [Fact]
-    public void AspireAppState_AggregateExplorer_UnfoldsZeroViolations_FullBleedWebBrowser_AndRuleGuards()
+    public void AspireAppState_EnforcesRuleGuards_AndRendersFullBleedWebBrowser()
     {
-        var graph = AggregateExplorer<AspireAppState>.ExploreScreen<AspireApp>(maxStates: 64).EnsureHealthy();
-
-        Assert.True(graph.IsHealthy, string.Join("\n", graph.Violations));
-        Assert.Empty(graph.Violations);
-
+        var initial = new AspireAppState();
         foreach (var section in AspireAppState.SupportedSections)
         {
-            Assert.Contains(graph.States, s => s.State.Section == section);
+            var next = initial.SelectSection(section);
+            Assert.True(next.IsAccepted);
+            Assert.Equal(section, next.Next.Section);
         }
 
-        Assert.Contains(graph.States, s => s.State.Section == "traces" && s.State.TraceId == "4bf92f3577b34da6a3ce929d0e0e4736");
-        Assert.Contains(graph.States, s => s.State.ReloadRevision == 1);
-        Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_section", StringComparer.Ordinal));
-        Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_trace_id", StringComparer.Ordinal));
-        Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_dashboard_url", StringComparer.Ordinal));
+        var focused = initial.FocusTrace("4bf92f3577b34da6a3ce929d0e0e4736");
+        Assert.True(focused.IsAccepted);
+        Assert.Equal("traces", focused.Next.Section);
+        Assert.Equal("4bf92f3577b34da6a3ce929d0e0e4736", focused.Next.TraceId);
 
-        var unconfiguredPreview = AggregateExplorer<AspireAppState>.PreviewNode<AspireApp>(new AspireAppState());
+        var badSection = initial.SelectSection("invalid-section");
+        Assert.True(badSection.IsRefused);
+        Assert.Contains("invalid_section", badSection.Rejection.Rules, StringComparer.Ordinal);
+
+        var badTrace = initial.FocusTrace("bad/trace?id");
+        Assert.True(badTrace.IsRefused);
+        Assert.Contains("invalid_trace_id", badTrace.Rejection.Rules, StringComparer.Ordinal);
+
+        var badUrl = initial.ConnectEndpoint("ftp://invalid.example");
+        Assert.True(badUrl.IsRefused);
+        Assert.Contains("invalid_dashboard_url", badUrl.Rejection.Rules, StringComparer.Ordinal);
+
+        var unconfiguredPreview = IntoChat.Tests.Support.ScreenPreview.Render<AspireApp, AspireAppState>(initial);
         var unconfiguredShell = Assert.IsType<AppShellNode>(unconfiguredPreview);
         Assert.Equal("aspire-shell", unconfiguredShell.Key);
         Assert.Null(unconfiguredShell.Sidebar);
         Assert.Null(unconfiguredShell.Inspector);
         Assert.IsNotType<WebBrowser>(unconfiguredShell.Body);
 
-        var configuredState = new AspireAppState().ConnectEndpoint("http://localhost:18888").Next!;
-        var preview = AggregateExplorer<AspireAppState>.PreviewNode<AspireApp>(configuredState);
+        var configuredState = initial.ConnectEndpoint("http://localhost:18888").Next!;
+        var preview = IntoChat.Tests.Support.ScreenPreview.Render<AspireApp, AspireAppState>(configuredState);
         var shell = Assert.IsType<AppShellNode>(preview);
         Assert.Equal("aspire-shell", shell.Key);
         Assert.Null(shell.Sidebar);
@@ -289,26 +298,6 @@ public sealed class AspireAppFacts
         await screen.Request(new AspireOpen(Input: "/traces/detail/00f067aa0ba902b7"));
         await os.Idle();
         Assert.Contains("http://localhost:19888/traces/detail/00f067aa0ba902b7", (await screen.Open())!.View.GetRawText(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task UiIntrospector_ExploresAspireStateGraph_WithValidGraphvizDot()
-    {
-        using var person = EnterPerson();
-        await using var services = TestUiStateGraphExplorer.Services();
-        await using var os = TestHost.Local(o => o.Services = services);
-        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
-        os.Register<AgentContextNeuron>();
-        os.Register<UiIntrospectorNeuron>();
-
-        var introspector = os.Get<IUiIntrospector>(IUiIntrospector.NeuronIdOf(TestBrain));
-
-        var aspireGraph = await introspector.ExploreStateGraph(typeof(AspireAppState).FullName!, maxStates: 64);
-        Assert.True(aspireGraph.IsHealthy);
-        Assert.True(aspireGraph.States.Length >= 5);
-        Assert.Contains(aspireGraph.Transitions, t => !t.Accepted && t.BrokenRules.Contains("invalid_section"));
-        Assert.Contains(aspireGraph.Transitions, t => !t.Accepted && t.BrokenRules.Contains("invalid_dashboard_url"));
-        Assert.Contains("digraph AspireAppState", aspireGraph.Dot, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -36,10 +36,10 @@ public sealed record SettingsAppState(
 
     public SettingsAppState() : this("Settings", "Settings", "general", null, null, [], "") { }
 
-    [Invariant("Active section is always one of the canonical Settings sections."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidSectionInvariant => SettingsSearchIndex.Entries.Any(entry => entry.SectionId == Section);
 
-    [Invariant("Navigation history never exceeds 20 entries."), JsonIgnore]
+    [JsonIgnore]
     public bool BoundedHistoryInvariant => (History?.Count ?? 0) <= MaxHistoryDepth;
 
     public Rule CanDepart(bool force = false) => Decision.Rule(
@@ -65,15 +65,15 @@ public sealed record SettingsAppState(
         static s => $"Unknown settings section '{s ?? "(empty)"}'.");
 
     public SettingsAppState Navigate(
-        [Sample("general", "models", "billing", "apps:ino")] string? section,
-        [Sample("", "local-server")] string? subPage = null,
-        [Sample("")] string? sheet = null,
-        [Sample("")] string? searchQuery = null)
+        string? section,
+        string? subPage = null,
+        string? sheet = null,
+        string? searchQuery = null)
         => NavigateCore(section, subPage, sheet, searchQuery);
 
     public Decision<SettingsAppState> OpenSection(
-        [Sample("connections", "invalid-section")] string? section,
-        [Sample("")] string? subPage = null)
+        string? section,
+        string? subPage = null)
         => Decision.Check("open-section", SupportedSectionRule(section)) is { } rejected
             ? rejected
             : Decision.Accept(NavigateCore(section, subPage, rawSheet: null, searchQuery: null));
@@ -81,7 +81,6 @@ public sealed record SettingsAppState(
     public Decision<SettingsAppState> ReturnPrevious()
         => Decision.Check("go-back", CanReturnRule) is { } rejected ? rejected : Decision.Accept(GoBack());
 
-    [IgnoreExplore]
     public SettingsAppState GoBack()
     {
         var history = (History ?? []).ToList();
@@ -101,7 +100,7 @@ public sealed record SettingsAppState(
         };
     }
 
-    public SettingsAppState Filter([Sample("", "Ollama")] string query)
+    public SettingsAppState Filter(string query)
         => this with
         {
             SearchQuery = query?.Trim() ?? string.Empty,
@@ -110,7 +109,6 @@ public sealed record SettingsAppState(
                 : $"Filtered sections matching '{query.Trim()}'",
         };
 
-    [IgnoreExplore]
     public SettingsAppState MarkUnsavedChanges(bool unsaved = true) => this with { HasUnsavedChanges = unsaved };
 
     public static string? TryResolveSectionStrict(string? rawSection) => SettingsSearchIndex.TryResolveSectionStrict(rawSection);

@@ -35,7 +35,7 @@ public sealed record GalleryState
     public KanbanCardItem[] Cards { get; init; } = [.. GalleryPages.Cards];
     public GalleryEvent[] Log { get; init; } = [];
 
-    [Invariant("The event log keeps at most 50 entries."), JsonIgnore]
+    [JsonIgnore]
     public bool LogBounded => Log.Length <= MaxLog;
 
     public GalleryState Logged(GalleryEvent entry) => this with { Log = [.. Log.Append(entry).TakeLast(MaxLog)] };

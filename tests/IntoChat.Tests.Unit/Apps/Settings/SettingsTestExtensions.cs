@@ -51,7 +51,7 @@ internal static class SettingsTestExtensions
             "apps" => settings.App.State with { Section = "apps", SubPage = null },
             _ => settings.App.State with { Section = "general", SubPage = null },
         };
-        var node = AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(previewState);
+        var node = IntoChat.Tests.Support.ScreenPreview.Render<SettingsApp, SettingsAppState>(previewState);
         var elem = JsonSerializer.SerializeToElement(new View("Settings", node), RuntimeProtocol.OptionsFor(typeof(View)));
         return view! with { View = elem };
     }

@@ -88,7 +88,7 @@ public sealed record MediaGalleryState(
         "Gallery ready · Browse photos, vectors, video, 3D creations, and Space media.")
     { }
 
-    [Invariant("ActiveCategory is one of the 6 Gallery media filters."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidCategory => MediaGalleryCategories.IsValid(ActiveCategory);
 
     public static Rule SupportedCategoryRule(string? category) => Decision.Rule(
@@ -98,7 +98,7 @@ public sealed record MediaGalleryState(
         static c => $"'{c}' is not a supported Gallery filter.");
 
     public Decision<MediaGalleryState> SelectCategory(
-        [Sample("All", "Photos & Raster", "Vectors & UI", "Video & Audio", "3D & CAD", "AI & Space Media", "Unknown")] string category)
+        string category)
     {
         if (Decision.Check("filter", SupportedCategoryRule(category)) is { } refusal) { return refusal; }
         var normalized = MediaGalleryCategories.Normalize(category);

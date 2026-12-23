@@ -27,19 +27,19 @@ public sealed partial record UsageAppState(
 {
     public UsageAppState() : this(0, "$0.00", "No compute recorded.", [], ComputeState.DefaultMonthlyBudgetMicros, false) { }
 
-    [Invariant("Recorded spend in micro-credits is non-negative."), JsonIgnore]
+    [JsonIgnore]
     public bool NonNegativeSpend => SpentMicros >= 0;
 
-    [Invariant("Monthly compute budget cap is non-negative; zero means uncapped."), JsonIgnore]
+    [JsonIgnore]
     public bool NonNegativeMonthlyCap => MonthlyBudgetMicros >= 0;
 
-    [Invariant("BudgetExceeded flag is consistent with SpentMicros and MonthlyBudgetMicros."), JsonIgnore]
+    [JsonIgnore]
     public bool ConsistentBudgetFlag => BudgetExceeded == ComputeLimits.Exceeds(SpentMicros, MonthlyBudgetMicros);
 
     public Rule ValidBudgetCap(long budgetMicros) =>
         Decision.Rule("non_positive_budget", budgetMicros, static b => b < 0, "Monthly compute cap cannot be negative.");
 
-    public Decision<UsageAppState> ApplyBudgetCap([Sample(10_000_000L, 50_000_000L, 200_000_000L, 0L, -1L)] long monthlyBudgetMicros)
+    public Decision<UsageAppState> ApplyBudgetCap(long monthlyBudgetMicros)
     {
         if (Decision.Check("set-budget", ValidBudgetCap(monthlyBudgetMicros)) is { } refusal) { return refusal; }
         var usd = UsageApp.FormatUsd(SpentMicros);
@@ -54,7 +54,6 @@ public sealed partial record UsageAppState(
         });
     }
 
-    [IgnoreExplore]
     public UsageAppState ApplySnapshot(ComputeState compute, string status)
     {
         var spent = Math.Max(0L, compute.SpentMicros);
@@ -221,10 +220,10 @@ public sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
                 capped ? new Progress("Monthly budget utilization", budgetRatio, $"{state.FormattedUsd} / {budgetUsd}", ShowError: state.BudgetExceeded) : null,
                 OverflowSafeActionRow(
                 [
-                    Button("Cap $10", "gauge").Key("cap-10").Small().Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros == 10_000_000L)).Sends(new UsageSetBudget(10_000_000L)).ToNode(),
-                    Button("Cap $50", "gauge").Key("cap-50").Small().Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros == 50_000_000L)).Sends(new UsageSetBudget(50_000_000L)).ToNode(),
-                    Button("Cap $200", "gauge").Key("cap-200").Small().Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros == 200_000_000L)).Sends(new UsageSetBudget(200_000_000L)).ToNode(),
-                    Button("Inherit deployment cap", "gauge").Key("cap-inherit").Small().Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros <= 0)).Sends(new UsageSetBudget(0L)).ToNode(),
+                    Button("Cap $10", "gauge").Key("cap-10").Small().Sends(new UsageSetBudget(10_000_000L)).ToNode(),
+                    Button("Cap $50", "gauge").Key("cap-50").Small().Sends(new UsageSetBudget(50_000_000L)).ToNode(),
+                    Button("Cap $200", "gauge").Key("cap-200").Small().Sends(new UsageSetBudget(200_000_000L)).ToNode(),
+                    Button("Inherit deployment cap", "gauge").Key("cap-inherit").Small().Sends(new UsageSetBudget(0L)).ToNode(),
                 ], maxVisible: 4, automationName: "Monthly budget cap presets")
             ]
         ];

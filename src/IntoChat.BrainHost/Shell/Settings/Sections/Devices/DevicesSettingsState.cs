@@ -52,12 +52,10 @@ public sealed record DevicesSettingsState(
         DevicePairingFeedbackIsError = false,
     };
 
-    [IgnoreExplore]
     public DevicesSettingsState WithFeedback(string feedback, bool isError = false, bool clearPending = false) => clearPending
         ? this with { PendingEnrollmentServerOrigin = null, PendingEnrollmentExpiresAt = null, DevicePairingFeedback = feedback, DevicePairingFeedbackIsError = isError }
         : this with { DevicePairingFeedback = feedback, DevicePairingFeedbackIsError = isError };
 
-    [IgnoreExplore]
     public bool? GetConsent(string key, bool inModels, ModelsBillingSettingsState models) => key switch
     {
         SettingsControls.AllowClientCodeSandbox => inModels ? models.AllowClientCodeSandbox : AllowClientCodeSandbox,
@@ -68,7 +66,6 @@ public sealed record DevicesSettingsState(
         _ => null,
     };
 
-    [IgnoreExplore]
     public DevicesSettingsState WithConsent(string key, bool isOn) => key switch
     {
         SettingsControls.AllowClientCodeSandbox => this with { AllowClientCodeSandbox = isOn },
@@ -78,7 +75,6 @@ public sealed record DevicesSettingsState(
         _ => this with { AllowConnectedEngineering = isOn },
     };
 
-    [IgnoreExplore]
     public DevicesSettingsState ApplyLinkStatus(LinkStatus status) => this with
     {
         DeviceLinkState = status.State,
@@ -92,7 +88,6 @@ public sealed record DevicesSettingsState(
         AllowConnectedEngineering = status.AllowConnectedEngineering,
     };
 
-    [IgnoreExplore]
     public DevicesSettingsState ApplyAuthorityConsent(DeviceConsentState authorityState) => this with
     {
         AllowClientCodeSandbox = authorityState.AllowClientCodeSandbox,
