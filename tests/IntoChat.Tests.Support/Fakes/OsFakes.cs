@@ -15,7 +15,6 @@ using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Devices.Voice;
 using IntoChat.Modules.Invites.Contracts;
 using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Microsoft.GitHub;
@@ -27,7 +26,6 @@ using IntoChat.Tests.Support.Fakes.AI;
 using IntoChat.Tests.Support.Fakes.Devices;
 using IntoChat.Tests.Support.Fakes.GitHub;
 using IntoChat.Tests.Support.Fakes.Postgres;
-using IntoChat.Tests.Support.Fakes.Voice;
 using IntoChat.Tests.Support.Fakes.Web;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -186,32 +184,6 @@ public static class OsFakes
             services.AddSingleton(runtime);
             services.AddSingleton<ILocalRuntime>(runtime);
         });
-    }
-
-    /// <summary>
-    /// Registers deterministic <see cref="FakeSpeechToTextClient"/>, <see cref="FakeTextToSpeechClient"/>,
-    /// <see cref="FakeVoiceActivityDetector"/>, and a voice-ready <see cref="FakeLocalRuntime"/> (Whisper + Kokoro)
-    /// in one line for dictation, read-aloud, and full-duplex local voice-to-voice tests.
-    /// </summary>
-    public static FakeSet Voice(this FakeSet fakes, Func<string>? transcript = null, byte[]? audioPcm = null)
-    {
-        ArgumentNullException.ThrowIfNull(fakes);
-        var stt = new FakeSpeechToTextClient(transcript);
-        var tts = new FakeTextToSpeechClient(audioPcm);
-        var vad = new FakeVoiceActivityDetector(ready: true);
-        var voiceRuntime = new FakeLocalRuntime(new RuntimeId("fake-voice"))
-        {
-            SpeechToTextClient = stt,
-            TextToSpeechClient = tts,
-        }.WithInstalled(KnownModels.WhisperLargeV3Turbo, KnownModels.Kokoro82M);
-
-        return fakes
-            .Add<FakeSpeechToTextClient, FakeSpeechToTextClient>(stt)
-            .Add<FakeTextToSpeechClient, FakeTextToSpeechClient>(tts)
-            .Add<ISpeechToTextClient, FakeSpeechToTextClient>(stt)
-            .Add<ITextToSpeechClient, FakeTextToSpeechClient>(tts)
-            .Add<IVoiceActivityDetector, FakeVoiceActivityDetector>(vad)
-            .Configure(services => services.AddSingleton<ILocalRuntime>(voiceRuntime));
     }
 
     private sealed class SameNameBrainOwners : IBrainOwners

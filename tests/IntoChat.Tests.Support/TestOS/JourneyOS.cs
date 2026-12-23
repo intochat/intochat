@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace IntoChat.Testing;
@@ -21,7 +22,7 @@ public sealed class JourneyOS : IAsyncDisposable
 
     public Task Elapse(TimeSpan by, CancellationToken ct = default)
     {
-        if (Runtime.Clock is TestClock clock)
+        if (Runtime.Clock is FakeTimeProvider clock)
         {
             clock.Advance(by);
         }

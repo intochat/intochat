@@ -10,6 +10,7 @@ using IntoChat.Host.Orleans;
 using IntoChat.Host.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace IntoChat.Testing;
 
@@ -29,7 +30,7 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
     private TestHost(TestHostOptions options)
     {
         Options = options;
-        Clock = new TestClock(options.Start);
+        Clock = new FakeTimeProvider(options.Start);
         Signals = new InMemorySignalStream();
         _journaledSignals = new JournalingSignalStream(Signals, RecordJournalImpulse);
         Edge = new CallerAuthority(TestCallerAmbient.Instance);
@@ -51,7 +52,7 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
     }
 
     public TestHostOptions Options { get; }
-    public TestClock Clock { get; }
+    public FakeTimeProvider Clock { get; }
     public InMemorySignalStream Signals { get; }
     public ICallerAmbient Callers { get; } = TestCallerAmbient.Instance;
     public CallerAuthority Edge { get; }

@@ -1,6 +1,7 @@
 using IntoChat.Access;
 using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace IntoChat.Testing;
 
@@ -27,7 +28,7 @@ public interface INeuronRuntime : IAsyncDisposable
     Task Idle() => WaitUntilQuietAsync(CancellationToken.None);
     Task Elapse(TimeSpan by, CancellationToken ct = default)
     {
-        if (Clock is TestClock clock)
+        if (Clock is FakeTimeProvider clock)
         {
             clock.Advance(by);
         }
@@ -127,7 +128,7 @@ public sealed class Person
 
     public Task Elapse(TimeSpan by, CancellationToken ct = default)
     {
-        if (_runtime.Clock is TestClock clock)
+        if (_runtime.Clock is FakeTimeProvider clock)
         {
             clock.Advance(by);
         }
