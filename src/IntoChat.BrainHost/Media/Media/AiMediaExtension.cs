@@ -13,9 +13,9 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Media;
 
-internal sealed class AiMediaExtension : IAiMediaExtension
+internal static class AiMediaExtension
 {
-    public void MapEndpoints(IEndpointRouteBuilder endpoints)
+    public static void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapCallsEndpoints();
