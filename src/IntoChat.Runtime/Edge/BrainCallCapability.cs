@@ -51,7 +51,7 @@ internal static partial class BrainCall
         var resolved = surface is not null
             ? await surface.TryResolveContract(contract ?? string.Empty, ct).ConfigureAwait(false)
             : TryResolveStaticContract(contract);
-        if (isGuest && IsAdminContract(resolved, contract))
+        if (isGuest && IsAdminContract(resolved))
         {
             throw new UnauthorizedAccessException("An ephemeral guest session cannot access administrative identity neurons.");
         }
@@ -105,7 +105,6 @@ internal static partial class BrainCall
                 || typeof(IConnectionInbound).IsAssignableFrom(t)
                 || typeof(IConnectionCatalog).IsAssignableFrom(t)
                 || typeof(IConnectionRequests).IsAssignableFrom(t)
-                || typeof(IIntegration).IsAssignableFrom(t)
                 ? BrainCapability.ExternalConnector
                 : null);
 
@@ -124,11 +123,11 @@ internal static partial class BrainCall
         return null;
     }
 
-    internal static bool IsAdminContract(Type? resolvedContract, string? contractName = null)
-        => (resolvedContract is not null
+    internal static bool IsAdminContract(Type? resolvedContract)
+        => resolvedContract is not null
             && GuestDeniedCache.GetOrAdd(resolvedContract, static t =>
                 t.IsDefined(typeof(InternalAttribute), inherit: false)
-                || t.IsDefined(typeof(GuestDeniedAttribute), inherit: true)));
+                || t.IsDefined(typeof(GuestDeniedAttribute), inherit: true));
 
     private static Type? TryResolveStaticContract(string? contract)
     {
@@ -143,7 +142,7 @@ internal static partial class BrainCall
         Type[] types =
         [
             typeof(IConnection), typeof(IConnectionInbound), typeof(IConnectionCatalog), typeof(IConnectionRequests),
-            typeof(IIntegration), typeof(ISecretVaultPort),
+            typeof(ISecretVaultPort),
         ];
         var map = new Dictionary<string, Type>(StringComparer.Ordinal);
         foreach (var type in types)

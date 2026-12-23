@@ -1,7 +1,6 @@
 using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Modules.ClickHouse.Query;
 using IntoChat.Modules.Configuration;
 using IntoChat.Neurons;
@@ -29,21 +28,18 @@ public static class ClickHouseHosting
                 "ClickHouse requires the module option Provider=ClickHouse.");
         services.AddHttpClient(ClickHouseClientSourceFactory.HttpClientName, static client => client.Timeout = TimeSpan.FromMinutes(2));
         services.TryAddSingleton<IntegrationClickHouseProvider>();
-        services.AddSingleton<IIntegrationStartup>(static provider => provider.GetRequiredService<IntegrationClickHouseProvider>());
         services.TryAddSingleton<ClickHouseClientSourceFactory>();
         services.AddHealthChecks().AddCheck<ClickHouseHealthCheck>("clickhouse", tags: ["ready"]);
     }
 }
 
-internal sealed class ClickHouseHealthCheck(IntegrationClickHouseProvider provider, IModuleIntegrations<IntoChat.Modules.Infrastructure.InfrastructureModule>? integrations = null) : IHealthCheck
+internal sealed class ClickHouseHealthCheck(IntegrationClickHouseProvider provider, IConfiguration? configuration = null) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        if (integrations is not null)
+        if (configuration is not null && string.IsNullOrWhiteSpace(configuration.IntegrationValue("clickhouse", "ConnectionString") ?? configuration.GetConnectionString("clickhouse")))
         {
-            var snapshot = await integrations.Get("clickhouse").ReadAsync(cancellationToken).ConfigureAwait(false);
-            if (snapshot.Status == IntegrationStatus.Unconfigured) { return HealthCheckResult.Healthy("ClickHouse integration is not configured."); }
-            if (snapshot.Status != IntegrationStatus.Ready) { return HealthCheckResult.Degraded("ClickHouse integration is partially configured."); }
+            return HealthCheckResult.Healthy("ClickHouse integration is not configured.");
         }
         try
         {

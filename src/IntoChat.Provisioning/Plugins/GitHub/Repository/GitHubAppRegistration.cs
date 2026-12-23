@@ -1,56 +1,50 @@
-using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Connections.Connectors;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal sealed record GitHubAppCredentials(long AppId, string PrivateKeyPem);
 
-internal sealed class GitHubAppRegistration(IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule> integrations)
+internal sealed class GitHubAppRegistration(IConfiguration configuration)
 {
+    private const string IntegrationId = "github";
     private const string AppIdField = "AppId";
     private const string PrivateKeyField = "PrivateKeyPem";
     private const string ClientIdField = "ClientId";
     private const string ClientSecretField = "ClientSecret";
 
-    private IIntegrationHandle Registration => integrations.Get("github");
-
-    internal static long? AppIdOf(IntegrationSnapshot snapshot)
-        => snapshot.Settings.TryGetValue(AppIdField, out var text) && long.TryParse(text, out var appId) && appId > 0 ? appId : null;
-
-    internal async Task<long?> ReadAppIdAsync(CancellationToken cancellationToken)
+    internal Task<long?> ReadAppIdAsync(CancellationToken cancellationToken)
     {
-        var snapshot = await Registration.ReadAsync(cancellationToken).ConfigureAwait(false);
-        return snapshot.Status == IntegrationStatus.Ready ? AppIdOf(snapshot) : null;
+        cancellationToken.ThrowIfCancellationRequested();
+        var text = configuration.IntegrationValue(IntegrationId, AppIdField);
+        return Task.FromResult(long.TryParse(text, out var appId) && appId > 0 ? appId : (long?)null);
     }
 
-    internal async Task<string?> ReadOptionalSecretAsync(string field, CancellationToken cancellationToken)
+    internal Task<string?> ReadOptionalSecretAsync(string field, CancellationToken cancellationToken)
     {
-        var snapshot = await Registration.ReadAsync(cancellationToken).ConfigureAwait(false);
-        if (snapshot.Status == IntegrationStatus.Unconfigured) { return null; }
-        try { return await Registration.ReadSecretAsync(field, cancellationToken).ConfigureAwait(false); }
-        catch (KeyNotFoundException) { return null; }
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(configuration.IntegrationValue(IntegrationId, field));
     }
 
-    internal async Task<(string ClientId, string ClientSecret)?> ReadOAuthClientAsync(CancellationToken cancellationToken)
+    internal Task<(string ClientId, string ClientSecret)?> ReadOAuthClientAsync(CancellationToken cancellationToken)
     {
-        var snapshot = await Registration.ReadAsync(cancellationToken).ConfigureAwait(false);
-        if (!snapshot.Settings.TryGetValue(ClientIdField, out var clientId) || string.IsNullOrWhiteSpace(clientId)) { return null; }
-        var secret = await ReadOptionalSecretAsync(ClientSecretField, cancellationToken).ConfigureAwait(false);
-        return string.IsNullOrWhiteSpace(secret) ? null : (clientId.Trim(), secret);
+        cancellationToken.ThrowIfCancellationRequested();
+        var clientId = configuration.IntegrationValue(IntegrationId, ClientIdField);
+        var secret = configuration.IntegrationValue(IntegrationId, ClientSecretField);
+        return Task.FromResult(string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(secret)
+            ? ((string, string)?)null
+            : (clientId.Trim(), secret));
     }
 
-    internal async Task<GitHubAppCredentials> ReleaseAsync(CancellationToken cancellationToken)
+    internal Task<GitHubAppCredentials> ReleaseAsync(CancellationToken cancellationToken)
     {
-        var snapshot = await Registration.ReadAsync(cancellationToken).ConfigureAwait(false);
-        if (snapshot.Status != IntegrationStatus.Ready || AppIdOf(snapshot) is null)
+        cancellationToken.ThrowIfCancellationRequested();
+        var text = configuration.IntegrationValue(IntegrationId, AppIdField);
+        var key = configuration.IntegrationValue(IntegrationId, PrivateKeyField);
+        if (!long.TryParse(text, out var appId) || appId <= 0 || string.IsNullOrWhiteSpace(key))
         {
             throw new GitHubUnavailableException("The GitHub App is not registered for this deployment.");
         }
-
-        var material = await Registration.ReleaseAsync(cancellationToken).ConfigureAwait(false);
-        if (AppIdOf(material.Snapshot) is not { } currentAppId)
-        {
-            throw new GitHubUnavailableException("The GitHub App registration is invalid.");
-        }
-        return new GitHubAppCredentials(currentAppId, material.Values[PrivateKeyField].Replace("\\n", "\n", StringComparison.Ordinal));
+        return Task.FromResult(new GitHubAppCredentials(appId, key.Replace("\\n", "\n", StringComparison.Ordinal)));
     }
 }

@@ -8,7 +8,6 @@ using IntoChat.Components;
 using IntoChat.Host.Http.OAuth;
 using IntoChat.Host.Orleans;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Integrations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -70,24 +69,26 @@ internal static class ConnectionLogin
     public static Task<string?> UnavailableError(IServiceProvider services, string connectorId, CancellationToken ct)
         => UnavailableError(services, connectorId, authMethodId: null, ct);
 
-    public static async Task<string?> UnavailableError(IServiceProvider services, string connectorId, string? authMethodId, CancellationToken ct)
+    public static Task<string?> UnavailableError(IServiceProvider services, string connectorId, string? authMethodId, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var connector = services.GetRequiredService<IReadOnlyList<ConnectorDefinition>>()
             .FirstOrDefault(c => string.Equals(c.Id, connectorId, StringComparison.Ordinal));
-        if (connector is null) { return null; }
-
-        var catalog = await services.GetRequiredService<ConnectorCatalog>().ListAsync(ct);
-        var entry = catalog.FirstOrDefault(e => string.Equals(e.Id, connectorId, StringComparison.Ordinal));
-        if (entry is null) { return $"Connector '{connectorId}' is not offered by this deployment."; }
+        if (connector is null) { return Task.FromResult<string?>(null); }
 
         if (!string.IsNullOrWhiteSpace(authMethodId)
-            && connector.AuthMethods.Contains(authMethodId, StringComparer.Ordinal)
-            && !entry.AvailableAuthMethods.Contains(authMethodId, StringComparer.Ordinal))
+            && connector.OAuthMethods.FirstOrDefault(m => string.Equals(m.Id, authMethodId, StringComparison.Ordinal)) is { } oauth)
         {
-            return $"Authentication method '{authMethodId}' for connector '{connectorId}' is not configured by this deployment.";
+            var config = services.GetService<global::Microsoft.Extensions.Configuration.IConfiguration>();
+            var id = config?.IntegrationValue(oauth.IntegrationId, oauth.ClientIdField);
+            var secret = config?.IntegrationValue(oauth.IntegrationId, oauth.ClientSecretField);
+            if (string.IsNullOrWhiteSpace(id) || (!oauth.PublicClient && string.IsNullOrWhiteSpace(secret)))
+            {
+                return Task.FromResult<string?>($"Authentication method '{authMethodId}' for connector '{connectorId}' is not configured by this deployment.");
+            }
         }
 
-        return null;
+        return Task.FromResult<string?>(null);
     }
 }
 

@@ -20,14 +20,15 @@ public sealed class OAuthLoginFlow(
     public Task<Uri> StartAsync(string connectionKey, string authMethodId, string? target, CancellationToken ct)
         => StartAsync(connectionKey, authMethodId, target, request: null, ct);
 
-    public async Task<Uri> StartAsync(string connectionKey, string authMethodId, string? target, HttpRequest? request, CancellationToken ct)
+    public Task<Uri> StartAsync(string connectionKey, string authMethodId, string? target, HttpRequest? request, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var caller = callers?.Current ?? throw new UnauthorizedAccessException("A browser login starts only for a stamped caller.");
         var owner = CallerRules.ActsFor(caller) ?? throw new UnauthorizedAccessException("A browser login starts only for a person.");
         var (_, connector, _) = ConnectionKeys.Parse(connectionKey);
         var method = exchange.Method(connector, authMethodId);
         var callback = CallbackUri(connector, request);
-        var (clientId, _) = await exchange.ClientAsync(method, ct).ConfigureAwait(false);
+        var (clientId, _) = exchange.Client(method);
         var (state, verifier) = requests.Begin(connectionKey, authMethodId, target, owner, caller.Brain.Value);
         var query = new Dictionary<string, string>(method.AuthorizationParameters, StringComparer.Ordinal)
         {
@@ -42,7 +43,7 @@ public sealed class OAuthLoginFlow(
             query["code_challenge"] = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
             query["code_challenge_method"] = "S256";
         }
-        return new Uri(method.AuthorizationEndpoint + "?" + string.Join('&', query.Select(pair => $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}")));
+        return Task.FromResult(new Uri(method.AuthorizationEndpoint + "?" + string.Join('&', query.Select(pair => $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}"))));
     }
 
     private Uri Origin(HttpRequest? request)

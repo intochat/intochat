@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
-using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules.Postgres.Tables;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -36,7 +37,7 @@ internal static class PostgresExceptionClassifier
         || sqlState == "53300");
 }
 
-internal sealed class BrainDatabases(IIntegrationHandle integration, Func<string, string, CancellationToken, Task>? createDatabase = null)
+internal sealed class BrainDatabases(IConfiguration configuration, Func<string, string, CancellationToken, Task>? createDatabase = null)
 {
     private readonly ConcurrentDictionary<string, string> _ensured = new(StringComparer.Ordinal);
 
@@ -46,7 +47,8 @@ internal sealed class BrainDatabases(IIntegrationHandle integration, Func<string
     {
         var database = DatabaseName(brainId);
         if (_ensured.ContainsKey(database)) { return database; }
-        var admin = await integration.ReadSecretAsync("AdminConnection", ct).ConfigureAwait(false);
+        var admin = configuration.IntegrationValue("postgres", "AdminConnection")
+            ?? throw new InvalidOperationException("AdminConnection is required when Postgres isolation is DatabasePerBrain.");
         await (createDatabase ?? CreateDatabaseAsync)(admin, database, ct).ConfigureAwait(false);
         _ensured[database] = database;
         return database;
@@ -74,14 +76,10 @@ internal sealed class BrainDatabases(IIntegrationHandle integration, Func<string
     }
 }
 
-internal sealed class PostgresSourceRegistry(IModuleIntegrations<IntoChat.Modules.Infrastructure.InfrastructureModule> integrations, IOptions<PostgresModuleOptions> options) : IAsyncDisposable
+internal sealed class PostgresSourceRegistry(IConfiguration configuration, IOptions<PostgresModuleOptions> options) : IAsyncDisposable
 {
-    private readonly ConcurrentDictionary<(long Revision, TablePlacement Placement), NpgsqlDataSource> _sources = new();
+    private readonly ConcurrentDictionary<(string ConnectionKey, TablePlacement Placement), NpgsqlDataSource> _sources = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private NpgsqlConnectionStringBuilder? _platform;
-    private NpgsqlConnectionStringBuilder? _admin;
-    private long _revision = -1;
-    private bool _adminMaterialized;
 
     public async Task<NpgsqlDataSource> Get(TablePlacement placement, CancellationToken ct = default)
     {
@@ -93,42 +91,26 @@ internal sealed class PostgresSourceRegistry(IModuleIntegrations<IntoChat.Module
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await RefreshRevisionAsync(placement, ct).ConfigureAwait(false);
-            var settings = (placement.Kind == TablePlacementKind.Shared ? _platform : _admin)
-                ?? throw new PostgresUnavailableException("This table's database is not reachable from this deployment.");
-            var connection = new NpgsqlConnectionStringBuilder(settings.ConnectionString);
+            var platformRaw = configuration.IntegrationValue("postgres", "ConnectionString") ?? configuration.GetConnectionString("postgres");
+            if (string.IsNullOrWhiteSpace(platformRaw)) { throw new PostgresUnavailableException("The Postgres integration is unavailable."); }
+            var perBrain = options.Value.Isolation == PostgresIsolation.DatabasePerBrain;
+            var needAdmin = perBrain || placement.Kind == TablePlacementKind.BrainDatabase;
+            var adminRaw = needAdmin ? configuration.IntegrationValue("postgres", "AdminConnection") : null;
+            if (perBrain && string.IsNullOrWhiteSpace(adminRaw)) { throw new InvalidOperationException("AdminConnection is required when Postgres isolation is DatabasePerBrain."); }
+
+            var raw = placement.Kind == TablePlacementKind.Shared ? platformRaw : adminRaw;
+            if (string.IsNullOrWhiteSpace(raw)) { throw new PostgresUnavailableException("This table's database is not reachable from this deployment."); }
+
+            var connection = new NpgsqlConnectionStringBuilder(PostgresConnectionSettings.Parse(raw).ConnectionString);
             if (placement.Kind == TablePlacementKind.BrainDatabase) { connection.Database = placement.Name; }
             var poolName = placement.Kind == TablePlacementKind.Shared ? "intochat.postgres.shared" : $"intochat.postgres.brain.{placement.Name}";
-            return _sources.GetOrAdd((_revision, placement), _ => PostgresConnectionSettings.BuildDataSource(connection.ConnectionString, poolName));
+            return _sources.GetOrAdd((connection.ConnectionString, placement), _ => PostgresConnectionSettings.BuildDataSource(connection.ConnectionString, poolName));
         }
         catch (Exception ex) when (ex is not PostgresUnavailableException and not ArgumentException and not InvalidOperationException)
         {
             throw PostgresExceptionClassifier.Classify(ex, "The Postgres integration is unavailable.");
         }
         finally { _gate.Release(); }
-    }
-
-    private async Task RefreshRevisionAsync(TablePlacement placement, CancellationToken ct)
-    {
-        var handle = integrations.Get("postgres");
-        var snapshot = await handle.ReadAsync(ct).ConfigureAwait(false);
-        if (snapshot.Status != IntegrationStatus.Ready) { throw new PostgresUnavailableException("The Postgres integration is unavailable."); }
-        var perBrain = options.Value.Isolation == PostgresIsolation.DatabasePerBrain;
-        var needAdmin = perBrain || placement.Kind == TablePlacementKind.BrainDatabase;
-        if (_platform is not null && _revision == snapshot.Revision && (!needAdmin || _adminMaterialized)) { return; }
-        var released = await handle.ReleaseAsync(ct).ConfigureAwait(false);
-        if (released.Snapshot.Status != IntegrationStatus.Ready) { throw new PostgresUnavailableException("The Postgres integration is unavailable."); }
-        var platform = PostgresConnectionSettings.Parse(released.Values["ConnectionString"]);
-        var admin = needAdmin && released.Values.TryGetValue("AdminConnection", out var value) ? PostgresConnectionSettings.Parse(value) : null;
-        if (perBrain && admin is null) { throw new InvalidOperationException("AdminConnection is required when Postgres isolation is DatabasePerBrain."); }
-        _platform = platform;
-        _admin = admin;
-        _adminMaterialized = needAdmin;
-        _revision = released.Snapshot.Revision;
-        foreach (var stale in _sources.Keys.Where(key => key.Revision != _revision).ToArray())
-        {
-            if (_sources.TryRemove(stale, out var retired)) { await retired.DisposeAsync().ConfigureAwait(false); }
-        }
     }
 
     public async ValueTask DisposeAsync()

@@ -1,8 +1,7 @@
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Connections.Integrations;
-using IntoChat.Modules.Infrastructure;
 using IntoChat.Modules.Postgres.Tables;
 using IntoChat.Modules.Postgres.Tables.Signals;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -39,7 +38,7 @@ public static class PostgresHosting
         services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
         services.TryAddSingleton<ITableStore, TableStore>();
         services.TryAddSingleton(static p => new GuestTables(() => p.GetService<IntoChat.Brains.IBrainResidencyRegistry>(), p.GetService<TimeProvider>()));
-        services.TryAddSingleton(static p => new BrainDatabases(p.GetRequiredService<IModuleIntegrations<InfrastructureModule>>().Get("postgres")));
+        services.TryAddSingleton<BrainDatabases>();
         services.TryAddSingleton<AppTablesSlot>();
         services.TryAddSingleton<ITablePlacements, TablePlacements>();
         services.TryAddSingleton<ConnectionTableStores>();
@@ -49,15 +48,13 @@ public static class PostgresHosting
 
     private sealed class PostgresRegistration;
 
-    internal sealed class PostgresHealthCheck(IPostgresProvider provider, IModuleIntegrations<InfrastructureModule>? integrations = null) : IHealthCheck
+    internal sealed class PostgresHealthCheck(IPostgresProvider provider, IConfiguration? configuration = null) : IHealthCheck
     {
         public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
         {
-            if (integrations is not null)
+            if (configuration is not null && string.IsNullOrWhiteSpace(configuration.IntegrationValue("postgres", "ConnectionString") ?? configuration.GetConnectionString("postgres")))
             {
-                var snapshot = await integrations.Get("postgres").ReadAsync(cancellationToken).ConfigureAwait(false);
-                if (snapshot.Status == IntegrationStatus.Unconfigured) { return HealthCheckResult.Healthy("Postgres integration is not configured."); }
-                if (snapshot.Status != IntegrationStatus.Ready) { return HealthCheckResult.Degraded("Postgres integration is partially configured."); }
+                return HealthCheckResult.Healthy("Postgres integration is not configured.");
             }
             try
             {

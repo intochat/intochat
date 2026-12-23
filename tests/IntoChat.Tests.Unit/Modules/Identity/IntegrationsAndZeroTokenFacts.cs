@@ -199,9 +199,8 @@ public sealed class IntegrationsAndZeroTokenFacts
         public object? GetService(Type serviceType) => null;
     }
 
-    private sealed class EmptyIntegrationResolver : IOAuthIntegrationResolver
+    private sealed class EmptyIntegrationResolver
     {
-        public IIntegrationHandle Get(string integrationId) => throw new NotSupportedException();
     }
 
     private sealed class FakeHttpClientFactory : IHttpClientFactory

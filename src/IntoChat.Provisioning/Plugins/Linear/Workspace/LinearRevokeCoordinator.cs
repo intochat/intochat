@@ -130,14 +130,16 @@ internal static partial class LinearRevokeCoordinator
         _ => LinearRevocation.Failed,
     };
 
-    private static async Task<(string Id, string? Secret)?> ReadClientAsync(LinearWorkspaceNeuron neuron)
+    private static Task<(string Id, string? Secret)?> ReadClientAsync(LinearWorkspaceNeuron neuron)
     {
-        if (neuron.Services?.GetService(typeof(IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>)) is not IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule> integrations) { return null; }
-        var snapshot = await integrations.Get(LinearHosting.ManifestName).ReadAsync().ConfigureAwait(true);
-        if (!snapshot.Settings.TryGetValue(LinearHosting.ClientIdField, out var id) || string.IsNullOrWhiteSpace(id)) { return null; }
-        var released = snapshot.Status == IntegrationStatus.Ready ? await integrations.Get(LinearHosting.ManifestName).ReleaseAsync().ConfigureAwait(true) : null;
-        string? secret = released is not null && released.Values.TryGetValue(LinearHosting.ClientSecretField, out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
-        return (id, secret);
+        if (neuron.Services?.GetService(typeof(global::Microsoft.Extensions.Configuration.IConfiguration)) is not global::Microsoft.Extensions.Configuration.IConfiguration config)
+        {
+            return Task.FromResult<(string Id, string? Secret)?>(null);
+        }
+        var id = IntoChat.Capabilities.Connections.Connectors.HostConfiguration.IntegrationValue(config, LinearHosting.ManifestName, LinearHosting.ClientIdField);
+        if (string.IsNullOrWhiteSpace(id)) { return Task.FromResult<(string Id, string? Secret)?>(null); }
+        var secret = IntoChat.Capabilities.Connections.Connectors.HostConfiguration.IntegrationValue(config, LinearHosting.ManifestName, LinearHosting.ClientSecretField);
+        return Task.FromResult<(string Id, string? Secret)?>((id, string.IsNullOrWhiteSpace(secret) ? null : secret));
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Deleting the Linear webhook of {ConnectionKey} failed; the hooks route no longer knows it.")]

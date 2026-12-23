@@ -3,14 +3,14 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Compute;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Connections.Integrations;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Host.Http.OAuth;
 
 public sealed class OAuthTokenExchange(
     IReadOnlyList<ConnectorDefinition> connectors,
-    IOAuthIntegrationResolver integrations,
+    IConfiguration configuration,
     IOptions<OAuthConnectionsOptions> options,
     TimeProvider clock,
     IHttpClientFactory clients,
@@ -40,26 +40,19 @@ public sealed class OAuthTokenExchange(
     internal string TokenEndpoint(string connectorId, OAuthMethod method)
         => options.Value.TokenEndpoints.TryGetValue(connectorId, out var endpoint) ? endpoint : method.TokenEndpoint;
 
-    internal async Task<(string Id, string? Secret)> ClientAsync(OAuthMethod method, CancellationToken ct)
+    internal (string Id, string? Secret) Client(OAuthMethod method)
     {
-        var integration = integrations.Get(method.IntegrationId);
-        var snapshot = await integration.ReadAsync(ct).ConfigureAwait(false);
-        if (snapshot.Status != IntegrationStatus.Ready)
+        var id = configuration.IntegrationValue(method.IntegrationId, method.ClientIdField);
+        if (string.IsNullOrWhiteSpace(id))
         {
-            if (method.PublicClient && snapshot.Settings.TryGetValue(method.ClientIdField, out var publicId) && !string.IsNullOrWhiteSpace(publicId))
-            {
-                return (publicId.Trim(), null);
-            }
             throw new InvalidOperationException($"Integration '{method.IntegrationId}' is not configured.");
         }
-        var released = await integration.ReleaseAsync(ct).ConfigureAwait(false);
-        if (!released.Values.TryGetValue(method.ClientIdField, out var id) || string.IsNullOrWhiteSpace(id))
+        var secret = configuration.IntegrationValue(method.IntegrationId, method.ClientSecretField);
+        if (string.IsNullOrWhiteSpace(secret) && !method.PublicClient)
         {
             throw new InvalidOperationException($"Integration '{method.IntegrationId}' has no OAuth client configured.");
         }
-        var hasSecret = released.Values.TryGetValue(method.ClientSecretField, out var secret) && !string.IsNullOrWhiteSpace(secret);
-        if (!hasSecret && !method.PublicClient) { throw new InvalidOperationException($"Integration '{method.IntegrationId}' has no OAuth client configured."); }
-        return (id, hasSecret ? secret : null);
+        return (id.Trim(), string.IsNullOrWhiteSpace(secret) ? null : secret);
     }
 
     private async Task<OAuthGrant> PostAsync(string connectionKey, string authMethodId, string? target, bool refreshGrant, Dictionary<string, string> form, CancellationToken ct)
@@ -69,7 +62,7 @@ public sealed class OAuthTokenExchange(
         if (brain != caller.Brain.Value) { throw new UnauthorizedAccessException("The connection must belong to the current brain."); }
         var method = Method(connectorId, authMethodId);
         var operation = ValidateComputeTrace(refreshGrant, method, brain, caller);
-        var (id, secret) = await ClientAsync(method, ct).ConfigureAwait(false);
+        var (id, secret) = Client(method);
         form["client_id"] = id;
         if (secret is not null) { form["client_secret"] = secret; }
         var clientName = operation is null ? options.Value.ResolvedHttpClientName : options.Value.ResolvedMeteredHttpClientName;
