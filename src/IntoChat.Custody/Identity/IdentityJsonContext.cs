@@ -11,7 +11,7 @@ using IntoChat.Modules.Identity.Connections;
 using IntoChat.Modules.Identity.Directory;
 using IntoChat.Modules.Identity.Entries;
 using IntoChat.Modules.Identity.Integrations;
-using IntoChat.Modules.Identity.Secrets;
+using IntoChat.Host.Vault;
 
 namespace IntoChat.Modules.Identity;
 

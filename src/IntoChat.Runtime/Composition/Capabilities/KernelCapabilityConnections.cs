@@ -7,7 +7,7 @@ using IntoChat.Capabilities.Storage;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Connections;
 using IntoChat.Modules.Identity.Directory;
-using IntoChat.Modules.Identity.Secrets;
+using IntoChat.Host.Vault;
 using IntoChat.Modules.LocalDisk;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using StorageV1 = IntoChat.Capabilities.Storage.IStorage;
@@ -23,7 +23,7 @@ public static class KernelCapabilities
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.TryAddSingleton<ICapabilityConnections, KernelCapabilityConnections>();
-        _ = MasterKeyServiceCollectionExtensions.AddOsSecretVaultPort(builder.Services);
+        _ = builder.Services.AddSecretVault();
         _ = OsDirectoryHosting.AddOsDirectoryPort(builder.Services);
         return builder;
     }

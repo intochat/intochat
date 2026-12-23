@@ -4,7 +4,6 @@ using IntoChat.Host.Http.Surface;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Secrets;
 
 namespace IntoChat.Kernel.Platform;
 
