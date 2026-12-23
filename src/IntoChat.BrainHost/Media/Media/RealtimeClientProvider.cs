@@ -51,9 +51,3 @@ internal sealed class RealtimeClientProvider(
             ? new GeminiTextToSpeechClient(modelId, apiKey, httpClientFactory)
             : throw new InvalidOperationException("IHttpClientFactory is required for GeminiTextToSpeechClient.");
 }
-
-internal sealed class VoicePcmAudioDecoder : IPcmAudioDecoder
-{
-    public byte[] DecodeToMonoPcm16(DataContent data, int targetSampleRate)
-        => VoiceAudioDecoder.DecodeToMonoPcm16(data, targetSampleRate);
-}

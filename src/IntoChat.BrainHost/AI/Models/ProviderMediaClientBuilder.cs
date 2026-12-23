@@ -21,7 +21,9 @@ internal static class ProviderMediaClientBuilder
         => CreateAudioClientAsync(
             builder, brain, card, ModelRole.Hear, Abilities.Hear, "hear",
             static (runtime, id) => runtime.Hear(id),
-            (b, conn, m) => builder.Services?.GetService<InferenceConnectionClients>()?.CreateSpeechToTextClient(b, conn, m),
+            async (b, conn, m, token) => builder.Services?.GetService<InferenceConnectionClients>() is { } nodes
+                ? await nodes.CreateSpeechToTextClientAsync(b, conn, m, token).ConfigureAwait(false)
+                : null,
             static (client, deployment) => new DeploymentNormalizingSpeechToTextClient(client.GetAudioClient(deployment).AsISpeechToTextClient()),
             (modelId, apiKey) => builder.RealtimeProvider?.CreateGoogleSpeechToText(modelId, apiKey),
             raw => raw.AsBuilder().UseOpenTelemetry(builder.LoggerFactory, sourceName: telemetrySource).Build(),
@@ -32,7 +34,9 @@ internal static class ProviderMediaClientBuilder
         => CreateAudioClientAsync(
             builder, brain, card, ModelRole.Speak, Abilities.Speak, "speak",
             static (runtime, id) => runtime.Speak(id),
-            (b, conn, m) => builder.Services?.GetService<InferenceConnectionClients>()?.CreateTextToSpeechClient(b, conn, m),
+            async (b, conn, m, token) => builder.Services?.GetService<InferenceConnectionClients>() is { } nodes
+                ? await nodes.CreateTextToSpeechClientAsync(b, conn, m, token).ConfigureAwait(false)
+                : null,
             static (client, deployment) => new DeploymentNormalizingTextToSpeechClient(client.GetAudioClient(deployment).AsITextToSpeechClient()),
             (modelId, apiKey) => builder.RealtimeProvider?.CreateGoogleTextToSpeech(modelId, apiKey),
             raw => raw.AsBuilder().UseOpenTelemetry(builder.LoggerFactory, sourceName: telemetrySource).Build(),
@@ -62,13 +66,13 @@ internal static class ProviderMediaClientBuilder
 
     private static async Task<AudioClientResolution<T>> CreateAudioClientAsync<T>(
         ProviderClientBuilder builder, string brain, ModelCard card, ModelRole role, Abilities ability, string verb,
-        Func<ILocalRuntime, ModelId, T?> fromRuntime, Func<BrainId, string, string, T?> fromNode,
+        Func<ILocalRuntime, ModelId, T?> fromRuntime, Func<BrainId, string, string, CancellationToken, Task<T?>> fromNode,
         Func<OpenAIClient, string, T> fromCloud, Func<string, string, T?> fromGoogle, Func<T, T> wrapTelemetry, CancellationToken ct) where T : class
     {
         if (!card.Can.HasFlag(ability)) { return new AudioClientResolution<T>(null, card.Id, $"{card.Name} cannot {verb} in this build."); }
 
         if (IInferenceConnection.TryParseModelId(card.Id.Value, out var connId, out var modelId) && BrainScope.IsValidId(brain)
-            && fromNode(new BrainId(brain), connId, modelId) is { } rawNode)
+            && await fromNode(new BrainId(brain), connId, modelId, ct).ConfigureAwait(false) is { } rawNode)
         {
             return new AudioClientResolution<T>(wrapTelemetry(rawNode), card.Id, null);
         }

@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using DigitalBrain;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Contracts;
 using IntoChat.Modules.AI.Models;
@@ -70,36 +69,10 @@ public interface IInferenceConnection : IConnection
 
     [Orleans.ResponseTimeout("00:00:30")] Task<InferenceNodeView> ConfigureNode(InferenceNodeConfig config, CancellationToken ct = default);
     [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<InferenceNodeView> ReadNode(CancellationToken ct = default);
-    [Orleans.ResponseTimeout("00:02:00")] Task<InferenceChatReply> CompleteChat(InferenceChatRequest request, CancellationToken ct = default);
-    [Orleans.ResponseTimeout("00:02:00")] IAsyncEnumerable<InferenceChatStreamUpdate> StreamChat(InferenceChatRequest request, CancellationToken ct = default);
-    [Orleans.ResponseTimeout("00:01:00")] Task<float[][]> GenerateEmbeddings(string modelId, string[] inputs, CancellationToken ct = default);
-    [Orleans.ResponseTimeout("00:01:00")] Task<string> TranscribeAudio(string modelId, byte[] wavBytes, string? language = null, CancellationToken ct = default);
-    [Orleans.ResponseTimeout("00:01:00")] Task<byte[]> SynthesizeSpeech(string modelId, string text, string? voice = null, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<ResolvedInferenceEndpoint> ResolveEndpoint(CancellationToken ct = default);
 }
 
-[GenerateSerializer, Alias("ai.inference-node-chat-msg")]
-public sealed record InferenceChatTurnMessage(
-    [property: Id(0)] string Role, [property: Id(1)] string Text, [property: Id(2)] string? CallId = null,
-    [property: Id(3)] string? ToolName = null, [property: Id(4)] string? ArgumentsJson = null);
-
-[GenerateSerializer, Alias("ai.inference-node-tool-def")]
-public sealed record InferenceChatToolSpec([property: Id(0)] string Name, [property: Id(1)] string Description, [property: Id(2)] string ParametersJson);
-
-[GenerateSerializer, Alias("ai.inference-node-chat-req")]
-public sealed record InferenceChatRequest(
-    [property: Id(0)] string ModelId, [property: Id(1)] InferenceChatTurnMessage[] Messages,
-    [property: Id(2)] InferenceChatToolSpec[]? Tools = null, [property: Id(3)] int? MaxOutputTokens = null,
-    [property: Id(4)] float? Temperature = null);
-
-[GenerateSerializer, Alias("ai.inference-node-tool-call")]
-public sealed record InferenceChatToolCall([property: Id(0)] string CallId, [property: Id(1)] string Name, [property: Id(2)] string ArgumentsJson);
-
-[GenerateSerializer, Alias("ai.inference-node-chat-reply")]
-public sealed record InferenceChatReply(
-    [property: Id(0)] string Text, [property: Id(1)] InferenceChatToolCall[] ToolCalls,
-    [property: Id(2)] long? InputTokens = null, [property: Id(3)] long? OutputTokens = null);
-
-[GenerateSerializer, Alias("ai.inference-node-chat-delta")]
-public sealed record InferenceChatStreamUpdate(
-    [property: Id(0)] string? TextDelta = null, [property: Id(1)] InferenceChatToolCall[]? ToolCalls = null,
-    [property: Id(2)] long? InputTokens = null, [property: Id(3)] long? OutputTokens = null);
+[GenerateSerializer, Alias("ai.resolved-inference-endpoint")]
+public sealed record ResolvedInferenceEndpoint(
+    [property: Id(0)] string BaseV1Url,
+    [property: Id(1)] string? BearerToken = null);

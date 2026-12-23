@@ -29,7 +29,6 @@ public sealed partial class MediaModule
         services.TryAddSingleton<ISherpaVoiceEngine, SherpaVoiceEngine>();
         services.TryAddSingleton<IRealtimeClientProvider, RealtimeClientProvider>();
         services.TryAddSingleton<IAudioConverter, OggOpusToWavConverter>();
-        services.TryAddSingleton<IPcmAudioDecoder, VoicePcmAudioDecoder>();
         services.TryAddSingleton<TranscriptionService>();
         services.TryAddSingleton<IAttachmentVoiceTranscriber, AttachmentVoiceTranscriber>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAiMediaExtension, AiMediaExtension>());
