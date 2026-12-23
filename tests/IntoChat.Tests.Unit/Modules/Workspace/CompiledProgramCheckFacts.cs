@@ -20,7 +20,7 @@ public sealed class CompiledProgramCheckFacts
         var services = new ServiceCollection();
         services.AddOptions<AppsOptions>();
         services.AddSingleton(TimeProvider.System);
-        if (hosted) { services.AddSingleton<IHostedAppTypes>(new CatalogHostedAppTypes(Catalog())); }
+        if (hosted) { services.AddSingleton<IHostedAppTypes>(Catalog()); }
         return TestHost.Local(o => o.Services = services.BuildServiceProvider()).Register<AppNeuron>();
     }
 

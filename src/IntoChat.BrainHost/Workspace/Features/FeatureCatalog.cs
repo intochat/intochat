@@ -1,14 +1,14 @@
 using System.Diagnostics;
 using System.Reflection;
-using DigitalBrain;
 using IntoChat.BrainHost.Runtime;
+using IntoChat.Host.Kernel;
 using IntoChat.Host.Orleans;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;
 
-public sealed class FeatureCatalog
+public sealed class FeatureCatalog : ICompiledApps, IHostedAppTypes
 {
     internal static readonly ActivitySource Telemetry = new("IntoChat.Modules.Apps.Features");
 
@@ -52,26 +52,37 @@ public sealed class FeatureCatalog
         return new(registered, isHosted, isContractHosted, skillOwnedScreens);
     }
 
-    internal Task<IReadOnlyList<FeatureFailure>> Failures() => Task.FromResult<IReadOnlyList<FeatureFailure>>(_loaded.Value.Failures);
-    public async Task<AppBundle?> Find(string owner, string name) => (await Bundles()).GetValueOrDefault((owner, name));
+    public IReadOnlyList<CompiledApp> List()
+        => [.. _loaded.Value.Bundles.Values.Select(static b => new CompiledApp(b.Name, b.Manifest.Title))];
 
-    public async Task<bool> IsOwner(string publisher)
-        => string.Equals(publisher, ShippedApps.Publisher, StringComparison.OrdinalIgnoreCase)
-            || (await Bundles()).Keys.Any(key => key.Owner == publisher);
+    public bool IsHostLoaded(string appKey)
+    {
+        if (string.IsNullOrWhiteSpace(appKey)) { return false; }
+        var name = IntoChat.Host.Primitives.AppRef.TryParse(appKey, out var app)
+            ? app.Name
+            : !appKey.Contains('/', StringComparison.Ordinal) ? appKey : null;
+        return name is not null && IsCompiledHostApp(name);
+    }
 
-    public async Task<IReadOnlyList<MarketplaceListing>> Listings()
-        => [.. (await Bundles())
+    public Task<AppBundle?> Find(string owner, string name)
+        => Task.FromResult(_loaded.Value.Bundles.GetValueOrDefault((owner, name)));
+
+    public Task<bool> IsOwner(string publisher)
+        => Task.FromResult(
+            string.Equals(publisher, ShippedApps.Publisher, StringComparison.OrdinalIgnoreCase)
+            || _loaded.Value.Bundles.Keys.Any(key => key.Owner == publisher));
+
+    public Task<IReadOnlyList<MarketplaceListing>> Listings()
+        => Task.FromResult<IReadOnlyList<MarketplaceListing>>([.. _loaded.Value.Bundles
             .Where(entry => !IsExperienceOwnedScreen(entry.Key.Name))
             .Select(entry => new MarketplaceListing(
                 entry.Key.Owner, new AppSource.Shipped(), entry.Key.Name,
-                entry.Value.Manifest.Title, entry.Value.Manifest.Description, entry.Value.Version, entry.Value.Manifest.Icon, entry.Value.Manifest.Requires))];
+                entry.Value.Manifest.Title, entry.Value.Manifest.Description, entry.Value.Version, entry.Value.Manifest.Icon, entry.Value.Manifest.Requires))]);
 
-    internal Task<FeatureOrigin?> Origin(string owner, string name) => Task.FromResult(_loaded.Value.Origins.GetValueOrDefault((owner, name)));
+    internal Assembly? Origin(string owner, string name) => _loaded.Value.Origins.GetValueOrDefault((owner, name));
 
     internal bool IsCompiledHostApp(string name)
-        => !string.IsNullOrWhiteSpace(name)
-            && _loaded.Value.Origins.TryGetValue((ShippedApps.Publisher, name), out var origin)
-            && origin is FeatureOrigin.ModuleSource;
+        => !string.IsNullOrWhiteSpace(name) && _loaded.Value.Origins.ContainsKey((ShippedApps.Publisher, name));
 
     public Task<AppAvailability> Availability(string owner, string name)
         => Task.FromResult(_loaded.Value.Availabilities.GetValueOrDefault((owner, name), AppAvailability.Ready.Instance));
@@ -92,43 +103,37 @@ public sealed class FeatureCatalog
     private bool IsExperienceOwnedScreen(string name)
         => _experienceOwnedScreens.Contains(name) && !ShippedApps.Roots.Contains(name);
 
-    public Task<AppBundle?> Reload(string owner, string name) => Find(owner, name);
     internal Task<IReadOnlyDictionary<(string Owner, string Name), AppBundle>> Bundles() => Task.FromResult(_loaded.Value.Bundles);
 
     private Loaded Load()
     {
         using var load = Telemetry.StartActivity("features.load");
         var bundles = new SortedDictionary<(string Owner, string Name), AppBundle>();
-        var origins = new Dictionary<(string Owner, string Name), FeatureOrigin>();
+        var origins = new Dictionary<(string Owner, string Name), Assembly>();
         var availabilities = new Dictionary<(string Owner, string Name), AppAvailability>();
         var twice = new HashSet<(string Owner, string Name)>();
-        List<FeatureFailure> failures = [];
         foreach (var moduleAssembly in _modules)
         {
             foreach (var compiled in CompiledApps.Of(moduleAssembly))
             {
-                AddCompiled(compiled, bundles, origins, availabilities, twice, failures);
+                AddCompiled(compiled, bundles, origins, availabilities, twice);
             }
         }
         load?.SetTag("features.count", bundles.Count);
-        load?.SetTag("features.failed", failures.Count);
-        return new(bundles, [.. failures], origins, availabilities);
+        return new(bundles, origins, availabilities);
     }
 
     private void AddCompiled(
         CompiledApps.Compiled compiled,
         SortedDictionary<(string Owner, string Name), AppBundle> bundles,
-        Dictionary<(string Owner, string Name), FeatureOrigin> origins,
+        Dictionary<(string Owner, string Name), Assembly> origins,
         Dictionary<(string Owner, string Name), AppAvailability> availabilities,
-        HashSet<(string Owner, string Name)> twice,
-        List<FeatureFailure> failures)
+        HashSet<(string Owner, string Name)> twice)
     {
         var key = (compiled.Owner, compiled.Bundle.Name);
         if (twice.Contains(key)) { return; }
         if (bundles.ContainsKey(key))
         {
-            var reason = $"{compiled.Owner}/{compiled.Bundle.Name} ships twice: {((FeatureOrigin.ModuleSource)origins[key]).Assembly.GetName().Name} and {compiled.Origin.Assembly.GetName().Name}.";
-            failures.Add(new(compiled.Owner, compiled.Bundle.Name, compiled.Bundle.Version, reason));
             bundles.Remove(key);
             origins.Remove(key);
             availabilities.Remove(key);
@@ -142,12 +147,9 @@ public sealed class FeatureCatalog
 
     private sealed record Loaded(
         IReadOnlyDictionary<(string Owner, string Name), AppBundle> Bundles,
-        FeatureFailure[] Failures,
-        IReadOnlyDictionary<(string Owner, string Name), FeatureOrigin> Origins,
+        IReadOnlyDictionary<(string Owner, string Name), Assembly> Origins,
         IReadOnlyDictionary<(string Owner, string Name), AppAvailability> Availabilities);
 }
-
-internal sealed record FeatureFailure(string Owner, string Name, string Version, string Reason);
 
 public sealed class FeatureLoader(IServiceProvider plain)
 {
@@ -163,7 +165,7 @@ public sealed class FeatureLoader(IServiceProvider plain)
         span?.SetTag("feature.owner", origin.Publisher);
         span?.SetTag("feature.name", name);
         span?.SetTag("feature.version", bundle.Version);
-        IApp target = AppIn(brain, name);
+        var target = AppIn(brain, name);
         var named = bundle with { Name = name };
         var held = origin with { Version = bundle.Version };
         return (await target.Read().WaitAsync(ct)).Manifest.Title.Length == 0

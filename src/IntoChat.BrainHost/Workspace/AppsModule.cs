@@ -95,8 +95,8 @@ public sealed partial class WorkspaceModule
     private static void ConfigureCatalogAndSandbox(IServiceCollection services)
     {
         services.TryAddSingleton(FeatureCatalog.From);
-        services.TryAddSingleton<ICompiledApps, CompiledAppsList>();
-        services.TryAddSingleton<IHostedAppTypes, CatalogHostedAppTypes>();
+        services.TryAddSingleton<ICompiledApps>(static sp => sp.GetRequiredService<FeatureCatalog>());
+        services.TryAddSingleton<IHostedAppTypes>(static sp => sp.GetRequiredService<FeatureCatalog>());
         services.TryAddSingleton<FeatureLoader>();
         services.TryAddSingleton<IBehaviorScriptCompiler>(static sp =>
             sp.GetService<IRoslynSandboxBridge>() is { } bridge
@@ -124,6 +124,5 @@ public sealed partial class WorkspaceModule
             sp.GetRequiredService<ICapabilityCheck>(),
             sp.GetService<TimeProvider>()));
         services.TryAddSingleton<IInstallationStore, InstallationStoreProvider>();
-        services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, FeatureBootLifecycle>();
     }
 }
