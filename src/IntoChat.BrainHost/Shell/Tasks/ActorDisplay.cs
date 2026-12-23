@@ -1,6 +1,6 @@
-namespace IntoChat.UI;
+namespace IntoChat.Apps.Tasks;
 
-public static class ActorDisplay
+internal static class ActorDisplay
 {
     public const string You = "You", Guest = "You (Guest)", Ino = "@Ino", Unassigned = "Unassigned";
     private const string OwnerPlaceholder = "owner", GuestPrefix = "try-";

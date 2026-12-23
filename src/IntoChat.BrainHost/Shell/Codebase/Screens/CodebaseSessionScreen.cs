@@ -211,7 +211,7 @@ public sealed partial class CodebaseSessionScreen : WorkbenchScreenBase<Codebase
     public Task OnTasksChanged(CodebaseTasksChanged? changed, CancellationToken ct = default)
         => changed is null ? Task.CompletedTask : RefreshAsync($"{changed.ActiveCount} active, {changed.BlockedCount} blocked, {changed.CompletedCount} done", ct);
 
-    protected override Node Render(CodebaseScreenState state)
+    protected override Node RenderNode(CodebaseScreenState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         return CodebaseSessionView.Render(state, _configuration, new CodebaseSessionView.ChildSlots(

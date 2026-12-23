@@ -120,7 +120,7 @@ public sealed class OnboardingScreen : WorkbenchScreenBase<OnboardingState>
         await Show(State with { Completed = true });
     }
 
-    protected override Node Render(OnboardingState state)
+    protected override Node RenderNode(OnboardingState state)
     {
         var body = state.Step == 0 ? RenderIntelligenceStep(state) : RenderSyncStep(state);
         return AppShell(

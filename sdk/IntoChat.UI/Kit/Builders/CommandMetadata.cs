@@ -3,16 +3,8 @@ using IntoChat.Invocation;
 
 namespace IntoChat.UI;
 
-[Signal(SignalAlias)]
-public sealed record UiInert : Signal
-{
-    public const string SignalAlias = "ui.inert";
-}
-
 internal static class CommandMetadata
 {
-    public static Command Inert() => new(".", UiInert.SignalAlias);
-
     public static Command WithHint(Command command, string? guardReason, string? tooltip)
     {
         if (string.IsNullOrWhiteSpace(guardReason) && string.IsNullOrWhiteSpace(tooltip))
@@ -40,10 +32,9 @@ internal static class CommandMetadata
         var hasAnyMeta = hasExplicitLabel || controlledValue is not null || liveChange
             || !string.IsNullOrWhiteSpace(helper) || !string.IsNullOrWhiteSpace(error)
             || !string.IsNullOrWhiteSpace(inlineSaveState) || !string.IsNullOrWhiteSpace(inlineSaveLabel);
-        if (!hasAnyMeta) { return command; }
+        if (!hasAnyMeta || command is null) { return command; }
 
-        var baseCommand = command is null ? Inert()
-            : string.IsNullOrEmpty(command.Target) ? command with { Target = "." } : command;
+        var baseCommand = string.IsNullOrEmpty(command.Target) ? command with { Target = "." } : command;
         var map = ArgsOf(baseCommand);
         ApplyFieldEntries(map, hasExplicitLabel, explicitLabel, controlledValue, helper, error, liveChange, inlineSaveState, inlineSaveLabel);
         return baseCommand with { Args = RuntimeProtocol.SerializeToElement(map, typeof(Dictionary<string, JsonElement>)) };

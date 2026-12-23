@@ -71,7 +71,7 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
         await Show(await LoadCatalogAsync(State));
     }
 
-    protected override Node Render(MarketplaceAppState state) => MarketplaceViewRenderer.Render(state, this.Controls());
+    protected override Node RenderNode(MarketplaceAppState state) => MarketplaceViewRenderer.Render(state, this.Controls());
 
     [On]
     public async Task Open(MarketplaceOpen request)

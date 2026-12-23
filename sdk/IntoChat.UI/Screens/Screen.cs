@@ -43,6 +43,17 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
         }
     }
 
+    public View Preview(TState state) { ArgumentNullException.ThrowIfNull(state); return RenderDetached(state); }
+    public Node PreviewNode(TState state) => Preview(state).Root;
+
+    protected async Task<bool> Apply(Decision<TState> decision)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        if (decision.IsRefused) { await PublishEphemeral(decision.Rejection).ConfigureAwait(true); return false; }
+        await (decision.Events.Count > 0 ? Save(decision.Next, decision.Events) : Store(decision.Next)).ConfigureAwait(true);
+        return true;
+    }
+
     protected View RenderDetached(TState state)
     {
         var outer = _rendering;

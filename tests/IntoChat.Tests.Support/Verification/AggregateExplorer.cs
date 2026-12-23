@@ -54,7 +54,7 @@ public static class AggregateExplorer<[DynamicallyAccessedMembers(DynamicallyAcc
     }
 
     public static StateGraph<TState> ExploreScreen(
-        AggregateScreenBase<TState> screen,
+        Screen<TState> screen,
         ChoiceSet? choices = null,
         int maxStates = 64,
         Func<TState, string>? stateLabel = null)
@@ -67,27 +67,27 @@ public static class AggregateExplorer<[DynamicallyAccessedMembers(DynamicallyAcc
         ChoiceSet? choices = null,
         int maxStates = 64,
         Func<TState, string>? stateLabel = null)
-        where TScreen : AggregateScreenBase<TState>
+        where TScreen : Screen<TState>
         => Explore(CreateDetachedScreen<TScreen>().PreviewNode, choices, maxStates, stateLabel);
 
     public static Node PreviewNode<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TScreen>(TState state)
-        where TScreen : AggregateScreenBase<TState>
+        where TScreen : Screen<TState>
         => CreateDetachedScreen<TScreen>().PreviewNode(state);
 
-    public static AggregateScreenBase<TState> CreateDetachedScreen([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type screenType)
+    public static Screen<TState> CreateDetachedScreen([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type screenType)
     {
         ArgumentNullException.ThrowIfNull(screenType);
         if (screenType.GetConstructor(Type.EmptyTypes) is { } emptyCtor)
         {
-            return (AggregateScreenBase<TState>)emptyCtor.Invoke(null);
+            return (Screen<TState>)emptyCtor.Invoke(null);
         }
 
         var ctor = screenType.GetConstructors().OrderByDescending(static c => c.GetParameters().Length).FirstOrDefault()
             ?? throw new InvalidOperationException($"Screen '{screenType.FullName}' has no public constructor.");
-        return (AggregateScreenBase<TState>)ctor.Invoke([.. ctor.GetParameters().Select(ResolveDetachedParameter)]);
+        return (Screen<TState>)ctor.Invoke([.. ctor.GetParameters().Select(ResolveDetachedParameter)]);
     }
 
-    private static TScreen CreateDetachedScreen<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TScreen>() where TScreen : AggregateScreenBase<TState>
+    private static TScreen CreateDetachedScreen<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TScreen>() where TScreen : Screen<TState>
         => (TScreen)CreateDetachedScreen(typeof(TScreen));
 
     [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Value-type parameter defaults are zero-initialized via RuntimeHelpers.GetUninitializedObject.")]

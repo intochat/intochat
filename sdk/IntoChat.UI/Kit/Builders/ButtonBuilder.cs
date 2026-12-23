@@ -117,7 +117,6 @@ public readonly record struct ButtonBuilder
         var label = LabelText ?? string.Empty;
         var key = ExplicitKey ?? SlugifyKey("btn", label.Length > 0 ? label : (IconSlug ?? "action"));
         var command = BoundCommand;
-        if (command is null && BoundIntent is null) { command = CommandMetadata.Inert(); }
         if (command is not null && GuardReason is not null) { command = CommandMetadata.WithHint(command, GuardReason, tooltip: null); }
         return new Button(key, label, command, BoundIntent, !IsDisabled, Tone ?? ButtonTone.Neutral, AccessibleName ?? "", TooltipText)
         {

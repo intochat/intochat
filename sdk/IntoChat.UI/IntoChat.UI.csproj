@@ -4,7 +4,7 @@
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Fluent Reactor UI kit, DDD Decision and AggregateScreen command binding, and Accordant-inspired AggregateExplorer for IntoChat OS.</Description>
+    <Description>Fluent Reactor UI kit, Screen&lt;TState&gt;, and DDD Decision binding for IntoChat OS.</Description>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>
   </PropertyGroup>
   <ItemGroup>

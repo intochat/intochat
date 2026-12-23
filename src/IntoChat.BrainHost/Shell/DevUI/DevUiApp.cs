@@ -90,7 +90,7 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
         return Store(State.Reload());
     }
 
-    protected override Node Render(DevUiAppState state)
+    protected override Node RenderNode(DevUiAppState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         var isRuntime = string.Equals(state.Section, "runtime", StringComparison.Ordinal);
@@ -109,9 +109,7 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
         subtitle: state.Status,
         actions:
         [
-            LastRejection is { } rejection
-                ? StatusPill(StatusKind.Error, string.Join(", ", rejection.Rules))
-                : StatusPill(available ? StatusKind.Done : StatusKind.NeedsYou, !available ? (isRuntime ? "/devui/ · Disabled" : "/orleans · Disabled") : (isRuntime ? "/devui/ · Co-Hosted" : "/orleans · Co-Hosted")),
+            StatusPill(available ? StatusKind.Done : StatusKind.NeedsYou, !available ? (isRuntime ? "/devui/ · Disabled" : "/orleans · Disabled") : (isRuntime ? "/devui/ · Co-Hosted" : "/orleans · Co-Hosted")),
             new Button("devui:open-creator", "Creator ↗", Intent: AppSignals.OpenApp("creator")) { Small = true, Icon = "cpu" },
             new Button("devui:open-aspire", "Aspire ↗", Intent: AppSignals.OpenApp("aspire")) { Small = true, Icon = "activity" },
             Button("Reload", Icons.RefreshCw).Key("devui:reload").Small().Sends(new DevUiReload()).ToNode(),

@@ -99,7 +99,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
 
     protected override string Title => State.Title;
     public new SettingsAppState State => base.State;
-    public new Rejected? LastRejection => State.LastRejection ?? base.LastRejection;
+    public Rejected? LastRejection => State.LastRejection;
     public View Render() => PreviewView(State);
     private SettingsHost Sections { get; } = SettingsHost.Default;
     private SettingsTurn Turn => new(Context, Brain, ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable in SettingsApp.")), Log);
@@ -135,7 +135,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
         }
     }
 
-    protected override Node Render(SettingsAppState state)
+    protected override Node RenderNode(SettingsAppState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         var normalized = NormalizeSection(state.Section);
@@ -147,7 +147,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
             activeSlice = CredentialVaultProviders.AttachPinVaultStatusChips(activeSlice, state.PinVaultSnapshot);
         }
 
-        return SettingsShell.Render(state, activeSlice, state.LastRejection ?? base.LastRejection, ChildBuilders);
+        return SettingsShell.Render(state, activeSlice, state.LastRejection, ChildBuilders);
     }
 
     private Task<SettingsAppState> SyncAsync(SettingsAppState next, bool resolveAutomaticModel = false) => Router.SyncActiveSectionAsync(Turn, State, next, resolveAutomaticModel);
