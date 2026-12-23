@@ -14,7 +14,7 @@ using Microsoft.Extensions.Options;
 using DbIdentity = IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Grants;
+using IntoChat.Modules.Identity.Authority;
 using IntoChat.Boot.Contracts;
 
 namespace IntoChat.Tests.Unit.Authority;
@@ -214,33 +214,30 @@ public sealed class PresenceProofAndEdgeAuthFacts
     }
 
     [Fact]
-    public async Task GrantPolicySource_AllowsProvenPersonInOpenPosture_WhileZeroTokenGuardStillDeniesVault()
+    public async Task AppGrantStore_AllowsProvenPersonInOpenPosture_WhileZeroTokenGuardStillDeniesVault()
     {
         var identity = new StubIdentityClient();
         var mirror = new AuthorityMirror();
         var auth = Options.Create(new AuthOptions { Posture = IdentityPosture.Open });
-        var source = new GrainGrantPolicySource(identity, mirror, auth);
+        var store = new AppGrantStore(identity, mirror, auth);
 
         var edge = IntoChat.Tests.TestEdge.Authority;
         var owner = new DigitalBrain.BrainId(AccountSession.DefaultLogin);
         var personCaller = edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, owner);
-        var uiDecision = await source.AuthorizeAsync(personCaller, new CallRequest
-        {
-            TargetNeuron = "app.view/owner/main",
-            Operation = "IView.Read",
-            TargetScope = "owner",
-            EnforceTarget = true,
-            SemanticTypeIds = ["ui.view"],
-        }, Ct);
-        Assert.NotNull(uiDecision);
-        Assert.True(uiDecision.Allowed);
+        var uiAllowed = await store.IsAllowedAsync(
+            personCaller,
+            new DigitalBrain.NeuronId(owner, "app.view", "main"),
+            new AccessCall(typeof(IVaultProbe), nameof(IVaultProbe.Resolve), OperationAccess.Owner, ReadOnly: true),
+            Ct);
+        Assert.True(uiAllowed);
 
         var untrustedAppCaller = edge.App("untrusted-app", new Actor.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin), owner);
-        var admission = new GrantAccessAdmissionStage(source, new Ambient(untrustedAppCaller));
+        var gate = new AccessGate(new Ambient(untrustedAppCaller), store);
+        var descriptor = new IntoChat.Invocation.CallDescriptor(typeof(IVaultProbe), typeof(IVaultProbe).GetMethod(nameof(IVaultProbe.Resolve))!, OperationAccess.Owner, ReadOnly: false, PersonOnly: false);
 
-        var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => admission.AdmitAsync(
+        var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => gate.Admit(
             new DigitalBrain.NeuronId(owner, "identity.vault", "main"),
-            new AccessCall(typeof(IVaultProbe), nameof(IVaultProbe.Resolve), OperationAccess.Owner, ReadOnly: false),
+            descriptor,
             Ct).AsTask());
         Assert.Contains("Zero-token auth enforcement", denied.Message, StringComparison.Ordinal);
     }
@@ -383,6 +380,5 @@ public sealed class PresenceProofAndEdgeAuthFacts
         public Task<Grant[]> ListGrants(string brainScopeId) => Task.FromResult<Grant[]>([]);
         public Task<Grant> GrantAsOwner(string brainId, Grant grant) => Task.FromResult(grant);
         public Task RevokeAsOwner(string brainId, string grantId) => Task.CompletedTask;
-        public Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null) => throw new NotSupportedException();
     }
 }

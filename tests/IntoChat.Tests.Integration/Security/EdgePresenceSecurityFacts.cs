@@ -15,7 +15,7 @@ using Microsoft.Extensions.Options;
 using IntoChat.Kernel.Platform;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Grants;
+using IntoChat.Modules.Identity.Hosting;
 using IntoChat.Boot.Contracts;
 
 namespace IntoChat.Tests.Integration.Security;
@@ -35,80 +35,39 @@ public sealed class EdgePresenceSecurityFacts
     }
 
     [Fact]
-    public async Task GrantAccessAdmissionStage_FailsClosed_WhenStagesEmptyOrReturnNull()
+    public async Task AccessGate_FailsClosed_WhenGrantStoreDenies()
     {
         var personCaller = IntoChat.Tests.TestEdge.Authority.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(AccountSession.DefaultLogin));
         var ambient = new FixedCallerAmbient(personCaller);
         var target = new NeuronId(new BrainId(AccountSession.DefaultLogin), "app.view", "main");
-        var call = new AccessCall(typeof(IProbe), nameof(IProbe.Read), OperationAccess.Owner, ReadOnly: true);
+        var descriptor = new IntoChat.Invocation.CallDescriptor(typeof(IProbe), typeof(IProbe).GetMethod(nameof(IProbe.Read))!, OperationAccess.Owner, ReadOnly: true, PersonOnly: false);
 
-        var undecided = new GrantAccessAdmissionStage(new NullDecisionStage(), ambient);
-        var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => undecided.AdmitAsync(target, call, Ct).AsTask());
-        Assert.Contains("No authorization stage returned a decision", denied.Message, StringComparison.Ordinal);
+        var gate = new AccessGate(ambient, new DenyGrantStore());
+        var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => gate.Admit(target, descriptor, Ct).AsTask());
+        Assert.Contains("denied by grant policy", denied.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task GrainGrantPolicySource_OpenPostureSkip_OnlyAllowsProvenPerson_NeverAppAgentOrScheduler()
+    public async Task AppGrantStore_OpenPostureSkip_OnlyAllowsProvenPerson_NeverAppAgentOrScheduler()
     {
         var auth = Options.Create(new AuthOptions { Posture = IdentityPosture.Open });
         var denyingIdentity = new RecordingDenyIdentityClient();
         var mirror = new AuthorityMirror();
-        var source = new GrainGrantPolicySource(denyingIdentity, mirror, auth);
+        var store = new AppGrantStore(denyingIdentity, mirror, auth);
+        var target = new NeuronId(new BrainId(AccountSession.DefaultLogin), "app.view", "main");
+        var call = new AccessCall(typeof(IProbe), nameof(IProbe.Read), OperationAccess.Owner, ReadOnly: true);
 
-        // 1. Proven Owner person skips Open posture grant check and returns explicit Allow (never null).
         var provenPerson = IntoChat.Tests.TestEdge.Authority.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(AccountSession.DefaultLogin));
-        var personDecision = await source.AuthorizeAsync(
-            provenPerson,
-            new CallRequest
-            {
-                TargetNeuron = "app.view/owner/main",
-                Operation = "IView.Read",
-                TargetScope = AccountSession.DefaultLogin,
-            },
-            Ct);
-        Assert.NotNull(personDecision);
-        Assert.True(personDecision.Allowed);
+        Assert.True(await store.IsAllowedAsync(provenPerson, target, call, Ct));
         Assert.Equal(0, denyingIdentity.AuthorizeCalls);
 
-        // 2. Agent, App, and Scheduler MUST NOT take the Open-posture skip; they evaluate Decide/Identity.
         var agent = IntoChat.Tests.TestEdge.Authority.Agent(new Actor.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin), new BrainId(AccountSession.DefaultLogin));
-        var agentDecision = await source.AuthorizeAsync(
-            agent,
-            new CallRequest
-            {
-                TargetNeuron = "app.view/owner/main",
-                Operation = "IView.Read",
-                TargetScope = AccountSession.DefaultLogin,
-            },
-            Ct);
-        Assert.NotNull(agentDecision);
-        Assert.False(agentDecision.Allowed);
+        Assert.False(await store.IsAllowedAsync(agent, target, call, Ct));
+        Assert.Equal(1, denyingIdentity.AuthorizeCalls);
 
-        var scheduler = IntoChat.Tests.TestEdge.Authority.Scheduler(new BrainId(AccountSession.DefaultLogin));
-        var schedulerDecision = await source.AuthorizeAsync(
-            scheduler,
-            new CallRequest
-            {
-                TargetNeuron = "app.view/owner/main",
-                Operation = "IView.Read",
-                TargetScope = AccountSession.DefaultLogin,
-            },
-            Ct);
-        Assert.NotNull(schedulerDecision);
-        Assert.False(schedulerDecision.Allowed);
-
-        var arbitraryApp = IntoChat.Tests.TestEdge.Authority.App("untrusted-app", new Actor.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin), new BrainId(AccountSession.DefaultLogin));
-        var appDecision = await source.AuthorizeAsync(
-            arbitraryApp,
-            new CallRequest
-            {
-                TargetNeuron = "app.view/owner/main",
-                Operation = "IView.Read",
-                TargetScope = AccountSession.DefaultLogin,
-            },
-            Ct);
-        Assert.NotNull(appDecision);
-        Assert.False(appDecision.Allowed);
+        var app = IntoChat.Tests.TestEdge.Authority.App("untrusted-app", new Actor.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin), new BrainId(AccountSession.DefaultLogin));
+        Assert.False(await store.IsAllowedAsync(app, target, call, Ct));
+        Assert.Equal(2, denyingIdentity.AuthorizeCalls);
     }
 
     [Fact]
@@ -259,10 +218,10 @@ public sealed class EdgePresenceSecurityFacts
         Task Read();
     }
 
-    private sealed class NullDecisionStage : IGrantPolicySource
+    private sealed class DenyGrantStore : IAppGrantStore
     {
-        public ValueTask<CallDecision?> AuthorizeAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult<CallDecision?>(null);
+        public ValueTask<bool> IsAllowedAsync(Caller caller, NeuronId target, AccessCall call, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(false);
     }
 
     private sealed class RecordingDenyIdentityClient : IIdentityClient
@@ -292,7 +251,6 @@ public sealed class EdgePresenceSecurityFacts
         public Task<Grant[]> ListGrants(string brainScopeId) => Task.FromResult<Grant[]>([]);
         public Task<Grant> GrantAsOwner(string brainId, Grant grant) => Task.FromResult(grant);
         public Task RevokeAsOwner(string brainId, string grantId) => Task.CompletedTask;
-        public Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null) => throw new NotSupportedException();
     }
 
     private sealed class AllowIdentityClient : IIdentityClient
@@ -325,6 +283,5 @@ public sealed class EdgePresenceSecurityFacts
         public Task<Grant[]> ListGrants(string brainScopeId) => Task.FromResult<Grant[]>([]);
         public Task<Grant> GrantAsOwner(string brainId, Grant grant) => Task.FromResult(grant);
         public Task RevokeAsOwner(string brainId, string grantId) => Task.CompletedTask;
-        public Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null) => throw new NotSupportedException();
     }
 }

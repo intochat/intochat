@@ -56,9 +56,6 @@ public interface IIdentityClient
 
     Task RevokeAsOwner(string brainId, string grantId);
 
-    Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null)
-        => throw new NotSupportedException();
-
     Task<BrainProvision> ClaimEphemeralBrain(string brainScopeId, string principalId, string displayName, Grant[]? carriedGrants = null)
         => throw new NotSupportedException();
 }
