@@ -4,7 +4,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';
-import '../../generated/node_commands.dart';
 import '../node_context.dart';
 
 Widget renderStepperView(StepperViewNode node, NodeContext ctx) {
@@ -55,7 +54,7 @@ Widget renderStepperView(StepperViewNode node, NodeContext ctx) {
                         isActive: step.id == activeId,
                         colors: c,
                         onTap: enabled && step.id != activeId
-                            ? () => actStepperSelect(ctx, '.', id: step.id)
+                            ? () => ctx.act('.', 'control.select', {'id': step.id})
                             : null,
                       ),
                       if (index < props.steps.length - 1)

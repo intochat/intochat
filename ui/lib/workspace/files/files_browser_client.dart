@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../../src/composition/brain_session_controller.dart';
-import '../../src/generated/workspace_rpc.dart';
 import '../shared/json_map_reader.dart';
 
 part 'files_browser_client_models.dart';

@@ -1,4 +1,4 @@
-import '../../generated/node_models.dart';
+import '../../nodes/node_models.g.dart';
 import 'workspace_models.dart';
 
 part 'ui_wire_payload_models.dart';

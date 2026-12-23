@@ -7,7 +7,7 @@ void main() {
   final coreDir = scriptDir.parent;
   Directory.current = coreDir;
 
-  final protoDir = Directory('../src/IntoChat.OS.Kernel/Platform');
+  final protoDir = Directory('../src/IntoChat.Runtime/Edge');
   if (!protoDir.existsSync()) {
     stderr.writeln('Proto directory not found at ${protoDir.path}');
     exit(1);
@@ -34,6 +34,13 @@ void main() {
     stderr.write(result.stderr);
     stdout.write(result.stdout);
     exit(result.exitCode);
+  }
+
+  for (final unused in const ['neurons.pbjson.dart', 'neurons.pbenum.dart']) {
+    final file = File('${generatedDir.path}/$unused');
+    if (file.existsSync()) {
+      file.deleteSync();
+    }
   }
 
   stdout.write(result.stdout);

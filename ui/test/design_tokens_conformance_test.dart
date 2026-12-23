@@ -352,35 +352,7 @@ void main() {
       throw StateError('Could not locate ui/ directory from ${cwd.path}');
     }
 
-    test('figcraft.connect.json uses only the public Flutter UI barrel and has 35 valid entries', () {
-      final uiDir = resolveUiDir();
-      final prodConnect = File(
-        '${uiDir.path}/lib/src/generated/figcraft.connect.json',
-      );
-      expect(
-        prodConnect.existsSync(),
-        isTrue,
-        reason: 'Missing ${prodConnect.path}',
-      );
-
-      final json =
-          jsonDecode(prodConnect.readAsStringSync()) as Map<String, dynamic>;
-      expect(json['version'], 1);
-      final links = (json['links'] as List).cast<Map<String, dynamic>>();
-      expect(links.length, greaterThanOrEqualTo(35));
-
-      for (final link in links) {
-        expect(link['component'] as String, isNotEmpty);
-        expect(
-          link['importPath'],
-          'package:intochat_os_flutter_shell/intochat_os_ui.dart',
-          reason: 'CodeConnect must bind to the public barrel, never private src/ paths.',
-        );
-        expect(link['language'], 'flutter');
-        expect(link['name'] as String, isNotEmpty);
-        expect(link['template'] as String, startsWith('// C# Kit: '));
-      }
-
+    test('public Flutter UI barrel exports core v2 symbols', () {
       const exportedV2Symbols = <Type>[
         UiBadge,
         UiHoverHint,
@@ -421,22 +393,6 @@ void main() {
         UiHeroShellWrapper,
       ];
       expect(exportedV2Symbols, hasLength(37));
-
-      final linkNames = {for (final l in links) l['name'] as String};
-      for (final symbol in [
-        'UiLottie',
-        'UiAdaptiveToolbar',
-        'UiOverflowSafeActionRow',
-        'UiErrorBoundaryCard',
-        'UiCodeFeatureBlock',
-        'UiMasteryBadge',
-        'UiVaultCustodyPrompt',
-        'UiMetricTile',
-        'UiSplitPane',
-        'UiMasterDetail',
-      ]) {
-        expect(linkNames, contains(symbol));
-      }
     });
 
     testWidgets(

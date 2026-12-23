@@ -3,7 +3,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'inline_table_query.dart';
-import '../../generated/node_commands.dart';
 import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
@@ -60,7 +59,7 @@ class _QueryTableState extends State<_QueryTable> {
     _asked = true;
     final page = node.page < 1 ? 1 : node.page;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) actQueryTablePage(widget.ctx, '.', number: page);
+      if (mounted) widget.ctx.act('.', 'control.page', {'number': page});
     });
   }
 

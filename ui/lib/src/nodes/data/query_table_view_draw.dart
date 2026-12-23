@@ -65,7 +65,7 @@ Widget _draw(
             splashColor: Colors.transparent,
             highlightColor: c.selectedOverlay,
             onTap: live
-                ? () => actQueryTableSelectRow(ctx, '.', rowId: id)
+                ? () => ctx.act('.', 'control.selectRow', {'rowId': id})
                 : null,
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -169,11 +169,7 @@ Widget _draw(
                                 style: UiMixButtonStyle.ghost,
                                 compact: true,
                                 onPressed: live
-                                    ? () => actQueryTableSort(
-                                        ctx,
-                                        '.',
-                                        column: id,
-                                      )
+                                    ? () => ctx.act('.', 'control.sort', {'column': id})
                                     : null,
                               ),
                             ),
@@ -218,7 +214,7 @@ Widget _draw(
                     clearable: true,
                     enabled: live,
                     onSubmitted: (text) =>
-                        actQueryTableFilter(ctx, '.', text: text),
+                        ctx.act('.', 'control.filter', {'text': text}),
                   ),
                 ),
               ],
@@ -240,7 +236,7 @@ Widget _draw(
                   icon: LucideIcons.chevronLeft,
                   tooltip: 'Previous page',
                   onPressed: live && node.page > 1
-                      ? () => actQueryTablePage(ctx, '.', number: node.page - 1)
+                      ? () => ctx.act('.', 'control.page', {'number': node.page - 1})
                       : null,
                 ),
                 Padding(
@@ -259,7 +255,7 @@ Widget _draw(
                   icon: LucideIcons.chevronRight,
                   tooltip: 'Next page',
                   onPressed: live && node.page < pages
-                      ? () => actQueryTablePage(ctx, '.', number: node.page + 1)
+                      ? () => ctx.act('.', 'control.page', {'number': node.page + 1})
                       : null,
                 ),
               ],

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../generated/figcraft_tokens.g.dart';
+import '../figcraft_tokens.g.dart';
 import '../colors/ui_colors.dart';
 
 @immutable

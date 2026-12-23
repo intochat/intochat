@@ -1,4 +1,4 @@
-import '../../generated/wire_models.dart' show OsNotificationItem;
+import '../../wire/wire_models.g.dart' show OsNotificationItem;
 
 part 'domain_scene_models.dart';
 

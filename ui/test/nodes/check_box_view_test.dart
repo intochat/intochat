@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/src/generated/node_commands.dart';
 
 NodeContext _ctx(
   List<Map<String, dynamic>> sent, {
@@ -88,7 +87,7 @@ void main() {
     final ctx = _ctx(sent, childPath: 'terms');
 
     expect(
-      await actCheckBoxSetChecked(ctx, '.', isOn: true),
+      await ctx.act('.', 'control.setChecked', {'isOn': true}),
       ActivationOutcome.accepted,
     );
 

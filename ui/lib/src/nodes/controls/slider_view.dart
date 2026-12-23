@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../generated/node_commands.dart';
 import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../node_context.dart';
@@ -101,7 +100,7 @@ class _SliderViewState extends State<_SliderView> {
       _dragging = false;
       _dragged = value;
     });
-    final outcome = await actSliderSetValue(widget.ctx, '.', value: value);
+    final outcome = await widget.ctx.act('.', 'control.setValue', {'value': value});
     if (outcome != ActivationOutcome.accepted && mounted) {
       setState(() => _dragged = null);
     }
