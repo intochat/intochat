@@ -12,25 +12,30 @@ namespace IntoChat.Apps.Settings;
 internal sealed partial class KernelMeshSettingsPort(
     MeshOptions options,
     DynamicMeshTrustStore trustStore,
-    UserspaceWireGuardTunnelSupervisor tunnelSupervisor,
-    StunHolePuncher? stunHolePuncher = null,
     ILogger<KernelMeshSettingsPort>? logger = null) : IMeshSettingsPort
 {
     private const int MeshKestrelDefaultPort = 7443;
-    private readonly StunHolePuncher _stun = stunHolePuncher ?? new StunHolePuncher();
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<KernelMeshSettingsPort>.Instance;
 
-    public string? LocalWireGuardPublicKeyBase64 => tunnelSupervisor.LocalWireGuardPublicKeyBase64;
+    public string? LocalWireGuardPublicKeyBase64 => null;
 
-    public HostMeshTunnelStatus GetTunnelStatus() => MapStatus(tunnelSupervisor.GetStatus());
+    public HostMeshTunnelStatus GetTunnelStatus()
+        => new(HostMeshTunnelMode.DirectTls7443, 0, 0, string.Empty, options.Socks5ProxyUri, null, []);
 
-    public async Task<HostMeshTunnelStatus> ReconcilePeersAsync(
+    public Task<HostMeshTunnelStatus> ReconcilePeersAsync(
         IReadOnlyList<MeshPeerTarget> peers,
         bool probeStun,
         CancellationToken ct = default)
-        => MapStatus(await tunnelSupervisor.ReconcilePeersAsync(peers, probeStun, ct));
+        => Task.FromResult(new HostMeshTunnelStatus(
+            peers.Count > 0 ? HostMeshTunnelMode.DirectTls7443 : HostMeshTunnelMode.IdleZeroWanPorts,
+            peers.Count,
+            0,
+            string.Empty,
+            options.Socks5ProxyUri,
+            null,
+            [.. peers.Select(p => new HostMeshPeerRoute(p.PeerId, HostMeshTunnelMode.DirectTls7443, p.EndpointUri, null, options.Socks5ProxyUri, DateTimeOffset.UtcNow))]));
 
-    public async Task<HostGeneratedMeshInvite> GenerateInviteAsync(
+    public Task<HostGeneratedMeshInvite> GenerateInviteAsync(
         string brainId,
         string displayName,
         DateTimeOffset issuedAtUtc,
@@ -38,31 +43,12 @@ internal sealed partial class KernelMeshSettingsPort(
     {
         var port = options.MeshPort > 0 ? options.MeshPort : MeshKestrelDefaultPort;
         var hints = CollectEndpointHints(port, _logger);
-        await AppendStunHintsAsync(hints, port, ct);
         if (hints.Count == 0)
         {
             hints.Add($"https://127.0.0.1:{port}");
         }
 
-        return BuildSignedInvite(brainId, displayName, issuedAtUtc, hints);
-    }
-
-    private async Task AppendStunHintsAsync(List<string> hints, int port, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(options.StunServerUri))
-        {
-            return;
-        }
-
-        var reflexive = await _stun.DiscoverReflexiveEndpointAsync(
-            options.StunServerUri,
-            timeout: TimeSpan.FromMilliseconds(750),
-            ct: ct);
-        if (reflexive is not null)
-        {
-            hints.Add($"https://{FormatHostForUri(reflexive.Address)}:{port}");
-            hints.Add($"wg://{FormatHostForUri(reflexive.Address)}:{reflexive.Port}");
-        }
+        return Task.FromResult(BuildSignedInvite(brainId, displayName, issuedAtUtc, hints));
     }
 
     private HostGeneratedMeshInvite BuildSignedInvite(
@@ -72,9 +58,7 @@ internal sealed partial class KernelMeshSettingsPort(
         List<string> hints)
     {
         using var signingKey = trustStore.ExportLocalSigningKeyCopy();
-        var wgPub = string.IsNullOrWhiteSpace(tunnelSupervisor.LocalWireGuardPublicKeyBase64)
-            ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-            : tunnelSupervisor.LocalWireGuardPublicKeyBase64;
+        var wgPub = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         var card = new SovereignPeerCard(
             BrainId: brainId,
             DisplayName: displayName,
@@ -126,24 +110,6 @@ internal sealed partial class KernelMeshSettingsPort(
 
     private static string FormatHostForUri(IPAddress ip)
         => ip.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{ip}]" : ip.ToString();
-
-    private static HostMeshTunnelStatus MapStatus(MeshTunnelSupervisorStatus status)
-        => new(
-            MapMode(status.ActiveMode),
-            status.PairedPeerCount,
-            status.OpenWanPortCount,
-            status.LocalWireGuardPublicKeyBase64,
-            status.ActiveSocks5ProxyUri,
-            status.ReflexiveEndpointHint,
-            [.. status.Routes.Select(static r => new HostMeshPeerRoute(r.PeerId, MapMode(r.Mode), r.EffectiveEndpointUri, r.WireGuardEndpointHint, r.Socks5ProxyUri, r.UpdatedAtUtc))]);
-
-    private static HostMeshTunnelMode MapMode(MeshTunnelTransportMode mode) => mode switch
-    {
-        MeshTunnelTransportMode.UserspaceWireGuard => HostMeshTunnelMode.UserspaceWireGuard,
-        MeshTunnelTransportMode.DirectTls7443 => HostMeshTunnelMode.DirectTls7443,
-        MeshTunnelTransportMode.BlindRelayFallback => HostMeshTunnelMode.BlindRelayFallback,
-        _ => HostMeshTunnelMode.IdleZeroWanPorts,
-    };
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Skipped enumerating local network interfaces for Mesh endpoint hints.")]
     private static partial void LogLanHintScanSkipped(ILogger logger, Exception exception);

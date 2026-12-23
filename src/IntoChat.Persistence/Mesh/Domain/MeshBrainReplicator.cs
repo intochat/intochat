@@ -13,16 +13,12 @@ public sealed class MeshBrainReplicator
     private readonly TimeProvider _clock;
     private readonly int _chunkSizeBytes;
     private readonly bool _useFastCdc;
-    private readonly SystematicReedSolomonCodec _erasureCodec;
-    private readonly SplitKeyspaceKadRouter? _kadRouter;
 
     public MeshBrainReplicator(
         MeshPeerClient client,
         TimeProvider? clock = null,
         int chunkSizeBytes = DefaultChunkSizeBytes,
-        bool useFastCdc = true,
-        SystematicReedSolomonCodec? erasureCodec = null,
-        SplitKeyspaceKadRouter? kadRouter = null)
+        bool useFastCdc = true)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(chunkSizeBytes, 0);
@@ -30,17 +26,7 @@ public sealed class MeshBrainReplicator
         _clock = clock ?? TimeProvider.System;
         _chunkSizeBytes = chunkSizeBytes;
         _useFastCdc = useFastCdc;
-        _erasureCodec = erasureCodec ?? new SystematicReedSolomonCodec();
-        _kadRouter = kadRouter;
     }
-
-    public ErasureStripeResult EncodeErasureStripe(ReadOnlySpan<byte> stripe)
-        => _erasureCodec.EncodeStripe(stripe);
-
-    public IReadOnlyList<KadPeerContact> SelectErasurePeers(ReadOnlySpan<byte> erasureMerkleRoot32)
-        => _kadRouter is null
-            ? []
-            : _kadRouter.FindClosestPeers(KadKeyspace.PrivateRendezvous, erasureMerkleRoot32, SystematicReedSolomonCodec.TotalShards);
 
     public async Task<MeshReplicationReceipt> ReplicateAsync(
         BrainId brainId, long sequence, ReadOnlyMemory<byte> plaintextSnapshot, ReadOnlyMemory<byte> ownerMasterKey,

@@ -116,36 +116,6 @@ public sealed class MeshAdversarialPropertyFacts
     }
 
     [Fact]
-    public void BlindMeshRelayForwardsOpaqueCiphertextByRotatingRendezvousTokens()
-    {
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));
-        using var relay = new BlindMeshRelay(clock);
-
-        var sharedPairSecret = RandomNumberGenerator.GetBytes(32);
-        var tokenT0 = BlindMeshRelay.DeriveRotatingRendezvousToken(sharedPairSecret, clock.GetUtcNow());
-        var tokenT6Min = BlindMeshRelay.DeriveRotatingRendezvousToken(sharedPairSecret, clock.GetUtcNow().AddMinutes(6));
-        Assert.NotEqual(tokenT0, tokenT6Min);
-
-        var legA = new IPEndPoint(IPAddress.Parse("198.51.100.10"), 41001);
-        var legB = new IPEndPoint(IPAddress.Parse("203.0.113.20"), 42002);
-
-        Assert.Null(relay.ProcessDatagram(legA, BlindMeshRelay.PackFrame(BlindMeshRelay.OpRegisterLeg, tokenT0, [])));
-        Assert.Null(relay.ProcessDatagram(legB, BlindMeshRelay.PackFrame(BlindMeshRelay.OpRegisterLeg, tokenT0, [])));
-
-        var wireGuardCiphertext = Encoding.UTF8.GetBytes("OPAQUE_CHACHA20_POLY1305_WG_PACKET_BYTES");
-        var forwardedToB = relay.ProcessDatagram(legA, BlindMeshRelay.PackFrame(BlindMeshRelay.OpForwardCiphertext, tokenT0, wireGuardCiphertext));
-        Assert.NotNull(forwardedToB);
-        Assert.Equal(legB, forwardedToB!.Value.TargetEndpoint);
-        Assert.Equal(wireGuardCiphertext, forwardedToB.Value.OpaqueCiphertext);
-
-        var replyCiphertext = Encoding.UTF8.GetBytes("OPAQUE_WG_REPLY_FROM_B_TO_A");
-        var forwardedToA = relay.ProcessDatagram(legB, BlindMeshRelay.PackFrame(BlindMeshRelay.OpForwardCiphertext, tokenT0, replyCiphertext));
-        Assert.NotNull(forwardedToA);
-        Assert.Equal(legA, forwardedToA!.Value.TargetEndpoint);
-        Assert.Equal(replyCiphertext, forwardedToA.Value.OpaqueCiphertext);
-    }
-
-    [Fact]
     public async Task SovereignMeshHostingConfiguresZeroSidecarKestrelMtlsEnvironmentVariables()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -28,15 +28,6 @@ public sealed class MeshOptions : IModuleOptions
     [Setting("Enforce strict TLS 1.3-only cipher suites on the :7443 Mesh mTLS endpoint.")]
     public bool Tls13Only { get; set; } = true;
 
-    [Setting("Broadcast and listen for nearby IntoChat brains over local Wi-Fi/LAN UDP.")]
-    public bool EnableLanDiscovery { get; set; } = true;
-
-    [Setting("UDP port used for local LAN peer auto-discovery beacons.")]
-    public int LanDiscoveryPort { get; set; } = Domain.LanMeshBeacon.DefaultPort;
-
-    [Setting("RFC 5389 STUN server URI used to discover direct NAT reflexive endpoint hints when pairing peers.")]
-    public string StunServerUri { get; set; } = Domain.StunHolePuncher.DefaultStunServer;
-
     public static MeshOptions ResolveDesktopAware(
         MeshOptions? configured, string? topology = null, string? instanceName = null, bool isCandidate = false)
     {
@@ -56,9 +47,6 @@ public sealed class MeshOptions : IModuleOptions
             MaxHostedBytesPerPeer = opts.MaxHostedBytesPerPeer,
             MaxShardBytes = opts.MaxShardBytes,
             Tls13Only = opts.Tls13Only,
-            EnableLanDiscovery = opts.EnableLanDiscovery,
-            LanDiscoveryPort = opts.LanDiscoveryPort,
-            StunServerUri = opts.StunServerUri,
         };
     }
 
