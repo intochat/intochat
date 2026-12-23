@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import 'host_environment.dart';
+import '../../src/core/host_environment.dart';
 
 part 'sovereign_hardware_models.dart';
 
