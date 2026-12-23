@@ -26,7 +26,7 @@ public sealed record CompiledAppPackage(
 
 public interface IBehaviorScriptCompiler
 {
-    static IBehaviorScriptCompiler? TestDefault { get; set; }
+    internal static IBehaviorScriptCompiler? TestDefault { get; set; }
 
     Task<BehaviorScriptCompilation> CompileBehaviorScriptAsync(
         string scriptId,

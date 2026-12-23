@@ -3,11 +3,7 @@ using IntoChat.UI;
 
 namespace IntoChat.Modules.Flutter.Screens;
 
-[AttributeUsage(AttributeTargets.Interface, Inherited = false)]
-public sealed class HideFromAgentToolsAttribute : Attribute;
-
 [NeuronAlias("ui.screens"), DefaultNeuronType("ui.screens"), DefaultNeuronKey(DefaultKey)]
-[HideFromAgentTools]
 public interface IScreenDirectory
 {
     const string TypeName = "ui.screens";

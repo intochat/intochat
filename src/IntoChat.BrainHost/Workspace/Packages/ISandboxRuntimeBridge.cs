@@ -17,36 +17,8 @@ public sealed record SandboxDispatchResult(
     string? ExecutionTarget = null,
     string? ExecutedByMachineId = null);
 
-public interface ISandboxRuntimeBridge : IWorkspaceSandbox
+public interface ISandboxRuntimeBridge
 {
-    WorkspaceSandboxKind IWorkspaceSandbox.Kind => WorkspaceSandboxKind.LocalSlot;
-
-    async Task<SandboxDispatchResult?> IWorkspaceSandbox.Run(SandboxScript script, CancellationToken ct)
-        => await RunOnce(this, script, ct).ConfigureAwait(false);
-
-    static async Task<SandboxDispatchResult> RunOnce(ISandboxRuntimeBridge bridge, SandboxScript script, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(bridge);
-        ArgumentNullException.ThrowIfNull(script);
-        ArgumentNullException.ThrowIfNull(script.Package);
-        await bridge.DeployScopedPackageAsync(
-            script.Brain,
-            script.Package,
-            script.AssemblyBytes,
-            stateJson: null,
-            settingsJson: null,
-            allowedContracts: script.AllowedContracts,
-            cancellationToken: ct).ConfigureAwait(false);
-        try
-        {
-            return await bridge.DispatchCommandAsync(script.Brain.Value, script.Package.Key, script.Command, script.PayloadJson, ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            await bridge.UnloadAsync(script.Brain.Value, script.Package.Key, CancellationToken.None).ConfigureAwait(false);
-        }
-    }
-
     Task<SandboxDeploymentResult> DeployPackageAsync(
         string brainId,
         AppPackage package,

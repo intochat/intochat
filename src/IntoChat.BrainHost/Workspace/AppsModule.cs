@@ -103,8 +103,6 @@ public sealed partial class WorkspaceModule
                 ? new SandboxBridgeBehaviorScriptCompiler(bridge)
                 : IBehaviorScriptCompiler.TestDefault ?? new SandboxBridgeBehaviorScriptCompiler(sp.GetRequiredService<IRoslynSandboxBridge>()));
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
-        services.AddBuiltIn<IWorkspaceSandbox, ISandboxRuntimeBridge>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
-        services.TryAddSingleton<WorkspaceSandboxRouter>();
         services.TryAddSingleton<MarketplaceView>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();
         services.TryAddSingleton<AppInstaller>();
