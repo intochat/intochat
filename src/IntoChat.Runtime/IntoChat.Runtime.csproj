@@ -108,6 +108,6 @@
     <Using Include="IntoChat" />
   </ItemGroup>
   <ItemGroup>
-    <Protobuf Include="..\..\sdk\IntoChat\Platform\neurons.proto" GrpcServices="Both" Link="Edge/neurons.proto" />
+    <Protobuf Include="Edge\neurons.proto" GrpcServices="Both" />
   </ItemGroup>
 </Project>

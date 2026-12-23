@@ -29,7 +29,7 @@ void main(List<String> args) {
 
 List<String> _verifyWireSync() {
   final errors = <String>[];
-  final protoFile = File('../sdk/IntoChat/Platform/neurons.proto');
+  final protoFile = File('../src/IntoChat.Runtime/Edge/neurons.proto');
   final pbFile = File('lib/src/generated/neurons.pb.dart');
   final grpcFile = File('lib/src/generated/neurons.pbgrpc.dart');
 
