@@ -28,6 +28,8 @@ public static class McpHosting
         services.AddOsEgressHost(configuration);
         services.AddEgressClient(McpClientSession.HttpClientName, McpClientSession.Reach);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IMcpConnectionSeedProvider, MicrosoftLearnMcpSeedProvider>());
+        services.TryAddSingleton<McpClientSession>();
+        services.TryAddSingleton<McpToolRegistry>();
         services.TryAddSingleton<McpServersBootstrap>();
         services.AddHostedService(static sp => sp.GetRequiredService<McpServersBootstrap>());
     }
