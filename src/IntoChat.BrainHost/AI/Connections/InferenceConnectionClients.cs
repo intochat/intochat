@@ -2,18 +2,20 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Catalog;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using OpenAI;
 
 namespace IntoChat.Modules.AI.Connections;
 
 internal sealed partial class InferenceConnectionClients(
     INeuronProxies? neurons = null,
+    OpenAiEndpointClientFactory? clientFactory = null,
     CallerAuthority? edge = null,
     ILogger<InferenceConnectionClients>? logger = null)
 {
+    private readonly OpenAiEndpointClientFactory _clientFactory = clientFactory ?? new OpenAiEndpointClientFactory();
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<InferenceConnectionClients>.Instance;
 
     public async Task<InferenceNodeView[]> ListNodesAsync(BrainId brain, CancellationToken ct)
@@ -58,22 +60,40 @@ internal sealed partial class InferenceConnectionClients(
         return [.. cards];
     }
 
-    public IChatClient CreateChatClient(BrainId brain, string connectionId, string rawModelId)
-        => new NodeNeuronChatClient(RequireProxy(brain, connectionId), brain, rawModelId, edge);
+    public async Task<IChatClient> CreateChatClientAsync(BrainId brain, string connectionId, string rawModelId, CancellationToken ct)
+        => (await CreateOpenAiClientAsync(brain, connectionId, ct).ConfigureAwait(false))
+            .GetChatClient(rawModelId)
+            .AsIChatClient();
 
-    public IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(BrainId brain, string connectionId, string rawModelId)
-        => new NodeNeuronEmbeddingGenerator(RequireProxy(brain, connectionId), brain, rawModelId, edge);
+    public async Task<IEmbeddingGenerator<string, Embedding<float>>> CreateEmbeddingGeneratorAsync(BrainId brain, string connectionId, string rawModelId, CancellationToken ct)
+        => (await CreateOpenAiClientAsync(brain, connectionId, ct).ConfigureAwait(false))
+            .GetEmbeddingClient(rawModelId)
+            .AsIEmbeddingGenerator();
 
-    public ISpeechToTextClient CreateSpeechToTextClient(BrainId brain, string connectionId, string rawModelId)
-        => new NodeNeuronSpeechToTextClient(RequireProxy(brain, connectionId), brain, rawModelId, edge);
+    public async Task<ISpeechToTextClient> CreateSpeechToTextClientAsync(BrainId brain, string connectionId, string rawModelId, CancellationToken ct)
+        => (await CreateOpenAiClientAsync(brain, connectionId, ct).ConfigureAwait(false))
+            .GetAudioClient(rawModelId)
+            .AsISpeechToTextClient();
 
-    public ITextToSpeechClient CreateTextToSpeechClient(BrainId brain, string connectionId, string rawModelId)
-        => new NodeNeuronTextToSpeechClient(RequireProxy(brain, connectionId), brain, rawModelId, edge);
+    public async Task<ITextToSpeechClient> CreateTextToSpeechClientAsync(BrainId brain, string connectionId, string rawModelId, CancellationToken ct)
+        => (await CreateOpenAiClientAsync(brain, connectionId, ct).ConfigureAwait(false))
+            .GetAudioClient(rawModelId)
+            .AsITextToSpeechClient();
 
-    private IInferenceConnection RequireProxy(BrainId brain, string connectionId)
-        => neurons is null
+    private async Task<OpenAIClient> CreateOpenAiClientAsync(BrainId brain, string connectionId, CancellationToken ct)
+    {
+        var proxy = neurons is null
             ? throw new InvalidOperationException("INeuronProxies is required to invoke an inference connection neuron.")
             : neurons.Get<IInferenceConnection>(IInferenceConnection.NeuronIdOf(brain, connectionId));
+
+        using var _ = edge is { Current: null } ? edge.Enter(edge.Module(AIModule.ModuleName, brain)) : null;
+        var resolved = await proxy.ResolveEndpoint(ct).ConfigureAwait(false);
+        var spec = new OpenAiEndpointSpec(
+            new Uri(resolved.BaseV1Url, UriKind.Absolute),
+            _ => ValueTask.FromResult(resolved.BearerToken),
+            InferenceConnectionNeuron.HttpClientName);
+        return await _clientFactory.CreateAsync(spec, ct).ConfigureAwait(false);
+    }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Could not enumerate IInferenceConnection nodes for brain {BrainId}.")]
     private static partial void LogListNodesFailed(ILogger logger, Exception ex, string brainId);

@@ -1,14 +1,8 @@
-using System.ClientModel;
-using System.ClientModel.Primitives;
-using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Http;
-using IntoChat.Neurons;
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using OpenAI;
 
 namespace IntoChat.Modules.AI.Connections;
 
@@ -40,6 +34,17 @@ internal sealed partial class InferenceConnectionNeuron : ConnectionNeuron<Infer
     }
 
     public Task<InferenceNodeView> ReadNode(CancellationToken ct = default) => Task.FromResult(ToView(Snapshot));
+
+    public async Task<ResolvedInferenceEndpoint> ResolveEndpoint(CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(Snapshot.Endpoint) || Snapshot.Status == ConnectionStatus.Disconnected)
+        {
+            throw new InvalidOperationException($"Inference node '{Key.Connection}' is not connected.");
+        }
+
+        var token = await TryReadOptionalTokenAsync(ct).ConfigureAwait(true);
+        return new ResolvedInferenceEndpoint(InferenceNodeProbeService.NormalizeOpenAiV1Url(Snapshot.Endpoint), token);
+    }
 
     public async Task<InferenceNodeView> ConfigureNode(InferenceNodeConfig config, CancellationToken ct = default)
     {
@@ -86,7 +91,7 @@ internal sealed partial class InferenceConnectionNeuron : ConnectionNeuron<Infer
     {
         var extracted = await UseCredentialAsync((credential, _) =>
         {
-            var (url, title, _) = InferenceNodeProtocolMapper.ParseBearerPayload(credential.Value, Snapshot.Endpoint, Snapshot.Title);
+            var (url, title, _) = InferenceNodeProbeService.ParseBearerPayload(credential.Value, Snapshot.Endpoint, Snapshot.Title);
             return Task.FromResult((Url: url, Title: title));
         }, CancellationToken.None).ConfigureAwait(true);
 
@@ -102,7 +107,7 @@ internal sealed partial class InferenceConnectionNeuron : ConnectionNeuron<Infer
 
     protected override async Task<ConnectionProbeResult> ProbeAsync(Credential credential, CancellationToken ct)
     {
-        var (url, title, token) = InferenceNodeProtocolMapper.ParseBearerPayload(credential.Value, Snapshot.Endpoint, Snapshot.Title);
+        var (url, title, token) = InferenceNodeProbeService.ParseBearerPayload(credential.Value, Snapshot.Endpoint, Snapshot.Title);
         var endpoint = InferenceNodeProbeService.NormalizeBaseUrl(string.IsNullOrWhiteSpace(url) ? Snapshot.Endpoint : url);
         var resolvedTitle = string.IsNullOrWhiteSpace(title) ? Key.Connection : title;
         var probe = await InferenceNodeProbeService.ProbeEndpointAsync(_egress, Key.Connection, endpoint, token, Snapshot.Capabilities, _logger, ct).ConfigureAwait(true);
@@ -121,107 +126,16 @@ internal sealed partial class InferenceConnectionNeuron : ConnectionNeuron<Infer
             : ConnectionProbeResult.Failing(probe.Detail ?? "Endpoint probe failed.");
     }
 
-    public async Task<InferenceChatReply> CompleteChat(InferenceChatRequest request, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentException.ThrowIfNullOrWhiteSpace(request.ModelId);
-        EnsureReady();
-
-        var token = await TryReadOptionalTokenAsync(ct).ConfigureAwait(true);
-        var client = CreateOpenAiClient(Snapshot.Endpoint, token).GetChatClient(request.ModelId).AsIChatClient();
-        var options = InferenceNodeProtocolMapper.BuildChatOptions(request.ModelId, request.MaxOutputTokens, request.Temperature, request.Tools);
-        var response = await client.GetResponseAsync(InferenceNodeProtocolMapper.MapMessages(request.Messages), options, ct).ConfigureAwait(true);
-        var toolCalls = InferenceNodeProtocolMapper.ToWireToolCalls(response.Messages.SelectMany(static m => m.Contents.OfType<FunctionCallContent>()));
-        return new InferenceChatReply(response.Text ?? string.Empty, toolCalls, response.Usage?.InputTokenCount, response.Usage?.OutputTokenCount);
-    }
-
-    public async IAsyncEnumerable<InferenceChatStreamUpdate> StreamChat(
-        InferenceChatRequest request,
-        [EnumeratorCancellation] CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentException.ThrowIfNullOrWhiteSpace(request.ModelId);
-        EnsureReady();
-
-        var token = await TryReadOptionalTokenAsync(ct).ConfigureAwait(true);
-        var client = CreateOpenAiClient(Snapshot.Endpoint, token).GetChatClient(request.ModelId).AsIChatClient();
-        var options = InferenceNodeProtocolMapper.BuildChatOptions(request.ModelId, request.MaxOutputTokens, request.Temperature, request.Tools);
-        await foreach (var update in client.GetStreamingResponseAsync(InferenceNodeProtocolMapper.MapMessages(request.Messages), options, ct).ConfigureAwait(true))
-        {
-            var calls = InferenceNodeProtocolMapper.ToWireToolCalls(update.Contents.OfType<FunctionCallContent>());
-            var usage = update.Contents.OfType<UsageContent>().FirstOrDefault()?.Details;
-            if (!string.IsNullOrEmpty(update.Text) || calls.Length > 0 || usage is not null)
-            {
-                yield return new InferenceChatStreamUpdate(string.IsNullOrEmpty(update.Text) ? null : update.Text, calls.Length > 0 ? calls : null, usage?.InputTokenCount, usage?.OutputTokenCount);
-            }
-        }
-    }
-
-    public async Task<float[][]> GenerateEmbeddings(string modelId, string[] inputs, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
-        ArgumentNullException.ThrowIfNull(inputs);
-        EnsureReady();
-        var token = await TryReadOptionalTokenAsync(ct).ConfigureAwait(true);
-        var generator = CreateOpenAiClient(Snapshot.Endpoint, token).GetEmbeddingClient(modelId).AsIEmbeddingGenerator();
-        var generated = await generator.GenerateAsync(inputs, cancellationToken: ct).ConfigureAwait(true);
-        return [.. generated.Select(static e => e.Vector.ToArray())];
-    }
-
-    public async Task<string> TranscribeAudio(string modelId, byte[] wavBytes, string? language = null, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
-        ArgumentNullException.ThrowIfNull(wavBytes);
-        EnsureReady();
-        var token = await TryReadOptionalTokenAsync(ct).ConfigureAwait(true);
-        var stt = CreateOpenAiClient(Snapshot.Endpoint, token).GetAudioClient(modelId).AsISpeechToTextClient();
-        using var ms = new MemoryStream(wavBytes, writable: false);
-        var res = await stt.GetTextAsync(ms, new SpeechToTextOptions { ModelId = modelId, SpeechLanguage = language }, ct).ConfigureAwait(true);
-        return res.Text ?? string.Empty;
-    }
-
-    public async Task<byte[]> SynthesizeSpeech(string modelId, string text, string? voice = null, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
-        ArgumentNullException.ThrowIfNull(text);
-        EnsureReady();
-        var token = await TryReadOptionalTokenAsync(ct).ConfigureAwait(true);
-        var tts = CreateOpenAiClient(Snapshot.Endpoint, token).GetAudioClient(modelId).AsITextToSpeechClient();
-        var res = await tts.GetAudioAsync(text, string.IsNullOrWhiteSpace(voice) ? null : new TextToSpeechOptions { VoiceId = voice }, ct).ConfigureAwait(true);
-        var data = res.Contents.OfType<DataContent>().FirstOrDefault(static c => !c.Data.IsEmpty);
-        return data is null ? [] : DefaultPcmAudioFallback.Decode(data, ServiceProvider.GetService<IPcmAudioDecoder>(), 24_000);
-    }
-
-    private void EnsureReady()
-    {
-        if (string.IsNullOrWhiteSpace(Snapshot.Endpoint) || Snapshot.Status == ConnectionStatus.Disconnected)
-        {
-            throw new InvalidOperationException($"Inference node '{Key.Connection}' is not connected.");
-        }
-    }
-
     private async Task<string?> TryReadOptionalTokenAsync(CancellationToken ct)
     {
         if (Snapshot.Secrets.Count == 0 || Snapshot.Status == ConnectionStatus.Disconnected) { return null; }
         string? captured = null;
         _ = await UseCredentialAsync((cred, _) =>
         {
-            captured = InferenceNodeProtocolMapper.ParseBearerPayload(cred.Value, Snapshot.Endpoint, Snapshot.Title).Token;
+            captured = InferenceNodeProbeService.ParseBearerPayload(cred.Value, Snapshot.Endpoint, Snapshot.Title).Token;
             return Task.FromResult(true);
         }, ct).ConfigureAwait(true);
         return captured;
-    }
-
-    private OpenAIClient CreateOpenAiClient(string endpoint, string? bearerToken)
-    {
-        var http = (_egress ?? Egress.PublicOnly).Client(HttpClientName);
-        http.Timeout = Timeout.InfiniteTimeSpan;
-        var options = new OpenAIClientOptions
-        {
-            Endpoint = new Uri(InferenceNodeProbeService.NormalizeOpenAiV1Url(endpoint), UriKind.Absolute),
-            Transport = new HttpClientPipelineTransport(http),
-        };
-        return new OpenAIClient(new ApiKeyCredential(string.IsNullOrWhiteSpace(bearerToken) ? "local" : bearerToken), options);
     }
 
     private InferenceNodeView ToView(InferenceConnectionState s) => new(

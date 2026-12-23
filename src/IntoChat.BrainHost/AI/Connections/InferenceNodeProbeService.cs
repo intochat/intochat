@@ -142,6 +142,23 @@ internal static partial class InferenceNodeProbeService
         return trimmed.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? trimmed : trimmed + "/v1";
     }
 
+    internal static (string Url, string Title, string? Token) ParseBearerPayload(string rawSecretValue, string fallbackUrl, string fallbackTitle)
+    {
+        if (string.IsNullOrWhiteSpace(rawSecretValue)) { return (fallbackUrl, fallbackTitle, null); }
+        var trimmed = rawSecretValue.Trim();
+        if (!trimmed.StartsWith('{')) { return (fallbackUrl, fallbackTitle, trimmed); }
+        try
+        {
+            using var doc = JsonDocument.Parse(trimmed);
+            var root = doc.RootElement;
+            var url = root.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() ?? fallbackUrl : fallbackUrl;
+            var title = root.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? fallbackTitle : fallbackTitle;
+            var token = root.TryGetProperty("token", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
+            return (url, title, string.IsNullOrWhiteSpace(token) ? null : token.Trim());
+        }
+        catch (JsonException) { return (fallbackUrl, fallbackTitle, trimmed); }
+    }
+
     internal static bool IsPrivateOrLocalHost(string url)
         => Uri.TryCreate(url, UriKind.Absolute, out var uri)
             && (uri.IsLoopback

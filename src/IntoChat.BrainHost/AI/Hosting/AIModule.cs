@@ -61,7 +61,7 @@ public sealed partial class AIModule
             SubModuleIds = [DevicesHosting.ManifestName],
             Settings =
             [
-                Setting.Of<AIOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId(ModuleName))),
+                Setting.Of<AiRuntimeOptions>(AiRuntimeOptions.Section),
                 Setting.Of<DevicesOptions>(ModuleConfiguration.ModuleOptionsSection(DevicesHosting.ManifestName)),
             ],
         };
@@ -70,10 +70,10 @@ public sealed partial class AIModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddLogging();
-        var options = AIOptionsRuntime.Read(configuration);
+        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<AiRuntimeOptions>, AiRuntimeOptionsValidator>();
         RegisterProtocols();
         RegisterStorageAndMemory(services, configuration);
-        RegisterModelAndCredentialServices(services, configuration, options);
+        RegisterModelAndCredentialServices(services, configuration);
         RegisterAgentAndResonanceServices(services);
         if (LocalRunDefaults.IsEnabled(configuration, DevicesHosting.ManifestName))
         {
@@ -140,7 +140,7 @@ public sealed partial class AIModule
             sp.GetRequiredService<ILogger<QdrantHybridVectorMemoryIndex>>()));
     }
 
-    private static void RegisterModelAndCredentialServices(IServiceCollection services, IConfiguration configuration, AIOptions options)
+    private static void RegisterModelAndCredentialServices(IServiceCollection services, IConfiguration configuration)
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ICredentialResolver, LayeredCredentialResolver>();
@@ -153,11 +153,12 @@ public sealed partial class AIModule
         services.TryAddSingleton<ProviderPublicEndpoints>();
         services.TryAddSingleton<ModelsDevRegistry>();
         services.AddHostedService<ModelsDevSyncService>();
-        AIClients.Add(services);
+        RegisterAiClientDefaults(services);
         services.AddHttpClient();
         services.AddOsEgressHost(configuration);
         services.AddEgressClient(HttpSystemOne.HttpClientName, EgressPolicy.LoopbackAllowed);
         services.AddEgressClient(InferenceConnectionNeuron.HttpClientName, EgressPolicy.LoopbackAllowed);
+        services.TryAddSingleton<OpenAiEndpointClientFactory>();
         services.TryAddSingleton<InferenceConnectionClients>();
         services.TryAddSingleton<HttpSystemOne>();
         services.TryAddSingleton<ModelCatalog>();
@@ -165,7 +166,7 @@ public sealed partial class AIModule
         services.TryAddSingleton<EntityPerceptionService>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
         services.TryAddSingleton<NeuronSurface>();
-        AIClients.AddImageGeneration(services, options, configuration[IntoChatOSNames.TopologyKey]);
+        RegisterImageGeneration(services, configuration[IntoChatOSNames.TopologyKey]);
         services.TryAddSingleton<FileAttachmentStore>();
         services.TryAddSingleton<SharedAttachmentRelay>();
     }

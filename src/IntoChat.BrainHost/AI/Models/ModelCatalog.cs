@@ -22,17 +22,17 @@ namespace IntoChat.Modules.AI.Models;
 public sealed class ModelCatalog
 {
     private readonly IServiceProvider _services;
-    private readonly IOptionsMonitor<AIOptions> _options;
+    private readonly IOptionsMonitor<AiRuntimeOptions> _options;
     private readonly LocalRuntimeInventory _inventory;
     private readonly ProviderClientBuilder _clientBuilder;
     private readonly ILogger _logger;
     private readonly ILoggerFactory _loggerFactory;
 
-    public ModelCatalog(IServiceProvider services, IOptionsMonitor<AIOptions> options, ILogger<ModelCatalog>? logger = null, ILoggerFactory? loggerFactory = null)
+    public ModelCatalog(IServiceProvider services, IOptionsMonitor<AiRuntimeOptions> options, ILogger<ModelCatalog>? logger = null, ILoggerFactory? loggerFactory = null)
         : this(services, options, localRuntimes: null, logger: logger, loggerFactory: loggerFactory) { }
 
     internal ModelCatalog(
-        IServiceProvider services, IOptionsMonitor<AIOptions> options, IEnumerable<ILocalRuntime>? localRuntimes,
+        IServiceProvider services, IOptionsMonitor<AiRuntimeOptions> options, IEnumerable<ILocalRuntime>? localRuntimes,
         ILogger<ModelCatalog>? logger = null, ILoggerFactory? loggerFactory = null)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -55,8 +55,7 @@ public sealed class ModelCatalog
     internal ILogger Logger => _logger;
     internal ILoggerFactory LoggerFactory => _loggerFactory;
     private string? Topology => _services.GetService<IConfiguration>()?[IntoChatOSNames.TopologyKey];
-    internal bool HasProfile(string name) => _options.CurrentValue.ModelProfiles.ContainsKey(name);
-    internal static void ApplyTopologyDefaults(AIOptions ai, IConfiguration? configuration) => ModelDecisionPolicy.ApplyTopologyDefaults(ai, configuration);
+    internal bool HasProfile(string name) => false;
     public Task<ResolvedModel> Resolve(ModelSelection? selection, bool requiresTools, CancellationToken ct) => Resolve(null, selection, requiresTools, ct);
     public Task<ResolvedModel> Resolve(string? brainId, ModelSelection? selection, bool requiresTools, CancellationToken ct) => Decide(brainId, ModelRole.Chat, selection, requiresTools, ct);
     public Task<ResolvedModel> Decide(string? brainId, ModelRole role, ModelSelection? turn = null, bool requiresTools = false, CancellationToken ct = default) => DecideCore(brainId, role, turn, requiresTools, personSettingsReader: null, ct);
@@ -72,15 +71,14 @@ public sealed class ModelCatalog
         return new ModelId(resolved.Model);
     }
     internal async Task<RoleMap> Roles(BrainId? brain, Func<CancellationToken, Task<UserSettingsState?>>? personSettingsReader, CancellationToken ct)
-        => ModelDecisionPolicy.EffectiveRoles(_options.CurrentValue, await ReadPersonSettingsAsync(brain?.Value, personSettingsReader, ct).ConfigureAwait(false));
+        => ModelDecisionPolicy.EffectiveRoles(await ReadPersonSettingsAsync(brain?.Value, personSettingsReader, ct).ConfigureAwait(false));
     internal async Task<ModelAvailability[]> Availability(BrainId? brain, CancellationToken ct)
     {
-        var configuration = _options.CurrentValue;
         var credentials = _clientBuilder.CredentialsFor(brain?.Value);
         var local = await _inventory.ProbeAsync(brain, ct).ConfigureAwait(false);
-        var readiness = await _clientBuilder.ReadReadinessAsync(configuration, credentials, ct).ConfigureAwait(false);
+        var readiness = await _clientBuilder.ReadReadinessAsync(credentials, ct).ConfigureAwait(false);
         var deviceCards = brain is { } owner ? await _inventory.SafeRouteModelsAsync(owner, ct).ConfigureAwait(false) : null;
-        return ModelDecisionPolicy.EvaluateAvailability(configuration, local, readiness, deviceCards);
+        return ModelDecisionPolicy.EvaluateAvailability(local, readiness, deviceCards);
     }
     internal Task<(IChatClient? Client, string? UnavailableReason)> TryCreateDeviceRouteClientAsync(string? brainId, ResolvedModel resolved, CancellationToken ct)
         => _inventory.TryCreateDeviceRouteClientAsync(brainId, resolved, ct);
@@ -89,11 +87,10 @@ public sealed class ModelCatalog
         string? brainId, ModelRole role, ModelSelection? selection, bool requiresTools, string deviceModelId, string reason, CancellationToken ct)
     {
         if (TryResolveEntitledCloudProxy(role, selection, deviceModelId, reason) is { } cloudProxy) { return cloudProxy; }
-        var configuration = _options.CurrentValue;
         var credentials = _clientBuilder.CredentialsFor(brainId);
         var local = await _inventory.ProbeAsync(ct).ConfigureAwait(false);
-        var readiness = await _clientBuilder.ReadReadinessAsync(configuration, credentials, ct).ConfigureAwait(false);
-        var decision = ModelDecisionPolicy.ResolveCloudFallback(role, selection, requiresTools, configuration, Topology, local, readiness, deviceModelId, reason);
+        var readiness = await _clientBuilder.ReadReadinessAsync(credentials, ct).ConfigureAwait(false);
+        var decision = ModelDecisionPolicy.ResolveCloudFallback(role, selection, requiresTools, Topology, local, readiness, deviceModelId, reason);
         return await MaterializeDecisionAsync(decision, credentials, ct).ConfigureAwait(false);
     }
 
@@ -138,11 +135,10 @@ public sealed class ModelCatalog
 
     public async Task<ResolvedModel?> DecideFrontier(BrainId? brain, ModelRole role, bool requiresTools, CancellationToken ct)
     {
-        var configuration = _options.CurrentValue;
         var credentials = _clientBuilder.CredentialsFor(brain?.Value);
         var local = await _inventory.ProbeAsync(ct).ConfigureAwait(false);
-        var readiness = await _clientBuilder.ReadReadinessAsync(configuration, credentials, ct).ConfigureAwait(false);
-        return ModelDecisionPolicy.DecideFrontier(role, requiresTools, configuration, local, readiness, _logger);
+        var readiness = await _clientBuilder.ReadReadinessAsync(credentials, ct).ConfigureAwait(false);
+        return ModelDecisionPolicy.DecideFrontier(role, requiresTools, local, readiness, _logger);
     }
 
     public Task<IChatClient> CreateClient(ResolvedModel resolved, CancellationToken ct, bool invokesTools = false) => CreateClient(null, resolved, ct, invokesTools);
@@ -169,7 +165,7 @@ public sealed class ModelCatalog
                 && !string.IsNullOrWhiteSpace(brainId) && BrainScope.IsValidId(brainId)
                 && _services.GetService<InferenceConnectionClients>() is { } nodeClients)
             {
-                return nodeClients.CreateEmbeddingGenerator(new BrainId(brainId), connId, modelId);
+                return await nodeClients.CreateEmbeddingGeneratorAsync(new BrainId(brainId), connId, modelId, ct).ConfigureAwait(false);
             }
             var card = KnownModels.Find(resolved.Model);
             return card is not null && card.Can.HasFlag(Abilities.Embed) ? _services.GetKeyedService<IEmbeddingGenerator<string, Embedding<float>>>(card.Id) : null;
@@ -204,22 +200,21 @@ public sealed class ModelCatalog
         CancellationToken ct = default, ILogger<ModelCatalog>? logger = null, ILoggerFactory? loggerFactory = null)
         => ModelRoleClientResolver.ResolveFromServicesAsync(services, brain, role, explicitSelection, requiresTools, invokesTools, configureFunctionInvocation, ollamaContextWindowTokens, rejectDowngradedThink, ct, logger, loggerFactory);
 
-    public ModelDescriptor Describe(ResolvedModel model) => ModelDecisionPolicy.Describe(model, _options.CurrentValue);
+    public ModelDescriptor Describe(ResolvedModel model) => ModelDecisionPolicy.Describe(model);
     public static ChatOptions CreateOptions(ResolvedModel resolved) => ModelDecisionPolicy.CreateOptions(resolved);
 
     private async Task<ResolvedModel> DecideCore(
         string? brainId, ModelRole role, ModelSelection? turn, bool requiresTools, Func<CancellationToken, Task<UserSettingsState?>>? personSettingsReader, CancellationToken ct)
     {
-        var configuration = _options.CurrentValue;
         var credentials = _clientBuilder.CredentialsFor(brainId);
         turn ??= new();
         var turnKey = ModelDecisionPolicy.Clean(turn.Model);
         var person = turnKey is null ? await ReadPersonSettingsAsync(brainId, personSettingsReader, ct).ConfigureAwait(false) : null;
         var explicitKey = turnKey ?? ModelDecisionPolicy.Clean(person?.RoleOf(role)?.Value);
-        var readiness = await _clientBuilder.ReadReadinessAsync(configuration, credentials, ct).ConfigureAwait(false);
+        var readiness = await _clientBuilder.ReadReadinessAsync(credentials, ct).ConfigureAwait(false);
         var parsedBrain = !string.IsNullOrWhiteSpace(brainId) && BrainScope.IsValidId(brainId) ? new BrainId(brainId) : (BrainId?)null;
-        var local = ModelDecisionPolicy.NeedsLocalProbeForExplicit(explicitKey, configuration, readiness, requiresTools) ? await _inventory.ProbeAsync(parsedBrain, ct).ConfigureAwait(false) : LocalRuntimeSnapshot.Empty;
-        return await MaterializeDecisionAsync(ModelDecisionPolicy.Decide(role, turn, person, configuration, Topology, local, readiness, requiresTools), credentials, ct).ConfigureAwait(false);
+        var local = ModelDecisionPolicy.NeedsLocalProbeForExplicit(explicitKey, readiness, requiresTools) ? await _inventory.ProbeAsync(parsedBrain, ct).ConfigureAwait(false) : LocalRuntimeSnapshot.Empty;
+        return await MaterializeDecisionAsync(ModelDecisionPolicy.Decide(role, turn, person, Topology, local, readiness, requiresTools), credentials, ct).ConfigureAwait(false);
     }
 
     private async Task<ResolvedModel> MaterializeDecisionAsync(ModelDecision decision, IAiCredentials credentials, CancellationToken ct)
