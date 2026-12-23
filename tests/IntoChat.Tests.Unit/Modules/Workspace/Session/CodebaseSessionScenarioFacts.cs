@@ -161,7 +161,7 @@ public sealed class CodebaseSessionScenarioFacts : IDisposable
         os.Register<CodebaseSessionViewNeuron>();
         os.Register<OrchestratorNeuron>();
         os.Register<RunNeuron>();
-        os.Register<TreeNeuron>().Register<DiffNeuron>().Register<KanbanNeuron>().Register<SearchBoxNeuron>();
+        os.Register<TreeNeuron>().Register<KanbanNeuron>().Register<SearchBoxNeuron>();
         return os;
     }
 

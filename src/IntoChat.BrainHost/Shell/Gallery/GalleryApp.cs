@@ -66,19 +66,7 @@ public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>
         await FollowChildrenAsync<ITreeControl, NodeExpanded>("tree");
         await FollowChildrenAsync<ISliderControl, ValueChanged>("slider");
         await FollowChildrenAsync<ISearchBoxControl, Searched>("searchBox");
-        await FollowCanvasAndDiffSlotsAsync();
-    }
-
-    private async Task FollowCanvasAndDiffSlotsAsync()
-    {
-        await FollowChildrenAsync<IMarkdrawCanvas, CanvasElementAdded>("canvas");
-        await FollowChildrenAsync<IMarkdrawCanvas, CanvasEdgeConnected>("canvas");
-        await FollowChildrenAsync<IMarkdrawCanvas, CanvasElementUpdated>("canvas");
-        await FollowChildrenAsync<IMarkdrawCanvas, CanvasSceneImported>("canvas");
-        await FollowChildrenAsync<IMarkdrawCanvas, CanvasCleared>("canvas");
         await FollowChildrenAsync<IMarkdrawCanvas, SelectionChanged>("canvas");
-        await FollowChildrenAsync<IDiffControl, DiffUpdated>("codeDiff");
-        await FollowChildrenAsync<IDiffControl, DiffCommentAdded>("codeDiff");
     }
 
     private async Task FollowThreadSlotsAsync()
@@ -185,12 +173,5 @@ public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>
     [On] public Task OnRetryRequested(RetryRequested requested) => Show(Log(requested));
     [On] public Task OnStopRequested(StopRequested requested) => Show(Log(requested));
     [On] public Task OnClicked(Clicked clicked) => Show(Log(clicked));
-    [On] public Task OnCanvasElementAdded(CanvasElementAdded added) => Show(Log(added));
-    [On] public Task OnCanvasEdgeConnected(CanvasEdgeConnected connected) => Show(Log(connected));
-    [On] public Task OnCanvasElementUpdated(CanvasElementUpdated updated) => Show(Log(updated));
-    [On] public Task OnCanvasSceneImported(CanvasSceneImported imported) => Show(Log(imported));
-    [On] public Task OnCanvasCleared(CanvasCleared cleared) => Show(Log(cleared));
-    [On] public Task OnDiffUpdated(DiffUpdated updated) => Show(Log(updated));
-    [On] public Task OnDiffCommentAdded(DiffCommentAdded added) => Show(Log(added));
     [On] public Task OnSearched(Searched searched) => Show(Log(searched));
 }
