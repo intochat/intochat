@@ -7,32 +7,6 @@ namespace IntoChat.Kernel.Sandbox;
 
 internal sealed partial class HttpSandboxRuntimeBridge
 {
-    async Task<SandboxDispatchResult?> IWorkspaceSandbox.Run(SandboxScript script, CancellationToken ct)
-    {
-        ValidateScript(script);
-        ct.ThrowIfCancellationRequested();
-        var hasDedicatedWorkerUrl = !string.IsNullOrWhiteSpace(_options.Value.Url);
-        if (!hasDedicatedWorkerUrl && !_options.Value.EnableLocalSandbox)
-        {
-            throw new InvalidOperationException(
-                "Local desktop sandbox is disabled and no dedicated Sandbox:Url worker is configured.");
-        }
-
-        var scoped = script with { AllowedContracts = IntoChat.Contracts.ContractCatalog.NormalizeScopeList(script.AllowedContracts) };
-        var result = await ISandboxRuntimeBridge.RunOnce(this, scoped, ct).ConfigureAwait(false);
-        return result with { ExecutionTarget = hasDedicatedWorkerUrl ? "cloud-sandbox" : "local-sandbox", ExecutedByMachineId = null };
-    }
-
-    internal static void ValidateScript(SandboxScript script)
-    {
-        ArgumentNullException.ThrowIfNull(script);
-        ArgumentException.ThrowIfNullOrWhiteSpace(script.Brain.Value);
-        ArgumentNullException.ThrowIfNull(script.Package);
-        ArgumentNullException.ThrowIfNull(script.AssemblyBytes);
-        ArgumentException.ThrowIfNullOrWhiteSpace(script.Command);
-        ArgumentNullException.ThrowIfNull(script.AllowedContracts);
-    }
-
     async Task<ConnectedSandboxResponse> ILocalSandboxExecutor.ExecuteAsync(
         ConnectedSandboxRequest request,
         CancellationToken ct)

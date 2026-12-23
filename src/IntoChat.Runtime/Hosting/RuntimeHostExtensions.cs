@@ -229,14 +229,11 @@ public static class RuntimeHostExtensions
         EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
         builder.Services.TryAddSingleton(TimeProvider.System);
         _ = builder.Services.AddSingleton<AppTokenService>();
-        builder.Services.TryAddSingleton<IConfinedProcessRunner>(static sp =>
-            ConfinedProcessRunners.ForCurrentPlatform(sp.GetService<ILoggerFactory>()));
         _ = builder.Services.AddSingleton<HttpSandboxRuntimeBridge>();
         _ = builder.Services.Replace(ServiceDescriptor.Singleton<ISandboxRuntimeBridge>(static sp => sp.GetRequiredService<HttpSandboxRuntimeBridge>()));
         _ = builder.Services.Replace(ServiceDescriptor.Singleton<IRoslynSandboxBridge>(static sp => sp.GetRequiredService<HttpSandboxRuntimeBridge>()));
         builder.Services.TryAddSingleton<ILocalSandboxExecutor>(static sp => sp.GetRequiredService<HttpSandboxRuntimeBridge>());
         builder.Services.TryAddSingleton<IBehaviorSandboxExecutor>(static sp => sp.GetRequiredService<HttpSandboxRuntimeBridge>());
-        _ = builder.Services.AddBuiltIn<IWorkspaceSandbox, PairedPcWorkspaceAdapter>();
         _ = builder.Services.Replace(ServiceDescriptor.Singleton<IDeviceChatRoute>(static sp => new ComputeWaterfallRouter(
             tier0LocalGpu: sp.GetService<JailedLocalGpuBackend>(),
             tier1PersonalPair: sp.GetService<NvidiaPairClusterBackend>(),

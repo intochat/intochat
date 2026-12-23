@@ -5,7 +5,6 @@ using IntoChat.Units;
 namespace IntoChat.Modules.Flutter.Screens;
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
-[HideFromAgentTools]
 public interface IDynamicScreen : IScreen
 {
     const string TypeName = "screen.dynamic";
