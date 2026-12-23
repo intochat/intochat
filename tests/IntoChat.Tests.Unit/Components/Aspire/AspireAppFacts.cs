@@ -273,48 +273,22 @@ public sealed class AspireAppFacts
         Assert.Contains("http://localhost:19888/resources", opened!.View.GetRawText(), StringComparison.Ordinal);
         Assert.Contains("Live \\u00B7 localhost:19888", opened.View.GetRawText(), StringComparison.OrdinalIgnoreCase);
 
-        var traceArgsJson = JsonSerializer.Serialize(
-            new BrowserNavArgs(TraceId: "4bf92f3577b34da6a3ce929d0e0e4736"),
-            RuntimeProtocol.OptionsFor(typeof(BrowserNavArgs)));
-        await screen.Request(new UiNavigateTo(
-            ArgsJson: traceArgsJson,
-            FromNeuron: "app.engineer",
-            Transition: ViewTransition.SharedAxisZ));
+        await screen.Request(new AspireOpen(TraceId: "4bf92f3577b34da6a3ce929d0e0e4736"));
         await os.Idle();
 
         var traceWire = (await screen.Open())!.View.GetRawText();
         Assert.Contains("http://localhost:19888/traces/detail/4bf92f3577b34da6a3ce929d0e0e4736", traceWire, StringComparison.Ordinal);
-        Assert.Contains("\"transition\":\"shared-axis-z\"", traceWire, StringComparison.Ordinal);
 
-        var badUrlJson = JsonSerializer.Serialize(
-            new BrowserNavArgs(BaseUrl: "javascript:alert(1)"),
-            RuntimeProtocol.OptionsFor(typeof(BrowserNavArgs)));
-        await screen.Request(new UiNavigateTo(ArgsJson: badUrlJson, FromNeuron: "app.engineer"));
+        await screen.Request(new AspireOpen(BaseUrl: "javascript:alert(1)"));
         await os.Idle();
 
         var badUrlWire = (await screen.Open())!.View.GetRawText();
         Assert.Contains("http://localhost:19888/traces/detail/4bf92f3577b34da6a3ce929d0e0e4736", badUrlWire, StringComparison.Ordinal);
         Assert.Contains("invalid_dashboard_url", badUrlWire, StringComparison.Ordinal);
 
-        var installed = await os.Install<AspireApp>();
-        Assert.True(await installed.App.TryNavigateFromAsync(new NavigationDeparture("app.engineer"), Ct));
-        await installed.App.NavigateToAsync(new BrowserNavArgs(Route: "/traces/detail/00f067aa0ba902b7"), "app.engineer", ViewTransition.CameraFlyTo, cancellationToken: Ct);
-        Assert.Equal("traces", installed.App.State.Section);
-        Assert.Equal("00f067aa0ba902b7", installed.App.State.TraceId);
-
-        // No command pins the view (the method-name back door that reached SetNavigationLock is deleted), so the departure rule is judged on the state.
-        var pinned = new AspireAppState().SetNavigationLock(true);
-        Assert.True(pinned.CanDepartRule(new NavigationDeparture("app.engineer")).Broken);
-        Assert.False(pinned.CanDepartRule(new NavigationDeparture("app.engineer", Force: true)).Broken);
-
-        await screen.Dispatch(new Command(
-            ".",
-            UiNavigateFrom.SignalAlias,
-            RuntimeProtocol.SerializeToElement(
-                new UiNavigateFrom(ToNeuron: "app.engineer", Force: true),
-                typeof(UiNavigateFrom))));
+        await screen.Request(new AspireOpen(Input: "/traces/detail/00f067aa0ba902b7"));
         await os.Idle();
-        Assert.DoesNotContain("navigation_locked", (await screen.Open())!.View.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("http://localhost:19888/traces/detail/00f067aa0ba902b7", (await screen.Open())!.View.GetRawText(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -359,30 +333,18 @@ public sealed class AspireAppFacts
 
         // 1. Plain hex trace input via os://window/open?app=aspire&input=<hexTraceId> -> traces/detail/{traceId}
         var aspireHexQuery = ParseQuery(new Uri(AppSignals.OpenApp("aspire", "4bf92f3577b34da6a3ce929d0e0e4736").Arg!).Query);
-        await aspire.Dispatch(new Command(
-            ".",
-            UiNavigateTo.SignalAlias,
-            RuntimeProtocol.SerializeToElement(
-                new UiNavigateTo(FromNeuron: "infra-test/apps/engineer", Transition: ViewTransition.FadeThrough, Input: aspireHexQuery["input"]),
-                typeof(UiNavigateTo))));
+        await aspire.Request(new AspireOpen(Input: aspireHexQuery["input"]));
         await os.Idle();
         var aspireHexWire = (await aspire.Open())!.View.GetRawText();
         Assert.Contains("http://localhost:18888/traces/detail/4bf92f3577b34da6a3ce929d0e0e4736", aspireHexWire, StringComparison.Ordinal);
-        Assert.Contains("\"transition\":\"fade-through\"", aspireHexWire, StringComparison.Ordinal);
 
         // 2. General flow id via os://window/open?app=aspire&input=flow-mission-7 -> traces section overview
         var aspireFlowQuery = ParseQuery(new Uri(AppSignals.OpenApp("aspire", "flow-mission-7").Arg!).Query);
-        await aspire.Dispatch(new Command(
-            ".",
-            UiNavigateTo.SignalAlias,
-            RuntimeProtocol.SerializeToElement(
-                new UiNavigateTo(FromNeuron: "infra-test/apps/engineer", Transition: ViewTransition.SharedAxisX, Input: aspireFlowQuery["input"]),
-                typeof(UiNavigateTo))));
+        await aspire.Request(new AspireOpen(Input: aspireFlowQuery["input"]));
         await os.Idle();
         var aspireFlowWire = (await aspire.Open())!.View.GetRawText();
         Assert.Contains("\"url\":\"http://localhost:18888/traces\"", aspireFlowWire, StringComparison.Ordinal);
         Assert.DoesNotContain("traces/detail/", aspireFlowWire, StringComparison.Ordinal);
-        Assert.Contains("\"transition\":\"shared-axis-x\"", aspireFlowWire, StringComparison.Ordinal);
 
         // AspireOpen(Input: ...) from /apps/aspire/request forwarding
         await aspire.Request(new AspireOpen(Input: "00f067aa0ba902b7"));

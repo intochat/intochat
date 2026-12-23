@@ -15,17 +15,13 @@ public static class AppSignals
     public static Intent OpenApp<TArgs>(
         string app,
         TArgs args,
-        string transition = ViewTransition.FadeThrough,
         string? fromNeuron = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(app);
         var json = args is null
             ? "{}"
             : StripNullProperties(RuntimeProtocol.SerializeToElement(args, typeof(TArgs))).GetRawText();
-        var normalizedTransition = string.IsNullOrWhiteSpace(transition)
-            ? ViewTransition.FadeThrough
-            : ViewTransition.Normalize(transition);
-        var uri = $"os://window/open?app={app}&args={Uri.EscapeDataString(json)}&transition={Uri.EscapeDataString(normalizedTransition)}";
+        var uri = $"os://window/open?app={app}&args={Uri.EscapeDataString(json)}";
         if (!string.IsNullOrWhiteSpace(fromNeuron))
         {
             uri += $"&from={Uri.EscapeDataString(fromNeuron.Trim())}";

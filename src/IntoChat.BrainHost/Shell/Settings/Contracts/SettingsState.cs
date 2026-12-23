@@ -25,7 +25,6 @@ public sealed record SettingsAppState(
     public const int MaxHistoryDepth = 20;
 
     [Id(40)] public bool HasUnsavedChanges { get; init; }
-    [Id(41)] public string ActiveTransition { get; init; } = string.Empty;
     [Id(50)] public GeneralAppearanceState General { get; init; } = new();
     [Id(51)] public DevicesSettingsState Devices { get; init; } = new();
     [Id(52)] public ConnectionsSettingsState Connections { get; init; } = new();
@@ -42,9 +41,6 @@ public sealed record SettingsAppState(
 
     [Invariant("Navigation history never exceeds 20 entries."), JsonIgnore]
     public bool BoundedHistoryInvariant => (History?.Count ?? 0) <= MaxHistoryDepth;
-
-    [Invariant("Navigation transition token remains valid."), JsonIgnore]
-    public bool ValidTransitionInvariant => ViewTransition.IsValid(ActiveTransition);
 
     public Rule CanDepart(bool force = false) => Decision.Rule(
         "settings_unsaved_changes",
@@ -116,28 +112,6 @@ public sealed record SettingsAppState(
 
     [IgnoreExplore]
     public SettingsAppState MarkUnsavedChanges(bool unsaved = true) => this with { HasUnsavedChanges = unsaved };
-
-    [IgnoreExplore]
-    public SettingsAppState ApplyArrival(SettingsNavArgs? args, string transition = ViewTransition.FadeThrough)
-    {
-        var normalizedTransition = ViewTransition.Normalize(transition);
-        if (args is null) { return this with { ActiveTransition = normalizedTransition }; }
-        var rawSection = args.Section;
-        var rawSubPage = args.SubPage;
-        if (!string.IsNullOrWhiteSpace(rawSection) && rawSection.Contains('/', StringComparison.Ordinal) && string.IsNullOrWhiteSpace(rawSubPage))
-        {
-            var slashParts = rawSection.Split('/', 2, StringSplitOptions.TrimEntries);
-            rawSection = slashParts[0];
-            rawSubPage = slashParts.Length > 1 && !string.IsNullOrWhiteSpace(slashParts[1]) ? slashParts[1] : null;
-        }
-
-        var navigated = NavigateCore(rawSection, rawSubPage, args.Sheet, args.SearchQuery);
-        return navigated with
-        {
-            ActiveTransition = normalizedTransition,
-            SearchQuery = args.SearchQuery is not null ? args.SearchQuery.Trim() : navigated.SearchQuery,
-        };
-    }
 
     public static string? TryResolveSectionStrict(string? rawSection) => SettingsSearchIndex.TryResolveSectionStrict(rawSection);
     public static string NormalizeSection(string? section) => SettingsSearchIndex.NormalizeSection(section);

@@ -29,7 +29,6 @@ internal static class SettingsShell
             sidebar: BuildSidebar(state, section),
             body: VStack(Space.Md, contentChildren),
             toolbar: null,
-            transition: state.ActiveTransition,
             sidebarResizable: false,
             paneToggles: false);
     }

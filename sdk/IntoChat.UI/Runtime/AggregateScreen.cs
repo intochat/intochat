@@ -1,4 +1,5 @@
 using System.Reflection;
+using IntoChat.Invocation;
 using IntoChat.Neurons;
 using IntoChat.Rules;
 using IntoChat.UI.Dispatch;
@@ -13,12 +14,9 @@ public abstract partial class AggregateScreenBase<TState> : Screen<TState> where
     public static IReadOnlyList<string> BuiltInSignalAliases { get; } =
     [
         UiInert.SignalAlias,
-        UiNavigateTo.SignalAlias,
-        UiNavigateFrom.SignalAlias,
     ];
 
     public Rejected? LastRejection { get; private set; }
-    public string ActiveTransition { get; protected set; } = string.Empty;
 
     protected virtual string Title => ResolveDefaultTitle(GetType());
 
@@ -26,10 +24,6 @@ public abstract partial class AggregateScreenBase<TState> : Screen<TState> where
     {
         ArgumentNullException.ThrowIfNull(state);
         var normalized = NodeOwnerNormalizer.Normalize(RenderNodeCore(state), SafeOwnerAlias());
-        if (normalized is AppShellNode { Transition.Length: 0 } shell && !string.IsNullOrEmpty(ActiveTransition))
-        {
-            normalized = shell with { Transition = ActiveTransition };
-        }
         return new View(Title, normalized);
     }
 
@@ -71,6 +65,17 @@ public abstract partial class AggregateScreenBase<TState> : Screen<TState> where
             await Store(decision.Next).ConfigureAwait(true);
         }
         return true;
+    }
+
+    private async Task RefreshIfRejectionRenderedAsync()
+    {
+        var published = await Open().ConfigureAwait(true);
+        if (published is null) { return; }
+        var candidate = RuntimeProtocol.SerializeToElement(RenderDetached(State), typeof(View));
+        if (candidate.GetRawText() != published.View.GetRawText())
+        {
+            await Store(State).ConfigureAwait(true);
+        }
     }
 
     protected override Task OnActivate(CancellationToken cancellationToken)

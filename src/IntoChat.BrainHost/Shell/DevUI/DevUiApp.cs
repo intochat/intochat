@@ -10,7 +10,7 @@ namespace IntoChat.Apps.DevUI;
 
 [Neuron("app.devui")]
 [Screen("app.devui", Title = "DevUI", Icon = "terminal", Category = "Developer", Launch = AppLaunch.Maximized)]
-public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>, INavigatedTo<BrowserNavArgs>, INavigatedFrom
+public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
 {
     public const string AppName = "devui";
 
@@ -36,8 +36,6 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>, INavigated
             new("select-section", "Switch between runtime, overview, grains, silos, and reminders."),
             new("filter-grain", "Focus the Orleans Grains view on a specific grain type or activation filter."),
             new("reload", "Reload the active DevUI or Orleans Dashboard frame."),
-            new(UiNavigateTo.SignalAlias, "Navigate into DevUI with typed BrowserNavArgs."),
-            new(UiNavigateFrom.SignalAlias, "Evaluate departure rules before leaving DevUI."),
         ]);
 
     public new DevUiAppState State => base.State;
@@ -48,24 +46,6 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>, INavigated
     {
         await base.OnActivate(cancellationToken);
         Log.LogDebug("Activated DevUiApp operator console.");
-    }
-
-    public Task OnNavigatedTo(NavigationArrival<BrowserNavArgs> arrival, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(arrival);
-        return ApplyDecisionAsync(State.ApplyNavigation(arrival.Args, arrival.Transition));
-    }
-
-    public Rule CanNavigateFrom(NavigationDeparture departure)
-    {
-        ArgumentNullException.ThrowIfNull(departure);
-        return State.CanDepartRule(departure);
-    }
-
-    public Task OnNavigatedFrom(NavigationDeparture departure, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(departure);
-        return departure.Force && State.NavigationLocked ? Store(State with { NavigationLocked = false }) : Task.CompletedTask;
     }
 
     [On]
@@ -79,7 +59,7 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>, INavigated
             return Show(State);
         }
 
-        return ApplyDecisionAsync(State.ApplyNavigation(new BrowserNavArgs(Section: section, GrainFilter: request.GrainFilter, Route: route, BaseUrl: request.BaseUrl), ViewTransition.FadeThrough));
+        return ApplyDecisionAsync(State.ApplyOpen(section, request.GrainFilter, route, request.BaseUrl));
     }
 
     [On]
@@ -118,10 +98,10 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>, INavigated
         var toolbar = VStack(Space.Xs, BuildTopToolbar(state, isRuntime, available), BuildNavRow(state));
         if (!available)
         {
-            return BuildCenteredCardShell("devui-shell", "IntoChat DevUI", toolbar, RenderDisabledSurface(isRuntime), transition: ActiveTransition);
+            return BuildCenteredCardShell("devui-shell", "IntoChat DevUI", toolbar, RenderDisabledSurface(isRuntime));
         }
 
-        return RenderEmbeddedSurface("devui-shell", "devui-browser", "IntoChat DevUI", state.CurrentUrl, toolbar, ActiveTransition);
+        return RenderEmbeddedSurface("devui-shell", "devui-browser", "IntoChat DevUI", state.CurrentUrl, toolbar, string.Empty);
     }
 
     private Node BuildTopToolbar(DevUiAppState state, bool isRuntime, bool available) => AdaptiveToolbar(
@@ -142,7 +122,7 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>, INavigated
     private static Node BuildNavRow(DevUiAppState state) => HStack(
         Space.Xs,
         Breadcrumb(
-            GhostButton("DevUI", "terminal").Key("devui:crumb-root").Small().Sends(NavigateToCommand(new BrowserNavArgs(Section: "runtime"), fromNeuron: "app.devui", transition: ViewTransition.FadeThrough)).ToNode(),
+            GhostButton("DevUI", "terminal").Key("devui:crumb-root").Small().Sends(new DevUiSelectSection("runtime")).ToNode(),
             GhostButton(DevUiAppState.FormatSectionLabel(state.Section)).Key("devui:crumb-section").Small().Sends(new DevUiSelectSection(state.Section)).ToNode(),
             state.GrainFilter is { Length: > 0 } gf ? new TagPill($"Grain: {gf}", "accent", "cpu") : null),
         state.GrainFilter is { Length: > 0 } filter ? StatusPill(StatusKind.Working, $"Grain: {filter}") : null,

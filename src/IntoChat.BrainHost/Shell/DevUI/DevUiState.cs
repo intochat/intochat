@@ -28,9 +28,7 @@ public sealed record DevUiAppState(
     string DashboardBase,
     string Section,
     string? GrainFilter,
-    bool NavigationLocked,
     int ReloadRevision,
-    string LastTransition,
     string Status)
 {
     public const string DefaultRuntimeBase = DevUiRouteParser.DefaultRuntimeBase;
@@ -39,7 +37,7 @@ public sealed record DevUiAppState(
     public static readonly string[] SupportedSections = ["runtime", "overview", "grains", "silos", "reminders"];
 
     public DevUiAppState()
-        : this(DefaultRuntimeBase, "runtime", null, false, 0, ViewTransition.None, "DevUI Operator Console · Runtime")
+        : this(DefaultRuntimeBase, "runtime", null, 0, "DevUI Operator Console · Runtime")
     {
     }
 
@@ -55,9 +53,6 @@ public sealed record DevUiAppState(
 
     [Invariant("ReloadRevision stays within bounded toggle range [0, 1]."), JsonIgnore]
     public bool BoundedReloadInvariant => ReloadRevision is 0 or 1;
-
-    [Invariant("LastTransition is always a canonical ViewTransition token."), JsonIgnore]
-    public bool ValidTransitionInvariant => ViewTransition.IsValid(LastTransition);
 
     [JsonIgnore]
     public string CurrentUrl
@@ -100,12 +95,6 @@ public sealed record DevUiAppState(
         dashboardBase,
         static raw => !TryNormalizeDashboardBase(raw, out _),
         "Operator console base must be '/devui/', '/orleans', or a valid http:// / https:// endpoint.");
-
-    public Rule CanDepartRule(NavigationDeparture departure) => Decision.Rule(
-        "navigation_locked",
-        (Locked: NavigationLocked, departure.Force),
-        static x => x.Locked && !x.Force,
-        "Operator inspection view is pinned; unlock navigation or force departure.");
 
     public Decision<DevUiAppState> SelectSection(
         [Sample("runtime", "overview", "grains", "silos", "reminders", "invalid-tab")] string? section)
@@ -152,16 +141,11 @@ public sealed record DevUiAppState(
     };
 
     [IgnoreExplore]
-    public DevUiAppState SetNavigationLock(bool locked) => this with { NavigationLocked = locked };
-
-    [IgnoreExplore]
-    public Decision<DevUiAppState> ApplyNavigation(BrowserNavArgs? args, string transition = ViewTransition.FadeThrough)
+    public Decision<DevUiAppState> ApplyOpen(string? section = null, string? grainFilter = null, string? route = null, string? baseUrl = null)
     {
-        var normalizedTransition = ViewTransition.Normalize(transition);
-        if (args is null) { return Decision.Accept(this with { LastTransition = normalizedTransition }); }
-        var (rules, routeSection, effectiveFilter) = ValidateNavigationArgs(args);
-        if (rules.Count > 0 && Decision.Check("navigate-to", [.. rules]) is { } refused) { return refused; }
-        return Decision.Accept(BuildNavigatedState(args, routeSection, effectiveFilter, normalizedTransition));
+        var (rules, routeSection, effectiveFilter) = ValidateOpenArgs(section, grainFilter, route, baseUrl);
+        if (rules.Count > 0 && Decision.Check("open", [.. rules]) is { } refused) { return refused; }
+        return Decision.Accept(BuildOpenedState(section, baseUrl, routeSection, effectiveFilter));
     }
 
     public static string? ResolveCanonicalSection(string? raw) => DevUiRouteParser.ResolveCanonicalSection(raw);
@@ -171,43 +155,43 @@ public sealed record DevUiAppState(
     public static bool IsValidGrainFilter(string? grainFilter) => DevUiRouteParser.IsValidGrainFilter(grainFilter);
     public override string ToString() => GrainFilter is { Length: > 0 } gf ? $"{Section}:{gf}" : Section;
 
-    private (List<Rule> Rules, string? RouteSection, string? EffectiveFilter) ValidateNavigationArgs(BrowserNavArgs args)
+    private (List<Rule> Rules, string? RouteSection, string? EffectiveFilter) ValidateOpenArgs(string? section, string? grainFilter, string? route, string? baseUrl)
     {
         var rules = new List<Rule>();
-        if (!string.IsNullOrWhiteSpace(args.BaseUrl)) { rules.Add(ValidDashboardBaseRule(args.BaseUrl)); }
+        if (!string.IsNullOrWhiteSpace(baseUrl)) { rules.Add(ValidDashboardBaseRule(baseUrl)); }
         string? routeSection = null;
         string? effectiveFilter = null;
-        if (!string.IsNullOrWhiteSpace(args.Section))
+        if (!string.IsNullOrWhiteSpace(section))
         {
-            routeSection = args.Section;
+            routeSection = section;
             rules.Add(SupportedSectionRule(routeSection));
-            if (!string.IsNullOrWhiteSpace(args.GrainFilter)) { effectiveFilter = args.GrainFilter; rules.Add(ValidGrainFilterRule(effectiveFilter)); }
+            if (!string.IsNullOrWhiteSpace(grainFilter)) { effectiveFilter = grainFilter; rules.Add(ValidGrainFilterRule(effectiveFilter)); }
         }
-        else if (!string.IsNullOrWhiteSpace(args.GrainFilter))
+        else if (!string.IsNullOrWhiteSpace(grainFilter))
         {
             routeSection = "grains";
-            effectiveFilter = args.GrainFilter;
+            effectiveFilter = grainFilter;
             rules.Add(ValidGrainFilterRule(effectiveFilter));
         }
-        else if (!string.IsNullOrWhiteSpace(args.Route))
+        else if (!string.IsNullOrWhiteSpace(route))
         {
-            DevUiRouteParser.ClassifyRouteOrInput(args.Route, out routeSection, out effectiveFilter, rules, ValidGrainFilterRule);
+            DevUiRouteParser.ClassifyRouteOrInput(route, out routeSection, out effectiveFilter, rules, ValidGrainFilterRule);
         }
 
         return (rules, routeSection, effectiveFilter);
     }
 
-    private DevUiAppState BuildNavigatedState(BrowserNavArgs args, string? routeSection, string? effectiveFilter, string normalizedTransition)
+    private DevUiAppState BuildOpenedState(string? section, string? baseUrl, string? routeSection, string? effectiveFilter)
     {
-        var nextSection = !string.IsNullOrWhiteSpace(effectiveFilter) && string.IsNullOrWhiteSpace(args.Section)
+        var nextSection = !string.IsNullOrWhiteSpace(effectiveFilter) && string.IsNullOrWhiteSpace(section)
             ? "grains"
             : (!string.IsNullOrWhiteSpace(routeSection) ? ResolveCanonicalSection(routeSection)! : Section);
-        var nextBase = ResolveNextBase(args.BaseUrl, nextSection);
+        var nextBase = ResolveNextBase(baseUrl, nextSection);
         var nextFilter = string.Equals(nextSection, "grains", StringComparison.Ordinal)
             ? (!string.IsNullOrWhiteSpace(effectiveFilter) ? effectiveFilter.Trim() : (string.IsNullOrWhiteSpace(routeSection) ? GrainFilter : null))
             : null;
         var detail = nextFilter is not null ? $"Grains ({nextFilter})" : FormatSectionLabel(nextSection);
-        return this with { DashboardBase = nextBase, Section = nextSection, GrainFilter = nextFilter, LastTransition = normalizedTransition, Status = $"DevUI Operator Console · {detail}" };
+        return this with { DashboardBase = nextBase, Section = nextSection, GrainFilter = nextFilter, Status = $"DevUI Operator Console · {detail}" };
     }
 
     private string ResolveNextBase(string? baseUrl, string nextSection)

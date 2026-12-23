@@ -17,7 +17,7 @@ namespace IntoChat.Aspire.Screens;
 
 [Neuron("app.aspire")]
 [Screen("app.aspire", Title = ".NET Aspire", Icon = "activity", Category = "Developer", Launch = AppLaunch.Maximized)]
-public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<BrowserNavArgs>, INavigatedFrom
+public sealed partial class AspireApp : AggregateScreen<AspireAppState>
 {
     public const string AppName = "aspire";
 
@@ -57,13 +57,11 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
             new("open-external", "Open the active .NET Aspire Dashboard URL in the system browser."),
             new("roll-kernel", "Owner-gated blue/green kernel roll via IAspire.Execute(\"os-b\", \"roll-kernel\")."),
             new("refresh-observatory", "Refresh Sovereign OS Observatory telemetry (GI scorecard, pin-vault, operator_pool, replicas)."),
-            new(UiNavigateTo.SignalAlias, "Navigate into Aspire with typed BrowserNavArgs."),
-            new(UiNavigateFrom.SignalAlias, "Evaluate departure rules before leaving Aspire."),
         ]);
 
     public new AspireAppState State => base.State;
     public View Render() => PreviewView(State);
-    protected override Node Render(AspireAppState state) => AspireAppView.RenderShell(state, LastRejection, ActiveTransition);
+    protected override Node Render(AspireAppState state) => AspireAppView.RenderShell(state, LastRejection);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
@@ -71,29 +69,6 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
         Debug_ActivatedScreen(Log, SafeScreenLabel());
         var hydrated = await RefreshObservatoryStateAsync(HydrateEndpointFromConfiguration(State), cancellationToken);
         if (hydrated != State) { await Show(hydrated); }
-    }
-
-    public async Task OnNavigatedTo(NavigationArrival<BrowserNavArgs> arrival, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(arrival);
-        var basis = await RefreshObservatoryStateAsync(HydrateEndpointFromConfiguration(State), cancellationToken);
-        var decision = basis.ApplyNavigation(arrival.Args, arrival.Transition);
-        if (decision.IsAccepted && basis != State && decision.Next == basis) { await Show(basis); return; }
-        _ = await ApplyDecisionAsync(decision);
-    }
-
-    public Rule CanNavigateFrom(NavigationDeparture departure)
-    {
-        ArgumentNullException.ThrowIfNull(departure);
-        return State.CanDepartRule(departure);
-    }
-
-    public Task OnNavigatedFrom(NavigationDeparture departure, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(departure);
-        return State.ShowConnectBar || (departure.Force && State.NavigationLocked)
-            ? Store(State with { ShowConnectBar = false, NavigationLocked = false })
-            : Task.CompletedTask;
     }
 
     [On]
@@ -108,7 +83,7 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
             return;
         }
 
-        _ = await ApplyDecisionAsync(basis.ApplyNavigation(new BrowserNavArgs(Section: requestedSection, TraceId: request.TraceId, Route: request.Input, BaseUrl: request.BaseUrl), ViewTransition.FadeThrough));
+        _ = await ApplyDecisionAsync(basis.ApplyOpen(requestedSection, request.TraceId, request.Input, request.BaseUrl));
     }
 
     [On] public Task SelectSection(AspireSelectSection request) => ApplyDecisionAsync(State.SelectSection((request ?? throw new ArgumentNullException(nameof(request))).Section));

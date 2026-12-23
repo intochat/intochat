@@ -14,7 +14,7 @@ namespace IntoChat.Apps.Tasks;
 
 [Neuron("app.tasks")]
 [Screen("app.tasks", Title = "Tasks", Icon = "tasks", Category = "Workspace")]
-public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>, INavigatedTo<TasksNavArgs>, INavigatedFrom
+public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
 {
     public const string AppName = "tasks";
     public const string AppOwner = "app.tasks";
@@ -88,18 +88,7 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>,
         LastRejection,
         state.ProjectedApprovals,
         state.ProjectedConfirmations,
-        ActiveTransition);
-
-    public async Task OnNavigatedTo(NavigationArrival<TasksNavArgs> arrival, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(arrival);
-        var next = State.ApplyArrival(arrival.Args);
-        if (next != State) { await Show(next); }
-        await RefreshTasksAndSyncAsync();
-    }
-
-    public Rule CanNavigateFrom(NavigationDeparture departure) { ArgumentNullException.ThrowIfNull(departure); return State.CanDepart(departure.Force); }
-    public Task OnNavigatedFrom(NavigationDeparture departure, CancellationToken cancellationToken = default) { ArgumentNullException.ThrowIfNull(departure); return Task.CompletedTask; }
+        string.Empty);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {

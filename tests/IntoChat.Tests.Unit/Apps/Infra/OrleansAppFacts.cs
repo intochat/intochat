@@ -88,25 +88,15 @@ public sealed class OrleansAppFacts
         var silosView = await screen.Open();
         Assert.Contains("/orleans#/silos", silosView!.View.GetRawText(), StringComparison.Ordinal);
 
-        var grainArgsJson = JsonSerializer.Serialize(
-            new BrowserNavArgs(GrainFilter: "IntoChat.Neurons.AgentNeuron"),
-            RuntimeProtocol.OptionsFor(typeof(BrowserNavArgs)));
-        await screen.Request(new UiNavigateTo(
-            ArgsJson: grainArgsJson,
-            FromNeuron: "app.creator",
-            Transition: ViewTransition.FadeThrough));
+        await screen.Request(new DevUiOpen(GrainFilter: "IntoChat.Neurons.AgentNeuron"));
         await os.Idle();
 
         var grainView = await screen.Open();
         var grainWire = grainView!.View.GetRawText();
         Assert.Contains("/orleans#/grains/IntoChat.Neurons.AgentNeuron", grainWire, StringComparison.Ordinal);
         Assert.Contains("Grain: IntoChat.Neurons.AgentNeuron", grainWire, StringComparison.Ordinal);
-        Assert.Contains("\"transition\":\"fade-through\"", grainWire, StringComparison.Ordinal);
 
-        var badGrainJson = JsonSerializer.Serialize(
-            new BrowserNavArgs(GrainFilter: "../bad?inject=1"),
-            RuntimeProtocol.OptionsFor(typeof(BrowserNavArgs)));
-        await screen.Request(new UiNavigateTo(ArgsJson: badGrainJson, FromNeuron: "app.creator"));
+        await screen.Request(new DevUiOpen(GrainFilter: "../bad?inject=1"));
         await os.Idle();
         var badGrainWire = (await screen.Open())!.View.GetRawText();
         Assert.Contains("invalid_grain_filter", badGrainWire, StringComparison.Ordinal);
@@ -118,11 +108,9 @@ public sealed class OrleansAppFacts
         Assert.Contains("/orleans#/grains", clearedWire, StringComparison.Ordinal);
         Assert.DoesNotContain("/orleans#/grains/IntoChat.Neurons.AgentNeuron", clearedWire, StringComparison.Ordinal);
 
-        var installed = await os.Install<DevUiApp>();
-        Assert.True(await installed.App.TryNavigateFromAsync(new NavigationDeparture("app.engineer"), Ct));
-        await installed.App.NavigateToAsync(new BrowserNavArgs(Route: "/orleans#/reminders"), "app.engineer", ViewTransition.SharedAxisX, cancellationToken: Ct);
-        Assert.Equal("reminders", installed.App.State.Section);
-        Assert.Equal("/orleans#/reminders", installed.App.State.CurrentUrl);
+        await screen.Request(new DevUiOpen(Input: "/orleans#/reminders"));
+        await os.Idle();
+        Assert.Contains("/orleans#/reminders", (await screen.Open())!.View.GetRawText(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -146,7 +134,7 @@ public sealed class OrleansAppFacts
     }
 
     [Fact]
-    public async Task CrossWindowOpenAppIntents_PlainInputsAndTypedQueryParameters_DeepLinkDevUi_AndEnforceDepartureRules()
+    public async Task CrossWindowOpenAppIntents_PlainInputs_DeepLinkDevUi()
     {
         using var person = EnterPerson();
         await using var services = TestUiStateGraphExplorer.Services();
@@ -159,56 +147,16 @@ public sealed class OrleansAppFacts
 
         var plainIntent = AppSignals.OpenApp("orleans", "EngineerFlow");
         var plainQuery = ParseQuery(new Uri(plainIntent.Arg!).Query);
-        await devui.Dispatch(new Command(
-            ".",
-            UiNavigateTo.SignalAlias,
-            RuntimeProtocol.SerializeToElement(
-                new UiNavigateTo(
-                    FromNeuron: "infra-test/apps/engineer",
-                    Transition: ViewTransition.FadeThrough,
-                    Input: plainQuery["input"]),
-                typeof(UiNavigateTo))));
+        await devui.Request(new DevUiOpen(Input: plainQuery["input"]));
         await os.Idle();
         var wire = (await devui.Open())!.View.GetRawText();
         Assert.Contains("/orleans#/grains/EngineerFlow", wire, StringComparison.Ordinal);
         Assert.Contains("Grain: EngineerFlow", wire, StringComparison.Ordinal);
 
-        var typedIntent = AppSignals.OpenApp(
-            "devui",
-            new BrowserNavArgs(GrainFilter: "AgentNeuron"),
-            transition: ViewTransition.SharedAxisZ,
-            fromNeuron: "app.creator");
-        var typedQuery = ParseQuery(new Uri(typedIntent.Arg!).Query);
-        await devui.Dispatch(new Command(
-            ".",
-            UiNavigateTo.SignalAlias,
-            RuntimeProtocol.SerializeToElement(
-                new UiNavigateTo(
-                    ArgsJson: typedQuery["args"],
-                    FromNeuron: typedQuery["from"],
-                    Transition: typedQuery["transition"]),
-                typeof(UiNavigateTo))));
+        await devui.Request(new DevUiOpen(GrainFilter: "AgentNeuron"));
         await os.Idle();
         var typedWire = (await devui.Open())!.View.GetRawText();
         Assert.Contains("/orleans#/grains/AgentNeuron", typedWire, StringComparison.Ordinal);
-        Assert.Contains("\"transition\":\"shared-axis-z\"", typedWire, StringComparison.Ordinal);
-
-        await devui.Request(new DevUiOpen(Input: "EngineerFlow"));
-        await os.Idle();
-        Assert.Contains("/orleans#/grains/EngineerFlow", (await devui.Open())!.View.GetRawText(), StringComparison.Ordinal);
-
-        var pinned = new DevUiAppState().SetNavigationLock(true);
-        Assert.True(pinned.CanDepartRule(new NavigationDeparture(ToNeuron: "infra-test/apps/engineer")).Broken);
-        Assert.False(pinned.CanDepartRule(new NavigationDeparture(ToNeuron: "infra-test/apps/engineer", Force: true)).Broken);
-
-        await devui.Dispatch(new Command(
-            ".",
-            UiNavigateFrom.SignalAlias,
-            RuntimeProtocol.SerializeToElement(
-                new UiNavigateFrom(ToNeuron: "infra-test/apps/engineer", Force: true),
-                typeof(UiNavigateFrom))));
-        await os.Idle();
-        Assert.DoesNotContain("navigation_locked", (await devui.Open())!.View.GetRawText(), StringComparison.Ordinal);
     }
 
     private static Dictionary<string, string> ParseQuery(string rawQuery)

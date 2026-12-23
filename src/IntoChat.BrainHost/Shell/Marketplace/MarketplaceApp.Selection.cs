@@ -18,26 +18,6 @@ public sealed partial class MarketplaceApp
         return Show(State with { Tab = "skills", SkillFilter = filter, Error = null });
     }
 
-    private async Task<MarketplaceAppState> SelectNavTargetAsync(MarketplaceAppState next, MarketplaceNavArgs args)
-    {
-        if (!string.IsNullOrWhiteSpace(args.SkillId))
-        {
-            return await SelectSkillCoreAsync(next, SkillIdentityMigration.NormalizeId(args.SkillId.Trim()));
-        }
-
-        if (!string.IsNullOrWhiteSpace(args.ExperienceId))
-        {
-            var canonicalId = SkillIdentityMigration.NormalizeId(args.ExperienceId.Trim());
-            return (next.Skills ?? []).Any(s => string.Equals(s.SkillId, canonicalId, StringComparison.OrdinalIgnoreCase))
-                ? await SelectSkillCoreAsync(next, canonicalId)
-                : await SelectExperienceCoreAsync(next, args.ExperienceId.Trim(), openConsentSha256: args.Sha256);
-        }
-
-        return !string.IsNullOrWhiteSpace(args.App) && !string.IsNullOrWhiteSpace(args.Publisher)
-            ? await SelectAppCoreAsync(next, args.Publisher.Trim(), args.App.Trim())
-            : next;
-    }
-
     private async Task<MarketplaceAppState> OpenTokenAsync(MarketplaceAppState next, string token)
     {
         if (TryMapTabToken(token, out var tab)) { return await LoadCatalogAsync(next with { Tab = tab }); }

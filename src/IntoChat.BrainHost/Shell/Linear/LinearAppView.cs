@@ -47,7 +47,7 @@ internal static class LinearAppView
                 form
             ]
         ];
-        return AppShell("linear-shell", sidebar: null, toolbar: toolbar, body: new Column([new Row([FlexSpacer(), card, FlexSpacer()]) { Extents = [0, 560, 0] }]) { Padding = 32 }, automationName: "Linear", transition: state.LastTransition);
+        return AppShell("linear-shell", sidebar: null, toolbar: toolbar, body: new Column([new Row([FlexSpacer(), card, FlexSpacer()]) { Extents = [0, 560, 0] }]) { Padding = 32 }, automationName: "Linear");
     }
 
     public static (Node Toolbar, Node Master, Node Detail, Node? Banner, string Subtitle) BuildConnectedParts(LinearAppState state)
