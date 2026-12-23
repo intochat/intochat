@@ -1,20 +1,32 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain;
+using IntoChat.Access;
 using IntoChat.Brains;
-using IntoChat.Kernel;
-using IntoChat.Host.Kernel;
 using IntoChat.Host.Brains;
+using IntoChat.Host.Kernel;
+using IntoChat.Kernel;
+using IntoChat.Operations;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Kernel.Composition.Kernel;
+namespace IntoChat.BrainHost.Kernel;
 
-public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership = null, IServiceProvider? services = null) : IKernel
+public sealed class OsKernel(
+    IGrainFactory grains,
+    IBrainMembership? membership = null,
+    ICallerAmbient? callers = null,
+    CallerAuthority? edge = null,
+    IOperationsQuery? operationsQuery = null,
+    IOperations? operations = null) : IKernel
 {
     public static OsKernel For(IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        return new(Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<IGrainFactory>(services),
-            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<IBrainMembership>(services),
-            services);
+        return new(
+            services.GetRequiredService<IGrainFactory>(),
+            services.GetService<IBrainMembership>(),
+            services.GetService<ICallerAmbient>(),
+            services.GetService<CallerAuthority>(),
+            services.GetService<IOperationsQuery>(),
+            services.GetService<IOperations>());
     }
 
     public IAsyncEnumerable<BrainInstance> Instances<T>(CancellationToken cancellationToken = default) where T : class
@@ -34,24 +46,22 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
         }
     }
 
-    private IntoChat.Access.ICallerAmbient? Callers => services?.GetService(typeof(IntoChat.Access.ICallerAmbient)) as IntoChat.Access.ICallerAmbient;
-
     public async Task<BrainType[]> Types(CancellationToken cancellationToken = default)
     {
-        if (Callers?.Current is not null)
+        if (callers?.Current is not null)
         {
             return await grains.GetGrain<ITypeTable>(BrainScope.CurrentId()).List().WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        using var asKernel = (services?.GetService(typeof(IntoChat.Access.CallerAuthority)) as IntoChat.Access.CallerAuthority)?.EnterKernel(BrainId.Kernel);
+        using var asKernel = edge?.EnterKernel(BrainId.Kernel);
         return await grains.GetGrain<ICompiledTypeTable>("_").List().WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<string[]> Brains(CancellationToken cancellationToken = default)
     {
         var current = BrainScope.CurrentId();
-        var person = Callers?.Current?.For ?? throw new UnauthorizedAccessException("Listing brains requires a caller acting for a person.");
-        var source = membership ?? throw new InvalidOperationException("No brain membership source registered: register IBrainMembership (AddIntoChatOSConnections) before listing brains.");
+        var person = callers?.Current?.For ?? throw new UnauthorizedAccessException("Listing brains requires a caller acting for a person.");
+        var source = membership ?? throw new InvalidOperationException("No brain membership source registered.");
         var members = await source.BrainsOf(person.Principal, cancellationToken).WaitAsync(cancellationToken);
         return members.Contains(current, StringComparer.Ordinal) ? members : [current, .. members];
     }
@@ -103,15 +113,11 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
     public async Task CancelFlow(BrainId brain, NeuronId flowId, string? operationId, string reason, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        var edge = services?.GetService(typeof(IntoChat.Access.CallerAuthority)) as IntoChat.Access.CallerAuthority;
         using var _ = edge?.EnterKernel(brain);
-        if (operationId is { Length: > 0 } id && services is not null)
+        if (operationId is { Length: > 0 } id && operationsQuery is not null && operations is not null)
         {
-            var operationsQuery = services.GetService(typeof(IntoChat.Operations.IOperationsQuery)) as IntoChat.Operations.IOperationsQuery;
-            var operations = services.GetService(typeof(IntoChat.Operations.IOperations)) as IntoChat.Operations.IOperations;
-            var operation = new IntoChat.Operations.OperationId(id);
-            if (operationsQuery is not null && operations is not null
-                && await operationsQuery.Read(operation, cancellationToken).ConfigureAwait(false) is { Result: null })
+            var operation = new OperationId(id);
+            if (await operationsQuery.Read(operation, cancellationToken).ConfigureAwait(false) is { Result: null })
             {
                 await operations.Cancel(operation, cancellationToken).ConfigureAwait(false);
             }

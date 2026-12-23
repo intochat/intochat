@@ -9,7 +9,10 @@ using IntoChat.Host.Connections;
 using IntoChat.Modules.Identity.Directory;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.LocalDisk;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using StorageV1 = IntoChat.Capabilities.Storage.IStorage;
 
 namespace IntoChat.Kernel.Composition.Capabilities;

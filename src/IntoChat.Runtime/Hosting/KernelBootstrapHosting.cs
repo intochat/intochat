@@ -2,7 +2,7 @@ using IntoChat.Host.Configuration;
 using IntoChat.Host.Strategies;
 using IntoChat.Boot.Contracts;
 
-namespace IntoChat.Kernel.Composition.Kernel;
+namespace IntoChat.Kernel;
 
 internal static class KernelBootstrapHosting
 {
@@ -11,7 +11,6 @@ internal static class KernelBootstrapHosting
         ArgumentNullException.ThrowIfNull(args);
 
         var manifestArg = args.FirstOrDefault(static a => a.StartsWith("--manifest=", StringComparison.OrdinalIgnoreCase));
-
         if (manifestArg is not null)
         {
             var manifestPath = manifestArg["--manifest=".Length..];
@@ -33,15 +32,15 @@ internal static class KernelBootstrapHosting
             Home: home,
             Bootstrap: bootstrap);
 
-        builder.Services.AddSingleton(home);
-        builder.Services.AddSingleton(profile);
+        _ = builder.Services.AddSingleton(home);
+        _ = builder.Services.AddSingleton(profile);
         return profile;
     }
 
     private static void ApplyBootManifest(WebApplicationBuilder builder, string manifestPath)
     {
         var manifest = KernelBootManifest.ReadAndZeroize(manifestPath);
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        _ = builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             [IntoChatOSNames.HomeKey] = manifest.HomeDirectory,
             [IntoChatOSNames.MasterKeyConfigurationKey] = manifest.MasterKey,
@@ -58,7 +57,7 @@ internal static class KernelBootstrapHosting
 
         if (string.IsNullOrWhiteSpace(manifest.SocketPath) || manifest.AllowLanMobile)
         {
-            builder.WebHost.UseUrls(manifest.BindUrl);
+            _ = builder.WebHost.UseUrls(manifest.BindUrl);
         }
     }
 }

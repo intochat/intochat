@@ -1,6 +1,6 @@
 using IntoChat.Operations;
 
-namespace IntoChat.Kernel.Composition.Kernel;
+namespace IntoChat.BrainHost.Kernel;
 
 internal sealed class HostInstanceLifetime : IOperationDriverLifetime
 {

@@ -2,14 +2,15 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Invocation;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Runtime;
+using IntoChat.Invocation;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Kernel.Composition.Kernel;
+namespace IntoChat.BrainHost.Kernel;
 
-public sealed class KernelInvocationSink(
-    IServiceProvider services,
+public sealed class OrleansInvocationSink(
+    IOrleansNeuronInvoker invoker,
     string caller,
     Func<NeuronId, RuntimeInvocation, Task>? streamAccess = null,
     CallerAuthority? edge = null) : IInvocationSink
@@ -18,23 +19,22 @@ public sealed class KernelInvocationSink(
 
     private static readonly ConcurrentDictionary<string, Type> Contracts = new(StringComparer.Ordinal);
 
-    public static KernelInvocationSink For(IServiceProvider services, string caller)
+    public static OrleansInvocationSink For(IServiceProvider services, string caller)
     {
         ArgumentNullException.ThrowIfNull(services);
         return new(
-            services,
+            services.GetRequiredService<IOrleansNeuronInvoker>(),
             caller,
             edge: services.GetService<CallerAuthority>());
     }
 
-    internal static void Register(Type contract) => Contracts.TryAdd(NeuronProxy.ContractName(contract), contract);
+    internal static void Register(Type contract) => _ = Contracts.TryAdd(NeuronProxy.ContractName(contract), contract);
 
     public async Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(call);
         using var _ = edge?.EnterInProcess();
         Stamp();
-        var invoker = services.GetRequiredService<IOrleansNeuronInvoker>();
         return await invoker.InvokeAsync(target, Stamped(call), cancellationToken).ConfigureAwait(false);
     }
 
@@ -43,7 +43,6 @@ public sealed class KernelInvocationSink(
         ArgumentNullException.ThrowIfNull(call);
         using var scope = edge?.EnterInProcess();
         Stamp();
-        var invoker = services.GetRequiredService<IOrleansNeuronInvoker>();
         _ = await invoker.InvokeAsync(target, Stamped(call), CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -53,7 +52,6 @@ public sealed class KernelInvocationSink(
         using var _ = edge?.EnterInProcess();
         Stamp();
         if (streamAccess is not null) { await streamAccess(target, call).ConfigureAwait(true); }
-        var invoker = services.GetRequiredService<IOrleansNeuronInvoker>();
         if (invoker is IOrleansNeuronStreamInvoker streamInvoker)
         {
             await foreach (var item in streamInvoker.StreamAsync(target, Stamped(call), cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(true))
@@ -74,7 +72,7 @@ public sealed class KernelInvocationSink(
     {
         if (Contracts.TryGetValue(name, out var known)) { return known; }
         var found = IntoChat.Host.Http.Surface.LoadedContracts.TryFindInterface(name);
-        if (found is not null) { Contracts.TryAdd(name, found); }
+        if (found is not null) { _ = Contracts.TryAdd(name, found); }
         return found;
     }
 

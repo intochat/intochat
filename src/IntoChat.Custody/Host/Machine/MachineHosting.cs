@@ -1,9 +1,10 @@
-using IntoChat.Host.Machine;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.Kernel.Composition.Machine;
+namespace IntoChat.Host.Machine;
 
-internal static class MachineHosting
+public static class MachineHosting
 {
     public const string IdFileKey = "IntoChatOS:Machine:IdFile";
 
