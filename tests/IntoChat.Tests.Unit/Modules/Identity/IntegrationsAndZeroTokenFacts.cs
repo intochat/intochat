@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using IntoChat.Modules.Identity.Connections;
-using IntoChat.Modules.Identity.Grants;
+using IntoChat.Modules.Identity.Authority;
 
 namespace IntoChat.Authority;
 
@@ -108,18 +108,18 @@ public sealed class IntegrationsAndZeroTokenFacts
     public async Task ZeroTokenAuthEnforcementDeniesDirectSecretAccessFromSandboxAndAppPrincipals()
     {
         var appCaller = IntoChat.Tests.TestEdge.Authority.App("local/apps/sandbox", new Actor.Person("ada", "ada"), new BrainId("local"));
-        var admission = new GrantAccessAdmissionStage(new AllowAllPolicySource(), new FixedCallerAmbient(appCaller));
+        var gate = new AccessGate(new FixedCallerAmbient(appCaller));
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            admission.AdmitAsync(
+            gate.Admit(
                 new NeuronId(new BrainId("system"), "identity.vault", "ada"),
-                new AccessCall(typeof(IntoChat.Capabilities.Secrets.ISecretVaultPort), "Resolve", OperationAccess.Owner, ReadOnly: false),
+                new IntoChat.Invocation.CallDescriptor(typeof(IntoChat.Capabilities.Secrets.ISecretVaultPort), typeof(IntoChat.Capabilities.Secrets.ISecretVaultPort).GetMethods()[0], OperationAccess.Owner, ReadOnly: false, PersonOnly: false),
                 TestContext.Current.CancellationToken).AsTask());
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            admission.AdmitAsync(
+            gate.Admit(
                 new NeuronId(new BrainId("local"), "connection", "github/personal"),
-                new AccessCall(typeof(IConnection), nameof(IConnection.ExportFor), OperationAccess.Internal, ReadOnly: false),
+                new IntoChat.Invocation.CallDescriptor(typeof(IConnection), typeof(IConnection).GetMethod(nameof(IConnection.ExportFor))!, OperationAccess.Internal, ReadOnly: false, PersonOnly: false),
                 TestContext.Current.CancellationToken).AsTask());
 
         using (IntoChat.Tests.TestEdge.Authority.Enter(appCaller))
@@ -127,7 +127,7 @@ public sealed class IntegrationsAndZeroTokenFacts
             var source = new IntoChat.Host.Vault.CachingSecretValueSource(
                 (_, _) => ValueTask.FromResult<IReadOnlyList<string>>([]),
                 IntoChat.Tests.TestEdge.Callers,
-                extraAppCheck: CapabilityGrantPolicy.IsAppCaller);
+                extraAppCheck: static c => c?.IsApp == true);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(
                 async () => await source.CurrentValues(TestContext.Current.CancellationToken));
         }
@@ -145,7 +145,7 @@ public sealed class IntegrationsAndZeroTokenFacts
         var friendApp = "local/apps/creator";
         var strangerApp = "local/apps/stranger";
         var connectionKey = ConnectionKeys.For("local", "github", "personal");
-        var creatorGrant = Grant.Tuple("brain:local", $"app:{friendApp}", connectionKey, "repo.contents");
+        var creatorGrant = Grant.Tuple("brain:local", $"app:{friendApp}", connectionKey, GrantRelations.Run);
 
         var friendCaller = IntoChat.Tests.TestEdge.Authority.App(friendApp, new Actor.Person("ada", "ada"), new BrainId("local"));
         var strangerCaller = IntoChat.Tests.TestEdge.Authority.App(strangerApp, new Actor.Person("ada", "ada"), new BrainId("local"));
@@ -154,52 +154,42 @@ public sealed class IntegrationsAndZeroTokenFacts
         {
             TargetNeuron = connectionKey,
             Operation = "IGitHub.ReadRepo",
-            SemanticTypeIds = ["repo.contents"],
         };
-        var friendDecision = CapabilityGrantPolicy.Evaluate(friendCaller, request, null, [creatorGrant]);
-        Assert.NotNull(friendDecision);
-        Assert.True(friendDecision!.Allowed);
+        var friendDecision = BrainAuthorityDecisions.EvaluateGrants(friendCaller, request, null, [creatorGrant]);
+        Assert.True(friendDecision.Allowed);
 
-        var strangerDecision = CapabilityGrantPolicy.Evaluate(strangerCaller, request, null, [creatorGrant]);
-        Assert.NotNull(strangerDecision);
-        Assert.False(strangerDecision!.Allowed);
+        var strangerDecision = BrainAuthorityDecisions.EvaluateGrants(strangerCaller, request, null, [creatorGrant]);
+        Assert.False(strangerDecision.Allowed);
     }
 
     [Fact]
-    public void CapabilityPolicyFailsClosedOnEmptySemanticTypeIdsAndEnforcesTypedSecretBoundaries()
+    public void CapabilityPolicyFailsClosedOnForeignTargetsAndEnforcesTypedSecretBoundaries()
     {
         var appCaller = IntoChat.Tests.TestEdge.Authority.App("local/apps/calculator", new Actor.Person("ada", "ada"), new BrainId("local"));
 
-        // 1. Foreign target with empty SemanticTypeIds must fail closed (Deny MissingGrant).
         var foreignCall = new CallRequest
         {
             TargetNeuron = "local/connection/postgres/main",
             Operation = "Query",
-            SemanticTypeIds = [],
         };
-        var foreignDecision = CapabilityGrantPolicy.Evaluate(appCaller, foreignCall, null, []);
-        Assert.NotNull(foreignDecision);
-        Assert.False(foreignDecision!.Allowed);
+        var foreignDecision = BrainAuthorityDecisions.EvaluateGrants(appCaller, foreignCall, null, []);
+        Assert.False(foreignDecision.Allowed);
         Assert.Equal(CallDenial.MissingGrant, foreignDecision.Denial);
 
-        // 2. Own app target with empty SemanticTypeIds is allowed.
         var ownCall = new CallRequest
         {
             TargetNeuron = "local/apps/calculator",
             Operation = "Compute",
-            SemanticTypeIds = [],
         };
-        var ownDecision = CapabilityGrantPolicy.Evaluate(appCaller, ownCall, null, []);
-        Assert.NotNull(ownDecision);
-        Assert.True(ownDecision!.Allowed);
+        var ownDecision = BrainAuthorityDecisions.EvaluateGrants(appCaller, ownCall, null, []);
+        Assert.True(ownDecision.Allowed);
 
-        // 3. Typed secret boundary matches vault neuron and secret namespaces, never benign app names.
-        Assert.True(CapabilityGrantPolicy.IsSecretContract(
+        Assert.True(AccessGate.IsSecretContract(
             new NeuronId(new BrainId("system"), "identity.vault", "ada"),
-            new AccessCall(typeof(EmptyIntegrationResolver), "Resolve", OperationAccess.Owner, ReadOnly: false)));
-        Assert.False(CapabilityGrantPolicy.IsSecretContract(
+            typeof(EmptyIntegrationResolver)));
+        Assert.False(AccessGate.IsSecretContract(
             new NeuronId(new BrainId("local"), "apps", "my-vault-helper"),
-            new AccessCall(typeof(EmptyIntegrationResolver), "Help", OperationAccess.Owner, ReadOnly: true)));
+            typeof(EmptyIntegrationResolver)));
     }
 
     private sealed class FixedCallerAmbient(Caller? current) : ICallerAmbient { public Caller? Current => current; }
@@ -217,11 +207,5 @@ public sealed class IntegrationsAndZeroTokenFacts
     private sealed class FakeHttpClientFactory : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new();
-    }
-
-    private sealed class AllowAllPolicySource : IGrantPolicySource
-    {
-        public ValueTask<CallDecision?> AuthorizeAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken)
-            => ValueTask.FromResult<CallDecision?>(CallDecision.Allow());
     }
 }

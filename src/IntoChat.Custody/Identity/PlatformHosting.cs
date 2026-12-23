@@ -16,8 +16,6 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Invites.Contracts;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Identity.Directory;
-using IntoChat.Modules.Identity.Entries;
-using IntoChat.Modules.Identity.Grants;
 using IntoChat.Modules.Identity.Hosting;
 using IntoChat.Modules.Identity.Integrations;
 using IntoChat.Modules.Identity.Keys;
@@ -49,7 +47,6 @@ public static class PlatformHosting
     private static void RegisterRuntimeProtocols()
     {
         RuntimeProtocol.Register(CodesJson.Default);
-        RuntimeProtocol.Register(BrainKeysJson.Default);
         RuntimeProtocol.Register(IdentityJsonContext.Default);
     }
 
@@ -57,13 +54,11 @@ public static class PlatformHosting
     {
         services.AddIdentity();
         services.TryAddSingleton<ICodeBook, CodeBook>();
-        services.TryAddSingleton<IBrainKeySigner, IdentityBrainKeySigner>();
-        services.TryAddSingleton<DeploymentStorageIdentity>();
-        silo.AddStartupTask<IdentityStartup>();
+        services.TryAddSingleton<IBrainKeySigner, BrainKeySigner>();
         services.AddMasterKeyCustody().AddSecretVault();
         services.TryAddSingleton<ModulePriceListRegistry>();
         services.TryAddSingleton(TimeProvider.System);
-        services.AddGrantAdmission();
+        services.AddAppGrantStore();
         services.AddSingleton<IConnectionBindings, ConnectionBindings>();
         services.AddOsDirectoryPort();
         services.TryAddSingleton<IBrainOwnerDispatch, BrainOwnerDispatch>();
@@ -83,8 +78,6 @@ public static class PlatformHosting
         services.TryAddSingleton<IReadOnlyList<ConnectorDefinition>>(provider =>
             ConnectorDiscovery.Collect(provider.GetRequiredService<ModuleInventory>(), provider.GetRequiredService<IReadOnlyList<IntegrationSchema>>()));
         services.TryAddSingleton(typeof(IModuleIntegrations<>), typeof(ModuleIntegrations<>));
-        services.TryAddSingleton<IBrainProviderKeys, BrainProviderKeys>();
-        services.TryAddSingleton<IBrainProviderKeyStatus, BrainProviderKeyStatus>();
         services.TryAddSingleton<ConnectorCatalog>();
         services.TryAddSingleton<IConnectionCommands, ConnectionService>();
         services.TryAddSingleton<IDeploymentCredentials, DeploymentCredentials>();
@@ -124,7 +117,6 @@ public static class PlatformHosting
         endpoints.MapVault();
         endpoints.MapIntegrations();
         endpoints.MapConnectionNeurons();
-        BrainEntriesEndpoints.MapBrainEntries(endpoints);
         endpoints.MapCapabilities();
         IdentityEndpoints.Map(endpoints);
         return endpoints;

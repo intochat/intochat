@@ -78,7 +78,7 @@ public static class BrainHosting
 
     private static void ConfigureFiltersAndKernelObserver(ISiloBuilder silo)
     {
-        silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, IntoChat.Modules.Identity.Grants.SiloAccessCallFilter>());
+        silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, IntoChat.Modules.Identity.Hosting.SiloAccessCallFilter>());
         silo.Services.TryAddSingleton<OsKernel>();
         silo.Services.TryAddSingleton<IKernel>(sp => sp.GetRequiredService<OsKernel>());
         _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.Kernel.IBrainObserver>(sp => sp.GetRequiredService<OsKernel>()));

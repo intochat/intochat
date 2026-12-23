@@ -8,7 +8,6 @@ using IntoChat.Components;
 using IntoChat.Host.Http.OAuth;
 using IntoChat.Host.Orleans;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Grants;
 using IntoChat.Modules.Identity.Integrations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,7 +23,7 @@ internal sealed class ConnectionBindings(
     public async ValueTask<bool> IsBound(string connectionKey, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (callers.Current is not { } caller || CapabilityGrantPolicy.AppOf(caller) is not { } app || caller.For is not { } person) { return false; }
+        if (callers.Current is not { } caller || caller.AppKey is not { } app || caller.For is not { } person) { return false; }
 
         var callerBrain = caller.Brain.Value;
         var parsed = ConnectionKeys.Parse(connectionKey);

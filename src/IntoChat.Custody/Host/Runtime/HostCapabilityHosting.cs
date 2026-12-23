@@ -164,7 +164,7 @@ internal static class HostCapabilityHosting
         services.TryAddSingleton<IResourceGrantStore, InMemoryResourceGrantStore>();
         services.TryAddSingleton(static sp => new AccessGate(
             sp.GetRequiredService<ICallerAmbient>(),
-            () => sp.GetServices<IAccessAdmissionStage>()));
+            sp.GetService<IAppGrantStore>()));
         services.AddHostOperationsAndSynapses();
     }
 

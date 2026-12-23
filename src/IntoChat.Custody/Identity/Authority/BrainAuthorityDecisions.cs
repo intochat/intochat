@@ -1,15 +1,16 @@
 using DigitalBrain;
 using IntoChat.Access;
+using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
-using IntoChat.Modules.Identity.Grants;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
 namespace IntoChat.Modules.Identity.Authority;
 
 internal static class BrainAuthorityDecisions
 {
-    public static CallDecision? Decide(DirectoryBrainSnapshot state, Caller? caller, CallRequest request)
+    public static CallDecision? Decide(DirectoryBrainSnapshot state, Caller? caller, CallRequest request, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(request);
@@ -27,8 +28,70 @@ internal static class BrainAuthorityDecisions
             return CallDecision.Deny(CallDenial.OutsideWorkspace, "The target scope does not match this brain.");
         }
 
-        return CapabilityGrantPolicy.Evaluate(caller, request, person is null ? null : Member(state, person.Principal), state.Grants);
+        return EvaluateGrants(caller, request, person is null ? null : Member(state, person.Principal), state.Grants, clock);
     }
+
+    internal static CallDecision EvaluateGrants(
+        Caller caller,
+        CallRequest request,
+        Member? member,
+        IReadOnlyList<Grant> grants,
+        TimeProvider? clock = null)
+    {
+        if (caller.Actor is Actor.Kernel) { return CallDecision.Allow(); }
+        if (caller.Actor is Actor.Person && caller.IsApp)
+        {
+            return CallDecision.Deny(CallDenial.UntrustedCaller, "An app principal cannot act as a Person caller.");
+        }
+
+        if (caller.Actor is Actor.Person or Actor.Agent
+            && (member is null || caller.For is not { } person || member.PrincipalId != person.Principal
+                || member.AccountId != person.Account || member.BrainId != caller.Brain.Value))
+        {
+            return CallDecision.Deny(CallDenial.OutsideWorkspace, "The principal is not a member of this account and brain.");
+        }
+
+        if (caller.Actor is not Actor.App app) { return CallDecision.Allow(); }
+
+        var target = StripPrefix(request.TargetNeuron);
+        if (IsOwnAppTarget(caller.Brain, app.Key, target)) { return CallDecision.Allow(); }
+
+        var targetBrain = !string.IsNullOrWhiteSpace(request.TargetScope) ? request.TargetScope : caller.Brain.Value;
+        var grantee = AppPrincipal.Id(app.Key);
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        var expectedOwner = "brain:" + targetBrain;
+
+        foreach (var raw in grants)
+        {
+            if (raw.Revoked || (raw.Expires is { } exp && exp <= now)) { continue; }
+            var grant = Grant.Normalize(raw);
+            if ((grant.Scope == GrantRelations.Run || grant.Scope == "*")
+                && string.Equals(grant.Grantee, grantee, StringComparison.Ordinal)
+                && string.Equals(grant.Owner, expectedOwner, StringComparison.Ordinal)
+                && MatchesTarget(StripPrefix(grant.Target), target))
+            {
+                return CallDecision.Allow();
+            }
+        }
+
+        return CallDecision.Deny(CallDenial.MissingGrant, $"Caller '{app.Key}' requires a valid grant to access '{request.TargetNeuron}'.");
+    }
+
+    private static bool MatchesTarget(string grantTarget, string cleanTarget)
+        => string.Equals(grantTarget, "*", StringComparison.Ordinal)
+            || string.Equals(grantTarget, cleanTarget, StringComparison.Ordinal)
+            || (grantTarget.EndsWith("/*", StringComparison.Ordinal) && cleanTarget.StartsWith(grantTarget[..^1], StringComparison.Ordinal));
+
+    private static bool IsOwnAppTarget(BrainId brain, string appKey, string target)
+    {
+        var hasAppRef = HostAppRef.TryParse(appKey, out var parsed) || HostAppRef.TryOf(brain, appKey, out parsed);
+        var normalizedKey = hasAppRef ? parsed.Key : appKey;
+        return string.Equals(target, normalizedKey, StringComparison.Ordinal)
+            || target.StartsWith(normalizedKey + "/", StringComparison.Ordinal);
+    }
+
+    private static string StripPrefix(string? value)
+        => value is not null && value.StartsWith("neuron://", StringComparison.Ordinal) ? value["neuron://".Length..] : (value ?? "");
 
     public static async Task<CallDecision?> Authorize(
         Caller? caller,

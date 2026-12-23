@@ -1,7 +1,8 @@
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Grants;
+using IntoChat.Invocation;
+using IntoChat.Modules.Identity.Authority;
 
 namespace IntoChat.Authority;
 
@@ -20,8 +21,8 @@ public sealed class GrantRulesAgentFacts
         DisplayName = "Ino",
     };
 
-    private static CallRequest Req(string target, params string[] types)
-        => new() { TargetNeuron = target, Operation = "read", SemanticTypeIds = types };
+    private static CallRequest Req(string target)
+        => new() { TargetNeuron = target, Operation = "read" };
 
     [Fact]
     public void AnAgentIsAnAgentCaller() => Assert.IsType<Actor.Agent>(Agent().Actor);
@@ -30,30 +31,31 @@ public sealed class GrantRulesAgentFacts
     public void AnAgentInOwnWorkspaceIsAdmittedWithoutAppGrants()
     {
         var agent = Agent();
-        var decision = CapabilityGrantPolicy.Evaluate(agent, Req("test-brain/apps/files"), MemberOf(agent), []);
-        Assert.True(decision!.Allowed);
+        var decision = BrainAuthorityDecisions.EvaluateGrants(agent, Req("test-brain/apps/files"), MemberOf(agent), []);
+        Assert.True(decision.Allowed);
     }
 
     [Fact]
     public void AnAgentOutsideTheWorkspaceIsDeniedOutsideWorkspace()
     {
         var agent = Agent();
-        var decision = CapabilityGrantPolicy.Evaluate(agent, Req("test-brain/apps/files"), null, []);
-        Assert.False(decision!.Allowed);
+        var decision = BrainAuthorityDecisions.EvaluateGrants(agent, Req("test-brain/apps/files"), null, []);
+        Assert.False(decision.Allowed);
         Assert.Equal(CallDenial.OutsideWorkspace, decision.Denial);
     }
 
     [Fact]
-    public async Task AnAgentCannotReachInternalContractsAtAdmissionStage()
+    public async Task AnAgentCannotReachInternalContractsAtAccessGate()
     {
         var agent = Agent();
-        var stage = new GrantAccessAdmissionStage(new AllowPolicySource(), new FixedCallerAmbient(agent));
+        var gate = new AccessGate(new FixedCallerAmbient(agent));
+        var descriptor = new CallDescriptor(typeof(IInternalProbe), typeof(IInternalProbe).GetMethod(nameof(IInternalProbe.Release))!, OperationAccess.Internal, ReadOnly: false, PersonOnly: false);
         var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            stage.AdmitAsync(
+            gate.Admit(
                 new NeuronId(new BrainId("test-brain"), "identity.brain-keys", "keys"),
-                new AccessCall(typeof(IInternalProbe), nameof(IInternalProbe.Release), OperationAccess.Internal, ReadOnly: false),
+                descriptor,
                 TestContext.Current.CancellationToken).AsTask());
-        Assert.Contains("Internal contract", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Internal", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -62,9 +64,9 @@ public sealed class GrantRulesAgentFacts
         Grant[] stored = [Grant.Tuple("brain:test-brain", "app:" + CallerApps.Cli, "runs/test-brain/runs/index", GrantRelations.Run)];
         var cli = IntoChat.Tests.TestEdge.Authority.App(CallerApps.Cli, TestUser, new BrainId("test-brain"));
 
-        Assert.True(CapabilityGrantPolicy.Evaluate(cli, Req("runs/test-brain/runs/index") with { TargetScope = "test-brain" }, MemberOf(cli), stored)!.Allowed);
-        Assert.False(CapabilityGrantPolicy.Evaluate(cli, Req("flows/test-brain/flows/index") with { TargetScope = "test-brain" }, MemberOf(cli), stored)!.Allowed);
-        Assert.False(CapabilityGrantPolicy.Evaluate(cli, Req("runs/test-brain/runs/index") with { TargetScope = "test-brain" }, MemberOf(cli), [])!.Allowed);
+        Assert.True(BrainAuthorityDecisions.EvaluateGrants(cli, Req("runs/test-brain/runs/index") with { TargetScope = "test-brain" }, MemberOf(cli), stored).Allowed);
+        Assert.False(BrainAuthorityDecisions.EvaluateGrants(cli, Req("flows/test-brain/flows/index") with { TargetScope = "test-brain" }, MemberOf(cli), stored).Allowed);
+        Assert.False(BrainAuthorityDecisions.EvaluateGrants(cli, Req("runs/test-brain/runs/index") with { TargetScope = "test-brain" }, MemberOf(cli), []).Allowed);
     }
 
     public interface IInternalProbe
@@ -75,11 +77,5 @@ public sealed class GrantRulesAgentFacts
     private sealed class FixedCallerAmbient(Caller? current) : ICallerAmbient
     {
         public Caller? Current => current;
-    }
-
-    private sealed class AllowPolicySource : IGrantPolicySource
-    {
-        public ValueTask<CallDecision?> AuthorizeAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken)
-            => ValueTask.FromResult<CallDecision?>(CallDecision.Allow());
     }
 }

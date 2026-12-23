@@ -18,7 +18,7 @@ using IntoChat.Modules.Apps;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Devices.Voice;
 using IntoChat.Modules.Invites.Contracts;
-using IntoChat.Modules.Identity.Grants;
+using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Microsoft.GitHub;
 using IntoChat.Modules.Microsoft.GitHub.Webhook;
 using IntoChat.Modules.Postgres.Tables;
@@ -70,7 +70,7 @@ public static class OsFakes
     }
 
     /// <summary>
-    /// Runs the production grant admission path (<see cref="GrantAdmissionHosting.AddGrantAdmission"/>) on both TestOS and Silo
+    /// Runs the production app grant store (<see cref="AppGrantHosting.AddAppGrantStore"/>) on both TestOS and Silo
     /// over an in-memory directory whose grants are <see cref="InMemoryGrantStore"/>.
     /// </summary>
     public static FakeSet Grants(this FakeSet fakes, params Grant[] initialGrants)
@@ -81,7 +81,7 @@ public static class OsFakes
             .Add<InMemoryGrantStore, InMemoryGrantStore>(store)
             .Configure(services =>
             {
-                services.AddGrantAdmission();
+                services.AddAppGrantStore();
                 services.TryAddSingleton<IntoChat.Capabilities.Identity.IIdentityClient>(_ =>
                     new InMemoryGrantDirectory(store));
             });

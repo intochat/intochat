@@ -1,5 +1,6 @@
 
 using IntoChat.Capabilities;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Components;
 
 namespace IntoChat.Access;
@@ -109,6 +110,16 @@ public sealed record Caller
     public bool Direct => Via is null && !Inside;
 
     public Actor.Person? For => Actor.ResolvePerson();
+
+    public bool IsApp => Actor is Actor.App
+        || (Actor is Actor.Person person && AppPrincipal.IsApp(person.Principal));
+
+    public string? AppKey => Actor switch
+    {
+        Actor.App app => app.Key,
+        Actor.Agent => CallerApps.Assistant,
+        _ => null,
+    };
 
     internal static Caller OfKernel(BrainId brain, NeuronId? via = null) => new(new Actor.Kernel(), brain, null, via, inside: true);
 
