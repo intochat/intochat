@@ -77,7 +77,6 @@ public static class McpHosting
             .WithTools<Tools.FlutterTools>(mcpSerializerOptions)
             .WithTools<Tools.ArtCraftTools>(mcpSerializerOptions)
             .WithTools<Tools.CiRunnerTools>(mcpSerializerOptions)
-            .WithTools<Tools.TrainingGymTools>(mcpSerializerOptions)
             .WithTools<Tools.BrainEngineTools>(mcpSerializerOptions)
             .WithTools<McpCaller>(mcpSerializerOptions);
     }
