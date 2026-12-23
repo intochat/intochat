@@ -718,8 +718,9 @@ public sealed class ScriptedOllama : IAsyncDisposable
             {
                 await task.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
             }
-            catch
+            catch (Exception ex) when (ex is TimeoutException or OperationCanceledException or IOException or SocketException or ObjectDisposedException or InvalidOperationException)
             {
+                _ = ex;
             }
         }
 

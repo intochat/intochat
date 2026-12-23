@@ -79,7 +79,7 @@ internal sealed class LocalWorkerSession : IAsyncDisposable
             }
         }
         catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) { _ = ex; }
-        catch (Exception error) { _logger.LogDebug(error, "Local sandbox worker output reader stopped."); }
+        catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { _logger.LogDebug(error, "Local sandbox worker output reader stopped."); }
         finally { CompleteListeningOnExit(isStdout); }
     }
 
@@ -162,13 +162,13 @@ internal sealed class LocalWorkerSession : IAsyncDisposable
     {
         if (HasExited) { return; }
         try { _process.Kill(entireProcessTree: true); }
-        catch (Exception killError) { _logger.LogDebug(killError, "Kill during local sandbox worker shutdown."); }
+        catch (Exception killError) when (killError is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { _logger.LogDebug(killError, "Kill during local sandbox worker shutdown."); }
     }
 
     private async Task WaitForStreamReadersAsync()
     {
         try { await Task.WhenAll(_stdoutTask, _stderrTask).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
-        catch (Exception error) { _logger.LogDebug(error, "Waiting on local sandbox worker stream readers during dispose."); }
+        catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException or ObjectDisposedException) { _logger.LogDebug(error, "Waiting on local sandbox worker stream readers during dispose."); }
     }
 
     private static async ValueTask TryDeleteWorkingDirectoryAsync(string directory, ILogger logger, TimeProvider timeProvider)

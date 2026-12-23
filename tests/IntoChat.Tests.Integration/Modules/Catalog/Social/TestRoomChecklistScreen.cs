@@ -48,14 +48,12 @@ public sealed record ClearCompletedChecklistItems : Signal;
 [Neuron("room.checklist"), Screen("room.checklist", Title = "Shared Checklist", Icon = "check-square", Category = "Social")]
 public sealed class RoomChecklistApp : Screen<RoomChecklistState>
 {
-    private readonly IServiceProvider? _services;
-
     public RoomChecklistApp() : this(null) { }
 
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public RoomChecklistApp(IServiceProvider? services = null)
     {
-        _services = services;
+        _ = services;
     }
 
     protected override Task OnActivate(CancellationToken cancellationToken)
@@ -64,17 +62,6 @@ public sealed class RoomChecklistApp : Screen<RoomChecklistState>
     public static string CheckKey(string itemId) => $"chk-{itemId}";
 
     private string CallerAccount() => Context.Caller?.For?.Account ?? Id.Brain.Value;
-
-    private IDisposable? OwnModuleIfForeign()
-    {
-        if (Context.Caller is null || Context.Caller.Brain == Id.Brain)
-        {
-            return null;
-        }
-
-        var edge = _services?.GetService(typeof(CallerAuthority)) as CallerAuthority;
-        return edge?.Enter(edge.Module(Alias, Id.Brain));
-    }
 
     [On]
     public Task EditDraft(EditChecklistDraft request)

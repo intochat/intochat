@@ -36,7 +36,7 @@ public sealed class AppRestoreFacts
         var app = os.Get<IApp>(id);
         var bundle = new AppBundle("notes", "1.0.0", new AppManifest("Notes", "Keep notes", [], [], []), "spec", [], "Missing.Notes, Missing");
         try { await app.Import(bundle); }
-        catch (Exception) { /* the first deploy fails here too; the record is what the reactivation restores */ }
+        catch (InvalidOperationException) { /* the first deploy fails here too; the record is what the reactivation restores */ }
 
         await os.Deactivate(id);
         var read = await app.Read();
@@ -69,7 +69,7 @@ public sealed class AppRestoreFacts
         var bundle = new AppBundle("uikit", "1.0.0", new AppManifest("UI Kit", "Retired UI Kit", [], [], []), "spec", [], "IntoChat.Apps.UiKit.UiKitApp, IntoChat.Apps");
         var origin = new AppOrigin(ShippedApps.Publisher, new AppSource.Shipped(), "uikit", "1.0.0");
         try { await app.Import(bundle, origin); }
-        catch (Exception) { /* persisted state before retirement */ }
+        catch (InvalidOperationException) { /* persisted state before retirement */ }
 
         logger.Entries.Clear();
         await os.Deactivate(id);
@@ -106,7 +106,7 @@ public sealed class AppRestoreFacts
         var rootBundle = new AppBundle(ShippedApps.Ino, "1.0.0", new AppManifest("Ino", "Root agent", [], [], []), "spec", [], "Missing.InoApp, Missing");
         var rootOrigin = new AppOrigin(ShippedApps.Publisher, new AppSource.Shipped(), ShippedApps.Ino, "1.0.0");
         try { await rootApp.Import(rootBundle, rootOrigin); }
-        catch (Exception) { /* persisted state */ }
+        catch (InvalidOperationException) { /* persisted state */ }
 
         logger.Entries.Clear();
         await os.Deactivate(rootId);
@@ -127,9 +127,9 @@ public sealed class AppRestoreFacts
         var editedBundle = new AppBundle("uikit", "1.0.0", new AppManifest("UI Kit", "Edited copy", [], [], []), "spec", [], "IntoChat.Apps.UiKit.UiKitApp, IntoChat.Apps");
         var editedOrigin = new AppOrigin(ShippedApps.Publisher, new AppSource.Shipped(), "uikit", "1.0.0");
         try { await editedApp.Import(editedBundle, editedOrigin); }
-        catch (Exception) { /* persisted state */ }
+        catch (InvalidOperationException) { /* persisted state */ }
         try { await editedApp.Rollback("1.0.0"); }
-        catch (Exception) { /* rollback marks Edited = true before Deploy() throws */ }
+        catch (InvalidOperationException) { /* rollback marks Edited = true before Deploy() throws */ }
 
         logger.Entries.Clear();
         await os.Deactivate(editedId);

@@ -143,7 +143,7 @@ internal sealed class ParticipantSpeechTranscriber(
             }
         }
         catch (OperationCanceledException) { return; }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException or System.ClientModel.ClientResultException)
         {
             DisposeClient();
             logger.LogWarning(ex, "Per-participant live STT failed for participant {Participant}.", participantIdentity);

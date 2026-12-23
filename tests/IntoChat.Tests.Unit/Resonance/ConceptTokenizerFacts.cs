@@ -119,7 +119,7 @@ public sealed class ConceptTokenizerFacts
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { Directory.Delete(tempDir, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _ = ex; }
         }
     }
 }

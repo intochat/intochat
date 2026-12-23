@@ -183,7 +183,7 @@ internal sealed partial class AppInstallationCollaborator(
     public async Task RestoreAsync()
     {
         try { await RestoreProgramAsync().ConfigureAwait(true); }
-        catch (Exception error)
+        catch (Exception error) when (error is InvalidOperationException or IOException or InvalidDataException or System.Text.Json.JsonException or TimeoutException)
         {
             logger.LogError(error, "Could not restore the program of app {App} against the current contracts.", fullKey());
             await RecordRestoreFailureAsync(error.Message).ConfigureAwait(true);
@@ -200,7 +200,7 @@ internal sealed partial class AppInstallationCollaborator(
             next.Activity = [.. next.Activity.TakeLast(maxActivity - 1), "restore failed: " + message];
             await persist(next).ConfigureAwait(true);
         }
-        catch (Exception recording)
+        catch (Exception recording) when (recording is InvalidOperationException or IOException or TimeoutException or Orleans.Runtime.OrleansException)
         {
             logger.LogError(recording, "Could not partial record the restore failure of app {App}.", fullKey());
         }

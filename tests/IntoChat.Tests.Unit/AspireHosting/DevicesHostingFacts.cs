@@ -15,19 +15,6 @@ public sealed class DevicesHostingFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static async Task<Dictionary<string, object>> EvaluateEnvironmentAsync(
-        IDistributedApplicationBuilder builder,
-        IResource resource)
-    {
-        var environment = new Dictionary<string, object>(StringComparer.Ordinal);
-        var context = new EnvironmentCallbackContext(builder.ExecutionContext, resource, environment, Ct);
-        foreach (var callback in resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
-        {
-            await callback.Callback(context);
-        }
-        return environment;
-    }
-
     [Fact]
     public void TheKernelHasAnInstallModelCommand()
     {

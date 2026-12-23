@@ -214,7 +214,7 @@ internal sealed partial class ManagedLlamaCppProcessHost : LlamaCppProcessHost
             await cts.CancelAsync().ConfigureAwait(false);
             await task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         }
-        catch (Exception error) { Warn_stopping_managed_llama_server_HostPr(_logger, error); }
+        catch (Exception error) when (error is OperationCanceledException or TimeoutException or IOException or InvalidOperationException or ObjectDisposedException) { Warn_stopping_managed_llama_server_HostPr(_logger, error); }
         finally { cts.Dispose(); }
     }
 

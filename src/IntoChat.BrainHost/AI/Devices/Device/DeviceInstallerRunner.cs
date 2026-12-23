@@ -68,7 +68,7 @@ internal sealed partial class DeviceInstaller
         {
             return;
         }
-        catch (Exception error)
+        catch (Exception error) when (error is InvalidOperationException or IOException or HttpRequestException or TimeoutException)
         {
             Warn_device_installer_worker_loop_termina(_logger, error);
         }
@@ -79,7 +79,7 @@ internal sealed partial class DeviceInstaller
         if (!TryClaimJobSlot(job)) { return; }
         await BroadcastAsync(job, new InstallProgress(job.Model, InstallState.Downloading, 0, 0, 0)).ConfigureAwait(false);
         try { await RunJobInstallAsync(job).ConfigureAwait(false); }
-        catch (Exception error) { await HandleJobFailureAsync(job, error).ConfigureAwait(false); }
+        catch (Exception error) when (error is OperationCanceledException or HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException or InvalidDataException) { await HandleJobFailureAsync(job, error).ConfigureAwait(false); }
         finally { ReleaseJobSlot(job); }
     }
 

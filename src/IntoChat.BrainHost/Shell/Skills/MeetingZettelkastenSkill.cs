@@ -112,30 +112,4 @@ internal static class MeetingZettelkastenSkill
                 And script subscribes to "DecisionStimulus"
             """),
     ];
-
-    private static List<(string Action, string Prompt)> BuildTrainingSamples()
-    {
-        var templates = new (string Action, string[] Prompts)[]
-        {
-            ("Decision", ["[00:12:04] We agreed and decided to ship Sovereign OS release candidate on Friday #{0}", "[00:24:11] Final decision locked: adopt Ed25519 signing for skill bundles #{0}"]),
-            ("ActionItem", ["[00:18:45] Action item assigned to engineering lead to benchmark cold boot latency by Thursday #{0}", "[00:31:09] Follow-up task owner will open pull request for telemetry exporter tomorrow #{0}"]),
-            ("Preference", ["[00:05:30] Team prefers concise bullet summaries without boilerplate preamble #{0}", "[00:09:15] Engineering preference is dark theme and compact grid layout #{0}"]),
-            ("Constraint", ["[00:14:00] Hard constraint: bundle payload must stay strictly under 20 MiB and zero external network #{0}", "[00:22:50] Compliance constraint forbids storing raw secrets in environment variables #{0}"]),
-            ("Risk", ["[00:27:19] Key risk flagged: unindexed grain scan could cause tail latency spike under load #{0}", "[00:41:02] Schedule risk if upstream hardware attestation driver slips two weeks #{0}"]),
-            ("ArchitectureFact", ["[00:16:33] Architecture fact: MarketplaceGrain keeps only manifest pointers while blobs live in CAS #{0}", "[00:35:40] System invariant: Framework assembly DigitalBrain has zero IntoChat references #{0}"]),
-            ("OwnerRule", ["[00:08:12] Standing owner rule: never delete user custody keys or wipe persisted brain state #{0}", "[00:19:55] Owner rule: always require human approval digest before mounting new skills #{0}"]),
-            ("OpenQuestion", ["[00:44:10] Open question unresolved: which regional CDN edge tier handles EU sovereign tenants? #{0}", "[00:49:00] Need clarification on whether hardware TPM2 PCR7 policy includes secure boot updates? #{0}"]),
-        };
-
-        var list = new List<(string Action, string Prompt)>(128);
-        for (var i = 0; i < 16; i++)
-        {
-            foreach (var (action, prompts) in templates)
-            {
-                list.Add((action, string.Format(prompts[i % prompts.Length], i)));
-            }
-        }
-
-        return list;
-    }
 }

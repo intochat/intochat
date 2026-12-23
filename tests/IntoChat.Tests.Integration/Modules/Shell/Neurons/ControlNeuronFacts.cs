@@ -7,8 +7,6 @@ namespace IntoChat.Modules.Flutter.Tests;
 // compiles this same file and runs each on TestOS and on SiloHost.Local, so the same fact holds on both runtimes (R4-05).
 public sealed class ControlNeuronFacts(FlutterFixture fixture) : IClassFixture<FlutterFixture>
 {
-    private static readonly TimeSpan Within = TimeSpan.FromSeconds(20);
-
     public static TheoryData<NeuronRuntimeKind> Kinds => FlutterFixture.Kinds;
 
     [Theory, MemberData(nameof(Kinds))]

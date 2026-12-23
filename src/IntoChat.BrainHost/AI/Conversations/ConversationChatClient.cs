@@ -111,6 +111,7 @@ public sealed partial class ConversationChatClient : IChatClient
 
     public void Dispose() { }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Forwards watch pump failure to TaskCompletionSource and ChannelWriter consumers.")]
     private async Task PumpAsync<TSignal>(ChatThreadHandle conversation, ISignalWatch watch, TaskCompletionSource ready, ChannelWriter<object> writer, CancellationToken ct) where TSignal : Signal
     {
         try
@@ -134,7 +135,7 @@ public sealed partial class ConversationChatClient : IChatClient
     {
         try { await Task.WhenAll(deltaPump, changedPump).ConfigureAwait(false); }
         catch (OperationCanceledException) { _logger.LogDebug("Conversation signal watch pump cancelled."); }
-        catch (Exception error) { LogPumpShutdownFailed(_logger, error); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or TimeoutException or Orleans.Runtime.OrleansException) { LogPumpShutdownFailed(_logger, error); }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "watching conversation signals for a conversation turn")]

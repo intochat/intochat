@@ -138,9 +138,9 @@ internal sealed class EdgeKernelHarness : IAsyncDisposable
                     using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                     await app.StopAsync(stopCts.Token);
                 }
-                catch
+                catch (Exception ex) when (ex is OperationCanceledException or TimeoutException or InvalidOperationException or ObjectDisposedException or IOException)
                 {
-                    // Best-effort stop after partial startup failure.
+                    _ = ex;
                 }
 
                 await app.DisposeAsync();

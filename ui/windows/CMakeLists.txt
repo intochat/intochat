@@ -32,6 +32,13 @@ set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
 
+# Force synchronous PDB writes (/FS) on MSVC so parallel Debug builds of
+# native/FFI plugins (such as jni under VS 2026) do not race on shared vc*.pdb
+# with C1090: PDB API call failed.
+if(MSVC)
+  add_compile_options(/FS)
+endif()
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by

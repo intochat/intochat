@@ -64,23 +64,4 @@ internal static class SeniorCSharpDddArchitectSkill
                 And script subscribes to "DecisionStimulus"
             """),
     ];
-
-    private static List<(string Action, string Prompt)> BuildTrainingSamples()
-    {
-        string[] instant = ["Fix single file typo in XML summary comment on one file #{0}", "Update single file constant value in one file without changing contracts #{0}", "Rename private local variable inside one single file method #{0}", "Adjust formatting whitespace in a single file #{0}"];
-        string[] plan = ["Refactor Orleans grain contracts across multiple modules with PublishAot and bounded context decomposition #{0}", "Migrate Identity and Workspace modules to new Signal contracts and freeze ContractSurface.json #{0}", "Design new bounded context aggregate root, repository port, and Aspire hosting across solution #{0}", "Upgrade .NET 11 SDK adapters across multiple projects requiring architecture-plan-gate and mslearn-preflight #{0}"];
-        string[] parallel = ["Fan out 4 disjoint owned-path implementation stories across parallel OrchestratedSlot DevBox compartments #{0}", "Execute multi-wave swarm topology across parallel worker compartments with zero file overlap #{0}", "Run concurrent benchmark and test suites across 4 isolated DevContainer OrchestratedSlot workers #{0}", "Delegate independent module milestones to parallel OrchestratedSlot lanes after contract freeze #{0}"];
-        string[] nonEng = ["Who are you? #{0}", "Hello, how are you doing today? #{0}", "Good morning Ino, what is the weather like? #{0}", "Can you remind me to call Mom at 5pm? #{0}", "Tell me a quick joke or fun fact #{0}", "What meetings do I have on my calendar today? #{0}", "Summarize my last voice call with Alex #{0}", "Thanks, that sounds great! #{0}", "Build a calculator #{0}", "Build a Vibe Calculator and open it #{0}", "Create a vibe calculator and open it #{0}", "Make a timer widget #{0}", "Create a habit tracker dashboard screen #{0}", "Open a quick unit converter app #{0}"];
-
-        var list = new List<(string Action, string Prompt)>(128);
-        for (var i = 0; i < 32; i++)
-        {
-            list.Add(("instant-edit", string.Format(instant[i % instant.Length], i)));
-            list.Add(("architect-plan-required", string.Format(plan[i % plan.Length], i)));
-            list.Add(("parallel-orchestrated-slots", string.Format(parallel[i % parallel.Length], i)));
-            list.Add(("not-engineering", string.Format(nonEng[i % nonEng.Length], i)));
-        }
-
-        return list;
-    }
 }

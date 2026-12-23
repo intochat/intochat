@@ -20,7 +20,6 @@ internal sealed class BrainMindRepository(
     internal const string OverridesJournalKey = "gi_overrides";
     internal const string CommitsJournalKey = "gi_commits";
 
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly BrainMindJournalPersistence _persistence = new(vectorStore, graphStore, csrStore, stateStore);
     private readonly BrainMindMerkleStore _merkle = new(vectorStore, casStore, stateStore, clock ?? TimeProvider.System);
 

@@ -153,6 +153,7 @@ internal sealed partial class NeuronsGrpcService
         return sent;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Forwards watch stream failure to gRPC ChannelWriter consumer.")]
     private async Task PlainPump(NeuronId id, string key, (string RequestedName, Type Type)[] wanted, ChannelWriter<ProtoSignalEnvelope> writer, CancellationToken ct)
     {
         try

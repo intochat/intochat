@@ -61,7 +61,7 @@ internal static partial class ProjectXRayDistillation
     {
         if (jobs is null || workId is null) { return; }
         try { _ = await jobs.Fail(workId, message, CancellationToken.None).ConfigureAwait(false); }
-        catch (Exception failEx) { XRayWorkFailSkipped(logger, failEx, workId); }
+        catch (Exception failEx) when (failEx is InvalidOperationException or TimeoutException or IOException or Orleans.Runtime.OrleansException) { XRayWorkFailSkipped(logger, failEx, workId); }
     }
 
     private static GiExportedZettel SanitizeZettel(ZettelKnotRecord z)

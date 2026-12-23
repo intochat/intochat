@@ -59,9 +59,7 @@ public static class GiScorecardCommand
             return 0;
         }
 
-        IMasterKeyCustody? custody = !string.IsNullOrWhiteSpace(masterKeyBase64)
-            ? new ConfiguredMasterKeyCustody(Convert.FromBase64String(masterKeyBase64))
-            : null;
+        _ = masterKeyBase64;
         var coordinator = new BrainResonanceCoordinator(csrStore: new IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore());
         await coordinator.EnsureHydratedAsync(new BrainId(brainId)).ConfigureAwait(false);
         var score = coordinator.GetReadinessScorecard(new BrainId(brainId));

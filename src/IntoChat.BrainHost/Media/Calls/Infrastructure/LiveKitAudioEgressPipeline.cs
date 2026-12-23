@@ -130,7 +130,7 @@ internal sealed class LiveKitAudioEgressPipeline : ICallAudioOutput, ICallEventS
             }
         }
         catch (OperationCanceledException) { return; }
-        catch (Exception ex) { _logger.LogDebug(ex, "LiveKit outbound audio pump stopped."); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException or TimeoutException) { _logger.LogDebug(ex, "LiveKit outbound audio pump stopped."); }
     }
 
     private async Task PublishJsonAsync(string json, CancellationToken ct)

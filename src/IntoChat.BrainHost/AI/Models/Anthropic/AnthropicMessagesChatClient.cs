@@ -177,7 +177,7 @@ public sealed class AnthropicMessagesChatClient : IChatClient
         {
             if (!_toolBlocks.Remove(stopIdx, out var completed)) { return null; }
             var rawJson = completed.Json.Length == 0 ? "{}" : completed.Json.ToString();
-            Dictionary<string, object?>? parsedArgs = null;
+            Dictionary<string, object?>? parsedArgs;
             try { parsedArgs = AiToolArgumentsJson.DeserializeObjectMap(rawJson); }
             catch (JsonException) { parsedArgs = null; }
             return new ChatResponseUpdate(ChatRole.Assistant, [new FunctionCallContent(completed.Id, completed.Name, parsedArgs)])

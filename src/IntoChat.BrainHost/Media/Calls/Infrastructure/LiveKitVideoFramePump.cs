@@ -52,7 +52,7 @@ internal sealed class LiveKitVideoFramePump(TimeProvider clock, ILogger logger)
             }
         }
         catch (OperationCanceledException) { logger.LogDebug("LiveKit video stream pump cancelled."); }
-        catch (Exception ex) { logger.LogDebug(ex, "LiveKit video stream pump ended."); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException or TimeoutException) { logger.LogDebug(ex, "LiveKit video stream pump ended."); }
     }
 
     private async Task SendSamplesAsync(
@@ -74,6 +74,6 @@ internal sealed class LiveKitVideoFramePump(TimeProvider clock, ILogger logger)
             }
         }
         catch (OperationCanceledException) { return; }
-        catch (Exception ex) { logger.LogDebug(ex, "LiveKit video encoder stage stopped."); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or ObjectDisposedException or TimeoutException or System.Net.WebSockets.WebSocketException) { logger.LogDebug(ex, "LiveKit video encoder stage stopped."); }
     }
 }

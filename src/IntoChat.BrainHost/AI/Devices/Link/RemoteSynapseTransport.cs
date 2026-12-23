@@ -27,6 +27,7 @@ internal sealed class RemoteSynapseWorker(CloudClient cloud, IEnumerable<IRemote
         await ExecuteStreamAsync(call, handler, ct).ConfigureAwait(false);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Tunnel RPC dispatcher converts handler fault into RemoteSynapseResult error response.")]
     private async Task ExecuteUnaryAsync(RemoteSynapseCall call, IRemoteSynapseHandler? handler, CancellationToken ct)
     {
         var unsupported = $"unsupported-capability: '{call.Capability}' is not served by this PC.";
@@ -81,6 +82,7 @@ internal sealed class RemoteSynapseWorker(CloudClient cloud, IEnumerable<IRemote
         await write(new RemoteSynapseChunk(call.CallId, seq, PayloadJson: null, Done: true, error), token).ConfigureAwait(false);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Tunnel stream reader converts handler fault into terminal error chunk.")]
     private async Task<(bool Moved, RemoteSynapseFrame Frame, string? Failure)> TryReadFrameAsync(
         IAsyncEnumerator<RemoteSynapseFrame> frames,
         RemoteSynapseCall call,

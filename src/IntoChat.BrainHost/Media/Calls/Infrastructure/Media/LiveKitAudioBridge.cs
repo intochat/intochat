@@ -96,7 +96,7 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
             }
         }
         catch (OperationCanceledException) { _logger.LogDebug("LiveKit audio stream pump cancelled."); }
-        catch (Exception ex) { _logger.LogDebug(ex, "LiveKit audio stream pump ended."); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException or TimeoutException or System.Net.WebSockets.WebSocketException) { _logger.LogDebug(ex, "LiveKit audio stream pump ended."); }
     }
 
     private static async Task ProcessFrameAsync(

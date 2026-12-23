@@ -60,6 +60,7 @@ internal static class ScriptEntryPointInvoker
         return resolved;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Sandboxed user script entry point captures any script fault into LoadedScript.Fault.")]
     private static async Task ExecuteEntryPointAsync(
         DeployAppRequest request,
         LoadedScript loaded,

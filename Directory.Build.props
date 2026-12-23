@@ -14,7 +14,6 @@
     <!-- NU5104: .NET 11 is still RC, so stable IntoChat.OS packages depend on prerelease Microsoft packages; remove at .NET 11 GA -->
     <NoWarn>$(NoWarn);NU5104;NU1507</NoWarn>
     <NoWarn>$(NoWarn);ORLEANSEXP001;ORLEANSEXP002;ORLEANSEXP003;ORLEANSEXP004;ORLEANSEXP005</NoWarn>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);EnableGenerateDocumentationFile;IDE0051;IDE0052;IDE0058;IDE0059;IDE0090;IDE0290;IDE0301;IDE0305;CA1031</WarningsNotAsErrors>
     <!-- Web SDK defaults this true; on Linux that forces RID=linux-x64 for every project.
          Container publishes opt back in via PublishProfiles/Container.pubxml + release.yml. -->
     <EnableSdkContainerSupport>false</EnableSdkContainerSupport>
