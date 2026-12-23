@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace IntoChat.Capabilities.Identity;
@@ -12,25 +11,7 @@ public static class ExternalSignInTicket
     public const int LifetimeSeconds = 60;
     public const int MaxTokenLength = 4096;
     public const int MaxPictureLength = 500;
-    private const string P256Oid = "1.2.840.10045.3.1.7";
     private static readonly string[] Methods = ["pwd", "google", "otp", "api"];
-
-    public static ECDsa ImportPublicKey(string spkiBase64)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(spkiBase64);
-        var key = ECDsa.Create();
-        try
-        {
-            key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(spkiBase64), out _);
-            if (key.ExportParameters(false).Curve.Oid.Value != P256Oid) { throw new CryptographicException("The key is not a P-256 key."); }
-            return key;
-        }
-        catch
-        {
-            key.Dispose();
-            throw;
-        }
-    }
 
     public static string Sign(ExternalSignInClaims claims, ECDsa privateKey, TimeProvider clock)
     {
@@ -40,9 +21,10 @@ public static class ExternalSignInTicket
         if (!Valid(claims, clock.GetUtcNow()))
         { throw new ArgumentException("A ticket needs a verified address, a known method and a lifetime of at most 60 seconds.", nameof(claims)); }
         return CompactJws.Sign(
-            JsonSerializer.SerializeToUtf8Bytes(new ExternalSignInHeader("ES256", "JWT", claims.Issuer), ExternalSignInTicketJsonContext.Default.ExternalSignInHeader),
-            JsonSerializer.SerializeToUtf8Bytes(new ExternalSignInPayload(claims.Issuer, claims.Audience, claims.ExpiresAt.ToUnixTimeSeconds(),
-                claims.Jti, claims.Email, claims.Name, claims.EmailVerified, claims.Amr, NormalizePictureUrl(claims.Picture)), ExternalSignInTicketJsonContext.Default.ExternalSignInPayload),
+            new ExternalSignInHeader("ES256", "JWT", claims.Issuer), ExternalSignInTicketJsonContext.Default.ExternalSignInHeader,
+            new ExternalSignInPayload(claims.Issuer, claims.Audience, claims.ExpiresAt.ToUnixTimeSeconds(),
+                claims.Jti, claims.Email, claims.Name, claims.EmailVerified, claims.Amr, NormalizePictureUrl(claims.Picture)),
+            ExternalSignInTicketJsonContext.Default.ExternalSignInPayload,
             privateKey);
     }
 
@@ -50,26 +32,26 @@ public static class ExternalSignInTicket
     {
         ArgumentNullException.ThrowIfNull(keyOf);
         ArgumentNullException.ThrowIfNull(clock);
-        if (CompactJws.Split(token, MaxTokenLength) is not { } parts) { return null; }
-        try
-        {
-            var header = JsonSerializer.Deserialize(CompactJws.Decode(parts[0]), ExternalSignInTicketJsonContext.Default.ExternalSignInHeader);
-            if (header is not { Alg: "ES256" } || header.Typ is not (null or "JWT") || string.IsNullOrEmpty(header.Kid)) { return null; }
-            if (keyOf(header.Kid) is not { } trusted) { return null; }
-            if (!CompactJws.SignatureHolds(parts, trusted.Key)) { return null; }
-            var payload = JsonSerializer.Deserialize(CompactJws.Decode(parts[1]), ExternalSignInTicketJsonContext.Default.ExternalSignInPayload);
-            if (payload is null || payload.Iss != header.Kid || payload.Aud is not { } audience || audience != trusted.Audience ||
-                payload.Exp is < 0 or > 253_402_300_799) { return null; }
-            var picture = payload.Picture is { Length: > 0 } rawPic ? NormalizePictureUrl(rawPic) : null;
-            if (payload.Picture is { Length: > 0 } && picture is null) { return null; }
-            var claims = new ExternalSignInClaims(header.Kid, audience, payload.Email ?? "", payload.Name ?? "", payload.EmailVerified,
-                payload.Amr ?? "", payload.Jti ?? "", DateTimeOffset.FromUnixTimeSeconds(payload.Exp), picture);
-            return Valid(claims, clock.GetUtcNow()) ? claims : null;
-        }
-        catch (FormatException) { return null; }
-        catch (JsonException) { return null; }
-        catch (ArgumentException) { return null; }
-        catch (CryptographicException) { return null; }
+        string? expectedAudience = null;
+        if (CompactJws.Verify(token, MaxTokenLength,
+            ExternalSignInTicketJsonContext.Default.ExternalSignInHeader,
+            ExternalSignInTicketJsonContext.Default.ExternalSignInPayload,
+            header =>
+            {
+                if (header is not { Alg: "ES256" } || header.Typ is not (null or "JWT") || string.IsNullOrEmpty(header.Kid)) { return null; }
+                if (keyOf(header.Kid) is not { } trusted) { return null; }
+                expectedAudience = trusted.Audience;
+                return trusted.Key;
+            }) is not { } verified)
+        { return null; }
+
+        var (header, payload) = verified;
+        if (payload.Iss != header.Kid || payload.Aud != expectedAudience || payload.Exp is < 0 or > 253_402_300_799) { return null; }
+        var picture = payload.Picture is { Length: > 0 } rawPic ? NormalizePictureUrl(rawPic) : null;
+        if (payload.Picture is { Length: > 0 } && picture is null) { return null; }
+        var claims = new ExternalSignInClaims(header.Kid!, expectedAudience!, payload.Email ?? "", payload.Name ?? "", payload.EmailVerified,
+            payload.Amr ?? "", payload.Jti ?? "", DateTimeOffset.FromUnixTimeSeconds(payload.Exp), picture);
+        return Valid(claims, clock.GetUtcNow()) ? claims : null;
     }
 
     public static string? NormalizeEmail(string? email)
@@ -100,7 +82,6 @@ public static class ExternalSignInTicket
         claims.Name is { Length: <= 200 } &&
         (claims.Picture is null || NormalizePictureUrl(claims.Picture) is not null) &&
         claims.ExpiresAt > now && claims.ExpiresAt <= now.AddSeconds(LifetimeSeconds);
-
 }
 
 internal sealed record ExternalSignInHeader(string? Alg, string? Typ, string? Kid);
