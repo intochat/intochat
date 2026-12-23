@@ -69,8 +69,8 @@ internal sealed partial class AgentTurnLoop(
         var (selection, settings) = MergeSelection(plan, overrides);
         var (resolved, client) = await ResolvePrimaryModelAndClientAsync(catalog, plan.ScopeId, selection, toolSurface.AllTools.Count > 0 || toolSurface.DeferredAppOperationTools.Count > 0, ct).ConfigureAwait(false);
         await AgentTurnToolInvoker.FinalizeActiveToolsAsync(toolSurface, plan, resolved, edge, _logger, ct).ConfigureAwait(false);
-        var environment = services.GetService<IToolEnvironmentProbe>() is { } envProbe ? await envProbe.ProbeAsync(brain, ct).ConfigureAwait(false) : null;
-        var (options, selectedDescriptor, effectivePlan) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, plan, selection, settings, resolved, toolSurface.ActiveTools, toolSurface.OpenApps, environment);
+        var roots = services.GetService<IntoChat.Modules.Devices.IConsentedFolderRootProvider>() is { } rp ? await rp.GetConsentedRootsAsync(brain, ct).ConfigureAwait(false) : null;
+        var (options, selectedDescriptor, effectivePlan) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, plan, selection, settings, resolved, toolSurface.ActiveTools, toolSurface.OpenApps, roots);
         return (resolved, client, options, selectedDescriptor, effectivePlan, catalog, selection, settings);
     }
 
@@ -173,8 +173,8 @@ internal sealed partial class AgentTurnLoop(
             if (resolved.Provider != AiProvider.Device) { throw new DeviceUnavailableException(reason); }
             resolved = await catalog.ResolveCloudFallbackAsync(effectivePlan.ScopeId, ModelRole.Chat, selection, toolSurface.AllTools.Count > 0, resolved.Model, reason, fallbackCt).ConfigureAwait(false);
             setResolved(resolved);
-            var env = services.GetService<IToolEnvironmentProbe>() is { } envProbe ? await envProbe.ProbeAsync(IntoChat.Brains.BrainKey.BrainOf(effectivePlan.Conversation), fallbackCt).ConfigureAwait(false) : null;
-            var (rebuilt, descriptor, _) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, effectivePlan, selection, settings, resolved, toolSurface.ActiveTools, toolSurface.OpenApps, env);
+            var roots = services.GetService<IntoChat.Modules.Devices.IConsentedFolderRootProvider>() is { } rp ? await rp.GetConsentedRootsAsync(IntoChat.Brains.BrainKey.BrainOf(effectivePlan.Conversation), fallbackCt).ConfigureAwait(false) : null;
+            var (rebuilt, descriptor, _) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, effectivePlan, selection, settings, resolved, toolSurface.ActiveTools, toolSurface.OpenApps, roots);
             setDescriptor(descriptor);
             setBudget(TurnCompactionFactory.CalculateBudget(resolved, getDescriptor(), rebuilt.Instructions, toolSurface.ActiveTools, knowledgeMessages));
             AgentTurnOptionsBuilder.CopyChatOptions(rebuilt, currentOptions);
