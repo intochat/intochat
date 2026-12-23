@@ -10,6 +10,12 @@ public sealed class PostgresSoftware : ISoftware
         Title = "PostgreSQL 17 Embedded Engine",
         Description = "Zero-Docker, zero-JS native embedded PostgreSQL 17 engine for local grain state, journal WAL, and DigitalBrain persistence.",
         Isolation = SoftwareIsolation.HostTrusted,
+        OciImage = "pgvector/pgvector:pg17",
+        Hosting = new SoftwareHosting(
+            ResourceName: "postgres",
+            Endpoints: [new("tcp", TargetPort: 5432)],
+            Volumes: [new("intochat-postgres-data", "/var/lib/postgresql/data")],
+            Environment: new Dictionary<string, string> { ["POSTGRES_DB"] = "intochat-postgres" }),
         Binaries =
         [
             SoftwareBinary.ForRid(

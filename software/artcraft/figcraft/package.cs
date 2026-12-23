@@ -9,6 +9,11 @@ public sealed class FigcraftPackage : ISoftware
         Description = "Vector and UI design studio exposed over MCP for component frames, tokens, and SVG export.",
         Isolation = SoftwareIsolation.OsNativeSandbox,
         AllowOsNativeFallback = true,
+        OciImage = "ghcr.io/intochat/artcraft-figcraft:latest",
+        Hosting = new SoftwareHosting(
+            ResourceName: "figcraft",
+            Endpoints: [new("http", TargetPort: 8080)],
+            ExplicitStart: true),
         Mcp = SoftwareMcp.Stdio("figcraft", ["--mcp"]),
         ProvidesNeuronAliases = ["IFigCraft"],
         Scripts = ["scripts/fig.cs"],

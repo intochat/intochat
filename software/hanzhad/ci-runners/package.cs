@@ -9,6 +9,27 @@ public sealed class CiRunnersPackage : ISoftware
         Description = "Confined test and release verification runner for isolated workspace builds.",
         Isolation = SoftwareIsolation.DevContainer,
         AllowOsNativeFallback = true,
+        OciImage = "ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator:v1.1.0",
+        Hosting = new SoftwareHosting(
+            ResourceName: "ci-runners",
+            IconName: "PlayCircle",
+            Arguments: ["daemon", "--addr", "0.0.0.0:47291"],
+            Endpoints: [new("http", TargetPort: 47291, HostPort: 47291)],
+            Volumes:
+            [
+                new("intochat-ci-runners-cache", "/var/cache/ci-runners"),
+                new("intochat-ci-runners-state", "/var/lib/ci-runners"),
+            ],
+            BindMounts: [new("/var/run/docker.sock", "/var/run/docker.sock")],
+            Environment: new Dictionary<string, string>
+            {
+                ["CI_RUNNERS_SOCKET"] = "/run/ci-runners/api.sock",
+                ["CI_RUNNERS_MEMORY_FLOOR_MIB"] = "4096",
+                ["CI_RUNNER_IMAGE"] = "ghcr.io/hanzhad/self-hosted-ci-runners/runner:v1.1.0",
+                ["CI_ORCHESTRATOR_IMAGE"] = "ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator:v1.1.0",
+            },
+            ContainerRuntimeArgs: ["--tmpfs", "/run/ci-runners:rw,noexec,nosuid,nodev,mode=0755,uid=65532,gid=65532"],
+            ExplicitStart: true),
         Binaries =
         [
             SoftwareBinary.ForRid("win-arm64", "https://github.com/hanzhad/self-hosted-ci-runners/releases/download/v1.1.0/ci-runners-windows-arm64.exe", "bc9459328b887b7673e379a4a49b2e9812d5198b3fa3f3eadc23644402e20e86", "ci-runners.exe"),
