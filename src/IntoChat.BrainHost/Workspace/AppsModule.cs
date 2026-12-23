@@ -8,10 +8,8 @@ using IntoChat.Host.Modules;
 using IntoChat.Host.Orleans;
 using IntoChat.Invocation;
 using IntoChat.Modules;
-using IntoChat.Modules.Apps.Installations;
 using IntoChat.Modules.Apps.Packages;
 using IntoChat.Modules.Apps.Scripts;
-using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Flutter;
 using IntoChat.Modules.Options;
@@ -54,7 +52,6 @@ public sealed partial class WorkspaceModule
         services.AddSingleton<IIncomingGrainCallFilter, MarketplaceWriteGuard>();
         services.AddSingleton<IIncomingGrainCallFilter, ResourceGrantGrainFilter>();
         ConfigureCatalogAndSandbox(services);
-        ConfigureInstallationsAndLifecycle(services);
         ConfigureShellServices(services, configuration);
 
         if (LocalRunDefaults.IsEnabled(configuration, FlutterHosting.ModuleName))
@@ -82,14 +79,12 @@ public sealed partial class WorkspaceModule
     private static void RegisterProtocols()
     {
         RuntimeProtocol.Register(CatalogContractsJson.Default);
-        RuntimeProtocol.Register(CodebaseSessionJsonContext.Default);
         RuntimeProtocol.Register(FilesBrowserJsonContext.Default);
         RuntimeProtocol.Register(MarketplaceContractsJson.Default);
         RuntimeProtocol.Register(PackageJsonContext.Default);
         RuntimeProtocol.Register(BehaviorHostJsonContext.Default);
         RuntimeProtocol.Register(WorkspaceJsonContext.Default);
         RuntimeProtocol.Register(WorkspacePascalJsonContext.Default);
-        RuntimeProtocol.Register(InstallationJsonContext.Default);
     }
 
     private static void ConfigureCatalogAndSandbox(IServiceCollection services)
@@ -106,23 +101,5 @@ public sealed partial class WorkspaceModule
         services.TryAddSingleton<MarketplaceView>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();
         services.TryAddSingleton<AppInstaller>();
-    }
-
-    private static void ConfigureInstallationsAndLifecycle(IServiceCollection services)
-    {
-        services.TryAddSingleton<ICapabilityCas>(sp => new BrainCasStoreAdapter(sp.GetService<IntoChat.State.IBrainCasStore>()));
-        services.TryAddSingleton<ICapabilityCatalog>(sp => new MarketplaceCatalog(sp.GetRequiredService<MarketplaceView>(), sp.GetRequiredService<FeatureCatalog>()));
-        services.TryAddSingleton<ICapabilityConsentPolicy>(_ => DigestConsentPolicy.Instance);
-        services.TryAddSingleton<ICapabilityCompiler, NoOpCapabilityCompiler>();
-        services.TryAddSingleton<ICapabilityCheck, NoCapabilityCheck>();
-        services.TryAddSingleton<InstallationService>(sp => new InstallationService(
-            sp.GetRequiredService<IInstallationStore>(),
-            sp.GetRequiredService<ICapabilityCatalog>(),
-            sp.GetRequiredService<ICapabilityCas>(),
-            sp.GetRequiredService<ICapabilityConsentPolicy>(),
-            sp.GetRequiredService<ICapabilityCompiler>(),
-            sp.GetRequiredService<ICapabilityCheck>(),
-            sp.GetService<TimeProvider>()));
-        services.TryAddSingleton<IInstallationStore, InstallationStoreProvider>();
     }
 }

@@ -134,7 +134,6 @@ public sealed class AspireAndCreatorObservatoryFacts
         os.Register<IntoChat.Modules.AI.Resonance.Application.BrainMindNeuron>();
         os.Register<IntoChat.Modules.AI.Resonance.Application.ResonanceFieldNeuron>();
         os.Register<IntoChat.Modules.AI.Decisions.DecisionGateNeuron>();
-        os.Register<IntoChat.Modules.Workspace.Session.CodebaseSessionNeuron>();
         os.Register<AspireApp>();
 
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "acct-owner", OwnerBrain));
@@ -156,32 +155,6 @@ public sealed class AspireAndCreatorObservatoryFacts
                 Ct);
         }
 
-        // Attach a sample GI turn receipt to CodebaseSession
-        var codebase = os.Brain.Get<IntoChat.Modules.Apps.Session.ICodebaseSession>(
-            IntoChat.Modules.Apps.Session.ICodebaseSession.Key(OwnerBrain));
-        _ = await codebase.AttachGiReceipt(
-            new IntoChat.Modules.AI.Resonance.GiTurnReceipt
-            {
-                TurnId = "obs-turn-1",
-                TimestampUtc = TimeProvider.System.GetUtcNow(),
-                UsedSystemOneFastPath = false,
-                ExecutionPath = "system-2-assisted",
-                DecisionGateMode = "VennCompiled",
-                ActiveVennHeadId = "intochat/codebase-guardian",
-                SelectedRoute = "use-orleans-grain-single-writer",
-                Confidence = 0.94,
-                GateLatencyMs = 0.31,
-                WokenZettelCount = 2,
-                WokenZettelIds = ["z-a", "z-b"],
-                StoredEntityIds = ["ep-obs-1"],
-                EstimatedTokensOffloaded = 220,
-                ActiveSkillIds = ["intochat/codebase-guardian"],
-                OutcomeStatus = "Positive",
-                TriggeredRecompile = true,
-                AutoCompileVersion = 1,
-            },
-            Ct);
-
         await using var session = await AppSession.OpenAsync<AspireApp>(os, brain: OwnerBrain, ct: Ct);
         await session.Send(new AspireRefreshObservatory(), Ct);
         await os.Idle();
@@ -190,9 +163,6 @@ public sealed class AspireAndCreatorObservatoryFacts
         Assert.Contains("Brain / GI Observatory", wire, StringComparison.Ordinal);
         Assert.Contains("1 compiled", wire, StringComparison.Ordinal);
         Assert.Contains("auto-compile v", wire, StringComparison.Ordinal);
-        Assert.Contains("1 recompile trigger(s)", wire, StringComparison.Ordinal);
-        Assert.Contains("1 recent receipt(s)", wire, StringComparison.Ordinal);
-        Assert.Contains("use-orleans-grain-single-writer", wire, StringComparison.Ordinal);
     }
 
     [Fact]

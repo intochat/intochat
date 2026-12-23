@@ -6,10 +6,8 @@ using IntoChat.Kernel;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Mcp;
 using IntoChat.Modules.Passenger;
-using IntoChat.Modules.Workspace.Session;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using Microsoft.Extensions.AI;
@@ -28,23 +26,21 @@ public sealed class PassengerIdeMcpIntegrationFacts
         await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
         _ = os.Register<McpToolConnection>();
         _ = os.Register<PassengerIdeNeuron>();
-        _ = os.Register<CodebaseSessionNeuron>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
 
-        await VerifyCodebaseSessionAndPassengerWorkspaceAsync(os, repoRoot);
+        await VerifyPassengerWorkspaceAsync(os, repoRoot);
         await VerifyInoDynamicPassengerToolWideningAsync(os, repoRoot);
         await os.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(OwnerBrain, IPassengerIde.McpConnectionName)).DisconnectServer(Ct);
     }
 
-    private static async Task VerifyCodebaseSessionAndPassengerWorkspaceAsync(TestHost os, string repoRoot)
+    private static async Task VerifyPassengerWorkspaceAsync(TestHost os, string repoRoot)
     {
-        var session = os.Get<ICodebaseSession>(ICodebaseSession.Key(OwnerBrain));
-        var opened = await session.Open(repoRoot, "IntoChat.slnx", Ct);
-        Assert.Equal(Path.GetFullPath(repoRoot), opened.Repository);
-        Assert.StartsWith("passenger:v0.5.8(", opened.CodeGraphSnapshot, StringComparison.Ordinal);
-
         var ide = os.Get<IPassengerIde>(new NeuronId(OwnerBrain, IPassengerIde.TypeName, IPassengerIde.DefaultKey));
+        var opened = await ide.Open(repoRoot, Ct);
+        Assert.True(opened.Connected);
+        Assert.Equal(Path.GetFullPath(repoRoot), opened.WorkspacePath);
+
         var toolNames = (await ide.ListTools(ct: Ct)).Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
         Assert.Contains("workspace", toolNames);
         Assert.Contains("find_symbol", toolNames);

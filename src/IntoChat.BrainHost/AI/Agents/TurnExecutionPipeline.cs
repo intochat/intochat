@@ -70,10 +70,9 @@ internal sealed class TurnExecutionPipeline(
         var recallQuery = ResolveRecallQuery(request, slice.CurrentSaid);
         var (ownerRulesBlock, fastPathHint) = await LoadGuidanceAsync(isSharedRoom, seated, recallQuery, ct).ConfigureAwait(false);
         var modality = ResolveModality(conversationKey, request.MessageId);
-        var codebaseBlock = await AgentTurnContextLoader.LoadCodebaseBlockAsync(brain, context, brainId, logger, ct).ConfigureAwait(false);
         var radarBlock = isSharedRoom ? string.Empty : await AgentTurnContextLoader.LoadOrchestrationsRadarAsync(brain, context, logger, ct).ConfigureAwait(false);
         var instructions = AgentTurnHelpers.BuildInstructions(
-            handle, seated, ownerRulesBlock, codebaseBlock,
+            handle, seated, ownerRulesBlock, string.Empty,
             modality, services?.GetService<IAiVoiceTurnPolicy>(), radarBlock);
         var maxSteps = Math.Clamp(seated?.MaxModelCalls ?? DefaultMaxModelCalls, 1, 512);
 

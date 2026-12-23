@@ -2,7 +2,6 @@ using System.Diagnostics;
 using IntoChat.Graph;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.Apps.Session;
 using IntoChat.Neurons;
 using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
@@ -165,18 +164,5 @@ internal static class ResonanceContextTelemetryHelper
         var epVec = emb is not null ? await emb.EmbedAsync(query, ct).ConfigureAwait(false) : HybridMemoryEmbedder.LocalDeterministicEmbed(query);
         await mind.RecordSystemTwoEpisodeAsync(turn.Brain, turn.ReplyId, query, replyText, traces, epVec, modality, turn.ConversationKey, ct).ConfigureAwait(false);
         foreach (var (fc, ft, rep) in recoveries) { await coordinator.RecordToolFailureRecoveryAsync(turn.Brain, turn.ReplyId, fc, ft, rep, query, ct).ConfigureAwait(false); }
-    }
-    private static async Task<string> ResolveWorkspaceRepoAsync(ResonanceTurnContext? turn, CancellationToken ct)
-    {
-        if (ResolveOptionalGrain<ICodebaseSessionView>(turn, "codebase.view", ICodebaseSessionView.DefaultKey) is not { } view) { return string.Empty; }
-        try { return (await view.Repository(ct).ConfigureAwait(false)) ?? string.Empty; }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return string.Empty; }
-    }
-    private static TContract? ResolveOptionalGrain<TContract>(ResonanceTurnContext? turn, string neuronType, string key) where TContract : class
-    {
-        var proxies = turn?.ScopedServices?.GetService<INeuronProxies>();
-        if (turn is null || proxies is null) { return null; }
-        try { return proxies.Get<TContract>(new NeuronId(turn.Brain, neuronType, key)); }
-        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.Invocation.BindingException) { return null; }
     }
 }

@@ -4,7 +4,6 @@ using IntoChat.Chat;
 using IntoChat.CiRunners;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -76,7 +75,6 @@ internal static class AspireAppObservatoryReader
         var brainId = app.TryBrainIdOrDefault();
         var (headCount, latestVersion) = await ReadDecisionGateHeadsAsync(app, brainId, logger, ct);
         var receiptsByTurn = new Dictionary<string, GiTurnReceipt>(StringComparer.Ordinal);
-        await CollectSessionReceiptsAsync(app, brainId, receiptsByTurn, logger, ct);
         await CollectConversationReceiptsAsync(app, receiptsByTurn, logger, ct);
         var ordered = receiptsByTurn.Values.OrderBy(static r => r.TimestampUtc).TakeLast(12).ToArray();
         var recompileCount = ordered.Count(static r => r.TriggeredRecompile);
@@ -104,18 +102,6 @@ internal static class AspireAppObservatoryReader
             app.LogOptionalSourceFailure(logger, "decision-gate", ex);
             return (0, 0);
         }
-    }
-
-    private static async Task CollectSessionReceiptsAsync(
-        AspireApp app, BrainId brainId, Dictionary<string, GiTurnReceipt> target, ILogger logger, CancellationToken ct)
-    {
-        if (app.TryGetContextClass("codebase.session") is null) { return; }
-        try
-        {
-            var sessionInfo = await app.GetBrainGrain<ICodebaseSession>(ICodebaseSession.Key(brainId)).State(ct);
-            foreach (var r in sessionInfo.RecentGiReceipts ?? []) { target[r.TurnId] = r; }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { app.LogOptionalSourceFailure(logger, "codebase.session", ex); }
     }
 
     private static async Task CollectConversationReceiptsAsync(AspireApp app, Dictionary<string, GiTurnReceipt> target, ILogger logger, CancellationToken ct)

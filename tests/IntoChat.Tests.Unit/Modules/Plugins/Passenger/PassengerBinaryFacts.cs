@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Modules.Passenger;
-using IntoChat.Modules.Workspace.Session;
 
 namespace IntoChat.Tests.Unit.Modules.Plugins.Passenger;
 
@@ -53,22 +52,5 @@ public sealed class PassengerBinaryFacts
         {
             if (File.Exists(tempFile)) { File.Delete(tempFile); }
         }
-    }
-
-    [Fact]
-    public void ParsePassengerSymbolsExtractsStructuredHitsEvenWithTrailingTruncationNotice()
-    {
-        const string rawMcpOutput = """
-            [{"name":"CodebaseSessionNeuron","kind":"class","container":"IntoChat.Modules.Workspace.Session","path":"src\\Modules\\Workspace\\Session\\CodebaseSessionNeuron.cs","line":22,"column":31}]
-            4 more symbols left out: a larger limit lists them
-            """;
-
-        var hits = CodebaseSessionPorts.ParsePassengerSymbols(rawMcpOutput, limit: 10);
-        var single = Assert.Single(hits);
-        Assert.Equal("CodebaseSessionNeuron", single.Name);
-        Assert.Equal("class", single.Kind);
-        Assert.Equal("src/Modules/Workspace/Session/CodebaseSessionNeuron.cs", single.RelativePath);
-        Assert.Equal(22, single.Line);
-        Assert.Equal("IntoChat.Modules.Workspace.Session", single.Container);
     }
 }
