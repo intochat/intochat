@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
-import '../../src/chat/picked_file_bytes.dart';
+import '../../src/core/io/picked_file_bytes.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';

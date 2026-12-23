@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../design/patterns/patterns.dart';
+import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
 import '../../nodes/actions/button_nodes.dart';
 import '../../nodes/core/node_common.dart';
 import '../../nodes/core/node_renderer.dart';
@@ -18,8 +18,6 @@ import '../../theme/mix/ui_theme.dart';
 import '../../wire/wire.dart';
 import '../model_label.dart';
 import '../voice_clip_card.dart';
-import 'chat_stall_recovery_card.dart';
-import 'chat_timeline_helpers.dart';
 import 'chat_tools_summary.dart';
 
 class ChatAssistantMessageBubble extends StatelessWidget {
@@ -175,46 +173,17 @@ class ChatAssistantMessageBubble extends StatelessWidget {
                 ? VoiceClipCard(attachment: a, ctx: ctx)
                 : AttachmentPreviewCard(attachment: a, ctx: ctx),
           for (final card in cards) NodeRenderer.render(card, ctx),
-          if (giReceipt != null && !isRunning)
-            ChatGiReceiptInlineActions(
-              messageId: message.id,
-              receipt: giReceipt!,
-              onInhibitAndRetry: onInhibitAndRetry,
-              onExportSkill: onExportSkill,
-            ),
           if (message.error case final error?)
-            if (isChatStallOrTimeoutError(error))
-              ChatStallRecoveryCard(
-                key: ValueKey('msg-stall-recovery:${message.id}'),
-                error: error,
-                onSwitchToSpark: onSwitchToSpark,
-                onRetry:
-                    failedRetry != null &&
-                        failedRetry.enabled &&
-                        ctx.interactive
-                    ? () => unawaited(
-                        pressCommand(
-                          failedRetry.key,
-                          failedRetry.command,
-                          ctx,
-                          context,
-                        ),
-                      )
-                    : null,
-              )
-            else
-              ErrorLineView(
-                key: ValueKey('msg-error:${message.id}'),
-                node: ErrorLineNode(
-                  what: error.what,
-                  detail: error.detail,
-                  action: null,
-                ),
-                ctx: ctx,
+            ErrorLineView(
+              key: ValueKey('msg-error:${message.id}'),
+              node: ErrorLineNode(
+                what: error.what,
+                detail: error.detail,
+                action: null,
               ),
-          if (failedRetry != null &&
-              (message.error == null ||
-                  !isChatStallOrTimeoutError(message.error!)))
+              ctx: ctx,
+            ),
+          if (failedRetry != null)
             keyedControl(
               failedRetry.key,
               UiMixButton.preset(
