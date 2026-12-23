@@ -1,58 +1,38 @@
 using System.Net;
-using System.Runtime.InteropServices;
-using IntoChat.Boot.Contracts;
 using IntoChat.Modules.Identity.Accounts;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IntoChat.Kernel;
 
+public sealed class LoopbackPresenceFilter : IEndpointFilter
+{
+    public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        if (!RuntimeShutdownEndpoints.IsLoopbackRequest(context.HttpContext))
+        {
+            return ValueTask.FromResult<object?>(Results.StatusCode(StatusCodes.Status403Forbidden));
+        }
+
+        var proof = context.HttpContext.RequestServices.GetService<IPresenceProof>();
+        if (!RuntimeShutdownEndpoints.HasValidPresenceProof(context.HttpContext.Request, proof))
+        {
+            return ValueTask.FromResult<object?>(Results.Unauthorized());
+        }
+
+        return next(context);
+    }
+}
+
 public static class RuntimeShutdownEndpoints
 {
-    private const int LinuxRebootCmdRestart = 0x01234567;
-    private const int LinuxRebootCmdPowerOff = 0x4321FEDC;
-
-    private static volatile string? s_pendingPid1PowerIntent;
-
-    public static string? ConsumePendingPid1PowerIntent()
-    {
-        var explicitIntent = Interlocked.Exchange(ref s_pendingPid1PowerIntent, null);
-        if (!string.IsNullOrWhiteSpace(explicitIntent))
-        {
-            return explicitIntent;
-        }
-
-        var envIntent = Environment.GetEnvironmentVariable("INTOCHAT_PENDING_POWER_INTENT");
-        Environment.SetEnvironmentVariable("INTOCHAT_PENDING_POWER_INTENT", null);
-        return envIntent;
-    }
-
-    public static void ExecutePid1PowerSyscallIfLinux(string? powerIntent)
-    {
-        if (!OperatingSystem.IsLinux() || Environment.ProcessId != 1)
-        {
-            return;
-        }
-
-        LibcSync();
-        var cmd = string.Equals(powerIntent, "Reboot", StringComparison.Ordinal)
-            || string.Equals(powerIntent, "RebootIntoUpdatedSlot", StringComparison.Ordinal)
-            ? LinuxRebootCmdRestart
-            : LinuxRebootCmdPowerOff;
-        _ = LibcReboot(cmd);
-    }
-
-    [DllImport("libc", EntryPoint = "sync", ExactSpelling = true)]
-    private static extern void LibcSync();
-
-    [DllImport("libc", EntryPoint = "reboot", SetLastError = true, ExactSpelling = true)]
-    private static extern int LibcReboot(int cmd);
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        var group = endpoints.MapGroup("/runtime").AllowAnonymous();
+        var group = endpoints.MapGroup("/runtime")
+            .AllowAnonymous()
+            .AddEndpointFilter<LoopbackPresenceFilter>();
         _ = group.MapGet("/status", HandleStatus);
         _ = group.MapPost("/shutdown", HandleShutdown);
-        _ = endpoints.MapPost("/system/v1/power", HandlePower).AllowAnonymous();
     }
 
     public static bool IsLoopbackRequest(HttpContext http)
@@ -70,41 +50,17 @@ public static class RuntimeShutdownEndpoints
         return !string.IsNullOrEmpty(candidate) && proof.MatchesHeader(candidate);
     }
 
-    private static IResult HandleStatus(HttpContext http)
-    {
-        if (!IsLoopbackRequest(http)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
-        if (!HasValidPresenceProof(http.Request, http.RequestServices.GetService<IPresenceProof>())) { return Results.Unauthorized(); }
-        return Results.Ok(new RuntimeStatusPayload("running", Environment.ProcessId, Environment.TickCount64));
-    }
+    private static IResult HandleStatus()
+        => Results.Ok(new RuntimeStatusPayload("running", Environment.ProcessId, Environment.TickCount64));
 
     private static IResult HandleShutdown(
-        HttpContext http,
         [FromServices] IHostApplicationLifetime lifetime,
         [FromServices] ILoggerFactory loggers)
     {
-        if (!IsLoopbackRequest(http)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
-        if (!HasValidPresenceProof(http.Request, http.RequestServices.GetService<IPresenceProof>())) { return Results.Unauthorized(); }
         loggers.CreateLogger("IntoChat.Kernel.Lifecycle").LogInformation(
             "Graceful kernel shutdown requested via authenticated loopback presence proof (PID {Pid}).", Environment.ProcessId);
         lifetime.StopApplication();
         return Results.Ok(new RuntimeShutdownPayload(Stopping: true, Pid: Environment.ProcessId));
-    }
-
-    private static IResult HandlePower(
-        HttpContext http,
-        RuntimePowerActionRequest body,
-        [FromServices] IHostApplicationLifetime lifetime,
-        [FromServices] ILoggerFactory loggers)
-    {
-        if (!IsLoopbackRequest(http)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
-        var action = (body.Action ?? "poweroff").Trim().ToLowerInvariant();
-        if (action is not ("poweroff" or "reboot" or "reboot-update")) { return Results.BadRequest(); }
-        var intent = action switch { "reboot" => "Reboot", "reboot-update" => "RebootIntoUpdatedSlot", _ => "PowerOff" };
-        s_pendingPid1PowerIntent = intent;
-        loggers.CreateLogger("IntoChat.Kernel.Lifecycle").LogInformation(
-            "Sovereign OS power transition '{Action}' ({Intent}) initiated; draining Orleans & RelateDB.", action, intent);
-        lifetime.StopApplication();
-        return Results.Ok(new RuntimePowerActionResponse(Accepted: true, Intent: intent));
     }
 
     private static string? ExtractCandidateToken(HttpRequest request)
@@ -137,6 +93,4 @@ public static class RuntimeShutdownEndpoints
 
     public sealed record RuntimeStatusPayload(string Status, int Pid, long UptimeMs);
     public sealed record RuntimeShutdownPayload(bool Stopping, int Pid);
-    public sealed record RuntimePowerActionRequest(string? Action);
-    public sealed record RuntimePowerActionResponse(bool Accepted, string Intent);
 }

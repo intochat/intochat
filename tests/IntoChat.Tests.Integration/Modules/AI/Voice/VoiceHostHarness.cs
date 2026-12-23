@@ -82,7 +82,7 @@ internal sealed class VoiceHostHarness : IAsyncDisposable
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions
             {
                 EnvironmentName = "Development",
-                ApplicationName = typeof(OperatingSystemModules).Assembly.GetName().Name,
+                ApplicationName = typeof(RuntimeModules).Assembly.GetName().Name,
                 ContentRootPath = Path.GetTempPath(),
             });
             builder.WebHost.UseSetting(WebHostDefaults.PreventHostingStartupKey, "true");
@@ -104,7 +104,7 @@ internal sealed class VoiceHostHarness : IAsyncDisposable
             });
 
             LocalRunDefaults.Apply(builder.Configuration);
-            builder.AddIntoChatOSServer(server => server.AddOperatingSystem(OperatingSystemModules.InProcessModules));
+            builder.AddIntoChatOSServer(server => server.AddRuntimeModules(RuntimeModules.LocalInProcess));
             configure?.Invoke(builder);
 
             app = builder.Build();

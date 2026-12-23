@@ -12,9 +12,9 @@ namespace IntoChat.Tests.Unit;
 // from the live compiled catalog through the kernel access oracle (never from an authored contract list).
 internal static class AgentSurfaceProbe
 {
-    internal static readonly IContractAssemblySource ContractAssemblies = new ModuleInventory(OperatingSystemModules.Modules);
+    internal static readonly IContractAssemblySource ContractAssemblies = new ModuleInventory(RuntimeModules.All);
 
-    internal static BrainType[] HostedTypes => new CompiledTypes(new ModuleInventory(OperatingSystemModules.Modules), []).Entries;
+    internal static BrainType[] HostedTypes => new CompiledTypes(new ModuleInventory(RuntimeModules.All), []).Entries;
 
     internal static Caller OwnerAgent(BrainId brain)
         => TestEdge.Authority.Agent(new Actor.Person("owner", "owner"), brain);
