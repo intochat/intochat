@@ -217,7 +217,6 @@ public sealed partial class CodebaseSessionScreen : WorkbenchScreenBase<Codebase
         return CodebaseSessionView.Render(state, _configuration, new CodebaseSessionView.ChildSlots(
             Child<ISearchBoxControl, SearchBoxProps>,
             Child<ITreeControl, TreeProps>,
-            Child<IDiffControl, CodeDiffProps>,
             Child<IKanbanControl, KanbanProps>));
     }
 

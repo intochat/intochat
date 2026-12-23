@@ -24,13 +24,6 @@ internal static class GallerySignalMap
         [typeof(RetryRequested)] = "control.retryRequested",
         [typeof(StopRequested)] = "control.stopRequested",
         [typeof(Clicked)] = "control.clicked",
-        [typeof(CanvasElementAdded)] = "control.canvasElementAdded",
-        [typeof(CanvasEdgeConnected)] = "control.canvasEdgeConnected",
-        [typeof(CanvasElementUpdated)] = "control.canvasElementUpdated",
-        [typeof(CanvasSceneImported)] = "control.canvasSceneImported",
-        [typeof(CanvasCleared)] = "control.canvasCleared",
-        [typeof(DiffUpdated)] = "control.diffUpdated",
-        [typeof(DiffCommentAdded)] = "control.diffCommentAdded",
         [typeof(Searched)] = "control.searched",
     }.ToFrozenDictionary();
 

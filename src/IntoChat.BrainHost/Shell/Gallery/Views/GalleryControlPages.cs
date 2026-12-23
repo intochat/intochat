@@ -24,7 +24,6 @@ internal static class GalleryControlPages
         "slider" => [app.ChildControl<ISliderControl, SliderProps>("slider", new SliderProps("Volume", 0, 100, 5, "%"))],
         "searchBox" => [app.ChildControl<ISearchBoxControl, SearchBoxProps>("searchBox", new SearchBoxProps("Filter skills, apps, or neurons…"))],
         "canvas" => [app.ChildControl<IMarkdrawCanvas, CanvasProps>("canvas", new CanvasProps("System Architecture", "/work/architecture.markdraw"))],
-        "codeDiff" => [app.ChildControl<IDiffControl, CodeDiffProps>("codeDiff", new CodeDiffProps("Code Diff"))],
         "chatThread" or GalleryPages.Message or GalleryPages.FailedReply or GalleryPages.CardInChat or GalleryPages.ActivityRow or GalleryPages.Composer or GalleryPages.Empty or GalleryPages.Waiting
             => RenderChatScenario(app, page.Id, state),
         _ => [new Text($"The {page.Id} control has no page yet.")],

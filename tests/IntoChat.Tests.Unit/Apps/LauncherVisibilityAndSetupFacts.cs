@@ -250,7 +250,7 @@ public sealed class LauncherVisibilityAndSetupFacts
             os.Register<CodebaseSessionViewNeuron>();
             os.Register<CodebaseSessionScreen>();
             os.Register<OrchestratorNeuron>();
-            os.Register<TreeNeuron>().Register<DiffNeuron>().Register<KanbanNeuron>().Register<SearchBoxNeuron>();
+            os.Register<TreeNeuron>().Register<KanbanNeuron>().Register<SearchBoxNeuron>();
 
             var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.codebase", "default"));
             var unbound = await screen.Open();
