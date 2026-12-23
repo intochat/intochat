@@ -1,34 +1,13 @@
 using System.Globalization;
-using System.Text;
-using IntoChat.Host.Custody;
-using IntoChat.Host.Storage;
-using IntoChat.Host.Strategies;
 using IntoChat.Modules.RelateDb;
 using IntoChat.State;
 
 namespace IntoChat.Modules.Infrastructure.Storage;
 
-public sealed class RelateDbBrainGraphStore : IBrainGraphStore
+public sealed class RelateDbBrainGraphStore(IRelateGraphs graphs, IBrainGraphStore? fallback = null) : IBrainGraphStore
 {
-    private const string SealAccount = "sovereign-graph";
-    private const string SealContextPrefix = "IntoChatOS.RelateCheckpoint.v1:";
-
-    private readonly IRelateGraphs _graphs;
-    private readonly IBrainGraphStore _fallback;
-    private readonly SovereignHome? _home;
-    private readonly IMasterKeyCustody? _custody;
-
-    public RelateDbBrainGraphStore(
-        IRelateGraphs graphs,
-        IBrainGraphStore? fallback = null,
-        SovereignHome? home = null,
-        IMasterKeyCustody? custody = null)
-    {
-        _graphs = graphs ?? throw new ArgumentNullException(nameof(graphs));
-        _home = home;
-        _custody = custody;
-        _fallback = fallback ?? new InMemoryBrainGraphStore();
-    }
+    private readonly IRelateGraphs _graphs = graphs ?? throw new ArgumentNullException(nameof(graphs));
+    private readonly IBrainGraphStore _fallback = fallback ?? new InMemoryBrainGraphStore();
 
     public async ValueTask UpsertGraphBatchAsync(
         BrainId brain,
@@ -40,15 +19,14 @@ public sealed class RelateDbBrainGraphStore : IBrainGraphStore
         ArgumentNullException.ThrowIfNull(edges);
         ct.ThrowIfCancellationRequested();
 
-        await _fallback.UpsertGraphBatchAsync(brain, nodes, edges, ct).ConfigureAwait(false);
         var store = _graphs.For(brain);
         if (!store.IsAvailable)
         {
+            await _fallback.UpsertGraphBatchAsync(brain, nodes, edges, ct).ConfigureAwait(false);
             return;
         }
 
         await PersistGraphRecordsAsync(store, nodes, edges, ct).ConfigureAwait(false);
-        await SealCheckpointIfConfiguredAsync(brain, ct).ConfigureAwait(false);
     }
 
     public async ValueTask<GraphQueryRows> QueryAsync(
@@ -91,55 +69,6 @@ public sealed class RelateDbBrainGraphStore : IBrainGraphStore
         }
 
         return await _fallback.LoadWorkingEdgesAsync(brain, maxEdges, ct).ConfigureAwait(false);
-    }
-
-    public async ValueTask SealCheckpointIfConfiguredAsync(BrainId brain, CancellationToken ct = default)
-    {
-        if (_home is null || _home.IsInMemory || _custody is null)
-        {
-            return;
-        }
-
-        var brainId = string.IsNullOrWhiteSpace(brain.Value) ? "owner" : brain.Value;
-        var relatePath = _home.BrainRelatePath(brainId);
-        var payload = TryReadRelateFileBytes(relatePath) ?? await BuildFallbackCheckpointPayloadAsync(brain, ct).ConfigureAwait(false);
-        if (payload.Length == 0)
-        {
-            return;
-        }
-
-        var sealedBytes = CustodySealedFileStore.WrapPayload(_custody, SealAccount, SealContextPrefix + brainId, payload);
-        await CustodySealedFileStore.WriteAtomicAsync(relatePath + ".sealed", sealedBytes, ct).ConfigureAwait(false);
-    }
-
-    private async ValueTask<byte[]> BuildFallbackCheckpointPayloadAsync(BrainId brain, CancellationToken ct)
-    {
-        var edges = await _fallback.LoadWorkingEdgesAsync(brain, 512, ct).ConfigureAwait(false);
-        if (edges.Count == 0) { return []; }
-        var sb = new StringBuilder();
-        foreach (var e in edges)
-        {
-            _ = sb.Append(e.FromNodeId).Append('\t').Append(e.RelationshipType).Append('\t')
-                .Append(e.ToNodeId).Append('\t').Append(e.Weight.ToString(CultureInfo.InvariantCulture)).Append('\n');
-        }
-
-        return Encoding.UTF8.GetBytes(sb.ToString());
-    }
-
-    private static byte[]? TryReadRelateFileBytes(string relatePath)
-    {
-        if (!File.Exists(relatePath)) { return null; }
-        try
-        {
-            using var fs = new FileStream(relatePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var buf = new byte[checked((int)fs.Length)];
-            fs.ReadExactly(buf);
-            return buf;
-        }
-        catch (IOException)
-        {
-            return null;
-        }
     }
 
     private static async ValueTask PersistGraphRecordsAsync(

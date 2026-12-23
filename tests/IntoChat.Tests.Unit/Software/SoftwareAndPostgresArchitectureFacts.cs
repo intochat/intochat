@@ -92,7 +92,8 @@ public sealed class SoftwareAndPostgresArchitectureFacts : IDisposable
         await OrleansPostgresSchemaInitializer.EnsureOrleansAndDigitalBrainSchemaAsync(pg.ConnectionString, Ct);
 
         var brain = new BrainId("pg17-live");
-        await using var stateStore = new PostgresBrainStateStore(pg.ConnectionString);
+        await using var dataSource = Npgsql.NpgsqlDataSource.Create(pg.ConnectionString);
+        await using var stateStore = new PostgresBrainStateStore(dataSource);
         var parallelWrites = Enumerable.Range(0, 16).Select(i =>
             stateStore.WriteRecordAsync(brain, "Default", $"neuron/pg17-live/n{i}", "state", Encoding.UTF8.GetBytes($"{{\"i\":{i}}}"), "TestState", new BrainRecordStamp(false, 0, null), Ct).AsTask());
         var stamps = await Task.WhenAll(parallelWrites);
