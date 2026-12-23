@@ -117,7 +117,7 @@ public sealed record CrystallizedThreadSkillDto(
 [Signal("spaces.changed")]
 public sealed record SpaceChanged(string SpaceId, string Action, long Revision) : Signal;
 
-[Shareable, Offered, NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
+[Shareable, NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 [Description("Native IntoChat Space uniting #text ConversationNeuron channels, Social PostsNeuron feeds, persistent LiveKit CallRoomNeuron voice/screen lounges, agent-ops streams, and media vaults.")]
 public interface ISpace
 {

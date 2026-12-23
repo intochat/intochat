@@ -27,7 +27,7 @@ public static class FileSharesDefaults
     public static DigitalBrain.NeuronId Id(string ownerBrain) => new(new DigitalBrain.BrainId(ownerBrain), TypeName, KeyPart);
 }
 
-[Shareable, Offered, NeuronAlias(FileSharesDefaults.TypeName), DefaultNeuronType(FileSharesDefaults.TypeName)]
+[Shareable, NeuronAlias(FileSharesDefaults.TypeName), DefaultNeuronType(FileSharesDefaults.TypeName)]
 public interface IFileShares
 {
     Task<WorkspaceShare> Share(string account, string path, ShareRole role);

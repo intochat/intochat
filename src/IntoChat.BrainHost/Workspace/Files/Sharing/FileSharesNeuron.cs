@@ -23,7 +23,6 @@ internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogge
     private const int KeptSaves = 500;
     private IBrainOwners Owners => services.GetRequiredService<IBrainOwners>();
     private TimeProvider Clock => Context.Time;
-    private IOffers Offers => Context.Offers;
     private IFriends Friends => Get<IFriends>(FriendsDefaults.Id(Id.Brain.Value));
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
@@ -32,7 +31,6 @@ internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogge
         await Context.Wires.Ensure<FriendRemoved>(FriendsDefaults.Id(Id.Brain.Value));
         if (State.Shares.Length == 0) { return; }
         await PruneRemovedFriendsAsync();
-        await SynchronizeShareOffersAsync(cancellationToken);
     }
 
     public async Task<WorkspaceShare> Share(string account, string path, ShareRole role)
@@ -48,7 +46,6 @@ internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogge
         var share = new WorkspaceShare(Guid.NewGuid().ToString("N"), account, canonical, item.Kind == ItemKind.Folder, role, Clock.GetUtcNow());
         WorkspaceShare[] nextShares = [.. State.Shares.Where(existing => existing.Account != account || existing.Path != canonical), share];
         await Commit(nextShares, State.Saves);
-        await SyncOfferForAccountAsync(account, nextShares);
         return share;
     }
 
@@ -59,7 +56,6 @@ internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogge
         if (removed is null) { return; }
         WorkspaceShare[] nextShares = [.. State.Shares.Where(share => share.Id != shareId)];
         await Commit(nextShares, State.Saves);
-        await SyncOfferForAccountAsync(removed.Account, nextShares);
     }
 
     [On]
@@ -143,41 +139,10 @@ internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogge
         foreach (var account in removedAccounts) { await Remove(account); }
     }
 
-    private async Task SynchronizeShareOffersAsync(CancellationToken cancellationToken)
-    {
-        foreach (var group in State.Shares.GroupBy(static s => s.Account, StringComparer.Ordinal))
-        {
-            var desired = group.Any(static s => s.Role == ShareRole.Editor) ? Role.Editor : Role.Viewer;
-            try
-            {
-                if (await Offers.RoleOf(Id, group.Key, cancellationToken) != desired) { await Offers.Offer(Id, group.Key, desired, cancellationToken); }
-            }
-            catch (UnauthorizedAccessException error) { await Faulted("file-shares.offer", error).ConfigureAwait(true); }
-        }
-    }
-
-    private async Task Faulted(string operation, Exception error)
-    {
-        var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
-        try { await Publish(new OperationFaulted(operation, "file-shares.refused", Retryable: false, detail)).ConfigureAwait(true); }
-        catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
-        {
-            WarnPublishingFault(logger, publishError, operation);
-        }
-    }
-
     private async Task Remove(string account)
     {
         if (State.Shares.All(share => share.Account != account)) { return; }
         await Commit([.. State.Shares.Where(share => share.Account != account)], State.Saves);
-        await Offers.Revoke(Id, account);
-    }
-
-    private Task SyncOfferForAccountAsync(string account, WorkspaceShare[] shares)
-    {
-        var remaining = shares.Where(s => string.Equals(s.Account, account, StringComparison.Ordinal)).ToArray();
-        if (remaining.Length == 0) { return Offers.Revoke(Id, account); }
-        return Offers.Offer(Id, account, remaining.Any(static s => s.Role == ShareRole.Editor) ? Role.Editor : Role.Viewer);
     }
 
     private async Task<string> Owner()

@@ -8,7 +8,7 @@ using IntoChat.Units;
 
 namespace IntoChat.UI;
 
-[Shareable, Offered, NeuronAlias("screen")]
+[Shareable, NeuronAlias("screen")]
 public interface IScreen
 {
     [ReadOnlyCall]

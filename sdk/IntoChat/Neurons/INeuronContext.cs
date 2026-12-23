@@ -18,6 +18,8 @@ public interface INeuronContext
 
     IWires Wires { get; }
 
+    IBrain? Brain => null;
+
     string? TraceId => null;
 
     Task Publish(Signal signal);
@@ -30,8 +32,6 @@ public interface INeuronContext
 
     Task<StoredState?> ReadStoredStateAsync(NeuronId owner, string stateName, CancellationToken ct = default)
         => Task.FromResult<StoredState?>(null);
-
-    IOffers Offers => Get<IOffers>(new NeuronId(Id.Brain, "component.offers", IOffers.DefaultKey));
 
     T Get<T>(BindingTarget target) where T : class => target switch
     {

@@ -1,4 +1,5 @@
-using IntoChat.Components;
+using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Rules;
 using Microsoft.Extensions.Logging;
 
@@ -10,19 +11,22 @@ internal static class WorkspaceOffersHelper
 
     internal static async Task<string[]> TryReadFriendOfferTokensAsync(SettingsTurn turn)
     {
-        try { return [.. (await turn.Offers.List()).Select(ToGrantToken).Distinct(StringComparer.OrdinalIgnoreCase)]; }
-        catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "IOffers optional."); return []; }
+        if (turn.ResourceGrants is null || turn.BrainId is not { } brain) { return []; }
+        try { return [.. (await turn.ResourceGrants.ListAsync(brain)).Select(ToGrantToken).Distinct(StringComparer.OrdinalIgnoreCase)]; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "IResourceGrantStore optional."); return []; }
     }
 
     internal static async Task TryRevokeAllOffersAsync(SettingsTurn turn, string account)
     {
-        try { await turn.Offers.RevokeAll(account); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "IOffers.RevokeAll optional."); }
+        if (turn.ResourceGrants is null || turn.BrainId is not { } brain) { return; }
+        try { await turn.ResourceGrants.RevokeAllForGranteeAsync(brain, new AccountId(account)); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "IResourceGrantStore.RevokeAll optional."); }
     }
 
     internal static async Task<Rejected?> ApplyOfferPermissionAsync(
         SettingsTurn turn, BrainId brain, string account, string permission, bool allowed)
     {
+        if (turn.ResourceGrants is null) { return null; }
         if (!TryResolveOfferTarget(brain, permission, out var resource, out var role, out var matchType))
         {
             return new Rejected("set-friend-permission", ["invalid_permission"], [$"Unsupported permission '{permission}'."]);
@@ -30,17 +34,18 @@ internal static class WorkspaceOffersHelper
 
         try
         {
+            var grantee = new AccountId(account);
             if (allowed)
             {
-                await turn.Offers.Offer(resource, account, role);
+                await turn.ResourceGrants.GrantAsync(new ResourceGrant(brain, resource, grantee, role, turn.Time.GetUtcNow()));
                 return null;
             }
 
-            foreach (var offer in (await turn.Offers.List()).Where(o =>
-                string.Equals(o.To, account, StringComparison.OrdinalIgnoreCase)
-                && (string.Equals(o.Resource.Type, matchType, StringComparison.Ordinal) || o.Resource == resource)))
+            foreach (var grant in (await turn.ResourceGrants.ListAsync(brain)).Where(g =>
+                string.Equals(g.Grantee.Value, account, StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(g.Resource.Type, matchType, StringComparison.Ordinal) || g.Resource == resource)))
             {
-                await turn.Offers.Revoke(offer.Resource, offer.To);
+                await turn.ResourceGrants.RevokeAsync(brain, grant.Resource, grant.Grantee);
             }
 
             return null;
@@ -51,25 +56,25 @@ internal static class WorkspaceOffersHelper
         }
     }
 
-    private static bool TryResolveOfferTarget(BrainId brain, string permission, out NeuronId resource, out Role role, out string matchType)
+    private static bool TryResolveOfferTarget(BrainId brain, string permission, out NeuronId resource, out AccessRole role, out string matchType)
     {
         switch (permission)
         {
             case "files.read":
                 resource = FileSharesDefaults.Id(brain.Value);
-                role = Role.Viewer;
+                role = AccessRole.Viewer;
                 matchType = FileSharesDefaults.TypeName;
                 return true;
             case "rooms.edit":
                 resource = new NeuronId(brain, ConversationType, "default");
-                role = Role.Editor;
+                role = AccessRole.Editor;
                 matchType = ConversationType;
                 return true;
             default:
                 if (NeuronId.TryParse(permission, out var parsed) && parsed.Brain == brain)
                 {
                     resource = parsed;
-                    role = Role.Viewer;
+                    role = AccessRole.Viewer;
                     matchType = parsed.Type;
                     return true;
                 }
@@ -81,10 +86,10 @@ internal static class WorkspaceOffersHelper
         }
     }
 
-    private static string ToGrantToken(Offer offer) => offer.Resource.Type switch
+    private static string ToGrantToken(ResourceGrant grant) => grant.Resource.Type switch
     {
-        FileSharesDefaults.TypeName => $"{offer.To}:files.read",
-        ConversationType => $"{offer.To}:rooms.edit",
-        _ => $"{offer.To}:{offer.Resource.Type}/{offer.Resource.Key}:{offer.Role.ToString().ToLowerInvariant()}",
+        FileSharesDefaults.TypeName => $"{grant.Grantee.Value}:files.read",
+        ConversationType => $"{grant.Grantee.Value}:rooms.edit",
+        _ => $"{grant.Grantee.Value}:{grant.Resource.Type}/{grant.Resource.Key}:{grant.Role.ToString().ToLowerInvariant()}",
     };
 }

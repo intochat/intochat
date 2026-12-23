@@ -1,5 +1,5 @@
 using DigitalBrain;
-using IntoChat.Components;
+using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Modules.Invites.Contracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +12,7 @@ internal sealed record FriendsCommandHost(
     IServiceProvider Services,
     IBrainOwners Owners,
     ICodeBook Book,
-    IOffers Offers,
+    IResourceGrantStore? ResourceGrants,
     Func<FriendsRecord> GetState,
     Func<DateTimeOffset> UtcNow,
     Func<FriendsRecord, Task> StoreAsync,

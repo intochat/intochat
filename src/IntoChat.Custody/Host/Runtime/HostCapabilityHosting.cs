@@ -161,9 +161,9 @@ internal static class HostCapabilityHosting
             sp.GetServices<ICapabilityBindingInterceptor>()));
         services.TryAddSingleton<ICapabilityBroker>(static sp => sp.GetRequiredService<HostCapabilityBroker>());
         services.TryAddSingleton<IStorageOwnerSource>(static sp => new HostBrokerStorageOwners(sp.GetRequiredService<HostCapabilityBroker>()));
+        services.TryAddSingleton<IResourceGrantStore, InMemoryResourceGrantStore>();
         services.TryAddSingleton(static sp => new AccessGate(
             sp.GetRequiredService<ICallerAmbient>(),
-            roleLookup: null,
             () => sp.GetServices<IAccessAdmissionStage>()));
         services.AddHostOperationsAndSynapses();
     }

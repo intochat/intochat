@@ -19,8 +19,7 @@ internal sealed class ConnectionBindings(
     AuthorityNeurons neurons,
     IIdentityClient identity,
     ICallerAmbient callers,
-    CallerAuthority edge,
-    IServiceProvider? services = null) : IConnectionBindings
+    CallerAuthority edge) : IConnectionBindings
 {
     public async ValueTask<bool> IsBound(string connectionKey, CancellationToken cancellationToken = default)
     {
@@ -34,27 +33,17 @@ internal sealed class ConnectionBindings(
         if (await identity.OwnerOfBrain(connectionBrain) is not { } account
             || (await identity.Membership(callerBrain, account.OwnerPrincipalId))?.AccountId != account.AccountId) { return false; }
 
-        return await edge.AsKernel(new BrainId(connectionBrain), () => CheckConnectionGrantOrOfferAsync(
-            connectionKey, parsed.BrainId, parsed.ConnectorId, parsed.ConnectionId, callerBrain, app, person.Account, cancellationToken)).ConfigureAwait(false);
+        return await edge.AsKernel(new BrainId(connectionBrain), () => CheckConnectionGrantAsync(
+            connectionKey, callerBrain, app)).ConfigureAwait(false);
     }
 
-    private async Task<bool> CheckConnectionGrantOrOfferAsync(
-        string connectionKey, string parsedBrainId, string parsedConnectorId, string parsedConnectionId,
-        string callerBrain, string app, string personAccount, CancellationToken ct)
+    private Task<bool> CheckConnectionGrantAsync(
+        string connectionKey, string callerBrain, string app)
     {
         var connection = neurons.Connection(connectionKey);
-        var shared = BrainKey.BelongsTo(app, callerBrain)
-            ? await connection.IsSharedWith(AppPrincipal.Id(app))
-            : await connection.IsSharedInto(callerBrain, app);
-        if (shared || services is null) { return shared; }
-
-        try
-        {
-            var offersId = new NeuronId(new BrainId(parsedBrainId), "component.offers", IOffers.DefaultKey);
-            var resource = new NeuronId(new BrainId(parsedBrainId), parsedConnectorId, $"connection/{parsedConnectorId}/{parsedConnectionId}");
-            return await SiloNeurons.Get<IOffers>(services, offersId).RoleOf(resource, personAccount, ct) is not null;
-        }
-        catch (Exception error) when (error is InvalidOperationException or NotSupportedException) { return false; }
+        return BrainKey.BelongsTo(app, callerBrain)
+            ? connection.IsSharedWith(AppPrincipal.Id(app))
+            : connection.IsSharedInto(callerBrain, app);
     }
 }
 
