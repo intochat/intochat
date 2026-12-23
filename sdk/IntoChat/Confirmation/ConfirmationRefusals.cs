@@ -33,4 +33,9 @@ public static class ConfirmationRefusals
     {
         public override string Message => $"Option index {OptionIndex} is not valid for this question.";
     }
+
+    public sealed record NotRaiser(string PlanId) : Refusal("confirmation.not-raiser")
+    {
+        public override string Message => "Only who raised this question withdraws it.";
+    }
 }
