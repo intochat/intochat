@@ -15,7 +15,6 @@
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
     <InternalsVisibleTo Include="IntoChat.Custody" />
-    <InternalsVisibleTo Include="IntoChat.Persistence" />
     <InternalsVisibleTo Include="IntoChat.Provisioning" />
     <InternalsVisibleTo Include="IntoChat.BrainHost" />
     <InternalsVisibleTo Include="IntoChat.Runtime" />
