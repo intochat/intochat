@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using DigitalBrain;
 using IntoChat.Aspire.Domain;
 
 namespace IntoChat.Aspire.Bridge;

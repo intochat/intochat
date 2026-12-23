@@ -1,4 +1,3 @@
-using IntoChat.Capabilities.Compute;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
 using IntoChat.Host.Http.Surface;

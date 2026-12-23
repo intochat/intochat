@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Neurons;
 
 namespace IntoChat.Modules.AI.Calls.Application;
 

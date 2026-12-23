@@ -1,6 +1,5 @@
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
-using DigitalBrain;
 using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Host.Mesh;

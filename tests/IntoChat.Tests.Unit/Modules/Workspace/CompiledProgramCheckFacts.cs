@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Testing;
 using IntoChat.Host.Kernel;
 using Microsoft.Extensions.DependencyInjection;

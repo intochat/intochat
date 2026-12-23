@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Testing;
@@ -10,7 +9,6 @@ using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Chat;
 using IntoChat.Modules.Apps;
-using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 

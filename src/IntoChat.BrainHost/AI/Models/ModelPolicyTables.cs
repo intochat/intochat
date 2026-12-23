@@ -1,7 +1,6 @@
 using System.Collections.Frozen;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models.AzureFoundry;
 using Microsoft.Extensions.AI;

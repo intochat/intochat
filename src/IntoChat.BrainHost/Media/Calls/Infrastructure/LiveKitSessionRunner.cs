@@ -8,7 +8,6 @@ using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Voice;
 using IntoChat.Modules.Devices.Voice;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Neurons;
 using LiveKit.Rtc;
 using Microsoft.Extensions.Logging;
 

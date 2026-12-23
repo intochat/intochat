@@ -1,7 +1,6 @@
 using IntoChat.Host.Execution;
 using IntoChat.Modules.AI.Models.Cli;
 using Microsoft.Extensions.AI;
-using Xunit;
 
 namespace IntoChat.Tests.Unit.Modules.AI.Agents;
 

@@ -5,8 +5,6 @@ using IntoChat.Chat;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Testing;
 using IntoChat.Tests.Integration.Journeys;
-using IntoChat.Tests.Support.Chat;
-using IntoChat.Tests.Support.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Integration.Security.AccessFindings;

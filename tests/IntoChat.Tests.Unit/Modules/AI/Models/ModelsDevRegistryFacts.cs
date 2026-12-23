@@ -1,6 +1,4 @@
-using IntoChat.Capabilities.Compute;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI.Pricing;
 
 namespace IntoChat.Tests.Unit.Modules.AI.Models;
 

@@ -5,7 +5,6 @@ using IntoChat.Graph;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Apps.Scripts;
-using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.AI.Resonance.Domain;

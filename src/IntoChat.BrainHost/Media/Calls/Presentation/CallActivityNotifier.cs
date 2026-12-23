@@ -3,8 +3,6 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Voice;
-using IntoChat.Modules.Apps;
-using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

@@ -1,7 +1,5 @@
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Machine;
 using IntoChat.Rules;
-using IntoChat.UI.Commands;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI;

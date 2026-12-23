@@ -1,4 +1,3 @@
-using IntoChat.Rules;
 using IntoChat.Host.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

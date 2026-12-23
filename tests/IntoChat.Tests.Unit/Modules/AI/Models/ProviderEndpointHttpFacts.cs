@@ -4,7 +4,6 @@ using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.AI.Tests.Unit;
 

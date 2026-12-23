@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Reflection;
-using IntoChat.Contracts;
 using IntoChat.UI;
 
 namespace IntoChat.Modules.Apps;

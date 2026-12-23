@@ -1,4 +1,3 @@
-using IntoChat.Modules.UI.Controls;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Gallery;

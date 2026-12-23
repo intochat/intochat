@@ -1,10 +1,8 @@
-using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

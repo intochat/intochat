@@ -1,6 +1,4 @@
-using DigitalBrain;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Host.Directory;
 using IntoChat.Rules;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;

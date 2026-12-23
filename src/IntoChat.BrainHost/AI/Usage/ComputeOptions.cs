@@ -1,4 +1,3 @@
-using IntoChat.Modules.Options;
 using IntoChat.Modules.Flutter.Compute;
 
 namespace IntoChat.Modules.Flutter;

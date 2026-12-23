@@ -11,7 +11,6 @@ using IntoChat.Testing;
 using IntoChat.Host.Configuration;
 using IntoChat.Kernel;
 using IntoChat.Runtime.Hosting;
-using IntoChat.Kernel.Composition.Machine;
 using IntoChat.Modules.AI.Voice;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Capabilities.Identity;

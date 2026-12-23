@@ -1,7 +1,5 @@
 using IntoChat.Tests;
-using DigitalBrain;
 using IntoChat.Confirmation;
-using IntoChat.Modules;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Units;

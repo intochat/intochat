@@ -1,4 +1,3 @@
-using IntoChat.Modules.Apps.Packages;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;

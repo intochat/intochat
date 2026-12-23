@@ -1,13 +1,8 @@
 using IntoChat.Capabilities.Identity;
-using IntoChat.Host.Boot;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Identity.Directory;
-using IntoChat.Modules.Identity.Edge;
-using IntoChat.Modules.Identity.Edge.Proofs;
-using IntoChat.Modules.Identity.External;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
@@ -15,7 +10,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Identity.Accounts;

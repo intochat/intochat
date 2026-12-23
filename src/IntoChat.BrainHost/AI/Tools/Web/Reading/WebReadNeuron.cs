@@ -1,6 +1,5 @@
 using IntoChat.Capabilities.Http;
 using IntoChat.Modules.Microsoft.Playwright;
-using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;

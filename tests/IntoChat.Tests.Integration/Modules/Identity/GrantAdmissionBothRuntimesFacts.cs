@@ -1,9 +1,7 @@
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Testing;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Postgres.Tables;
 using IntoChat.Tests.Integration.Journeys;
 using IntoChat.Tests.Support.Fakes;

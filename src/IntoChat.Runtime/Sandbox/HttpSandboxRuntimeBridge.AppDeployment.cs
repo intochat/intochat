@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Modules.Apps;
 using IntoChat.Sandbox.Wire;
 

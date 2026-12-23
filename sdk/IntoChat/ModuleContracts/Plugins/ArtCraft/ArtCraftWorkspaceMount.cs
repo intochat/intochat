@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Host.Primitives;
 
 namespace IntoChat.Modules.ArtCraft;

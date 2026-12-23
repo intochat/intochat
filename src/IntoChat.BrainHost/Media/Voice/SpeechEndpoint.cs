@@ -1,8 +1,6 @@
 using System.Globalization;
-using System.Text.Json;
 using IntoChat.Modules.AI.Media;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Neurons;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;

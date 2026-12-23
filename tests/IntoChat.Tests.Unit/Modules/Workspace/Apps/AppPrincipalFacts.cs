@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
@@ -10,7 +8,6 @@ using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Identity.Directory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Apps.Tests.Unit.Apps;
 

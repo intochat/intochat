@@ -1,5 +1,4 @@
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.Packages;
 
 namespace IntoChat.Tests.Unit.Packages;
 

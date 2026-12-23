@@ -1,9 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage;
-using IntoChat.Confirmation;
 using IntoChat.Host.Kernel;
 using IntoChat.Kernel;
-using IntoChat.Neurons;
 using IntoChat.Operations;
 using IntoChat.Units;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Modules.AI.Calls.Domain;
 
 namespace IntoChat.Tests.Unit.Modules.AI.Calls;

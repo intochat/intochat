@@ -1,5 +1,4 @@
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Agents;
 
 namespace IntoChat.Treg;

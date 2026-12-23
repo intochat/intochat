@@ -1,5 +1,3 @@
-using DigitalBrain;
-
 namespace IntoChat.Aspire.Screens;
 
 [Signal("aspire.open")]

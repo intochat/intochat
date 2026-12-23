@@ -1,13 +1,9 @@
 using System.Text.Json;
-using DigitalBrain;
-using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.UI;
 using IntoChat.Host.Primitives;
-using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Apps;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Mcp;
 using IntoChat.Treg;
 using Microsoft.Extensions.DependencyInjection;

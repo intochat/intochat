@@ -1,5 +1,3 @@
-using IntoChat.Modules.ArtCraft.Backends;
-
 namespace IntoChat.Modules.Apps;
 
 public interface IStudioDocumentNotifier

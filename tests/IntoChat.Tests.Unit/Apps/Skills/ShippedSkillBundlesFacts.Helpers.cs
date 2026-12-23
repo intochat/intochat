@@ -1,11 +1,9 @@
 using IntoChat.Testing;
 using IntoChat.Apps.Skills;
-using IntoChat.Contracts.Decisions;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Apps.Skills;

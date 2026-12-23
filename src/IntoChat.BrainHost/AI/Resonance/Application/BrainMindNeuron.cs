@@ -3,7 +3,6 @@ using IntoChat.Host.Strategies;
 using IntoChat.Modules.AI.Resonance.Domain;
 using IntoChat.Modules.AI.Resonance.Infrastructure;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Neurons;
 using IntoChat.State;
 using Microsoft.Extensions.AI;
 

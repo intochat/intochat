@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Contracts;
 using IntoChat.Kernel.Mcp;
 using Microsoft.Extensions.Options;

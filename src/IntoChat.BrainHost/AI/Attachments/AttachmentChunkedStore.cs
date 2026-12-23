@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Chat;
 

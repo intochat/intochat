@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Rules;
 using IntoChat.Testing;
 using IntoChat.Modules.AI.Memory;

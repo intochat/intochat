@@ -1,8 +1,5 @@
 using System.Collections.Concurrent;
-using DigitalBrain;
-using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Kernel;
 using IntoChat.Neurons;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Scripts;

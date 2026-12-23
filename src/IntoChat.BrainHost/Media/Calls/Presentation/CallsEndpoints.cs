@@ -1,10 +1,8 @@
-using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Calls.Infrastructure;
 using IntoChat.Modules.AI.Media;
-using IntoChat.Neurons;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

@@ -1,7 +1,6 @@
 using System.Reflection;
 using IntoChat.Apps.Settings;
 using IntoChat.Host.Configuration;
-using IntoChat.Kernel.Infra;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Runtime.Hosting;
 using Microsoft.Extensions.DependencyInjection.Extensions;

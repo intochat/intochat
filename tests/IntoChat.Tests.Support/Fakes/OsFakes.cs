@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Kernel;
@@ -17,8 +15,6 @@ using IntoChat.Modules.Apps;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Invites.Contracts;
 using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Microsoft.GitHub;
-using IntoChat.Modules.Microsoft.GitHub.Webhook;
 using IntoChat.Modules.Postgres.Tables;
 using IntoChat.Modules.Web;
 using IntoChat.Modules.Web.Search;

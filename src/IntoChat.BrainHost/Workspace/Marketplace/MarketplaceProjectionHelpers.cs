@@ -1,5 +1,3 @@
-using IntoChat.Modules.Apps.Installations;
-
 namespace IntoChat.Modules.Apps;
 
 internal static class MarketplaceProjectionHelpers

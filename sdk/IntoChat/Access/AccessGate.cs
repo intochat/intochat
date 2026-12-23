@@ -1,4 +1,3 @@
-using IntoChat.Capabilities;
 using IntoChat.Kernel;
 
 namespace IntoChat.Access;

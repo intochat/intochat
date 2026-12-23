@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using DigitalBrain;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Access;
 using IntoChat.Modules.AI.Agents;

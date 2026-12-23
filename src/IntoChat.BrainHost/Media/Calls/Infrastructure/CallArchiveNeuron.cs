@@ -1,5 +1,3 @@
-using IntoChat.Neurons;
-
 namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
 internal sealed record CallArchiveState

@@ -1,14 +1,10 @@
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Capabilities.Compute;
-using IntoChat.Modules;
 using IntoChat.Testing;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Chat;
-using IntoChat.Modules.Apps;
-using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

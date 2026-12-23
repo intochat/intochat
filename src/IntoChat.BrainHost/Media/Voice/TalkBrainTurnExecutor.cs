@@ -1,4 +1,3 @@
-using IntoChat.Chat;
 using IntoChat.Host.Brains;
 using IntoChat.Modules.AI.Conversations;
 using Microsoft.Extensions.AI;

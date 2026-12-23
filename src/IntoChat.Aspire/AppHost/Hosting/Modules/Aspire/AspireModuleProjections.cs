@@ -2,7 +2,6 @@ using System.Text.Json;
 using Aspire.Hosting.Yarp;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules.Configuration;
-using IntoChat.Aspire.Hosting;
 
 namespace IntoChat.Aspire.Hosting;
 

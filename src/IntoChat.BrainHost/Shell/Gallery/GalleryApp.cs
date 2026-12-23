@@ -1,5 +1,3 @@
-using IntoChat.UI.Commands;
-using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

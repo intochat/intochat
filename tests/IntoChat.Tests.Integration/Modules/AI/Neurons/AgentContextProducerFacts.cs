@@ -1,12 +1,10 @@
 using IntoChat.Tests;
-using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Testing;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Capabilities.Secrets;

@@ -4,7 +4,6 @@ using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
-using DigitalBrain;
 using IntoChat.Modules.AI.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Time.Testing;

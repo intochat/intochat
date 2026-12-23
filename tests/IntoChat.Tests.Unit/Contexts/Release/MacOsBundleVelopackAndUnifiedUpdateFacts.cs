@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Host.Custody.MacOs;
 using IntoChat.Release.Distribution;
 
 namespace IntoChat.Tests.Unit.Contexts.Release;

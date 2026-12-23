@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.RegularExpressions;
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Models;

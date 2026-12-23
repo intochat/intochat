@@ -1,7 +1,5 @@
 using System.Threading.Channels;
 using IntoChat.Access;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Kernel;
 using IntoChat.Host.Http.Surface;
 using Google.Protobuf;
 using Grpc.Core;

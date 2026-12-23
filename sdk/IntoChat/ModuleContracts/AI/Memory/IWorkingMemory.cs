@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Text;
-using DigitalBrain;
 using IntoChat.Contracts;
 
 namespace IntoChat.Modules.AI.Memory;

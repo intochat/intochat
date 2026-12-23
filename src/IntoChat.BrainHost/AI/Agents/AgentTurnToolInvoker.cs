@@ -7,7 +7,6 @@ using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Flutter.Screens;
 using IntoChat.Modules.Web;
-using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

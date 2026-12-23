@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Testing;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Inference;

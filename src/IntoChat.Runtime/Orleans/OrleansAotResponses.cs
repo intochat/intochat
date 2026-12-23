@@ -3,7 +3,6 @@ using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Kernel;
 using IntoChat.Modules.Apps;
-using IntoChat.Capabilities.Secrets;
 
 namespace IntoChat.Runtime.Orleans;
 

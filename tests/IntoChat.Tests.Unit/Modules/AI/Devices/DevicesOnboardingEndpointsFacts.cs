@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Sockets;
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;

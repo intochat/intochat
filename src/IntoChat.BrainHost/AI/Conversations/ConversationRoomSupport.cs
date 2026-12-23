@@ -1,9 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
-using IntoChat.Modules.Apps;
-using IntoChat.Neurons;
-using IntoChat.UI;
 using IntoChat.Units;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

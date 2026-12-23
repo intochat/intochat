@@ -1,5 +1,3 @@
-using DigitalBrain;
-
 namespace IntoChat.Modules.Linear.Screens;
 
 [Signal("linear.open")]

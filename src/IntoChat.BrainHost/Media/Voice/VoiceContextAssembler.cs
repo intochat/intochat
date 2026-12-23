@@ -8,7 +8,6 @@ using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.Apps.Tasks;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 

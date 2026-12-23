@@ -7,7 +7,6 @@ using IntoChat.Chat;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Tests.Integration.Journeys;
 using IntoChat.Tests.Integration.Social;
-using IntoChat.Tests.Support.Chat;
 using IntoChat.Tests.Support.Fakes;
 using IntoChat.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.AI;

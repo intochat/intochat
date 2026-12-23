@@ -1,5 +1,3 @@
-using IntoChat.Capabilities.Identity;
-
 namespace IntoChat.Capabilities.Identity;
 
 public static class AuthKeys

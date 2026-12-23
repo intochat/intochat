@@ -1,5 +1,4 @@
 using System.Globalization;
-using IntoChat.Modules.Apps.Packages;
 
 namespace IntoChat.Modules.Apps;
 

@@ -1,7 +1,5 @@
 using System.Net;
 using IntoChat.Capabilities.Http;
-using IntoChat.Muncly;
-using IntoChat.Muncly.Screens;
 using IntoChat.Host.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

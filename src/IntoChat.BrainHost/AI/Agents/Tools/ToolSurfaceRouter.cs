@@ -1,7 +1,5 @@
-using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Integrations;
-using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

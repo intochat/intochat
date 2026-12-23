@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using DigitalBrain;
-using IntoChat;
 using IntoChat.Contracts;
 
 namespace IntoChat.Mesh;

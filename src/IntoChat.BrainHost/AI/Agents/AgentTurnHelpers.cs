@@ -3,8 +3,6 @@ using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Jobs;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI;
-using IntoChat.UI;
 
 namespace IntoChat.Modules.AI.Agents;
 

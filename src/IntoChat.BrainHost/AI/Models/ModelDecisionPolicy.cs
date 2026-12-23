@@ -1,10 +1,8 @@
 using IntoChat.Modules.AI.Inference;
-using IntoChat.Modules.Apps;
 using IntoChat.Modules.Devices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using static IntoChat.Modules.AI.Models.ModelPolicyTables;
 
 namespace IntoChat.Modules.AI.Models;
 

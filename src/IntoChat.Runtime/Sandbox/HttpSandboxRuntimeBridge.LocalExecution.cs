@@ -1,5 +1,4 @@
 using IntoChat.Host.Machine;
-using IntoChat.Modules.Apps;
 using IntoChat.Modules.Devices;
 using IntoChat.Sandbox.Wire;
 

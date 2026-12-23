@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Modules.Apps.Scripts;

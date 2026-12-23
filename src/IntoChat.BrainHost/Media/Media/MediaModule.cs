@@ -5,7 +5,6 @@ using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Calls.Infrastructure;
-using IntoChat.Modules.AI.Connections;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Voice;
 using IntoChat.Modules.Devices.Runtimes.SherpaOnnx;

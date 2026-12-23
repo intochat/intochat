@@ -1,6 +1,5 @@
 using System.Text;
 using IntoChat.Host.Execution;
-using IntoChat.Modules.Microsoft.GitHub.WorkTree;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.Modules.Microsoft.GitHub.Tests.Unit;

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using IntoChat.Access;
-using IntoChat.Modules.Apps;
 using IntoChat.Modules.Flutter.Compute;
 using IntoChat.Modules.Flutter.Workspace;
 using IntoChat.Capabilities.Identity;

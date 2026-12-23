@@ -1,6 +1,5 @@
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Apps;
 
 namespace IntoChat.Modules.AI.Prompts;
 

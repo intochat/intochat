@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Testing;
 using IntoChat.Apps.Settings;
 using IntoChat.Modules.Apps;

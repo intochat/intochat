@@ -1,4 +1,3 @@
-using System.Text.Json;
 using IntoChat.Host.Configuration;
 
 namespace IntoChat.Modules.Apps;

@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using IntoChat.Modules.AI.Agents.Tools;
-using IntoChat.UI;
 
 namespace IntoChat.Modules.Apps;
 

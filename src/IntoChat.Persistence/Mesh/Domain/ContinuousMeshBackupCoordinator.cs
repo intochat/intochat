@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using DigitalBrain;
 using IntoChat.Capabilities.Mesh;
 
 namespace IntoChat.Mesh.Domain;

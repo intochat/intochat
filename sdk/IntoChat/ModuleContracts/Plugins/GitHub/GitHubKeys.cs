@@ -1,5 +1,4 @@
 using System.Globalization;
-using DigitalBrain;
 
 namespace IntoChat.Modules.Microsoft.GitHub;
 

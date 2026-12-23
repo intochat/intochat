@@ -1,16 +1,12 @@
 using IntoChat.Access;
-using IntoChat.Chat;
-using IntoChat.Contracts;
 using IntoChat.Jobs;
 using IntoChat.Modules.AI.Agents.Signals;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance.Domain;
 using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

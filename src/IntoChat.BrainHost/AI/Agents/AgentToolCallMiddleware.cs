@@ -1,13 +1,9 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
-using System.Text.Json;
-using IntoChat.Access;
 using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Modules.AI.Agents.Tools;
-using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Agents;
 

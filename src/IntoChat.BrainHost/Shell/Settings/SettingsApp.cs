@@ -1,7 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Requests;
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Machine;
 using IntoChat.Rules;
 using IntoChat.Apps.Settings.Fields;
@@ -10,7 +9,6 @@ using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
-using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

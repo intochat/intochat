@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Catalog;
@@ -7,7 +6,6 @@ using IntoChat.Host.Connections;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Capabilities.Secrets;
 
 namespace IntoChat.Modules.Identity;
 

@@ -7,7 +7,6 @@ using IntoChat.Modules.AI.Calls.Presentation;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Voice;
-using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 

@@ -1,5 +1,4 @@
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Calls.Application;

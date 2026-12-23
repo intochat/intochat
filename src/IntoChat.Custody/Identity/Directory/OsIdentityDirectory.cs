@@ -2,10 +2,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
 using IntoChat.Modules.Identity.Accounts;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Identity.Directory;

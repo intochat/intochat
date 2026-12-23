@@ -2,7 +2,6 @@ using System.Diagnostics;
 using IntoChat.Graph;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Neurons;
 using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 

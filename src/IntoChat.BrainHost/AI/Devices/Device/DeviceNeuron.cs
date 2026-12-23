@@ -5,7 +5,6 @@ using IntoChat.Host.Machine;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices.Link;
 using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
-using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;

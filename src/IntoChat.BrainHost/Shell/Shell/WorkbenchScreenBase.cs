@@ -1,6 +1,5 @@
 using System.Reflection;
 using IntoChat.Contracts;
-using IntoChat.Rules;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps;

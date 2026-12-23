@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using IntoChat.Host.Machine;
 using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.AI;

@@ -1,4 +1,3 @@
-using IntoChat.Aspire.Hosting;
 using IntoChat.Kernel.Sandbox;
 
 namespace IntoChat.Tests.Unit.Sandbox;

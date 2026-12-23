@@ -4,7 +4,6 @@ using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Aspire.Hosting;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Mcp;
-using IntoChat.Modules.Plugins;
 using IntoChat.Modules.Web;
 using IntoChat.Modules.Web.Aspire.Hosting;
 

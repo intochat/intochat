@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Modules.AI.Memory;
 
 namespace IntoChat.Modules.AI.Tests.Unit;

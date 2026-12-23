@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using IntoChat.Host.Execution;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance.Domain;

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Reflection;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage.Confinement;
@@ -8,7 +7,6 @@ using IntoChat.Confirmation;
 using IntoChat.Host.Machine;
 using IntoChat.Host.Strategies;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 

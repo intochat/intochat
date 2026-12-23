@@ -1,4 +1,3 @@
-using IntoChat.Modules.Apps;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
 using IntoChat.Aspire.Hosting;

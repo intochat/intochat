@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace IntoChat.Modules.Apps;
 
 internal static class BundlePrivacyAndSafetyScanner

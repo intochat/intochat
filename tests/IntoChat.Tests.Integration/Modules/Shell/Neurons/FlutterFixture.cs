@@ -1,5 +1,4 @@
 using IntoChat.Testing;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Flutter.Tests;
 

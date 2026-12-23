@@ -1,5 +1,4 @@
 using IntoChat.Modules.Apps.Scripts;
-using IntoChat.UI;
 using AppGrainType = IntoChat.Host.Primitives.AppGrainType;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 

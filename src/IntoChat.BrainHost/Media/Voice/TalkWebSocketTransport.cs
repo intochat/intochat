@@ -1,6 +1,5 @@
 using System.Net.WebSockets;
 using System.Text;
-using System.Text.Json;
 using IntoChat.Modules.AI.Media;
 using Microsoft.Extensions.Logging;
 

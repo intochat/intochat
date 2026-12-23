@@ -1,4 +1,3 @@
-using IntoChat.Modules.AI.Resonance;
 using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.Logging;
 

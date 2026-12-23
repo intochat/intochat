@@ -1,5 +1,4 @@
 using System.ClientModel;
-using IntoChat.Modules.AI.Connections;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Voice;
 using Microsoft.Extensions.AI;

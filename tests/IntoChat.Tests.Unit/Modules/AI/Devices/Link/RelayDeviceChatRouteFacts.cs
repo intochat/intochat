@@ -2,7 +2,6 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Machine;
@@ -12,7 +11,6 @@ using IntoChat.Modules.Devices.Link;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.External;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace IntoChat.Modules.Devices.Tests.Unit.Link;

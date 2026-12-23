@@ -1,6 +1,4 @@
 using System.Text.Json.Serialization;
-using IntoChat.UI;
-using IntoChat.UI.Commands;
 
 namespace IntoChat.Modules.Apps;
 

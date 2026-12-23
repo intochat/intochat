@@ -1,6 +1,5 @@
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http;
-using IntoChat.Modules.Identity.Edge;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;

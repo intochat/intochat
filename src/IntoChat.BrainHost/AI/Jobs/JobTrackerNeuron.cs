@@ -1,6 +1,5 @@
 using IntoChat.Invocation;
 using IntoChat.Jobs;
-using IntoChat.Neurons;
 
 namespace IntoChat.Modules.AI;
 

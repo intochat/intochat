@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.Capabilities.Storage;
 using IntoChat.Operations;
-using IntoChat.Host.Http.Storage;
 
 namespace IntoChat.Host.Http.Tests.Integration;
 

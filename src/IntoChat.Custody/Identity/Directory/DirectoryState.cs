@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using DigitalBrain;
 using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Host.Directory;

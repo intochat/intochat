@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Cryptography;

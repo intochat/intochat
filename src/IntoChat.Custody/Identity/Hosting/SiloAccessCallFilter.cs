@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Access;
-using IntoChat.Capabilities;
 using IntoChat.Host.Persistence;
 
 namespace IntoChat.Modules.Identity.Hosting;

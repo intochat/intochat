@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Contracts;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;

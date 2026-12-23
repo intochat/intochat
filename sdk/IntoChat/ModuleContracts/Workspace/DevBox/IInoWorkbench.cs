@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
 using IntoChat.Jobs;
-using IntoChat.Modules.AI;
 
 namespace IntoChat.Modules.Apps.DevBox;
 

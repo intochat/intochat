@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
 using IntoChat.Tests.Browser.Scenarios;
-using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Microsoft.Playwright.Tests.Browser;
 
