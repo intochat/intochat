@@ -5,7 +5,7 @@ namespace IntoChat.Modules.Flutter.Compute;
 [NeuronAlias("compute"), DefaultNeuronType("ui.compute")]
 public interface ICompute
 {
-    [IntoChat.Contracts.ReadOnlyCall] Task<ComputeState> Read();
+    [Orleans.Concurrency.ReadOnly] Task<ComputeState> Read();
     Task<ComputeState> Record(string key, long micros);
 
     Task<ComputeState> SetBudget(long monthlyBudgetMicros);

@@ -128,10 +128,10 @@ public interface IWorkingMemory
     static NeuronId NeuronIdOf(BrainId brain, string key = DefaultKey) => new(brain, NeuronType, key);
     static string Key(BrainId brain, string key = DefaultKey) => NeuronIdOf(brain, key).FullKey();
 
-    [ReadOnlyCall, Interleaves] Task<WorkingMemorySnapshot> Read();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<WorkingMemorySnapshot> Read();
 
     [Description("Read the minimal startup context pack (SOUL, USER, PROJECT, frozen 2.5 KB scratchpad, and brief catalog index without dumping brief bodies).")]
-    [ReadOnlyCall, Interleaves] Task<WorkingMemoryStartupPack> ReadStartupPack();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<WorkingMemoryStartupPack> ReadStartupPack();
 
     [Description("Freeze the live working scratchpad for a session so mid-session writes apply on the next session without invalidating the prompt prefix.")]
     Task<WorkingMemoryStartupPack> FreezeSession(string sessionId);
@@ -148,7 +148,7 @@ public interface IWorkingMemory
     [Description("Set the SOUL, USER, or PROJECT context slice.")]
     Task<WorkingMemorySlice> SetSlice(WorkingMemorySliceKind kind, string content);
 
-    [ReadOnlyCall, Interleaves] Task<WorkingMemorySlice?> GetSlice(WorkingMemorySliceKind kind);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<WorkingMemorySlice?> GetSlice(WorkingMemorySliceKind kind);
 
     [Description("Store or update a named context brief that agents lazy-load on demand.")]
     Task<ContextBriefSummary> PutBrief(string key, string title, string category, string content);
@@ -156,8 +156,8 @@ public interface IWorkingMemory
     [Description("Delete a named context brief.")] Task<bool> RemoveBrief(string key);
 
     [Description("Lazy-load the full body of a single context brief by key.")]
-    [ReadOnlyCall, Interleaves] Task<ContextBrief?> GetBrief(string key);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<ContextBrief?> GetBrief(string key);
 
     [Description("List available context brief summaries without loading their full bodies.")]
-    [ReadOnlyCall, Interleaves] Task<ContextBriefSummary[]> ListBriefs(string? category = null);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<ContextBriefSummary[]> ListBriefs(string? category = null);
 }

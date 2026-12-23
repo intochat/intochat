@@ -47,11 +47,11 @@ public interface IVennSystemOne
     Task<VennSystemOneState> RecordOutcome(string domain, string contextSummary, float[] embedding, string action, double outcomeScore = 1.0);
     Task<VennSystemOneState> LearnFromText(string domain, string contextText, string action, double outcomeScore = 1.0, bool autoCompile = true);
     Task<VennSystemOneState> CompileHead(double? abstentionThreshold = null);
-    [ReadOnlyCall] Task<VennChoiceResult> Choose(float[] queryEmbedding, string[]? candidateActions = null);
-    [ReadOnlyCall] Task<VennChoiceResult> ChooseForText(string contextText, string[]? candidateActions = null);
-    [ReadOnlyCall] Task<VennScoreResult> Score(float[] queryEmbedding);
-    [ReadOnlyCall] Task<VennScoreResult> ScoreForText(string contextText);
-    [ReadOnlyCall] Task<VennNoulResult> Noul(float[] queryEmbedding, string positiveAction);
-    [ReadOnlyCall] Task<VennNoulResult> NoulForText(string contextText, string positiveAction);
-    [ReadOnlyCall] Task<VennSystemOneState> ReadStatus();
+    [Orleans.Concurrency.ReadOnly] Task<VennChoiceResult> Choose(float[] queryEmbedding, string[]? candidateActions = null);
+    [Orleans.Concurrency.ReadOnly] Task<VennChoiceResult> ChooseForText(string contextText, string[]? candidateActions = null);
+    [Orleans.Concurrency.ReadOnly] Task<VennScoreResult> Score(float[] queryEmbedding);
+    [Orleans.Concurrency.ReadOnly] Task<VennScoreResult> ScoreForText(string contextText);
+    [Orleans.Concurrency.ReadOnly] Task<VennNoulResult> Noul(float[] queryEmbedding, string positiveAction);
+    [Orleans.Concurrency.ReadOnly] Task<VennNoulResult> NoulForText(string contextText, string positiveAction);
+    [Orleans.Concurrency.ReadOnly] Task<VennSystemOneState> ReadStatus();
 }

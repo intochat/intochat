@@ -10,7 +10,7 @@ public interface IWebBrowser
 {
     Task Navigate(string uri, string? title = null);
     Task Configure(string playwrightKey);
-    [IntoChat.Contracts.ReadOnlyCall] Task<WebBrowserView> Read();
+    [Orleans.Concurrency.ReadOnly] Task<WebBrowserView> Read();
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<BrowserConnection>))]

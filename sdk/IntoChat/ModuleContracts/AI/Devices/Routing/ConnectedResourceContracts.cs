@@ -74,22 +74,22 @@ public interface IRemotePcResource
 
     static NeuronId Key(string brainId) => new(new BrainId(brainId), "devices.pc-resource", DefaultKey);
 
-    [ReadOnlyCall, Description("List connected PCs for this brain with their online status, advertised capabilities, and consented folder labels.")]
+    [Orleans.Concurrency.ReadOnly, Description("List connected PCs for this brain with their online status, advertised capabilities, and consented folder labels.")]
     Task<ConnectedPcResourceNode[]> ListConnectedPcsAsync(CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Description("List files and directories inside a user-consented folder on a connected PC.")]
+    [Orleans.Concurrency.ReadOnly, Description("List files and directories inside a user-consented folder on a connected PC.")]
     Task<ConnectedResourceEntry[]> ListFolderAsync(string rootLabel, string relativePath = "", string? machineId = null, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Description("Read a UTF-8 text file inside a user-consented folder on a connected PC.")]
+    [Orleans.Concurrency.ReadOnly, Description("Read a UTF-8 text file inside a user-consented folder on a connected PC.")]
     Task<string> ReadFileTextAsync(string rootLabel, string relativePath, string? machineId = null, CancellationToken cancellationToken = default);
 
     [Description("Write a UTF-8 text file inside a user-consented folder on a connected PC.")]
     Task WriteFileTextAsync(string rootLabel, string relativePath, string content, string? machineId = null, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Description("Search for files matching a pattern inside a user-consented folder on a connected PC.")]
+    [Orleans.Concurrency.ReadOnly, Description("Search for files matching a pattern inside a user-consented folder on a connected PC.")]
     Task<ConnectedResourceEntry[]> SearchFolderAsync(string rootLabel, string pattern, string relativePath = "", string? machineId = null, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Description("Stat a file or directory inside a user-consented folder on a connected PC.")]
+    [Orleans.Concurrency.ReadOnly, Description("Stat a file or directory inside a user-consented folder on a connected PC.")]
     Task<ConnectedResourceEntry?> StatPathAsync(string rootLabel, string relativePath, string? machineId = null, CancellationToken cancellationToken = default);
 
     [Description("Request [PersonOnly] human approval to run a confined shell command on a connected PC. Returns status='approval_required' with a planId until approved by the person, or executes once approved.")]

@@ -56,7 +56,7 @@ public interface IIntoChatCloud
     const string TypeName = "intochat-cloud";
     const string DefaultKey = "main";
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<IntoChatCloudSnapshot> Status(CancellationToken ct = default);
 
     Task<IntoChatCloudSnapshot> ConfigureMode(

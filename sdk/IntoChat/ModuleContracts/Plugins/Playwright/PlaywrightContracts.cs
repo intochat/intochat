@@ -52,7 +52,7 @@ public interface IPageTools : IToolSource
 {
     Task<PageToolsState> Configure(PageToolsSpec spec, CancellationToken ct = default);
 
-    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<PageToolsState> Read();
 }
 

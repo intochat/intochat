@@ -7,17 +7,17 @@ public interface IConnectionRequests
 {
     static string Key(string brainId) => $"{brainId}/main";
 
-    [ReadOnlyCall] Task<ConnectorKind[]> ListKinds();
+    [Orleans.Concurrency.ReadOnly] Task<ConnectorKind[]> ListKinds();
 
-    [ReadOnlyCall] Task<ConnectionRef[]> ListPending();
+    [Orleans.Concurrency.ReadOnly] Task<ConnectionRef[]> ListPending();
 
-    [ReadOnlyCall] Task<ConnectionSummary[]> ListConnections();
+    [Orleans.Concurrency.ReadOnly] Task<ConnectionSummary[]> ListConnections();
 
     Task Reorder(string[] keys);
 
     Task<ConnectionRef> Request(string kind);
 
-    [ReadOnlyCall] Task<ConnectorOffer[]> ListOffers();
+    [Orleans.Concurrency.ReadOnly] Task<ConnectorOffer[]> ListOffers();
 }
 
 public sealed record ConnectionRef(string Kind, string Id);

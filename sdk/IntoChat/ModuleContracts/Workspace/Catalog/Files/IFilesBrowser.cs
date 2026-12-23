@@ -134,19 +134,19 @@ public sealed record FilesChanged(
 [NeuronAlias(FilesBrowserDefaults.TypeName), DefaultNeuronType(FilesBrowserDefaults.TypeName), DefaultNeuronKey(FilesBrowserDefaults.DefaultKey)]
 public interface IFilesBrowser
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<StorageSummaryDto[]> ListStorages(CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<DirectoryPageDto> Browse(string connection, string? folderId = null, string? cursor = null, int pageSize = 100, CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<SearchResultsDto> Search(string query, string? connection = null, string? withinFolderId = null, bool everywhere = false, CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<FilePreviewDto> Preview(string connection, string itemId, CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<OperationStatusDto[]> ListOperations(CancellationToken ct = default);
 
     Task<OperationStatusDto> CreateFolder(string connection, string parentFolderId, string name, CancellationToken ct = default);

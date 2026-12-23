@@ -12,8 +12,8 @@ namespace IntoChat.Modules.Postgres.Tables
         Task<AcceptedTable> Define(TableDefinition definition);
         [Shared] Task<bool> Upsert(TableValue[] key, TableValue[] values);
         [Shared] Task<bool> Delete(TableValue[] key);
-        [Shared, ReadOnlyCall] Task<TableValue[]?> Read(TableValue[] key);
-        [Shared, ReadOnlyCall] Task<TableValue[][]> Page(int offset = 0, int limit = 200);
+        [Shared, Orleans.Concurrency.ReadOnly] Task<TableValue[]?> Read(TableValue[] key);
+        [Shared, Orleans.Concurrency.ReadOnly] Task<TableValue[][]> Page(int offset = 0, int limit = 200);
     }
 
     public sealed record TableColumn(string Name, string Type);

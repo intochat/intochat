@@ -9,13 +9,13 @@ public static class ClickHouseNames
 [IntoChat.Contracts.NeuronAlias("clickhouse"), IntoChat.Contracts.DefaultNeuronType(ClickHouseNames.NeuronType)]
 public interface IClickHouse
 {
-    [IntoChat.Contracts.ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<ClickHouseQueryResult> Query(ClickHouseQuery query, CancellationToken cancellationToken = default);
 
-    [IntoChat.Contracts.ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<ClickHouseSchema> ReadSchema(ReadClickHouseSchema query, CancellationToken cancellationToken = default);
 
-    [IntoChat.Contracts.ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<ClickHouseConnection> ReadConnection(CancellationToken cancellationToken = default);
 }
 

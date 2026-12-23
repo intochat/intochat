@@ -8,7 +8,7 @@ namespace IntoChat.Modules.Flutter.Viewport;
 public interface IViewport
 {
     Task Set(WorkspaceViewRef? target, long expectedRevision);
-    [IntoChat.Contracts.ReadOnlyCall] Task<ViewportState> Read();
+    [Orleans.Concurrency.ReadOnly] Task<ViewportState> Read();
 }
 
 public sealed record ViewportState(string Name, long Revision,

@@ -75,13 +75,13 @@ public interface ICiRunnerPool
     const string ModuleId = "ci-runners";
     const string DefaultKey = "pool";
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<CiRunnerPoolSnapshot> Status(CancellationToken ct = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<string> DoctorJson(CancellationToken ct = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<string> ReadJobLogs(string podOrJobId, int tailLines = 200, CancellationToken ct = default);
 
     Task<CiRunnerPoolSnapshot> ConfigureRepositories(string[] repositories, CancellationToken ct = default);

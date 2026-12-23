@@ -3,7 +3,7 @@ namespace IntoChat.Modules.Apps;
 [IntoChat.Contracts.NeuronAlias("apps.installed-modules"), IntoChat.Contracts.DefaultNeuronType("apps.installed-modules")]
 public interface IInstalledModules
 {
-    [IntoChat.Contracts.ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<InstalledModule[]> List();
 }
 

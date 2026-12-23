@@ -19,9 +19,9 @@ public sealed record HostBrainStorage
 [NeuronAlias("kernel.announcer"), DefaultNeuronType(IntoChat.Brains.IBrain.Type), Internal]
 public interface IHostBrainAnnouncer
 {
-    [OneWayCall] Task InstanceCreated(string type, string key);
-    [OneWayCall] Task InstanceRetired(string type, string key);
-    [OneWayCall] Task TypeAdded(string name);
+    [global::Orleans.Concurrency.OneWay] Task InstanceCreated(string type, string key);
+    [global::Orleans.Concurrency.OneWay] Task InstanceRetired(string type, string key);
+    [global::Orleans.Concurrency.OneWay] Task TypeAdded(string name);
 }
 
 [Neuron(IntoChat.Brains.IBrain.Type, State = "brain")]

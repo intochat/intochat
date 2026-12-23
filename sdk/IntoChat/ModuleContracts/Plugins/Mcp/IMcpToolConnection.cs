@@ -54,21 +54,21 @@ public interface IMcpToolConnection : ITool, IToolSource
 
     static NeuronId NeuronIdOf(BrainId brain, string name) => new(brain, TypeName, KeyOf(name));
 
-    [CallTimeout(120_000)]
+    [Orleans.ResponseTimeout("00:02:00")]
     Task<McpServerState> ConnectServer(McpConnectionConfig config, CancellationToken ct = default);
 
-    [CallTimeout(120_000)]
+    [Orleans.ResponseTimeout("00:02:00")]
     Task<McpServerState> Configure(McpConnectionConfig config, CancellationToken ct = default);
 
     Task DisconnectServer(CancellationToken ct = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<McpServerState> ReadState(CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<IReadOnlyList<ToolDescriptor>> Search(string query, CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<bool> Validate(string tool, JsonElement args, CancellationToken ct = default);
 }
 

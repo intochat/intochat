@@ -8,8 +8,8 @@ namespace IntoChat.Modules.AI.SystemOne
     public interface ISystemOne
     {
         static string Key(string brainId) => $"{brainId}/main";
-        [Interleaves] Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default);
-        [Interleaves] Task<ConversationRouteDecision> RouteConversationAsync(ConversationRouteRequest request, CancellationToken ct = default);
+        [Orleans.Concurrency.AlwaysInterleave] Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default);
+        [Orleans.Concurrency.AlwaysInterleave] Task<ConversationRouteDecision> RouteConversationAsync(ConversationRouteRequest request, CancellationToken ct = default);
     }
 
     public sealed record ConversationRouteRequest(string ConversationKey, string UserMessage, string[] AvailableAgents);

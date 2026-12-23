@@ -20,12 +20,12 @@ public interface IPassengerIde
     const string McpConnectionName = "passenger";
     const string PinnedVersion = "v0.5.8";
 
-    [CallTimeout(300_000)]
+    [Orleans.ResponseTimeout("00:05:00")]
     Task<PassengerSession> Open(string? workspacePath = null, CancellationToken ct = default);
 
-    [ReadOnlyCall, CallTimeout(120_000)]
+    [Orleans.Concurrency.ReadOnly, Orleans.ResponseTimeout("00:02:00")]
     Task<IReadOnlyList<ToolDescriptor>> ListTools(string? filter = null, CancellationToken ct = default);
 
-    [CallTimeout(300_000)]
+    [Orleans.ResponseTimeout("00:05:00")]
     Task<ToolResult> RunTool(string toolName, string argsJson = "{}", CancellationToken ct = default);
 }

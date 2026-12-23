@@ -6,13 +6,13 @@ namespace IntoChat.Modules.Postgres;
 [NeuronAlias("postgres"), DefaultNeuronType("postgres")]
 public interface IPostgresServer
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<PostgresQueryResult> Query(PostgresQuery query);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<PostgresSchema> ReadSchema(ReadPostgresSchema query);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<PostgresConnection> ReadConnection();
 }
 

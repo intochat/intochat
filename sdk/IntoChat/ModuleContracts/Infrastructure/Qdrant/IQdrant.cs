@@ -29,7 +29,7 @@ public interface IQdrant
 
     Task UpsertAsync(string collection, QdrantPoint[] points, CancellationToken ct = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<QdrantHit[]> SearchAsync(
         string collection,
         float[] vector,
@@ -37,7 +37,7 @@ public interface IQdrant
         int limit = 10,
         CancellationToken ct = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<QdrantPoint[]> ScrollAsync(string collection, int limit = 256, CancellationToken ct = default, QdrantFilter? filter = null);
 
     Task DeleteAsync(string collection, QdrantFilter filter, CancellationToken ct = default)

@@ -17,13 +17,13 @@ public interface IPersonalMemory
     }
 
     [Description("Search personal memories (calls, chats, Plaud recordings, Calendar meetings, facts, and rules) via hybrid vector + lexical RRF, returning snippets and MemoryId pointers.")]
-    [CoreTool, ReadOnlyCall, Interleaves] Task<PersonalMemoryHit[]> Search(PersonalMemorySearchRequest request, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<PersonalMemoryHit[]> Search(PersonalMemorySearchRequest request, CancellationToken ct = default);
 
     [Description("Read the full authoritative state (including transcript, decisions, and action items) of one memory grain from Blob storage by its MemoryId.")]
-    [ReadOnlyCall, Interleaves] Task<MemoryEntryRecord?> ReadEntry(string memoryId, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemoryEntryRecord?> ReadEntry(string memoryId, CancellationToken ct = default);
 
     [Description("List durable memory catalog headers (newest first) across all per-memory grains in this brain.")]
-    [ReadOnlyCall, Interleaves] Task<MemoryCatalogHeader[]> ListEntries(string? kind = null, int skip = 0, int take = 100, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemoryCatalogHeader[]> ListEntries(string? kind = null, int skip = 0, int take = 100, CancellationToken ct = default);
 
     [Description("Persist one durable memory entry into its own IMemoryEntry grain Blob and project pointers into Qdrant and RelateDB.")]
     Task<MemoryEntryRecord> SaveEntry(string memoryId, MemoryEntryWrite entry, CancellationToken ct = default);
@@ -38,10 +38,10 @@ public interface IPersonalMemory
     Task<int> RebuildIndexes(CancellationToken ct = default);
 
     [Description("Fetch a collaborator dossier (organization, shared meetings, and open commitments) from RelateDB and personal memory.")]
-    [CoreTool, ReadOnlyCall, Interleaves] Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default);
 
     [Description("Read a recording's structured summary, decisions, action items, and transcript from its authoritative memory grain or RelateDB graph.")]
-    [ReadOnlyCall, Interleaves] Task<RecordingReadResult?> ReadRecording(string fileId, int? chapterIndex = null, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<RecordingReadResult?> ReadRecording(string fileId, int? chapterIndex = null, CancellationToken ct = default);
 
     Task<int> Index(MemoryCollection collection, MemoryDocument[] documents, CancellationToken ct = default);
 
@@ -51,13 +51,13 @@ public interface IPersonalMemory
 
     Task<EpisodeIngestResult> RecordEpisode(MemoryEpisodeInput episode, CancellationToken ct = default);
 
-    [ReadOnlyCall, Interleaves] Task<PersonalTurnContext> BuildTurnContext(string query, int limit = 8, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<PersonalTurnContext> BuildTurnContext(string query, int limit = 8, CancellationToken ct = default);
 
     [Description("Schedule background import of an uploaded Calendar or Plaud .sqlite attachment by attachmentId into durable memory grains, vector indexes, and the RelateDB graph.")]
     Task<string> QueueArchiveImport(string attachmentId, string? fileName = null, string? conversationKey = null, CancellationToken ct = default);
 
     [Description("List active and completed background memory import jobs and their live progress (done/total/phase).")]
-    [ReadOnlyCall, Interleaves] Task<Orchestration[]> ListImports(CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<Orchestration[]> ListImports(CancellationToken ct = default);
 
     [Description("Cancel a running or blocked background memory import job by its orchestrationId or attachmentId.")]
     Task<Orchestration?> CancelImport(string workIdOrAttachmentId, string? reason = null, CancellationToken ct = default);

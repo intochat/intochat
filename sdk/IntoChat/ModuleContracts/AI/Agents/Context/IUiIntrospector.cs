@@ -78,10 +78,10 @@ public interface IUiIntrospector
     static string Key(BrainId brain, string key = DefaultKey) => NeuronIdOf(brain, key).FullKey();
 
     [Description("Read one screen of this brain by app name (for example \"tasks\") through the screen directory: its title, generation, the keyed nodes it draws (a child's nodes under the child key path, \"panel/save\") and its view JSON. Null when no screen answers to the name.")]
-    [ReadOnlyCall, Interleaves] Task<UiScreenSnapshot?> InspectScreen(string appId);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<UiScreenSnapshot?> InspectScreen(string appId);
 
     [Description("Read every screen open in this brain's workspace through the screen directory, children included.")]
-    [ReadOnlyCall, Interleaves] Task<UiScreenSnapshot[]> InspectOpenScreens();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<UiScreenSnapshot[]> InspectOpenScreens();
 
     [Description("Explore an Aggregate state record or AggregateScreen type via Accordant AggregateExplorer, returning states, rule-checked transitions, violations, and Graphviz DOT.")]
     Task<UiStateGraphSnapshot> ExploreStateGraph(string stateOrScreenTypeName, int maxStates = 32);
@@ -89,7 +89,7 @@ public interface IUiIntrospector
     [Description("Publish an unfolded Accordant StateGraph snapshot into the introspector.")]
     Task PublishStateGraph(UiStateGraphSnapshot graph);
 
-    [ReadOnlyCall, Interleaves] Task<UiStateGraphSnapshot[]> ListStateGraphs();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<UiStateGraphSnapshot[]> ListStateGraphs();
 
     [Description("Synchronize a compact summary of the open screens and Accordant StateGraphs into an IAgentContext slice (defaults to context/ui.state).")]
     Task<UiIntrospectionReport> SyncContext(string contextKey = DefaultContextKey);

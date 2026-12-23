@@ -86,10 +86,10 @@ public interface IExperienceStore
 {
     const string DefaultKey = "apps/experiences";
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<InstalledExperienceRecord[]> ListInstalled();
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<InstalledExperienceRecord?> ReadInstalled(string experienceId);
 
     [PersonOnly("Installing an Experience requires a signed-in person.")]

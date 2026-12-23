@@ -19,6 +19,6 @@ public interface IData
 
     Task<InoToolResult> Chart(string spec);
 
-    [IntoChat.Contracts.ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<InoDataState> Read();
 }

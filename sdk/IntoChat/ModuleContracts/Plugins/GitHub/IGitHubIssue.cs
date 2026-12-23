@@ -9,7 +9,7 @@ public interface IGitHubIssue
 {
     const string KeyPattern = "{owner}/{repo}#{number}";
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<GitHubIssueState> State(CancellationToken ct = default);
 
     Task<GitHubComment> Comment(string body, CancellationToken ct = default);

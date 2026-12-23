@@ -46,7 +46,7 @@ public sealed record ProfileChanged(string Handle, int PostCount) : DigitalBrain
 [NeuronAlias("os.profile"), DefaultNeuronType("os.profile")]
 public interface IProfile
 {
-    [IntoChat.Contracts.ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<ProfileState> Read();
 
     Task<ProfileState> SetBio(string handle, string bio, string[] pinnedApps);

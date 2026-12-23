@@ -34,6 +34,6 @@ public interface ICli
 {
     const string TypeName = "cli";
 
-    [CallTimeout(300_000)]
+    [Orleans.ResponseTimeout("00:05:00")]
     Task<CliCommandResult> Execute(CliCommandRequest request, CancellationToken ct = default);
 }

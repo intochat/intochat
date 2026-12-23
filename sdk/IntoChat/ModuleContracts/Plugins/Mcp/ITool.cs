@@ -8,6 +8,6 @@ public interface ITool
 {
     Task<JsonElement> Run(string tool, JsonElement args, CancellationToken ct);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<IReadOnlyList<string>> List();
 }

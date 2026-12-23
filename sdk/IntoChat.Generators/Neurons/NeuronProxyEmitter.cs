@@ -135,7 +135,7 @@ internal static class NeuronProxyEmitter
     private static void AppendMethodBody(StringBuilder sb, IMethodSymbol method, string methodLit, string argsExpr, string interleaved, int timeoutMs, string ctExpr)
     {
         var isOneWay = method.GetAttributes().Any(static a =>
-            OsSymbolHelpers.FullName(a.AttributeClass) is "IntoChat.Contracts.OneWayCallAttribute" or "IntoChat.OneWayCallAttribute");
+            OsSymbolHelpers.FullName(a.AttributeClass) is "Orleans.Concurrency.OneWayAttribute");
         var retNamed = method.ReturnType as INamedTypeSymbol;
         var retOriginal = retNamed is not null ? OsSymbolHelpers.FullName(retNamed.OriginalDefinition) : "";
         if (isOneWay)
@@ -160,17 +160,19 @@ internal static class NeuronProxyEmitter
 
     private static bool IsInterleaved(IMethodSymbol method)
         => method.GetAttributes().Any(static a =>
-            OsSymbolHelpers.FullName(a.AttributeClass) is "IntoChat.Contracts.ReadOnlyCallAttribute" or "IntoChat.Contracts.InterleavesAttribute" or "IntoChat.ReadOnlyCallAttribute" or "IntoChat.InterleavesAttribute");
+            OsSymbolHelpers.FullName(a.AttributeClass) is "Orleans.Concurrency.ReadOnlyAttribute" or "Orleans.Concurrency.AlwaysInterleaveAttribute");
 
     private static int GetTimeoutMs(IMethodSymbol method)
     {
         foreach (var attr in method.GetAttributes())
         {
-            if (OsSymbolHelpers.FullName(attr.AttributeClass) is "IntoChat.Contracts.CallTimeoutAttribute" or "IntoChat.CallTimeoutAttribute"
+            if (OsSymbolHelpers.FullName(attr.AttributeClass) is "Orleans.ResponseTimeoutAttribute"
                 && attr.ConstructorArguments.Length > 0
-                && attr.ConstructorArguments[0].Value is int seconds && seconds > 0)
+                && attr.ConstructorArguments[0].Value is string raw
+                && TimeSpan.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+                && parsed > TimeSpan.Zero)
             {
-                return seconds * 1000;
+                return (int)parsed.TotalMilliseconds;
             }
         }
         return 0;

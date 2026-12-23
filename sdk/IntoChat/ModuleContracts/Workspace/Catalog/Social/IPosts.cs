@@ -49,7 +49,7 @@ public interface IPosts
 
     Task<string> Publish(PostDraft draft, CancellationToken ct = default);
 
-    [Shared, ReadOnlyCall]
+    [Shared, Orleans.Concurrency.ReadOnly]
     Task<PostPage> Since(long cursor = 0, CancellationToken ct = default);
 
     [Shared]

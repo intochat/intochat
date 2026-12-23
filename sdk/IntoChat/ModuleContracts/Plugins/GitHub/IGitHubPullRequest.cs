@@ -9,10 +9,10 @@ public interface IGitHubPullRequest
 {
     const string KeyPattern = "{owner}/{repo}#{number}";
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<GitHubPrState> State(CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<string> Diff(CancellationToken ct = default);
 
     Task<GitHubComment> Comment(string body, CancellationToken ct = default);

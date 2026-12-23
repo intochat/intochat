@@ -60,10 +60,10 @@ public interface IDecisionGate
 {
     const string DefaultKey = "main";
 
-    [ReadOnlyCall, Description("Evaluate candidate actions for a domain stimulus in sub-millisecond SIMD fast path or abstain.")]
+    [Orleans.Concurrency.ReadOnly, Description("Evaluate candidate actions for a domain stimulus in sub-millisecond SIMD fast path or abstain.")]
     Task<DecisionGateResult> EvaluateAsync(DecisionStimulus stimulus, CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Evaluate all compatible mounted and compiled heads for a turn in a single sub-millisecond SIMD batch without Jev escalation.")]
+    [Orleans.Concurrency.ReadOnly, Description("Evaluate all compatible mounted and compiled heads for a turn in a single sub-millisecond SIMD batch without Jev escalation.")]
     async Task<DecisionBatchResult> EvaluateBatchAsync(
         string contextText, float[]? featureVector = null, string? vectorRepresentation = null,
         bool includeEngineeringDomains = true, bool allowEscalation = false, CancellationToken ct = default)
@@ -85,7 +85,7 @@ public interface IDecisionGate
     [Description("Compile and calibrate a new decision head for the specified domain from recorded outcomes.")]
     Task<CompiledDecisionHeadDto> CompileHeadAsync(string domain, CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Read all compiled decision heads held by this brain's gate.")]
+    [Orleans.Concurrency.ReadOnly, Description("Read all compiled decision heads held by this brain's gate.")]
     Task<CompiledDecisionHeadDto[]> ReadHeadsAsync(CancellationToken ct = default);
 
     [Description("Mount or replace an overlay skill decision head and optional prototype outcome vectors for zero-shot execution.")]

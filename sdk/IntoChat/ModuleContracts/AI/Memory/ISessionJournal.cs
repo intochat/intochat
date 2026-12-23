@@ -109,10 +109,10 @@ public interface ISessionJournal
     [Description("Finalize an existing Session N block on wrap-up without creating a new block.")]
     Task<SessionJournalBlock> FinalizeSession(int? sessionNumber = null, string? date = null, string[]? openThreads = null);
 
-    [ReadOnlyCall, Interleaves] Task<SessionJournalDay?> ReadDay(string? date = null);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<SessionJournalDay?> ReadDay(string? date = null);
 
     [Description("Read returning-mode session context: today's YYYY-MM-DD log, or the latest prior day only when today has none, surfacing OpenThreads and any Project brief pointer.")]
-    [ReadOnlyCall, Interleaves] Task<SessionReturningView> ReadReturningView(string? todayDate = null);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<SessionReturningView> ReadReturningView(string? todayDate = null);
 
-    [ReadOnlyCall, Interleaves] Task<string[]> ListDates();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<string[]> ListDates();
 }

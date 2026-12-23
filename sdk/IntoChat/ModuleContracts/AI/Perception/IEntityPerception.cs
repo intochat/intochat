@@ -15,9 +15,9 @@ public interface IEntityPerception
 {
     const string DefaultKey = "main";
 
-    [ReadOnlyCall, Description("Extract a deterministic spectral feature vector from an image payload or path.")]
+    [Orleans.Concurrency.ReadOnly, Description("Extract a deterministic spectral feature vector from an image payload or path.")]
     Task<EntityPerceptionVector> InspectImageAsync(string imagePathOrUri, CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Extract a deterministic structural code-stack vector from a repository path and prompt.")]
+    [Orleans.Concurrency.ReadOnly, Description("Extract a deterministic structural code-stack vector from a repository path and prompt.")]
     Task<EntityPerceptionVector> InspectCodeTaskAsync(string workspacePath, string prompt, CancellationToken ct = default);
 }

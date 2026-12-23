@@ -42,29 +42,6 @@ public sealed class DefaultNeuronKeyAttribute(string key) : Attribute
     }
 }
 
-[AttributeUsage(AttributeTargets.Method, Inherited = false)]
-public sealed class InterleavesAttribute : Attribute;
-
-[AttributeUsage(AttributeTargets.Method, Inherited = false)]
-public sealed class ReadOnlyCallAttribute : Attribute;
-
-[AttributeUsage(AttributeTargets.Method, Inherited = false)]
-public sealed class OneWayCallAttribute : Attribute;
-
-[AttributeUsage(AttributeTargets.Method, Inherited = false)]
-public sealed class CallTimeoutAttribute : Attribute
-{
-    public CallTimeoutAttribute(int milliseconds)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(milliseconds);
-        Milliseconds = milliseconds;
-    }
-
-    public int Milliseconds { get; }
-
-    public TimeSpan Timeout => TimeSpan.FromMilliseconds(Milliseconds);
-}
-
 [AttributeUsage(AttributeTargets.Interface, Inherited = false)]
 public sealed class EntityContractAttribute(string entityId) : Attribute
 {

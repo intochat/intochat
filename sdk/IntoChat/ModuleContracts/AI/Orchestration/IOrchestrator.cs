@@ -56,12 +56,12 @@ public interface IOrchestrator
 
     Task<Orchestration> Steer(OrchestrationSteer steer, CancellationToken ct = default);
 
-    [Interleaves]
+    [Orleans.Concurrency.AlwaysInterleave]
     Task RecordIndex(Orchestration orchestration, CancellationToken ct = default) => Task.CompletedTask;
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<Orchestration?> Inspect(string? orchestrationId = null, CancellationToken ct = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<Orchestration[]> Active(bool includeRecentTerminal = false, CancellationToken ct = default);
 }

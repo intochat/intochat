@@ -18,9 +18,9 @@ public interface IDocumentationEntity
 {
     const string DefaultKey = "main";
 
-    [ReadOnlyCall, Description("Search official documentation pages matching the specified query.")]
+    [Orleans.Concurrency.ReadOnly, Description("Search official documentation pages matching the specified query.")]
     Task<DocumentationSearchHit[]> SearchOfficialDocsAsync(string query, int maxResults = 5, CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Fetch normalized content of a single official documentation page URL.")]
+    [Orleans.Concurrency.ReadOnly, Description("Fetch normalized content of a single official documentation page URL.")]
     Task<DocumentationPageSnapshot> FetchDocPageAsync(string url, CancellationToken ct = default);
 }

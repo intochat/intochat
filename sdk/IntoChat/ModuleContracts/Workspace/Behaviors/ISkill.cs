@@ -8,24 +8,23 @@ namespace IntoChat.Modules.Behaviors;
 [NeuronAlias("workspace.skill"), DefaultNeuronType("workspace.skill")]
 public interface ISkill
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     [Description("Read the live C# behavior script source, Gherkin .feature BDD test, version, and mounted status of a skill (pass skill id as key, e.g. 'ino/ino-router' or 'greeting-responder').")]
-    [CoreTool]
     Task<SkillSnapshot> Read(CancellationToken ct = default);
 
-    [Interleaves]
+    [Orleans.Concurrency.AlwaysInterleave]
     [Description("Update or create a live C# reactive skill: compiles CSharpSource, runs optional Gherkin FeatureText in-memory on TestOS, and hot-mounts when verified and consented (or stages PendingRevision if new contract consent is needed).")]
     Task<SkillEvolutionOutcome> Evolve(SkillEvolutionRequest request, CancellationToken ct = default);
 
-    [Interleaves, PersonOnly]
+    [Orleans.Concurrency.AlwaysInterleave, PersonOnly]
     [Description("Owner-only: approve and hot-mount a staged pending skill revision.")]
     Task<SkillEvolutionOutcome> ApprovePending(CancellationToken ct = default);
 
-    [Interleaves, PersonOnly]
+    [Orleans.Concurrency.AlwaysInterleave, PersonOnly]
     [Description("Owner-only: unmount this skill from IBehaviorHost.")]
     Task<bool> Unmount(CancellationToken ct = default);
 
-    [Interleaves, PersonOnly]
+    [Orleans.Concurrency.AlwaysInterleave, PersonOnly]
     Task<SkillSnapshot> SyncInstalled(SkillInstalledSeed seed, CancellationToken ct = default);
 }
 

@@ -11,19 +11,19 @@ namespace IntoChat.UI;
 [Shareable, NeuronAlias("screen")]
 public interface IScreen
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<PublishedView?> Open();
 
-    [Shared, ReadOnlyCall]
+    [Shared, Orleans.Concurrency.ReadOnly]
     Task<PublishedView?> Read(string? alias = null);
 
-    [OneWayCall]
+    [Orleans.Concurrency.OneWay]
     Task Request(string signal, JsonElement? args = null);
 
     [Shared]
     Task Dispatch(IntoChat.UI.Command command);
 
-    [Shared, ReadOnlyCall]
+    [Shared, Orleans.Concurrency.ReadOnly]
     Task<PublishedView?> ReadChild(string path);
 }
 

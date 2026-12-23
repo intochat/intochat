@@ -122,8 +122,8 @@ internal sealed class CallCatalog
         var parameterTypes = method.GetParameters().Select(p => p.ParameterType).ToArray();
         var impl = hostClass != contract && contract.IsInterface && contract.IsAssignableFrom(hostClass)
             ? CallPolicy.FindImplementationMethod(hostClass, method) : null;
-        var readOnly = CallPolicy.Marked<ReadOnlyCallAttribute>(method, impl);
-        var isInterleaved = reentrant || readOnly || CallPolicy.Marked<InterleavesAttribute>(method, impl);
+        var readOnly = CallPolicy.Marked<Orleans.Concurrency.ReadOnlyAttribute>(method, impl);
+        var isInterleaved = reentrant || readOnly || CallPolicy.Marked<Orleans.Concurrency.AlwaysInterleaveAttribute>(method, impl);
         var scheduling = isInterleaved ? CallScheduling.Interleaved : hasInterleavesWhen ? CallScheduling.Conditional : CallScheduling.Turn;
         var (kind, resultType, isTask, streamer) = CallInvokerCompiler.AnalyzeReturnShape(method.ReturnType);
         return new CallDescriptor(method.Name, parameterTypes.Count(t => t != typeof(CancellationToken)), method.ReturnType, CallInvokerCompiler.CompileInvoker(method))

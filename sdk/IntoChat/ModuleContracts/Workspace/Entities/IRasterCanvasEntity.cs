@@ -39,7 +39,7 @@ public interface IRasterCanvasEntity
         string? parametersJson = null,
         CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Inspect raster layer dimensions and border/edge metrics for an image document.")]
+    [Orleans.Concurrency.ReadOnly, Description("Inspect raster layer dimensions and border/edge metrics for an image document.")]
     Task<RasterLayerMetrics> ReadLayerMetricsAsync(
         string imagePath,
         CancellationToken ct = default);

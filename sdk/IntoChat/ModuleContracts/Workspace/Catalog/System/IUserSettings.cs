@@ -91,7 +91,7 @@ public interface IUserSettings
 
     static string Key(BrainId brainId) => $"{brainId.Value}/settings";
 
-    [IntoChat.Contracts.ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<UserSettingsState> Read();
 
     Task<UserSettingsState> Open(string section, string? item = null);

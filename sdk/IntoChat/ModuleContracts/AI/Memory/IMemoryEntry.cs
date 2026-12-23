@@ -70,7 +70,7 @@ public interface IMemoryEntry
     }
 
     [Description("Read the full authoritative state (including transcript, decisions, and action items) of one memory grain by its key.")]
-    [ReadOnlyCall, Interleaves] Task<MemoryEntryRecord?> Read(CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemoryEntryRecord?> Read(CancellationToken ct = default);
 
     [Description("Create or idempotently update this memory entry grain in durable Blob storage.")]
     Task<MemoryEntryRecord> Record(MemoryEntryWrite input, CancellationToken ct = default);
