@@ -446,7 +446,7 @@ public sealed class SandboxEndToEndIntegrationFacts
                 var kernelBuilder = WebApplication.CreateBuilder(new WebApplicationOptions
                 {
                     EnvironmentName = "Development",
-                    ApplicationName = typeof(OperatingSystemModules).Assembly.GetName().Name,
+                    ApplicationName = typeof(RuntimeModules).Assembly.GetName().Name,
                     ContentRootPath = Path.GetTempPath(),
                 });
                 kernelBuilder.WebHost.UseSetting(WebHostDefaults.PreventHostingStartupKey, "true");
@@ -474,9 +474,9 @@ public sealed class SandboxEndToEndIntegrationFacts
                 LocalRunDefaults.Apply(kernelBuilder.Configuration);
                 IntoChat.Modules.ModuleDescriptor[] modules =
                 [
-                    .. OperatingSystemModules.InProcessModules,
+                    .. RuntimeModules.LocalInProcess,
                 ];
-                kernelBuilder.AddIntoChatOSServer(server => server.AddOperatingSystem(modules));
+                kernelBuilder.AddIntoChatOSServer(server => server.AddRuntimeModules(modules));
 
                 kernelApp = kernelBuilder.Build();
                 kernelApp.MapIntoChatOSServer();

@@ -208,9 +208,9 @@ public sealed class MeshZeroTrustSecurityFacts
     [Fact]
     public void KernelDiscoversMeshModuleInComponentCatalog()
     {
-        var mesh = Assert.Single(OperatingSystemModules.Modules, m => m.Id.ToString() == "mesh");
+        var mesh = Assert.Single(RuntimeModules.All, m => m.Id.ToString() == "mesh");
         Assert.Equal(typeof(MeshModule), mesh.ModuleType);
-        Assert.Contains(typeof(MeshModule).Assembly, OperatingSystemModules.ComponentAssemblies);
+        Assert.Contains(typeof(MeshModule).Assembly, RuntimeModules.ComponentAssemblies);
     }
 
     private sealed class ManualClock(DateTimeOffset initial) : TimeProvider

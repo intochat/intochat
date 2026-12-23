@@ -124,7 +124,7 @@ public static class OsFakes
         return fakes.Configure(services =>
         {
             services.AddLogging();
-            services.TryAddSingleton(new IntoChat.Host.Modules.ModuleInventory(OperatingSystemModules.Modules));
+            services.TryAddSingleton(new IntoChat.Host.Modules.ModuleInventory(RuntimeModules.All));
             services.TryAddSingleton(FeatureCatalog.From);
             services.TryAddSingleton<FeatureLoader>();
             services.TryAddSingleton<MarketplaceView>();
@@ -280,9 +280,9 @@ public static class OsFakes
     private sealed class CompiledBrainObserver : IBrainObserver
     {
         private static readonly BrainType[] HostedTypes = new CompiledTypes(
-            new ModuleInventory(OperatingSystemModules.Modules),
+            new ModuleInventory(RuntimeModules.All),
             [],
-            [typeof(IntoChat.Apps.ShellModule).Assembly, .. OperatingSystemModules.ComponentAssemblies]).Entries;
+            [typeof(IntoChat.Apps.ShellModule).Assembly, .. RuntimeModules.ComponentAssemblies]).Entries;
 
         public Task<BrainType[]> Types(CancellationToken cancellationToken = default)
         {
