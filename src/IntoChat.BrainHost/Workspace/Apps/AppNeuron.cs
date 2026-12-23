@@ -104,7 +104,6 @@ internal sealed partial class AppNeuron(
     internal Task<string?> BuildFlow() => Task.FromResult(State.BuildFlowId);
     internal Task Progress(string state, string detail) => Lifecycle.ProgressAsync(state, detail);
     public Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, InstallStatus status, string sentence) => Lifecycle.CompleteUnitBuildAsync(attempt, hash, status, sentence);
-    internal Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null) => Lifecycle.CompleteBuildAsync(attempt, files, error, manifest);
 
     public async Task Delete()
     {

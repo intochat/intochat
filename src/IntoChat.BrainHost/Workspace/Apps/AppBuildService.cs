@@ -91,17 +91,4 @@ internal sealed class AppBuildService(
         await persist(next).ConfigureAwait(true);
         return await snapshot().ConfigureAwait(true);
     }
-
-    public async Task<AppSnapshot> CompleteBuildAsync(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest)
-    {
-        _ = files;
-        _ = manifest;
-        var state = readState();
-        if (state.Status != AppStatus.Building || attempt != state.BuildAttempt) { return await snapshot().ConfigureAwait(true); }
-        var next = state.Clone();
-        next.Status = AppStatus.Failed;
-        next.Activity = [.. next.Activity.TakeLast(AppNeuron.MaxActivity - 1), "build failed: " + (error ?? "the legacy file builder is retired; units use CompleteUnitBuild")];
-        await persist(next).ConfigureAwait(true);
-        return await snapshot().ConfigureAwait(true);
-    }
 }
