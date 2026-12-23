@@ -1,4 +1,5 @@
 using IntoChat.Apps;
+using IntoChat.Host.Configuration;
 using IntoChat.Host.Observability;
 using IntoChat.Host.Runtime;
 using IntoChat.Modules;
@@ -8,6 +9,7 @@ using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Flutter;
 using IntoChat.Modules.Options;
+using IntoChat.Modules.Web;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -22,8 +24,9 @@ public sealed class BrainHostModule : IModule
     public static ModuleDescriptor Descriptor { get; } = new(new ModuleId(ManifestName), typeof(BrainHostModule), ConfigureServices)
     {
         ContractsAssembly = AIModule.Contracts,
-        Integrations = AIModule.Integrations,
-        Connectors = AIModule.Connectors,
+        Needs = [Need.HttpClient(WebHosting.ManifestName, requestsPerMinute: 60)],
+        Integrations = [.. AIModule.Integrations, .. WebHosting.Integrations],
+        Connectors = [.. AIModule.Connectors, .. WebHosting.Connectors],
         Screens =
         [
             new(typeof(IntoChat.Apps.Codebase.CodebaseSessionScreen), "app.codebase", "codebase", "Codebase", "", "folder-tree", "Engineering", null, 0, false, static () => IntoChat.Apps.Codebase.CodebaseSessionScreen.Bundle),
@@ -43,6 +46,7 @@ public sealed class BrainHostModule : IModule
             MediaModule.ManifestName,
             WorkspaceModule.ManifestName,
             ShellModule.ManifestName,
+            WebHosting.ManifestName,
             "apps", "flutter", "ui", "os-apps",
         ],
         Settings =
@@ -51,6 +55,7 @@ public sealed class BrainHostModule : IModule
             Setting.Of<DevicesOptions>(ModuleConfiguration.ModuleOptionsSection(DevicesHosting.ManifestName)),
             Setting.Of<AppsOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("apps"))),
             Setting.Of<FlutterModuleOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("flutter"))),
+            Setting.Of<WebModuleOptions>(ModuleConfiguration.ModuleOptionsSection(WebHosting.ManifestName)),
         ],
     };
 
@@ -71,5 +76,6 @@ public sealed class BrainHostModule : IModule
         MediaModule.ConfigureServices(services, configuration);
         WorkspaceModule.ConfigureServices(services, configuration);
         ShellModule.ConfigureServices(services, configuration);
+        if (LocalRunDefaults.IsEnabled(configuration, WebHosting.ManifestName)) { WebHosting.ConfigureServices(services, configuration); }
     }
 }

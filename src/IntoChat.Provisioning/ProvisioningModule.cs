@@ -1,11 +1,16 @@
 using IntoChat.Browser;
+using IntoChat.Capabilities;
 using IntoChat.CiRunners;
+using IntoChat.Host.Configuration;
 using IntoChat.Host.Devices;
 using IntoChat.Host.Execution;
 using IntoChat.Modules;
+using IntoChat.Modules.Cli;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Plugins;
+using IntoChat.Modules.Mcp;
+using IntoChat.Modules.Passenger;
+using IntoChat.Modules.Tools;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -17,20 +22,33 @@ public sealed class ProvisioningModule : IModule
 {
     public const string ManifestName = "provisioning";
 
-    public static ModuleDescriptor Descriptor { get; } = PluginsModule.AppendTo(
-        new ModuleDescriptor(new IntoChat.Modules.Options.ModuleId(ManifestName), typeof(ProvisioningModule), ConfigureServices)
-        {
-            SubModuleIds =
-            [
-                PluginsModule.ManifestName,
-                CiRunnersModule.ManifestName,
-                BrowserModule.ManifestName,
-            ],
-            Settings =
-            [
-                Setting.Of<CiRunnerOptions>(ModuleConfiguration.ModuleOptionsSection(CiRunnersModule.ManifestName)),
-            ],
-        });
+    public static ModuleDescriptor Descriptor { get; } = new(
+        new IntoChat.Modules.Options.ModuleId(ManifestName), typeof(ProvisioningModule), ConfigureServices)
+    {
+        ContractsAssembly = typeof(IMcpToolConnection).Assembly,
+        Provides = [Capability.Storage.V1, Capability.Tools.V1],
+        Needs =
+        [
+            Need.HttpClient("mcp", requestsPerMinute: 120),
+            Need.HttpClient(PassengerBinary.HttpClientName, requestsPerMinute: 10),
+        ],
+        SubModuleIds =
+        [
+            CiRunnersModule.ManifestName,
+            BrowserModule.ManifestName,
+            "cli",
+            "mcp",
+            "tools",
+            "passenger",
+        ],
+        Settings =
+        [
+            Setting.Of<CiRunnerOptions>(ModuleConfiguration.ModuleOptionsSection(CiRunnersModule.ManifestName)),
+            Setting.Of<McpModuleOptions>(ModuleConfiguration.ModuleOptionsSection(McpHosting.ManifestName)),
+        ],
+        Actions = McpHosting.Actions,
+        Connectors = [McpHosting.Connector],
+    };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -44,7 +62,10 @@ public sealed class ProvisioningModule : IModule
             IntoChat.Host.Execution.ConfinedProcessRunners.ForCurrentPlatform(sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()));
 
         CiRunnersModule.ConfigureServices(services, configuration);
-        PluginsModule.ConfigureServices(services, configuration);
         BrowserModule.ConfigureServices(services, configuration);
+        if (LocalRunDefaults.IsEnabled(configuration, CliHosting.ManifestName)) { CliHosting.ConfigureServices(services, configuration); }
+        if (LocalRunDefaults.IsEnabled(configuration, McpHosting.ManifestName)) { McpHosting.ConfigureServices(services, configuration); }
+        if (LocalRunDefaults.IsEnabled(configuration, "tools")) { ToolsHosting.ConfigureServices(services, configuration); }
+        if (LocalRunDefaults.IsEnabled(configuration, PassengerHosting.ManifestName)) { PassengerHosting.ConfigureServices(services, configuration); }
     }
 }

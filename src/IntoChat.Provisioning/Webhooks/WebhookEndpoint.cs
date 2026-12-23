@@ -1,5 +1,4 @@
 using IntoChat.Host.Http.Webhooks;
-using IntoChat.Modules.Plugins.ConnectorKit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
@@ -30,7 +29,7 @@ internal static partial class WebhookEndpoint
     {
         try
         {
-            if (await ConnectorHttp.ReadBytesAsync(context.Request.Body, MaxBodyBytes, ct).ConfigureAwait(false) is not { } body)
+            if (await ReadBoundedBytesAsync(context.Request.Body, MaxBodyBytes, ct).ConfigureAwait(false) is not { } body)
             { context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge; return; }
             if (ReadProofHeaders(context) is not { } headers)
             { context.Response.StatusCode = StatusCodes.Status400BadRequest; return; }
@@ -88,6 +87,19 @@ internal static partial class WebhookEndpoint
         WebhookOutcome.Unknown => StatusCodes.Status404NotFound,
         _ => StatusCodes.Status503ServiceUnavailable,
     };
+
+    private static async Task<byte[]?> ReadBoundedBytesAsync(Stream stream, int maxBytes, CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[Math.Min(8192, maxBytes + 1)];
+        while (true)
+        {
+            var read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false);
+            if (read == 0) { return buffer.ToArray(); }
+            if (buffer.Length + read > maxBytes) { return null; }
+            buffer.Write(chunk, 0, read);
+        }
+    }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "A webhook delivery to {Connector} failed.")]
     private static partial void LogDeliveryFailed(ILogger logger, Exception error, string connector);
