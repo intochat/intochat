@@ -10,20 +10,20 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  http: ^1.6.0
+  http: ^1.7.0
   mime: ^2.0.0
-  uuid: ^4.6.0
-  grpc: ^5.1.0
+  uuid: ^4.7.0
+  grpc: ^5.2.1
   protobuf: ^6.1.0
   fixnum: ^1.1.1
-  gpt_markdown: ^1.2.1
-  flutter_svg: ^2.5.1
+  gpt_markdown: ^1.4.2
+  flutter_svg: ^2.6.0
   record: ^7.1.1
   web_socket_channel: ^3.0.3
-  flutter_soloud: ^5.4.0
-  flutter_webrtc: ^1.6.3
-  livekit_client: ^2.14.0
-  path_provider: ^2.1.6
+  flutter_soloud: ^5.6.1
+  flutter_webrtc: ^1.8.0
+  livekit_client: ^2.16.0
+  path_provider: ^2.1.7
   shared_preferences: ^2.5.3
   web: ^1.1.1
   url_launcher: ^6.3.2
