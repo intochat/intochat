@@ -1,7 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Invocation;
-using IntoChat.Kernel;
-using IntoChat.Scripting;
 
 namespace IntoChat.Modules.Apps.Scripts;
 
