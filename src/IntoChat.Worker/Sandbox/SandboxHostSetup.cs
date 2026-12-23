@@ -1,10 +1,7 @@
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Capabilities.Http;
-using IntoChat.Host.ServiceDefaults;
-using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Sandbox.Compiler;
-using IntoChat.Sandbox.DevBox;
 using IntoChat.Sandbox.Wire;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -41,7 +38,6 @@ internal static class SandboxHostSetup
     public static void RegisterServices(WebApplicationBuilder builder)
     {
         ConfigureKernelHttpClient(builder);
-        builder.Services.AddHttpForwarder();
         builder.Services.AddSingleton(sp => new AppSandboxHost(
             sp.GetRequiredService<IHttpClientFactory>().CreateClient("SandboxKernel"),
             sp.GetRequiredService<IConfiguration>(),
@@ -52,19 +48,14 @@ internal static class SandboxHostSetup
             scriptCompiler: sp.GetRequiredService<SandboxScriptCompiler>(),
             ruleExecutor: sp.GetRequiredService<SandboxRuleExecutor>()));
         builder.Services.AddSingleton(TimeProvider.System);
-        EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
-        builder.Services.AddEgressClient("devbox.preview", EgressPolicy.LoopbackAllowed);
-        builder.Services.AddSingleton<DevBoxAspireSupervisor>();
-        builder.Services.AddSingleton<DevBoxWorkspaceEngine>();
         builder.Services.ConfigureHttpJsonOptions(static options =>
         {
-            options.SerializerOptions.TypeInfoResolverChain.Insert(0, DevBoxWireJson.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxWireJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxHostJsonContext.Default);
         });
     }
 
-    public static void RequireSharedSecret(IEndpointConventionBuilder builder, byte[]? expectedBytes, bool allowDevBoxHeaders)
+    public static void RequireSharedSecret(IEndpointConventionBuilder builder, byte[]? expectedBytes)
     {
         if (expectedBytes is null || expectedBytes.Length == 0)
         {
@@ -73,7 +64,7 @@ internal static class SandboxHostSetup
         }
 
         builder.AddEndpointFilter(async (context, next) =>
-            IsAuthorizedRequest(context.HttpContext, expectedBytes, allowDevBoxHeaders)
+            IsAuthorizedRequest(context.HttpContext, expectedBytes)
                 ? await next(context).ConfigureAwait(false)
                 : Results.Unauthorized());
     }
@@ -110,25 +101,39 @@ internal static class SandboxHostSetup
         });
     }
 
+    internal static bool TryExtractUnixSocketPath(string? rawUriOrPath, out string socketPath)
+    {
+        socketPath = string.Empty;
+        var trimmed = rawUriOrPath?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) || !trimmed.StartsWith("unix://", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var path = trimmed["unix://".Length..];
+        if (OperatingSystem.IsWindows() && path.Length > 2 && path[0] == '/' && path[2] == ':') { path = path[1..]; }
+        if (string.IsNullOrWhiteSpace(path)) { return false; }
+        socketPath = path;
+        return true;
+    }
+
+    internal static string ToUnixUri(string socketPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(socketPath);
+        var normalized = Path.GetFullPath(socketPath).Replace('\\', '/');
+        return normalized.StartsWith('/') ? $"unix://{normalized}" : $"unix:///{normalized}";
+    }
+
     private static void PrepareSocketDirectory(string normalizedPath)
     {
         var dir = Path.GetDirectoryName(normalizedPath);
         if (!string.IsNullOrWhiteSpace(dir))
         {
-            if (OperatingSystem.IsWindows())
-            {
-                Directory.CreateDirectory(dir);
-            }
-            else
-            {
-                Directory.CreateDirectory(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            }
+            if (OperatingSystem.IsWindows()) { Directory.CreateDirectory(dir); }
+            else { Directory.CreateDirectory(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
         }
 
-        if (File.Exists(normalizedPath))
-        {
-            File.Delete(normalizedPath);
-        }
+        if (File.Exists(normalizedPath)) { File.Delete(normalizedPath); }
     }
 
     private static void ConfigureKernelHttpClient(WebApplicationBuilder builder)
@@ -155,33 +160,33 @@ internal static class SandboxHostSetup
         if (!string.IsNullOrWhiteSpace(kernelUds))
         {
             var bound = Path.GetFullPath(kernelUds);
-            http.ConfigurePrimaryHttpMessageHandler(() => Egress.UnixSocketHandler(bound));
+            http.ConfigurePrimaryHttpMessageHandler(() => CreateUnixSocketHandler(bound));
         }
     }
 
-    private static bool IsAuthorizedRequest(HttpContext http, byte[] expectedBytes, bool allowDevBoxHeaders)
-    {
-        if (allowDevBoxHeaders && http.Request.Headers.TryGetValue("X-DevBox-Token", out var devBox) && devBox.Count == 1)
+    private static SocketsHttpHandler CreateUnixSocketHandler(string socketPath)
+        => new()
         {
-            return MatchesSecret(devBox[0], expectedBytes);
-        }
-
-        if (http.Request.Headers.TryGetValue("X-Sandbox-Enroll-Key", out var enroll) && enroll.Count == 1)
-        {
-            return MatchesSecret(enroll[0], expectedBytes);
-        }
-
-        if (allowDevBoxHeaders && http.Request.Headers.TryGetValue("Authorization", out var auth) && auth.Count == 1)
-        {
-            var raw = auth[0] ?? string.Empty;
-            if (raw.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            ConnectCallback = async (_, ct) =>
             {
-                return MatchesSecret(raw["Bearer ".Length..].Trim(), expectedBytes);
-            }
-        }
+                var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                try
+                {
+                    await socket.ConnectAsync(new UnixDomainSocketEndPoint(socketPath), ct).ConfigureAwait(false);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            },
+        };
 
-        return false;
-    }
+    private static bool IsAuthorizedRequest(HttpContext http, byte[] expectedBytes)
+        => http.Request.Headers.TryGetValue("X-Sandbox-Enroll-Key", out var enroll)
+            && enroll.Count == 1
+            && MatchesSecret(enroll[0], expectedBytes);
 
     private static bool MatchesSecret(string? candidate, byte[] expected)
     {

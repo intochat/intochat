@@ -21,16 +21,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
-    <PackageReference Include="Reqnroll" />
-    <PackageReference Include="Yarp.ReverseProxy" />
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
-    <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
-    <ProjectReference Include="../IntoChat.Custody/IntoChat.Custody.csproj" />
-    <ProjectReference Include="../IntoChat.Provisioning/IntoChat.Provisioning.csproj" />
-    <ProjectReference Include="../IntoChat.BrainHost/IntoChat.BrainHost.csproj" />
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
   </ItemGroup>

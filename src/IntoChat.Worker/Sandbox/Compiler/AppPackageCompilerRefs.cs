@@ -5,7 +5,7 @@ using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using IntoChat.Provisioning.Sandbox;
+using IntoChat.Sandbox;
 using Microsoft.CodeAnalysis;
 
 namespace IntoChat.Modules.Apps;

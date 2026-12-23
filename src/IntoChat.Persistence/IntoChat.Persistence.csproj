@@ -42,7 +42,6 @@
     <InternalsVisibleTo Include="IntoChat.Provisioning" />
     <InternalsVisibleTo Include="IntoChat.BrainHost" />
     <InternalsVisibleTo Include="IntoChat.Runtime" />
-    <InternalsVisibleTo Include="IntoChat.Worker" />
     <InternalsVisibleTo Include="IntoChat.Aspire" />
     <InternalsVisibleTo Include="IntoChat.Tests.Support" />
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
