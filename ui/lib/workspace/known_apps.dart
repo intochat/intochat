@@ -156,9 +156,7 @@ bool isDynamicScreenAppId(String app) {
 
 bool Function(String app) knowsAppIn(Set<String> known) => (app) {
   final norm = normalizeOsAppId(app);
-  return known.contains(norm) ||
-      isFoldedApp(norm) ||
-      isDynamicScreenAppId(norm);
+  return known.contains(norm) || isDynamicScreenAppId(norm);
 };
 
 IcAppIconSpec iconSpecForKnownApp(String appId) =>
