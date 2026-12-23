@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.Modules.AI.Agents.Tools;
@@ -28,58 +27,9 @@ internal static class ToolBelt
         "ino_workbench_commit_and_push_worktree",
         "ino_workbench_merge_and_cleanup_worktree",
     ];
-    private const int MaxTrackedConversations = 256;
+    public static string[] ReadSticky(string? conversationKey) => [];
 
-    private static readonly ConcurrentDictionary<string, StickyEntry> StickyByConversation = new(StringComparer.Ordinal);
-
-    private sealed class StickyEntry
-    {
-        public readonly Lock Sync = new();
-        public readonly LinkedList<string> Names = new();
-        public long LastTouchedTicks = Environment.TickCount64;
-    }
-
-    public static string[] ReadSticky(string? conversationKey)
-    {
-        if (string.IsNullOrWhiteSpace(conversationKey) || !StickyByConversation.TryGetValue(conversationKey, out var entry))
-        {
-            return [];
-        }
-
-        lock (entry.Sync)
-        {
-            entry.LastTouchedTicks = Environment.TickCount64;
-            return [.. entry.Names];
-        }
-    }
-
-    public static void RecordUsed(string? conversationKey, string? toolName)
-    {
-        if (string.IsNullOrWhiteSpace(conversationKey)
-            || string.IsNullOrWhiteSpace(toolName)
-            || string.Equals(toolName, AgentToolSet.ToolsSearchName, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        TrimConversationsIfNeeded();
-        var entry = StickyByConversation.GetOrAdd(conversationKey, static _ => new StickyEntry());
-        lock (entry.Sync)
-        {
-            entry.LastTouchedTicks = Environment.TickCount64;
-            var existing = entry.Names.Find(toolName);
-            if (existing is not null)
-            {
-                entry.Names.Remove(existing);
-            }
-
-            entry.Names.AddFirst(toolName);
-            while (entry.Names.Count > MaxStickyPerConversation)
-            {
-                entry.Names.RemoveLast();
-            }
-        }
-    }
+    public static void RecordUsed(string? conversationKey, string? toolName) { }
 
     public static void EnforceCap(
         List<AITool> activeTools,
@@ -204,24 +154,6 @@ internal static class ToolBelt
         if (kept.Count < maxTools && !kept.Contains(candidate))
         {
             kept.Add(candidate);
-        }
-    }
-
-    private static void TrimConversationsIfNeeded()
-    {
-        if (StickyByConversation.Count < MaxTrackedConversations)
-        {
-            return;
-        }
-
-        var oldest = StickyByConversation
-            .OrderBy(static kv => kv.Value.LastTouchedTicks)
-            .Take(MaxTrackedConversations / 4)
-            .Select(static kv => kv.Key)
-            .ToArray();
-        foreach (var key in oldest)
-        {
-            StickyByConversation.TryRemove(key, out _);
         }
     }
 }

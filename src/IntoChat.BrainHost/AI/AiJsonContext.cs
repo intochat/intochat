@@ -118,8 +118,6 @@ internal sealed partial class SystemOneJson : JsonSerializerContext;
 [JsonSerializable(typeof(ScreenActFallbackResult))]
 [JsonSerializable(typeof(ToolSearchMatchResult))]
 [JsonSerializable(typeof(ToolSearchMatchResult[]))]
-[JsonSerializable(typeof(ArtCraftActivateStudioResult))]
-[JsonSerializable(typeof(PassengerActivateIdeResult))]
 internal sealed partial class AgentToolSetJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]

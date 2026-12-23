@@ -3,8 +3,6 @@ using IntoChat.Brains;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.ArtCraft;
-using IntoChat.Modules.Passenger;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -95,9 +93,7 @@ internal static class AgentTurnOptionsBuilder
         var preferred = hasEngIntent
             ? [.. (effectivePlan.PreferredToolNames ?? []).Concat(ToolBelt.EngineeringBaselineTools).Distinct(StringComparer.Ordinal)]
             : effectivePlan.PreferredToolNames;
-        var addedDynamic = TryMountToolsSearch(toolSurface, options, additionalTools, cap)
-            | TryMountArtCraftActivation(toolSurface, effectivePlan, options, additionalTools, edge, logger)
-            | TryMountPassengerIdeActivation(toolSurface, effectivePlan, options, additionalTools, edge, logger);
+        var addedDynamic = TryMountToolsSearch(toolSurface, options, additionalTools, cap);
         if (addedDynamic && toolSurface.ActiveTools.Count > cap)
         {
             ToolBelt.EnforceCap(toolSurface.ActiveTools, effectivePlan.Conversation, effectivePlan.FastPath, preferred, cap);
@@ -119,42 +115,6 @@ internal static class AgentTurnOptionsBuilder
         toolSurface.AllTools.Add(searchFn);
         toolSurface.ActiveTools.Add(searchFn);
         additionalTools.Add(searchFn);
-        return true;
-    }
-
-    private static bool TryMountArtCraftActivation(
-        ActiveToolSurface toolSurface, TurnPlan effectivePlan, ChatOptions options, List<AITool> additionalTools, CallerAuthority? edge, ILogger logger)
-    {
-        if (toolSurface.Restricted is null
-            || !Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IArtCraftStudio))
-            || !Array.Exists(toolSurface.ContractTypes, static c => string.Equals(c.FullName, "IntoChat.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
-        {
-            return false;
-        }
-
-        var activateStudioFn = AgentToolSet.CreateActivateArtCraftStudioFunction(
-            toolSurface.Restricted, edge, effectivePlan.Conversation, toolSurface.RoutableTools, toolSurface.AllTools, toolSurface.ActiveTools, additionalTools, options, logger);
-        toolSurface.AllTools.Add(activateStudioFn);
-        toolSurface.ActiveTools.Add(activateStudioFn);
-        additionalTools.Add(activateStudioFn);
-        return true;
-    }
-
-    private static bool TryMountPassengerIdeActivation(
-        ActiveToolSurface toolSurface, TurnPlan effectivePlan, ChatOptions options, List<AITool> additionalTools, CallerAuthority? edge, ILogger logger)
-    {
-        if (toolSurface.Restricted is null
-            || !Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IPassengerIde))
-            || !Array.Exists(toolSurface.ContractTypes, static c => string.Equals(c.FullName, "IntoChat.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
-        {
-            return false;
-        }
-
-        var activateIdeFn = AgentToolSet.CreateActivatePassengerIdeFunction(
-            toolSurface.Restricted, edge, effectivePlan.Conversation, toolSurface.RoutableTools, toolSurface.AllTools, toolSurface.ActiveTools, additionalTools, options, logger);
-        toolSurface.AllTools.Add(activateIdeFn);
-        toolSurface.ActiveTools.Add(activateIdeFn);
-        additionalTools.Add(activateIdeFn);
         return true;
     }
 
