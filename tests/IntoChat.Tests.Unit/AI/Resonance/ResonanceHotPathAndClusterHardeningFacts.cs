@@ -1,7 +1,7 @@
 using DigitalBrain;
 using IntoChat.Graph;
 using IntoChat.Aspire.Screens;
-using IntoChat.Kernel.AspireServer;
+using IntoChat.OrleansHost;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.AI.Resonance.Application;
@@ -46,38 +46,15 @@ public sealed class ResonanceHotPathAndClusterHardeningFacts
     }
 
     [Fact]
-    public void ResolveConfiguredReplicaCount_respects_replica_count_and_csv_replicas()
-    {
-        var empty = new ConfigurationBuilder().Build();
-        Assert.Equal(1, ServerHostingExtensions.ResolveConfiguredReplicaCount(empty));
-
-        var twoCsv = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["IntoChatOS:Kernel:Replicas"] = "os-a,os-b",
-            })
-            .Build();
-        Assert.Equal(2, ServerHostingExtensions.ResolveConfiguredReplicaCount(twoCsv));
-
-        var explicitCount = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["IntoChatOS:Kernel:ReplicaCount"] = "3",
-            })
-            .Build();
-        Assert.Equal(3, ServerHostingExtensions.ResolveConfiguredReplicaCount(explicitCount));
-    }
-
-    [Fact]
     public void ConfigureSingleSiloMembership_only_applies_aggressive_single_silo_probe_when_single_silo()
     {
         var multiSilo = new ClusterMembershipOptions();
-        ServerHostingExtensions.ConfigureSingleSiloMembership(multiSilo, isDevelopment: true, isLocalhostSingleSilo: false);
+        OrleansHostHostingExtensions.ConfigureSingleSiloMembership(multiSilo, isDevelopment: true, isLocalhostSingleSilo: false);
         Assert.NotEqual(TimeSpan.FromMilliseconds(250), multiSilo.ProbeTimeout);
         Assert.NotEqual(1, multiSilo.NumVotesForDeathDeclaration);
 
         var singleSilo = new ClusterMembershipOptions();
-        ServerHostingExtensions.ConfigureSingleSiloMembership(singleSilo, isDevelopment: true, isLocalhostSingleSilo: true);
+        OrleansHostHostingExtensions.ConfigureSingleSiloMembership(singleSilo, isDevelopment: true, isLocalhostSingleSilo: true);
         Assert.Equal(TimeSpan.FromMilliseconds(250), singleSilo.ProbeTimeout);
         Assert.Equal(1, singleSilo.NumVotesForDeathDeclaration);
     }

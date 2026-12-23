@@ -10,7 +10,7 @@ using IntoChat.Testing.Orleans;
 using IntoChat.Testing;
 using IntoChat.Host.Configuration;
 using IntoChat.Kernel;
-using IntoChat.Kernel.AspireServer;
+using IntoChat.Runtime.Hosting;
 using IntoChat.Kernel.Composition.Machine;
 using IntoChat.Modules.AI.Voice;
 using IntoChat.Modules.Identity.Accounts;
@@ -104,11 +104,11 @@ internal sealed class VoiceHostHarness : IAsyncDisposable
             });
 
             LocalRunDefaults.Apply(builder.Configuration);
-            builder.AddIntoChatOSServer(server => server.AddRuntimeModules(RuntimeModules.LocalInProcess));
+            builder.AddIntoChatRuntime(RuntimeModules.LocalInProcess, configureServices: static s => s.AddRuntimeApps());
             configure?.Invoke(builder);
 
             app = builder.Build();
-            app.MapIntoChatOSServer();
+            app.MapIntoChatRuntime();
             await app.StartAsync(ct);
 
             var baseUrl = app.Urls.First();

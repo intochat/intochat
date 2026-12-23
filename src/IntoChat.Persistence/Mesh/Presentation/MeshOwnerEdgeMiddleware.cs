@@ -7,8 +7,12 @@ using IntoChat.Host.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.Mesh.Presentation;
 using IntoChat.Modules.Identity.Accounts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Kernel.AspireServer;
+namespace IntoChat.Mesh.Presentation;
 
 public static class MeshOwnerEdgeMiddleware
 {

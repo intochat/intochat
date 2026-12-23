@@ -5,7 +5,7 @@ using IntoChat.Host.Kernel;
 using IntoChat.Modules.Apps;
 using IntoChat.Capabilities.Secrets;
 
-namespace IntoChat.Kernel.AspireServer;
+namespace IntoChat.Runtime.Orleans;
 
 internal static partial class OrleansAotResponses
 {
@@ -36,6 +36,10 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Chat.ThreadKind>(services);
         AddNullableValue<IntoChat.Chat.ThreadKind>(services);
         AddEnum<IntoChat.Chat.ChatThreadAction>(services);
+        AddEnum<IntoChat.Modules.AI.Onboarding.IntelligenceMode>(services);
+        AddNullableValue<IntoChat.Modules.AI.Onboarding.IntelligenceMode>(services);
+        AddEnum<IntoChat.Modules.AI.Onboarding.SyncTopologyMode>(services);
+        AddNullableValue<IntoChat.Modules.AI.Onboarding.SyncTopologyMode>(services);
         AddEnum<IntoChat.Modules.AI.Inference.CapabilitySupport>(services);
         AddEnum<IntoChat.Modules.AI.Media.MediaOperation>(services);
         AddEnum<IntoChat.Modules.AI.Memory.MemorySourceKind>(services);
@@ -80,8 +84,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Modules.Web.SearchProvider>(services);
         AddEnum<IntoChat.Host.Boot.SovereignBootMode>(services);
         AddEnum<IntoChat.Host.Custody.MasterKeyCustodyKind>(services);
-        AddEnum<IntoChat.ComputeFabric.ComputePriority>(services);
-        AddEnum<IntoChat.ComputeFabric.ComputeBackendKind>(services);
         AddEnum<IntoChat.Graph.KnotModality>(services);
         AddNullableValue<IntoChat.Graph.KnotModality>(services);
     }

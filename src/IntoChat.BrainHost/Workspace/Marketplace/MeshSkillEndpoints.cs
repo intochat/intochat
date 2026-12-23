@@ -1,8 +1,11 @@
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Host.Mesh;
 using IntoChat.Modules.Apps;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.Kernel.AspireServer;
+namespace IntoChat.Modules.Apps;
 
 internal static class MeshSkillEndpoints
 {

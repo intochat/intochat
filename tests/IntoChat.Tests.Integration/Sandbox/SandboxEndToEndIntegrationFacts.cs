@@ -12,7 +12,7 @@ using IntoChat.Testing;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Modules;
 using IntoChat.Kernel;
-using IntoChat.Kernel.AspireServer;
+using IntoChat.Runtime.Hosting;
 using IntoChat.Kernel.Composition.Machine;
 using IntoChat.Kernel.Sandbox;
 using IntoChat.Modules.AI.Memory;
@@ -476,10 +476,10 @@ public sealed class SandboxEndToEndIntegrationFacts
                 [
                     .. RuntimeModules.LocalInProcess,
                 ];
-                kernelBuilder.AddIntoChatOSServer(server => server.AddRuntimeModules(modules));
+                kernelBuilder.AddIntoChatRuntime(modules, configureServices: static s => s.AddRuntimeApps());
 
                 kernelApp = kernelBuilder.Build();
-                kernelApp.MapIntoChatOSServer();
+                kernelApp.MapIntoChatRuntime();
                 await kernelApp.StartAsync(ct);
 
                 var kernelUrl = kernelApp.Urls.First();

@@ -9,7 +9,7 @@ using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Host.Mesh;
 using IntoChat.Apps.Skills;
-using IntoChat.Kernel.AspireServer;
+using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Identity.Accounts;
 using Microsoft.AspNetCore.Builder;

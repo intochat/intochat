@@ -27,7 +27,7 @@ using IntoChat.Host.Custody.Ephemeral;
 using IntoChat.Host.Custody.PinVault;
 using IntoChat.Host.Strategies;
 using IntoChat.Kernel;
-using IntoChat.Kernel.AspireServer;
+using IntoChat.Runtime.Hosting;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.AI.Inference;
@@ -967,7 +967,7 @@ internal static class SkillTransferVerificationSupport
         Assert.True(res.Succeeded, res.Error);
         var heads = await gateB.ReadHeadsAsync(ct);
         var alignedHead = Assert.Single(heads, h => string.Equals(h.Domain, "test.procrustes-alignment", StringComparison.Ordinal));
-        Assert.Equal(ProcrustesCompassAligner.CanonicalDimensions, alignedHead.Dimensions);
+        Assert.Equal(384, alignedHead.Dimensions);
         Assert.Equal("aligned-384", alignedHead.Representation);
 
         Assert.True(await masteryB.InhibitAsync("probe/procrustes-align", ct));
