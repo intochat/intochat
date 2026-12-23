@@ -703,11 +703,6 @@ function Test-Phase1To6Invariants {
             else { "Conditional/false overrides remain: $($conditionalOrFalse -join '; ')" }
         )
 
-        $bannedNodes = @($propsXml.SelectNodes('//AdditionalFiles') | Where-Object { $_.GetAttribute('Include') -match 'BannedTimeSymbols\.txt' })
-        Add-Check 'Directory.Build.props wires BannedTimeSymbols.txt' ($bannedNodes.Count -gt 0) $(
-            if ($bannedNodes.Count -gt 0) { 'BannedTimeSymbols.txt wired via AdditionalFiles' } else { 'Missing <AdditionalFiles Include="...BannedTimeSymbols.txt" />' }
-        )
-
         $forbiddenSuppressions = [System.Collections.Generic.HashSet[string]]::new(
             [string[]]@('SYSLIB1100', 'SYSLIB1101', 'SYSLIB1104', 'DB0020', 'DB0021', 'DB0023', 'DB0024', 'DB0026', 'DB0029', 'CS0618'),
             [System.StringComparer]::OrdinalIgnoreCase

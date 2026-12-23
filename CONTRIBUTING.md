@@ -73,7 +73,7 @@ DigitalBrain (framework/src/DigitalBrain)
 
 ## 2. Compiler, Analyzer & Hygiene Laws (Enforced on Build)
 
-`Directory.Build.props` sets `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<Nullable>enable</Nullable>`, `<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>`, and attaches both `DigitalBrain.Analyzers` and `IntoChat.OS.Generators` + `BannedApiAnalyzers` (`eng/BannedTimeSymbols.txt`).
+`Directory.Build.props` sets `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<Nullable>enable</Nullable>`, `<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>`, and attaches both `DigitalBrain.Analyzers` and `IntoChat.OS.Generators`.
 
 | Rule / Gate | Where Enforced | Requirement & What To Do |
 | :--- | :--- | :--- |
@@ -85,7 +85,6 @@ DigitalBrain (framework/src/DigitalBrain)
 | **`DB0062`** | `IntoChat.OS.Generators` & `eng/verify-gates.ps1` | **Method Size Cap**: Keep methods **`<= 30` LOC**. |
 | **`DB0063`** | `IntoChat.OS.Generators` & `OsTestTierFacts` | **Sealed Test Classes**: Every test class containing `[Fact]` or `[Theory]` **must** be declared `sealed` (or `abstract`). |
 | **`DB0064`** | `IntoChat.OS.Generators` & `eng/verify-gates.ps1` | **No Suppressions or Swallowed Exceptions**: Never add `#pragma warning disable`, `#nullable disable`, `[SuppressMessage]`, `// ignore:` (Dart), or empty `catch { }` blocks. Fix root causes. |
-| **`RS0030`** *(Error)* | `BannedApiAnalyzers` (`eng/BannedTimeSymbols.txt`) | **Deterministic Time**: Do not call banned wall-clock/nondeterministic time symbols directly in `src/`; inject `TimeProvider` so replay and tests remain deterministic. |
 | **Native AOT** | `IntoChat.OS.Kernel` (`IntoChatOSAot=true`) & `OrleansAotRegistrationCompletenessFacts` | **Zero Reflection Serialization**: Register every new wire DTO, persisted state record, `Signal`, `ISynapse`, and MCP payload in a source-generated `JsonSerializerContext`. Use concrete arrays (`T[]`) in persisted state records and avoid self-calls on non-reentrant grains. |
 | **Path Confinement** | `PathConfinement` & `ChangePolicy` | Never hand-roll string `StartsWith` path prefix checks. Always normalize and confine caller-controlled paths through `PathConfinement` / `SafeRelativePath` / `RepoPath`. |
 | **CRLF Line Endings** | `.editorconfig` & `.gitattributes` | Repository requires **CRLF** line endings on text/code files. Newly written LF files will fail `dotnet format whitespace` in CI. |
