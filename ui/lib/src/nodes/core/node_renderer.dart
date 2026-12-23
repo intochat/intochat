@@ -18,7 +18,6 @@ import '../controls/slider_view.dart';
 import '../controls/stepper_view.dart';
 import '../controls/toggle_and_button_views.dart';
 import '../controls/tree_view.dart';
-import '../data/brain_scene.dart';
 import '../data/canvas_view.dart';
 import '../data/chart_and_table_nodes.dart';
 import '../data/query_table_view.dart';
@@ -45,7 +44,6 @@ abstract final class NodeRenderer {
     SplitPaneNode() => true,
     AppShellNode() => true,
     QueryTableViewNode() => true,
-    BrainSceneNode() => true,
     CanvasViewNode() => true,
     MasterDetailNode() => true,
     WorkbenchPageNode() => true,
@@ -157,12 +155,7 @@ abstract final class NodeRenderer {
       DataTableNode() => renderDataTable(node, ctx),
       ChartNode() => renderChart(node, ctx),
       ApprovalCardNode() => renderApprovalCard(node, ctx),
-      ChoiceCardNode() => renderChoiceCard(node, ctx),
-      DraftCardNode() => renderDraftCard(node, ctx),
       RecordCardNode() => renderRecordCard(node, ctx),
-      SecretCardNode() => renderSecretCard(node, ctx),
-      JobCardNode() => renderJobCard(node, ctx),
-      BrainSceneNode() => renderBrainScene(node, ctx),
       NeuronRefNode() => renderNeuronRef(node, ctx),
       AppShellNode() => renderAppShell(node, ctx),
       NavItemNode() => renderNavItem(node, ctx),
@@ -173,7 +166,6 @@ abstract final class NodeRenderer {
       EmptyStateNode() => renderEmptyState(node, ctx),
       MetricTileNode() => renderMetricTile(node, ctx),
       AppTileNode() => renderAppTile(node, ctx),
-      DiffCardNode() => renderDiffCard(node, ctx),
       ButtonViewNode() => renderButtonView(node, ctx),
       CanvasViewNode() => renderCanvasView(node, ctx),
       CheckBoxViewNode() => renderCheckBoxView(node, ctx),
@@ -203,6 +195,12 @@ abstract final class NodeRenderer {
       ActionRowNode() => renderActionRow(node, ctx),
       ErrorBoundaryNode() => renderErrorBoundary(node, ctx),
       MasteryBadgeNode() => renderMasteryBadge(node, ctx),
+      ChoiceCardNode() ||
+      DraftCardNode() ||
+      SecretCardNode() ||
+      JobCardNode() ||
+      BrainSceneNode() ||
+      DiffCardNode() ||
       UnknownNode() => const _Unsupported(),
     };
   }
