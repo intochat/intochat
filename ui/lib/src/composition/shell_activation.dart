@@ -81,23 +81,9 @@ sealed class ShellActivation {
       );
     }
     if (kind == 'connections') {
-      final extra = <String, dynamic>{
-        for (final entry in raw.entries)
-          if (entry.key != 'kind' &&
-              entry.key != 'brainId' &&
-              entry.key != 'connector' &&
-              entry.key != 'connection')
-            entry.key: entry.value,
-      };
-      return ConnectionsActivation(
+      return WorkspaceAppActivation.settings(
         brainId: brainId,
-        connectorId: raw['connector'] is String
-            ? raw['connector'] as String
-            : null,
-        connectionId: raw['connection'] is String
-            ? raw['connection'] as String
-            : null,
-        extra: extra,
+        tab: 'connections',
       );
     }
     if (kind == 'os_uri') {

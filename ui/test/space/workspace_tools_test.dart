@@ -1,7 +1,6 @@
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/workspace/compute_usage_panel.dart';
 import 'package:intochat_os_flutter_shell/workspace/workspace_app.dart';
-import 'package:intochat_os_flutter_shell/connections/connect_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -58,9 +57,10 @@ void main() {
     final fixture = await ApplicationFixture.start(tester);
     await fixture.appState.activateAction(const {'kind': 'connections'});
     await tester.pumpAndSettle();
-    expect(find.byType(ConnectWindow), findsOneWidget);
-    Navigator.of(tester.element(find.byType(ConnectWindow))).pop();
-    await tester.pumpAndSettle();
+    expect(
+      fixture.server.requestsTo('/brains/brain-1/apps/settings/request').last.body,
+      {'operation': 'open', 'input': 'connections'},
+    );
     await fixture.openCompute();
     expect(find.byType(ComputeUsagePanel), findsOneWidget);
     await fixture.dispose();

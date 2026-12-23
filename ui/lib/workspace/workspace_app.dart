@@ -6,13 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
-import '../connections/connect_window.dart';
-import '../desktop/bar/account_profile_button.dart';
-import '../desktop/launcher/command_palette.dart';
-import '../desktop/bar/desktop_overlays.dart';
-import '../desktop/guest/guest_status_pill.dart';
-import '../desktop/shell/live_desktop_shell.dart';
+import '../host/console/command_palette.dart';
 import '../host/host_chat_first_shell.dart';
+import 'guest/guest_status_pill.dart';
+import 'profile/account_profile_button.dart';
 import '../src/calls/call_api.dart';
 import '../src/calls/call_overlay_shell.dart';
 import 'app_surface_factory.dart';
@@ -58,7 +55,7 @@ class WorkspaceApp extends StatefulWidget {
   final Future<void> Function()? onSwitchAccount;
   final Uri? initialLocation, kernelBaseUri;
   final String persistenceKey;
-  final OpenUrl? onOpenUrl;
+  final Future<void> Function(Uri url)? onOpenUrl;
   final String? statusMessage;
   final IntoChatOSUiClient? programmingClient;
   final bool? isGuest;
