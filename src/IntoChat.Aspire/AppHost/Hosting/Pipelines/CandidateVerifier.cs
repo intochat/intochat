@@ -95,12 +95,6 @@ public sealed class CandidateVerifier(IConfiguration configuration, IEgress? egr
 
     private async Task<int> BuildCandidateAsync(string repoRoot, CancellationToken ct)
     {
-        if (release is not null && configuration.GetValue<bool>("IntoChatOS:Candidate:BuildThroughRelease"))
-        {
-            var options = new DistributionOptions { RepoRoot = repoRoot, Platform = ClientPlatformTargets.Parse("sovereign-x64"), Configuration = "Release" };
-            _ = await release.AssertPackagingInputsAsync(options, ct).ConfigureAwait(false);
-        }
-
         var project = Path.Combine(repoRoot, "src", "IntoChat.Runtime", "IntoChat.Runtime.csproj");
         _logger.LogInformation("Building the candidate kernel {Project}...", project);
         var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = repoRoot, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };

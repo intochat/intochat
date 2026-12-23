@@ -1,8 +1,7 @@
 using System.Globalization;
-using IntoChat.Aspire.Hosting;
+using IntoChat.Release.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using StagedKernelPointer = IntoChat.Release.Hosting.StagedKernelPointer;
 
 namespace IntoChat.Aspire.Hosting;
 

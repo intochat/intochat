@@ -44,7 +44,7 @@ namespace IntoChat.Modules.AI.Agents.Context
         public const string StopText = "Stopped from Settings.";
         public static bool IsOwnerStop(ContextEntry? entry)
             => entry is { Name: StopEntry } && entry.EffectiveTags.Contains(ContextTags.Interrupt) && entry.Provenance?.Trust == ContextTrust.User;
-        public static readonly string[] OwnerSurfaces = ["app.settings", "chat.workspace"];
+        public static readonly string[] OwnerSurfaces = ["app.settings", "chat.shelf"];
     }
 }
 

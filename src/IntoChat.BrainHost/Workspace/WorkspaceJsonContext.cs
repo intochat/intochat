@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Apps.Session;
-using IntoChat.Modules.Apps.Swarm;
 using IntoChat.Modules.Workspace.DevBox;
 
 namespace IntoChat.Modules.Apps;
@@ -51,9 +50,6 @@ namespace IntoChat.Modules.Apps;
 [JsonSerializable(typeof(AppPublication))]
 [JsonSerializable(typeof(AppOrigin))]
 [JsonSerializable(typeof(AppInstallReceipt))]
-[JsonSerializable(typeof(SwarmScreenState))]
-[JsonSerializable(typeof(SwarmSelectTab))]
-[JsonSerializable(typeof(SwarmRefresh))]
 internal sealed partial class WorkspaceJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]

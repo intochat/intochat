@@ -1,6 +1,6 @@
-using IntoChat.UI;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.UI;
 
 namespace IntoChat.Tests.Unit.Modules.Workspace.Social;
 
@@ -18,10 +18,12 @@ public sealed class RoomAgentDefinitionFacts
         Assert.Null(definition.MemoryScopeKey);
         Assert.Equal(SenderKind.Agent, SharedRoomAgentPolicy.RoomAgentSender.Kind);
 
-        // The room filter keeps only [RoomSafe] contracts on the caller-derived surface; the room seat reads IConversation.
-        Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IConversation)));
+        Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IDummyRoomSafeContract)));
         Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IntoChat.UI.IScreen)));
     }
+
+    [RoomSafe]
+    private interface IDummyRoomSafeContract;
 
     [Fact]
     public void ConfineStripsPrivateContextsComponentOperationsToolSourcesAndMemoryScope()

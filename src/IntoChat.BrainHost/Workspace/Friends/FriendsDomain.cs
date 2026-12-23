@@ -109,8 +109,6 @@ internal static class FriendsDomain
             Friends = friends ?? current.Friends,
             Misses = misses ?? current.Misses,
             MissesSince = missesSince ?? current.MissesSince,
-            SigningKeyPkcs8 = current.SigningKeyPkcs8,
-            ExchangeKeyPkcs8 = current.ExchangeKeyPkcs8,
             IncomingRequests = incomingRequests ?? current.IncomingRequests,
             OutgoingRequests = outgoingRequests ?? current.OutgoingRequests,
         };

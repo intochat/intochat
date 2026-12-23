@@ -55,6 +55,19 @@ abstract interface class NeuronLink {
     String key, {
     Duration? timeout,
   });
+  Future<String> sendSignal(
+    String brainId,
+    String signalName,
+    Map<String, Object?> payload, {
+    Duration? timeout,
+  }) => Future.value('');
+  Future<Map<String, dynamic>?> askSignal(
+    String brainId,
+    String requestSignalName,
+    Map<String, Object?> payload,
+    String expectedReplySignalName, {
+    Duration? timeout,
+  }) => Future.value(null);
   Stream<NeuronSignal> watch(String brainId, List<WatchSourceSpec> sources);
   Future<void> shutdown();
 }
@@ -179,6 +192,46 @@ final class NeuronChannel implements NeuronLink {
     );
     if (reply.stateJson.isEmpty) return null;
     return jsonDecode(utf8.decode(reply.stateJson));
+  }
+
+  @override
+  Future<String> sendSignal(
+    String brainId,
+    String signalName,
+    Map<String, Object?> payload, {
+    Duration? timeout,
+  }) async {
+    final reply = await _client.sendSignal(
+      pb.SendSignalRequest(
+        brainId: brainId,
+        signalName: signalName,
+        payloadJson: jsonEncode(payload),
+      ),
+      options: timeout == null ? null : grpc.CallOptions(timeout: timeout),
+    );
+    return reply.causeId;
+  }
+
+  @override
+  Future<Map<String, dynamic>?> askSignal(
+    String brainId,
+    String requestSignalName,
+    Map<String, Object?> payload,
+    String expectedReplySignalName, {
+    Duration? timeout,
+  }) async {
+    final reply = await _client.askSignal(
+      pb.AskSignalRequest(
+        brainId: brainId,
+        requestSignalName: requestSignalName,
+        requestPayloadJson: jsonEncode(payload),
+        expectedReplySignalName: expectedReplySignalName,
+      ),
+      options: timeout == null ? null : grpc.CallOptions(timeout: timeout),
+    );
+    if (reply.payloadJson.isEmpty) return null;
+    final decoded = jsonDecode(reply.payloadJson);
+    return decoded is Map<String, dynamic> ? decoded : {'value': decoded};
   }
 
   @override

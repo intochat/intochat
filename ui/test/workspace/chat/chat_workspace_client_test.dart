@@ -7,20 +7,21 @@ import 'package:intochat_os_flutter_shell/workspace/chat/chat_workspace_controll
 import 'package:intochat_os_flutter_shell/workspace/shell_activation_router.dart';
 
 void main() {
-  group('BrainChatWorkspaceClient (exact C# IChatWorkspace wire parity)', () {
-    test('parses exact C# partitioned GetShelf, GetThread, CallSummaryDto, RPC args, and conversations/\$threadId signals', () async {
-      final calls = <(String, String, String, List<Object?>)>[];
+  group('BrainChatWorkspaceClient (exact C# IntoChat.Chat signal parity)', () {
+    test('parses exact C# partitioned ReadChatShelf, ReadChatThread, CallSummaryDto, signal payloads, and conversations/\$threadId signals', () async {
+      final asked = <(String, Map<String, Object?>, String)>[];
       final watched = <(String, String, String)>[];
       final signalCtrl = StreamController<Map<String, dynamic>>.broadcast();
       addTearDown(signalCtrl.close);
 
       final session = BrainSessionController(
         brainId: 'brain-owner',
-        callNeuron: (contract, key, method, args) async {
-          calls.add((contract, key, method, List<Object?>.of(args)));
-          switch (method) {
-            case 'GetShelf':
+        askSignal: (requestSignal, payload, expectedReply) async {
+          asked.add((requestSignal, Map<String, Object?>.of(payload), expectedReply));
+          switch (requestSignal) {
+            case 'chat.shelf.read':
               return {
+                'shelf': {
                 'activeThreadId': 'main',
                 'favourites': [
                   {
@@ -149,9 +150,11 @@ void main() {
                     },
                   ],
                 },
+                },
               };
-            case 'GetThread':
+            case 'chat.thread.read':
               return {
+                'page': {
                 'thread': {
                   'id': 'dm-sam',
                   'title': 'Sam Rivera',
@@ -246,49 +249,43 @@ void main() {
                     },
                   },
                 ],
+                },
               };
-            case 'GetPresence':
+            case 'chat.message.send':
               return {
-                'value': [
-                  {
-                    'account': 'acct-sam',
-                    'displayName': 'Sam Rivera',
-                    'isOnline': true,
-                    'isTyping': true,
-                    'isAgent': false,
-                  },
-                ],
+                'threadId': 'dm-sam',
+                'runId': 'run-78',
+                'revision': 20,
               };
-            case 'SendMessage':
+            case 'chat.thread.create-session':
               return {
-                'entryId': 'e-4',
-                'role': 'user',
-                'authorId': 'acct-me',
-                'authorName': 'Vhorb',
-                'text': 'Ship it',
-                'at': '2026-12-05T02:02:00Z',
-                'clientMessageId': 'cid-1',
+                'thread': {
+                  'id': 'ino-new',
+                  'kind': 'DirectAssistant',
+                  'title': 'New chat',
+                },
               };
-            case 'CreateInoSession':
+            case 'chat.thread.create-dm':
               return {
-                'id': 'ino-new',
-                'kind': 'DirectAssistant',
-                'title': 'New chat',
+                'thread': {
+                  'id': 'dm-sam',
+                  'kind': 'DirectPerson',
+                  'title': 'Sam Rivera',
+                },
               };
-            case 'CreateDm':
+            case 'chat.thread.create-room':
               return {
-                'id': 'dm-sam',
-                'kind': 'DirectPerson',
-                'title': 'Sam Rivera',
+                'thread': {
+                  'id': 'room-design',
+                  'kind': 'SharedRoom',
+                  'title': 'Design sprint',
+                },
               };
-            case 'CreateRoom':
-              return {
-                'id': 'room-design',
-                'kind': 'SharedRoom',
-                'title': 'Design sprint',
-              };
-            case 'ClearTodaySessions':
-              return {'value': 3};
+            case 'chat.thread.manage':
+              if (payload['action'] == 'ClearToday') {
+                return {'threadId': 'main', 'revision': 21, 'count': 3};
+              }
+              return {'threadId': payload['threadId'] ?? 'main', 'revision': 21};
             default:
               return const {};
           }
@@ -364,21 +361,29 @@ void main() {
       );
 
       await client.sendMessage('dm-sam', 'Ship it', clientMessageId: 'cid-1');
-      final sendCall = calls.singleWhere((c) => c.$3 == 'SendMessage');
-      expect(sendCall.$4.take(5), ['dm-sam', 'Ship it', null, null, 'cid-1']);
+      final sendCall = asked.singleWhere((c) => c.$1 == 'chat.message.send');
+      expect(sendCall.$2, {
+        'threadId': 'dm-sam',
+        'text': 'Ship it',
+        'clientMessageId': 'cid-1',
+      });
+      expect(sendCall.$3, 'chat.message.sent');
 
       await client.regenerateReply('dm-sam', 'e-2');
       final cleared = await client.clearTodaySessions();
       expect(cleared, 3);
       await client.markRead('dm-sam', 19);
 
-      final regenerateCall = calls.singleWhere(
-        (c) => c.$3 == 'RegenerateReply',
+      final regenerateCall = asked.singleWhere(
+        (c) => c.$1 == 'chat.reply.regenerate',
       );
-      expect(regenerateCall.$4, ['dm-sam', 'e-2']);
+      expect(regenerateCall.$2, {'threadId': 'dm-sam', 'replyEntryId': 'e-2'});
 
-      final markReadCall = calls.singleWhere((c) => c.$3 == 'MarkRead');
-      expect(markReadCall.$4, ['dm-sam', 19]);
+      final markReadCall = asked.singleWhere(
+        (c) => c.$1 == 'chat.thread.manage' && c.$2['action'] == 'MarkRead',
+      );
+      expect(markReadCall.$2['threadId'], 'dm-sam');
+      expect(markReadCall.$2['revision'], 19);
 
       final subs = [
         client.watchShelfChanges().listen((_) {}),
@@ -391,7 +396,7 @@ void main() {
       }
 
       expect(watched, [
-        ('chat.workspace', 'default', 'chat.shelf.changed'),
+        ('chat.shelf', 'default', 'chat.shelf.changed'),
         ('conversation', 'conversations/dm-sam', 'conversation.changed'),
         ('conversation', 'conversations/dm-sam', 'conversation.text-delta'),
         ('conversation', 'conversations/dm-sam', 'conversation.typing'),
@@ -411,52 +416,56 @@ void main() {
       var hasActiveRun = true;
       final session = BrainSessionController(
         brainId: 'brain-1',
-        callNeuron: (contract, key, method, args) async {
-          if (method == 'GetShelf') {
+        askSignal: (requestSignal, payload, expectedReply) async {
+          if (requestSignal == 'chat.shelf.read') {
             return {
-              'activeThreadId': 'dm-sam',
-              'friendsAndRooms': [
-                {
+              'shelf': {
+                'activeThreadId': 'dm-sam',
+                'friendsAndRooms': [
+                  {
+                    'id': 'dm-sam',
+                    'title': 'Sam Rivera',
+                    'kind': 'DirectPerson',
+                    'canCall': true,
+                  },
+                ],
+                'models': {
+                  'defaultModelId': 'claude-sonnet-4',
+                  'options': [
+                    {
+                      'id': 'claude-sonnet-4',
+                      'displayName': 'Claude Sonnet 4',
+                      'provider': 'Anthropic',
+                      'ready': true,
+                    },
+                  ],
+                },
+              },
+            };
+          }
+          if (requestSignal == 'chat.thread.read') {
+            return {
+              'page': {
+                'thread': {
                   'id': 'dm-sam',
                   'title': 'Sam Rivera',
                   'kind': 'DirectPerson',
                   'canCall': true,
                 },
-              ],
-              'models': {
-                'defaultModelId': 'claude-sonnet-4',
-                'options': [
+                'revision': 4,
+                'hasActiveRun': hasActiveRun,
+                'activeModelId': 'claude-sonnet-4',
+                'presence': [
                   {
-                    'id': 'claude-sonnet-4',
-                    'displayName': 'Claude Sonnet 4',
-                    'provider': 'Anthropic',
-                    'ready': true,
+                    'account': 'acct-sam',
+                    'displayName': 'Sam Rivera',
+                    'isOnline': true,
+                    'isTyping': false,
+                    'isAgent': false,
                   },
                 ],
+                'messages': const <Object?>[],
               },
-            };
-          }
-          if (method == 'GetThread') {
-            return {
-              'thread': {
-                'id': 'dm-sam',
-                'title': 'Sam Rivera',
-                'kind': 'DirectPerson',
-                'canCall': true,
-              },
-              'revision': 4,
-              'hasActiveRun': hasActiveRun,
-              'activeModelId': 'claude-sonnet-4',
-              'presence': [
-                {
-                  'account': 'acct-sam',
-                  'displayName': 'Sam Rivera',
-                  'isOnline': true,
-                  'isTyping': false,
-                  'isAgent': false,
-                },
-              ],
-              'messages': const <Object?>[],
             };
           }
           return const {};

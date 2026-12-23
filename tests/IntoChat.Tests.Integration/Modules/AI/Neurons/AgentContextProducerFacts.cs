@@ -1,11 +1,12 @@
 using IntoChat.Tests;
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Testing;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Capabilities.Secrets;
@@ -63,14 +64,14 @@ public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture
         Assert.Single(snapshot.Entries, entry => entry.Name == "recall");
     }
 
-    private static async Task<IConversation> Conversation(INeuronRuntime runtime, AgentDefinition definition)
+    private static async Task<TestChatThread> Conversation(INeuronRuntime runtime, AgentDefinition definition)
     {
-        var conversation = runtime.Get<IConversation>(runtime.Id(IConversation.Type, IConversation.KeyOf(ConversationId.New())));
+        var conversation = TestChatThread.For(runtime, ChatDefaults.KeyOf(ConversationId.New()));
         await conversation.Seat("ino", definition);
         return conversation;
     }
 
-    private static Task Settled(IConversation conversation, int runs, CancellationToken ct)
+    private static Task Settled(TestChatThread conversation, int runs, CancellationToken ct)
         => AsyncWait.ForValueAsync(
             () => conversation.Read(),
             view => view.Active is null && view.Runs.Length >= runs,
@@ -81,13 +82,11 @@ public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture
         => await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>
         {
             services.AddSingleton<IChatClient>(client);
-            // The loop resolves the surface for every turn but touches it only when a contract is composed; these turns compose none.
             services.AddSingleton(new NeuronSurface());
             services.AddSingleton<IAiCredentials, NoProviders>();
             services.AddSingleton<ISecretRedactor, NoSecrets>();
             services.AddOptions<AIOptions>();
             services.AddSingleton<ModelCatalog>();
-            services.AddSingleton(new IntoChat.Host.Conversations.ConversationDefaults(DefaultAgentId: "ino"));
         });
 
     private sealed class NoProviders : IAiCredentials

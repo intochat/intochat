@@ -27,7 +27,6 @@ internal static partial class OrleansAotResponses
     {
         AddEnum<IntoChat.Sdk.FolderAccess>(services);
         AddEnum<IntoChat.Sdk.NotificationPriority>(services);
-        AddEnum<EntryKind>(services);
         AddEnum<IntoChat.Modules.Invites.Contracts.CodePurpose>(services);
         AddEnum<IntoChat.Host.Modules.ModuleState>(services);
         AddEnum<IntoChat.UI.StatusKind>(services);

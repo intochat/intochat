@@ -210,7 +210,7 @@ void main() {
   );
 
   testWidgets(
-    'ChatThreadView submits staged voice note via IConversation.Say even when talkConversation is null',
+    'ChatThreadView submits staged voice note via chat.message.send signal even when talkConversation is null',
     (tester) async {
       const stagedVoice = AttachmentNode(
         id: 'cccccccccccccccccccccccccccccccc',
@@ -223,10 +223,8 @@ void main() {
         transcript: 'Check status',
       );
 
-      final neuronCalls =
-          <
-            ({String contract, String key, String method, List<Object?> args})
-          >[];
+      final signalAsks =
+          <({String signalName, Map<String, Object?> payload, String reply})>[];
 
       final node = ChatThreadViewNode.fromJson({
         'kind': 'chatThreadView',
@@ -259,12 +257,11 @@ void main() {
           isVoiceNote = false,
           durationMs,
         }) async => stagedVoice,
-        callNeuron: (contract, key, method, args) async {
-          neuronCalls.add((
-            contract: contract,
-            key: key,
-            method: method,
-            args: List<Object?>.of(args),
+        askSignal: (signalName, payload, expectedReply) async {
+          signalAsks.add((
+            signalName: signalName,
+            payload: Map<String, Object?>.of(payload),
+            reply: expectedReply,
           ));
           return null;
         },
@@ -286,18 +283,13 @@ void main() {
       await voiceNoteInput.onAudio!(Uint8List(32044), 'audio/wav');
       await tester.pumpAndSettle();
 
-      expect(neuronCalls, hasLength(1));
-      final call = neuronCalls.single;
-      expect(
-        call.contract,
-        'IntoChat.OS.Modules.Flutter.Conversations.IConversation',
-      );
-      expect(call.key, 'conversations/main');
-      expect(call.method, 'Say');
-      expect(call.args, hasLength(3));
-      expect(call.args[0], '');
-      expect(call.args[1], isNull);
-      expect(call.args[2], [
+      expect(signalAsks, hasLength(1));
+      final call = signalAsks.single;
+      expect(call.signalName, 'chat.message.send');
+      expect(call.reply, 'chat.message.sent');
+      expect(call.payload['threadId'], 'conversations/main');
+      expect(call.payload['text'], '');
+      expect(call.payload['attachments'], [
         {
           'id': stagedVoice.id,
           'kind': stagedVoice.kind,

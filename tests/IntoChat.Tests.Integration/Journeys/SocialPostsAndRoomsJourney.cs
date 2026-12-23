@@ -1,13 +1,13 @@
-using DigitalBrain;
 using IntoChat.Components;
 using IntoChat.Testing;
 using IntoChat.UI;
 using IntoChat.Units;
-using IntoChat.Tests.Integration.Social;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Social;
-using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Capabilities.Identity;
+using IntoChat.Tests.Integration.Social;
+using IntoChat.Tests.Support.Chat;
 using IntoChat.Tests.Support.Fakes;
 
 namespace IntoChat.Tests.Integration.Journeys;
@@ -63,19 +63,17 @@ public sealed class SocialPostsAndRoomsJourney
         await using var checklistSession = await alice.Open<RoomChecklistApp>(checklistKey, ct);
         var initialGen = checklistSession.CurrentView.Generation;
 
-        var roomId = new NeuronId(alice.Brain, IConversation.Type, "conversations/hangout");
-        var aliceRoom = alice.Get<IConversation>(roomId);
+        var roomId = ChatDefaults.ThreadId(alice.Brain, "conversations/hangout");
+        var aliceRoom = TestChatThread.For(alice, roomId);
         await aliceRoom.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Hangout");
         await aliceRoom.Pin("room.checklist", checklistKey);
         await aliceRoom.Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
 
-        // 5. Bob receives the invite on IThreadDirectory, marks presence with Here(), says "hello", and acts on the pinned checklist.
-        var bobRoomsId = new NeuronId(bob.Brain, Threads.Type, IThreadDirectory.DefaultKey);
-        var bobRooms = bob.Get<IThreadDirectory>(bobRoomsId);
-        var bobRoom = bob.Get<IConversation>(roomId);
+        var bobRooms = TestChatShelf.For(bob);
+        var bobRoom = TestChatThread.For(bob, roomId);
 
         await bobRoom.Here();
-        await bobRoom.Say("hello");
+        _ = await bobRoom.Say("hello");
 
         var roomView = await bobRoom.Read(sinceRevision: null);
         Assert.Contains(bob.Account, roomView.PresentAccounts);

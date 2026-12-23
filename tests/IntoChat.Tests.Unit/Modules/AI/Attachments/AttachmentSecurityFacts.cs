@@ -1,13 +1,12 @@
 #pragma warning disable MEAI001 // Unit tests for multimodal attachment security, UploadAsync redaction, and DownloadAsync headers.
 using System.Text;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Inference;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Chat;
 using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;

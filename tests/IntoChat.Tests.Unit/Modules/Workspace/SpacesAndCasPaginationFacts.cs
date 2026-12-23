@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.State;
@@ -10,11 +9,12 @@ using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Social;
 using IntoChat.Modules.Apps.Spaces;
-using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Capabilities.Identity;
+using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Modules.Workspace;
@@ -137,7 +137,7 @@ public sealed class SpacesAndCasPaginationFacts
             Assert.Single(releasePost.Comments, static c => c.Text == "Zero warnings!");
 
             // Seed messages in #general conversation and crystallize into a CAS-stored .intochatskill bundle
-            var generalConv = os.Get<IConversation>(new NeuronId(OwnerBrain, IConversation.Type, "space-core-eng-general"));
+            var generalConv = TestChatThread.For(os, ChatDefaults.ThreadId(OwnerBrain, "space-core-eng-general"));
             await generalConv.Post("Step 1: Verify Merkle CAS log pages.", "step-1");
             await generalConv.Post("Step 2: Crystallize reusable workflow card.", "step-2");
 
@@ -193,8 +193,8 @@ public sealed class SpacesAndCasPaginationFacts
         await using var os = CreateSpacesTestOs(cas);
 
         using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner));
-        var convId = new NeuronId(OwnerBrain, IConversation.Type, IConversation.KeyOf(ConversationId.Parse("space-scale-channel")));
-        var conv = os.Get<IConversation>(convId);
+        var convId = ChatDefaults.ThreadId(OwnerBrain, ConversationId.Parse("space-scale-channel"));
+        var conv = TestChatThread.For(os, convId);
 
         // Post 315 entries -> exceeds 200 hot window twice, sealing two 100-entry Merkle-chained CAS pages (Page 0 & Page 1)
         // and keeping 115 entries hot in grain RAM!
@@ -237,7 +237,7 @@ public sealed class SpacesAndCasPaginationFacts
         await using var os = CreateSpacesTestOs(cas);
 
         using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner));
-        var chat = os.Get<IChatWorkspace>(ChatWorkspaceDefaults.Id(OwnerBrain));
+        var chat = TestChatShelf.For(os, OwnerBrain);
         var room = await chat.CreateRoom("Sub-thread & GI Lab", [], includeAssistant: true, ct: Ct);
 
         // 1. Mention & RichEmbed parser coverage
@@ -276,9 +276,9 @@ public sealed class SpacesAndCasPaginationFacts
         Assert.Equal(rootEntryId, reply2Dto.ThreadRootEntryId);
 
         // 3. Seed an assistant turn with a GiTurnReceipt and verify 👍, ❌, and 🧠 reactions wire to GiTurnReceipt + IBrainMemory
-        var convEntry = await os.Brain.Get<IThreadDirectory>(IThreadDirectory.DefaultKey).Get(room.Id);
+        var convEntry = await chat.Get(room.Id);
         var convId = ChatWorkspaceDomain.ResolveConversationNeuronId(OwnerBrain, room.Id, convEntry);
-        var conv = os.Get<IConversation>(convId);
+        var conv = TestChatThread.For(os, convId);
         var assistantEntry = await conv.PostReply("ino", "CAS pages seal 100-entry Merkle chunks into SHA-256 storage.", cards: null, ct: Ct);
         var replyEntryId = assistantEntry.Id.Value;
         var turnRunId = EntryIds.RunOf(assistantEntry.Id) ?? replyEntryId;
@@ -329,7 +329,7 @@ public sealed class SpacesAndCasPaginationFacts
             o.Services = services;
         });
         os.RegisterCatalog();
-        os.Register<ThreadDirectoryNeuron>();
+        os.Register<ChatShelfNeuron>();
         os.Register(typeof(AIModule).Assembly);
         return os;
     }

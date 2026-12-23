@@ -1,3 +1,5 @@
+using IntoChat.Host.Configuration;
+
 namespace IntoChat.LocalSetup;
 
 public enum LauncherKind { Default, Headless, ConfigFile, Local, Preflight, Reset, Unknown }
@@ -19,13 +21,7 @@ public sealed record LauncherCommand(
     public const int UsageExitCode = 2;
     public int? ImmediateExitCode => Kind == LauncherKind.Unknown ? UsageExitCode : null;
 
-    public LocalModelOptions ModelOptions => new()
-    {
-        Model = Model ?? LocalModelOptions.DefaultModel,
-        Endpoint = Endpoint ?? LocalModelOptions.DefaultEndpoint,
-        EndpointExplicit = Endpoint is not null,
-        AllowRegistry = AllowRegistry,
-    };
+    private static string Argument(string key, string value) => $"--{key}={value}";
 
     public static LauncherCommand Parse(string[] args)
     {
@@ -39,16 +35,16 @@ public sealed record LauncherCommand(
 
     public IReadOnlyList<string> ProfileArguments() => Kind switch
     {
-        LauncherKind.Headless => [LocalSetupKeys.Argument(LocalSetupKeys.ShellEnabled, "false")],
-        LauncherKind.ConfigFile => [LocalSetupKeys.Argument(LocalSetupKeys.ConfigFile, Path.GetFullPath(ProfileWord!))],
+        LauncherKind.Headless => [Argument(IntoChatOSNames.ShellEnabledKey, "false")],
+        LauncherKind.ConfigFile => [Argument("IntoChatOS:ConfigFile", Path.GetFullPath(ProfileWord!))],
         _ => [],
     };
 
     public IReadOnlyList<string> LocalAppHostArguments(bool shellAvailable)
     {
-        var arguments = new List<string> { LocalSetupKeys.Argument(LocalSetupKeys.Topology, LocalSetupKeys.LocalTopology) };
-        if (!shellAvailable) { arguments.Add(LocalSetupKeys.Argument(LocalSetupKeys.ShellEnabled, "false")); }
-        if (Model is not null) { arguments.Add(LocalSetupKeys.Argument(LocalSetupKeys.ModelOverride, Model)); }
+        var arguments = new List<string> { Argument(IntoChatOSNames.TopologyKey, IntoChatOSNames.TopologyLocal) };
+        if (!shellAvailable) { arguments.Add(Argument(IntoChatOSNames.ShellEnabledKey, "false")); }
+        if (Model is not null) { arguments.Add(Argument(IntoChatOSNames.LocalModelKey, Model)); }
         arguments.AddRange(Remaining);
         return arguments;
     }

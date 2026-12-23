@@ -1,15 +1,14 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Neurons;
-using IntoChat.Testing;
-using IntoChat.Modules.AI;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
+using IntoChat.Testing;
+using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Modules.AI;
@@ -34,7 +33,7 @@ public sealed class AgentRunLifecycleFacts
             .Register<ConversationNeuron>();
 
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
-        var conv = os.Get<IConversation>(new NeuronId(OwnerBrain, IConversation.Type, "conversations/race-guard"));
+        var conv = TestChatThread.For(os, new NeuronId(OwnerBrain, ChatDefaults.ThreadNeuronType, "conversations/race-guard"));
         await conv.Configure(ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant, "Ino", "ino");
 
         // 1. Start Run 1 and stream a partial chunk.
@@ -91,18 +90,20 @@ public sealed class AgentRunLifecycleFacts
             o.Services = services;
         })
         .Register<ConversationNeuron>()
-        .Register<MemoryNeuron>()
-        .Register<AgentTurnEngineNeuron>();
+        .Register<MemoryNeuron>();
 
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
-        var conv = os.Brain.Get<IConversation>("conversations/pre-stop");
-        var runId = await conv.Say("Cancel me before router arrives");
+        var convId = ChatDefaults.ThreadId(OwnerBrain, "conversations/pre-stop");
+        var conv = TestChatThread.For(os, convId);
+        var runId = await conv.Say("Cancel me before router arrives", startTurn: false, ct: Ct);
         Assert.NotNull(runId);
 
-        // User hits Stop BEFORE ino-router or watchdog calls BeginReply.
-        await conv.Stop();
+        await conv.Stop(Ct);
 
-        var outcome = await os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+        await os.Activate(convId);
+        _ = os.Runtime.TryGetMountedNeuron(convId, out var mounted);
+        var neuron = Assert.IsType<ConversationNeuron>(mounted);
+        var outcome = await neuron.ExecuteTurnDeduplicatedAsync(
             new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/pre-stop", "Cancel me before router arrives", EntryIds.Said(runId!).Value),
             Ct);
 
@@ -138,14 +139,17 @@ public sealed class AgentRunLifecycleFacts
         })
         .Register<ConversationNeuron>()
         .Register<MemoryNeuron>()
-        .Register<AgentTurnEngineNeuron>()
         .Register<GatedStreamingLlmNeuron>();
 
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
-        var conv = os.Brain.Get<IConversation>("conversations/stream-cancel");
-        var runId = await conv.Say("Stream and stop");
+        var convId = ChatDefaults.ThreadId(OwnerBrain, "conversations/stream-cancel");
+        var conv = TestChatThread.For(os, convId);
+        var runId = await conv.Say("Stream and stop", startTurn: false, ct: Ct);
 
-        var turnTask = os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+        await os.Activate(convId);
+        _ = os.Runtime.TryGetMountedNeuron(convId, out var mounted);
+        var neuron = Assert.IsType<ConversationNeuron>(mounted);
+        var turnTask = neuron.ExecuteTurnDeduplicatedAsync(
             new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/stream-cancel", "Stream and stop", EntryIds.Said(runId!).Value),
             Ct);
 
@@ -185,15 +189,15 @@ public sealed class AgentRunLifecycleFacts
     {
         Assert.Equal(
             "The assistant took too long to respond. Please try again.",
-            AgentTurnEngineNeuron.SanitizeTurnError("Response did not arrive on time in 00:00:30 for message: Request S127.0.0.1:11111"));
+            AgentTurnHelpers.SanitizeTurnError("Response did not arrive on time in 00:00:30 for message: Request S127.0.0.1:11111"));
 
         Assert.Equal(
             "The assistant ran into a temporary error. Please try again.",
-            AgentTurnEngineNeuron.SanitizeTurnError("Method Invoke on neuron.host/ai.turn-engine is not marked IsAlwaysInterleave"));
+            AgentTurnHelpers.SanitizeTurnError("Method Invoke on neuron.host/ai.turn-engine is not marked IsAlwaysInterleave"));
 
         Assert.Equal(
             "Model not configured.",
-            AgentTurnEngineNeuron.SanitizeTurnError("Model not configured."));
+            AgentTurnHelpers.SanitizeTurnError("Model not configured."));
     }
 
     [Neuron("ai.llm")]

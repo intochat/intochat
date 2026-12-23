@@ -25,7 +25,7 @@ if (IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:ci-runners:Enabl
 var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis);
 var replicas = ResolveReplicas(builder.Configuration, out var isCluster);
 var kernels = builder.AddIntoChatKernelCluster(brain.Os, "../IntoChat.Runtime/IntoChat.Runtime.csproj", replicas)
-    .Select(k => AttachOptionalReferences(k.WithSovereignDeveloperCommands(), postgres, qdrant, livekit))
+    .Select(k => AttachOptionalReferences(k, postgres, qdrant, livekit))
     .ToArray();
 
 if (isCluster || kernels.Length > 1)

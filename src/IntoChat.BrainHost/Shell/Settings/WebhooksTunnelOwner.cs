@@ -8,7 +8,7 @@ public static class WebhooksTunnelOwner
 {
     public const string ShadowSite = "webhooks.tunnel";
 
-    public static readonly string[] Surfaces = ["app.settings", "chat.workspace", "app.files"];
+    public static readonly string[] Surfaces = ["app.settings", "chat.shelf", "app.files"];
 
     public static async Task<bool> IsOwner(Caller? caller, BrainId home, IBrainOwners? owners, ILogger? logger = null)
     {

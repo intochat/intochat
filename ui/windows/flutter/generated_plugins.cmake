@@ -4,7 +4,6 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   connectivity_plus
-  flutter_secure_storage_windows
   flutter_webrtc
   irondash_engine_context
   livekit_client

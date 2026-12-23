@@ -161,9 +161,9 @@ Map<String, dynamic> _fakeShelf() => {
   ],
 };
 
-Map<String, dynamic> _fakeThread(List<Object?> args) => {
+Map<String, dynamic> _fakeThread(Map<String, Object?> payload) => {
   'summary': {
-    'id': args.isNotEmpty ? '${args.first}' : 'main',
+    'id': payload['threadId']?.toString() ?? 'main',
     'title': 'general',
     'kind': 'SharedRoom',
     'trustPosture': 'OwnerTrusted',
@@ -200,9 +200,9 @@ Map<String, dynamic> _fakeThread(List<Object?> args) => {
 
 BrainSessionController _buildFakeChatSession() => BrainSessionController(
   brainId: 'brain-owner',
-  callNeuron: (contract, key, method, args) async => switch (method) {
-    'GetShelf' => _fakeShelf(),
-    'GetThread' => _fakeThread(args),
+  askSignal: (requestSignal, payload, _) async => switch (requestSignal) {
+    'chat.shelf.read' => {'shelf': _fakeShelf()},
+    'chat.thread.read' => {'page': _fakeThread(payload)},
     _ => const <String, dynamic>{},
   },
 );

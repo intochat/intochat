@@ -20,7 +20,7 @@ export 'core/neuron_ref.dart';
 export 'core/node_common.dart';
 export 'core/node_renderer.dart';
 export 'core/window_status_scope.dart';
-export 'core/wire_widget_mappers.dart';
+export 'core/node_parsers.dart';
 export 'data/brain_scene.dart';
 export 'data/canvas_view.dart';
 export 'data/chart_and_table_nodes.dart';

@@ -68,5 +68,20 @@ class RecordingLink implements NeuronLink {
     Duration? timeout,
   }) async => null;
   @override
+  Future<String> sendSignal(
+    String brainId,
+    String signalName,
+    Map<String, Object?> payload, {
+    Duration? timeout,
+  }) async => '';
+  @override
+  Future<Map<String, dynamic>?> askSignal(
+    String brainId,
+    String requestSignalName,
+    Map<String, Object?> payload,
+    String expectedReplySignalName, {
+    Duration? timeout,
+  }) async => null;
+  @override
   Future<void> shutdown() async {}
 }

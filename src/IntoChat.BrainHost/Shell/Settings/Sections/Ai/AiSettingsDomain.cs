@@ -4,6 +4,7 @@ using IntoChat.Rules;
 using IntoChat.UI.Commands;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Connections;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
@@ -164,7 +165,7 @@ public sealed partial class ModelsSettingsDomain(
         {
             if (string.IsNullOrWhiteSpace(field) || string.IsNullOrWhiteSpace(secretRef)) { continue; }
             var provider = ProviderCredentialCatalog.All.FirstOrDefault(k => string.Equals(k.SecretName, field.Trim(), StringComparison.OrdinalIgnoreCase))?.Id;
-            if (provider is null || (!BrainEntries.KeyedProviderIds.Contains(provider, StringComparer.Ordinal) && !BrainEntries.WebSearchKeyIds.Contains(provider, StringComparer.Ordinal))) { continue; }
+            if (provider is null || (!AiIntegrations.KeyedProviders.Any(p => string.Equals(AiIntegrations.IdOf(p), provider, StringComparison.Ordinal)) && provider is not ("brave" or "tavily"))) { continue; }
             if (await TryOpenSecretRefAsync(turn, secretRef, field) is not { Length: > 0 } unsealed) { continue; }
             try { await catalog.SaveProviderCredential(provider, unsealed); saved++; }
             catch (UnauthorizedAccessException ex) { turn.Log.LogWarning(ex, "SaveProviderCredential denied for {Provider}.", provider); status = "Save your brain to store durable API keys."; }

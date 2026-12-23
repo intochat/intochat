@@ -1,12 +1,11 @@
-using DigitalBrain;
 using IntoChat.Contracts;
 using IntoChat.Testing;
 using IntoChat.Modules.Apps.Agents;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Memory;
+using IntoChat.Chat;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.DependencyInjection;
 using MemoryScope = IntoChat.Modules.AI.Memory.MemoryScope;
 
@@ -190,8 +189,7 @@ public sealed class MemoryScopeIsolationFacts
         Assert.False(confined.IncludeComponentOperations);
         Assert.Null(confined.ToolSources);
 
-        // The room filter keeps only [RoomSafe] contracts on the caller-derived surface.
-        Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IConversation)));
+        Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IDummyRoomSafeContract)));
         Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IFiles)));
         Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IMemory)));
         Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IData)));
@@ -200,4 +198,7 @@ public sealed class MemoryScopeIsolationFacts
         Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { MemoryScopeKey = "memory/bots/reviewer" }));
         Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { ToolSources = ["b1/connection/mcp/x"] }));
     }
+
+    [RoomSafe]
+    private interface IDummyRoomSafeContract;
 }

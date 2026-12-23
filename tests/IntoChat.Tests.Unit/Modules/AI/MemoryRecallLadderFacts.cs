@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain;
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Http.Surface;
@@ -9,8 +8,9 @@ using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
+using IntoChat.Chat;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -125,17 +125,17 @@ public sealed class MemoryRecallLadderFacts
     public async Task ReadTranscriptReturnsTheExactTurnOnlyToScopesThatBelongToTheThread()
     {
         await using var os = Os();
-        var room = new NeuronId(Brain, IConversation.Type, "conversations/squad-ladder");
+        var room = ChatDefaults.ThreadId(Brain, "conversations/squad-ladder");
         var manifest = new AppManifest("Alpha", "Alpha bot", [], [], [], Agent: new AppAgent("ALPHA_BOT", Handle: "@alpha", MemoryScope: IntoChat.Modules.Apps.MemoryScope.IsolatedBotScope));
         var alpha = AgentAppPolicy.Definition(manifest, null, "alpha", Brain.Value) with { ToolSources = null };
 
         string runId;
         using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
         {
-            var conversation = os.Get<IConversation>(room);
+            var conversation = TestChatThread.For(os, room);
             await conversation.Configure(ThreadTrustPosture.OwnerTrusted, ThreadKind.Squad, "Ladder", leadAgentId: "agent-alpha");
             await conversation.Seat("agent-alpha", alpha);
-            await conversation.Say("Remember the LADDER_TOKEN for later.");
+            _ = await conversation.Say("Remember the LADDER_TOKEN for later.", startTurn: false);
             var view = await conversation.Read();
             var promptEntry = view.Entries.OfType<Said>().First(static s => s.Text.Contains("LADDER_TOKEN", StringComparison.Ordinal));
             runId = EntryIds.RunOf(promptEntry.Id)!;
@@ -171,7 +171,7 @@ public sealed class MemoryRecallLadderFacts
     {
         await using var os = Os();
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
-        var room = os.Get<IConversation>(new NeuronId(Brain, IConversation.Type, "conversations/room-shared"));
+        var room = TestChatThread.For(os, ChatDefaults.ThreadId(Brain, "conversations/room-shared"));
         await room.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Friends");
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Memory(os, "memory").ReadTranscript("room-shared", "any-turn"));

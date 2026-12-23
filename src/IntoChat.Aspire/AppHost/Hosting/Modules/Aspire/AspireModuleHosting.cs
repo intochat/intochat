@@ -4,7 +4,6 @@ using Aspire.Hosting.Yarp.Transforms;
 using IntoChat.Modules.Configuration;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Host.Configuration;
-using IntoChat.Host.Configuration;
 using AspireSdk = Aspire;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

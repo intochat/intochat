@@ -6,7 +6,7 @@ import 'package:intochat_os_flutter_shell/src/nodes/cards/record_card.dart';
 import 'package:intochat_os_flutter_shell/src/primitives/primitives.dart';
 import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import '../core/node_common.dart';
-import '../core/wire_widget_mappers.dart';
+import '../core/node_parsers.dart';
 import '../node_context.dart';
 
 Widget renderApprovalCard(ApprovalCardNode node, NodeContext ctx) {

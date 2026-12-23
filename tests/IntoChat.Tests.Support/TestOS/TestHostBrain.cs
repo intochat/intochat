@@ -1,7 +1,8 @@
 using System.Reflection;
-using IntoChat.Contracts;
 using DigitalBrain.Engine;
+using IntoChat.Contracts;
 using IntoChat.Invocation;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Testing;
 

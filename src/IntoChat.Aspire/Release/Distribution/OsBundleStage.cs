@@ -49,7 +49,6 @@ public static class OsBundleStage
             await BuildFlutterDesktopShellAsync(Path.Combine(options.RepoRoot, "ui"), layout, options.Platform, cancellationToken).ConfigureAwait(false);
         }
 
-        await StageCompanionsIfEnabledAsync(options.RepoRoot, rid, cancellationToken).ConfigureAwait(false);
         StageCompanionRuntimeBinariesIfPresent(options.RepoRoot, rid, layout);
         await OsBundleLaunchers.EnsureRootLaunchersAndMainExecutableAsync(layout, cancellationToken).ConfigureAwait(false);
         return layout;
@@ -146,9 +145,6 @@ public static class OsBundleStage
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
         }
     }
-
-    private static Task StageCompanionsIfEnabledAsync(string repoRoot, string rid, CancellationToken ct)
-        => Task.CompletedTask;
 
     private static void PrepareMacAppBundleDirs(OsBundleLayout layout, string? repoRoot)
     {

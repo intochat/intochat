@@ -1,6 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Components;
 using IntoChat.UI;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Testing;
 
@@ -96,6 +97,8 @@ public sealed class Person
     public Caller Caller { get; }
 
     public IBrain Client => _runtime.ForBrain(Brain);
+
+    public IServiceProvider Services => _runtime.Services;
 
     public IResourceGrantStore ResourceGrants => Services.GetRequiredService<IResourceGrantStore>();
 

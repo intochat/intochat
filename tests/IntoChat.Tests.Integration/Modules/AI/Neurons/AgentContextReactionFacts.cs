@@ -1,12 +1,12 @@
 using IntoChat.Tests;
 using System.Runtime.CompilerServices;
-using DigitalBrain;
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Testing;
+using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Capabilities.Secrets;
@@ -70,12 +70,12 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
         Assert.False((await Until(conversation, view => !view.Blocked, ct)).Blocked);
     }
 
-    private static Task<ConversationView> Until(IConversation conversation, Func<ConversationView, bool> done, CancellationToken ct)
+    private static Task<ConversationView> Until(TestChatThread conversation, Func<ConversationView, bool> done, CancellationToken ct)
         => AsyncWait.ForValueAsync(() => conversation.Read(), done, timeout: Within, ct: ct);
 
-    private static async Task<IConversation> Conversation(INeuronRuntime runtime, string context)
+    private static async Task<TestChatThread> Conversation(INeuronRuntime runtime, string context)
     {
-        var conversation = runtime.Get<IConversation>(runtime.Id(IConversation.Type, IConversation.KeyOf(ConversationId.New())));
+        var conversation = TestChatThread.For(runtime, ChatDefaults.KeyOf(ConversationId.New()));
         await conversation.Seat("ino", new AgentDefinition { Contexts = [context] });
         return conversation;
     }
@@ -102,13 +102,11 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
         => await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>
         {
             services.AddSingleton<IChatClient>(StubChatClient.StreamingOnly((_, _, token) => Endless(started, token)));
-            // The loop resolves the surface for every turn but touches it only when a contract is composed; these turns compose none.
             services.AddSingleton(new NeuronSurface());
             services.AddSingleton<IAiCredentials, NoProviders>();
             services.AddSingleton<ISecretRedactor, NoSecrets>();
             services.AddOptions<AIOptions>();
             services.AddSingleton<ModelCatalog>();
-            services.AddSingleton(new IntoChat.Host.Conversations.ConversationDefaults(DefaultAgentId: "ino"));
         });
 
     private sealed class NoProviders : IAiCredentials

@@ -1,5 +1,4 @@
-using DigitalBrain;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Chat;
 
 namespace IntoChat.Tests.Unit.Modules.Workspace.Chat;
 
@@ -16,7 +15,7 @@ public sealed class ThreadRefFacts
         Assert.Equal("dm-1", thread.ShortKey);
         Assert.Equal("ada-brain/conversation/conversations/dm-1", thread.ToNeuronId().ToString());
         Assert.Equal("ada-brain|conversations/dm-1", thread.ToWire());
-        Assert.Equal(new NeuronId(Host, IConversation.Type, "conversations/dm-1"), thread.ToNeuronId());
+        Assert.Equal(new NeuronId(Host, ChatDefaults.ThreadNeuronType, "conversations/dm-1"), thread.ToNeuronId());
     }
 
     [Fact]
@@ -32,7 +31,7 @@ public sealed class ThreadRefFacts
     [Fact]
     public void AFullNeuronIdIsAThreadRef()
     {
-        var id = new NeuronId(Host, IConversation.Type, "conversations/c-1");
+        var id = new NeuronId(Host, ChatDefaults.ThreadNeuronType, "conversations/c-1");
 
         Assert.True(ThreadRef.TryParse(id.ToString(), out var parsed));
         Assert.Equal(id.Brain, parsed.Host);

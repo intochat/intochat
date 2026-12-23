@@ -1,11 +1,11 @@
-using DigitalBrain;
 using IntoChat.Components;
 using IntoChat.Testing;
 using IntoChat.UI;
-using IntoChat.Tests.Integration.Social;
-using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Tests.Integration.Journeys;
+using IntoChat.Tests.Integration.Social;
+using IntoChat.Tests.Support.Chat;
 using IntoChat.Tests.Support.Fakes;
 using IntoChat.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.AI;
@@ -17,8 +17,6 @@ public sealed class MultiRoomAndRoomInoFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static NeuronId IndexOf(Person person) => new(person.Brain, Threads.Type, IThreadDirectory.DefaultKey);
-
     [Fact]
     public async Task MultiRoomCreateListInviteLeaveAndReactiveSignalsWork()
     {
@@ -27,14 +25,14 @@ public sealed class MultiRoomAndRoomInoFacts
         await alice.Befriend(bob, Ct);
         await alice.Befriend(carol, Ct);
 
-        var aliceIndex = alice.Get<IThreadDirectory>(IndexOf(alice));
+        var aliceIndex = TestChatShelf.For(alice);
         var dmId = await aliceIndex.CreateShared("Bob", ThreadKind.DirectPerson, "dm-bob");
         var groupId = await aliceIndex.CreateShared("Weekend Trip", ThreadKind.SharedRoom, "trip-group");
-        await alice.Get<IConversation>(dmId).Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.DirectPerson, "Bob");
-        await alice.Get<IConversation>(dmId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
-        await alice.Get<IConversation>(groupId).Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Weekend Trip");
-        await alice.Get<IConversation>(groupId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
-        await alice.Get<IConversation>(groupId).Invite(new AccountId(carol.Account), carol.Brain, Role.Viewer);
+        await TestChatThread.For(alice, dmId).Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.DirectPerson, "Bob");
+        await TestChatThread.For(alice, dmId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
+        await TestChatThread.For(alice, groupId).Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Weekend Trip");
+        await TestChatThread.For(alice, groupId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
+        await TestChatThread.For(alice, groupId).Invite(new AccountId(carol.Account), carol.Brain, Role.Viewer);
 
         var aliceRooms = (await aliceIndex.List(archived: false)).Entries
             .Where(static e => e.TrustPosture == ThreadTrustPosture.CrossBrainShared)
@@ -43,7 +41,7 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.Contains(aliceRooms, r => r.Thread == dmId && r.Kind == ThreadKind.DirectPerson && r.IsHost);
         Assert.Contains(aliceRooms, r => r.Thread == groupId && r.Kind == ThreadKind.SharedRoom && r.IsHost);
 
-        var bobIndex = bob.Get<IThreadDirectory>(IndexOf(bob));
+        var bobIndex = TestChatShelf.For(bob);
         var bobRooms = (await bobIndex.List(archived: false)).Entries
             .Where(static e => e.TrustPosture == ThreadTrustPosture.CrossBrainShared)
             .ToArray();
@@ -52,14 +50,14 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.Contains(bobRooms, r => r.Thread == dmId && r.Kind == ThreadKind.DirectPerson && r.Title == "alice");
         Assert.Contains(bobRooms, r => r.Thread == groupId && r.Kind == ThreadKind.SharedRoom && r.Title == "Weekend Trip");
 
-        await bob.Get<IConversation>(groupId).Leave();
+        await TestChatThread.For(bob, groupId).Leave();
         await bobIndex.Leave(groupId);
         var bobRoomsAfterLeave = (await bobIndex.List(archived: false)).Entries
             .Where(static e => e.TrustPosture == ThreadTrustPosture.CrossBrainShared)
             .ToArray();
         Assert.Single(bobRoomsAfterLeave);
         Assert.DoesNotContain(bobRoomsAfterLeave, r => r.Thread == groupId);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<IConversation>(groupId).Say("after leaving"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TestChatThread.For(bob, groupId).Say("after leaving"));
 
         await using var checklist = await alice.Open<RoomChecklistApp>("collision-check", Ct);
         await checklist.Send(new AddChecklistItem("First"), Ct);
@@ -86,21 +84,21 @@ public sealed class MultiRoomAndRoomInoFacts
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
         await alice.Befriend(bob, Ct);
 
-        var aliceIndex = alice.Get<IThreadDirectory>(IndexOf(alice));
+        var aliceIndex = TestChatShelf.For(alice);
         var roomId = await aliceIndex.CreateShared("Design Sync", ThreadKind.SharedRoom, "design-sync");
-        await alice.Get<IConversation>(roomId).Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Design Sync");
-        await alice.Get<IConversation>(roomId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
+        await TestChatThread.For(alice, roomId).Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Design Sync");
+        await TestChatThread.For(alice, roomId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
 
-        await alice.Get<IConversation>(roomId).Say("Hey Bob, ready to review?");
-        await bob.Get<IConversation>(roomId).Say("Yep, let's go!");
+        _ = await TestChatThread.For(alice, roomId).Say("Hey Bob, ready to review?");
+        _ = await TestChatThread.For(bob, roomId).Say("Yep, let's go!");
         await os.Idle();
         Assert.Equal(0, recording.CallCount);
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => alice.Get<IConversation>(roomId).Say(new string('a', 32_001)));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => TestChatThread.For(alice, roomId).Say(new string('a', 32_001)));
 
-        await bob.Get<IConversation>(roomId).Say("@Ino summarize our plan");
+        _ = await TestChatThread.For(bob, roomId).Say("@Ino summarize our plan");
         await AsyncWait.EventuallyAsync(
-            async () => recording.CallCount == 1 && (await alice.Get<IConversation>(roomId).Read()).Entries.OfType<Said>().Count() == 4,
+            async () => recording.CallCount == 1 && (await TestChatThread.For(alice, roomId).Read()).Entries.OfType<Said>().Count() == 4,
             timeout: TimeSpan.FromSeconds(10),
             beforeCheck: () => os.Elapse(TimeSpan.FromMilliseconds(250), Ct),
             ct: Ct);
@@ -110,7 +108,7 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.Contains(lastRequest.Messages, m => m.AuthorName == alice.Account);
         Assert.Contains(lastRequest.Messages, m => m.AuthorName == bob.Account);
 
-        var aliceView = await alice.Get<IConversation>(roomId).Read();
+        var aliceView = await TestChatThread.For(alice, roomId).Read();
         var aliceMessages = aliceView.Entries.OfType<Said>().ToArray();
         Assert.Equal(4, aliceMessages.Length);
         Assert.Equal(SenderKind.Self, aliceMessages[0].Sender?.Kind);
@@ -120,7 +118,7 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.Equal(SenderKind.Agent, aliceMessages[3].Sender?.Kind);
         Assert.Equal(SharedRoomAgentPolicy.DefaultRoomDisplayName, aliceMessages[3].Sender?.DisplayName);
 
-        var bobView = await bob.Get<IConversation>(roomId).Read();
+        var bobView = await TestChatThread.For(bob, roomId).Read();
         var bobMessages = bobView.Entries.OfType<Said>().ToArray();
         Assert.Equal(SenderKind.Human, bobMessages[0].Sender?.Kind);
         Assert.Equal(SenderKind.Self, bobMessages[1].Sender?.Kind);
@@ -135,8 +133,8 @@ public sealed class MultiRoomAndRoomInoFacts
         await alice.Befriend(bob, Ct);
         await alice.Befriend(carol, Ct);
 
-        var roomId = new NeuronId(alice.Brain, IConversation.Type, "conversations/checklist-room");
-        var aliceRoom = alice.Get<IConversation>(roomId);
+        var roomId = ChatDefaults.ThreadId(alice.Brain, "conversations/checklist-room");
+        var aliceRoom = TestChatThread.For(alice, roomId);
         await aliceRoom.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Checklist Room");
         await aliceRoom.Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
         await aliceRoom.Invite(new AccountId(carol.Account), carol.Brain, Role.Viewer);
@@ -151,9 +149,9 @@ public sealed class MultiRoomAndRoomInoFacts
         await aliceRoom.Act("room.checklist", checklistKey, hostAddCmd);
 
         var addCmd = new Command(".", "room-checklist.add", System.Text.Json.JsonSerializer.SerializeToElement(new { label = "Reserve hotel" }));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => carol.Get<IConversation>(roomId).Act("room.checklist", checklistKey, addCmd));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TestChatThread.For(carol, roomId).Act("room.checklist", checklistKey, addCmd));
 
-        var afterAdd = await bob.Get<IConversation>(roomId).Act("room.checklist", checklistKey, addCmd);
+        var afterAdd = await TestChatThread.For(bob, roomId).Act("room.checklist", checklistKey, addCmd);
         Assert.Contains($"last updated by {bob.Account}", afterAdd.View.GetRawText(), StringComparison.Ordinal);
 
         var toggleHostCheckBox = new Command(
@@ -178,7 +176,7 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.Contains("2/2 done", afterGuestToggle!.View.GetRawText(), StringComparison.Ordinal);
 
         var clearCmd = new Command(".", "room-checklist.clear-completed");
-        await bob.Get<IConversation>(roomId).Act("room.checklist", checklistKey, clearCmd);
+        await TestChatThread.For(bob, roomId).Act("room.checklist", checklistKey, clearCmd);
         await os.Idle();
         var afterClear = await alice.Get<IScreen>(new NeuronId(alice.Brain, "room.checklist", checklistKey)).Read();
         Assert.NotNull(afterClear);
