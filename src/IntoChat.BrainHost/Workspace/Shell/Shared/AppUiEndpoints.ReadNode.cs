@@ -26,8 +26,8 @@ internal static partial class AppUiEndpoints
     {
         if (kind == UIVocabulary.ConfirmationType)
         {
-            if (name != IConfirmationInbox.Key(scope)) { throw new UnauthorizedAccessException(); }
-            return OkJson(ConfirmationView.Render(await brain.Get<IConfirmationInbox>(PlainNeuronContracts.IdOf(typeof(IConfirmationInbox), name)).Read().WaitAsync(ct), caller, scope), WorkspaceJsonContext.Default.View);
+            if (name != IConfirmations.Key(scope)) { throw new UnauthorizedAccessException(); }
+            return OkJson(ConfirmationView.Render(await brain.Get<IConfirmations>(PlainNeuronContracts.IdOf(typeof(IConfirmations), name)).Pending().WaitAsync(ct), caller, scope), WorkspaceJsonContext.Default.View);
         }
 
         var unit = kind is UIVocabulary.ViewType or "viewport" ? ScreenViewResolver.UnitAlias(scope, name) : null;

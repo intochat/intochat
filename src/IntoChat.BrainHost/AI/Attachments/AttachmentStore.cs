@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Chat;
 using IntoChat.Host.Configuration;
@@ -77,7 +76,7 @@ internal sealed partial class FileAttachmentStore
     {
         ArgumentNullException.ThrowIfNull(validated);
         ArgumentNullException.ThrowIfNull(bytes);
-        if (!BrainScope.IsValidId(ownerBrain.Value))
+        if (!BrainId.IsValid(ownerBrain.Value))
         {
             throw new UnauthorizedAccessException("Valid brain scope is required to store an attachment.");
         }
@@ -169,7 +168,7 @@ internal sealed partial class FileAttachmentStore
 
     internal async Task<StoredAttachmentMetadata?> TryReadMetadataAsync(BrainId callerBrain, string id, CancellationToken ct)
     {
-        if (!BrainScope.IsValidId(callerBrain.Value) || !AttachmentValidator.IsValidAttachmentId(id)) { return null; }
+        if (!BrainId.IsValid(callerBrain.Value) || !AttachmentValidator.IsValidAttachmentId(id)) { return null; }
         if (_inMemoryOnly) { return _memoryMeta.TryGetValue($"{callerBrain.Value}:{id}", out var memMeta) ? memMeta : null; }
 
         var (_, metaPath) = ResolveItemPaths(ResolveBrainDirectory(callerBrain), id);
@@ -191,7 +190,7 @@ internal sealed partial class FileAttachmentStore
 
     private string ResolveBrainDirectory(BrainId brain)
     {
-        if (!BrainScope.IsValidId(brain.Value)) { throw new UnauthorizedAccessException("Invalid brain scope."); }
+        if (!BrainId.IsValid(brain.Value)) { throw new UnauthorizedAccessException("Invalid brain scope."); }
         return PathConfinement.ResolveUnder(_rootDir, brain.Value, refuseLinks: true);
     }
 

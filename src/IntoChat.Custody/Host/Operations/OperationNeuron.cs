@@ -28,9 +28,9 @@ public sealed partial class OperationNeuron(ILogger<OperationNeuron> logger, IOp
         if (await TryFailInterruptedAsync().ConfigureAwait(true)) { return; }
         if (State.Phase == OperationPhase.AwaitingApproval && State.ApprovalPlanId is { } planId)
         {
-            var outcome = await Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain)).Outcome(planId).ConfigureAwait(true);
+            var outcome = await Context.Get<IConfirmations>(IConfirmations.Of(Id.Brain)).Get(planId).ConfigureAwait(true);
             if (outcome is not null) { await Settle(outcome).ConfigureAwait(true); return; }
-            await Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain)).ConfigureAwait(true);
+            await Context.Wires.Ensure<ConfirmationAnswered>(IConfirmations.Of(Id.Brain)).ConfigureAwait(true);
         }
     }
 
@@ -60,21 +60,20 @@ public sealed partial class OperationNeuron(ILogger<OperationNeuron> logger, IOp
         if (approval is null) { Drive(); return; }
         if (await Apply("operation.await-approval", State.AwaitApproval(approval.Question.Id, approval.Guard, Context.Time.GetUtcNow())).ConfigureAwait(true))
         {
-            await Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain)).ConfigureAwait(true);
-            await Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain)).Request(approval.Question).ConfigureAwait(true);
+            await Context.Wires.Ensure<ConfirmationAnswered>(IConfirmations.Of(Id.Brain)).ConfigureAwait(true);
+            await Context.Get<IConfirmations>(IConfirmations.Of(Id.Brain)).Request(approval.Question).ConfigureAwait(true);
         }
     }
 
     [On]
-    public async Task OnResolved(ConfirmationResolved resolved)
+    public async Task OnAnswered(ConfirmationAnswered answered)
     {
-        ArgumentNullException.ThrowIfNull(resolved);
-        if (State.Phase != OperationPhase.AwaitingApproval || !string.Equals(resolved.PlanId, State.ApprovalPlanId, StringComparison.Ordinal)) { return; }
-        var outcome = await Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain)).Outcome(resolved.PlanId).ConfigureAwait(true);
-        if (outcome is not null) { await Settle(outcome).ConfigureAwait(true); }
+        ArgumentNullException.ThrowIfNull(answered);
+        if (State.Phase != OperationPhase.AwaitingApproval || !string.Equals(answered.Answer.Id, State.ApprovalPlanId, StringComparison.Ordinal)) { return; }
+        await Settle(answered.Answer).ConfigureAwait(true);
     }
 
-    private async Task Settle(ConfirmationResult outcome)
+    private async Task Settle(ConfirmationAnswer outcome)
     {
         bool moved;
         await _settleGate.WaitAsync().ConfigureAwait(true);
@@ -89,7 +88,7 @@ public sealed partial class OperationNeuron(ILogger<OperationNeuron> logger, IOp
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Unsubscribe failure must not block operation completion.")]
     private async Task TryUnsubscribeConfirmationsAsync()
     {
-        try { await Context.Wires.Remove(IConfirmationRequests.Of(Id.Brain)).ConfigureAwait(true); }
+        try { await Context.Wires.Remove(IConfirmations.Of(Id.Brain)).ConfigureAwait(true); }
         catch (Exception error) when (error is not OutOfMemoryException) { Warn_Unsubscribing_settled_operation_from(_logger, error); }
     }
 

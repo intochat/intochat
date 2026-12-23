@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Contracts;
 using Microsoft.Extensions.Options;
 
@@ -26,7 +25,7 @@ internal readonly record struct TableOwner(string BrainId, string AppId)
 
     public static TableOwner Parse(string key)
     {
-        if (key.Split('/') is not [var brain, Segment, var app] || !BrainScope.IsValidId(brain))
+        if (key.Split('/') is not [var brain, Segment, var app] || !BrainId.IsValid(brain))
         {
             throw new UnauthorizedAccessException("This storage key does not name a brain and an app.");
         }

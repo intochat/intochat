@@ -16,7 +16,6 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
     private readonly TimeProvider _time;
     private readonly ICallerAmbient? _callers;
     private readonly CallerAuthority? _edge;
-    private readonly EphemeralBrainRegistry? _ephemeral;
     private readonly IBrainBirths? _births;
     private readonly IOptions<AuthOptions>? _auth;
     private readonly IDirectoryChangeObserver? _observer;
@@ -28,7 +27,6 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
         TimeProvider? time = null,
         ICallerAmbient? callers = null,
         CallerAuthority? edge = null,
-        EphemeralBrainRegistry? ephemeral = null,
         IBrainBirths? births = null,
         IOptions<AuthOptions>? auth = null,
         IDirectoryChangeObserver? observer = null,
@@ -39,7 +37,6 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
         _time = time ?? TimeProvider.System;
         _callers = callers;
         _edge = edge;
-        _ephemeral = ephemeral;
         _births = births;
         _auth = auth;
         _observer = observer;

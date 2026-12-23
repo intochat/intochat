@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Contracts;
 using IntoChat.Host.Orleans;
@@ -33,7 +32,7 @@ public sealed partial class ToolCapabilitySource(
     public async Task<IReadOnlyList<NeuronType>> Read(string brainId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
-        if (BrainScope.CurrentId() != brainId)
+        if (IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId() != brainId)
         {
             throw new UnauthorizedAccessException($"Tools are read for the caller's own brain, not '{brainId}'.");
         }

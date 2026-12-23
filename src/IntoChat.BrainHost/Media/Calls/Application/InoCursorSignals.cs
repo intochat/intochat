@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Storage;
 using IntoChat.Modules.AI.Media;
 
@@ -52,9 +51,8 @@ public static class InoCursorProtocol
         catch (JsonException) { return null; }
     }
 
-    public static async Task<InoActionDecisionPacket> EvaluateProposalPolicyAsync(
+    public static Task<InoActionDecisionPacket> EvaluateProposalPolicyAsync(
         InoCursorPacket proposal,
-        IBrainCapabilityPolicy? capabilityPolicy,
         Caller? caller,
         WritePlan? pendingWritePlan,
         bool userApproved,
@@ -64,14 +62,9 @@ public static class InoCursorProtocol
         var actionId = proposal.ActionId ?? string.Empty;
         if (!userApproved || (pendingWritePlan?.RequiresPerson == true && (caller is null || !caller.IsPersonInPerson(caller.Brain))))
         {
-            return new InoActionDecisionPacket("ino_action_decision", actionId, false);
+            return Task.FromResult(new InoActionDecisionPacket("ino_action_decision", actionId, false));
         }
-        if (capabilityPolicy is not null && caller is not null)
-        {
-            var decision = await capabilityPolicy.EvaluateAsync(caller.Brain.Value, BrainCapability.BuiltInApp, proposal.Label ?? actionId, ct).ConfigureAwait(false);
-            if (!decision.Allowed) { return new InoActionDecisionPacket("ino_action_decision", actionId, false); }
-        }
-        return new InoActionDecisionPacket("ino_action_decision", actionId, true);
+        return Task.FromResult(new InoActionDecisionPacket("ino_action_decision", actionId, true));
     }
 }
 
@@ -104,14 +97,13 @@ public sealed class CloudSkyDiveClientSession : IAsyncDisposable
 
     public async Task<InoActionDecisionPacket> SendDecisionAsync(
         InoCursorPacket proposal,
-        IBrainCapabilityPolicy? capabilityPolicy,
         Caller? caller,
         WritePlan? pendingWritePlan,
         bool userApproved,
         CancellationToken ct)
     {
         var decision = await InoCursorProtocol.EvaluateProposalPolicyAsync(
-            proposal, capabilityPolicy, caller, pendingWritePlan, userApproved, ct).ConfigureAwait(false);
+            proposal, caller, pendingWritePlan, userApproved, ct).ConfigureAwait(false);
         await SendDecisionAsync(decision, ct).ConfigureAwait(false);
         return decision;
     }

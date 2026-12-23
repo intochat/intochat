@@ -1,6 +1,5 @@
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Models;
@@ -30,7 +29,7 @@ internal static class AiGiEndpoints
     internal static Caller? StampedCaller(HttpContext http) => http.RequestServices.GetService<ICallerAmbient>()?.Current;
 
     internal static string CatalogKey(Caller? caller)
-        => caller is { For.Account.Length: > 0 } && BrainScope.IsValidId(caller.Brain.Value)
+        => caller is { For.Account.Length: > 0 } && BrainId.IsValid(caller.Brain.Value)
             ? IModelCatalog.Key(caller.Brain.Value)
             : IModelCatalog.DeploymentKey;
 
@@ -151,7 +150,7 @@ internal static class AiGiEndpoints
             return false;
         }
 
-        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
+        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainId.IsValid(caller.Brain.Value))
         {
             denied = Results.StatusCode(StatusCodes.Status403Forbidden);
             return false;

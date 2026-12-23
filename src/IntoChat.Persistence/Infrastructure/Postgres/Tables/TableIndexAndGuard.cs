@@ -1,6 +1,5 @@
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
@@ -85,7 +84,7 @@ internal sealed class TableLifecycleGuard(ICallerAmbient callers) : IIncomingGra
     private static void CheckIndex(IIncomingGrainCallContext context, RuntimeInvocation call, Caller? caller)
     {
         var owner = OwnerOf(context.TargetId.Key.ToString()!);
-        if (owner.BrainId != BrainScope.CurrentId()) { throw new UnauthorizedAccessException("This storage belongs to another brain."); }
+        if (owner.BrainId != IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()) { throw new UnauthorizedAccessException("This storage belongs to another brain."); }
         if (call.Method == nameof(ITableIndex.ReadTables))
         {
             if (caller is null || CallerRules.IsApp(caller, out _)) { throw new UnauthorizedAccessException("Only trusted host code may read app storage."); }
@@ -107,7 +106,7 @@ internal sealed class TableLifecycleGuard(ICallerAmbient callers) : IIncomingGra
         if (source is null || source.Value.Type != TableIndexNeuron.GrainType) { throw new UnauthorizedAccessException("Only the owning module may change table lifetime."); }
         var ownerKey = call.Arguments is [var argument] && argument.ValueKind == JsonValueKind.String ? argument.GetString()! : string.Empty;
         var owner = TableOwner.Parse(ownerKey);
-        if (owner.BrainId != BrainScope.CurrentId()) { throw new UnauthorizedAccessException("This storage belongs to another brain."); }
+        if (owner.BrainId != IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()) { throw new UnauthorizedAccessException("This storage belongs to another brain."); }
         if (source.Value.Key != ownerKey) { throw new UnauthorizedAccessException("This table belongs to another owner."); }
     }
 

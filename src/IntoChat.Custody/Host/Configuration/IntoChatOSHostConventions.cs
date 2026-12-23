@@ -16,8 +16,5 @@ public static class IntoChatOSHostConventions
         }
 
         HardDenyList.RegisterSegments(".intochat");
-        BrainSourceFilter.RegisterDelimitedOwnership("github.repo", ["github.pr", "github.issue"], '#');
-        BrainSourceFilter.RegisterDelimitedOwnership("linear.team", ["linear.issue"], '-', ignoreCase: true);
-        BrainSourceFilter.RegisterWildcardOwnership("ai.work", "ai.work", "ai.work.item");
     }
 }

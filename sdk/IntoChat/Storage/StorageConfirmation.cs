@@ -12,10 +12,10 @@ public static class StorageConfirmation
             || (plan.Kind == WriteKind.Move && crossConnection);
     }
 
-    public static ConfirmationPlan For(string planId, WritePlan plan, bool crossConnection, string name, string storage, string sourceStorage, string folder)
+    public static ConfirmationRequest For(string planId, WritePlan plan, bool crossConnection, string name, string storage, string sourceStorage, string folder)
         => For(planId, plan, crossConnection, name, storage, sourceStorage, folder, string.Empty);
 
-    internal static ConfirmationPlan For(string planId, WritePlan plan, bool crossConnection, string name, string storage, string sourceStorage, string folder, string sourceFolder)
+    internal static ConfirmationRequest For(string planId, WritePlan plan, bool crossConnection, string name, string storage, string sourceStorage, string folder, string sourceFolder)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(planId);
         ArgumentNullException.ThrowIfNull(plan);
@@ -27,23 +27,23 @@ public static class StorageConfirmation
         if (plan.Kind == WriteKind.Delete)
         {
             return plan.Permanent
-                ? new(planId, ConfirmationAction.Delete, true, $"Permanently delete {name}?", $"This permanently removes {name} from {source}. You cannot undo this.", "Delete permanently", "Keep", name)
-                : new(planId, ConfirmationAction.Delete, true, $"Move {name} to trash?", $"This moves {name} from {source} to trash.", "Move to trash", "Keep", name);
+                ? new(planId, $"Permanently delete {name}?", $"This permanently removes {name} from {source}. You cannot undo this.", name, ApproveLabel: "Delete permanently", DenyLabel: "Keep")
+                : new(planId, $"Move {name} to trash?", $"This moves {name} from {source} to trash.", name, ApproveLabel: "Move to trash", DenyLabel: "Keep");
         }
         return BuildWriteConfirmation(planId, plan, crossConnection, name, source, Location(folder, storage));
     }
 
-    private static ConfirmationPlan BuildWriteConfirmation(
+    private static ConfirmationRequest BuildWriteConfirmation(
         string planId, WritePlan plan, bool crossConnection, string name, string source, string destination)
     {
         var targetName = plan.Kind == WriteKind.Rename ? plan.Name! : name;
-        var (action, verb) = plan.Kind switch
+        var verb = plan.Kind switch
         {
-            WriteKind.Move => (ConfirmationAction.Move, "Move"),
-            WriteKind.Copy => (ConfirmationAction.Copy, "Copy"),
-            WriteKind.Rename => (ConfirmationAction.Rename, "Rename"),
-            WriteKind.CreateFolder => (ConfirmationAction.Other, "Create"),
-            _ => (ConfirmationAction.Other, "Save"),
+            WriteKind.Move => "Move",
+            WriteKind.Copy => "Copy",
+            WriteKind.Rename => "Rename",
+            WriteKind.CreateFolder => "Create",
+            _ => "Save",
         };
         var title = plan.Kind == WriteKind.Rename ? $"Rename {name} to {targetName}?" : $"{verb} {name} in {destination}?";
         var body = plan.Kind switch
@@ -55,9 +55,8 @@ public static class StorageConfirmation
         if (plan.Conflict == ConflictPolicy.Overwrite)
         {
             body += $" If {targetName} already exists in {destination}, it will be replaced. Replacing an existing item cannot be undone.";
-            if (plan.Kind is WriteKind.CreateFolder or WriteKind.WriteFile) { action = ConfirmationAction.Overwrite; }
         }
-        return new(planId, action, IsDestructive(plan, crossConnection), title, body, verb, "Cancel", targetName);
+        return new(planId, title, body, targetName, ApproveLabel: verb, DenyLabel: "Cancel");
     }
 
     private static string Location(string folder, string storage)

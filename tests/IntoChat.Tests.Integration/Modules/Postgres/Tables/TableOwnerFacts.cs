@@ -1,6 +1,5 @@
 using IntoChat.Access;
 using DigitalBrain;
-using IntoChat.Brains;
 using IntoChat.Modules.Postgres.Tables;
 
 namespace IntoChat.Modules.Postgres.Tests.Integration.Tables;
@@ -32,7 +31,7 @@ public sealed class TableOwnerFacts
         var alice = new Actor.Person("alice", "alice");
         var caller = IntoChat.Tests.TestEdge.Authority.App("brain-1/apps/notes", alice, new BrainId("brain-1"));
         // Grain keys carry the brain scope id, never the caller's raw brain name.
-        Assert.Equal(new TableOwner(BrainScope.Create("alice", "brain-1").Id, "brain-1/apps/notes"), TableOwner.Current(caller));
+        Assert.Equal(new TableOwner(new BrainId("brain-1").Value, "brain-1/apps/notes"), TableOwner.Current(caller));
         Assert.Throws<UnauthorizedAccessException>(() => TableOwner.Current(IntoChat.Tests.TestEdge.Authority.Person("alice", "alice", new BrainId("brain-1"))));
         Assert.Throws<UnauthorizedAccessException>(() => TableOwner.Current(null));
     }

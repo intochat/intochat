@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.Brains;
 using IntoChat.Errors;
 using IntoChat.Host.Devices;
 using IntoChat.Host.Http;
@@ -68,7 +67,7 @@ internal static partial class DevicesEndpoints
         var router = http.RequestServices.GetService<IConnectedComputeRouter>();
         var nodes = router is null
             ? []
-            : await router.ListNodesAsync(new DigitalBrain.BrainId(BrainScope.CurrentId()), http.RequestAborted).ConfigureAwait(false);
+            : await router.ListNodesAsync(new DigitalBrain.BrainId(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()), http.RequestAborted).ConfigureAwait(false);
         http.Response.ContentType = "application/json; charset=utf-8";
         await JsonSerializer.SerializeAsync(http.Response.Body, nodes, DevicesHttpJson.Default.ConnectedComputeNodeArray, http.RequestAborted).ConfigureAwait(false);
     }
@@ -92,7 +91,7 @@ internal static partial class DevicesEndpoints
         try
         {
             var device = http.RequestServices.GetService<IDevice>()
-                ?? SiloNeurons.Get<IDevice>(http.RequestServices, IDevice.Key(BrainScope.CurrentId(), machineId));
+                ?? SiloNeurons.Get<IDevice>(http.RequestServices, IDevice.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), machineId));
             var view = await device.Read().ConfigureAwait(false);
             http.Response.ContentType = "application/json; charset=utf-8";
             await JsonSerializer.SerializeAsync(http.Response.Body, view, DevicesHttpJson.Default.DeviceView, http.RequestAborted).ConfigureAwait(false);
@@ -125,7 +124,7 @@ internal static partial class DevicesEndpoints
         var deploymentCreds = services.GetService<IAiCredentials>();
         var keys = services.GetService<BrainKeyAvailability>();
         var scopedCreds = deploymentCreds is not null && keys is not null
-            ? new BrainAwareCredentials(deploymentCreds, keys, BrainScope.CurrentId())
+            ? new BrainAwareCredentials(deploymentCreds, keys, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId())
             : deploymentCreds;
         return new SubscriptionOnboardingProbe(
             services.GetService<IHardwareProbe>(),
@@ -146,7 +145,7 @@ internal static partial class DevicesEndpoints
         try
         {
             var device = http.RequestServices.GetService<IDevice>()
-                ?? SiloNeurons.Get<IDevice>(http.RequestServices, IDevice.Key(BrainScope.CurrentId(), machineId));
+                ?? SiloNeurons.Get<IDevice>(http.RequestServices, IDevice.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), machineId));
             await action(device, new ModelId(request.Model.Trim())).ConfigureAwait(false);
             http.Response.StatusCode = StatusCodes.Status202Accepted;
         }

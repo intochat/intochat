@@ -38,7 +38,7 @@ public sealed class StorageWriteRunner(StorageOwner owner, StorageWriteResult re
         return done;
     }
 
-    public async Task<IntoChat.Confirmation.ConfirmationPlan> Confirmation(WritePlan plan, CancellationToken ct)
+    public async Task<IntoChat.Confirmation.ConfirmationRequest> Confirmation(WritePlan plan, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(plan);
         var source = plan.Source is { } from ? await _owner(from, ct).ConfigureAwait(false) : null;

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using IntoChat.Brains;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI.Connections;
 using IntoChat.Modules.Devices;
@@ -182,7 +181,7 @@ internal sealed partial class LocalRuntimeInventory
     {
         ArgumentNullException.ThrowIfNull(resolved);
         if (!DeviceModelRef.TryParse(resolved.Model, out var deviceRef)) { return (null, "invalid-device-id"); }
-        if (string.IsNullOrWhiteSpace(brainId) || !BrainScope.IsValidId(brainId)) { return (null, "no-brain"); }
+        if (string.IsNullOrWhiteSpace(brainId) || !BrainId.IsValid(brainId)) { return (null, "no-brain"); }
         if (DeviceRoute is not { } route) { return (null, "no-route"); }
 
         var client = await route.Chat(new BrainId(brainId), deviceRef, ct).ConfigureAwait(false);

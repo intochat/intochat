@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Directory;
 using Microsoft.AspNetCore.Http;
@@ -50,20 +49,6 @@ public sealed class TrustedIssuer
     public string Audience { get; set; } = "";
     public bool Services { get; set; }
     public bool Guests { get; set; }
-}
-
-public static class ClaimPromptResult
-{
-    public const string ClaimEndpoint = "/identity/claim";
-
-    public static IResult FromDecision(CapabilityDecision decision)
-    {
-        ArgumentNullException.ThrowIfNull(decision);
-        return Results.Json(
-            new ClaimPromptPayload(decision.Code, true, decision.Capability.ToString(), decision.Resource, decision.Message, decision.RemainingTurns, ClaimEndpoint),
-            IdentityJsonContext.Default.ClaimPromptPayload,
-            statusCode: StatusCodes.Status428PreconditionRequired);
-    }
 }
 
 public static class LocalClientHosting

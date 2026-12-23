@@ -47,8 +47,8 @@ internal sealed partial class ScreenDirectoryNeuron
     {
         try
         {
-            var inbox = await ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brainId)).Read();
-            if (inbox.Pending.Length > 0) { pendingByApp["confirmations"] = inbox.Pending.Length; }
+            var pending = await ResolveNeuron<IConfirmations>(IConfirmations.Key(brainId)).Pending();
+            if (pending.Length > 0) { pendingByApp["confirmations"] = pending.Length; }
         }
         catch (Exception inboxEx) when (inboxEx is not OperationCanceledException)
         {

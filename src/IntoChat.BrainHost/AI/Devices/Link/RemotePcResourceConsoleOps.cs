@@ -39,20 +39,13 @@ internal sealed partial class RemotePcResourceNeuron
         string? normalizedRootLabel)
     {
         var planId = $"pc-console-{Guid.NewGuid():N}"[..24];
-        await Confirmations().Request(new ConfirmationPlan(
+        await Confirmations().Request(new ConfirmationRequest(
             planId,
-            ConfirmationAction.Other,
-            Destructive: true,
             $"Run shell command on {target.DeviceName}?",
             $"Command: {normalizedCommand}" + (normalizedRootLabel is null ? "" : $" (folder: {normalizedRootLabel})"),
-            "Approve & run",
-            "Deny",
-            target.DeviceName)
-        {
-            RequiresPerson = true,
-            Kind = "pc.console.person-only",
-            Subject = BuildApprovalSubject(target.MachineId, normalizedCommand, normalizedRootLabel),
-        }).ConfigureAwait(true);
+            BuildApprovalSubject(target.MachineId, normalizedCommand, normalizedRootLabel),
+            ApproveLabel: "Approve & run",
+            DenyLabel: "Deny")).ConfigureAwait(true);
 
         var existing = State.PendingPlans ?? [];
         var retained = existing.Length >= MaxStoredPlans ? existing[^(MaxStoredPlans - 1)..] : existing;
@@ -76,14 +69,14 @@ internal sealed partial class RemotePcResourceNeuron
             return denial;
         }
 
-        var outcome = await Confirmations().Outcome(planIdTrimmed).ConfigureAwait(true);
+        var outcome = await Confirmations().Get(planIdTrimmed).ConfigureAwait(true);
         if (outcome is null)
         {
             return new RemotePcShellOutcome(Status: "approval_required", PlanId: planIdTrimmed, Error: "Waiting for [PersonOnly] approval.", ExecutedByMachineId: target.MachineId);
         }
 
         await MarkPlanConsumedAsync(plans, planIndex).ConfigureAwait(true);
-        if (outcome.Outcome != ConfirmationOutcome.Approved)
+        if (!outcome.Approved)
         {
             return new RemotePcShellOutcome(Status: "denied", PlanId: planIdTrimmed, Error: "The person denied running this shell command on the PC.", ExecutedByMachineId: target.MachineId);
         }

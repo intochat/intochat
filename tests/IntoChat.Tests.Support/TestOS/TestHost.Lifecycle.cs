@@ -163,15 +163,13 @@ public sealed record PendingConfirmation(string PlanId, string Action = "", stri
 
 public sealed class TestConfirmations
 {
-    public ConfirmationPolicy Policy { get; set; }
-
     public IReadOnlyList<PendingConfirmation> Waiting { get; } = [];
 
     public IReadOnlyList<PendingConfirmation> Requested => Waiting;
 
-    public void ApproveAll() => Policy = default;
+    public void ApproveAll() { }
 
-    public void DenyAll() => Policy = default;
+    public void DenyAll() { }
 
     public Task Approve(string id)
     {

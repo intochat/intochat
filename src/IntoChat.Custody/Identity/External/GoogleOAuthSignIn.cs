@@ -141,17 +141,8 @@ internal static class GoogleOAuthSignIn
         return true;
     }
 
-    private static async Task<bool> IsAllowedForRegistrationAsync(HttpContext http, AuthOptions auth, string email, string principalId)
-    {
-        if (http.RequestServices.GetService<BrainClaimService>() is not null)
-        {
-            var provisioning = http.RequestServices.GetRequiredService<IIdentityClient>();
-            var existing = await provisioning.CompleteRegistration(principalId).WaitAsync(http.RequestAborted).ConfigureAwait(false);
-            if (existing is null && !(auth.Google?.IsEmailAllowedToRegister(email) ?? true)) { return false; }
-        }
-
-        return true;
-    }
+    private static Task<bool> IsAllowedForRegistrationAsync(HttpContext http, AuthOptions auth, string email, string principalId)
+        => Task.FromResult(auth.Google?.IsEmailAllowedToRegister(email) ?? true);
 
     private static Task IssueGoogleSessionAsync(
         HttpContext http, Member member, string email, string displayName, string? pictureUrl, TimeProvider clock)

@@ -17,9 +17,7 @@ public sealed class StorageWriteHandler(IStorageOwnerSource ownerSource, Storage
         var owner = _ownerSource.For(scope.Brain, scope.Origin);
         var resultHandler = _writeResult ?? (scope.Services.GetService(typeof(StorageWriteResult)) as StorageWriteResult) ?? Awaited(scope);
         var question = await new StorageWriteRunner(owner, resultHandler).Confirmation(plan, ct).ConfigureAwait(false);
-        if (plan.RequiresPerson) { question = question with { RequiresPerson = true }; }
-        var policy = (scope.Services.GetService(typeof(ConfirmationPolicies)) as ConfirmationPolicies)?.For(scope.Brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
-        if (!ConfirmationRules.Asks(policy, question)) { return null; }
+        if (!plan.RequiresPerson && !StorageConfirmation.IsDestructive(plan, crossConnection: false)) { return null; }
         var guard = plan.Source is { } item ? await Stamp(owner, item, ct).ConfigureAwait(false) : null;
         return new OperationApproval(question, guard);
     }

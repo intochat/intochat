@@ -1,6 +1,5 @@
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
@@ -38,7 +37,7 @@ internal sealed class ConnectionBindings(
         string connectionKey, string callerBrain, string app)
     {
         var connection = neurons.Connection(connectionKey);
-        return BrainKey.BelongsTo(app, callerBrain)
+        return BrainExtensions.BelongsTo(app, callerBrain)
             ? connection.IsSharedWith(AppPrincipal.Id(app))
             : connection.IsSharedInto(callerBrain, app);
     }
@@ -97,12 +96,7 @@ internal sealed class OsOAuthDeviceGrantAcceptor(AuthorityNeurons neurons) : IOA
         => neurons.ConnectionInbound(connectionKey).AcceptGrant(grant);
 }
 
-internal sealed class OsOAuthDeviceAuthorizationGate(IBrainCapabilityPolicy? capabilityPolicy = null) : IOAuthDeviceAuthorizationGate
+internal sealed class OsOAuthDeviceAuthorizationGate : IOAuthDeviceAuthorizationGate
 {
-    public async ValueTask AuthorizeAsync(BrainId brainId, string connectorId, CancellationToken ct = default)
-    {
-        if (capabilityPolicy is null) { return; }
-        var decision = await capabilityPolicy.EvaluateAsync(brainId.Value, BrainCapability.ExternalConnector, connectorId, ct).ConfigureAwait(false);
-        if (!decision.Allowed) { throw new ClaimRequiredException(decision); }
-    }
+    public ValueTask AuthorizeAsync(BrainId brainId, string connectorId, CancellationToken ct = default) => ValueTask.CompletedTask;
 }

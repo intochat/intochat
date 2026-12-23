@@ -79,11 +79,26 @@ internal static class HostInProcessCallerScope
     }
 }
 
-internal sealed class OrleansCallerAmbient : ICallerCarrier
+public sealed class OrleansCallerAmbient : ICallerCarrier
 {
     internal const string Key = "db.access.caller";
 
     public static OrleansCallerAmbient Instance { get; } = new();
+
+    public static string CurrentBrainId()
+        => Instance.Current?.Brain.Value ?? throw new InvalidOperationException("No caller context is stamped on this call.");
+
+    public static void RequireNotAppCaller(string message)
+    {
+        var caller = Instance.Current ?? throw new UnauthorizedAccessException("No caller context was stamped at a trusted edge.");
+        if (caller.Actor is Actor.App) { throw new UnauthorizedAccessException(message); }
+    }
+
+    public static void RequireBrainMember(string brainId, string message)
+    {
+        var caller = Instance.Current ?? throw new UnauthorizedAccessException("No caller context was stamped at a trusted edge.");
+        if (caller.Actor is Actor.App || caller.Brain.Value != brainId) { throw new UnauthorizedAccessException(message); }
+    }
 
     public Caller? Current => RequestContext.Get(Key) is HostCallerWire wire ? Read(wire) : null;
 

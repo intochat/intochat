@@ -112,12 +112,6 @@ internal static class ExternalSignIn
         string displayName,
         CancellationToken ct)
     {
-        var claimService = http.RequestServices.GetService<BrainClaimService>();
-        if (claimService is not null && await claimService.TryClaimFromSessionAsync(http, principalId, displayName, ct).ConfigureAwait(false) is { } claimed)
-        {
-            return (claimed, true, false);
-        }
-
         var provisioning = http.RequestServices.GetRequiredService<IIdentityClient>();
         BrainProvision provision;
         try

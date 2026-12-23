@@ -1,5 +1,4 @@
 using DigitalBrain;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Host.Http;
@@ -26,7 +25,7 @@ internal static class ConnectionEndpoints
     {
         var group = BrainRouteGroups.Brain(endpoints, "/connections").WithMetadata(GuestSurface.Door.Instance);
         group.MapGet("", ListConnectionsAsync);
-        group.MapGet("/requests", async (AuthorityNeurons neurons) => Results.Ok(await neurons.ConnectionRequests(BrainScope.CurrentId()).ListPending()));
+        group.MapGet("/requests", async (AuthorityNeurons neurons) => Results.Ok(await neurons.ConnectionRequests(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()).ListPending()));
         group.MapPost("/{connectionId}/connect", ConnectAsync);
         group.MapPost("/{connectionId}/login", LoginAsync);
         group.MapPost("/{connectionId}/device/start", DeviceStartAsync);
@@ -43,7 +42,7 @@ internal static class ConnectionEndpoints
 
     private static async Task<IResult> ListConnectionsAsync(AuthorityNeurons neurons, [FromServices] IReadOnlyList<ConnectorDefinition> connectors)
     {
-        var scope = BrainScope.CurrentId();
+        var scope = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
         var rows = new List<ConnectionView>();
         var catalog = await neurons.Connections(scope).Read();
         foreach (var key in catalog.Rows.Select(r => r.Key))
@@ -64,7 +63,7 @@ internal static class ConnectionEndpoints
         if (!connectors.Any(connector => connector.Id == input.ConnectorId)) { return BadRequestError($"No composed module declares connector '{input.ConnectorId}'."); }
         if (await ConnectionLogin.UnavailableError(context.RequestServices, input.ConnectorId, input.AuthMethodId, ct) is { } unavailable) { return Conflict(unavailable); }
 
-        var key = ConnectionKeyMatcher.ResolveTargetKey(BrainScope.CurrentId(), input.ConnectorId, connectionId);
+        var key = ConnectionKeyMatcher.ResolveTargetKey(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), input.ConnectorId, connectionId);
         try { return Results.Ok(await neurons.CallerConnection<IConnection>(context.RequestServices, key).Connect(input.AuthMethodId, input.Value)); }
         catch (ArgumentException error) { return BadRequestError(error.Message); }
     }
@@ -74,7 +73,7 @@ internal static class ConnectionEndpoints
         if (string.IsNullOrWhiteSpace(input.ConnectorId) || string.IsNullOrWhiteSpace(input.AuthMethodId)) { return Results.BadRequest(); }
         if (await RequireConnectorAllowedAsync(context, input.ConnectorId, ct) is { } claimPrompt) { return claimPrompt; }
 
-        var start = await ConnectionLogin.StartAsync(context.RequestServices, BrainScope.CurrentId(), connectionId, input.ConnectorId, input.AuthMethodId, input.Target, context.Request, ct);
+        var start = await ConnectionLogin.StartAsync(context.RequestServices, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), connectionId, input.ConnectorId, input.AuthMethodId, input.Target, context.Request, ct);
         return start.Url is { } url
             ? Results.Json(new LoginUrlResponse(url.AbsoluteUri), IdentityJsonContext.Default.LoginUrlResponse)
             : start.Conflict ? Conflict(start.Error ?? "Connector is unavailable.") : BadRequestError(start.Error ?? "Invalid login request.");
@@ -89,7 +88,7 @@ internal static class ConnectionEndpoints
         if (!connectors.Any(connector => connector.Id == input.ConnectorId)) { return BadRequestError($"No composed module declares connector '{input.ConnectorId}'."); }
         if (await ConnectionLogin.UnavailableError(context.RequestServices, input.ConnectorId, input.AuthMethodId, ct) is { } unavailable) { return Conflict(unavailable); }
 
-        var brainId = BrainScope.CurrentId();
+        var brainId = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
         var key = ConnectionKeyMatcher.ResolveTargetKey(brainId, input.ConnectorId, connectionId);
         try
         {
@@ -97,7 +96,6 @@ internal static class ConnectionEndpoints
             var result = await deviceFlow.StartAsync(new BrainId(brainId), key, input.AuthMethodId, input.Target, ct);
             return Results.Json(result, IdentityJsonContext.Default.OAuthDeviceStartResult);
         }
-        catch (ClaimRequiredException error) { return ClaimPromptResult.FromDecision(error.Decision); }
         catch (ArgumentException error) { return BadRequestError(error.Message); }
         catch (InvalidOperationException error) { return Conflict(error.Message); }
     }
@@ -110,10 +108,9 @@ internal static class ConnectionEndpoints
 
         try
         {
-            var result = await deviceFlow.PollOnceAsync(new BrainId(BrainScope.CurrentId()), input.FlowId, connectionId, ct);
+            var result = await deviceFlow.PollOnceAsync(new BrainId(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()), input.FlowId, connectionId, ct);
             return Results.Json(result, IdentityJsonContext.Default.OAuthDevicePollResult);
         }
-        catch (ClaimRequiredException error) { return ClaimPromptResult.FromDecision(error.Decision); }
         catch (UnauthorizedAccessException) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
         catch (KeyNotFoundException) { return Results.NotFound(); }
         catch (ArgumentException error) { return BadRequestError(error.Message); }
@@ -143,24 +140,8 @@ internal static class ConnectionEndpoints
         return Results.Ok();
     }
 
-    private static async Task<IResult?> RequireConnectorAllowedAsync(HttpContext context, string? connectorId, CancellationToken ct)
-    {
-        if (context.RequestServices.GetService<IBrainCapabilityPolicy>() is { } policy)
-        {
-            var decision = await policy.EvaluateAsync(BrainScope.CurrentId(), BrainCapability.ExternalConnector, connectorId, ct);
-            if (!decision.Allowed) { return ClaimPromptResult.FromDecision(decision); }
-        }
-
-        if (HttpCaller.Current(context) is { } caller && GuestSurface.Is(caller))
-        {
-            var msg = string.IsNullOrWhiteSpace(connectorId)
-                ? "Sign in to claim your workspace and manage external connections."
-                : $"Sign in to claim your workspace and manage {connectorId}.";
-            return ClaimPromptResult.FromDecision(CapabilityDecision.RequireClaim(BrainCapability.ExternalConnector, msg, connectorId));
-        }
-
-        return null;
-    }
+    private static Task<IResult?> RequireConnectorAllowedAsync(HttpContext context, string? connectorId, CancellationToken ct)
+        => Task.FromResult<IResult?>(null);
 
     private static IResult BadRequestError(string error)
         => Results.Json(new IdentityErrorPayload(error), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status400BadRequest);

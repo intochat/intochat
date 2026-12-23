@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Boot;
 using IntoChat.Host.Configuration;
@@ -114,29 +113,6 @@ public static class IdentityHosting
 
     private static void RegisterEphemeralServices(IServiceCollection services)
     {
-        services.AddOptions<EphemeralBrainOptions>().BindConfiguration(EphemeralBrainOptions.SectionName)
-            .PostConfigure<IConfiguration>((opts, config) =>
-            {
-                if (IntoChatOSNames.IsSovereignTopology(config[IntoChatOSNames.TopologyKey])
-                    && SovereignBootModes.TryParse(config[IntoChatOSNames.BootModeKey], out var mode)
-                    && mode == SovereignBootMode.Ephemeral)
-                {
-                    opts.MaxTrialTurns = int.MaxValue;
-                }
-            });
-        services.TryAddSingleton(provider => new EphemeralBrainRegistry(
-            provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<IOptions<EphemeralBrainOptions>>(),
-            () => provider.GetService<IBrainResidencyStorage>(),
-            provider.GetService<AuthorityMirror>()));
-        services.TryAddSingleton<IBrainResidencyRegistry>(provider => provider.GetRequiredService<EphemeralBrainRegistry>());
-        services.TryAddSingleton<IBrainCapabilityPolicy, DefaultBrainCapabilityPolicy>();
-        services.TryAddSingleton(provider =>
-        {
-            var limit = Math.Max(1, provider.GetRequiredService<IOptions<EphemeralBrainOptions>>().Value.MintPerMinutePerIpPrefix);
-            return new Day0EphemeralBootstrap.MintThrottle(new SlidingWindowThrottle(limit, TimeSpan.FromMinutes(1), provider.GetRequiredService<TimeProvider>()));
-        });
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, EphemeralBrainSweeper>());
     }
 
     public static IBrainAccess LocalBrainAccess(IServiceProvider provider)

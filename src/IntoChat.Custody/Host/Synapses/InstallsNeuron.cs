@@ -33,20 +33,11 @@ public sealed partial class InstallsNeuron(ISynapseCatalogSource catalog) : Neur
             if (!InstallsState.HasSameBindings(existing.Bindings, bindings)) { await Save(State.Rebind(existing, bindings), [new Installed(alias, hash)]).ConfigureAwait(true); status = InstallStatus.Updated; }
             return new InstallOutcome(status, sentence, await Wire(alias, ct, sourceCatalog).ConfigureAwait(true));
         }
-        var plan = new ConfirmationPlan($"install:{alias}:{Guid.NewGuid():N}", ConfirmationAction.Other, Destructive: false, Title: alias, Body: sentence, ApproveLabel: "Allow", DenyLabel: "Deny", TargetLabel: alias) { RequiresPerson = true, Kind = ConfirmationPlan.SynapseInstallKind, Subject = alias };
+        var plan = new ConfirmationRequest($"install:{alias}:{Guid.NewGuid():N}", alias, sentence, alias, ApproveLabel: "Allow", DenyLabel: "Deny");
         var pending = new PendingInstall(plan.Id, alias, new Dictionary<string, string>(bindings, StringComparer.Ordinal), hash, sentence);
         await Save(State.StagePending(pending), [new InstallRequested(alias, plan.Id)]).ConfigureAwait(true);
-        var immediate = await Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain)).Request(plan).ConfigureAwait(true);
-        if (immediate is null) { return new InstallOutcome(InstallStatus.Pending, sentence, plan.Id); }
-        if (!immediate.Approved)
-        {
-            var reason = immediate.Outcome == ConfirmationOutcome.Expired ? ConfirmationDenyReason.Expired.ToString() : immediate.Reason.ToString();
-            await Save(State.RemovePendingPlan(pending.PlanId), [new InstallDenied(alias, pending.PlanId, reason)]).ConfigureAwait(true);
-            return new InstallOutcome(InstallStatus.Denied, sentence, reason);
-        }
-        _ = await Wire(alias, ct, sourceCatalog).ConfigureAwait(true);
-        await Save(State.CompleteInstall(pending, sourceCatalog.NeedsOf(alias), Context.Time.GetUtcNow()), [new Installed(alias, pending.NeedsHash)]).ConfigureAwait(true);
-        return new InstallOutcome(InstallStatus.Installed, sentence, null);
+        await Context.Get<IConfirmations>(IConfirmations.Of(Id.Brain)).Request(plan).ConfigureAwait(true);
+        return new InstallOutcome(InstallStatus.Pending, sentence, plan.Id);
     }
 
     public Task<string?> Validate(InstallRequest request, CancellationToken ct)
@@ -74,17 +65,14 @@ public sealed partial class InstallsNeuron(ISynapseCatalogSource catalog) : Neur
     }
 
     [On]
-    public async Task OnResolved(ConfirmationResolved resolved, CancellationToken ct)
+    public async Task OnAnswered(ConfirmationAnswered answered, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(resolved);
+        ArgumentNullException.ThrowIfNull(answered);
         ArgumentNullException.ThrowIfNull(catalog);
-        if (State.FindPendingByPlan(resolved.PlanId) is not { } pending) { return; }
-        var outcome = await Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain)).Outcome(resolved.PlanId).ConfigureAwait(true);
-        if (outcome is null) { return; }
-        if (!outcome.Approved)
+        if (State.FindPendingByPlan(answered.Answer.Id) is not { } pending) { return; }
+        if (!answered.Answer.Approved)
         {
-            var reason = outcome.Outcome == ConfirmationOutcome.Expired ? ConfirmationDenyReason.Expired.ToString() : outcome.Reason.ToString();
-            await Save(State.RemovePendingPlan(pending.PlanId), [new InstallDenied(pending.Alias, pending.PlanId, reason)]).ConfigureAwait(true);
+            await Save(State.RemovePendingPlan(pending.PlanId), [new InstallDenied(pending.Alias, pending.PlanId, "denied")]).ConfigureAwait(true);
             return;
         }
         var alias = pending.Alias;
@@ -148,7 +136,7 @@ public sealed partial class InstallsNeuron(ISynapseCatalogSource catalog) : Neur
     public Task<IReadOnlyList<PendingInstall>> Pending(CancellationToken ct) => Task.FromResult(State.Pending);
 
     protected override Task OnActivate(CancellationToken cancellationToken)
-        => Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain));
+        => Context.Wires.Ensure<ConfirmationAnswered>(IConfirmations.Of(Id.Brain));
 
     private static Task<string?> Wire(string alias, CancellationToken ct, SynapseCatalog? sourceCatalog = null)
     {

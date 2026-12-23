@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using IntoChat.Brains;
 using IntoChat.Invocation;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models.Signals;
@@ -171,7 +170,7 @@ internal sealed class LlmNeuron(IServiceProvider? services = null) : IntoChat.Ne
         var pinnedId = card?.Id.Value ?? PinnedModel?.Value.Trim();
         if (pinnedId is not null && string.IsNullOrWhiteSpace(mergedSelection?.Model)) { mergedSelection = (mergedSelection ?? new()) with { Model = pinnedId }; }
 
-        var brainId = BrainScope.IsValidId(BrainKey) ? Id.Brain : (BrainId?)null;
+        var brainId = BrainId.IsValid(BrainKey) ? Id.Brain : (BrainId?)null;
         var client = services?.GetService<IModelRoleClients>() is { } roleClients
             ? await roleClients.ResolveAsync(brainId, ModelRole.Chat, new ModelRoleClientRequest(mergedSelection, RequiresTools: requiresTools), ct).ConfigureAwait(true)
             : await ModelCatalog.ResolveRoleClientAsync(services, brainId, ModelRole.Chat, mergedSelection, requiresTools: requiresTools, ct: ct).ConfigureAwait(true);

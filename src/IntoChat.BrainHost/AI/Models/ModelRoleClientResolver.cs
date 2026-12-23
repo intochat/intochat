@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Modules.AI.Inference;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,15 +13,6 @@ internal static class ModelRoleClientResolver
         bool invokesTools, Action<FunctionInvokingChatClient>? configureFunctionInvocation, int? ollamaContextWindowTokens,
         bool rejectDowngradedThink, CancellationToken ct)
     {
-        if (brain is { Value.Length: > 0 } ephemeralBrain && explicitSelection is null && role == ModelRole.Chat
-            && catalog.Services.GetService<IBrainResidencyRegistry>() is { } residency && residency.TryGetEphemeral(ephemeralBrain.Value, out _))
-        {
-            if (await TryResolveEphemeralFastAsync(catalog, ephemeralBrain, requiresTools, invokesTools, configureFunctionInvocation, ollamaContextWindowTokens, ct).ConfigureAwait(false) is { } fastClient)
-            {
-                return fastClient;
-            }
-        }
-
         var resolved = await catalog.Decide(brain?.Value, role, explicitSelection, requiresTools, ct).ConfigureAwait(false);
         if (resolved.Provider == AiProvider.Host && !catalog.ClientBuilder.HasHostChatClient)
         {

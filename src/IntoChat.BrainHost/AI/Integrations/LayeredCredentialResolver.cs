@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Orleans;
@@ -35,7 +34,7 @@ internal sealed partial class LayeredCredentialResolver(
 
     private async Task<string?> TryReadBrainVaultKeyAsync(BrainId? brainId, string integrationId, CancellationToken ct)
     {
-        if (brainId is not { } brain || brain.IsSystem || services is null || edge is null || !BrainScope.IsValidId(brain.Value))
+        if (brainId is not { } brain || brain.IsSystem || services is null || edge is null || !BrainId.IsValid(brain.Value))
         {
             return null;
         }

@@ -2,7 +2,6 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Compute;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Identity;
@@ -20,22 +19,10 @@ internal sealed class BrainBirths(AuthorityNeurons neurons, CallerAuthority edge
     {
         ArgumentNullException.ThrowIfNull(provision);
         var owner = provision.Member;
-        var scopeId = BrainScope.Create(owner.AccountId, owner.BrainId).Id;
+        var scopeId = new BrainId(owner.BrainId).Value;
         using (edge.Enter(edge.Kernel(new BrainId(scopeId))))
         {
             await neurons.Brain(scopeId).Create(new Owner(owner.AccountId));
-        }
-
-        return owner;
-    }
-
-    public async Task<Member> BornEphemeral(Member owner, BrainResidency.Ephemeral residency)
-    {
-        ArgumentNullException.ThrowIfNull(owner);
-        ArgumentNullException.ThrowIfNull(residency);
-        using (edge.Enter(edge.Kernel(new BrainId(owner.BrainId))))
-        {
-            await neurons.Brain(owner.BrainId).Create(new Owner(owner.AccountId));
         }
 
         return owner;
@@ -52,7 +39,7 @@ internal sealed class BrainOwnerDispatch(IIdentityClient identity, CallerAuthori
         ArgumentNullException.ThrowIfNull(work);
         ArgumentException.ThrowIfNullOrWhiteSpace(originKey);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!BrainScope.IsValidId(brainId) || !BrainKey.BelongsTo(originKey, brainId))
+        if (!BrainId.IsValid(brainId) || !BrainExtensions.BelongsTo(originKey, brainId))
         {
             throw new UnauthorizedAccessException("The work origin must belong to its target brain.");
         }

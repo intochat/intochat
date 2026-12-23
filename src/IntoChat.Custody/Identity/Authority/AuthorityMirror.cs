@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
 
@@ -69,6 +68,6 @@ internal sealed class AuthorityMirror : IDirectoryChangeObserver
         var accountId = caller.For?.Account;
         if (string.IsNullOrWhiteSpace(accountId)) { return false; }
 
-        return _states.TryGetValue(BrainScope.Create(accountId, brainId).Id, out state);
+        return _states.TryGetValue(new BrainId(brainId).Value, out state);
     }
 }

@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Chat;
@@ -33,7 +32,7 @@ internal sealed class ConversationSupport(
     public ConversationRoomSupport Room { get; } = new(services, context, brain, id, () => OwnModuleIfForeignCore(services, context, id), logger);
     public string DefaultAgentId => ChatDefaults.DefaultAgentId;
     public bool IsVirtualClock => !ReferenceEquals(context.Time, TimeProvider.System);
-    public string Scope => BrainKey.ScopeOf(id.FullKey()) ?? id.Brain.Value;
+    public string Scope => NeuronAddress.ScopeOf(id.FullKey()) ?? id.Brain.Value;
     public INeuronProxies? Proxies => services?.GetService<INeuronProxies>();
     public IBrainCasStore? CasStore => services?.GetService<IBrainCasStore>();
     private ConversationMessagePrep Prep => _prep ??= new(clock, DefaultAgentId, Mask, EnforceTrialTurnPolicyAsync, Attachments);
@@ -71,21 +70,7 @@ internal sealed class ConversationSupport(
     public IDisposable? OwnModuleIfForeign() => OwnModuleIfForeignCore(services, context, id);
     public IDisposable? ModuleOf(BrainId targetBrain) => targetBrain == id.Brain ? null : services?.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Module(AIModule.ModuleName, targetBrain)) : null;
 
-    public async Task EnforceTrialTurnPolicyAsync()
-    {
-        if (services?.GetService<IBrainCapabilityPolicy>() is { } policy)
-        {
-            var decision = await policy.EvaluateAsync(Scope, BrainCapability.AssistantTurn, id.FullKey());
-            if (!decision.Allowed) { throw new ClaimRequiredException(decision); }
-        }
-
-        if (services?.GetService<IBrainResidencyRegistry>() is { } reg && reg.TryGetEphemeral(Scope, out var ephemeral) && !reg.TryConsumeTurn(Scope, out _))
-        {
-            throw new ClaimRequiredException(CapabilityDecision.RequireClaim(BrainCapability.AssistantTurn,
-                $"You've reached the {ephemeral.MaxTrialTurns}-turn trial limit. Sign in to claim this workspace and continue your conversation without losing anything.",
-                id.FullKey(), CapabilityDecision.TrialTurnsExhaustedCode, remainingTurns: 0));
-        }
-    }
+    public Task EnforceTrialTurnPolicyAsync() => Task.CompletedTask;
 
     public string[] ActivePresence(Dictionary<string, DateTimeOffset> presence)
     {

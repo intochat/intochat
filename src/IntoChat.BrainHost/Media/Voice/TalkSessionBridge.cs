@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Host.Brains;
 using IntoChat.Modules.AI.Calls;
 using IntoChat.Modules.AI.Calls.Application;
@@ -34,7 +33,7 @@ internal sealed partial class TalkSessionBridge : RealtimeWebSocketSessionBase
         IIntoChatOSBrains brains, string brainId, TalkVoice talk, TimeProvider clock, ILogger logger,
         IReadOnlyList<AITool>? curatedTools = null, ILoggerFactory? loggerFactory = null,
         string? conversationId = null, CallRecordRecorder? recordRecorder = null,
-        IBrainCapabilityPolicy? capabilityPolicy = null, Caller? caller = null)
+        Caller? caller = null)
         : base(transport, clock, logger)
     {
         _session = session;
@@ -43,7 +42,7 @@ internal sealed partial class TalkSessionBridge : RealtimeWebSocketSessionBase
         _talk = talk;
         _conversationId = conversationId;
         _recordRecorder = recordRecorder;
-        _tools = TalkToolDispatcher.ForSession(transport, session, conversation, brains, brainId, logger, curatedTools, loggerFactory, capabilityPolicy, caller);
+        _tools = TalkToolDispatcher.ForSession(transport, session, conversation, brains, brainId, logger, curatedTools, loggerFactory, caller);
         _coordinator = new VoiceSessionTurnCoordinator(
             session, conversation, talk, new WsAudioOutput(transport), new WsEventSink(transport), _tools, _call, clock, logger,
             outputSampleRate: TalkEndpoint.ClientOutputRate, turnIdPrefix: "voice",
@@ -98,19 +97,14 @@ internal sealed partial class TalkSessionBridge : RealtimeWebSocketSessionBase
         writer.WriteEndObject();
     }
 
-    internal static async Task<(bool Allowed, string? DenialReason)> EnforceLocalToolPolicyAsync(
-        IBrainCapabilityPolicy? capabilityPolicy, BrainId brainId, Caller? caller, string toolName, bool requiresPersonWrite, CancellationToken ct)
+    internal static Task<(bool Allowed, string? DenialReason)> EnforceLocalToolPolicyAsync(
+        BrainId brainId, Caller? caller, string toolName, bool requiresPersonWrite, CancellationToken ct)
     {
         if (requiresPersonWrite && (caller is null || !caller.IsPersonInPerson(brainId)))
         {
-            return (false, "Denied locally: WritePlan.RequiresPerson requires an active person in brain.");
+            return Task.FromResult<(bool, string?)>((false, "Denied locally: WritePlan.RequiresPerson requires an active person in brain."));
         }
-        if (capabilityPolicy is not null)
-        {
-            var decision = await capabilityPolicy.EvaluateAsync(brainId.Value, BrainCapability.AssistantTurn, toolName, ct).ConfigureAwait(false);
-            if (!decision.Allowed) { return (false, $"Denied locally: {decision.Code} {decision.Message}".Trim()); }
-        }
-        return (true, null);
+        return Task.FromResult<(bool, string?)>((true, null));
     }
 
     private Task ForwardAudioAsync(byte[] payload, CancellationToken ct)

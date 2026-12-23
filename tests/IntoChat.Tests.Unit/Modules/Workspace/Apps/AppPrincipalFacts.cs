@@ -25,34 +25,10 @@ public sealed class AppPrincipalFacts
     private static AppBundle Bundle(string name = "notes") => new(name, "1.0.0", Manifest(), "spec", []);
 
     [Fact]
-    public async Task ShippedInstallUnderKernelOnEphemeralBrain_EmitsZeroWarnings_AndCreatesNoDurableMembershipRows()
-    {
-        var logs = new RecordingLoggerProvider();
-        var ephemeral = new EphemeralBrainRegistry(TimeProvider.System, global::Microsoft.Extensions.Options.Options.Create(new EphemeralBrainOptions()));
-        var record = ephemeral.Mint();
-
-        await using var harness = await CreateHarnessAsync(logs, ephemeral);
-
-        var brainId = new BrainId(record.BrainId);
-        var appKey = $"{record.BrainId}/apps/notes";
-
-        using (harness.Os.Edge.Enter(harness.Os.Edge.Kernel(brainId)))
-        {
-            var app = harness.Os.Get<IApp>(new NeuronId(brainId, IntoChat.Host.Primitives.AppGrainType.Name, "apps/notes"));
-            await app.Import(Bundle(), Shipped);
-            await app.Delete();
-        }
-
-        Assert.DoesNotContain(logs.Entries, e => e.Level >= LogLevel.Warning && e.Category.Contains("AppNeuron", StringComparison.Ordinal));
-        Assert.Null(await harness.Identity.Membership(record.BrainId, AppPrincipal.Id(appKey)));
-        Assert.False(await harness.Identity.BrainExists(record.BrainId));
-    }
-
-    [Fact]
     public async Task NonOwnerCallers_SkipAppPrincipalChanges_WithoutWarnings()
     {
         var logs = new RecordingLoggerProvider();
-        await using var harness = await CreateHarnessAsync(logs, ephemeral: null);
+        await using var harness = await CreateHarnessAsync(logs);
 
         const string brainScope = "brain-alice";
         await SeedDurableOwnerAsync(harness.Identity, "alice", "acct-alice", brainScope);
@@ -144,7 +120,7 @@ public sealed class AppPrincipalFacts
         });
     }
 
-    private static Task<Harness> CreateHarnessAsync(RecordingLoggerProvider logs, EphemeralBrainRegistry? ephemeral)
+    private static Task<Harness> CreateHarnessAsync(RecordingLoggerProvider logs)
     {
         var services = new ServiceCollection();
         services.AddOptions<AppsOptions>();
@@ -157,7 +133,7 @@ public sealed class AppPrincipalFacts
         var os = TestHost.Local(o => o.Services = sp)
             .Register<AppNeuron>();
 
-        var port = new OsIdentityDirectory(new InMemoryIdentityDirectoryStore(), TimeProvider.System, os.Callers, os.Edge, ephemeral);
+        var port = new OsIdentityDirectory(new InMemoryIdentityDirectoryStore(), TimeProvider.System, os.Callers, os.Edge);
         IIdentityClient identityClient = port;
         var bound = new BoundIdentity(port, os.Callers);
         os.With<IIdentity>(bound);

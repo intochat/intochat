@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Contracts;
 
 namespace IntoChat.Modules.Devices.Link;
@@ -12,7 +11,6 @@ public sealed record LinkStatus(
     bool AllowConnectedEngineering = false);
 
 [NeuronAlias("devices.link"), DefaultNeuronType("devices.link")]
-[RequiresCapability(BrainCapability.DeviceEnrollment)]
 public interface IDeviceLink
 {
     static string Key(string brain) => $"{brain}/device-link";

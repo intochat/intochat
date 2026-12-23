@@ -1,6 +1,5 @@
 using System.Threading.Channels;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Kernel;
 using IntoChat.Host.Http.Surface;
@@ -78,11 +77,6 @@ internal sealed partial class NeuronsGrpcService(
         if (resolved.IsDefined(typeof(InternalAttribute), inherit: false))
         {
             throw new RpcException(new Status(StatusCode.PermissionDenied, $"Internal neuron contract '{resolved.Name}' cannot be accessed."));
-        }
-
-        if (ambient.Current is { } caller && GuestSurface.Is(caller) && resolved.IsDefined(typeof(GuestDeniedAttribute), inherit: true))
-        {
-            throw new RpcException(new Status(StatusCode.PermissionDenied, "An ephemeral guest session cannot access administrative identity neurons."));
         }
     }
 }

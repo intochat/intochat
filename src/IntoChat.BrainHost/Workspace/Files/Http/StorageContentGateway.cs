@@ -110,7 +110,7 @@ public sealed class StorageContentGateway(
         plan = WritePlan.WriteFile(folder, name);
         if (ticket.PlanId is null) { error = null; return true; }
         var parked = book.Find(ticket.PlanId);
-        if (parked is null || parked.Outcome != ConfirmationOutcome.Approved || parked.Brain != brainId || parked.Storage != storageKey || parked.Folder != folderValue || parked.Name != name)
+        if (parked is null || parked.Outcome != OverwriteDecision.Approved || parked.Brain != brainId || parked.Storage != storageKey || parked.Folder != folderValue || parked.Name != name)
         {
             error = Results.Text("Nothing was changed.", statusCode: StatusCodes.Status403Forbidden);
             return false;
@@ -152,7 +152,7 @@ public sealed class StorageContentGateway(
             return Results.Text("Nothing was changed.", statusCode: StatusCodes.Status403Forbidden);
         }
         if (parked.Outcome is null) { return Results.Text("Waiting for approval.", statusCode: StatusCodes.Status409Conflict); }
-        return parked.Outcome != ConfirmationOutcome.Approved ? Results.Text("Nothing was changed.", statusCode: StatusCodes.Status403Forbidden) : null;
+        return parked.Outcome != OverwriteDecision.Approved ? Results.Text("Nothing was changed.", statusCode: StatusCodes.Status403Forbidden) : null;
     }
 
     private static string Media(string name)

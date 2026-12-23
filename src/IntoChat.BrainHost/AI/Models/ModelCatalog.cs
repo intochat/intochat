@@ -1,7 +1,6 @@
 using System.ClientModel;
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI.Connections;
 using IntoChat.Modules.AI.Inference;
@@ -162,7 +161,7 @@ public sealed class ModelCatalog
             var resolved = await Decide(brainId, ModelRole.Embed, ct: ct).ConfigureAwait(false);
             if (resolved.Provider is AiProvider.Host or AiProvider.Device) { return null; }
             if (IInferenceConnection.TryParseModelId(resolved.Model, out var connId, out var modelId)
-                && !string.IsNullOrWhiteSpace(brainId) && BrainScope.IsValidId(brainId)
+                && !string.IsNullOrWhiteSpace(brainId) && BrainId.IsValid(brainId)
                 && _services.GetService<InferenceConnectionClients>() is { } nodeClients)
             {
                 return await nodeClients.CreateEmbeddingGeneratorAsync(new BrainId(brainId), connId, modelId, ct).ConfigureAwait(false);
@@ -212,7 +211,7 @@ public sealed class ModelCatalog
         var person = turnKey is null ? await ReadPersonSettingsAsync(brainId, personSettingsReader, ct).ConfigureAwait(false) : null;
         var explicitKey = turnKey ?? ModelDecisionPolicy.Clean(person?.RoleOf(role)?.Value);
         var readiness = await _clientBuilder.ReadReadinessAsync(credentials, ct).ConfigureAwait(false);
-        var parsedBrain = !string.IsNullOrWhiteSpace(brainId) && BrainScope.IsValidId(brainId) ? new BrainId(brainId) : (BrainId?)null;
+        var parsedBrain = !string.IsNullOrWhiteSpace(brainId) && BrainId.IsValid(brainId) ? new BrainId(brainId) : (BrainId?)null;
         var local = ModelDecisionPolicy.NeedsLocalProbeForExplicit(explicitKey, readiness, requiresTools) ? await _inventory.ProbeAsync(parsedBrain, ct).ConfigureAwait(false) : LocalRuntimeSnapshot.Empty;
         return await MaterializeDecisionAsync(ModelDecisionPolicy.Decide(role, turn, person, Topology, local, readiness, requiresTools), credentials, ct).ConfigureAwait(false);
     }
@@ -229,7 +228,7 @@ public sealed class ModelCatalog
     private async Task<UserSettingsState?> ReadPersonSettingsAsync(string? brainId, Func<CancellationToken, Task<UserSettingsState?>>? overrideReader, CancellationToken ct)
     {
         if (overrideReader is not null) { return await overrideReader(ct).ConfigureAwait(false); }
-        if (brainId is null || !BrainScope.IsValidId(brainId) || _services.GetService<INeuronProxies>() is not { } proxies) { return null; }
+        if (brainId is null || !BrainId.IsValid(brainId) || _services.GetService<INeuronProxies>() is not { } proxies) { return null; }
         try
         {
             var edge = _services.GetService<CallerAuthority>();

@@ -34,7 +34,7 @@ internal static partial class ScreenApprovalExtractor
     }
 
     public static async Task<ScreenApprovalItem[]> ExtractApprovalsAsync(
-        Func<string, IApprovals> resolveApprovals, Func<string, IConfirmationInbox> resolveInbox,
+        Func<string, IApprovals> resolveApprovals, Func<string, IConfirmations> resolveInbox,
         ILogger? log, string brain, string appId, JsonElement? root)
     {
         var items = new List<ScreenApprovalItem>();
@@ -62,7 +62,7 @@ internal static partial class ScreenApprovalExtractor
     }
 
     private static async Task AppendApprovalsFromNeuronsAsync(
-        Func<string, IApprovals> resolveApprovals, Func<string, IConfirmationInbox> resolveInbox,
+        Func<string, IApprovals> resolveApprovals, Func<string, IConfirmations> resolveInbox,
         ILogger? log, string brain, string appId, HashSet<string> seenIds, List<ScreenApprovalItem> items)
     {
         try
@@ -84,15 +84,15 @@ internal static partial class ScreenApprovalExtractor
     }
 
     private static async Task AppendInboxFallbackAsync(
-        Func<string, IConfirmationInbox> resolveInbox, ILogger? log, string brain, string appId,
+        Func<string, IConfirmations> resolveInbox, ILogger? log, string brain, string appId,
         HashSet<string> seenIds, List<ScreenApprovalItem> items)
     {
         try
         {
-            var inbox = await resolveInbox(brain).Read();
-            foreach (var req in inbox.Pending)
+            var pending = await resolveInbox(brain).Pending();
+            foreach (var item in pending)
             {
-                if (seenIds.Add(req.PlanId)) { items.Add(new ScreenApprovalItem(req.PlanId, req.Plan.Title, req.Plan.Body, appId, "pending")); }
+                if (seenIds.Add(item.Request.Id)) { items.Add(new ScreenApprovalItem(item.Request.Id, item.Request.Title, item.Request.Body, appId, "pending")); }
             }
         }
         catch (Exception inboxEx) when (inboxEx is not OperationCanceledException)

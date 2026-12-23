@@ -199,7 +199,7 @@ public static class ContractCatalog
         => IsConfirmationType(method.ReturnType) || method.GetParameters().Any(static p => IsConfirmationType(p.ParameterType));
 
     private static bool IsConfirmationType(Type type)
-        => type == typeof(ConfirmationPlan) || type == typeof(ConfirmationResult)
+        => type == typeof(ConfirmationRequest) || type == typeof(ConfirmationAnswer)
             || (type.IsGenericType && type.GetGenericArguments().Any(IsConfirmationType));
 
     private static string DeriveAlias(string name)

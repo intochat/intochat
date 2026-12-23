@@ -192,19 +192,21 @@ public sealed class ConfirmationAndBrowserRoutesFacts
         public T Get<T>(NeuronId id) where T : class
         {
             var key = id.Brain.Value + "/" + id.Key;
-            if (typeof(T) == typeof(IConfirmationInbox)) { Inbox.Key = key; return (T)(object)Inbox; }
+            if (typeof(T) == typeof(IConfirmations)) { Inbox.Key = key; return (T)(object)Inbox; }
             if (typeof(T) == typeof(IWebBrowserConnector)) { Browser.Key = key; return (T)(object)Browser; }
             throw new InvalidOperationException($"No {typeof(T).Name} in this fake.");
         }
     }
 
-    private sealed class RecordingInbox : IConfirmationInbox
+    private sealed class RecordingInbox : IConfirmations
     {
         public string Key { get; set; } = "";
         public List<(string Key, string PlanId, bool Approve)> Resolved { get; } = [];
-        public Task<ConfirmationInbox> Read() => Task.FromResult(new ConfirmationInbox(0, []));
-        public Task Resolve(string planId, bool approve) { Resolved.Add((Key, planId, approve)); return Task.CompletedTask; }
-        public Task ResolveOption(string planId, int optionIndex) { Resolved.Add((Key, planId, true)); return Task.CompletedTask; }
+        public Task Request(ConfirmationRequest request) => Task.CompletedTask;
+        public Task<ConfirmationAnswer?> Get(string id) => Task.FromResult<ConfirmationAnswer?>(null);
+        public Task Cancel(string id) => Task.CompletedTask;
+        public Task<ConfirmationRequested[]> Pending() => Task.FromResult<ConfirmationRequested[]>([]);
+        public Task Answer(string id, bool approved, int? selectedOption = null) { Resolved.Add((Key, id, approved)); return Task.CompletedTask; }
     }
 
     private sealed class RecordingBrowser : IWebBrowserConnector

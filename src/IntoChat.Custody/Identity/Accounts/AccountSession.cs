@@ -2,7 +2,6 @@ using System.Security.Claims;
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Boot.Contracts;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Identity.Edge;
@@ -58,7 +57,7 @@ public static partial class AccountSession
             return;
         }
 
-        if (GuestSurface.Is(principal)) { context.RequestServices.GetService<IBrainResidencyRegistry>()?.Touch(principal.Brain.Value); }
+        if (GuestSurface.Is(principal)) { return; }
 
         using var entered = Edge(context).Enter(principal);
         if (context.User.Identity?.IsAuthenticated != true && currentEndpoint?.Metadata.GetMetadata<FrameworkSurface>() is not null)
@@ -146,9 +145,7 @@ public static partial class AccountSession
     public static Caller? FromUser(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var user = context.Items.TryGetValue(Day0EphemeralBootstrap.MintedPrincipalItemKey, out var minted) && minted is ClaimsPrincipal mintedPrincipal
-            ? mintedPrincipal
-            : context.User;
+        var user = context.User;
         if (user.Identity?.IsAuthenticated != true) { return null; }
 
         var principalId = IntoChat.Host.Http.SessionPrincipal.PrincipalId(user);

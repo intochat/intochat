@@ -21,9 +21,9 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller, 
         => ExecuteAsync<ConfirmationTools>(async () =>
         {
             var stamped = RequireOwnerPerson(ListName);
-            var inbox = brain.Get<IConfirmationInbox>(IConfirmationRequests.Of(stamped.Brain));
-            var snapshot = await inbox.Read().WaitAsync(cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Json(snapshot, KernelMcpJsonContext.Default.ConfirmationInbox);
+            var gate = brain.Get<IConfirmations>(IConfirmations.Of(stamped.Brain));
+            var pending = await gate.Pending().WaitAsync(cancellationToken).ConfigureAwait(false);
+            return McpToolResults.Json(pending, KernelMcpJsonContext.Default.ConfirmationRequestedArray);
         });
 
     private Caller RequireOwnerPerson(string tool)

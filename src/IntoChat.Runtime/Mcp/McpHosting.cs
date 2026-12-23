@@ -93,7 +93,7 @@ public static class McpHosting
 
         try
         {
-            _ = await proxies.Get<IntoChat.Brains.IBrain>(new BrainId(brainId)).Read().WaitAsync(http.RequestAborted).ConfigureAwait(false);
+            _ = await proxies.Get<IBrainLifecycle>(new BrainId(brainId)).Read().WaitAsync(http.RequestAborted).ConfigureAwait(false);
             return null;
         }
         catch (InvalidOperationException)

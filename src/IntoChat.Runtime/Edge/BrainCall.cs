@@ -1,6 +1,5 @@
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Errors;
 using IntoChat.Neurons;
 using IntoChat.Host.Http;
@@ -21,7 +20,7 @@ internal static class BrainCall
 
     public static async Task<Caller> Enter(ServerCallContext context, string brainId)
     {
-        if (!BrainScope.IsValidId(brainId))
+        if (!BrainId.IsValid(brainId))
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, "brain_id is not a valid brain id."));
         }
@@ -88,10 +87,6 @@ internal static class BrainCall
             RevisionConflictException e => Refused(StatusCode.Aborted, e.Message, "REVISION_CONFLICT",
                 (CurrentRevisionTrailer, e.CurrentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture))),
             StaleActionException e => Refused(StatusCode.FailedPrecondition, e.Message, "STALE_ACTION"),
-            ClaimRequiredException e => Refused(StatusCode.FailedPrecondition, e.Message, e.Decision.Code,
-                ("requires-claim", "true"), ("capability", e.Decision.Capability.ToString()), ("claim-endpoint", "/identity/claim")),
-            BrainMemoryLimitExceededException e => Refused(StatusCode.ResourceExhausted, e.Message, "EPHEMERAL_MEMORY_LIMIT",
-                ("requires-claim", "true"), ("claim-endpoint", "/identity/claim")),
             TimeoutException or OrleansException => TranslateUnavailable(error, logger),
             ArgumentException e => new RpcException(new Status(StatusCode.InvalidArgument, e.Message)),
             UnauthorizedAccessException e => new RpcException(new Status(StatusCode.PermissionDenied, e.Message)),

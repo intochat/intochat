@@ -48,8 +48,6 @@ internal static class HostOperationsHosting
         services.TryAddSingleton<IOperations>(static sp => sp.GetRequiredService<HostAmbientOperations>());
         services.TryAddSingleton<IOperationsQuery>(static sp => sp.GetRequiredService<HostAmbientOperations>());
 
-        services.TryAddSingleton<ApprovalWaiters>();
-        services.TryAddSingleton<IConfirmations, HostAmbientConfirmations>();
         services.TryAddSingleton<ISignalHistory, HostEmptySignalHistory>();
         services.TryAddSingleton<HostInMemoryHeldSynapses>();
         services.TryAddSingleton<IHeldSynapses>(static sp => sp.GetRequiredService<HostInMemoryHeldSynapses>());
@@ -85,39 +83,5 @@ internal static class HostOperationsHosting
 
         public Task<OperationView?> Read(OperationId id, CancellationToken ct = default)
             => Current().Read(id, ct);
-    }
-
-    private sealed class HostAmbientConfirmations(
-        IServiceProvider services,
-        ICallerAmbient callers,
-        ApprovalWaiters waiters,
-        TimeProvider? time = null,
-        ILogger<AwaitedConfirmations>? logger = null) : IConfirmations
-    {
-        private static readonly BrainId DefaultOwnerBrain = new("owner");
-
-        private BrainId ActiveBrain => callers.Current?.Brain is { IsEmpty: false } active ? active : DefaultOwnerBrain;
-
-        private AwaitedConfirmations Current()
-        {
-            var brain = ActiveBrain;
-            var proxies = services.GetRequiredService<INeuronProxies>();
-            var requests = proxies.Get<IConfirmationRequests>(IConfirmationRequests.Of(brain));
-            var inbox = proxies.Get<IConfirmationInbox>(new NeuronId(brain, ConfirmationsNeuron.NeuronType, IConfirmations.ConfirmationsNeuronKey));
-            var policy = services.GetService<ConfirmationPolicies>()?.For(brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
-            return new AwaitedConfirmations(requests, inbox, policy, waiters, time, logger);
-        }
-
-        public ConfirmationPolicy Policy
-            => services.GetService<ConfirmationPolicies>()?.For(ActiveBrain.Value) ?? ConfirmationPolicy.DestructiveOnly;
-
-        public Task<ConfirmationResult> Confirm(ConfirmationPlan plan, CancellationToken ct = default)
-            => Current().Confirm(plan, ct);
-
-        public Task Resolve(string planId, bool approve, CancellationToken ct = default)
-            => Current().Resolve(planId, approve, ct);
-
-        public Task ResolveOption(string planId, int optionIndex, CancellationToken ct = default)
-            => Current().ResolveOption(planId, optionIndex, ct);
     }
 }

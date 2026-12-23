@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.Logging;
@@ -22,7 +21,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         ArgumentNullException.ThrowIfNull(request.Ref);
         var reference = request.Ref;
         var exact = reference.IsExact();
-        var scope = BrainScope.CurrentId();
+        var scope = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
         var name = request.Name ?? reference.App;
         ValidateInstallTarget(name, reference, exact, request.OperationId);
         var (bundle, origin, receipt) = exact
@@ -66,7 +65,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     {
         ArgumentNullException.ThrowIfNull(request);
         var name = request.Name;
-        var scope = BrainScope.CurrentId();
+        var scope = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
         var current = await AppIn(scope, name).Read().WaitAsync(ct).ConfigureAwait(true);
         if (current.Origin is not { } origin) { throw new InvalidOperationException($"{name} was not installed from the Marketplace."); }
         if (current.Edited) { throw new InvalidOperationException($"{name} has your own edits; it no longer takes updates from {origin.Publisher}."); }

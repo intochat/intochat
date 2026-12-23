@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Http;
 using IntoChat.Chat;
 using IntoChat.Host.Brains;
@@ -195,7 +194,7 @@ internal sealed partial class VoiceClients : IVoiceClients
     }
 
     private IModelCatalog CatalogFor(string brain)
-        => _neurons.Get<IModelCatalog>(BrainScope.IsValidId(brain) ? IModelCatalog.Key(brain) : IModelCatalog.DeploymentKey);
+        => _neurons.Get<IModelCatalog>(BrainId.IsValid(brain) ? IModelCatalog.Key(brain) : IModelCatalog.DeploymentKey);
 
     private async Task<string?> DescribeMissingRoleAsync(IModelCatalog catalog, ModelRole role, CancellationToken ct)
     {
@@ -211,7 +210,7 @@ internal sealed partial class VoiceClients : IVoiceClients
         var chatLogger = loggerFactory?.CreateLogger<ConversationChatClient>();
         return async (brain, conversation, onToolEvent, ct) =>
         {
-            if (services.GetService<IIntoChatOSBrains>() is { } brains && BrainScope.IsValidId(brain))
+            if (services.GetService<IIntoChatOSBrains>() is { } brains && BrainId.IsValid(brain))
             {
                 var conv = ChatThreadHandle.For(services, new BrainId(brain), conversation);
                 return new ConversationChatClient(conv, brains.Open(brain), onToolEvent is null ? null : (ev, token) => onToolEvent(new TalkTool(ev.Id, ev.Name, ev.Status, ev.Label), token), chatLogger);

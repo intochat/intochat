@@ -1,6 +1,5 @@
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Orleans;
 using IntoChat.Modules.AI.Agents.Context;
@@ -18,7 +17,7 @@ internal static partial class AgentTurnWorkspaceReader
     public static async Task<bool> IsNativeWebSearchEnabledAsync(
         NeuronSurface restricted, CallerAuthority? edge, string conversation, ILogger logger, CancellationToken ct)
     {
-        var brain = edge?.Current?.Brain.Value ?? BrainKey.BrainOf(conversation);
+        var brain = edge?.Current?.Brain.Value ?? BrainExtensions.BrainOf(conversation);
         var key = string.IsNullOrWhiteSpace(brain) ? "{brain}/" + IWebSearch.DefaultKey : brain + "/" + IWebSearch.DefaultKey;
         try
         {
@@ -101,7 +100,7 @@ internal static partial class AgentTurnWorkspaceReader
 
     private static NeuronId ParseContextId(string key, string brain)
     {
-        var keyBrain = BrainKey.BrainOf(key);
+        var keyBrain = BrainExtensions.BrainOf(key);
         var effectiveBrain = !string.IsNullOrWhiteSpace(keyBrain) ? keyBrain : brain;
         var relative = key.StartsWith(effectiveBrain + "/", StringComparison.Ordinal) ? key[(effectiveBrain.Length + 1)..] : key;
         return new NeuronId(new BrainId(effectiveBrain), "agent-context", relative);

@@ -119,7 +119,7 @@ internal sealed class LocalDiskNeuron(
             _ = PathConfinement.Resolve(Paths(), PathOf(folder));
         }
 
-        await StorageWriteGate.AuthorizeAsync(Context.Id, this, plan, Context.Caller, authorizer, confirmations, StorageWritePolicy.AlwaysConfirm, ct).ConfigureAwait(true);
+        await StorageWriteGate.AuthorizeAsync(Context.Id, this, plan, Context.Caller, authorizer, Brain, confirmations, StorageWritePolicy.AlwaysConfirm, ct).ConfigureAwait(true);
         return await Engine.Write(plan, ct).ConfigureAwait(true);
     }
 
@@ -156,7 +156,7 @@ internal sealed class LocalDiskNeuron(
         ArgumentNullException.ThrowIfNull(plan);
         var folder = plan.TargetFolder ?? throw new Unsupported(null);
         _ = PathConfinement.ResolveForCreate(Paths(), PathOf(folder), plan.Name ?? "file", PathConfinement.Current);
-        await StorageWriteGate.AuthorizeAsync(Context.Id, this, plan, Context.Caller, authorizer, confirmations, StorageWritePolicy.AlwaysConfirm, ct).ConfigureAwait(true);
+        await StorageWriteGate.AuthorizeAsync(Context.Id, this, plan, Context.Caller, authorizer, Brain, confirmations, StorageWritePolicy.AlwaysConfirm, ct).ConfigureAwait(true);
         return await Engine.OpenWrite(plan, ct).ConfigureAwait(true);
     }
 

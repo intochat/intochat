@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Custody;
@@ -16,7 +15,6 @@ public sealed class LocalVaultPort(
     CallerAuthority? edge = null,
     ICallerAmbient? callers = null,
     IBrainSecretSealer? brainSealer = null,
-    IBrainCapabilityPolicy? capabilityPolicy = null,
     CachingSecretValueSource? redactionCache = null,
     IEnumerable<ExternalSecretResolver>? externalResolvers = null) : ISecretVaultPort
 {
@@ -24,7 +22,6 @@ public sealed class LocalVaultPort(
     private readonly Func<Type, string, object> _neuronResolver = neuronResolver ?? throw new ArgumentNullException(nameof(neuronResolver));
     private readonly IBrainSecretSealer _sealer = brainSealer ?? new LocalSecretSealer(custody ?? throw new ArgumentNullException(nameof(custody)));
     private readonly IConfiguration? _configuration = configuration;
-    private readonly IBrainCapabilityPolicy? _capabilityPolicy = capabilityPolicy;
     private readonly CachingSecretValueSource? _redactionCache = redactionCache;
     private readonly ExternalSecretResolver[] _externalResolvers = externalResolvers?.ToArray() ?? [];
 
@@ -161,14 +158,8 @@ public sealed class LocalVaultPort(
         catch (InvalidOperationException) { return SecretVaultResult.NotFound; }
     }
 
-    private async Task<bool> IsDurableSecretsAllowedAsync(Caller caller, string resource, CancellationToken cancellationToken)
-    {
-        if (_capabilityPolicy is null) { return true; }
-        var brainId = caller.Brain.Value;
-        if (string.IsNullOrWhiteSpace(brainId) || string.Equals(brainId, BrainId.Kernel.Value, StringComparison.Ordinal)) { return true; }
-        var decision = await _capabilityPolicy.EvaluateAsync(brainId, BrainCapability.DurableSecrets, resource, cancellationToken).ConfigureAwait(false);
-        return decision.Allowed;
-    }
+    private static Task<bool> IsDurableSecretsAllowedAsync(Caller caller, string resource, CancellationToken cancellationToken)
+        => Task.FromResult(true);
 
     private Caller Stamped() => callers?.Current ?? edge?.Current ?? throw new UnauthorizedAccessException("secrets@1: the call carries no caller.");
     private IVault Vault(string owner) => (IVault)_neuronResolver(typeof(IVault), IVault.Key(owner));

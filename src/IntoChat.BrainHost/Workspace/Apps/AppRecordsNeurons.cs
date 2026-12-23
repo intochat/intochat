@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 
 namespace IntoChat.Modules.Apps;
 
@@ -21,7 +20,7 @@ internal static class AppRecordsOwner
 {
     public static void Require(string key, Caller? caller)
     {
-        if (caller is null || !BrainKey.BelongsTo(key, caller.Brain.Value)) { throw Refused(); }
+        if (caller is null || !BrainExtensions.BelongsTo(key, caller.Brain.Value)) { throw Refused(); }
         var allowed = caller.Actor switch
         {
             Actor.Person or Actor.Kernel => true,

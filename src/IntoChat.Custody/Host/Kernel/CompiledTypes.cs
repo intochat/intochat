@@ -43,7 +43,7 @@ public sealed class CompiledTypes
         _screenTypes = new HashSet<string>(screens.Keys, StringComparer.Ordinal);
 
         Entries = BuildEntries(aliases, screens, visible, modules, [.. sources], provider);
-        Assemblies = [.. new[] { typeof(Signal).Assembly, typeof(IntoChat.Brains.IBrain).Assembly }.Concat(_neurons.Values.Select(static type => type.Assembly)).Distinct()];
+        Assemblies = [.. new[] { typeof(Signal).Assembly, typeof(IBrainLifecycle).Assembly }.Concat(_neurons.Values.Select(static type => type.Assembly)).Distinct()];
     }
 
     public BrainType[] Entries { get; }
@@ -71,7 +71,7 @@ public sealed class CompiledTypes
             .Concat([
                 typeof(IntoChat.ViewChanged),
                 typeof(IntoChat.Confirmation.ConfirmationRequested),
-                typeof(IntoChat.Confirmation.ConfirmationResolved),
+                typeof(IntoChat.Confirmation.ConfirmationAnswered),
                 typeof(IntoChat.Sdk.NotificationSent),
             ])
             .Distinct()];

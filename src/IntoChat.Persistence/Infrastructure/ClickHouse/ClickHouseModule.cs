@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules.ClickHouse.Query;
@@ -109,7 +108,7 @@ internal sealed class ClickHouseNeuron(IntegrationClickHouseProvider provider, C
         (string Brain, string Connector, string Connection) key;
         try { key = Key; }
         catch (ArgumentException) { throw new UnauthorizedAccessException("A canonical connection key is required."); }
-        if (key.Connector != "clickhouse" || key.Brain != BrainScope.CurrentId())
+        if (key.Connector != "clickhouse" || key.Brain != IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId())
         {
             throw new UnauthorizedAccessException("The connection belongs to another brain.");
         }

@@ -1,6 +1,5 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
-using IntoChat.Brains;
 using IntoChat.Modules.AI.Connections;
 using IntoChat.Modules.AI.Models.AzureFoundry;
 using IntoChat.Modules.Devices;
@@ -71,7 +70,7 @@ internal static class ProviderMediaClientBuilder
     {
         if (!card.Can.HasFlag(ability)) { return new AudioClientResolution<T>(null, card.Id, $"{card.Name} cannot {verb} in this build."); }
 
-        if (IInferenceConnection.TryParseModelId(card.Id.Value, out var connId, out var modelId) && BrainScope.IsValidId(brain)
+        if (IInferenceConnection.TryParseModelId(card.Id.Value, out var connId, out var modelId) && BrainId.IsValid(brain)
             && await fromNode(new BrainId(brain), connId, modelId, ct).ConfigureAwait(false) is { } rawNode)
         {
             return new AudioClientResolution<T>(wrapTelemetry(rawNode), card.Id, null);
@@ -150,7 +149,7 @@ internal static class ProviderMediaClientBuilder
         try
         {
             var (endpoint, apiKey, _) = await builder.FoundryFactory.ResolveAuthAsync(
-                builder.CurrentOptions(), builder.DeploymentCredentials, null, BrainScope.IsValidId(brain) ? brain : null, ct).ConfigureAwait(false);
+                builder.CurrentOptions(), builder.DeploymentCredentials, null, BrainId.IsValid(brain) ? brain : null, ct).ConfigureAwait(false);
             var vetted = await ProviderEndpointHttp.RequireRealtime(endpoint, builder.CurrentOptions(), builder.RealtimeResolve, ct).ConfigureAwait(false);
             var bearerOrKey = apiKey ?? await builder.FoundryFactory.AcquireRealtimeBearerTokenAsync(ct).ConfigureAwait(false);
             return (new RealtimeEndpointSpec(AiProvider.AzureFoundry, AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value),
@@ -170,7 +169,7 @@ internal static class ProviderMediaClientBuilder
             try
             {
                 var (endpoint, apiKey, policy) = await builder.FoundryFactory.ResolveAuthAsync(
-                    builder.CurrentOptions(), builder.DeploymentCredentials, null, BrainScope.IsValidId(brain) ? brain : null, ct).ConfigureAwait(false);
+                    builder.CurrentOptions(), builder.DeploymentCredentials, null, BrainId.IsValid(brain) ? brain : null, ct).ConfigureAwait(false);
                 var deploymentName = AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value);
                 var clientOptions = ProviderEndpointHttp.OpenAI(builder.CurrentOptions(), endpoint, AudioTimeout);
                 clientOptions.AddPolicy(new AzureFoundryAudioRoutePolicy(endpoint, deploymentName, apiKey is not null), PipelinePosition.BeforeTransport);
@@ -201,7 +200,7 @@ internal static class ProviderMediaClientBuilder
         ProviderClientBuilder builder, string brain, ModelCard card, ModelRole role, CancellationToken ct)
     {
         var credentials = builder.DeploymentCredentials;
-        if (BrainScope.IsValidId(brain) && await credentials.BrainKey(brain, AiProvider.OpenAI, ct).ConfigureAwait(false) is { Length: > 0 } brainKey)
+        if (BrainId.IsValid(brain) && await credentials.BrainKey(brain, AiProvider.OpenAI, ct).ConfigureAwait(false) is { Length: > 0 } brainKey)
         {
             return (brainKey, builder.PublicEndpoints?.Of(AiProvider.OpenAI) ?? AiIntegrations.DefaultEndpointOf(AiProvider.OpenAI), null);
         }
@@ -225,7 +224,7 @@ internal static class ProviderMediaClientBuilder
         ProviderClientBuilder builder, string brain, ModelCard card, ModelRole role, CancellationToken ct)
     {
         var credentials = builder.DeploymentCredentials;
-        if (BrainScope.IsValidId(brain) && await credentials.BrainKey(brain, AiProvider.Google, ct).ConfigureAwait(false) is { Length: > 0 } brainKey)
+        if (BrainId.IsValid(brain) && await credentials.BrainKey(brain, AiProvider.Google, ct).ConfigureAwait(false) is { Length: > 0 } brainKey)
         {
             return (brainKey, null);
         }

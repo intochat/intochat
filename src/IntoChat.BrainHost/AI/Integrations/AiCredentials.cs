@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Modules.AI.Models;
@@ -28,7 +27,7 @@ internal sealed class RegistrationCredentials(
 
     public async Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default)
     {
-        if (!BrainScope.IsValidId(brainId) || !AiIntegrations.KeyedProviders.Contains(provider)) { return null; }
+        if (!BrainId.IsValid(brainId) || !AiIntegrations.KeyedProviders.Contains(provider)) { return null; }
         if (credentialResolver is not null)
         {
             return (await credentialResolver.ResolveAsync(new BrainId(brainId), provider, cancellationToken).ConfigureAwait(false)).ApiKey;

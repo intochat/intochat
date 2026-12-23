@@ -14,7 +14,7 @@ public static class StorageWriteGate
 {
     public static async Task AuthorizeAsync(
         NeuronId storageNeuron, IStorage storage, WritePlan plan, Caller? caller,
-        IStorageWriteAuthorizer? authorizer, IConfirmations? confirmations,
+        IStorageWriteAuthorizer? authorizer, IBrain? brain, IConfirmations? confirmations,
         StorageWritePolicy policy = StorageWritePolicy.AlwaysConfirm, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(storage);
@@ -22,13 +22,13 @@ public static class StorageWriteGate
         if (policy == StorageWritePolicy.WorkspaceDirect && CanBypassWorkspaceConfirmation(storageNeuron.Brain, caller)) { return; }
         if (authorizer is not null && await authorizer.Consume(storageNeuron, plan, ct).ConfigureAwait(true)) { return; }
         if (plan.DryRun) { return; }
-        if (confirmations is null) { throw new Denied(plan.Source ?? plan.TargetFolder); }
+        if (brain is null || confirmations is null) { throw new Denied(plan.Source ?? plan.TargetFolder); }
         var descriptor = await storage.Describe(ct).ConfigureAwait(true);
         var connection = new StorageMount("storage", descriptor.Label, storage);
         var runner = new StorageWriteRunner((_, _) => Task.FromResult(connection), (_, _, _) => throw new InvalidOperationException("A confirmation does not execute writes."));
         var question = await runner.Confirmation(plan, ct).ConfigureAwait(true);
-        var answer = await confirmations.Confirm(question, ct).ConfigureAwait(true);
-        if (answer.Outcome != ConfirmationOutcome.Approved) { throw new Denied(plan.Source ?? plan.TargetFolder); }
+        var answer = await ConfirmationAwaiter.ConfirmAsync(brain, confirmations, question, ct).ConfigureAwait(true);
+        if (!answer.Approved) { throw new Denied(plan.Source ?? plan.TargetFolder); }
     }
 
     internal static bool CanBypassWorkspaceConfirmation(BrainId neuronBrain, Caller? caller)

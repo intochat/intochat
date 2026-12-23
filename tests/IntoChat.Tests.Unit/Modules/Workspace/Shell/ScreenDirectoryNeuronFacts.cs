@@ -92,47 +92,33 @@ public sealed class ScreenDirectoryNeuronFacts
         public Task<AppDetail?> Describe(AppRef reference) => throw new NotSupportedException();
     }
 
-    private sealed class MockConfirmationInbox(params string[] pendingPlanIds) : IConfirmationInbox, IConfirmationRequests
+    private sealed class MockConfirmationInbox(params string[] pendingPlanIds) : IConfirmations
     {
         private readonly HashSet<string> _pending = new(pendingPlanIds, StringComparer.Ordinal);
-        private readonly Dictionary<string, ConfirmationResult> _outcomes = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, ConfirmationAnswer> _outcomes = new(StringComparer.Ordinal);
         public List<(string PlanId, bool Approved)> Resolved { get; } = [];
 
-        public Task<ConfirmationInbox> Read() => Task.FromResult(new ConfirmationInbox(
-            0L,
+        public Task<ConfirmationRequested[]> Pending() => Task.FromResult<ConfirmationRequested[]>(
             [.. _pending.Select(planId => new ConfirmationRequested(
-                planId,
-                new ConfirmationPlan(planId, ConfirmationAction.Other, false, planId, planId, "Approve", "Deny", planId),
-                ConfirmationPrincipal.App("creator"),
-                default,
-                DateTimeOffset.UtcNow.AddHours(1)))]));
+                new ConfirmationRequest(planId, planId, planId, planId),
+                DateTimeOffset.UtcNow.AddHours(1)))]);
 
-        public Task Resolve(string planId, bool approved)
-            => ResolveCore(planId, approved);
-
-        public Task ResolveOption(string planId, int optionIndex)
-            => ResolveCore(planId, true);
-
-        private Task ResolveCore(string planId, bool approved)
+        public Task Answer(string id, bool approved, int? selectedOption = null)
         {
-            Resolved.Add((planId, approved));
-            _pending.Remove(planId);
-            _outcomes[planId] = new ConfirmationResult(
-                planId,
-                approved ? ConfirmationOutcome.Approved : ConfirmationOutcome.Denied,
-                approved ? ConfirmationDenyReason.None : ConfirmationDenyReason.ByPerson,
-                Skipped: false);
+            Resolved.Add((id, approved));
+            _pending.Remove(id);
+            _outcomes[id] = new ConfirmationAnswer(id, approved, selectedOption);
             return Task.CompletedTask;
         }
 
-        public Task<ConfirmationResult?> Request(ConfirmationPlan plan) => Task.FromResult<ConfirmationResult?>(null);
+        public Task Request(ConfirmationRequest request) => Task.CompletedTask;
 
-        public Task<ConfirmationResult?> Outcome(string planId)
-            => Task.FromResult(_outcomes.TryGetValue(planId, out var outcome) ? outcome : null);
+        public Task<ConfirmationAnswer?> Get(string id)
+            => Task.FromResult(_outcomes.TryGetValue(id, out var outcome) ? outcome : null);
 
-        public Task Withdraw(string planId)
+        public Task Cancel(string id)
         {
-            _pending.Remove(planId);
+            _pending.Remove(id);
             return Task.CompletedTask;
         }
     }
@@ -285,7 +271,7 @@ public sealed class ScreenDirectoryNeuronFacts
         var inbox = new MockConfirmationInbox();
         proxies.Register<IView>("owner/apps/calculator/view", mockView);
         proxies.Register<IScreen>("owner/apps/calculator/view", mockView);
-        proxies.Register<IConfirmationInbox>(IConfirmationInbox.Key(Scope), inbox);
+        proxies.Register<IConfirmations>(IConfirmations.Key(Scope), inbox);
         proxies.Register<IWorkspace>(IWorkspace.Key(Scope), new MockWorkspace());
         proxies.Register<IApprovals>(IApprovals.Key(Scope), new MockApprovals());
 
@@ -308,8 +294,8 @@ public sealed class ScreenDirectoryNeuronFacts
         using var person = AsPerson();
         var proxies = new MockNeuronProxies();
         var inbox = new MockConfirmationInbox("plan-42");
-        proxies.Register<IConfirmationInbox>(IConfirmationInbox.Key(Scope), inbox);
-        proxies.Register<IConfirmationRequests>(IConfirmationRequests.Of(new BrainId(Scope)), inbox);
+        proxies.Register<IConfirmations>(IConfirmations.Key(Scope), inbox);
+        proxies.Register<IConfirmations>(IConfirmations.Of(new BrainId(Scope)), inbox);
         proxies.Register<IWorkspace>(IWorkspace.Key(Scope), new MockWorkspace());
         proxies.Register<IApprovals>(IApprovals.Key(Scope), new MockApprovals());
 

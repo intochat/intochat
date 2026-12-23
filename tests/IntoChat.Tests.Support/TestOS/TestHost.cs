@@ -33,7 +33,6 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
         Signals = new InMemorySignalStream();
         _journaledSignals = new JournalingSignalStream(Signals, RecordJournalImpulse);
         Edge = new CallerAuthority(TestCallerAmbient.Instance);
-        IntoChat.Brains.CallerAdmission.Register(TestCallerAmbient.Instance);
         _ = _serviceCollection.AddLogging()
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton(Clock)

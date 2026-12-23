@@ -52,7 +52,7 @@ public sealed class BrainWorkspaceFacts : IDisposable
     public async Task AnAppsWriteWaitsForTheOwnerWhileThePersonsOwnWriteDoesNot()
     {
         await using var os = Host();
-        os.Confirmations.Policy = IntoChat.Confirmation.ConfirmationPolicy.Always;
+        _ = os;
         var alice = new Actor.Person("alice", "alice");
         ItemId root;
         using (os.Edge.Enter(os.Edge.Person("alice", "alice", Brain)))

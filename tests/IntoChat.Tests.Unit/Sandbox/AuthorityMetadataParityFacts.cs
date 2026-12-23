@@ -13,7 +13,6 @@ public sealed class AuthorityMetadataParityFacts
     public static TheoryData<Type> AttributedAuthorityContracts => new()
     {
         typeof(IntoChat.Confirmation.IConfirmations),
-        typeof(IntoChat.Confirmation.IConfirmationInbox),
         typeof(IntoChat.Capabilities.Identity.IIdentity),
         typeof(IntoChat.Capabilities.Identity.IGrants),
         typeof(IntoChat.Capabilities.Identity.ISessions),

@@ -91,6 +91,6 @@ public sealed partial class IntoChatClient
         public ChannelWriter<QueuedSignalEvent> Writer => writer;
 
         public bool Matches(string alias, NeuronId publisher)
-            => aliases.ContainsKey(alias) && BrainSourceFilter.Matches(publisher, from);
+            => aliases.ContainsKey(alias) && BrainExtensions.MatchesPublisher(publisher, from);
     }
 }

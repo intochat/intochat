@@ -27,7 +27,7 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
     private ITasks? TasksStore => OptionalService<ITasks>(ITasks.DefaultKey);
     private IApprovals? Approvals => OptionalService<IApprovals>(ApprovalsKey);
     private IBehaviorHost? BehaviorHost => OptionalService<IBehaviorHost>(IBehaviorHost.DefaultKey);
-    private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
+    private IConfirmations? ConfirmationInbox => OptionalService<IConfirmations>(IConfirmations.NeuronKey);
 
     private readonly ILogger _logger;
     private readonly TimeProvider? _injectedTime;

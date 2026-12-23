@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Chat;
@@ -32,7 +31,7 @@ internal static partial class AttachmentEndpoints
             return false;
         }
 
-        if (!current.IsPersonInPerson(current.Brain) || GuestSurface.Is(current) || !BrainScope.IsValidId(current.Brain.Value))
+        if (!current.IsPersonInPerson(current.Brain) || GuestSurface.Is(current) || !BrainId.IsValid(current.Brain.Value))
         {
             caller = default!;
             denied = Results.StatusCode(StatusCodes.Status403Forbidden);

@@ -24,7 +24,7 @@ internal sealed class AppLifecycleService(
     Func<AppPublisher?> capturePublisher,
     Func<IMarketplace> marketplace,
     Func<CallerAuthority?> edge,
-    Func<IConfirmationRequests?> confirmations,
+    Func<IConfirmations?> confirmations,
     Func<string, Rule[], Task> checkRules,
     Func<AppState, Task> persist,
     Func<AppState, Task> store,
@@ -132,24 +132,24 @@ internal sealed class AppLifecycleService(
         return resolved;
     }
 
-    public async Task OnConfirmationResolvedAsync(ConfirmationResolved resolved)
+    public async Task OnConfirmationAnsweredAsync(ConfirmationAnswered answered)
     {
         var state = readState();
-        var pending = state.PendingSlotBindings.FirstOrDefault(p => string.Equals(p.PlanId, resolved.PlanId, StringComparison.Ordinal));
+        var planId = answered.Answer.Id;
+        var pending = state.PendingSlotBindings.FirstOrDefault(p => string.Equals(p.PlanId, planId, StringComparison.Ordinal));
         if (pending is null) { return; }
-        var authoritative = confirmations() is { } c ? await c.Outcome(resolved.PlanId).ConfigureAwait(true) : null;
-        if (authoritative is { Approved: true, Skipped: false, Approver.IsHuman: true } && state.Manifest is not null && state.Refused is null)
+        if (answered.Answer.Approved && state.Manifest is not null && state.Refused is null)
         {
             var bindings = StringEntry.ToMap(pending.Bindings);
             await slots.RequireRebindableAsync(bindings, CancellationToken.None).ConfigureAwait(true);
             await bindConnections(bindings, CancellationToken.None).ConfigureAwait(true);
-            var next = ClearPending(state.Clone(), resolved.PlanId);
+            var next = ClearPending(state.Clone(), planId);
             advanceProgram(next);
             await persist(next).ConfigureAwait(true);
             await installer.DeployAsync().ConfigureAwait(true);
             return;
         }
-        await store(ClearPending(state.Clone(), resolved.PlanId)).ConfigureAwait(true);
+        await store(ClearPending(state.Clone(), planId)).ConfigureAwait(true);
     }
 
     public async Task<AppSnapshot> RollbackAsync(string version)

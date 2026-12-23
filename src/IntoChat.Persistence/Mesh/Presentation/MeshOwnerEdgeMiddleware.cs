@@ -107,8 +107,6 @@ public static class MeshOwnerEdgeMiddleware
                 new Claim(SessionClaims.Account, ownerStamp.AccountId),
                 new Claim(SessionClaims.Brain, ownerStamp.Brain.Value),
             ], "IntoChatOS.MeshOwnerEdge"));
-        context.Items[Day0EphemeralBootstrap.MintedPrincipalItemKey] = context.User;
-
         context.Items[MeshOwnerEdgeEndpoints.EdgeDispatchedItemKey] = grant;
         var originalPath = context.Request.Path;
         var originalPathBase = context.Request.PathBase;

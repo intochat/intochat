@@ -1,7 +1,6 @@
 using System.Net.WebSockets;
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
 using IntoChat.Host.Brains;
@@ -41,7 +40,7 @@ internal static partial class TalkEndpoint
         ArgumentNullException.ThrowIfNull(tickets);
         http.Response.Headers.CacheControl = "no-store";
         if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
-        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
+        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainId.IsValid(caller.Brain.Value)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
         var (conversationId, error) = await ReadTicketConversationAsync(http, ct).ConfigureAwait(false);
         if (error is not null) { return error; }
         try
@@ -170,8 +169,7 @@ internal static partial class TalkEndpoint
             return;
         }
 
-        var capabilityPolicy = http.RequestServices.GetService<IBrainCapabilityPolicy>();
-        await using (session.ConfigureAwait(false)) { await new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger!, curatedTools, loggerFactory, conversationId.Value, recorder, capabilityPolicy, caller).RunAsync(limitCt).ConfigureAwait(false); }
+        await using (session.ConfigureAwait(false)) { await new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger!, curatedTools, loggerFactory, conversationId.Value, recorder, caller).RunAsync(limitCt).ConfigureAwait(false); }
     }
 
     internal static bool TryResolveCloudTalkUri(IConfiguration? config)
@@ -203,8 +201,7 @@ internal static partial class TalkEndpoint
         await using var session = new TalkSessionBridge.CloudTalkWebSocketSession();
         await session.ConnectAndSetupAsync(cloudWsUri, entitlementToken, setupJson, limitCt).ConfigureAwait(false);
         var cloudTalk = new TalkVoice(null, null, false, ClientInputRate, null);
-        var capabilityPolicy = http.RequestServices.GetService<IBrainCapabilityPolicy>();
-        await new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, cloudTalk, clock, logger!, curatedTools, loggerFactory, conversationId.Value, recorder, capabilityPolicy, caller)
+        await new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, cloudTalk, clock, logger!, curatedTools, loggerFactory, conversationId.Value, recorder, caller)
             .RunAsync(limitCt).ConfigureAwait(false);
     }
 

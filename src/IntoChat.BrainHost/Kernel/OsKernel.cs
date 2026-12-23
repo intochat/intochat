@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Host.Brains;
 using IntoChat.Host.Kernel;
 using IntoChat.Kernel;
@@ -33,7 +32,7 @@ public sealed class OsKernel(
         => Instances(TypeOf(typeof(T)), cancellationToken);
 
     public IAsyncEnumerable<BrainInstance> Instances(string? type, CancellationToken cancellationToken = default)
-        => InstancesIn(BrainScope.CurrentId(), type, cancellationToken);
+        => InstancesIn(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), type, cancellationToken);
 
     public async IAsyncEnumerable<BrainInstance> InstancesIn(string brain, string? type, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
@@ -50,7 +49,7 @@ public sealed class OsKernel(
     {
         if (callers?.Current is not null)
         {
-            return await grains.GetGrain<ITypeTable>(BrainScope.CurrentId()).List().WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await grains.GetGrain<ITypeTable>(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()).List().WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         using var asKernel = edge?.EnterKernel(BrainId.Kernel);
@@ -59,7 +58,7 @@ public sealed class OsKernel(
 
     public async Task<string[]> Brains(CancellationToken cancellationToken = default)
     {
-        var current = BrainScope.CurrentId();
+        var current = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
         var person = callers?.Current?.For ?? throw new UnauthorizedAccessException("Listing brains requires a caller acting for a person.");
         var source = membership ?? throw new InvalidOperationException("No brain membership source registered.");
         var members = await source.BrainsOf(person.Principal, cancellationToken).WaitAsync(cancellationToken);
@@ -82,8 +81,8 @@ public sealed class OsKernel(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(type);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        var brain = BrainScope.CurrentId();
-        if (!BrainKey.BelongsTo(key, brain)) { throw new UnauthorizedAccessException($"'{key}' is not in the caller's brain."); }
+        var brain = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
+        if (!BrainExtensions.BelongsTo(key, brain)) { throw new UnauthorizedAccessException($"'{key}' is not in the caller's brain."); }
         return grains.GetGrain<IInstanceDirectory>($"{brain}/{type}").Retire(key).WaitAsync(cancellationToken);
     }
 
@@ -126,7 +125,7 @@ public sealed class OsKernel(
 
     private ITypeTable TypeTable(string brain)
     {
-        if (!BrainScope.IsValidId(brain)) { throw new ArgumentException($"'{brain}' is not a brain id.", nameof(brain)); }
+        if (!BrainId.IsValid(brain)) { throw new ArgumentException($"'{brain}' is not a brain id.", nameof(brain)); }
         return grains.GetGrain<ITypeTable>(brain);
     }
 

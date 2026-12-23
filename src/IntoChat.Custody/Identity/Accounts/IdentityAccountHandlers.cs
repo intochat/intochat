@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http;
 using Microsoft.AspNetCore.Http;
@@ -16,9 +15,9 @@ internal static partial class IdentityEndpoints
     {
         var principal = http.User.FindFirstValue(PrincipalClaim);
         if (http.User.Identity?.IsAuthenticated != true || string.IsNullOrEmpty(principal)) { return Results.Unauthorized(); }
-        if (string.IsNullOrWhiteSpace(input.AccountId) || !BrainScope.IsValidId(input.BrainId)) { return Results.BadRequest(); }
+        if (string.IsNullOrWhiteSpace(input.AccountId) || !BrainId.IsValid(input.BrainId)) { return Results.BadRequest(); }
 
-        var member = await identity.Membership(BrainScope.Create(input.AccountId, input.BrainId).Id, principal).WaitAsync(ct);
+        var member = await identity.Membership(new BrainId(input.BrainId).Value, principal).WaitAsync(ct);
         return member is null ? Results.StatusCode(StatusCodes.Status403Forbidden) : await IssueSessionAsync(member, http, CarriedClaims(http));
     }
 
@@ -28,13 +27,6 @@ internal static partial class IdentityEndpoints
         if (string.IsNullOrWhiteSpace(input.PrincipalId)) { return Results.Unauthorized(); }
         var member = await passwords.Authenticate(input.PrincipalId, input.Password ?? "").WaitAsync(ct);
         if (member is null) { return Results.Unauthorized(); }
-
-        var claimService = http.RequestServices.GetService<BrainClaimService>();
-        if (claimService is not null && await claimService.TryClaimFromSessionAsync(http, member.PrincipalId, member.DisplayName, ct) is { } claimed)
-        {
-            member = claimed;
-        }
-
         return await IssueSessionAsync(member, http);
     }
 
@@ -50,75 +42,17 @@ internal static partial class IdentityEndpoints
 
         try
         {
-            var claimService = http.RequestServices.GetService<BrainClaimService>();
-            var ephemeralBrainId = claimService?.ActiveEphemeralBrainId(http);
-            var member = ephemeralBrainId is not null
-                ? await passwords.RegisterAndClaim(input.PrincipalId, input.Password ?? "", input.DisplayName ?? input.PrincipalId, ephemeralBrainId, claimService!, ct)
-                : await passwords.Register(input.PrincipalId, input.Password ?? "", input.DisplayName ?? input.PrincipalId).WaitAsync(ct);
+            var member = await passwords.Register(input.PrincipalId, input.Password ?? "", input.DisplayName ?? input.PrincipalId).WaitAsync(ct);
             return await IssueSessionAsync(member, http);
         }
         catch (ArgumentException error) { return Error(StatusCodes.Status400BadRequest, error.Message); }
         catch (InvalidOperationException error) { return Error(StatusCodes.Status409Conflict, error.Message); }
     }
 
-    private static async Task<IResult> ClaimAsync(
+    private static Task<IResult> ClaimAsync(
         ClaimBrainRequest input, HttpContext http, [FromServices] PrincipalPasswords passwords,
         IOptions<AuthOptions> auth, IOptions<IdentityHostOptions> identityOptions, CancellationToken ct)
-    {
-        var claimService = http.RequestServices.GetService<BrainClaimService>();
-        if (claimService is null) { return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); }
-        var ephemeralBrainId = claimService.ActiveEphemeralBrainId(http);
-        if (ephemeralBrainId is null)
-        {
-            return Results.Json(new IdentityCodeErrorPayload("NO_EPHEMERAL_BRAIN", "No active ephemeral brain is bound to this session."),
-                IdentityJsonContext.Default.IdentityCodeErrorPayload, statusCode: StatusCodes.Status409Conflict);
-        }
-
-        if (!identityOptions.Value.BuiltInPasswordEndpoints) { return Error(StatusCodes.Status400BadRequest, "Use external sign-in to claim this workspace."); }
-        if (string.IsNullOrWhiteSpace(input.PrincipalId)) { return Error(StatusCodes.Status400BadRequest, "Username is required."); }
-        if (!string.IsNullOrEmpty(auth.Value.Username) && string.Equals(input.PrincipalId, auth.Value.Username, StringComparison.OrdinalIgnoreCase))
-        {
-            return Error(StatusCodes.Status409Conflict, "This username is reserved.");
-        }
-
-        return await ExecuteClaimAndIssueAsync(input, ephemeralBrainId, http, passwords, claimService, ct).ConfigureAwait(false);
-    }
-
-    private static async Task<IResult> ExecuteClaimAndIssueAsync(
-        ClaimBrainRequest input, string ephemeralBrainId, HttpContext http, PrincipalPasswords passwords, BrainClaimService claimService, CancellationToken ct)
-    {
-        try
-        {
-            var member = await ResolveClaimMemberAsync(input, ephemeralBrainId, http, passwords, claimService, ct).ConfigureAwait(false);
-            if (member is null) { return Results.Unauthorized(); }
-
-            await http.RequestServices.GetRequiredService<ISessionIssuer>().IssueAsync(http, SessionFor(member, null), http.RequestAborted);
-            var snapshot = SnapshotFor(http, member.BrainId, member.PrincipalId);
-            return Results.Json(
-                new IdentityClaimResponse(member.PrincipalId, member.AccountId, member.BrainId, member.DisplayName, true, FormatResidency(snapshot)),
-                IdentityJsonContext.Default.IdentityClaimResponse);
-        }
-        catch (ArgumentException error) { return Error(StatusCodes.Status400BadRequest, error.Message); }
-        catch (InvalidOperationException error) { return Error(StatusCodes.Status409Conflict, error.Message); }
-        catch (UnauthorizedAccessException error) { return Error(StatusCodes.Status403Forbidden, error.Message); }
-    }
-
-    private static async Task<Member?> ResolveClaimMemberAsync(
-        ClaimBrainRequest input, string ephemeralBrainId, HttpContext http, PrincipalPasswords passwords, BrainClaimService claimService, CancellationToken ct)
-    {
-        if (string.Equals(input.Mode, "login", StringComparison.OrdinalIgnoreCase))
-        {
-            var existing = await passwords.Authenticate(input.PrincipalId, input.Password ?? "").WaitAsync(ct);
-            return existing is null ? null : await claimService.ClaimAsync(ephemeralBrainId, existing.PrincipalId, existing.DisplayName, ct);
-        }
-
-        if (!(http.RequestServices.GetService<IOptions<IdentityHostOptions>>()?.Value.BuiltInPasswordEndpoints ?? false))
-        {
-            throw new UnauthorizedAccessException("Self-registration is closed on this listener.");
-        }
-
-        return await passwords.RegisterAndClaim(input.PrincipalId, input.Password ?? "", input.DisplayName ?? input.PrincipalId, ephemeralBrainId, claimService, ct);
-    }
+        => Task.FromResult(Results.StatusCode(StatusCodes.Status410Gone));
 
     private static async Task<IResult> IssueSessionAsync(Member member, HttpContext http, IReadOnlyCollection<Claim>? carried = null)
     {

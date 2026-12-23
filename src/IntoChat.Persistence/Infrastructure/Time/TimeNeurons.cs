@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Modules.Time.Reminders.Signals;
 using IntoChat.Modules.Time.Timers.Signals;
 using IntoChat.Neurons;
@@ -7,18 +6,13 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.Modules.Time.Reminders
 {
     [Neuron("reminder")]
-    internal sealed class ReminderNeuron(IBrainCapabilityPolicy? capabilityPolicy = null) : Neuron, IReminder
+    internal sealed class ReminderNeuron : Neuron, IReminder
     {
         private const string Name = "tick";
         private const string RetiredJob = "job";
 
         public async Task Start(TimeSpan dueTime, TimeSpan period)
         {
-            if (capabilityPolicy is not null)
-            {
-                var decision = await capabilityPolicy.EvaluateAsync(Id.Brain.Value, BrainCapability.BackgroundAutomation, Id.ToString()).ConfigureAwait(true);
-                if (!decision.Allowed) { throw new ClaimRequiredException(decision); }
-            }
             if (dueTime < TimeSpan.Zero || dueTime > Timers.TimerNeuron.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(dueTime)); }
             if (period <= TimeSpan.Zero || period > Timers.TimerNeuron.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(period)); }
             await Context.Reminders.Start(Name, dueTime, period).ConfigureAwait(true);
@@ -37,7 +31,7 @@ namespace IntoChat.Modules.Time.Reminders
 namespace IntoChat.Modules.Time.Timers
 {
     [Neuron("timer")]
-    internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null, IBrainCapabilityPolicy? capabilityPolicy = null) : Neuron, ITimer
+    internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null) : Neuron, ITimer
     {
         private const string Schedule = "schedule";
         internal const int MaxConsecutiveFailures = 3;
@@ -49,11 +43,6 @@ namespace IntoChat.Modules.Time.Timers
 
         public async Task Start(TimeSpan dueTime, TimeSpan? period = null)
         {
-            if (capabilityPolicy is not null)
-            {
-                var decision = await capabilityPolicy.EvaluateAsync(Id.Brain.Value, BrainCapability.BackgroundAutomation, Id.ToString()).ConfigureAwait(true);
-                if (!decision.Allowed) { throw new ClaimRequiredException(decision); }
-            }
             ValidateDelay(dueTime, period);
             Context.Timers.Start(Schedule, dueTime, period);
             _running = true;

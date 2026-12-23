@@ -1,100 +1,135 @@
 using IntoChat.Access;
 using IntoChat.Neurons;
-using IntoChat.Rules;
+using IntoChat.State;
 
 namespace IntoChat.Confirmation;
 
-[Neuron("runtime.confirmations")]
-public sealed class ConfirmationsNeuron(ConfirmationPolicies? policies = null)
-    : Neuron<ConfirmationState>, IConfirmationRequests, IConfirmationInbox
+[ExportableState]
+public sealed record ConfirmationsState
 {
-    public const string NeuronType = "runtime.confirmations";
+    public const int MaxEntries = 50;
+    public const int PendingLimit = 20;
 
-    private ConfirmationPolicy Policy =>
-        policies?.For(Id.Brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
+    public long Revision { get; init; }
+    public ConfirmationSlot[] Entries { get; init; } = [];
+}
 
-    public async Task<ConfirmationResult?> Request(ConfirmationPlan plan)
+public sealed record ConfirmationSlot(
+    ConfirmationRequested Requested,
+    ConfirmationAnswer? Answer = null);
+
+[Neuron("runtime.confirmations")]
+public sealed class ConfirmationsNeuron : Neuron<ConfirmationsState>, IConfirmations
+{
+    public const string NeuronType = IConfirmations.NeuronType;
+    private static readonly TimeSpan MaxTimeout = TimeSpan.FromDays(7);
+
+    public async Task Request(ConfirmationRequest request)
+    {
+        Validate(request);
+        RequireCaller();
+        var now = Context.Time.GetUtcNow();
+        if (State.Entries.Any(e => e.Requested.Request.Id == request.Id)) { return; }
+        if (State.Entries.Count(e => e.Answer is null && e.Requested.ExpiresAt > now) >= ConfirmationsState.PendingLimit)
+        {
+            throw new InvalidOperationException($"Too many pending confirmations ({ConfirmationsState.PendingLimit}).");
+        }
+
+        var timeout = request.Timeout is { } t && t > TimeSpan.Zero && t < MaxTimeout ? t : ConfirmationRequest.DefaultTimeout;
+        var requested = new ConfirmationRequested(request with { Timeout = timeout }, now + timeout);
+        var entries = Bound([.. State.Entries, new ConfirmationSlot(requested)]);
+        await Save(State with { Revision = State.Revision + 1, Entries = entries }, [requested]).ConfigureAwait(true);
+    }
+
+    public Task<ConfirmationAnswer?> Get(string id)
     {
         var now = Context.Time.GetUtcNow();
-        var caller = RequireCaller();
-        var raisedBy = caller.Via?.ToString() ?? caller.Actor.ToString();
-
-        return State.Request(plan, Answerer.PrincipalOf(caller), raisedBy, Policy, now) switch
-        {
-            Transition<ConfirmationState> requested => await CommitAndKnown(requested, plan.Id, now).ConfigureAwait(true),
-            ConfirmationRefusals.AlreadyAsked => State.Known(plan.Id, now),
-            Refusal refusal => throw new InvalidOperationException(refusal.Message),
-            _ => throw new InvalidOperationException("confirmation.request: an outcome with no case.")
-        };
+        var slot = State.Entries.FirstOrDefault(e => e.Requested.Request.Id == id);
+        if (slot is null) { return Task.FromResult<ConfirmationAnswer?>(null); }
+        if (slot.Answer is not null) { return Task.FromResult<ConfirmationAnswer?>(slot.Answer); }
+        return Task.FromResult(slot.Requested.ExpiresAt <= now ? new ConfirmationAnswer(id, false) : null);
     }
 
-    public Task<ConfirmationResult?> Outcome(string planId)
-        => Task.FromResult(State.Known(planId, Context.Time.GetUtcNow()));
-
-    public Task<ConfirmationInbox> Read()
+    public async Task Cancel(string id)
     {
         RequireOwnBrain();
-        return Task.FromResult(new ConfirmationInbox(State.Revision, State.Pending(Context.Time.GetUtcNow())));
+        await FinishAsync(id, new ConfirmationAnswer(id, false)).ConfigureAwait(true);
     }
 
-    public async Task Withdraw(string planId)
+    public Task<ConfirmationRequested[]> Pending()
     {
-        var caller = RequireOwnBrain();
-        var answerer = Answerer.Of(caller, Id.Brain);
-        var raisedBy = caller.Via?.ToString() ?? caller.Actor.ToString();
+        RequireOwnBrain();
+        var now = Context.Time.GetUtcNow();
+        ConfirmationRequested[] pending = [.. State.Entries.Where(e => e.Answer is null && e.Requested.ExpiresAt > now).Select(e => e.Requested)];
+        return Task.FromResult(pending);
+    }
 
-        switch (State.Withdraw(planId, answerer, raisedBy, Context.Time.GetUtcNow()))
+    public async Task Answer(string id, bool approved, int? selectedOption = null)
+    {
+        RequireOwnerInPerson();
+        var now = Context.Time.GetUtcNow();
+        var slot = State.Entries.FirstOrDefault(e => e.Requested.Request.Id == id && e.Answer is null && e.Requested.ExpiresAt > now);
+        if (slot is null) { return; }
+
+        string? selectedText = null;
+        if (selectedOption is { } idx)
         {
-            case Transition<ConfirmationState> withdrawn:
-                await Save(withdrawn.Next, withdrawn.Signals).ConfigureAwait(true);
-                break;
-            case ConfirmationRefusals.NotRaiser refusal:
-                throw new UnauthorizedAccessException(refusal.Message);
+            var options = slot.Requested.Request.Options;
+            if (options is null || idx < 0 || idx >= options.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(selectedOption), idx, "Invalid option index.");
+            }
+            selectedText = options[idx];
+            approved = true;
+        }
+
+        await FinishAsync(id, new ConfirmationAnswer(id, approved, selectedOption, selectedText)).ConfigureAwait(true);
+    }
+
+    private async Task FinishAsync(string id, ConfirmationAnswer answer)
+    {
+        var index = Array.FindIndex(State.Entries, e => e.Requested.Request.Id == id);
+        if (index < 0 || State.Entries[index].Answer is not null) { return; }
+
+        var entries = State.Entries.ToArray();
+        entries[index] = entries[index] with { Answer = answer };
+        var signal = new ConfirmationAnswered(answer, Context.Time.GetUtcNow());
+        await Save(State with { Revision = State.Revision + 1, Entries = Bound(entries) }, [signal]).ConfigureAwait(true);
+    }
+
+    private static void Validate(ConfirmationRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!ConfirmationRequest.IsValidId(request.Id)) { throw new ArgumentException("Invalid confirmation id.", nameof(request)); }
+        if (request.Options is { Length: > 0 } opts && request.RecommendedOption is { } rec && (rec < 0 || rec >= opts.Length))
+        {
+            throw new ArgumentOutOfRangeException(nameof(request), rec, "Recommended option out of range.");
         }
     }
 
-    public Task Resolve(string planId, bool approve)
-        => AnswerAsync(answerer => State.Answer(planId, approve, answerer, Context.Time.GetUtcNow()));
-
-    public Task ResolveOption(string planId, int optionIndex)
-        => AnswerAsync(answerer => State.AnswerOption(planId, optionIndex, answerer, Context.Time.GetUtcNow()));
-
-    private async Task AnswerAsync(Func<Answerer, Outcome<ConfirmationState>> decide)
+    private static ConfirmationSlot[] Bound(ConfirmationSlot[] entries)
     {
-        var answerer = RequireOwnerAnswerer();
-        switch (decide(answerer))
-        {
-            case Transition<ConfirmationState> answered:
-                await Save(answered.Next, answered.Signals).ConfigureAwait(true);
-                break;
-            case ConfirmationRefusals.PersonOnly refusal:
-                throw new UnauthorizedAccessException(refusal.Message);
-            case Refusal refusal:
-                await PublishEphemeral(refusal.ToRejected("confirmation.answer")).ConfigureAwait(true);
-                break;
-        }
-    }
-
-    private async Task<ConfirmationResult?> CommitAndKnown(Transition<ConfirmationState> transition, string planId, DateTimeOffset now)
-    {
-        await Save(transition.Next, transition.Signals).ConfigureAwait(true);
-        return State.Known(planId, now);
+        if (entries.Length <= ConfirmationsState.MaxEntries) { return entries; }
+        var pending = entries.Where(e => e.Answer is null).ToList();
+        var keepCompleted = Math.Max(0, ConfirmationsState.MaxEntries - pending.Count);
+        var completed = entries.Where(e => e.Answer is not null).TakeLast(keepCompleted);
+        var kept = new HashSet<string>(completed.Select(e => e.Requested.Request.Id), StringComparer.Ordinal);
+        return [.. entries.Where(e => e.Answer is null || kept.Contains(e.Requested.Request.Id))];
     }
 
     private Caller RequireOwnBrain()
-        => RequireSameBrain(() => new UnauthorizedAccessException("This confirmation belongs to another brain; a call with no caller is refused."));
+        => RequireSameBrain(() => new UnauthorizedAccessException("This confirmation belongs to another brain."));
 
-    private Answerer RequireOwnerAnswerer()
+    private void RequireOwnerInPerson()
     {
         var caller = RequireOwnBrain();
-        var ownerHere = caller is { Actor: Actor.Person { Principal: { Length: > 0 } principal }, Conversation: null }
-            && !Capabilities.AppPrincipal.IsApp(principal)
-            && caller.Brain == Id.Brain && !caller.RemoteVerified && caller.IsOwnerPresent;
-
-        if (caller.Actor is Actor.Person && !ownerHere)
+        var ownerHere = caller is { Actor: Actor.Person { Principal.Length: > 0 } p, Conversation: null }
+            && !Capabilities.AppPrincipal.IsApp(p.Principal)
+            && !caller.RemoteVerified
+            && caller.IsOwnerPresent;
+        if (!ownerHere)
         {
-            throw new UnauthorizedAccessException("Only the brain's owner, in person, answers its questions.");
+            throw new UnauthorizedAccessException("Only the brain's owner, in person, may answer confirmations.");
         }
-        return ownerHere && caller.Actor is Actor.Person person ? Answerer.Person(person.Principal) : Answerer.Of(caller, Id.Brain);
     }
 }

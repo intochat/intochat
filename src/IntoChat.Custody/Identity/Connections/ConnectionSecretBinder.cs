@@ -1,7 +1,6 @@
 using System.Text.Json;
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Secrets;
 
@@ -10,7 +9,6 @@ namespace IntoChat.Modules.Identity.Connections;
 internal sealed class ConnectionSecretBinder(
     AuthorityNeurons neurons,
     ISecretVaultPort? vault = null,
-    IBrainCapabilityPolicy? capabilityPolicy = null,
     ICallerAmbient? callers = null) : IConnectionSecretBinder
 {
     public Task<ConnectionView> BindAsync(
@@ -54,12 +52,6 @@ internal sealed class ConnectionSecretBinder(
     private async Task<string> ResolveAndFormatSecretAsync(
         BrainId brain, string connectorId, string secretRef, Func<string, string>? formatValue, CancellationToken ct)
     {
-        if (capabilityPolicy is not null)
-        {
-            var decision = await capabilityPolicy.EvaluateAsync(brain.Value, BrainCapability.ExternalConnector, connectorId, ct).ConfigureAwait(false);
-            if (!decision.Allowed) { throw new ClaimRequiredException(decision); }
-        }
-
         if (vault is null) { throw new InvalidOperationException("Secret vault is unavailable."); }
 
         var opened = await vault.Resolve(new SecretRef { Reference = NormalizeSecretReference(secretRef), Label = connectorId, Status = SecretStatus.Set }, ct).ConfigureAwait(false);

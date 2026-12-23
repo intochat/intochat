@@ -87,7 +87,7 @@ internal static class ToolApproval
     public static async Task<bool> TryAuthorizeTierTwoAsync(
         IServiceProvider? services, string brainId, string conversationKey, FunctionCallContent call, AIFunctionArguments? arguments, CancellationToken ct)
     {
-        if (ResolveConfirmations(services, new BrainId(brainId)) is not { } confirmations) { return false; }
+        if (ResolveConfirmations(services, new BrainId(brainId)) is not { } confirmations || services?.GetService<IBrain>() is not { } brain) { return false; }
         var hardGuardReason = ToolApprovalGuards.EvaluateHardGuard(call.Name, ReadCommandArgument(arguments), ReadStringArgument(arguments, "path"));
         string[] options = hardGuardReason is not null
             ? ["Approve once"]
@@ -95,15 +95,13 @@ internal static class ToolApproval
         var body = hardGuardReason is not null
             ? $"{BuildTierTwoSummary(call.Name, arguments)}\n\n[Hard Guard] {hardGuardReason}"
             : BuildTierTwoSummary(call.Name, arguments);
-        var plan = ConfirmationPlan.Ask(
-            $"tier2:{Guid.NewGuid():N}"[..32], $"Approve {call.Name}?", options,
-            recommended: 0, body: body, targetLabel: call.Name, kind: "tier2.write-exec", subject: call.Name);
+        var plan = new ConfirmationRequest($"tier2:{Guid.NewGuid():N}"[..32], $"Approve {call.Name}?", body, call.Name, options, RecommendedOption: 0);
         var clock = services?.GetService<TimeProvider>() ?? TimeProvider.System;
         using var timeoutCts = new CancellationTokenSource(ApprovalTimeout, clock);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-        var result = await confirmations.Confirm(plan, linkedCts.Token).ConfigureAwait(false);
-        var approved = result is { Approved: true, Skipped: false, Outcome: ConfirmationOutcome.Approved, Approver.IsHuman: true };
-        if (approved && hardGuardReason is null && result.SelectedOptionIndex == 1) { GrantSessionTrust(conversationKey); }
+        var result = await ConfirmationAwaiter.ConfirmAsync(brain, confirmations, plan, linkedCts.Token).ConfigureAwait(false);
+        var approved = result.Approved;
+        if (approved && hardGuardReason is null && result.SelectedOption == 1) { GrantSessionTrust(conversationKey); }
         return approved;
     }
 
@@ -153,12 +151,7 @@ internal static class ToolApproval
         if (services?.GetService<IConfirmations>() is { } direct) { return direct; }
         var proxies = services?.GetService<INeuronProxies>();
         if (proxies is null) { return null; }
-        try
-        {
-            var id = IConfirmationRequests.Of(brain);
-            var policy = services?.GetService<ConfirmationPolicies>()?.For(brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
-            return new AwaitedConfirmations(proxies.Get<IConfirmationRequests>(id), proxies.Get<IConfirmationInbox>(id), policy, services?.GetService<ApprovalWaiters>(), services?.GetService<TimeProvider>());
-        }
+        try { return proxies.Get<IConfirmations>(IConfirmations.Of(brain)); }
         catch (Exception ex) when (ex is InvalidOperationException or IntoChat.Invocation.BindingException) { return null; }
     }
 }

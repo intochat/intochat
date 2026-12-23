@@ -1,5 +1,4 @@
 using DigitalBrain;
-using IntoChat.Brains;
 using IntoChat.Host.Http;
 using IntoChat.Modules.Apps;
 using IntoChat.Runtime;
@@ -29,7 +28,7 @@ internal static class WorkspaceEndpoints
         brain.MapPost("/reports", (ProblemReportInput input, INeuronProxies intoChatOS, CancellationToken ct) => ProblemReportEndpoint.File(input, intoChatOS, ct));
     }
 
-    private static IWorkspace Workspace(INeuronProxies intoChatOS) => intoChatOS.Get<IWorkspace>(IWorkspace.Key(BrainScope.CurrentId()));
+    private static IWorkspace Workspace(INeuronProxies intoChatOS) => intoChatOS.Get<IWorkspace>(IWorkspace.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()));
 
     private static async Task<IResult> Respond(Func<Task<IResult>> action)
     {

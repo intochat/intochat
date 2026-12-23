@@ -42,16 +42,14 @@ internal static partial class RootConsentElevation
         return false;
     }
 
-    public static ConfirmationPlan BuildApprovalCard(string planId, string targetPath, string toolName)
-        => ConfirmationPlan.Ask(
+    public static ConfirmationRequest BuildApprovalCard(string planId, string targetPath, string toolName)
+        => new(
             planId,
             $"Allow access to {targetPath}?",
+            $"Tool `{toolName}` requested access to `{targetPath}`.",
+            toolName,
             !IsMutatingTool(toolName) ? ["Allow once (read-only)", "Allow for folder root"] : ["Allow once", "Allow for folder root"],
-            recommended: 0,
-            body: $"Tool `{toolName}` requested access to `{targetPath}`.",
-            targetLabel: targetPath,
-            kind: "fs.root-consent",
-            subject: toolName);
+            RecommendedOption: 0);
 
     public static async Task<RootConsentDecision?> TryRequestRootConsentAsync(
         IServiceProvider? services, string brainId, FunctionCallContent call, AIFunctionArguments arguments, CancellationToken ct)
@@ -63,17 +61,17 @@ internal static partial class RootConsentElevation
 
         var folderRoot = ResolveFolderRoot(normalized);
         var confirmations = ResolveConfirmations(services, new BrainId(brainId));
-        if (confirmations is null) { return new RootConsentDecision(false, false, normalized, folderRoot, null, null, isMutating); }
+        var brain = services?.GetService<IBrain>();
+        if (confirmations is null || brain is null) { return new RootConsentDecision(false, false, normalized, folderRoot, null, null, isMutating); }
 
         var clock = services?.GetService<TimeProvider>() ?? TimeProvider.System;
         using var timeoutCts = new CancellationTokenSource(ConfirmationTimeout, clock);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-        var result = await confirmations.Confirm(BuildApprovalCard($"grant-root:{Guid.NewGuid():N}"[..32], folderRoot, call.Name), linkedCts.Token).ConfigureAwait(false);
-        var isReadOnlyChoice = string.Equals(result.SelectedOption, "Allow once (read-only)", StringComparison.OrdinalIgnoreCase)
-            || (string.IsNullOrWhiteSpace(result.SelectedOption) && result.SelectedOptionIndex == 0 && !isMutating);
-        var approved = result is { Approved: true, Skipped: false, Outcome: ConfirmationOutcome.Approved, Approver.IsHuman: true }
-            && !(isMutating && isReadOnlyChoice);
-        return new RootConsentDecision(approved, false, normalized, folderRoot, result.SelectedOptionIndex, result.SelectedOption, isMutating);
+        var result = await ConfirmationAwaiter.ConfirmAsync(brain, confirmations, BuildApprovalCard($"grant-root:{Guid.NewGuid():N}"[..32], folderRoot, call.Name), linkedCts.Token).ConfigureAwait(false);
+        var isReadOnlyChoice = string.Equals(result.SelectedOptionText, "Allow once (read-only)", StringComparison.OrdinalIgnoreCase)
+            || (string.IsNullOrWhiteSpace(result.SelectedOptionText) && result.SelectedOption == 0 && !isMutating);
+        var approved = result.Approved && !(isMutating && isReadOnlyChoice);
+        return new RootConsentDecision(approved, false, normalized, folderRoot, result.SelectedOption, result.SelectedOptionText, isMutating);
     }
 
     public static async Task<(object? Result, string Serialized, System.Runtime.ExceptionServices.ExceptionDispatchInfo? Fault)> ExecuteWithRootConsentAsync(
@@ -211,12 +209,7 @@ internal static partial class RootConsentElevation
     {
         if (services?.GetService<IConfirmations>() is { } direct) { return direct; }
         if (services?.GetService<INeuronProxies>() is not { } proxies) { return null; }
-        try
-        {
-            var id = IConfirmationRequests.Of(brain);
-            var policy = services?.GetService<ConfirmationPolicies>()?.For(brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
-            return new AwaitedConfirmations(proxies.Get<IConfirmationRequests>(id), proxies.Get<IConfirmationInbox>(id), policy, services?.GetService<ApprovalWaiters>(), services?.GetService<TimeProvider>());
-        }
+        try { return proxies.Get<IConfirmations>(IConfirmations.Of(brain)); }
         catch (Exception ex) when (ex is InvalidOperationException or IntoChat.Invocation.BindingException) { return null; }
     }
 

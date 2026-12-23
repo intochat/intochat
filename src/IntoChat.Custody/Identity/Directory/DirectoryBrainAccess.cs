@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.Identity.Accounts;
@@ -11,7 +10,7 @@ internal sealed class DirectoryBrainAccess(IIdentityClient identity) : IBrainAcc
         => new(MembershipOf(principalId, accountId, brainId, cancellationToken));
 
     private async Task<Member?> MembershipOf(string principalId, string accountId, string brainId, CancellationToken ct)
-        => await identity.Membership(BrainScope.Create(accountId, brainId).Id, principalId).WaitAsync(ct) is { } member
+        => await identity.Membership(new BrainId(brainId).Value, principalId).WaitAsync(ct) is { } member
             && member.AccountId == accountId
                 ? member
                 : null;

@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Testing.Orleans;
 using IntoChat.Client;
@@ -59,7 +58,7 @@ public sealed class ScriptBrowserJourneyFixture(WarmBrowserFixture browser) : IA
 
     public Uri KernelAddress => new(_kernelOrigin);
 
-    public string Scope { get; } = BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
+    public string Scope { get; } = new BrainId(AccountSession.DefaultLogin).Value;
 
     public BrainId BrainId => new(Scope);
 

@@ -38,7 +38,7 @@ public sealed class RoomAgentIsolationFacts
         {
             typeof(IData),
             typeof(ISecrets),
-            typeof(IntoChat.Confirmation.IConfirmationInbox),
+            typeof(IntoChat.Confirmation.IConfirmations),
             typeof(IntoChat.UI.IScreen),
         };
 

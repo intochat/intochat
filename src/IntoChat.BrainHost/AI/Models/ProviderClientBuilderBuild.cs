@@ -1,5 +1,4 @@
 using System.ClientModel;
-using IntoChat.Brains;
 using IntoChat.Modules.AI.Models.Cli;
 using IntoChat.Modules.AI.Connections;
 using Microsoft.Extensions.AI;
@@ -14,7 +13,7 @@ internal sealed partial class ProviderClientBuilder
     {
         if (IInferenceConnection.TryParseModelId(resolved.Model, out var nodeConnId, out var nodeModelId))
         {
-            if (string.IsNullOrWhiteSpace(brainId) || !BrainScope.IsValidId(brainId)) { throw new NoProviderConfiguredException($"Inference node model '{resolved.Model}' requires a brain scope."); }
+            if (string.IsNullOrWhiteSpace(brainId) || !BrainId.IsValid(brainId)) { throw new NoProviderConfiguredException($"Inference node model '{resolved.Model}' requires a brain scope."); }
             return await services.GetRequiredService<InferenceConnectionClients>().CreateChatClientAsync(new BrainId(brainId), nodeConnId, nodeModelId, ct).ConfigureAwait(false);
         }
 
@@ -68,7 +67,7 @@ internal sealed partial class ProviderClientBuilder
     private async Task<IChatClient> BuildCloudChatClientAsync(string? brainId, ResolvedModel resolved, EgressHost egressHost, CancellationToken ct)
     {
         var deployment = DeploymentCredentials;
-        if (brainId is not null && BrainScope.IsValidId(brainId) && AiIntegrations.KeyedProviders.Contains(resolved.Provider)
+        if (brainId is not null && BrainId.IsValid(brainId) && AiIntegrations.KeyedProviders.Contains(resolved.Provider)
             && await deployment.BrainKey(brainId, resolved.Provider, ct).ConfigureAwait(false) is { Length: > 0 } key)
         {
             var publicEndpoint = resolved.Provider == AiProvider.AzureFoundry

@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Modules.Postgres.Tables;
 using IntoChat.Neurons;
@@ -83,7 +82,7 @@ internal sealed class PostgresServerNeuron(
         (string Brain, string Connector, string Connection) key;
         try { key = Key; }
         catch (ArgumentException) { throw new UnauthorizedAccessException("A canonical connection key is required."); }
-        if (key.Connector != "postgres" || key.Brain != BrainScope.CurrentId())
+        if (key.Connector != "postgres" || key.Brain != IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId())
         { throw new UnauthorizedAccessException("The connection belongs to another brain."); }
     }
 
