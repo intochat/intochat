@@ -8,14 +8,13 @@ internal static class EmbeddedScriptReader
 {
     public const string InoExperienceId = "ino";
     public const string RouterScriptId = "ino/ino-router";
-    public const string InfraScriptId = "ino/ino-infra";
     public const string RouterScriptFile = "ino-router.cs";
-    public const string InfraScriptFile = "ino-infra.cs";
     public const string MemoryImportScriptId = "ino/ino-memory-import";
 
     public static readonly string[] RetiredInoScriptIds =
     [
         "ino/ino-reply",
+        "ino/ino-infra",
         "ino/memory-consolidator",
         "ino/ino-call-orchestrator",
         "ino/ino-recordings-import",
@@ -25,7 +24,6 @@ internal static class EmbeddedScriptReader
     public static readonly (string ScriptId, string FileName)[] DefaultInoScripts =
     [
         (RouterScriptId, RouterScriptFile),
-        (InfraScriptId, InfraScriptFile),
     ];
 
     public static string ReadSource(string scriptFileName, Assembly? sourceAssembly = null)

@@ -2,7 +2,6 @@ using System.Reflection;
 using IntoChat.Apps.Settings;
 using IntoChat.Host.Configuration;
 using IntoChat.Kernel.AspireServer;
-using IntoChat.Kernel.Infra;
 using IntoChat.Kernel.Mcp;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 #if !INTOCHAT_OS_AOT
@@ -24,11 +23,9 @@ public static class KernelHost
 #endif
         LocalRunDefaults.Apply(builder.Configuration);
         var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
-        KernelKestrelBinding.ConfigureSovereignUnixSocketKestrel(builder, topology);
-        KernelKestrelBinding.ConfigureMeshMtlsKestrelIfEnabled(builder);
-        var catalog = DiscoverCatalog(rootAssembly, topology);
+        var catalog = DiscoverCatalog(topology);
         var dashboardEnabled = ResolveDashboardEnabled(builder, topology);
-        ConfigureKernelServices(builder, topology, catalog, dashboardEnabled, configureServer);
+        ConfigureKernelServices(builder, catalog, dashboardEnabled, configureServer);
         return builder;
     }
 
@@ -73,21 +70,6 @@ public static class KernelHost
         return await app.RunIntoChatOSKernelAsync(args, rootAssembly, cancellationToken);
     }
 
-    public static void ConfigureSovereignUnixSocketKestrel(WebApplicationBuilder builder, string? topology = null)
-        => KernelKestrelBinding.ConfigureSovereignUnixSocketKestrel(builder, topology);
-
-    public static string DeriveNativeGrpcSocketPath(string ownerSocketPath)
-        => KernelKestrelBinding.DeriveNativeGrpcSocketPath(ownerSocketPath);
-
-    public static string? ConfigureSandboxEdgeUnixSocketKestrel(
-        WebApplicationBuilder builder,
-        string? explicitEdgeSocketPath = null,
-        bool deleteParentDirectoryOnDispose = false)
-        => KernelKestrelBinding.ConfigureSandboxEdgeUnixSocketKestrel(builder, explicitEdgeSocketPath, deleteParentDirectoryOnDispose);
-
-    public static void ConfigureMeshMtlsKestrelIfEnabled(WebApplicationBuilder builder)
-        => KernelKestrelBinding.ConfigureMeshMtlsKestrelIfEnabled(builder);
-
     internal static bool IsGeneratingOpenApi()
     {
 #if !INTOCHAT_OS_AOT
@@ -97,13 +79,8 @@ public static class KernelHost
 #endif
     }
 
-    private static Modules.ModuleDescriptor[] DiscoverCatalog(Assembly? rootAssembly, string? topology)
-    {
-        var discovered = OperatingSystem.IsWindows() || IsGeneratingOpenApi()
-            ? OperatingSystemModules.WithWindowsEdge(rootAssembly)
-            : OperatingSystemModules.Discover(rootAssembly);
-        return [.. discovered.Where(module => module.SupportsTopology(topology))];
-    }
+    private static Modules.ModuleDescriptor[] DiscoverCatalog(string? topology)
+        => [.. RuntimeModules.All.Where(module => module.SupportsTopology(topology))];
 
     private static bool ResolveDashboardEnabled(WebApplicationBuilder builder, string? topology)
     {
@@ -116,7 +93,6 @@ public static class KernelHost
 
     private static void ConfigureKernelServices(
         WebApplicationBuilder builder,
-        string? topology,
         Modules.ModuleDescriptor[] catalog,
         bool dashboardEnabled,
         Action<IntoChatOSServerBuilder, IConfiguration>? configureServer)
@@ -128,16 +104,10 @@ public static class KernelHost
 #else
             _ = dashboardEnabled;
 #endif
-            _ = server.AddOperatingSystem(catalog);
+            _ = server.AddRuntimeModules(catalog);
             configureServer?.Invoke(server, builder.Configuration);
         });
-        _ = builder.Services.AddSingleton<EmbeddedPostgresInfraProvider>();
         builder.Services.TryAddSingleton<IMeshSettingsPort, KernelMeshSettingsPort>();
-        if (!IntoChatOSNames.IsSovereignTopology(topology))
-        {
-            _ = builder.Services.AddSingleton<DockerInfraProvider>();
-            _ = builder.Services.AddSingleton<AspireInfraProvider>();
-        }
         builder.Services.AddIntoChatOSMcp(builder.Configuration);
 #if !INTOCHAT_OS_AOT
         if (IsOpenApiDocumentGeneration()) { AddOpenApiContract(builder.Services); }
