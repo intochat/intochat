@@ -5,6 +5,3 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
-DB0065 | Architecture | Error | OsModuleRegistryGenerator
-DB0066 | Architecture | Error | OsModuleRegistryGenerator
-ICAI001 | IntoChat.AI | Error | ModelsGenerator
