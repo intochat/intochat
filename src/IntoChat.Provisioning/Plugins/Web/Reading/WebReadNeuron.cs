@@ -1,5 +1,4 @@
 using IntoChat.Capabilities.Http;
-using IntoChat.Provisioning.Security;
 using IntoChat.Modules.Microsoft.Playwright;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
@@ -28,7 +27,7 @@ internal sealed partial class WebReadNeuron(
         EnsureNotGoogleSearch(fetched.FinalUrl);
         var (finalUrl, title, markdown) = await ExtractPageAsync(fetched).ConfigureAwait(true);
         var maxChars = options?.Value.MaxMarkdownChars is > 0 ? options.Value.MaxMarkdownChars : 32_000;
-        return new WebPage(finalUrl, title, UntrustedText.Fence(finalUrl, Clip(markdown, maxChars)));
+        return new WebPage(finalUrl, title, Clip(markdown, maxChars));
     }
 
     private async Task<(Uri Url, string Title, string Markdown)> ExtractPageAsync(FetchedText fetched)
