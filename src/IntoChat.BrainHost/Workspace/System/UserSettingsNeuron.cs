@@ -17,7 +17,7 @@ public sealed partial class UserSettingsNeuron(ILogger<UserSettingsNeuron> logge
         RequireSameBrain();
         ArgumentException.ThrowIfNullOrWhiteSpace(section);
         var route = string.IsNullOrWhiteSpace(item) ? section.Trim() : $"{section.Trim()}:{item.Trim()}";
-        await Get<IApp>(new DigitalBrain.NeuronId(Id.Brain, Host.Primitives.AppGrainType.Name, "apps/settings")).Request("navigate", route);
+        await Publish(new IntoChat.Software.SettingsNavigationRequested(route));
         return State;
     }
 

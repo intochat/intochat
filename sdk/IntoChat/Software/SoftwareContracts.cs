@@ -3,7 +3,10 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.Software;
 
-public readonly record struct SoftwareId(string Owner, string Name)
+[GenerateSerializer, Alias("software.id")]
+public readonly record struct SoftwareId(
+    [property: Id(0)] string Owner,
+    [property: Id(1)] string Name)
 {
     public string FullName => $"{Owner}/{Name}";
 
@@ -87,12 +90,24 @@ public sealed record SoftwareDescriptor(
     public string? PublisherEd25519Signature { get; init; }
 }
 
+[GenerateSerializer, Alias("software.override")]
 public sealed record SoftwareOverride(
-    SoftwareId Id,
-    bool Enabled = true,
-    IReadOnlyList<string>? ExtraArguments = null,
-    IReadOnlyDictionary<string, string>? SecretBindings = null,
-    SoftwareIsolation? IsolationOverride = null);
+    [property: Id(0)] SoftwareId Id,
+    [property: Id(1)] bool Enabled = true,
+    [property: Id(2)] IReadOnlyList<string>? ExtraArguments = null,
+    [property: Id(3)] IReadOnlyDictionary<string, string>? SecretBindings = null,
+    [property: Id(4)] SoftwareIsolation? IsolationOverride = null,
+    [property: Id(5)] IReadOnlyDictionary<string, string>? Settings = null);
+
+public interface ISoftwareOverride
+{
+    Task<SoftwareOverride> Read();
+    Task<SoftwareOverride> Apply(SoftwareOverride next);
+}
+
+public sealed record SoftwareOverrideChanged(SoftwareId Id) : Signal;
+
+public sealed record SettingsNavigationRequested(string Route) : Signal;
 
 public interface ISoftware
 {

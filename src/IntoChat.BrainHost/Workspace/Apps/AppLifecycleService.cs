@@ -175,7 +175,6 @@ internal sealed class AppLifecycleService(
     public Task InterruptAsync() => _builds.InterruptAsync();
     public Task ProgressAsync(string state, string detail) => _builds.ProgressAsync(state, detail);
     public Task<AppSnapshot> CompleteUnitBuildAsync(Guid attempt, string hash, InstallStatus status, string sentence) => _builds.CompleteUnitBuildAsync(attempt, hash, status, sentence);
-    public Task<AppSnapshot> CompleteBuildAsync(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest) => _builds.CompleteBuildAsync(attempt, files, error, manifest);
 
     public async Task DeleteAsync()
     {
