@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using IntoChat.Rules;
 
 namespace IntoChat.UI;
 
@@ -46,6 +47,43 @@ public sealed record Field(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? InlineSaveLabel { get; init; }
+
+    public Field Keyed(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return this with { Key = key };
+    }
+
+    public Field Guard(Rule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        return rule.Broken ? this with { Error = rule.Message } : this;
+    }
+
+    public Field Sends<TSignal>(TSignal signal) where TSignal : Signal
+        => this with { OnSubmit = ScreenCommands.Sends(signal) };
+
+    public Field Sends(Command command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return this with { OnSubmit = command };
+    }
+
+    public Field SendsOnChange<TSignal>(TSignal signal) where TSignal : Signal
+        => this with { LiveChange = true, OnSubmit = ScreenCommands.Sends(signal) };
+
+    public Field SendsOnChange(Command command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return this with { LiveChange = true, OnSubmit = command };
+    }
+
+    public Field InlineSave(string state = "dirty", string saveLabel = "Save")
+        => this with
+        {
+            InlineSaveState = string.IsNullOrWhiteSpace(state) ? "idle" : state.Trim(),
+            InlineSaveLabel = string.IsNullOrWhiteSpace(saveLabel) ? "Save" : saveLabel.Trim(),
+        };
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ButtonVariant>))]
@@ -125,6 +163,33 @@ public sealed record Button(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GuardReason { get; init; }
 
+    public Button Keyed(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return this with { Key = key };
+    }
+
+    public Button Shortcut(string keys)
+        => this with { Trailing = string.IsNullOrWhiteSpace(keys) ? null : new KeyCap(keys.Trim(), Flat: true) };
+
+    public Button Guard(Rule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        return rule.Broken ? this with { Enabled = false, GuardReason = rule.Message } : this;
+    }
+
+    public Button Sends<TSignal>(TSignal signal) where TSignal : Signal
+        => this with { Command = ScreenCommands.Sends(signal), Intent = null };
+
+    public Button Sends(Command command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return this with { Command = command, Intent = null };
+    }
+
+    public Button WithIntent(IntentKind kind, string? arg = null)
+        => this with { Intent = new Intent(kind, arg), Command = null };
+
     internal static Command? OneAction(Command? command, Intent? intent, string message)
         => (command is null) != (intent is null) ? command : throw new ArgumentException(message, nameof(intent));
 }
@@ -143,6 +208,12 @@ public sealed record IconButton(
 {
     public Command? Command { get; init; } = Button.OneAction(Command, Intent, "An icon button carries exactly one of Command and Intent.");
     public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
+
+    public IconButton Guard(Rule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        return rule.Broken ? this with { Enabled = false } : this;
+    }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<IntentKind>))]

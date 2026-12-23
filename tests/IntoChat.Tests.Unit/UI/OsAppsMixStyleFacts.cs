@@ -8,15 +8,15 @@ public sealed class KitPurificationFacts
     private sealed record SaveSignal(string Id) : DigitalBrain.Signal;
 
     [Fact]
-    public void FieldBuilderStoresPresentationMetadataDirectlyOnFieldEvenWithoutCommand()
+    public void FieldStoresPresentationMetadataDirectlyEvenWithoutCommand()
     {
-        var field = (Field)Kit.Field("Monthly Cap", FieldKind.Number, "Enter USD")
-            .Label("Budget")
-            .Value("50")
-            .Description("Max monthly spend")
-            .Error("Must be positive")
-            .InlineSave("dirty", "Apply")
-            .ToNode();
+        var field = (Kit.Field("Monthly Cap", FieldKind.Number, "Enter USD") with
+        {
+            Label = "Budget",
+            Value = "50",
+            Helper = "Max monthly spend",
+            Error = "Must be positive",
+        }).InlineSave("dirty", "Apply");
 
         Assert.Equal("Budget", field.Label);
         Assert.Equal("50", field.Value);
@@ -28,15 +28,11 @@ public sealed class KitPurificationFacts
     }
 
     [Fact]
-    public void ButtonBuilderStoresGuardReasonOnButtonWithoutMutatingSignalCommandArgs()
+    public void ButtonStoresGuardReasonWithoutMutatingSignalCommandArgs()
     {
         var brokenRule = Rule.Fail("Budget exceeds limit");
-        var button = Kit.PrimaryButton("Save", Icons.Check)
-            .Key("save-budget")
-            .Small()
-            .Guard(brokenRule)
-            .Sends(new SaveSignal("cap-1"))
-            .ToButton();
+        var button = Kit.Button("Save", new SaveSignal("cap-1"), ButtonVariant.Primary, Icons.Check, key: "save-budget", small: true)
+            .Guard(brokenRule);
 
         Assert.False(button.Enabled);
         Assert.Equal("Budget exceeds limit", button.GuardReason);
@@ -48,14 +44,11 @@ public sealed class KitPurificationFacts
     }
 
     [Fact]
-    public void FilterPillUsesSemanticButtonVariants()
+    public void LayoutHelpersCompactNullChildren()
     {
-        var active = Kit.FilterPill("Active", selected: true).ToButton();
-        var inactive = Kit.FilterPill("All", selected: false).ToButton();
+        var row = Kit.HStack(Space.Xs, new Text("A"), null, new Spacer(0));
 
-        Assert.Equal(ButtonVariant.Primary, active.Variant);
-        Assert.Equal(ButtonVariant.Ghost, inactive.Variant);
-        Assert.True(active.Small);
-        Assert.True(inactive.Small);
+        Assert.Equal(Space.Xs, row.Gap);
+        Assert.Equal(2, row.Children.Count);
     }
 }
