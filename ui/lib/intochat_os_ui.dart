@@ -40,7 +40,6 @@ export 'src/nodes/node_context.dart';
 export 'src/composition/child_route.dart';
 export 'src/nodes/core/brain_view_scope.dart';
 export 'src/nodes/core/node_renderer.dart';
-export 'src/focus_registry.dart';
 
 
 export 'src/widgets/voice/voice.dart';

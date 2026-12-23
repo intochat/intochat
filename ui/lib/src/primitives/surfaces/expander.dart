@@ -6,7 +6,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/ui_icon.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../core/style.dart';
-import '../core/ui_control_surface.dart';
 
 final class UiMixExpander extends StatelessWidget {
   const UiMixExpander({

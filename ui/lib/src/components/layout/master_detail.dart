@@ -4,8 +4,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../theme/tokens/ui_type.dart';
-import '../core/transition_primitives.dart';
-import '../inputs/text_field.dart';
+import '../../primitives/core/transition_primitives.dart';
+import '../../primitives/inputs/text_field.dart';
 
 final class UiMasterDetail extends StatelessWidget {
   const UiMasterDetail({
