@@ -131,8 +131,7 @@ internal static class CognitiveTurnPreflight
         var sdks = hasEngIntent ? (perception.DetectedSdks ?? []) : [];
         var fanOut = hasEngIntent ? perception.EstimatedFileFanOut : 0;
         var grounding = await GiPreflightService.RunSystemTwoGroundingAsync(
-            turn.Brain, query, hasEngIntent, sdks, activeVennHeadId, selectedRoute,
-            ResonanceContextTelemetryHelper.ResolveDocumentationEntity(turn), systemOne.Wave, turn.ScopedServices?.GetService<IBrainVectorStore>(), ct).ConfigureAwait(false);
+            turn.Brain, query, systemOne.Wave, turn.ScopedServices?.GetService<IBrainVectorStore>(), ct).ConfigureAwait(false);
         storedEntities.AddRange(grounding.StoredDocEntities);
         var (adjustedMode, adjustedDomain, adjustedRoute, adjustedConfidence, preflightLines) = BuildPreflightLines(
             hasEngIntent, sdks, fanOut, grounding.OfficialDocsLine, gateMode, gateDomain, selectedRoute, confidence);

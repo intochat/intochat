@@ -1,7 +1,6 @@
 using System.Reflection;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Contracts;
-using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Workspace.Entities;
 using IntoChat.Runtime;
@@ -22,7 +21,6 @@ internal sealed class ConnectedModuleSatisfaction(INeuronProxies brains, IServic
 {
     private static readonly Type[] KnownEntityContractTypes =
     [
-        typeof(IDocumentationEntity),
         typeof(ISourceControlEntity),
         typeof(IRasterCanvasEntity),
     ];
@@ -30,10 +28,6 @@ internal sealed class ConnectedModuleSatisfaction(INeuronProxies brains, IServic
     private static readonly IReadOnlyDictionary<string, Func<ConnectionSummary, bool>> EntityPredicates =
         new Dictionary<string, Func<ConnectionSummary, bool>>(StringComparer.Ordinal)
         {
-            ["entity.docs.official"] = static c =>
-                AppCapabilities.Satisfies(c.Provides, "entity.docs.official") || AppCapabilities.Satisfies(c.Provides, "docs") || AppCapabilities.Satisfies(c.Provides, "web")
-                || (string.Equals(c.Kind, "mcp", StringComparison.OrdinalIgnoreCase)
-                    && (c.Id.Contains("learn", StringComparison.OrdinalIgnoreCase) || c.Id.Contains("doc", StringComparison.OrdinalIgnoreCase) || c.Id.Contains("context7", StringComparison.OrdinalIgnoreCase))),
             ["entity.vcs"] = static c =>
                 AppCapabilities.Satisfies(c.Provides, "entity.vcs")
                 || string.Equals(c.Kind, "github", StringComparison.OrdinalIgnoreCase) || string.Equals(c.Kind, "gitlab", StringComparison.OrdinalIgnoreCase) || string.Equals(c.Kind, "git", StringComparison.OrdinalIgnoreCase)

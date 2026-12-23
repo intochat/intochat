@@ -4,7 +4,6 @@ using IntoChat.Chat;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Perception;
@@ -201,7 +200,6 @@ internal sealed class TurnExecutionPipeline(
             ResonanceField: !isSharedRoom && context.ClassOf("ai.resonance") is not null ? brain.Get<Resonance.IResonanceField>(Resonance.IResonanceField.DefaultKey) : null,
             DecisionGate: !isSharedRoom && context.ClassOf("ai.decision-gate") is not null ? brain.Get<IDecisionGate>(IDecisionGate.DefaultKey) : null,
             EntityPerception: !isSharedRoom && context.ClassOf("ai.perception") is not null ? brain.Get<IEntityPerception>(IEntityPerception.DefaultKey) : null,
-            DocumentationEntity: !isSharedRoom && context.ClassOf("ai.entity.docs") is not null ? brain.Get<IDocumentationEntity>(IDocumentationEntity.DefaultKey) : null,
             IsSharedRoom: isSharedRoom));
 
     private TurnPlan BuildTurnPlan(

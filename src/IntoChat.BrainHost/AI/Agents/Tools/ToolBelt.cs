@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using IntoChat.Modules.AI.Decisions;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.Modules.AI.Agents.Tools;
@@ -87,24 +86,10 @@ internal static class ToolBelt
         string? conversationKey,
         SystemOneHint? fastPath,
         string[]? preferredToolNames,
-        int maxTools = DefaultMaxActiveTools)
-    {
-        if (maxTools <= 0 || activeTools.Count <= maxTools)
-        {
-            return;
-        }
-
-        var evidence = BuildEvidenceInput(conversationKey, fastPath, preferredToolNames);
-        EnforceCap(activeTools, evidence, maxTools);
-    }
-
-    public static void EnforceCap(
-        List<AITool> activeTools,
-        VennSelectionInput evidence,
-        int maxTools = DefaultMaxActiveTools)
+        int maxTools = DefaultMaxActiveTools,
+        IReadOnlyDictionary<string, double>? vennScores = null)
     {
         ArgumentNullException.ThrowIfNull(activeTools);
-        ArgumentNullException.ThrowIfNull(evidence);
         if (maxTools <= 0 || activeTools.Count <= maxTools)
         {
             return;
@@ -114,40 +99,19 @@ internal static class ToolBelt
         var byName = IndexFunctionsByName(activeTools);
 
         KeepMetaTools(activeTools, kept, maxTools);
-        KeepVennRankedTools(evidence, byName, kept, maxTools);
+        if (fastPath is { Tool.Length: > 0 } && byName.TryGetValue(fastPath.Tool, out var hintTool))
+        {
+            TryKeep(hintTool, kept, maxTools);
+        }
+
+        KeepByScores(vennScores, byName, kept, maxTools);
+        KeepByNames(preferredToolNames, byName, kept, maxTools);
+        KeepByNames(ReadSticky(conversationKey), byName, kept, maxTools);
         KeepCoreTools(activeTools, kept, maxTools);
         KeepRemainingTools(activeTools, kept, maxTools);
 
         activeTools.Clear();
         activeTools.AddRange(kept);
-    }
-
-    private static VennSelectionInput BuildEvidenceInput(
-        string? conversationKey,
-        SystemOneHint? fastPath,
-        string[]? preferredToolNames)
-    {
-        Dictionary<string, float>? resonance = null;
-        if (preferredToolNames is { Length: > 0 })
-        {
-            resonance = new Dictionary<string, float>(preferredToolNames.Length, StringComparer.Ordinal);
-            for (var i = 0; i < preferredToolNames.Length; i++)
-            {
-                var name = preferredToolNames[i];
-                if (!string.IsNullOrWhiteSpace(name) && !resonance.ContainsKey(name))
-                {
-                    resonance[name] = Math.Max(0.1f, 1.0f - (i * 0.02f));
-                }
-            }
-        }
-
-        Dictionary<string, double>? decision = fastPath is { Tool.Length: > 0 } hint
-            ? new Dictionary<string, double>(1, StringComparer.Ordinal) { [hint.Tool] = Math.Clamp(hint.Confidence, 0.01, 1.0) }
-            : null;
-
-        var sticky = ReadSticky(conversationKey);
-        HashSet<string>? context = sticky.Length > 0 ? sticky.ToHashSet(StringComparer.Ordinal) : null;
-        return new VennSelectionInput(resonance, decision, context);
     }
 
     private static Dictionary<string, AITool> IndexFunctionsByName(List<AITool> activeTools)
@@ -176,16 +140,40 @@ internal static class ToolBelt
         }
     }
 
-    private static void KeepVennRankedTools(
-        VennSelectionInput evidence,
+    private static void KeepByScores(
+        IReadOnlyDictionary<string, double>? scores,
         Dictionary<string, AITool> byName,
         List<AITool> kept,
         int maxTools)
     {
-        var ranked = VennCandidateSelector.SelectTopK(evidence, maxTools);
-        foreach (var candidate in ranked)
+        if (scores is not { Count: > 0 })
         {
-            if (byName.TryGetValue(candidate.Id, out var tool))
+            return;
+        }
+
+        foreach (var kv in scores.OrderByDescending(static x => x.Value).ThenBy(static x => x.Key, StringComparer.Ordinal))
+        {
+            if (kv.Value > 0d && byName.TryGetValue(kv.Key, out var tool))
+            {
+                TryKeep(tool, kept, maxTools);
+            }
+        }
+    }
+
+    private static void KeepByNames(
+        string[]? names,
+        Dictionary<string, AITool> byName,
+        List<AITool> kept,
+        int maxTools)
+    {
+        if (names is null)
+        {
+            return;
+        }
+
+        foreach (var name in names)
+        {
+            if (!string.IsNullOrWhiteSpace(name) && byName.TryGetValue(name, out var tool))
             {
                 TryKeep(tool, kept, maxTools);
             }
