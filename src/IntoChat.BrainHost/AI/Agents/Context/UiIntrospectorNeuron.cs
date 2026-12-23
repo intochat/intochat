@@ -2,7 +2,6 @@ using System.Text;
 using IntoChat.Invocation;
 using IntoChat.Modules.Flutter.Screens;
 using IntoChat.Neurons;
-using IntoChat.State;
 using IntoChat.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,23 +13,18 @@ namespace IntoChat.Modules.AI.Agents.Context;
 internal sealed partial record UiIntrospectorState
 {
     [Id(0)] public long Revision { get; init; }
-    [Id(2)] public UiStateGraphSnapshot[] StateGraphs { get; init; } = [];
 }
 
 [Neuron(IUiIntrospector.NeuronType, State = "ui-introspector")]
-internal sealed partial class UiIntrospectorNeuron(
-    ILogger<UiIntrospectorNeuron>? logger = null,
-    IEnumerable<IStateGraphExplorer>? explorers = null)
+internal sealed partial class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger = null)
     : Neuron<UiIntrospectorState>, IUiIntrospector
 {
-    private const int MaxStoredStateGraphs = 32;
     private const int MaxOpenScreens = 8;
     private const int MaxViewJsonChars = 4_000;
     private const int MaxSummaryNodes = 12;
     private const int MaxContextSummaryChars = 2_400;
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<UiIntrospectorNeuron>.Instance;
-    private readonly IStateGraphExplorer[] _explorers = explorers is null ? [] : [.. explorers];
 
     private NeuronId DirectoryId => new(Id.Brain, IScreenDirectory.TypeName, "main");
 
@@ -82,58 +76,16 @@ internal sealed partial class UiIntrospectorNeuron(
         return [.. screens];
     }
 
-    public async Task<UiStateGraphSnapshot> ExploreStateGraph(string stateOrScreenTypeName, int maxStates = 32)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(stateOrScreenTypeName);
-        var targetName = stateOrScreenTypeName.Trim();
-        var clampedMax = Math.Clamp(maxStates, 1, 128);
-        var graph = TryExploreInjected(targetName, clampedMax);
-        await Check("ExploreStateGraph", Decision.Rule("resolvable_state_or_screen_type", graph, static g => g is null, $"Could not resolve Aggregate state or AggregateScreen type '{stateOrScreenTypeName}'."));
-        var snapshot = ToSnapshot(graph!);
-        await UpsertStateGraphAsync(snapshot);
-        return snapshot;
-    }
-
-    public async Task PublishStateGraph(UiStateGraphSnapshot graph)
-    {
-        ArgumentNullException.ThrowIfNull(graph);
-        ArgumentException.ThrowIfNullOrWhiteSpace(graph.Name);
-        await UpsertStateGraphAsync(graph);
-    }
-
-    public Task<UiStateGraphSnapshot[]> ListStateGraphs() => Task.FromResult<UiStateGraphSnapshot[]>([.. State.StateGraphs]);
-
     public async Task<UiIntrospectionReport> SyncContext(string contextKey = IUiIntrospector.DefaultContextKey)
     {
         var normalizedKey = string.IsNullOrWhiteSpace(contextKey) ? IUiIntrospector.DefaultContextKey : StripBrainPrefix(contextKey.Trim());
         var screens = await InspectOpenScreens();
-        var graphs = State.StateGraphs;
-        var summary = BuildContextSummary(screens, graphs);
+        var summary = BuildContextSummary(screens);
         var contextNeuron = Get<IAgentContext>(new NeuronId(Id.Brain, "agent-context", normalizedKey));
         await contextNeuron.Upsert(new ContextEntry("ui.introspector", summary, [typeof(IUiIntrospector).FullName!]));
         var next = State with { Revision = State.Revision + 1 };
-        await Save(next, new UiIntrospectorSynced(Id.FullKey(), next.Revision, screens.Length, graphs.Length));
-        return new UiIntrospectionReport { Revision = next.Revision, Screens = screens, StateGraphs = [.. graphs], ContextSummary = summary };
-    }
-
-    private async Task UpsertStateGraphAsync(UiStateGraphSnapshot snapshot)
-    {
-        var updated = State.StateGraphs.Where(g => !string.Equals(g.Name, snapshot.Name, StringComparison.OrdinalIgnoreCase)).Append(snapshot).TakeLast(MaxStoredStateGraphs).ToArray();
-        var next = State with { Revision = State.Revision + 1, StateGraphs = updated };
-        await Save(next, new UiIntrospectorSynced(Id.FullKey(), next.Revision, 0, next.StateGraphs.Length));
-    }
-
-    private StateGraph? TryExploreInjected(string targetName, int maxStates)
-    {
-        foreach (var explorer in _explorers)
-        {
-            if (explorer.Explore(targetName, maxStates) is { } graph)
-            {
-                return graph;
-            }
-        }
-
-        return null;
+        await Save(next, new UiIntrospectorSynced(Id.FullKey(), next.Revision, screens.Length));
+        return new UiIntrospectionReport { Revision = next.Revision, Screens = screens, ContextSummary = summary };
     }
 
     private string StripBrainPrefix(string key)
@@ -176,28 +128,7 @@ internal sealed partial class UiIntrospectorNeuron(
         return string.Join("; ", parts) + (nodes.Length > MaxSummaryNodes ? $"; +{nodes.Length - MaxSummaryNodes} more" : "");
     }
 
-    private static UiStateGraphSnapshot ToSnapshot(StateGraph graph) => new()
-    {
-        Name = graph.Name,
-        TypeName = graph.TypeName,
-        IsHealthy = graph.IsHealthy,
-        Truncated = graph.Truncated,
-        States = graph.States.Select(static s => new UiStateGraphNode(s.Id, s.Depth, s.Label)).ToArray(),
-        Transitions = graph.Transitions.Select(static t => new UiStateGraphEdge
-        {
-            FromId = t.FromId,
-            ToId = t.ToId,
-            Command = t.Command,
-            Accepted = t.Accepted,
-            Signals = [.. t.Signals],
-            BrokenRules = [.. t.BrokenRules],
-            Messages = [.. t.Messages],
-        }).ToArray(),
-        Violations = graph.Violations.Select(static v => $"[{v.StateId}] {v.Kind} '{v.Name}': {v.Message}").ToArray(),
-        Dot = graph.ToDot(),
-    };
-
-    private static string BuildContextSummary(UiScreenSnapshot[] screens, UiStateGraphSnapshot[] graphs)
+    private static string BuildContextSummary(UiScreenSnapshot[] screens)
     {
         var sb = new StringBuilder();
         sb.AppendLine("[Live UI Introspection]").Append("Open screens (").Append(screens.Length).AppendLine("):");
@@ -207,26 +138,8 @@ internal sealed partial class UiIntrospectorNeuron(
                 .Append(", generation ").Append(screen.Generation).Append("): ").AppendLine(screen.Summary);
         }
 
-        AppendGraphSummary(sb, graphs);
         var full = sb.ToString().TrimEnd();
         return full.Length <= MaxContextSummaryChars ? full : full[..(MaxContextSummaryChars - 3)] + "...";
-    }
-
-    private static void AppendGraphSummary(StringBuilder sb, UiStateGraphSnapshot[] graphs)
-    {
-        if (graphs.Length == 0)
-        {
-            return;
-        }
-
-        sb.AppendLine("Accordant StateGraphs:");
-        foreach (var g in graphs.Take(8))
-        {
-            var accepted = g.Transitions.Count(t => t.Accepted);
-            sb.Append("- ").Append(g.Name).Append(": ").Append(g.States.Length).Append(" state(s), ")
-                .Append(accepted).Append(" accepted / ").Append(g.Transitions.Length - accepted).Append(" guarded transition(s), ")
-                .AppendLine(g.IsHealthy ? "healthy" : $"{g.Violations.Length} violation(s)");
-        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "reading a screen through the screen directory")]

@@ -4,7 +4,7 @@ namespace IntoChat.Apps.Tasks;
 
 public sealed partial record TasksWorkspaceState
 {
-    public TasksWorkspaceState SelectTab([Sample("board", "table", "approvals", "list", "details")] string? tab)
+    public TasksWorkspaceState SelectTab(string? tab)
     {
         var normalized = NormalizeTab(tab);
         return this with
@@ -14,7 +14,6 @@ public sealed partial record TasksWorkspaceState
         };
     }
 
-    [IgnoreExplore]
     public TasksWorkspaceState SelectTaskOrFlow(string? id)
     {
         var trimmed = string.IsNullOrWhiteSpace(id) ? null : id.Trim();
@@ -25,7 +24,6 @@ public sealed partial record TasksWorkspaceState
         };
     }
 
-    [IgnoreExplore]
     public TasksWorkspaceState ApplyFilter(string? owner, TaskFilterStatus? status, string? type)
         => this with
         {
@@ -37,13 +35,11 @@ public sealed partial record TasksWorkspaceState
             },
         };
 
-    [IgnoreExplore]
     public TasksWorkspaceState SetRelateKind(string? kind)
         => Enum.TryParse<TaskRelationKind>(kind, ignoreCase: true, out var parsed)
             ? this with { RelateKind = parsed.ToString() }
             : this;
 
-    [IgnoreExplore]
     public TasksWorkspaceState UpdateDraftField(string field, string? rawValue)
     {
         var value = rawValue ?? string.Empty;
@@ -58,7 +54,6 @@ public sealed partial record TasksWorkspaceState
         };
     }
 
-    [IgnoreExplore]
     public TasksWorkspaceState Started(string flowId, string title)
         => this with
         {
@@ -68,7 +63,6 @@ public sealed partial record TasksWorkspaceState
             Draft = Draft with { Title = "", Description = "" },
         };
 
-    [IgnoreExplore]
     public TasksWorkspaceState Added(TaskRecord created)
     {
         ArgumentNullException.ThrowIfNull(created);
@@ -94,15 +88,12 @@ public sealed partial record TasksWorkspaceState
         ];
     }
 
-    [IgnoreExplore]
     public TasksWorkspaceState WithSource(string flowId, string? source)
         => this with { SelectedTaskId = flowId, Source = source };
 
-    [IgnoreExplore]
     public TasksWorkspaceState WithStatus(string status)
         => this with { Status = status ?? string.Empty };
 
-    [IgnoreExplore]
     public TasksWorkspaceState ApplyOpen(string? input, string? flowId, string? view)
     {
         var next = !string.IsNullOrWhiteSpace(flowId)

@@ -88,13 +88,4 @@ public static partial class Kit
         ArgumentNullException.ThrowIfNull(points);
         return new Chart("columns", title, [.. points.Select(static p => new ChartPointNode(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
     }
-
-    public static BrainSceneNode StateGraphView(
-        StateGraph graph,
-        string? selectedStateId = null,
-        bool includeRejectedSelfLoops = true)
-    {
-        ArgumentNullException.ThrowIfNull(graph);
-        return graph.ToScene(selectedStateId, includeRejectedSelfLoops);
-    }
 }

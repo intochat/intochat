@@ -37,24 +37,30 @@ public sealed class OrleansAppFacts
     }
 
     [Fact]
-    public void DevUiAppState_AggregateExplorer_UnfoldsZeroViolations_FullBleedWebBrowser_AndRuleGuards()
+    public void DevUiAppState_EnforcesRuleGuards_AndRendersFullBleedWebBrowser()
     {
-        var graph = AggregateExplorer<DevUiAppState>.ExploreScreen<DevUiApp>(maxStates: 64).EnsureHealthy();
-
-        Assert.True(graph.IsHealthy, string.Join("\n", graph.Violations));
-        Assert.Empty(graph.Violations);
-
+        var initial = new DevUiAppState();
         foreach (var section in DevUiAppState.SupportedSections)
         {
-            Assert.Contains(graph.States, s => s.State.Section == section);
+            var next = initial.SelectSection(section);
+            Assert.True(next.IsAccepted);
+            Assert.Equal(section, next.Next.Section);
         }
 
-        Assert.Contains(graph.States, s => s.State.Section == "grains" && s.State.GrainFilter == "AgentNeuron");
-        Assert.Contains(graph.States, s => s.State.ReloadRevision == 1);
-        Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_section", StringComparer.Ordinal));
-        Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_grain_filter", StringComparer.Ordinal));
+        var filtered = initial.FilterByGrain("AgentNeuron");
+        Assert.True(filtered.IsAccepted);
+        Assert.Equal("grains", filtered.Next.Section);
+        Assert.Equal("AgentNeuron", filtered.Next.GrainFilter);
 
-        var preview = AggregateExplorer<DevUiAppState>.PreviewNode<DevUiApp>(new DevUiAppState());
+        var badSection = initial.SelectSection("invalid-tab");
+        Assert.True(badSection.IsRefused);
+        Assert.Contains("invalid_section", badSection.Rejection.Rules, StringComparer.Ordinal);
+
+        var badGrain = initial.FilterByGrain("bad/grain?filter");
+        Assert.True(badGrain.IsRefused);
+        Assert.Contains("invalid_grain_filter", badGrain.Rejection.Rules, StringComparer.Ordinal);
+
+        var preview = IntoChat.Tests.Support.ScreenPreview.Render<DevUiApp, DevUiAppState>(initial);
         var shell = Assert.IsType<AppShellNode>(preview);
         Assert.Equal("devui-shell", shell.Key);
         Assert.Null(shell.Sidebar);
@@ -73,8 +79,7 @@ public sealed class OrleansAppFacts
     public async Task DevUiApp_SupportsINavigatedToGrainDeepLinks_SectionSwitching_AndINavigatedFromGuards()
     {
         using var person = EnterPerson();
-        await using var services = TestUiStateGraphExplorer.Services();
-        await using var os = TestHost.Local(o => o.Services = services);
+        await using var os = TestHost.Local();
         os.RegisterCatalog();
         os.Register(typeof(DevUiApp).Assembly);
 
@@ -114,31 +119,10 @@ public sealed class OrleansAppFacts
     }
 
     [Fact]
-    public async Task UiIntrospector_ExploresDevUiStateGraph_WithValidGraphvizDot()
-    {
-        using var person = EnterPerson();
-        await using var services = TestUiStateGraphExplorer.Services();
-        await using var os = TestHost.Local(o => o.Services = services);
-        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
-        os.Register<AgentContextNeuron>();
-        os.Register<UiIntrospectorNeuron>();
-
-        var introspector = os.Get<IUiIntrospector>(IUiIntrospector.NeuronIdOf(TestBrain));
-
-        var graph = await introspector.ExploreStateGraph(typeof(DevUiAppState).FullName!, maxStates: 64);
-        Assert.True(graph.IsHealthy);
-        Assert.True(graph.States.Length >= 5);
-        Assert.Contains(graph.Transitions, t => !t.Accepted && t.BrokenRules.Contains("invalid_section"));
-        Assert.Contains(graph.Transitions, t => !t.Accepted && t.BrokenRules.Contains("invalid_grain_filter"));
-        Assert.Contains("digraph DevUiAppState", graph.Dot, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task CrossWindowOpenAppIntents_PlainInputs_DeepLinkDevUi()
     {
         using var person = EnterPerson();
-        await using var services = TestUiStateGraphExplorer.Services();
-        await using var os = TestHost.Local(o => o.Services = services);
+        await using var os = TestHost.Local();
         os.RegisterCatalog();
         os.Register(typeof(DevUiApp).Assembly);
 

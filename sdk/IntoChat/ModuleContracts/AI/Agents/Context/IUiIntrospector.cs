@@ -19,55 +19,19 @@ public sealed record UiScreenSnapshot
     [Id(6)] public string Summary { get; init; } = "";
 }
 
-[GenerateSerializer, Alias("ui.introspector.graph-node")]
-public sealed record UiStateGraphNode
-{
-    [Id(0)] public string Id { get; init; } = "";
-    [Id(1)] public int Depth { get; init; }
-    [Id(2)] public string Label { get; init; } = "";
-    public UiStateGraphNode() { }
-    public UiStateGraphNode(string id, int depth, string label) => (Id, Depth, Label) = (id, depth, label);
-}
-
-[GenerateSerializer, Alias("ui.introspector.graph-edge")]
-public sealed record UiStateGraphEdge
-{
-    [Id(0)] public string FromId { get; init; } = "";
-    [Id(1)] public string ToId { get; init; } = "";
-    [Id(2)] public string Command { get; init; } = "";
-    [Id(3)] public bool Accepted { get; init; }
-    [Id(4)] public string[] Signals { get; init; } = [];
-    [Id(5)] public string[] BrokenRules { get; init; } = [];
-    [Id(6)] public string[] Messages { get; init; } = [];
-}
-
-[GenerateSerializer, Alias("ui.introspector.state-graph")]
-public sealed record UiStateGraphSnapshot
-{
-    [Id(0)] public string Name { get; init; } = "";
-    [Id(1)] public string TypeName { get; init; } = "";
-    [Id(2)] public bool IsHealthy { get; init; } = true;
-    [Id(3)] public bool Truncated { get; init; }
-    [Id(4)] public UiStateGraphNode[] States { get; init; } = [];
-    [Id(5)] public UiStateGraphEdge[] Transitions { get; init; } = [];
-    [Id(6)] public string[] Violations { get; init; } = [];
-    [Id(7)] public string Dot { get; init; } = "";
-}
-
 [GenerateSerializer, Alias("ui.introspector.report")]
 public sealed record UiIntrospectionReport
 {
     [Id(0)] public long Revision { get; init; }
-    [Id(3)] public UiStateGraphSnapshot[] StateGraphs { get; init; } = [];
     [Id(4)] public string ContextSummary { get; init; } = "";
     [Id(5)] public UiScreenSnapshot[] Screens { get; init; } = [];
 }
 
 [Signal("ui.introspector.synced")]
-public sealed record UiIntrospectorSynced(string IntrospectorId, long Revision, int ScreenCount, int StateGraphCount) : Signal;
+public sealed record UiIntrospectorSynced(string IntrospectorId, long Revision, int ScreenCount) : Signal;
 
 [NeuronAlias(NeuronType), DefaultNeuronType(NeuronType), DefaultNeuronKey(DefaultKey)]
-[Description("Reads the screens of this brain through the screen directory, children included, and Accordant StateGraph state/transition graphs, projecting UI awareness into IAgentContext.")]
+[Description("Reads the screens of this brain through the screen directory, children included, projecting UI awareness into IAgentContext.")]
 public interface IUiIntrospector
 {
     const string NeuronType = "ui.introspector";
@@ -83,14 +47,6 @@ public interface IUiIntrospector
     [Description("Read every screen open in this brain's workspace through the screen directory, children included.")]
     [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<UiScreenSnapshot[]> InspectOpenScreens();
 
-    [Description("Explore an Aggregate state record or AggregateScreen type via Accordant AggregateExplorer, returning states, rule-checked transitions, violations, and Graphviz DOT.")]
-    Task<UiStateGraphSnapshot> ExploreStateGraph(string stateOrScreenTypeName, int maxStates = 32);
-
-    [Description("Publish an unfolded Accordant StateGraph snapshot into the introspector.")]
-    Task PublishStateGraph(UiStateGraphSnapshot graph);
-
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<UiStateGraphSnapshot[]> ListStateGraphs();
-
-    [Description("Synchronize a compact summary of the open screens and Accordant StateGraphs into an IAgentContext slice (defaults to context/ui.state).")]
+    [Description("Synchronize a compact summary of the open screens into an IAgentContext slice (defaults to context/ui.state).")]
     Task<UiIntrospectionReport> SyncContext(string contextKey = DefaultContextKey);
 }

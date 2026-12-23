@@ -25,10 +25,9 @@ public sealed record WorkspacePrivacySettingsState(
 
     public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
 
-    [Invariant("Stored configuration variables carry non-empty keys."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidVariablesInvariant => (Variables ?? []).All(static v => !string.IsNullOrWhiteSpace(v.Key));
 
-    [IgnoreExplore]
     public WorkspacePrivacySettingsState HydrateFromUser(UserSettingsState? user)
     {
         if (user is null) { return this; }
@@ -47,7 +46,6 @@ public sealed record WorkspacePrivacySettingsState(
         };
     }
 
-    [IgnoreExplore]
     public WorkspacePrivacySettingsState ApplyNotificationToggle(string key, bool isOn) => key switch
     {
         "notify-approvals" => this with { NotifyApprovals = isOn },

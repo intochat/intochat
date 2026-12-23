@@ -35,7 +35,7 @@ public sealed record GeneralAppearanceState(
 
     public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
 
-    [Invariant("Display name and appearance tokens remain valid."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidAppearanceInvariant =>
         !string.IsNullOrWhiteSpace(DisplayName)
         && DisplayName.Length <= SettingsRules.MaxDisplayNameLength
@@ -43,13 +43,13 @@ public sealed record GeneralAppearanceState(
         && SettingsRules.SupportedThemeModes.Contains(ThemeMode, StringComparer.Ordinal);
 
     public Decision<GeneralAppearanceState> ApplyPreferences(
-        [Sample("Ada", "")] string? displayName = null,
-        [Sample("dark", "neon-invalid")] string? theme = null,
-        [Sample(nameof(KnownModels.Qwen35))] string? defaultModel = null,
-        [Sample("fluent-acrylic")] string? stylePreset = null,
-        [Sample("floating-glass")] string? barLayout = null,
-        [Sample("auto")] string? themeMode = null,
-        [Sample("cream")] string? desktopTone = null)
+        string? displayName = null,
+        string? theme = null,
+        string? defaultModel = null,
+        string? stylePreset = null,
+        string? barLayout = null,
+        string? themeMode = null,
+        string? desktopTone = null)
     {
         if (Decision.Check(
                 "apply-preferences",
@@ -75,7 +75,6 @@ public sealed record GeneralAppearanceState(
         });
     }
 
-    [IgnoreExplore]
     public GeneralAppearanceState ApplyBarToggle(string key, bool isOn) => key switch
     {
         "bar-notifications" => this with { ShowOsBarNotifications = isOn },
@@ -84,7 +83,6 @@ public sealed record GeneralAppearanceState(
         _ => this,
     };
 
-    [IgnoreExplore]
     public GeneralAppearanceState HydrateFrom(UserSettingsState user, string? archiveJson = null)
     {
         ArgumentNullException.ThrowIfNull(user);

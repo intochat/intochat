@@ -29,20 +29,19 @@ public sealed record AspireAppState(
     [JsonIgnore]
     public string? LastRollKernelStatus { get; init; }
 
-    [IgnoreExplore]
     public AspireAppState WithObservatory(AspireObservatorySnapshot snapshot, string? rollStatus = null)
         => this with { Observatory = snapshot ?? AspireObservatorySnapshot.Empty, LastRollKernelStatus = rollStatus ?? LastRollKernelStatus };
 
-    [Invariant("BaseUrl is always a well-formed absolute http or https URL without credentials."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidBaseUrlInvariant => IsValidHttpEndpoint(BaseUrl);
 
-    [Invariant("Section is always one of resources, traces, structuredlogs, consolelogs, or metrics."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidSectionInvariant => SupportedSections.Contains(Section, StringComparer.Ordinal);
 
-    [Invariant("TraceId, when set, is a safe trace identifier and only active on the traces section."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidTraceDeepLinkInvariant => TraceId is null || (string.Equals(Section, "traces", StringComparison.Ordinal) && IsValidTraceId(TraceId));
 
-    [Invariant("ReloadRevision stays within bounded toggle range [0, 1]."), JsonIgnore]
+    [JsonIgnore]
     public bool BoundedReloadInvariant => ReloadRevision is 0 or 1;
 
     [JsonIgnore]
@@ -81,7 +80,7 @@ public sealed record AspireAppState(
         "TraceId must be 8–64 ASCII hexadecimal or token characters without path or query delimiters.");
 
     public Decision<AspireAppState> SelectSection(
-        [Sample("resources", "traces", "structuredlogs", "consolelogs", "metrics", "invalid-section")] string? section)
+        string? section)
     {
         if (Decision.Check("select-section", SupportedSectionRule(section)) is { } refused) { return refused; }
         var canonical = ResolveCanonicalSection(section)!;
@@ -89,7 +88,7 @@ public sealed record AspireAppState(
         return Decision.Accept(this with { Section = canonical, TraceId = nextTraceId, Status = $"Aspire Dashboard · {FormatSectionLabel(canonical)}" });
     }
 
-    public Decision<AspireAppState> FocusTrace([Sample("4bf92f3577b34da6a3ce929d0e0e4736", "bad/trace?id")] string? traceId)
+    public Decision<AspireAppState> FocusTrace(string? traceId)
     {
         if (Decision.Check("focus-trace", ValidTraceIdRule(traceId)) is { } refused) { return refused; }
         var clean = traceId!.Trim();
@@ -97,7 +96,7 @@ public sealed record AspireAppState(
     }
 
     public Decision<AspireAppState> ConnectEndpoint(
-        [Sample("http://localhost:18888", "https://aspire.internal:18888", "ftp://invalid.example", "not-a-url")] string? baseUrl)
+        string? baseUrl)
     {
         if (Decision.Check("connect", ValidBaseUrlRule(baseUrl)) is { } refused) { return refused; }
         _ = TryNormalizeBaseUrl(baseUrl, out var normalized);
@@ -113,10 +112,8 @@ public sealed record AspireAppState(
     public AspireAppState Reload()
         => this with { ReloadRevision = ReloadRevision == 0 ? 1 : 0, Status = $"Reloaded Aspire Dashboard · {FormatSectionLabel(Section)}" };
 
-    [IgnoreExplore]
     public AspireAppState ToggleConnectBar() => this with { ShowConnectBar = !ShowConnectBar };
 
-    [IgnoreExplore]
     public Decision<AspireAppState> ApplyOpen(string? section = null, string? traceId = null, string? route = null, string? baseUrl = null)
     {
         var (rules, routeSection, effectiveTraceId) = EvaluateOpenRules(section, traceId, route, baseUrl);

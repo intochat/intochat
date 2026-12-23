@@ -106,10 +106,10 @@ public sealed partial record TasksWorkspaceState(
     [JsonIgnore]
     public bool HasUnsavedDraft => !string.IsNullOrWhiteSpace(Draft.Title) || !string.IsNullOrWhiteSpace(Draft.Description);
 
-    [Invariant("ActiveTab is always a valid Tasks studio tab."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidActiveTab => TabIds.Contains(ActiveTab, StringComparer.Ordinal);
 
-    [Invariant("RelateKind is always a valid TaskRelationKind."), JsonIgnore]
+    [JsonIgnore]
     public bool ValidRelateKind => Enum.TryParse<TaskRelationKind>(RelateKind, ignoreCase: false, out _);
 
     public Rule CanDepart(bool force = false) => Decision.Rule(

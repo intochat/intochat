@@ -37,13 +37,11 @@ public sealed record AppsSettingsState(
     string? MemoryNotice = null,
     bool MemoryAvailable = true)
 {
-    [IgnoreExplore]
     public AppsSettingsState ToggleOpenSchema(string? rowId) => this with
     {
         OpenSchema = string.Equals(OpenSchema, rowId, StringComparison.Ordinal) ? null : rowId,
     };
 
-    [IgnoreExplore]
     public AppsSettingsState SetMemoryScope(string? scope) => this with
     {
         MemoryScope = string.IsNullOrWhiteSpace(scope) ? "all" : scope.Trim(),
@@ -52,7 +50,6 @@ public sealed record AppsSettingsState(
         Error = null,
     };
 
-    [IgnoreExplore]
     public AppsSettingsState ToggleMemoryEdit(string? itemId)
     {
         var id = string.IsNullOrWhiteSpace(itemId) ? null : itemId.Trim();
@@ -63,7 +60,6 @@ public sealed record AppsSettingsState(
         };
     }
 
-    [IgnoreExplore]
     public string AppTitleOf(string app)
         => Apps?.FirstOrDefault(a => string.Equals(a.Id, app, StringComparison.OrdinalIgnoreCase))?.Title ?? app;
 }
