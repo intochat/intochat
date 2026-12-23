@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
-import 'auth/brain_session_gate.dart';
+import 'auth/auth_gate.dart';
 import 'host/companion/host_tray_and_orb_controller.dart';
 import 'host/console/standalone_console_app.dart';
 import 'workspace/workspace_app.dart';
@@ -31,8 +31,6 @@ Future<void> main([List<String> args = const []]) async {
     return;
   }
 
-  final webPresenceToken = IntoChatOSHostEnv.consumeWebPresenceToken();
-
   if (kIsWeb && Uri.base.queryParameters['semantics'] == 'true') {
     _semantics = SemanticsBinding.instance.ensureSemantics();
   }
@@ -45,34 +43,18 @@ Future<void> main([List<String> args = const []]) async {
       : Uri.parse(WidgetsBinding.instance.platformDispatcher.defaultRouteName);
 
   runApp(
-    BrainSessionGate(
-      initialWebPresenceToken: webPresenceToken,
-      builder: (client, status, switchAccount) => buildShell(
+    AuthGate(
+      shellBuilder: (client, signOut) => buildShell(
         chat: chat,
-        onSwitchAccount: switchAccount,
+        onSwitchAccount: () async {
+          if (kIsWeb && Uri.base.fragment.startsWith('/open?')) {
+            initialLocation = Uri.parse(Uri.base.fragment);
+          }
+          await signOut();
+        },
         edge: client,
-        statusMessage: status,
         initialLocation: initialLocation,
       ),
-      shellWithClaimBuilder: (client, status, switchAccount, claimGuestBrain) =>
-          buildShell(
-            chat: chat,
-            onSwitchAccount: () async {
-              if (kIsWeb && Uri.base.fragment.startsWith('/open?')) {
-                initialLocation = Uri.parse(Uri.base.fragment);
-              }
-              await switchAccount();
-            },
-            onSaveGuestBrain: () {
-              if (kIsWeb && Uri.base.fragment.startsWith('/open?')) {
-                initialLocation = Uri.parse(Uri.base.fragment);
-              }
-              unawaited(claimGuestBrain());
-            },
-            edge: client,
-            statusMessage: status,
-            initialLocation: initialLocation,
-          ),
     ),
   );
 }

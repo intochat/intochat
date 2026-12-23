@@ -1,6 +1,8 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/auth/login_screen.dart';
+import 'package:intochat_os_flutter_shell/auth/auth_controller.dart';
+import 'package:intochat_os_flutter_shell/auth/auth_screen.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import 'application_fixture.dart';
@@ -22,8 +24,15 @@ void main() {
   });
 
   testWidgets('login_uses_kit_field', (tester) async {
+    final controller = AuthController(isWebBrowser: false);
+    addTearDown(controller.dispose);
     await tester.pumpWidget(
-      MaterialApp(home: LoginScreen(onSubmit: (_, _) async => null)),
+      MaterialApp(
+        home: AuthScreen(
+          state: const AuthUnauthenticated(capabilities: AuthCapabilities()),
+          controller: controller,
+        ),
+      ),
     );
     expect(find.byType(UiMixField), findsNWidgets(2));
     expect(find.byType(UiMixButton), findsWidgets);

@@ -1,11 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:intochat_os_flutter_shell/auth/brain_session_gate.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/src/core/presence_fragment.dart';
 
@@ -125,71 +123,5 @@ void main() {
       },
     );
 
-    testWidgets(
-      'BrainSessionGate exchanges web presence token via POST /auth/local-presence and sends IntoChatPresence cookie on subsequent requests',
-      (tester) async {
-        final callOrder = <String>[];
-        Map<String, dynamic>? postedBody;
-        String? sessionCookieHeader;
-
-        await tester.pumpWidget(
-          BrainSessionGate(
-            readLocalAccount: (_) async => null,
-            consumeWebPresenceToken: () => 'web-fragment-token-999',
-            createClient: (_) => IntoChatOSUiClient(
-              baseUri: Uri.parse('http://127.0.0.1:5080'),
-              httpClient: MockClient((request) async {
-                callOrder.add('${request.method} ${request.url.path}');
-                if (request.url.path == '/auth/local-presence') {
-                  postedBody = jsonDecode(request.body) as Map<String, dynamic>;
-                  return http.Response(
-                    '{"ok":true}',
-                    200,
-                    headers: {
-                      'set-cookie': 'IntoChatPresence=hmac-cookie-val; Path=/; HttpOnly; SameSite=Strict',
-                    },
-                  );
-                }
-                if (request.url.path == '/auth/check') {
-                  final cookie = request.headers['cookie'] ?? '';
-                  return http.Response(
-                    '',
-                    cookie.contains('IntoChatPresence=hmac-cookie-val')
-                        ? 204
-                        : 401,
-                  );
-                }
-                if (request.url.path == '/identity/session') {
-                  sessionCookieHeader = request.headers['cookie'];
-                  return http.Response(
-                    '{"principalId":"owner","accountId":"local","brainId":"local"}',
-                    200,
-                  );
-                }
-                return http.Response('', 404);
-              }),
-            ),
-            builder: (client, _, _) => MaterialApp(
-              home: Scaffold(
-                body: Text(
-                  'Signed in: ${client?.principalId}/${client?.defaultBrainId}',
-                ),
-              ),
-            ),
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
-        expect(callOrder, [
-          'POST /auth/local-presence',
-          'GET /auth/check',
-          'GET /identity/session',
-        ]);
-        expect(postedBody, {'token': 'web-fragment-token-999'});
-        expect(sessionCookieHeader, 'IntoChatPresence=hmac-cookie-val');
-        expect(find.text('Signed in: owner/local'), findsOneWidget);
-      },
-    );
   });
 }
