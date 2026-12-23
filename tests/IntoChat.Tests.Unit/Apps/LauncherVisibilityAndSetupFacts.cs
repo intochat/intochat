@@ -249,7 +249,7 @@ public sealed class LauncherVisibilityAndSetupFacts
             os.Register<CodebaseSessionNeuron>();
             os.Register<CodebaseSessionViewNeuron>();
             os.Register<CodebaseSessionScreen>();
-            os.Register<OrchestratorNeuron>();
+            os.Register<JobTrackerNeuron>();
             os.Register<TreeNeuron>().Register<KanbanNeuron>().Register<SearchBoxNeuron>();
 
             var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.codebase", "default"));

@@ -1,5 +1,6 @@
 using IntoChat.Graph;
 using IntoChat.Host.Strategies;
+using IntoChat.Jobs;
 using IntoChat.Modules.AI.Agents.Signals;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance.Domain;
@@ -53,29 +54,26 @@ internal static partial class ResonanceFieldUpdater
         IBrainMindHost mindHost, IBrain brain, INeuronContext context, BrainId brainId, IServiceProvider? services, TimeProvider clock, ILogger logger,
         string rootPath, string? projectGoal, int maxFiles, bool queueTeacherDistillation, CancellationToken ct)
     {
-        var hasOrchestrator = context.ClassOf("ai.orchestrator") is not null;
+        var hasJobs = context.ClassOf("jobs.tracker") is not null;
         var workId = $"xray-{Guid.NewGuid():N}";
-        IOrchestrator? runProxy = null;
-        if (hasOrchestrator)
+        IJobTracker? jobs = null;
+        if (hasJobs)
         {
             var title = $"Project X-Ray: {Path.GetFileName(rootPath.TrimEnd('\\', '/'))}";
-            var started = await brain.Get<IOrchestrator>().Start(
-                "ai.resonance", $"xray:{rootPath.GetHashCode():x8}:{clock.GetUtcNow().ToUnixTimeSeconds()}",
-                title, "system/resonance",
-                [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, title, TotalSteps: Math.Clamp(maxFiles, 16, 1024))], ct: ct).ConfigureAwait(false);
-            workId = started.Id;
-            runProxy = brain.Get<IOrchestrator>(workId);
+            jobs = brain.Get<IJobTracker>();
+            var id = JobId.From("ai.resonance", $"xray:{rootPath.GetHashCode():x8}:{clock.GetUtcNow().ToUnixTimeSeconds()}").Value;
+            workId = (await jobs.Start(id, "ai.resonance", title, Math.Clamp(maxFiles, 16, 1024), ct).ConfigureAwait(false)).Id;
         }
 
         var outcome = await mindHost.StartProjectXRayAsync(brainId, rootPath, projectGoal, workId).ConfigureAwait(false);
         if (queueTeacherDistillation)
         {
             var teacher = await ResonanceQueryService.ResolveTeacherClientAsync(services, brainId, logger, ct).ConfigureAwait(false);
-            ProjectXRayPipeline.LaunchBackgroundDeepDistillation(mindHost, brainId, rootPath, projectGoal, maxFiles, teacher, services?.GetService<SovereignHome>(), runProxy, hasOrchestrator ? workId : null, logger);
+            ProjectXRayPipeline.LaunchBackgroundDeepDistillation(mindHost, brainId, rootPath, projectGoal, maxFiles, teacher, services?.GetService<SovereignHome>(), jobs, hasJobs ? workId : null, logger);
             return outcome with { BackgroundDistillationQueued = true };
         }
 
-        if (runProxy is not null) { _ = await runProxy.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed), ct).ConfigureAwait(false); }
+        if (jobs is not null) { _ = await jobs.Complete(workId, ct: ct).ConfigureAwait(false); }
         return outcome;
     }
 
@@ -84,27 +82,26 @@ internal static partial class ResonanceFieldUpdater
         string rootPath, string? focusTopic, int maxFiles, bool useTeacherModel, CancellationToken ct)
     {
         string? workId = null;
-        IOrchestrator? runProxy = null;
-        if (context.ClassOf("ai.orchestrator") is not null)
+        IJobTracker? jobs = null;
+        if (context.ClassOf("jobs.tracker") is not null)
         {
             var title = $"Ingest {Path.GetFileName(rootPath.TrimEnd('\\', '/'))}";
-            workId = (await brain.Get<IOrchestrator>().Start(
-                "ai.resonance", $"ingest:{rootPath.GetHashCode():x8}", title, "system/resonance",
-                [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, title, TotalSteps: Math.Clamp(maxFiles, 1, 4096))], ct: ct).ConfigureAwait(false)).Id;
-            runProxy = brain.Get<IOrchestrator>(workId);
+            jobs = brain.Get<IJobTracker>();
+            var id = JobId.From("ai.resonance", $"ingest:{rootPath.GetHashCode():x8}").Value;
+            workId = (await jobs.Start(id, "ai.resonance", title, Math.Clamp(maxFiles, 1, 4096), ct).ConfigureAwait(false)).Id;
         }
 
         try
         {
             var teacher = useTeacherModel ? await ResonanceQueryService.ResolveTeacherClientAsync(services, brainId, logger, ct).ConfigureAwait(false) : null;
             var outcome = await mindHost.IngestSourceAsync(brainId, rootPath, focusTopic, maxFiles, teacher, services?.GetService<SovereignHome>(),
-                onProgress: runProxy is null ? null : async done => _ = await runProxy.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: done), ct).ConfigureAwait(false), ct: ct).ConfigureAwait(false);
-            if (runProxy is not null) { _ = await runProxy.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed), ct).ConfigureAwait(false); }
+                onProgress: jobs is null || workId is null ? null : async done => _ = await jobs.Progress(workId, done, ct: ct).ConfigureAwait(false), ct: ct).ConfigureAwait(false);
+            if (jobs is not null && workId is not null) { _ = await jobs.Complete(workId, ct: ct).ConfigureAwait(false); }
             return outcome with { WorkId = workId };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            if (runProxy is not null) { _ = await runProxy.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Failed, Error: ex.Message), CancellationToken.None).ConfigureAwait(false); }
+            if (jobs is not null && workId is not null) { _ = await jobs.Fail(workId, ex.Message, CancellationToken.None).ConfigureAwait(false); }
             throw;
         }
     }

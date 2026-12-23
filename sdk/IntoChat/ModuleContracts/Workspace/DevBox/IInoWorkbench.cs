@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
+using IntoChat.Jobs;
 using IntoChat.Modules.AI;
 
 namespace IntoChat.Modules.Apps.DevBox;
@@ -108,8 +109,8 @@ public interface IInoWorkbench
     [Description("Run a build, test, or verification command (e.g. 'dotnet', 'dart', 'flutter', 'git') inside an isolated worktree.")]
     Task<DevBoxCommandResult> RunCommand(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 300, CancellationToken ct = default);
 
-    [Description("Start a durable IOrchestrator-backed background command (up to 900s, bypassing the 100s grain turn limit) inside a worktree or checkout; await completion reactively via orchestration_await or ISignalWatch on OrchestrationChanged, then read output with ReadCommandWorkResult.")]
-    Task<Orchestration> StartCommandWork(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 900, CancellationToken ct = default)
+    [Description("Start a durable IJobTracker-backed background command (up to 900s, bypassing the 100s grain turn limit) inside a worktree or checkout; await completion reactively via orchestration_await or ISignalWatch on JobUpdated, then read output with ReadCommandWorkResult.")]
+    Task<Job> StartCommandWork(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 900, CancellationToken ct = default)
         => throw new NotSupportedException();
 
     [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave, Description("Read the captured DevBoxCommandResult of a completed StartCommandWork orchestrationId.")]

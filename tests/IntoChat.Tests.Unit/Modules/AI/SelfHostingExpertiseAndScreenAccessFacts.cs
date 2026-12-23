@@ -81,7 +81,7 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
                 o.DefaultBrain = brain;
                 o.Services = sp;
             });
-            os.Register<OrchestratorNeuron>();
+            os.Register<JobTrackerNeuron>();
             os.Register<ResonanceFieldNeuron>();
 
             using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));

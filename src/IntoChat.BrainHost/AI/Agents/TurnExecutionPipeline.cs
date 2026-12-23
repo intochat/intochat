@@ -76,11 +76,10 @@ internal sealed class TurnExecutionPipeline(
             handle, seated, ownerRulesBlock, codebaseBlock,
             modality, services?.GetService<IAiVoiceTurnPolicy>(), radarBlock);
         var maxSteps = Math.Clamp(seated?.MaxModelCalls ?? DefaultMaxModelCalls, 1, 512);
-        var turnWorkId = await AgentTurnContextLoader.TryBeginTurnWorkAsync(brain, context, isSharedRoom, handle, recallQuery, slice.Reply.ReplyId, maxSteps, conversationKey, logger, ct).ConfigureAwait(false);
 
         return await ExecuteActiveRunAsync(
             request, conversationKey, threadNeuronId, handle, slice, seated, resolvedModel, window, recallQuery,
-            fastPathHint, instructions, maxSteps, turnWorkId, isSharedRoom, ct).ConfigureAwait(false);
+            fastPathHint, instructions, maxSteps, turnWorkId: null, isSharedRoom, ct).ConfigureAwait(false);
     }
 
     private async Task<AgentTurnOutcome> ExecuteActiveRunAsync(
@@ -139,15 +138,44 @@ internal sealed class TurnExecutionPipeline(
         var inputMessage = BuildInputMessage(request, slice.CurrentSaid, isSharedRoom);
         var windowSummary = !string.IsNullOrWhiteSpace(slice.LatestSummary) ? slice.LatestSummary : window.Summary;
         var provider = CreateResonanceProvider(conversationKey, slice.Reply.ReplyId, recallQuery, slice.CurrentSaid, seated, scoped, edge, capturedCaller, isSharedRoom);
-        var canRunLoop = scoped?.GetService<ModelCatalog>() is not null && (scoped?.GetService<IChatClient>() is not null || (inference ?? scoped?.GetService<IModelInference>()) is not null || scoped?.GetService<IAiCredentials>() is not null);
+        var sink = new ConversationTurnSink(services, brain, context, threadNeuronId, conversationKey, slice.Reply.ReplyId, turnWorkId, provider, actualModelId, logger);
+        var canRunLoop = scoped?.GetService<ModelCatalog>() is not null && (scoped?.GetService<IChatClient>() is not null || (inference ?? scoped?.GetService<IModelInference>()) is not null || scoped?.GetService<ICredentialResolver>() is not null);
         if (!canRunLoop)
         {
-            return await TurnFallbackRunner.RunAsync(services, brain, loggerFactory, handle, resolvedModel, instructions, window.Messages, windowSummary, inputMessage, threadNeuronId, slice.Reply.ReplyId, seated, scoped, edge, capturedCaller, conversationKey, provider, actualModelId, turnCt).ConfigureAwait(false);
+            using var llmAdapter = new LlmContractChatClient(brain.Get<ILLM>(), resolvedModel);
+            using var fastPathClient = new SystemOneFastPathChatClient(
+                llmAdapter, provider, scoped, edge, capturedCaller, conversationKey, slice.Reply.ReplyId, seated,
+                onEventAsync: (ev, evCt) => sink.EmitAsync(ev, evCt).AsTask());
+            var history = new List<ChatMessage>(window.Messages.Length + 1);
+            if (!string.IsNullOrWhiteSpace(windowSummary)) { history.Add(new(ChatRole.System, "Earlier conversation summary:\n" + windowSummary.Trim())); }
+            history.AddRange(window.Messages.Select(InferenceMapping.ToChatMessage));
+            var fallbackAgent = new Microsoft.Agents.AI.ChatClientAgent(fastPathClient, new Microsoft.Agents.AI.ChatClientAgentOptions
+            {
+                Name = handle,
+                UseProvidedChatClientAsIs = true,
+                ChatOptions = new ChatOptions { Instructions = instructions, ModelId = resolvedModel?.Model },
+                ChatHistoryProvider = new ConversationGrainHistoryProvider(history),
+                AIContextProviders = [provider],
+            }, loggerFactory);
+            using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
+            {
+                var session = await fallbackAgent.CreateSessionAsync(turnCt).ConfigureAwait(false);
+                await foreach (var update in fallbackAgent.RunStreamingAsync([InferenceMapping.ToChatMessage(inputMessage)], session, cancellationToken: turnCt).ConfigureAwait(false))
+                {
+                    if (!string.IsNullOrEmpty(update.Text)) { await sink.EmitAsync(new AgentTurnEvent.TextChunk(update.Text), turnCt).ConfigureAwait(false); }
+                }
+            }
+            return await sink.CompleteAsync(turnCt).ConfigureAwait(false);
         }
 
         var plan = BuildTurnPlan(conversationKey, threadNeuronId, handle, slice, seated, resolvedModel, window, windowSummary, inputMessage, instructions, maxSteps, fastPathHint, isSharedRoom);
         var loop = new AgentTurnLoop(scoped!, logger: loggerFactory?.CreateLogger<AgentTurnLoop>(), loggerFactory: loggerFactory);
-        return await TurnCommitter.ConsumeStreamAsync(loop.Run(plan, provider, turnCt), services, brain, context, threadNeuronId, conversationKey, slice.Reply.ReplyId, turnWorkId, edge, capturedCaller, provider, actualModelId, logger, turnCt).ConfigureAwait(false);
+        using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
+        {
+            await loop.ExecuteAsync(plan, sink, provider, turnCt).ConfigureAwait(false);
+        }
+
+        return await sink.CompleteAsync(turnCt).ConfigureAwait(false);
     }
 
     private static AgentDefinition? ResolveSeatedAgent(AgentDefinition? seated, string? title, bool isSharedRoom)

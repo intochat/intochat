@@ -2,6 +2,7 @@ using System.Text.Json;
 using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Confirmation;
 using IntoChat.Invocation;
+using IntoChat.Jobs;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Apps.Session;
@@ -37,8 +38,7 @@ internal sealed class CodebaseSessionPorts(
 {
     public IPassengerIde? Passenger => Optional<IPassengerIde>(IPassengerIde.DefaultKey);
     public IInoWorkbench? Workbench => Optional<IInoWorkbench>(IInoWorkbench.DefaultKey);
-    public IOrchestrator? OrchestratorIndex => Optional<IOrchestrator>(IOrchestrator.IndexKey);
-    public IOrchestrator? Orchestrator(string id) => Optional<IOrchestrator>(id);
+    public IJobTracker? Jobs => Optional<IJobTracker>(IJobTracker.DefaultKey);
     public ISourceControlEntity? SourceControl => Optional<ISourceControlEntity>(ISourceControlEntity.DefaultKey);
 
     public T? Optional<T>(string key) where T : class
@@ -79,24 +79,24 @@ internal sealed class CodebaseSessionPorts(
         }
     }
 
-    public async Task<Orchestration[]> OrchestrationsAsync(CancellationToken ct)
+    public async Task<Job[]> OrchestrationsAsync(CancellationToken ct)
     {
-        if (OrchestratorIndex is not { } index) { return []; }
-        try { return await index.Active(includeRecentTerminal: true, ct).ConfigureAwait(true); }
+        if (Jobs is not { } jobs) { return []; }
+        try { return await jobs.List(includeRecentTerminal: true, ct: ct).ConfigureAwait(true); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger?.LogDebug(error, "IOrchestrator active list unavailable for the codebase session.");
+            logger?.LogDebug(error, "IJobTracker list unavailable for the codebase session.");
             return [];
         }
     }
 
-    public async Task<Orchestration?> OrchestrationInspectAsync(string orchestrationId, CancellationToken ct)
+    public async Task<Job?> OrchestrationInspectAsync(string jobId, CancellationToken ct)
     {
-        if (Orchestrator(orchestrationId) is not { } orch) { return null; }
-        try { return await orch.Inspect(orchestrationId, ct).ConfigureAwait(true); }
+        if (Jobs is not { } jobs) { return null; }
+        try { return await jobs.Get(jobId, ct).ConfigureAwait(true); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger?.LogDebug(error, "IOrchestrator inspect unavailable for {OrchestrationId}.", orchestrationId);
+            logger?.LogDebug(error, "IJobTracker get unavailable for {JobId}.", jobId);
             return null;
         }
     }

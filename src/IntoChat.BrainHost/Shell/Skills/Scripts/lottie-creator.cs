@@ -58,15 +58,15 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         : routed.Text.Trim();
 
     var (archetype, width, height) = ResolveArchetype(brief);
-    var runId = OrchestrationId.From("intochat/lottie-creator", $"{archetype}:{routed.EntryId.Value}");
-    var orch = Brain.Get<IOrchestrator>(runId);
-    await orch.Start("intochat/lottie-creator", $"{archetype}:{routed.EntryId.Value}", $"Lottie Creator ({archetype})", routed.Id.Value, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Lottie Creator ({archetype})", TotalSteps: 4)], ct: ct);
+    var runId = JobId.From("intochat/lottie-creator", $"{archetype}:{routed.EntryId.Value}").Value;
+    var jobs = Brain.Get<IJobTracker>();
+    await jobs.Start(runId, "intochat/lottie-creator", $"Lottie Creator ({archetype})", totalSteps: 4, ct: ct);
 
     var plan = await Brain.Get<ILLM>().Ask(
         $"Design a {width}x{height} @ 60fps {archetype} .lottie animation plan for EffectCraft (comp.new + batch commands + file.exportLottie) for: {brief}",
         "You are @lottie-creator. Produce a concise layer breakdown, palette, and 60fps EffectCraft batch animation spec.",
         cancellationToken: ct);
-    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 1), ct);
+    await jobs.Progress(runId, doneSteps: 1, ct: ct);
 
     var studio = Brain.Get<IArtCraftStudio>();
     await studio.Open("effectcraft", ct);
@@ -104,7 +104,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         },
         JsonSerializerOptions.Web);
     var batchResult = await studio.RunTool("effectcraft", "batch", batchArgs, ct);
-    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 2), ct);
+    await jobs.Progress(runId, doneSteps: 2, ct: ct);
 
     var exportArgs = JsonSerializer.Serialize(
         new
@@ -135,6 +135,6 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
             Summary: summary),
         ct);
 
-    await orch.UpdateTask(new(IOrchestrator.MainTaskId, allOk ? TaskPhase.Completed : TaskPhase.Failed, DoneSteps: 4, Summary: summary), ct);
+    _ = allOk ? await jobs.Complete(runId, summary, ct) : await jobs.Fail(runId, summary, ct);
     await Brain.SendAsync(new PostChatAssistantReply(ChatDefaults.KeyOf(routed.Id), "lottie-creator", summary), ct);
 }
