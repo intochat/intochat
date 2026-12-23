@@ -6,7 +6,7 @@ using IntoChat.Neurons;
 using IntoChat.UI;
 using IntoChat.Units;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 [State("ctr")]
 public sealed record Counter(int Bumps, string? Value, int Kicks, string? By = null)

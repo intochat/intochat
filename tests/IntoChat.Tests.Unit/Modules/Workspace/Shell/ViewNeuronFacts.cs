@@ -3,10 +3,10 @@ using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.UI;
 using IntoChat.Units;
-using IntoChat.Modules.Flutter.Views;
+using IntoChat.UI.Protocol.Views;
 using TestHost = IntoChat.Testing.TestHost;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 // The view neuron on TestOS: it stores an app's View as its wire JSON, and each keyed node of it names the command it sends.
 public sealed class ViewNeuronFacts

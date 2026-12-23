@@ -12,7 +12,6 @@ public sealed class InoPackage : ISoftware
         Hosting = new SoftwareHosting(
             ResourceName: "ino",
             OptionsSection: "IntoChatOS:Modules:ino:Options"),
-        ProvidesNeuronAliases = ["IIno", "IAssistant"],
         Requires =
         [
             new SoftwareId("intochat", "chat"),

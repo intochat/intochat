@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Flutter.Screens;
+namespace IntoChat.UI.Protocol.Screens;
 
 public sealed record ScreenTarget(NeuronId ScreenId, string Kind);
 

@@ -12,6 +12,5 @@ public sealed class MarketplacePackage : ISoftware
         Hosting = new SoftwareHosting(
             ResourceName: "marketplace",
             OptionsSection: "IntoChatOS:Modules:marketplace:Options"),
-        ProvidesNeuronAliases = ["IMarketplace"],
     };
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using IntoChat.Software;
 
 namespace IntoChat.SoftwarePackages.Postgres;
@@ -39,6 +40,53 @@ public sealed class PostgresSoftware : ISoftware
                 "e9d3398e10c2ec926395498b03e75ad1a24eeaed82895e756a7e173b202cf6de",
                 "bin/postgres"),
         ],
-        ProvidesNeuronAliases = ["IPostgres"],
+        Category = IntoChat.Sdk.Wire.SoftwareCategory.Storage,
+        Delivery = IntoChat.Sdk.Wire.SoftwareDeliveryKind.NativeBinary,
+        ProvidedCapabilities = ["storage.state", "storage.sql", "storage.vector"],
     };
+
+    public static void Mount(ISoftwareContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        _ = context.ProvideCapability<ISoftwareStateProvider, PostgresStateProviderAdapter>();
+    }
+}
+
+internal sealed class PostgresStateProviderAdapter : ISoftwareStateProvider
+{
+    private readonly ConcurrentDictionary<(string Software, string Key), byte[]> _tables = new();
+
+    public string ProviderId => "postgres/postgres";
+
+    public ValueTask<byte[]?> ReadAsync(SoftwareId owner, string key, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(_tables.TryGetValue((owner.FullName, key), out var bytes) ? bytes.ToArray() : null);
+    }
+
+    public ValueTask WriteAsync(SoftwareId owner, string key, ReadOnlyMemory<byte> payload, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        _tables[(owner.FullName, key)] = payload.ToArray();
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask<bool> DeleteAsync(SoftwareId owner, string key, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(_tables.TryRemove((owner.FullName, key), out _));
+    }
+
+    public ValueTask<IReadOnlyList<string>> ListKeysAsync(SoftwareId owner, string? prefix = null, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var softwareName = owner.FullName;
+        var keys = _tables.Keys
+            .Where(k => string.Equals(k.Software, softwareName, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrEmpty(prefix) || k.Key.StartsWith(prefix, StringComparison.Ordinal)))
+            .Select(static k => k.Key)
+            .OrderBy(static k => k, StringComparer.Ordinal)
+            .ToArray();
+        return ValueTask.FromResult<IReadOnlyList<string>>(keys);
+    }
 }

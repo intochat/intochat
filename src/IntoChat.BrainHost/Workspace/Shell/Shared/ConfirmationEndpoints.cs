@@ -2,13 +2,13 @@ using IntoChat.Access;
 using IntoChat.Confirmation;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.Flutter.WebBrowser;
+using IntoChat.UI.Protocol.WebBrowser;
 using IntoChat.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 internal static class ConfirmationEndpoints
 {

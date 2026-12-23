@@ -1,6 +1,6 @@
 using IntoChat.State;
 
-namespace IntoChat.Modules.Flutter.Workspace;
+namespace IntoChat.UI.Protocol.Workspace;
 
 [GenerateSerializer, Alias("ui.workspace-storage")]
 [ExportableState]

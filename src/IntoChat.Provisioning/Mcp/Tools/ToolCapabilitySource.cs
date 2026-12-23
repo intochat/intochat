@@ -3,7 +3,6 @@ using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Contracts;
 using IntoChat.Host.Orleans;
 using IntoChat.Kernel;
-using IntoChat.Modules.Google.Gmail;
 using IntoChat.Modules.Mcp;
 using IntoChat.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.Logging;
@@ -25,8 +24,6 @@ public sealed partial class ToolCapabilitySource(
     {
         [typeof(IToolSource).FullName!] = typeof(IToolSource),
         [typeof(IMcpToolConnection).FullName!] = typeof(IMcpToolConnection),
-        [typeof(IGmail).FullName!] = typeof(IGmail),
-        [typeof(IPageTools).FullName!] = typeof(IPageTools),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     public async Task<IReadOnlyList<NeuronType>> Read(string brainId, CancellationToken ct)

@@ -10,7 +10,6 @@ public sealed class PassengerPackage : ISoftware
         Isolation = SoftwareIsolation.DevContainer,
         AllowOsNativeFallback = true,
         Mcp = SoftwareMcp.Stdio("passenger", ["--mcp"]),
-        ProvidesNeuronAliases = ["IPassengerIde"],
         Scripts = ["scripts/engineering.cs"],
         Knowledge = ["knowledge/synapses.json"],
     };

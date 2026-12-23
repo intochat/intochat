@@ -15,7 +15,6 @@ public sealed class FilmcraftPackage : ISoftware
             Endpoints: [new("http", TargetPort: 8080)],
             ExplicitStart: true),
         Mcp = SoftwareMcp.Stdio("filmcraft", ["--mcp"]),
-        ProvidesNeuronAliases = ["IFilmCraft"],
         Scripts = ["scripts/film.cs"],
         Knowledge = ["knowledge/synapses.json"],
     };

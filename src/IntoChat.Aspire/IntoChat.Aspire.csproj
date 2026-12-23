@@ -23,9 +23,6 @@
     <PackageReference Include="Aspire.Hosting.Yarp" />
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.Ollama" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
-    <PackageReference Include="Pulumi" />
-    <PackageReference Include="Pulumi.Automation" />
-    <PackageReference Include="Pulumi.AzureNative" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <ItemGroup>

@@ -6,7 +6,7 @@ using IntoChat.Host.Orleans;
 using IntoChat.Invocation;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Configuration;
-using IntoChat.Modules.Flutter;
+using IntoChat.UI.Protocol;
 using IntoChat.Modules.Options;
 using IntoChat.Sandbox.Wire;
 using Microsoft.AspNetCore.Routing;

@@ -1,7 +1,7 @@
 using IntoChat.Contracts;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Workspace;
 
-namespace IntoChat.Modules.Flutter.Viewport;
+namespace IntoChat.UI.Protocol.Viewport;
 
 [NeuronAlias("viewport"), DefaultNeuronType("viewport")]
 public interface IViewport

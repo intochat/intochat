@@ -15,7 +15,6 @@ public sealed class GridcraftPackage : ISoftware
             Endpoints: [new("http", TargetPort: 8080)],
             ExplicitStart: true),
         Mcp = SoftwareMcp.Stdio("gridcraft", ["--mcp"]),
-        ProvidesNeuronAliases = ["IGridCraft"],
         Scripts = ["scripts/grid.cs"],
         Knowledge = ["knowledge/synapses.json"],
     };

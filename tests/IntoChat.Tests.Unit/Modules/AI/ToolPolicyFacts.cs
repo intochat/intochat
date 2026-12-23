@@ -88,7 +88,7 @@ public sealed class ToolPolicyFacts
     [Fact]
     public void OpenAppsFromWorkspaceExtractsNormalizedDistinctAppsAcrossViewsWindowsAndOpenList()
     {
-        var workspace = new IntoChat.Modules.Flutter.Workspace.WorkspaceState(
+        var workspace = new IntoChat.UI.Protocol.Workspace.WorkspaceState(
             Revision: 3,
             Path: [],
             Open: ["apps/notes", "tasks"])

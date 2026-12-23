@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 public sealed record ViewRef(
     string Kind,

@@ -6,30 +6,30 @@ using IntoChat.Modules.Apps;
 namespace IntoChat.Apps.Tests.Unit.Calculator;
 
 [IntoChat.Neurons.Neuron("ui.compute"), IntoChat.Neurons.StatelessNeuron]
-public sealed class FakeComputeNeuron : IntoChat.Neurons.Neuron, IntoChat.Modules.Flutter.Compute.ICompute
+public sealed class FakeComputeNeuron : IntoChat.Neurons.Neuron, IntoChat.UI.Protocol.Compute.ICompute
 {
     public static long Spent { get; set; }
-    public static long Budget { get; set; } = IntoChat.Modules.Flutter.Compute.ComputeState.DefaultMonthlyBudgetMicros;
-    public static List<IntoChat.Modules.Flutter.Compute.ComputeRow> Rows { get; } = [];
+    public static long Budget { get; set; } = IntoChat.UI.Protocol.Compute.ComputeState.DefaultMonthlyBudgetMicros;
+    public static List<IntoChat.UI.Protocol.Compute.ComputeRow> Rows { get; } = [];
 
     public static void Reset()
     {
         Spent = 0;
-        Budget = IntoChat.Modules.Flutter.Compute.ComputeState.DefaultMonthlyBudgetMicros;
+        Budget = IntoChat.UI.Protocol.Compute.ComputeState.DefaultMonthlyBudgetMicros;
         Rows.Clear();
     }
 
-    public Task<IntoChat.Modules.Flutter.Compute.ComputeState> Read()
-        => Task.FromResult(new IntoChat.Modules.Flutter.Compute.ComputeState(Spent, DateTimeOffset.UtcNow, [.. Rows], Budget));
+    public Task<IntoChat.UI.Protocol.Compute.ComputeState> Read()
+        => Task.FromResult(new IntoChat.UI.Protocol.Compute.ComputeState(Spent, DateTimeOffset.UtcNow, [.. Rows], Budget));
 
-    public Task<IntoChat.Modules.Flutter.Compute.ComputeState> Record(string key, long micros)
+    public Task<IntoChat.UI.Protocol.Compute.ComputeState> Record(string key, long micros)
     {
         Spent += micros;
-        Rows.Add(new IntoChat.Modules.Flutter.Compute.ComputeRow(key, micros, 1));
+        Rows.Add(new IntoChat.UI.Protocol.Compute.ComputeRow(key, micros, 1));
         return Read();
     }
 
-    public Task<IntoChat.Modules.Flutter.Compute.ComputeState> SetBudget(long monthlyBudgetMicros)
+    public Task<IntoChat.UI.Protocol.Compute.ComputeState> SetBudget(long monthlyBudgetMicros)
     {
         Budget = monthlyBudgetMicros;
         return Read();
@@ -72,7 +72,7 @@ public sealed class CalculatorAndUsageAppFacts
             Assert.Equal(10_000_000L, usage.App.State.MonthlyBudgetMicros);
             Assert.False(usage.App.State.BudgetExceeded);
 
-            var compute = os.Get<IntoChat.Modules.Flutter.Compute.ICompute>(
+            var compute = os.Get<IntoChat.UI.Protocol.Compute.ICompute>(
                 new DigitalBrain.NeuronId(new DigitalBrain.BrainId("local"), "ui.compute", "compute"));
             await compute.Record("ino/chat:gpt-5", 12_500_000L);
             await usage.Request("refresh", new UsageRefresh());
@@ -109,7 +109,7 @@ public sealed class CalculatorAndUsageAppFacts
             var usage = await os.Install<UsageApp>();
             Assert.Empty(Find<IntoChat.UI.Chart>(usage.App.Render().Root));
 
-            var compute = os.Get<IntoChat.Modules.Flutter.Compute.ICompute>(
+            var compute = os.Get<IntoChat.UI.Protocol.Compute.ICompute>(
                 new DigitalBrain.NeuronId(new DigitalBrain.BrainId("local"), "ui.compute", "compute"));
             await compute.Record("ino/chat:gpt-5", 12_500_000L);
             await compute.Record("creator/image", 1_250_000L);

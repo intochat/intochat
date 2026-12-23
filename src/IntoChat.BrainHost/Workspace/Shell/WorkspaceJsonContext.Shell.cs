@@ -3,9 +3,9 @@ using IntoChat.Invocation;
 using IntoChat.Units;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Apps.Social;
-using IntoChat.Modules.Flutter;
-using IntoChat.Modules.Flutter.WebBrowser;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol;
+using IntoChat.UI.Protocol.WebBrowser;
+using IntoChat.UI.Protocol.Workspace;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
 namespace IntoChat.Modules.Apps;

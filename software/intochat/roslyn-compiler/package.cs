@@ -9,6 +9,5 @@ public sealed class RoslynCompilerPackage : ISoftware
         Description = "On-demand networkless Roslyn .pe script compiler and BDD verifier that exits immediately after compilation.",
         Isolation = SoftwareIsolation.OsNativeSandbox,
         AllowOsNativeFallback = true,
-        ProvidesNeuronAliases = ["IScriptCompiler"],
     };
 }

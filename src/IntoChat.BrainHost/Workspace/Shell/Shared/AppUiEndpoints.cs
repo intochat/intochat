@@ -8,7 +8,7 @@ using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.Host.Kernel;
 using IntoChat.Chat;
 using IntoChat.Modules.Apps.Trace;
-using IntoChat.Modules.Flutter.Screens;
+using IntoChat.UI.Protocol.Screens;
 using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -18,7 +18,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using HostSafeRelativePath = IntoChat.Host.Primitives.SafeRelativePath;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 internal static partial class AppUiEndpoints
 {

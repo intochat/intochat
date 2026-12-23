@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.Modules.Flutter.WebBrowser;
+namespace IntoChat.UI.Protocol.WebBrowser;
 
 internal sealed record DeliveredResponse(bool Delivered = true);
 

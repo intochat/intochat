@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.Modules.Flutter.Workspace;
+namespace IntoChat.UI.Protocol.Workspace;
 
 internal sealed record WorkspaceConflictResponse(string Error, long CurrentRevision);
 

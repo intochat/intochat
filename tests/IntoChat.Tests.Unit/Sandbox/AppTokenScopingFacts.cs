@@ -6,7 +6,6 @@ using IntoChat.Kernel.Sandbox;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Approvals;
-using IntoChat.Modules.Google.Gmail;
 using IntoChat.Modules.Microsoft.GitHub;
 using IntoChat.Sandbox.Wire;
 using Microsoft.AspNetCore.Http;
@@ -140,10 +139,9 @@ public sealed class AppTokenScopingFacts
         string[] disallowedContracts =
         [
             typeof(IFiles).FullName!,
-            typeof(IGmail).FullName!,
             typeof(IConfirmations).FullName!,
             typeof(IApprovals).FullName!,
-            "gmail",
+            "ungranted.contract",
             "files",
         ];
 

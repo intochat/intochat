@@ -16,6 +16,5 @@ public sealed class VaultwardenPackage : ISoftware
             Volumes: [new("vaultwarden-data", "/data")],
             Environment: new Dictionary<string, string> { ["SIGNUPS_ALLOWED"] = "true" },
             ExplicitStart: true),
-        ProvidesNeuronAliases = ["IVaultwarden"],
     };
 }

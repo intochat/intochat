@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Confirmation;
 using IntoChat.UI.Confirmation;
 
-namespace IntoChat.Modules.Flutter.Views;
+namespace IntoChat.UI.Protocol.Views;
 
 internal static class ConfirmationView
 {

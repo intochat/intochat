@@ -12,7 +12,6 @@ public sealed class LinearPackage : ISoftware
         Mcp = SoftwareMcp.Http(
             "https://mcp.linear.app/mcp",
             new Dictionary<string, string> { ["LINEAR_API_KEY"] = "vault:linear/api-key" }),
-        ProvidesNeuronAliases = ["ILinearWorkspace"],
         Scripts = ["scripts/linear-app.cs"],
         AllowedEgressSniHosts = ["api.linear.app", "mcp.linear.app"],
     };

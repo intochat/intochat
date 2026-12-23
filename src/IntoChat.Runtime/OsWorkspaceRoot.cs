@@ -3,8 +3,8 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Scripts;
-using IntoChat.Modules.Flutter;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol;
+using IntoChat.UI.Protocol.Workspace;
 using IntoChat.Runtime;
 using Microsoft.Extensions.Options;
 

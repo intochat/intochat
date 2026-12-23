@@ -37,7 +37,6 @@ public sealed class CiRunnersPackage : ISoftware
             SoftwareBinary.ForRid("linux-x64", "https://github.com/hanzhad/self-hosted-ci-runners/releases/download/v1.1.0/ci-runners-linux-amd64", "191aab7cda441238f476141728d350e5c840b118858268b1faa265e5fb92c368", "ci-runners"),
             SoftwareBinary.ForRid("linux-arm64", "https://github.com/hanzhad/self-hosted-ci-runners/releases/download/v1.1.0/ci-runners-linux-arm64", "bdd079a86e8166e809ecc1636744ccdbc4eda27823e04af9c0a8b2aed9e614d5", "ci-runners"),
         ],
-        ProvidesNeuronAliases = ["ICiRunner"],
         Requires = [new SoftwareId("hanzhad", "devcontainers")],
     };
 }

@@ -1,6 +1,6 @@
 using IntoChat.Testing;
 
-namespace IntoChat.Modules.Flutter.Tests;
+namespace IntoChat.UI.Protocol.Tests;
 
 // Integration tier: the plain Flutter controls on TestOS and on SiloHost.Local.
 public sealed class FlutterFixture : BothRuntimesFixture

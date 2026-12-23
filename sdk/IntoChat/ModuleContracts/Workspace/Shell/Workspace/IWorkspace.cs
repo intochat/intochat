@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Flutter.Workspace;
+namespace IntoChat.UI.Protocol.Workspace;
 
 [NeuronAlias("ui.workspace"), DefaultNeuronType("ui.workspace"), DefaultNeuronKey(DefaultKey)]
 public interface IWorkspace

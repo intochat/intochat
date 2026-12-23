@@ -1,0 +1,17 @@
+{
+  "id": {
+    "owner": "sqlite",
+    "name": "sqlite"
+  },
+  "version": "3.49.0",
+  "title": "SQLite Local State Provider",
+  "description": "Zero-daemon embedded WAL state and relational storage provider for instant local desktop and appliance boot.",
+  "category": "storage",
+  "delivery": "builtIn",
+  "isolation": "hostTrusted",
+  "allowOsNativeFallback": true,
+  "providedCapabilities": [
+    "storage.state",
+    "storage.sql"
+  ]
+}

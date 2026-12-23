@@ -15,6 +15,5 @@ public sealed class ClickHousePackage : ISoftware
             Endpoints: [new("http", TargetPort: 8123), new("native", TargetPort: 9000)],
             Volumes: [new("intochat-clickhouse-data", "/var/lib/clickhouse")],
             ExplicitStart: true),
-        ProvidesNeuronAliases = ["IClickHouse"],
     };
 }

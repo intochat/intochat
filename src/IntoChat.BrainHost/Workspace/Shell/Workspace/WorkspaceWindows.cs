@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Flutter.Workspace;
+namespace IntoChat.UI.Protocol.Workspace;
 
 internal static class WorkspaceWindows
 {

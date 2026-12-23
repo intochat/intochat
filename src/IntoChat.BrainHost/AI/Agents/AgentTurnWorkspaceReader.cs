@@ -3,7 +3,7 @@ using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Orleans;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Agents.Tools;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Workspace;
 using IntoChat.Modules.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

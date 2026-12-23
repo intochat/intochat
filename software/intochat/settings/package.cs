@@ -12,6 +12,5 @@ public sealed class SettingsPackage : ISoftware
         Hosting = new SoftwareHosting(
             ResourceName: "settings",
             OptionsSection: "IntoChatOS:Modules:settings:Options"),
-        ProvidesNeuronAliases = ["ISettings"],
     };
 }

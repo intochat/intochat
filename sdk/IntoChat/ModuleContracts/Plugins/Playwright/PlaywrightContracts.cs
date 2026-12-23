@@ -46,34 +46,3 @@ public interface IBrowserPageSession : IAsyncDisposable
     Task<BrowserObservation> FillAsync(string selector, string value, CancellationToken ct);
     Task<string> EvaluateAsync(string expression, CancellationToken ct);
 }
-
-[NeuronAlias("playwright.page-tools"), DefaultNeuronType("playwright.page-tools")]
-public interface IPageTools : IToolSource
-{
-    Task<PageToolsState> Configure(PageToolsSpec spec, CancellationToken ct = default);
-
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
-    Task<PageToolsState> Read();
-}
-
-public sealed record PageToolsSpec(string Title, string Driver, string Api);
-
-public sealed record PageToolsState(string Title, string Driver, string Api, bool Configured);
-
-[IntoChat.Signal("playwright.page-tools-changed")]
-public sealed record PageToolsChanged(PageToolsState State) : DigitalBrain.Signal;
-
-[NeuronAlias("playwright"), DefaultNeuronType("playwright")]
-public interface IPlaywright
-{
-    Task Start(CancellationToken ct = default);
-    Task Stop(CancellationToken ct = default);
-    Task Attach(BrowserAttachment attachment, CancellationToken ct = default);
-    Task Detach(string sessionId, CancellationToken ct = default);
-    Task<BrowserObservation> Navigate(string url, CancellationToken ct = default);
-    Task<BrowserObservation> Snapshot(CancellationToken ct = default);
-    Task<BrowserObservation> Click(string selector, CancellationToken ct = default);
-    Task<BrowserObservation> Fill(string selector, string value, CancellationToken ct = default);
-    Task<string> Evaluate(string expression, CancellationToken ct = default);
-    Task<BrowserSession> Read();
-}

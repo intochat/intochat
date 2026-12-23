@@ -26,6 +26,10 @@ public sealed partial class NamespacePurityFacts
         Path.Combine("src", "Features"),
         Path.Combine("src", "Contexts"),
         Path.Combine("src", "Components"),
+        Path.Combine("sdk", "IntoChat.Auth.Wire"),
+        Path.Combine("software", "intochat", "shell"),
+        Path.Combine("src", "IntoChat.Aspire", "AppHost", "Deployment"),
+        Path.Combine("ui", "halium"),
     ];
 
     [GeneratedRegex(@"^\s*namespace\s+DigitalBrain(\b|\.)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
@@ -34,17 +38,20 @@ public sealed partial class NamespacePurityFacts
     [GeneratedRegex(@"^\s*namespace\s+IntoChat\.OS(\b|\.)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex LegacyIntoChatOsNamespaceDeclarationRegex();
 
+    [GeneratedRegex(@"^\s*namespace\s+IntoChat\.Modules\.Flutter(\b|\.)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex LegacyFlutterNamespaceDeclarationRegex();
+
     [Fact]
-    public void NoSourceOrTestFileOutsideFrameworkDeclaresDigitalBrainOrLegacyIntoChatOsNamespace()
+    public void NoSourceOrTestFileOutsideFrameworkDeclaresDigitalBrainOrLegacyIntoChatOsOrFlutterNamespace()
     {
         var root = FindRepoRoot();
-        var violations = new[] { "sdk", "src", "tests" }
+        var violations = new[] { "sdk", "src", "software", "tests" }
             .SelectMany(folder => FindForbiddenNamespaceDeclarations(root, Path.Combine(root, folder)))
             .ToList();
 
         Assert.True(
             violations.Count == 0,
-            "Files outside framework/ declaring a forbidden DigitalBrain or IntoChat.OS namespace:\n" + string.Join('\n', violations));
+            "Files declaring a forbidden DigitalBrain, legacy IntoChat.OS, or IntoChat.Modules.Flutter namespace:\n" + string.Join('\n', violations));
     }
 
     private static IEnumerable<string> FindForbiddenNamespaceDeclarations(string root, string folderPath)
@@ -56,7 +63,8 @@ public sealed partial class NamespacePurityFacts
             if (IsBuildArtifact(file)) { continue; }
             var content = File.ReadAllText(file);
             if (DigitalBrainNamespaceDeclarationRegex().IsMatch(content)
-                || LegacyIntoChatOsNamespaceDeclarationRegex().IsMatch(content))
+                || LegacyIntoChatOsNamespaceDeclarationRegex().IsMatch(content)
+                || LegacyFlutterNamespaceDeclarationRegex().IsMatch(content))
             {
                 yield return Path.GetRelativePath(root, file);
             }
@@ -70,11 +78,13 @@ public sealed partial class NamespacePurityFacts
         foreach (var type in ProductionArchitecture.Types)
         {
             var assemblyName = type.Assembly.GetName().Name;
-            if (assemblyName is not null && assemblyName.StartsWith("DigitalBrain", StringComparison.Ordinal)) { continue; }
+            if (assemblyName is not null && (assemblyName.StartsWith("DigitalBrain", StringComparison.Ordinal) || assemblyName == "IntoChat.OS")) { continue; }
             if (string.Equals(type.Namespace, "DigitalBrain", StringComparison.Ordinal)
                 || type.Namespace?.StartsWith("DigitalBrain.", StringComparison.Ordinal) == true
                 || string.Equals(type.Namespace, "IntoChat.OS", StringComparison.Ordinal)
-                || type.Namespace?.StartsWith("IntoChat.OS.", StringComparison.Ordinal) == true)
+                || type.Namespace?.StartsWith("IntoChat.OS.", StringComparison.Ordinal) == true
+                || string.Equals(type.Namespace, "IntoChat.Modules.Flutter", StringComparison.Ordinal)
+                || type.Namespace?.StartsWith("IntoChat.Modules.Flutter.", StringComparison.Ordinal) == true)
             {
                 violations.Add($"{assemblyName}: {type.FullName}");
             }
@@ -143,6 +153,31 @@ public sealed partial class NamespacePurityFacts
         }
 
         Assert.True(violations.Count == 0, "Assemblies declaring more than one [Module] IModule:\n" + string.Join('\n', violations));
+    }
+
+    [Fact]
+    public void PureIntoChatOsSupervisorHasZeroDatabaseAiOrChatImplementationDependencies()
+    {
+        var osAssembly = typeof(IntoChat.OS.Supervisor.OperatingSystemHost).Assembly;
+        var referenced = osAssembly.GetReferencedAssemblies()
+            .Select(static r => r.Name ?? string.Empty)
+            .ToList();
+
+        string[] forbidden =
+        [
+            "Npgsql",
+            "Microsoft.Data.Sqlite",
+            "IntoChat.Persistence",
+            "IntoChat.BrainHost",
+            "IntoChat.Worker",
+            "IntoChat.Aspire",
+            "Microsoft.CodeAnalysis",
+        ];
+
+        foreach (var bad in forbidden)
+        {
+            Assert.DoesNotContain(referenced, r => r.StartsWith(bad, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     [Fact]

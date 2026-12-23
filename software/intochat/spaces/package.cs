@@ -9,7 +9,6 @@ public sealed class SpacesPackage : ISoftware
         Description = "Group spaces, shared conversation threads, and member presence signals.",
         Isolation = SoftwareIsolation.SandboxScript,
         AllowOsNativeFallback = true,
-        ProvidesNeuronAliases = ["ISpace"],
         Requires = [new SoftwareId("intochat", "chat")],
         Scripts = ["scripts/spaces.cs"],
     };

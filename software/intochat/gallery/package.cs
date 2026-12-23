@@ -12,6 +12,5 @@ public sealed class GalleryPackage : ISoftware
         Hosting = new SoftwareHosting(
             ResourceName: "gallery",
             OptionsSection: "IntoChatOS:Modules:gallery:Options"),
-        ProvidesNeuronAliases = ["IMediaGallery"],
     };
 }

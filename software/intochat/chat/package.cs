@@ -12,6 +12,5 @@ public sealed class ChatPackage : ISoftware
         Hosting = new SoftwareHosting(
             ResourceName: "chat",
             OptionsSection: "IntoChatOS:Modules:chat:Options"),
-        ProvidesNeuronAliases = ["IConversation", "IChat"],
     };
 }

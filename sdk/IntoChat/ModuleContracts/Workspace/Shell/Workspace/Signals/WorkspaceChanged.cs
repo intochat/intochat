@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Flutter.Workspace.Signals;
+namespace IntoChat.UI.Protocol.Workspace.Signals;
 
 [Signal("ui.workspace-changed")]
 public sealed record WorkspaceChanged(

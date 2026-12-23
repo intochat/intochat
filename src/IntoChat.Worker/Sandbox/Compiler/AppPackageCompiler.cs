@@ -34,10 +34,9 @@ internal sealed class AppPackageCompiler
         global using IntoChat.Modules.Apps.Scripts;
         global using IntoChat.Modules.Apps.Signals;
         global using IntoChat.Modules.Behaviors;
-        global using IntoChat.Modules.Flutter;
-        global using IntoChat.Modules.Flutter.Views;
+        global using IntoChat.UI.Protocol;
+        global using IntoChat.UI.Protocol.Views;
         global using IntoChat.Chat;
-        global using IntoChat.Modules.Google.Gmail;
         global using IntoChat.Modules.Linear;
         global using IntoChat.Modules.Microsoft.GitHub;
         global using IntoChat.Modules.Microsoft.GitHub.Signals;

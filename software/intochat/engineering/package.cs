@@ -9,7 +9,6 @@ public sealed class EngineeringPackage : ISoftware
         Description = "Reactive @brainstorm, @grill, and @plan engineering workflows with Codebase IntoChat.UI screen over IPassengerIde.",
         Isolation = SoftwareIsolation.SandboxScript,
         AllowOsNativeFallback = true,
-        ProvidesNeuronAliases = ["IEngineeringWorkflow"],
         Requires = [new SoftwareId("zaneris", "passenger")],
         Scripts = ["scripts/workflows.cs"],
     };

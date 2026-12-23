@@ -5,7 +5,7 @@ using IntoChat.Host.Http;
 using IntoChat.Signals;
 using IntoChat.Host.Brains;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter;
+using IntoChat.UI.Protocol;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 

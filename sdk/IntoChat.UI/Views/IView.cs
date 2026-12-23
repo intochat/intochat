@@ -2,7 +2,7 @@ using IntoChat.Contracts;
 using IntoChat.UI;
 using IntoChat.Units;
 
-namespace IntoChat.Modules.Flutter.Views;
+namespace IntoChat.UI.Protocol.Views;
 
 [NeuronAlias("view"), DefaultNeuronType(UIVocabulary.ViewType)]
 public interface IView

@@ -1,7 +1,7 @@
 using IntoChat.Testing;
 using IntoChat.Tests;
 
-namespace IntoChat.Modules.Flutter.Tests;
+namespace IntoChat.UI.Protocol.Tests;
 
 // The plain Flutter neurons (06-04), one fact body per behaviour. The Unit tier runs each on TestOS; the Integration tier
 // compiles this same file and runs each on TestOS and on SiloHost.Local, so the same fact holds on both runtimes (R4-05).
@@ -16,7 +16,7 @@ public sealed class ControlNeuronFacts(FlutterFixture fixture) : IClassFixture<F
         using var person = runtime.As(Who.Person);
         // The person reads only the brain's own compute neuron, keyed compute (task 7 ruling: ComputeNeuron.EnsureAuthorized).
         var id = runtime.Id("ui.compute", "compute");
-        var compute = runtime.Get<IntoChat.Modules.Flutter.Compute.ICompute>(id);
+        var compute = runtime.Get<IntoChat.UI.Protocol.Compute.ICompute>(id);
 
         var initial = await compute.Read();
         Assert.Equal(0L, initial.SpentMicros);

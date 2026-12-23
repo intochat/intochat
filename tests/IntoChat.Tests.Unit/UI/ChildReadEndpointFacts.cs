@@ -3,7 +3,7 @@ using IntoChat.Access;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Units;
-using IntoChat.Modules.Flutter;
+using IntoChat.UI.Protocol;
 using Microsoft.AspNetCore.Http;
 
 namespace IntoChat.UI;
@@ -202,7 +202,7 @@ public sealed class ScreenViewMarkFacts
         public T Get<T>(NeuronId id) where T : class => os.Get<T>(id);
     }
 
-    private sealed class KitView(JsonElement? raw = null) : IntoChat.Modules.Flutter.Views.IView
+    private sealed class KitView(JsonElement? raw = null) : IntoChat.UI.Protocol.Views.IView
     {
         public Task Publish(long generation, View view) => Task.CompletedTask;
         public Task<PublishedView?> Read() => Task.FromResult<PublishedView?>(new("kit", 1,
@@ -213,7 +213,7 @@ public sealed class ScreenViewMarkFacts
     private sealed class KitBrain(JsonElement? raw = null) : INeuronProxies
     {
         public T Get<T>(NeuronId id) where T : class
-            => typeof(T) == typeof(IntoChat.Modules.Flutter.Views.IView) ? (T)(object)new KitView(raw) : throw new InvalidOperationException($"No neuron {id}.");
+            => typeof(T) == typeof(IntoChat.UI.Protocol.Views.IView) ? (T)(object)new KitView(raw) : throw new InvalidOperationException($"No neuron {id}.");
     }
 
     private static string Body(IResult result) => JsonSerializer.Serialize(Assert.IsAssignableFrom<IValueHttpResult>(result).Value, AppUiEndpoints.ViewJson);

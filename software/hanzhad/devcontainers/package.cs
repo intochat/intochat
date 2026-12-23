@@ -35,6 +35,5 @@ public sealed class DevContainersPackage : ISoftware
         [
             SoftwareBinary.ForRid("any", "https://github.com/hanzhad/agent-devcontainers-orchestrator/releases/download/v1.2.0/devcontainer-orchestrator.sh", "b29c6adb105f561baab124bc122081a8515be9347b028984a294b01c77a87840", "devcontainers/devcontainer-orchestrator.sh"),
         ],
-        ProvidesNeuronAliases = ["IDevContainerPool"],
     };
 }

@@ -1,5 +1,5 @@
 using System.Collections.Frozen;
-using IntoChat.Modules.Flutter.Screens;
+using IntoChat.UI.Protocol.Screens;
 using IntoChat.Modules.Web;
 using Microsoft.Extensions.AI;
 

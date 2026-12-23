@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Flutter.Compute;
+namespace IntoChat.UI.Protocol.Compute;
 
 [NeuronAlias("compute"), DefaultNeuronType("ui.compute")]
 public interface ICompute

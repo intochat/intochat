@@ -15,6 +15,5 @@ public sealed class LiveKitPackage : ISoftware
             Arguments: ["--dev", "--bind", "0.0.0.0"],
             Endpoints: [new("http", TargetPort: 7880, HostPort: 7880), new("rtc", TargetPort: 7881, HostPort: 7881)],
             ExplicitStart: true),
-        ProvidesNeuronAliases = ["ILiveKit"],
     };
 }

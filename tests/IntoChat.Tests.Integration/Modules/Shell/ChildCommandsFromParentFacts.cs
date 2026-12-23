@@ -4,7 +4,7 @@ using IntoChat.Testing;
 using IntoChat.UI;
 using IntoChat.Units;
 
-namespace IntoChat.Modules.Flutter.Tests;
+namespace IntoChat.UI.Protocol.Tests;
 
 public sealed record GuardProbeState
 {
@@ -56,7 +56,7 @@ public sealed class GuardProbeMeddlerScreen : Screen<GuardProbeState>
     }
 }
 
-[Module("guard-probe")]
+[IntoChat.Modules.Module("guard-probe")]
 public sealed class GuardProbeModule : IntoChat.Modules.IModule
 {
     public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("guard-probe"), typeof(GuardProbeModule));

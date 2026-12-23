@@ -18,6 +18,5 @@ public sealed class PinVaultPackage : ISoftware
             SoftwareBinary.ForRid("linux-x64", "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-x86_64-unknown-linux-musl.tar.gz", "bec47265ca7d84c6ef7cb6f3fb6c8f95062ae27dcc00cdcfd79acd1c8a44f628", "pin-vault"),
             SoftwareBinary.ForRid("linux-arm64", "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-aarch64-unknown-linux-musl.tar.gz", "299fa399d1548017b8262243ad4a074ebf5ba7d758020180a227c3c7e59f5efd", "pin-vault"),
         ],
-        ProvidesNeuronAliases = ["IVault"],
     };
 }

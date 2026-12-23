@@ -1,5 +1,6 @@
 using IntoChat.Provisioning.Software;
-using IntoChat.Software.IntoChat.Shell;
+using IntoChat.Software.Flutter;
+using IntoChat.Software.IntoChat.Ui;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;
 
@@ -27,15 +28,20 @@ public sealed class ShellDevHostingFacts
     }
 
     [Fact]
-    public void ShellPackageIsDiscoverableInSoftwareCatalog()
+    public void UiAndFlutterToolchainPackagesAreDiscoverableWithSeparatedBuildRequires()
     {
         var uiDir = ShellDevHosting.ResolveUiDirectory(AppContext.BaseDirectory);
         var repoRoot = Directory.GetParent(uiDir)!.FullName;
         var discovered = SoftwareCatalog.Discover(Path.Combine(repoRoot, "software"));
 
-        var shell = Assert.Single(discovered, static item => item.Descriptor.Id == ShellPackage.SoftwareId);
-        Assert.Equal("IntoChat Shell", shell.Descriptor.Title);
-        Assert.Equal("shell", shell.Descriptor.Hosting?.ResourceName);
-        Assert.Equal("IntoChatOS:Modules:shell:Options", shell.Descriptor.Hosting?.OptionsSection);
+        var ui = Assert.Single(discovered, static item => item.Descriptor.Id == UiPackage.SoftwareId);
+        Assert.Equal("IntoChat UI", ui.Descriptor.Title);
+        Assert.Equal("ui", ui.Descriptor.Hosting?.ResourceName);
+        Assert.Equal("IntoChatOS:Modules:ui:Options", ui.Descriptor.Hosting?.OptionsSection);
+        Assert.Empty(ui.Descriptor.Requires);
+        Assert.Contains(FlutterToolchainSoftware.SoftwareId, ui.Descriptor.BuildRequires);
+
+        var flutter = Assert.Single(discovered, static item => item.Descriptor.Id == FlutterToolchainSoftware.SoftwareId);
+        Assert.Equal(IntoChat.Sdk.Wire.SoftwareCategory.Toolchain, flutter.Descriptor.Category);
     }
 }

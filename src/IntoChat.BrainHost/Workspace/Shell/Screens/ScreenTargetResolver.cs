@@ -2,12 +2,12 @@ using IntoChat.BrainHost.Runtime;
 using IntoChat.Contracts;
 using IntoChat.Units;
 using IntoChat.Host.Kernel;
-using IntoChat.Modules.Flutter.Views;
+using IntoChat.UI.Protocol.Views;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 using HostUnitAlias = IntoChat.Host.Primitives.UnitAlias;
 
-namespace IntoChat.Modules.Flutter.Screens;
+namespace IntoChat.UI.Protocol.Screens;
 
 internal sealed partial class ScreenTargetResolver(
     INeuronProxies proxies,

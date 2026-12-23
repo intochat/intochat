@@ -6,7 +6,7 @@ using IntoChat.State;
 using IntoChat.Units;
 using AppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.Modules.Flutter.Views;
+namespace IntoChat.UI.Protocol.Views;
 
 [Neuron(UIVocabulary.ViewType)]
 internal sealed class ViewNeuron : UiNeuron<ViewState>, IView, IScreen

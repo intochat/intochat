@@ -1,7 +1,7 @@
 using System.Xml.Linq;
 using IntoChat.Tests.Support;
 
-namespace IntoChat.Modules.Flutter.Tests.Integration.Contracts;
+namespace IntoChat.UI.Protocol.Tests.Integration.Contracts;
 
 internal static class UiContractFiles
 {

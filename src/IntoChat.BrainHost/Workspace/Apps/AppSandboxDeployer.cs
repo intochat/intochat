@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Kernel;
-using IntoChat.Modules.Flutter;
+using IntoChat.UI.Protocol;
 using IntoChat.Modules.Identity.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

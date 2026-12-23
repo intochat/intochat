@@ -7,7 +7,6 @@ public static class IntoChatOSPipelinesExtensions
         ArgumentNullException.ThrowIfNull(builder);
         builder.AddReleasePackagingPipeline();
         builder.AddLocalDevPipeline();
-        builder.AddPulumiDeployment();
         builder.AddCandidateVerificationPipeline();
         builder.AddRollingKernelUpgradePipeline();
         return builder;

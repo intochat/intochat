@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 internal static class ViewArgs
 {

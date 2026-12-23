@@ -2,14 +2,14 @@ using IntoChat.Access;
 using IntoChat.BrainHost.Runtime;
 using IntoChat.Units;
 using IntoChat.Host.Kernel;
-using IntoChat.Modules.Flutter.Screens;
+using IntoChat.UI.Protocol.Screens;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Polly;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 using HostSafeRelativePath = IntoChat.Host.Primitives.SafeRelativePath;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 internal static partial class AppUiEndpoints
 {

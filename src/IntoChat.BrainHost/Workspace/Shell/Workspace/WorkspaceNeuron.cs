@@ -2,10 +2,10 @@ using System.Security.Cryptography;
 using IntoChat.Access;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
-using IntoChat.Modules.Flutter.Workspace.Signals;
+using IntoChat.UI.Protocol.Workspace.Signals;
 using AppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.Modules.Flutter.Workspace;
+namespace IntoChat.UI.Protocol.Workspace;
 
 [Neuron("ui.workspace", State = "workspace")]
 internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)

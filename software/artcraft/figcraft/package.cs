@@ -15,7 +15,6 @@ public sealed class FigcraftPackage : ISoftware
             Endpoints: [new("http", TargetPort: 8080)],
             ExplicitStart: true),
         Mcp = SoftwareMcp.Stdio("figcraft", ["--mcp"]),
-        ProvidesNeuronAliases = ["IFigCraft"],
         Scripts = ["scripts/fig.cs"],
         Knowledge = ["knowledge/synapses.json"],
     };

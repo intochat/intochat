@@ -2,7 +2,7 @@ using System.Text.Json;
 using IntoChat.Host.Orleans;
 using IntoChat.UI;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Views;
+using IntoChat.UI.Protocol.Views;
 
 namespace IntoChat.Kernel.Sandbox;
 
@@ -38,7 +38,7 @@ internal sealed partial class HttpSandboxRuntimeBridge
         var edge = _services.GetService<IntoChat.Access.CallerAuthority>();
         using var inProc = edge?.EnterInProcess();
         using var callerScope = edge?.Enter(stamp.ToAppCaller(edge, appRef.Key));
-        var viewId = new NeuronId(brainId, IntoChat.Modules.Flutter.UIVocabulary.ViewType, appRef.ViewPath);
+        var viewId = new NeuronId(brainId, IntoChat.UI.Protocol.UIVocabulary.ViewType, appRef.ViewPath);
         await SiloNeurons.Get<IView>(_services, viewId).Publish(generation, view).WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 

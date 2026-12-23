@@ -5,7 +5,7 @@ using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI.Connections;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Flutter.Compute;
+using IntoChat.UI.Protocol.Compute;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
 namespace IntoChat.Apps.Settings.Sections;

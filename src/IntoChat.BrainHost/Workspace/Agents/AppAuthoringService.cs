@@ -157,8 +157,8 @@ public static class AppAuthoringService
         var escapedSlug = slug.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
         return $$"""
             using IntoChat.Modules.Apps.Signals;
-            using IntoChat.Modules.Flutter;
-            using IntoChat.Modules.Flutter.Views;
+            using IntoChat.UI.Protocol;
+            using IntoChat.UI.Protocol.Views;
 
             var viewId = new NeuronId(brain.Id, UIVocabulary.ViewType, $"apps/{{escapedSlug}}/view");
             var view = brain.Get<IView>(viewId);

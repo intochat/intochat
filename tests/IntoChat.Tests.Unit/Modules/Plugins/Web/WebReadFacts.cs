@@ -3,7 +3,6 @@ using System.Text;
 using IntoChat.Capabilities.Http;
 using IntoChat.Neurons;
 using IntoChat.Testing;
-using IntoChat.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Web;
@@ -49,28 +48,6 @@ public sealed class WebReadFacts
     }
 
     [Fact]
-    public async Task AScriptOnlyPageFallsBackToPlaywright()
-    {
-        var fakePlaywright = new FakePlaywrightState
-        {
-            NextObservation = new BrowserObservation("https://spa.example.org/app", "SPA Title", "Rendered SPA content", []),
-        };
-        await using var harness = CreateHarness(
-            _ => new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("""<div id="app"></div><script src="/bundle.js"></script>""", Encoding.UTF8, "text/html"),
-            },
-            playwrightState: fakePlaywright);
-
-        var page = await harness.Reader.Read(new Uri("https://spa.example.org/app"));
-
-        Assert.True(fakePlaywright.Started);
-        Assert.Equal("https://spa.example.org/app", fakePlaywright.NavigatedUrl);
-        Assert.Equal("SPA Title", page.Title);
-        Assert.Contains("Rendered SPA content", page.Markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task APdfIsRefusedWithItsType()
     {
         await using var harness = CreateHarness(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -100,24 +77,15 @@ public sealed class WebReadFacts
 
     private static Harness CreateHarness(
         Func<Uri, HttpResponseMessage> responder,
-        int maxMarkdownChars = 32_000,
-        FakePlaywrightState? playwrightState = null)
+        int maxMarkdownChars = 32_000)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IHttpClientFactory>(new FakeHttpClientFactory(new ScriptedHandler(responder)));
         services.Configure<WebModuleOptions>(o => o.MaxMarkdownChars = maxMarkdownChars);
-        if (playwrightState is not null)
-        {
-            services.AddSingleton(playwrightState);
-        }
         var provider = services.BuildServiceProvider();
 
         var os = TestHost.Local(o => o.Services = provider);
         os.Register<Reading.WebReadNeuron>();
-        if (playwrightState is not null)
-        {
-            os.Register<FakePlaywrightNeuron>();
-        }
 
         var reader = os.Get<IWebRead>(new NeuronId(new BrainId("facts"), "web.read", IWebRead.DefaultKey));
         var scope = IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Tests.TestEdge.Authority.Person("facts", "facts", new BrainId("facts")));
@@ -145,38 +113,5 @@ public sealed class WebReadFacts
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => Task.FromResult(answer(request.RequestUri!));
-    }
-
-    internal sealed class FakePlaywrightState
-    {
-        public bool Started { get; set; }
-        public string? NavigatedUrl { get; set; }
-        public BrowserObservation NextObservation { get; set; } = new("https://example.org", "", "", []);
-    }
-
-    [Neuron("playwright"), StatelessNeuron]
-    internal sealed class FakePlaywrightNeuron(FakePlaywrightState state) : Neuron, IPlaywright
-    {
-        public Task Start(CancellationToken ct = default)
-        {
-            state.Started = true;
-            return Task.CompletedTask;
-        }
-
-        public Task Stop(CancellationToken ct = default) => Task.CompletedTask;
-        public Task Attach(BrowserAttachment attachment, CancellationToken ct = default) => Task.CompletedTask;
-        public Task Detach(string sessionId, CancellationToken ct = default) => Task.CompletedTask;
-
-        public Task<BrowserObservation> Navigate(string url, CancellationToken ct = default)
-        {
-            state.NavigatedUrl = url;
-            return Task.FromResult(state.NextObservation);
-        }
-
-        public Task<BrowserObservation> Snapshot(CancellationToken ct = default) => Task.FromResult(state.NextObservation);
-        public Task<BrowserObservation> Click(string selector, CancellationToken ct = default) => Task.FromResult(state.NextObservation);
-        public Task<BrowserObservation> Fill(string selector, string value, CancellationToken ct = default) => Task.FromResult(state.NextObservation);
-        public Task<string> Evaluate(string expression, CancellationToken ct = default) => Task.FromResult("null");
-        public Task<BrowserSession> Read() => Task.FromResult(new BrowserSession(true, "s1", state.NavigatedUrl, state.NextObservation.Title, true));
     }
 }

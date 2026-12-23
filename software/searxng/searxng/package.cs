@@ -14,6 +14,5 @@ public sealed class SearXngPackage : ISoftware
             ResourceName: "searxng",
             Endpoints: [new("http", TargetPort: 8080)],
             ExplicitStart: true),
-        ProvidesNeuronAliases = ["ISearch"],
     };
 }

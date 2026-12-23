@@ -5,7 +5,7 @@ using IntoChat.Access;
 using IntoChat.Neurons;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Kernel.Mcp.Tools;
-using IntoChat.Modules.Flutter.Screens;
+using IntoChat.UI.Protocol.Screens;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Edge;

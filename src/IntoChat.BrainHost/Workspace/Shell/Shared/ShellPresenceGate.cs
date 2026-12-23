@@ -1,6 +1,6 @@
 using IntoChat.Access;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 internal static class ShellPresenceGate
 {
