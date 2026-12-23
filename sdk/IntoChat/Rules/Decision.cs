@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using IntoChat.Rules;
 
-namespace IntoChat.UI;
+namespace IntoChat;
 
 public sealed record PredicateRule<TValue>(
     string Name,

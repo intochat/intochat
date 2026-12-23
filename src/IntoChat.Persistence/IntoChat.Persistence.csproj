@@ -20,7 +20,6 @@
     <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
-    <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
     <ProjectReference Include="../IntoChat.Custody/IntoChat.Custody.csproj" />
   </ItemGroup>
   <ItemGroup>
