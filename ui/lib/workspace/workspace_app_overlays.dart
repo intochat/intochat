@@ -292,7 +292,7 @@ extension _WorkspaceAppOverlays on WorkspaceAppState {
   );
 
   Widget _buildCommandPalette(UiThemeSeeds activeSeeds) => CommandPalette(
-    apps: _session?.launcherApps ?? const [],
+    apps: const [],
     onClose: () => _update(() => _paletteOpen = false),
     onJoinCall: () => unawaited(_promptJoinCall()),
     onLaunchApp: (appId) {

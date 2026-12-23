@@ -33,7 +33,7 @@ export 'src/nodes/cards/card_nodes.dart';
 export 'src/nodes/feedback/empty_and_error_nodes.dart';
 
 export 'src/nodes/core/neuron_ref.dart';
-export 'src/nodes/core/node_common.dart' show UiNodeTone, nodeToneOf, toneOf;
+export 'src/nodes/core/node_common.dart' show toneOf;
 export 'src/nodes/node_context.dart';
 export 'src/composition/child_route.dart';
 export 'src/nodes/core/brain_view_scope.dart';

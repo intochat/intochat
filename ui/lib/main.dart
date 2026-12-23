@@ -2,11 +2,10 @@
 import 'dart:convert';
 
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
-import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
-    show openExternalUrl, resolveHttpOrigin;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:url_launcher/url_launcher.dart' as url_launcher;
 
 import 'auth/auth_gate.dart';
 import 'workspace/workspace_app.dart';
@@ -61,7 +60,7 @@ Widget buildShell({
     utf8.encode(
       edge == null
           ? 'offline'
-          : '${resolveHttpOrigin(edge.baseUri, fallback: edge.baseUri.toString())}|${edge.workspaceIdentity}',
+          : '${edge.baseUri.hasAuthority ? '${edge.baseUri.scheme}://${edge.baseUri.authority}' : edge.baseUri}|${edge.workspaceIdentity}',
     ),
   );
   return WorkspaceApp(
@@ -74,6 +73,9 @@ Widget buildShell({
     kernelBaseUri: edge?.baseUri,
     programmingClient: edge,
     statusMessage: statusMessage,
-    onOpenUrl: openExternalUrl,
+    onOpenUrl: (uri) => url_launcher.launchUrl(
+      uri,
+      mode: url_launcher.LaunchMode.externalApplication,
+    ),
   );
 }

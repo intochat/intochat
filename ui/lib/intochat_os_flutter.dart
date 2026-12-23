@@ -14,6 +14,3 @@ export 'src/kernel/kernel_config.dart';
 export 'src/kernel/kernel_scope.dart';
 export 'src/kernel/kernel_session.dart';
 export 'desktop/hardware/sovereign_hardware_controller.dart';
-export 'src/generated/node_models.dart';
-export 'src/generated/wire_models.dart';
-export 'src/generated/workspace_rpc.dart';
