@@ -8,7 +8,7 @@ using IntoChat.Graph;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Http;
 using IntoChat.Host.Strategies;
 using IntoChat.Hosting;
 using IntoChat.Invocation;

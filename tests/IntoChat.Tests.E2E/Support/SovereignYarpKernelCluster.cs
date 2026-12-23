@@ -12,7 +12,7 @@ using IntoChat.Testing;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Boot.Contracts;
 using IntoChat.Host.Configuration;
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Configuration;
 using IntoChat.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -384,7 +384,7 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
         {
             using (var direct = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{slot.HttpPort}"), Timeout = TimeSpan.FromSeconds(5) })
             {
-                using var drainResp = await direct.PostAsync(HealthProbes.DrainPath, null, ct).ConfigureAwait(false);
+                using var drainResp = await direct.PostAsync("/drain", null, ct).ConfigureAwait(false);
                 Assert.Equal(HttpStatusCode.Accepted, drainResp.StatusCode);
             }
 
@@ -560,9 +560,9 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
         var routes = new[]
         {
             new RouteConfig { RouteId = "catch-all", ClusterId = "os-all", Order = 100, Match = new RouteMatch { Path = "/{**catch-all}" } },
-            new RouteConfig { RouteId = "front-ready", ClusterId = "os-all", Order = 10, Match = new RouteMatch { Path = HealthProbes.ReadyPath }, Transforms = [new Dictionary<string, string> { ["PathSet"] = HealthProbes.AlivePath }] },
-            new RouteConfig { RouteId = "instance-os-a", ClusterId = "os-a", Order = 5, Match = new RouteMatch { Path = AspireModuleHosting.InstancePath("os-a") }, Transforms = [new Dictionary<string, string> { ["PathSet"] = HealthProbes.AlivePath }] },
-            new RouteConfig { RouteId = "instance-os-b", ClusterId = "os-b", Order = 5, Match = new RouteMatch { Path = AspireModuleHosting.InstancePath("os-b") }, Transforms = [new Dictionary<string, string> { ["PathSet"] = HealthProbes.AlivePath }] },
+            new RouteConfig { RouteId = "front-ready", ClusterId = "os-all", Order = 10, Match = new RouteMatch { Path = HostProbePaths.Ready }, Transforms = [new Dictionary<string, string> { ["PathSet"] = HostProbePaths.Alive }] },
+            new RouteConfig { RouteId = "instance-os-a", ClusterId = "os-a", Order = 5, Match = new RouteMatch { Path = AspireModuleHosting.InstancePath("os-a") }, Transforms = [new Dictionary<string, string> { ["PathSet"] = HostProbePaths.Alive }] },
+            new RouteConfig { RouteId = "instance-os-b", ClusterId = "os-b", Order = 5, Match = new RouteMatch { Path = AspireModuleHosting.InstancePath("os-b") }, Transforms = [new Dictionary<string, string> { ["PathSet"] = HostProbePaths.Alive }] },
         };
 
         builder.Services.AddReverseProxy().LoadFromMemory(routes, clusters);

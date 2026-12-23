@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Http;
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Http;
 using IntoChat.Modules.AI.Models.AzureFoundry;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Options;

@@ -1,4 +1,4 @@
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Runtime.Hosting;
 using IntoChat.OrleansHost;
 using Orleans.Configuration;
 
@@ -21,7 +21,7 @@ public static partial class ServerHostingExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);
         LoadOptionalConfigurationFile(builder.Configuration);
-        _ = builder.AddServiceDefaults();
+        _ = builder.AddRuntimeDefaults();
         ConfigureJsonSerialization(builder);
         ConfigureShutdownTimeout(builder);
         var (definition, modules) = ApplyServerBuilder(builder, configure);
@@ -33,7 +33,7 @@ public static partial class ServerHostingExtensions
     }
 
     public static TimeSpan ShutdownTimeout(TimeSpan? drainDelay, TimeSpan deactivationTimeout)
-        => (drainDelay is { } delay && delay > TimeSpan.Zero ? delay + HealthProbes.ServerStop : TimeSpan.Zero) + deactivationTimeout + ShutdownMargin;
+        => (drainDelay is { } delay && delay > TimeSpan.Zero ? delay : TimeSpan.Zero) + deactivationTimeout + ShutdownMargin;
 
     public static int ResolveConfiguredReplicaCount(IConfiguration configuration)
     {

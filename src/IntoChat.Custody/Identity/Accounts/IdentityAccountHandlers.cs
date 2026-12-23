@@ -112,7 +112,7 @@ internal static partial class IdentityEndpoints
             return existing is null ? null : await claimService.ClaimAsync(ephemeralBrainId, existing.PrincipalId, existing.DisplayName, ct);
         }
 
-        if (!NetworkSignInGuard.Configured(http.RequestServices).OpenRegistration)
+        if (!(http.RequestServices.GetService<IOptions<IdentityHostOptions>>()?.Value.BuiltInPasswordEndpoints ?? false))
         {
             throw new UnauthorizedAccessException("Self-registration is closed on this listener.");
         }

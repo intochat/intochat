@@ -4,7 +4,7 @@ using Aspire.Hosting.Yarp.Transforms;
 using IntoChat.Modules.Configuration;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Host.Configuration;
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Configuration;
 using AspireSdk = Aspire;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +17,7 @@ public sealed class AspireModuleHosting : ModuleHosting<AspireModule>
     public const string KernelReplicasKey = "IntoChatOS:Kernel:Replicas";
     public static readonly string[] Instances = ["a"];
     public static readonly string[] SovereignClusterInstances = ["a", "b"];
-    public const string HealthPath = HealthProbes.ReadyPath;
+    public const string HealthPath = HostProbePaths.Ready;
     private const string HealthyOnly = "HealthyAndUnknown";
 
     public static readonly TimeSpan FrontActivityTimeout = TimeSpan.FromMinutes(30);
@@ -26,7 +26,7 @@ public sealed class AspireModuleHosting : ModuleHosting<AspireModule>
     public static readonly TimeSpan Reactivation = TimeSpan.FromSeconds(5);
     public const int ConsecutiveFailures = 2;
     public static readonly TimeSpan DrainDelay = (ProbeInterval + ProbeTimeout) * ConsecutiveFailures;
-    public static string DrainDelayVariable => ModuleConfiguration.EnvironmentName(HealthProbes.DrainDelayKey);
+    public static string DrainDelayVariable => ModuleConfiguration.EnvironmentName("IntoChatOS:Http:DrainDelay");
 
     public const string OtlpHttpEndpoint = "ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL";
     public const string AspNetCoreContentRoot = "ASPNETCORE_CONTENTROOT";
@@ -144,11 +144,11 @@ public sealed class AspireModuleHosting : ModuleHosting<AspireModule>
     {
         var all = Probed(yarp.AddCluster(allInstances, [.. endpoints.Cast<object>()]));
         _ = yarp.AddRoute("/{**catch-all}", all).WithTransformUseOriginalHostHeader();
-        _ = yarp.AddRoute(HealthProbes.ReadyPath, all).WithTransformPathSet(HealthProbes.AlivePath);
+        _ = yarp.AddRoute(HostProbePaths.Ready, all).WithTransformPathSet(HostProbePaths.Alive);
         foreach (var endpoint in endpoints)
         {
             _ = yarp.AddRoute(InstancePath(endpoint.Resource.Name), Probed(yarp.AddCluster(endpoint.Resource.Name, endpoint), HealthyOnly))
-                .WithTransformPathSet(HealthProbes.AlivePath);
+                .WithTransformPathSet(HostProbePaths.Alive);
         }
     }
 
@@ -178,7 +178,7 @@ public sealed class AspireModuleHosting : ModuleHosting<AspireModule>
         }
     }
 
-    public static string InstancePath(string instance) => $"/_instances/{instance}{HealthProbes.ReadyPath}";
+    public static string InstancePath(string instance) => $"/_instances/{instance}{HostProbePaths.Ready}";
 
     private static AspireSdk.Hosting.Yarp.YarpCluster Probed(AspireSdk.Hosting.Yarp.YarpCluster cluster, string? available = null)
         => cluster.WithHealthCheckConfig(new Yarp.ReverseProxy.Configuration.HealthCheckConfig

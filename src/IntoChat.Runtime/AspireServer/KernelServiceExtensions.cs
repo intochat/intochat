@@ -13,8 +13,7 @@ using IntoChat.Host.Custody;
 using IntoChat.Host.Custody.PinVault;
 using IntoChat.Host.Execution;
 using IntoChat.Host.Modules;
-using IntoChat.Host.ServiceDefaults;
-using IntoChat.Kernel.Auth;
+using IntoChat.Host.Http;
 using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Kernel.Composition.Kernel;
 using IntoChat.Kernel.Mcp;
@@ -59,7 +58,7 @@ public static partial class ServerHostingExtensions
     private static void ConfigureShutdownTimeout(IHostApplicationBuilder builder)
         => _ = builder.Services.AddOptions<HostOptions>().Configure<IOptions<GrainCollectionOptions>, IConfiguration>(
             static (options, grains, configuration) =>
-                options.ShutdownTimeout = ShutdownTimeout(configuration.GetValue<TimeSpan?>(HealthProbes.DrainDelayKey), grains.Value.DeactivationTimeout));
+                options.ShutdownTimeout = ShutdownTimeout(configuration.GetValue<TimeSpan?>("IntoChatOS:Http:DrainDelay"), grains.Value.DeactivationTimeout));
 
     private static void LoadOptionalConfigurationFile(IConfigurationBuilder configuration)
     {

@@ -94,7 +94,6 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(ArtCraftWorkspaceEntry[]))]
 [JsonSerializable(typeof(ArtCraftWorkspaceWriteResult))]
 [JsonSerializable(typeof(ArtCraftWorkspaceReadResult))]
-[JsonSerializable(typeof(IntoChat.Host.ServiceDefaults.TelemetryExportReceipt))]
 [JsonSerializable(typeof(IntoChat.Kernel.RuntimeShutdownEndpoints.RuntimeStatusPayload))]
 [JsonSerializable(typeof(IntoChat.Kernel.RuntimeShutdownEndpoints.RuntimeShutdownPayload))]
 [JsonSerializable(typeof(IntoChat.Kernel.RuntimeShutdownEndpoints.RuntimePowerActionRequest))]
