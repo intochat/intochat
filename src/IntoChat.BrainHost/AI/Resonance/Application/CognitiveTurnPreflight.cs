@@ -79,16 +79,6 @@ internal static class CognitiveTurnPreflight
     {
         var seeds = new List<(string NodeId, float Activation)>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        if (turn.ScopedServices?.GetService<IToolEnvironmentProbe>() is { } envProbe)
-        {
-            var snapshot = await envProbe.ProbeAsync(turn.Brain.Value, ct).ConfigureAwait(false);
-            foreach (var tool in snapshot.DetectedTools)
-            {
-                var knotId = $"tool:{tool.Name}";
-                if (seen.Add(knotId)) { seeds.Add((knotId, 0.72f)); }
-            }
-        }
-
         var hasAttachments = (turn.PreHashedAttachmentCasRefs is { Count: > 0 }) || (turn.CurrentSaid?.Attachments is { Length: > 0 });
         if (!hasAttachments) { return seeds; }
 

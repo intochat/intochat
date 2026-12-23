@@ -1,11 +1,10 @@
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage.Confinement;
-using IntoChat.Testing;
-using IntoChat.Modules.Devices;
-using IntoChat.Modules.Infrastructure.HostEdge;
+using IntoChat.Host;
+using IntoChat.Host.Execution;
+using IntoChat.Host.Machine;
 using IntoChat.Modules.Infrastructure.Workspace;
-using Microsoft.Extensions.Configuration;
+using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Modules.Infrastructure.Workspace;
@@ -27,8 +26,7 @@ public sealed class WorkspaceFsAndShellFacts : IDisposable
     [Fact]
     public async Task FsWriteEditReadGlobAndGrepOperateInsideConsentedRoot()
     {
-        var (os, _) = CreateHost(_root);
-        await using var host = os;
+        await using var os = await CreateHostAsync(_root);
         using var scope = os.Edge.Enter(os.Edge.Agent(new Actor.Person("owner", "owner"), new BrainId("owner"), "conv-1"));
         var fs = os.Get<IWorkspaceFs>(new NeuronId(new BrainId("owner"), "fs", IWorkspaceFs.DefaultKey));
 
@@ -53,28 +51,9 @@ public sealed class WorkspaceFsAndShellFacts : IDisposable
     }
 
     [Fact]
-    public async Task FsReadDetectsPeBinaryAndRefusesRawDump()
-    {
-        var (os, _) = CreateHost(_root);
-        await using var host = os;
-        using var scope = os.Edge.Enter(os.Edge.Agent(new Actor.Person("owner", "owner"), new BrainId("owner"), "conv-2"));
-        var fs = os.Get<IWorkspaceFs>(new NeuronId(new BrainId("owner"), "fs", IWorkspaceFs.DefaultKey));
-
-        var exePath = Path.Combine(_root, "sample.exe");
-        await File.WriteAllBytesAsync(exePath, [0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00], TestContext.Current.CancellationToken);
-
-        var read = await fs.Read(exePath, cancellationToken: TestContext.Current.CancellationToken);
-
-        Assert.True(read.IsBinary);
-        Assert.Contains("PE", read.HeaderSummary, StringComparison.Ordinal);
-        Assert.Contains("Airesoft.DisAsm", read.Guidance, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task FsAndShellRejectCallsOutsideConsentedRootsWhenEmpty()
     {
-        var (os, _) = CreateHost();
-        await using var host = os;
+        await using var os = await CreateHostAsync();
         using var scope = os.Edge.Enter(os.Edge.Agent(new Actor.Person("owner", "owner"), new BrainId("owner"), "conv-3"));
         var fs = os.Get<IWorkspaceFs>(new NeuronId(new BrainId("owner"), "fs", IWorkspaceFs.DefaultKey));
         var shell = os.Get<IShell>(new NeuronId(new BrainId("owner"), "os.shell", IShell.DefaultKey));
@@ -86,14 +65,12 @@ public sealed class WorkspaceFsAndShellFacts : IDisposable
     }
 
     [Fact]
-    public async Task ShellRunExecAndWhichExecuteWithLivePathAndSessionLease()
+    public async Task ShellRunExecAndWhichExecuteWithSessionLease()
     {
-        var (os, services) = CreateHost();
-        await using var host = os;
-        var leases = services.GetRequiredService<ISessionRootLease>();
+        await using var os = await CreateHostAsync();
         using (os.Edge.EnterKernel(new BrainId("owner")))
         {
-            await leases.GrantSessionAsync("owner", "conv-4", _root, TestContext.Current.CancellationToken);
+            await GetHostAccess(os).GrantSessionLease("conv-4", _root, singleUseReadOnly: false);
         }
 
         using var scope = os.Edge.Enter(os.Edge.Agent(new Actor.Person("owner", "owner"), new BrainId("owner"), "conv-4"));
@@ -109,16 +86,14 @@ public sealed class WorkspaceFsAndShellFacts : IDisposable
     }
 
     [Fact]
-    public async Task GrantOnceLeaseIsDeniedForShellAndWriteAndConsumedByGlob()
+    public async Task SingleUseLeaseIsDeniedForShellAndWriteAndConsumedByGlob()
     {
-        var (os, services) = CreateHost();
-        await using var host = os;
-        var leases = services.GetRequiredService<ISessionRootLease>();
+        await using var os = await CreateHostAsync();
         var sampleFile = Path.Combine(_root, "once.txt");
         await File.WriteAllTextAsync(sampleFile, "line1\nline2", TestContext.Current.CancellationToken);
         using (os.Edge.EnterKernel(new BrainId("owner")))
         {
-            await leases.GrantOnceAsync("owner", "conv-once", _root, TestContext.Current.CancellationToken);
+            await GetHostAccess(os).GrantSessionLease("conv-once", _root, singleUseReadOnly: true);
         }
 
         using var scope = os.Edge.Enter(os.Edge.Agent(new Actor.Person("owner", "owner"), new BrainId("owner"), "conv-once"));
@@ -136,19 +111,25 @@ public sealed class WorkspaceFsAndShellFacts : IDisposable
             fs.Read(sampleFile, cancellationToken: TestContext.Current.CancellationToken));
     }
 
-    private static (TestHost Host, ServiceProvider Services) CreateHost(params string[] roots)
+    private static IHostAccess GetHostAccess(TestHost os)
+        => os.Get<IHostAccess>(new NeuronId(new BrainId("owner"), "host.access", "owner:local"));
+
+    private static async Task<TestHost> CreateHostAsync(params string[] roots)
     {
         var services = new ServiceCollection();
-        HostEdgeHosting.ConfigureServices(services, new ConfigurationBuilder().Build());
-        _ = services.AddSingleton<IConsentedFolderRootProvider>(new FixedRootsProvider(roots));
+        _ = services.AddSingleton(new MachineId("local"));
+        _ = services.AddSingleton<IConfinedProcessRunner>(_ => ConfinedProcessRunners.ForCurrentPlatform());
         var provider = services.BuildServiceProvider();
-        var os = TestHost.Local(options => options.Services = provider).Register(typeof(IntoChat.Modules.Infrastructure.InfrastructureModule).Assembly);
-        return (os, provider);
-    }
+        var os = TestHost.Local(options => options.Services = provider).Register(typeof(IntoChat.Provisioning.ProvisioningModule).Assembly);
+        using (os.Edge.EnterKernel(new BrainId("owner")))
+        {
+            var access = GetHostAccess(os);
+            foreach (var root in roots)
+            {
+                await access.AllowRoot(root);
+            }
+        }
 
-    private sealed class FixedRootsProvider(string[] roots) : IConsentedFolderRootProvider
-    {
-        public Task<string[]> GetConsentedRootsAsync(string brainId, CancellationToken cancellationToken = default)
-            => Task.FromResult(roots);
+        return os;
     }
 }

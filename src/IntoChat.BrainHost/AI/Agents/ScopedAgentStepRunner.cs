@@ -1,6 +1,5 @@
 using System.Text;
 using IntoChat.Access;
-using IntoChat.Host.Execution;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Apps.DevBox;
@@ -31,7 +30,7 @@ internal static class ScopedAgentStepRunner
         CancellationToken ct)
     {
         var (effectiveInstructions, effectiveContracts) = await EnrichNonGitWorkspaceAsync(
-            services, brainId, conversationKey, instructions, contracts, ct).ConfigureAwait(false);
+            services, brainId, instructions, contracts, ct).ConfigureAwait(false);
         var plan = BuildStepPlan(
             brainId, conversationKey, runId, effectiveInstructions, question, model,
             effectiveContracts, toolSources, onlyTools, memoryScope, maxSteps);
@@ -99,12 +98,11 @@ internal static class ScopedAgentStepRunner
     }
 
     private static async Task<(string Instructions, string[] Contracts)> EnrichNonGitWorkspaceAsync(
-        IServiceProvider services, string brainId, string conversationKey, string instructions, string[] contracts, CancellationToken ct)
+        IServiceProvider services, string brainId, string instructions, string[] contracts, CancellationToken ct)
     {
-        var probe = services.GetService<IToolEnvironmentProbe>();
-        var snapshot = probe is not null ? await probe.ProbeAsync(brainId, ct).ConfigureAwait(false) : null;
-        var leaseRoots = services.GetService<ISessionRootLease>()?.GetActiveRoots(brainId, conversationKey) ?? [];
-        var roots = (snapshot?.ConsentedRoots ?? []).Concat(leaseRoots).Where(static r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var roots = services.GetService<IntoChat.Modules.Devices.IConsentedFolderRootProvider>() is { } provider
+            ? await provider.GetConsentedRootsAsync(brainId, ct).ConfigureAwait(false)
+            : [];
         if (roots.Length == 0 || roots.Any(HasGitMarker)) { return (instructions, contracts); }
 
         var modeNote = $"[WorkspaceMode: non-git consented-folder; roots={string.Join(", ", roots)}; prefer fs_read/fs_glob/fs_grep/fs_edit/os_shell_run over git worktrees]";

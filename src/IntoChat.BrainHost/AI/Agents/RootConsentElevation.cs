@@ -3,15 +3,11 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using IntoChat.Access;
-using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Confirmation;
-using IntoChat.Host.Execution;
 using IntoChat.Host.Machine;
 using IntoChat.Host.Strategies;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Infrastructure.Workspace;
-using IntoChat.Modules.Microsoft.Windows;
 using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -113,26 +109,27 @@ internal static partial class RootConsentElevation
         FunctionInvocationContext context, FunctionCallContent call, bool sensitiveTelemetry, CancellationToken invCt)
     {
         var brain = new BrainId(brainId);
-        await ApplyGrantedRootLeaseAsync(services, edge, brain, conversation, decision, invCt).ConfigureAwait(false);
-        services?.GetService<IToolEnvironmentProbe>()?.InvalidateCache(brain.Value);
+        await ApplyGrantedRootLeaseAsync(services, edge, brain, conversation, decision).ConfigureAwait(false);
         return await AgentToolCallMiddleware.ExecuteToolCallAsync(context, call, sensitiveTelemetry, invCt).ConfigureAwait(false);
     }
 
     private static async Task ApplyGrantedRootLeaseAsync(
-        IServiceProvider? services, CallerAuthority? edge, BrainId brain, string conversation, RootConsentDecision decision, CancellationToken ct)
+        IServiceProvider? services, CallerAuthority? edge, BrainId brain, string conversation, RootConsentDecision decision)
     {
-        var lease = services?.GetService<ISessionRootLease>();
         using var kernelScope = edge?.EnterKernel(brain);
+        if (services?.GetService<INeuronProxies>() is not { } proxies) { return; }
+        var key = $"{brain.Value}:{services.GetService<MachineId>()?.Value ?? "local"}";
+        var access = proxies.Get<IntoChat.Host.IHostAccess>(new NeuronId(brain, "host.access", key));
         if (IsReadOnlyOnceChoice(decision))
         {
-            if (lease is not null) { await lease.GrantOnceAsync(brain.Value, conversation, decision.RequestedPath, ct).ConfigureAwait(false); }
+            await access.GrantSessionLease(conversation, decision.RequestedPath, singleUseReadOnly: true).ConfigureAwait(false);
             return;
         }
         if (IsAlwaysAllowChoice(decision))
         {
             await TryAllowPersistentHostRootAsync(services, brain, decision.FolderRoot).ConfigureAwait(false);
         }
-        if (lease is not null) { await lease.GrantSessionAsync(brain.Value, conversation, decision.FolderRoot, ct).ConfigureAwait(false); }
+        await access.GrantSessionLease(conversation, decision.FolderRoot, singleUseReadOnly: false).ConfigureAwait(false);
     }
 
     private static bool IsMutatingTool(string toolName)

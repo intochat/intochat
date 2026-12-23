@@ -1,6 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Brains;
-using IntoChat.Host.Execution;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
@@ -21,11 +20,11 @@ internal static class AgentTurnOptionsBuilder
         ResolvedModel resolved,
         List<AITool> activeTools,
         IReadOnlyList<string>? openApps = null,
-        ToolEnvironmentSnapshot? environment = null)
+        string[]? consentedRoots = null)
     {
         var (descriptor, effectivePlan) = ResolveDescriptorAndPlan(catalog, plan, selection, resolved);
         var options = InferenceMapping.CreateOptions(resolved, settings, descriptor);
-        var runtimeBlock = BuildRuntimeBlock(resolved, effectivePlan, openApps, environment);
+        var runtimeBlock = BuildRuntimeBlock(resolved, effectivePlan, openApps, consentedRoots);
         options.Instructions = string.IsNullOrWhiteSpace(effectivePlan.Instructions) ? runtimeBlock : effectivePlan.Instructions.Trim() + "\n\n" + runtimeBlock;
         options.Tools = [.. activeTools];
         options.ToolMode = activeTools.Count == 0 ? ChatToolMode.None : ChatToolMode.Auto;
@@ -51,21 +50,18 @@ internal static class AgentTurnOptionsBuilder
     }
 
     private static string BuildRuntimeBlock(
-        ResolvedModel resolved, TurnPlan effectivePlan, IReadOnlyList<string>? openApps, ToolEnvironmentSnapshot? environment)
+        ResolvedModel resolved, TurnPlan effectivePlan, IReadOnlyList<string>? openApps, string[]? consentedRoots)
     {
         var card = KnownModels.Find(resolved.Model);
         var modelLabel = card is not null ? $"{card.Name} (`{resolved.Model}`)" : $"`{resolved.Model}`";
         var apps = openApps is { Count: > 0 } ? string.Join(", ", openApps) : "chat";
         var baseBlock = $"[Live OS Runtime]\n- Active model: {modelLabel} (provider: {resolved.Provider}, reasoning: {resolved.Reasoning ?? "default"})\n- Conversation: `{effectivePlan.Conversation}`\n- Open workspace apps: {apps}";
-        if (environment is null) { return baseBlock; }
+        if (consentedRoots is null) { return baseBlock; }
 
-        var roots = environment.ConsentedRoots.Length > 0
-            ? string.Join(", ", environment.ConsentedRoots)
+        var roots = consentedRoots.Length > 0
+            ? string.Join(", ", consentedRoots)
             : "(none — prompt owner for folder consent when needed)";
-        var tools = environment.DetectedTools.Length > 0
-            ? string.Join(", ", environment.DetectedTools.Select(static t => $"{t.Name} ({t.ExecutablePath})"))
-            : "(none detected)";
-        return $"{baseBlock}\n<environment>\nOS: {environment.OsDescription} ({environment.Architecture})\nPreferred Shell: {environment.PreferredShell}\nConsented Roots: {roots}\nDetected CLI Tools: {tools}\n</environment>";
+        return $"{baseBlock}\n<environment>\nOS: {System.Runtime.InteropServices.RuntimeInformation.OSDescription} ({System.Runtime.InteropServices.RuntimeInformation.OSArchitecture})\nConsented Roots: {roots}\n</environment>";
     }
 
     public static void CopyChatOptions(ChatOptions src, ChatOptions? dst)
