@@ -37,9 +37,6 @@
     <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
     <DefineConstants>$(DefineConstants);INTOCHAT_OS_OPENAPI</DefineConstants>
   </PropertyGroup>
-  <ItemGroup Condition="'$(PublishAot)' == 'true'">
-    <Compile Remove="Http/OpenApiContract.cs" />
-  </ItemGroup>
   <ItemGroup Condition="'$(PublishAot)' != 'true'">
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
@@ -108,6 +105,6 @@
     <Using Include="IntoChat" />
   </ItemGroup>
   <ItemGroup>
-    <Protobuf Include="Platform/neurons.proto" GrpcServices="Both" />
+    <Protobuf Include="Edge/neurons.proto" GrpcServices="Both" />
   </ItemGroup>
 </Project>
