@@ -47,14 +47,6 @@ public static class MasterKeyHosting
         services.AddOptionsWithValidateOnStart<MasterKeyOptions, MasterKeyOptionsValidator>()
             .BindConfiguration(MasterKeyOptions.SectionName);
         services.TryAddSingleton<IMasterKeyCustody>(CreateConfiguredMasterKeyCustody);
-        services.TryAddSingleton(static sp =>
-        {
-            var custody = sp.GetRequiredService<IMasterKeyCustody>();
-            var master = sp.GetService<IOptions<MasterKeyOptions>>()?.Value.MasterKey;
-            return string.IsNullOrWhiteSpace(master)
-                ? new MasterKeyWrapper(custody)
-                : new MasterKeyWrapper(custody, Encoding.UTF8.GetBytes(master));
-        });
         return services;
     }
 

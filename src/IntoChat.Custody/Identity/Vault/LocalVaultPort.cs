@@ -20,7 +20,8 @@ public sealed class LocalVaultPort(
 {
     private const string SecretScheme = "secret://";
     private readonly Func<Type, string, object> _neuronResolver = neuronResolver ?? throw new ArgumentNullException(nameof(neuronResolver));
-    private readonly IBrainSecretSealer _sealer = brainSealer ?? new LocalSecretSealer(custody ?? throw new ArgumentNullException(nameof(custody)));
+    private readonly SecretEnvelope? _envelope = brainSealer as SecretEnvelope ?? (brainSealer is null ? new SecretEnvelope(custody ?? throw new ArgumentNullException(nameof(custody))) : null);
+    private readonly IBrainSecretSealer? _customSealer = brainSealer is SecretEnvelope ? null : brainSealer;
     private readonly IConfiguration? _configuration = configuration;
     private readonly CachingSecretValueSource? _redactionCache = redactionCache;
     private readonly ExternalSecretResolver[] _externalResolvers = externalResolvers?.ToArray() ?? [];
@@ -32,14 +33,11 @@ public sealed class LocalVaultPort(
         ArgumentNullException.ThrowIfNull(value);
         cancellationToken.ThrowIfCancellationRequested();
         var owner = VaultPolicy.VaultOwner(caller) ?? throw new UnauthorizedAccessException("secrets@1: caller does not own a vault.");
-        if (!VaultPolicy.CanStore(caller, owner) || !await IsDurableSecretsAllowedAsync(caller, name, cancellationToken).ConfigureAwait(false))
-        {
-            return SecretVaultResult.Denied;
-        }
+        if (!VaultPolicy.CanStore(caller, owner)) { return SecretVaultResult.Denied; }
         try
         {
             var stored = await AsPlatform(() => Vault(owner).Set(name, label ?? "", value)).ConfigureAwait(false);
-            _redactionCache?.NotifySet(owner, value);
+            _redactionCache?.Invalidate(owner);
             return SecretVaultResult.Stored(stored);
         }
         catch (InvalidOperationException) { return SecretVaultResult.Denied; }
@@ -55,7 +53,7 @@ public sealed class LocalVaultPort(
         try
         {
             await AsPlatform(async () => { await Vault(owner).Remove(name).ConfigureAwait(false); return true; }).ConfigureAwait(false);
-            _redactionCache?.NotifyRemove(owner);
+            _redactionCache?.Invalidate(owner);
             return SecretVaultStatus.Ok;
         }
         catch (InvalidOperationException) { return SecretVaultStatus.Denied; }
@@ -86,8 +84,8 @@ public sealed class LocalVaultPort(
         var caller = Stamped();
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(context) || string.IsNullOrWhiteSpace(caller.Brain.Value)) { return null; }
-        if (!await IsDurableSecretsAllowedAsync(caller, context, cancellationToken).ConfigureAwait(false)) { return null; }
-        return await _sealer.Seal(caller.Brain.Value, context, context + "\n" + Convert.ToBase64String(plaintext.Span)).ConfigureAwait(false);
+        if (_envelope is not null) { return _envelope.SealContext(caller.Brain.Value, context, plaintext.Span); }
+        return await _customSealer!.Seal(caller.Brain.Value, context, Convert.ToBase64String(plaintext.Span)).ConfigureAwait(false);
     }
 
     public async Task<byte[]?> Open(string context, SealedSecret sealedSecret, CancellationToken cancellationToken)
@@ -96,13 +94,13 @@ public sealed class LocalVaultPort(
         ArgumentNullException.ThrowIfNull(sealedSecret);
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(context) || string.IsNullOrWhiteSpace(caller.Brain.Value)) { return null; }
-        string bound;
-        try { bound = await _sealer.Open(caller.Brain.Value, sealedSecret).ConfigureAwait(false); }
+        try
+        {
+            if (_envelope is not null) { return _envelope.OpenContext(caller.Brain.Value, context, sealedSecret); }
+            var decoded = await _customSealer!.Open(caller.Brain.Value, sealedSecret).ConfigureAwait(false);
+            return Convert.FromBase64String(decoded);
+        }
         catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException) { return null; }
-        var prefix = context + "\n";
-        if (!bound.StartsWith(prefix, StringComparison.Ordinal)) { return null; }
-        try { return Convert.FromBase64String(bound[prefix.Length..]); }
-        catch (FormatException) { return null; }
     }
 
     public Task<SecretVaultResult> Named(string name, CancellationToken cancellationToken)
@@ -126,15 +124,12 @@ public sealed class LocalVaultPort(
     private async Task<SecretVaultResult> ResolveExternalAsync(Caller caller, string reference, CancellationToken cancellationToken)
     {
         var extOwner = VaultPolicy.VaultOwner(caller);
-        if (extOwner is null || !await IsDurableSecretsAllowedAsync(caller, reference, cancellationToken).ConfigureAwait(false))
-        {
-            return SecretVaultResult.Denied;
-        }
+        if (extOwner is null) { return SecretVaultResult.Denied; }
         foreach (var resolver in _externalResolvers)
         {
             if (await resolver(reference, cancellationToken).ConfigureAwait(false) is { Length: > 0 } extVal)
             {
-                _redactionCache?.NotifySet(extOwner, extVal);
+                _redactionCache?.Invalidate(extOwner);
                 return SecretVaultResult.Resolved(extVal);
             }
         }
@@ -148,18 +143,11 @@ public sealed class LocalVaultPort(
         var slash = remainder.IndexOf('/', StringComparison.Ordinal);
         if (slash <= 0 || slash == remainder.Length - 1) { return SecretVaultResult.NotFound; }
         var owner = remainder[..slash];
-        var callerOwner = VaultPolicy.VaultOwner(caller);
-        if (!string.Equals(owner, callerOwner, StringComparison.Ordinal))
-        {
-            return SecretVaultResult.Denied;
-        }
+        if (!string.Equals(owner, VaultPolicy.VaultOwner(caller), StringComparison.Ordinal)) { return SecretVaultResult.Denied; }
         try { return SecretVaultResult.Resolved(await AsPlatform(() => Vault(owner).Resolve(secret)).ConfigureAwait(false)); }
         catch (InvalidOperationException ex) when (ex.Message.Contains("another owner", StringComparison.OrdinalIgnoreCase)) { return SecretVaultResult.Denied; }
         catch (InvalidOperationException) { return SecretVaultResult.NotFound; }
     }
-
-    private static Task<bool> IsDurableSecretsAllowedAsync(Caller caller, string resource, CancellationToken cancellationToken)
-        => Task.FromResult(true);
 
     private Caller Stamped() => callers?.Current ?? edge?.Current ?? throw new UnauthorizedAccessException("secrets@1: the call carries no caller.");
     private IVault Vault(string owner) => (IVault)_neuronResolver(typeof(IVault), IVault.Key(owner));
