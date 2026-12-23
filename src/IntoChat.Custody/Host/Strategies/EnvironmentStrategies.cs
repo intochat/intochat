@@ -89,7 +89,7 @@ public sealed record SovereignHome(
             isPortableUsb ? SovereignPersistenceMode.PortableStateful : SovereignPersistenceMode.InstalledMainOs,
             resolvedPath,
             IsInMemory: false,
-            isPortableUsb ? MasterKeyCustodyKind.PortableFido2 : MasterKeyCustodyKind.Tpm);
+            isPortableUsb ? MasterKeyCustodyKind.File : MasterKeyCustodyKind.Tpm);
     }
 
     public static bool IsPathOnRemovableDrive(string fullPath)

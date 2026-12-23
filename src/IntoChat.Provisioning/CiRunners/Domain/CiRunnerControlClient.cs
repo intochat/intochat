@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
-using IntoChat.Host.Custody.PinVault;
 using IntoChat.Host.Execution;
 using Microsoft.Extensions.Configuration;
 
@@ -35,7 +34,7 @@ public sealed class CiRunnerControlClient : IDisposable
         _processes = processes ?? new SystemProcessRunner();
         var trimmedCli = cliBinary.Trim();
         _cliBinary = string.Equals(trimmedCli, "ci-runners", StringComparison.OrdinalIgnoreCase)
-            ? (PinVaultBinaryResolver.ResolveCompanionExecutable("ci-runners", configuration) ?? trimmedCli)
+            ? (configuration?["IntoChatOS:Modules:ci-runners:Options:BinaryPath"] ?? Environment.GetEnvironmentVariable("CI_RUNNERS_BIN") ?? trimmedCli)
             : trimmedCli;
 
         var resolvedSocket = socketPath ?? configuration?[SocketPathConfigKey] ?? Environment.GetEnvironmentVariable("CI_RUNNERS_SOCKET") ?? DefaultSocketPath;

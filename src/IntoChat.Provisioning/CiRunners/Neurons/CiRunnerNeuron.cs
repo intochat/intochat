@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Neurons;
 using IntoChat.State;
-using IntoChat.Host.Custody.PinVault;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -21,8 +21,8 @@ internal sealed record CiRunnerNeuronState(
 internal sealed class CiRunnerNeuron(
     CiRunnerControlClient? controlClient = null,
     CiRunnerSchedulePolicy? schedulePolicy = null,
-    PinVaultStatusReader? pinVaultReader = null,
-    PinVaultProvisioner? pinVaultProvisioner = null,
+    IPinVaultStatusReader? pinVaultReader = null,
+    IPinVaultProvisioner? pinVaultProvisioner = null,
     TimeProvider? clock = null,
     ILogger<CiRunnerNeuron>? logger = null) : Neuron<CiRunnerNeuronState>, ICiRunnerPool
 {

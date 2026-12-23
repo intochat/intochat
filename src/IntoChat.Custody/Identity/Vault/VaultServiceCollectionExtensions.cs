@@ -5,7 +5,6 @@ using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Contracts;
 using IntoChat.Host.Custody;
-using IntoChat.Host.Custody.PinVault;
 using IntoChat.Host.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,7 +44,6 @@ public static class VaultServiceCollectionExtensions
                 || (caller.Actor is Actor.Person person && AppPrincipal.IsApp(person.Principal))));
         services.TryAddSingleton<ISecretValueSource>(static sp => sp.GetRequiredService<CachingSecretValueSource>());
 
-        services.AddPinVaultCredentialVault();
         return services;
     }
 }
