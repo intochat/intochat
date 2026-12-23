@@ -36,7 +36,7 @@ public static class ResourceNames
             "sandbox" => "Box",
             "flutter" => "Desktop",
             "webtools" => "Globe",
-            "postgres" or "clickhouse" => "Database",
+            "postgres" => "Database",
             "playwright" => "WindowDevTools",
             "artcraft" => "Color",
             _ => "Apps",

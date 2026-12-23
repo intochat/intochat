@@ -36,7 +36,6 @@ internal static class AppHostProfiles
                 .Web(w => w.MicrosoftLearn().Brave().SearXng()))
             .WithInfrastructure(infra => infra
                 .Postgres(ResourceBacking.Off)
-                .ClickHouse(ResourceBacking.Off)
                 .Playwright(ResourceBacking.Off)
                 .Azurite(ResourceBacking.Off)
                 .ArtCraft(artcraftBacking)

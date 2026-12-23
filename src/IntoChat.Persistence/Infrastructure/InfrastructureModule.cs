@@ -9,7 +9,6 @@ using IntoChat.Host.Strategies;
 using IntoChat.Mesh;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.ClickHouse;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Infrastructure.Qdrant;
 using IntoChat.Modules.Infrastructure.Storage;
@@ -37,22 +36,17 @@ public sealed class InfrastructureModule : IModule
     {
         ContractsAssembly = Contracts,
         Provides = [Capability.Storage.V1],
-        Needs = [Need.Reminders, Need.State("postgres"), Need.State("clickhouse")],
-        SubModuleIds = ["postgres", "clickhouse", "qdrant", "relate", "cloud", "local-disk", "notifications", "time", MeshModule.ManifestName],
+        Needs = [Need.Reminders, Need.State("postgres")],
+        SubModuleIds = ["postgres", "qdrant", "relate", "cloud", "local-disk", "notifications", "time", MeshModule.ManifestName],
         Settings =
         [
             Setting.Of<PostgresModuleOptions>(ModuleConfiguration.ModuleOptionsSection(PostgresHosting.ConnectionName)),
-            Setting.Of<ClickHouseModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ClickHouseHosting.ManifestName)),
             Setting.Of<NotificationsOptions>(ModuleConfiguration.ModuleOptionsSection(NotificationsHosting.ManifestName)),
             Setting.Of<TimeModuleOptions>(ModuleConfiguration.ModuleOptionsSection(TimeHosting.ModuleName)),
             Setting.Of<MeshOptions>(ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName)),
         ],
-        ScopedSecrets = new Dictionary<string, IReadOnlyList<Secret>>(StringComparer.Ordinal)
-        {
-            [ClickHouseHosting.ManifestName] = [Secret.Named("connection-string")],
-        },
-        Integrations = [PostgresHosting.Integration, ClickHouseHosting.Integration],
-        Connectors = [PostgresHosting.Connector, ClickHouseHosting.Connector],
+        Integrations = [PostgresHosting.Integration],
+        Connectors = [PostgresHosting.Connector],
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -71,11 +65,6 @@ public sealed class InfrastructureModule : IModule
         if (LocalRunDefaults.IsEnabled(configuration, PostgresHosting.ConnectionName))
         {
             _ = services.AddPostgres();
-        }
-
-        if (LocalRunDefaults.IsEnabled(configuration, ClickHouseHosting.ManifestName))
-        {
-            ClickHouseHosting.ConfigureServices(services, configuration);
         }
 
         _ = services.AddModuleEndpoints(NotificationsEndpoints.Map);
