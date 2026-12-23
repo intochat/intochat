@@ -3,7 +3,6 @@ using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
-using IntoChat.Modules.ClickHouse;
 using IntoChat.Modules.Postgres;
 using Microsoft.Extensions.Configuration;
 
@@ -46,10 +45,6 @@ public static class ManifestHostingProjector
             {
                 ProjectPostgres(brain, config);
             }
-            else if (need.Kind == NeedKind.State && string.Equals(need.Name, "clickhouse", StringComparison.OrdinalIgnoreCase))
-            {
-                ProjectClickHouse(brain, config);
-            }
             else if (need.Kind == NeedKind.Sandbox && need.Image is { Length: > 0 } image && need.Name is { Length: > 0 } name)
             {
                 var container = brain.ApplicationBuilder.AddContainer(brain.ResourceName(name), image)
@@ -86,37 +81,6 @@ public static class ManifestHostingProjector
         brain.AddProjection(new PostgresExternalProjection(connection));
     }
 
-    private static void ProjectClickHouse(IntoChatOSBuilder brain, IConfiguration config)
-    {
-        var options = config.GetModuleOptions<ClickHouseModuleOptions>("clickhouse");
-        if (!options.Hosting.Enabled)
-        {
-            return;
-        }
-
-        var server = brain.ApplicationBuilder.AddClickHouse(brain.ResourceName("clickhouse-server"))
-            .WithParentRelationship(brain.Resource)
-            .WithUrlForEndpoint("http", static endpoint => new ResourceUrlAnnotation
-            {
-                Url = "/play",
-                DisplayText = "ClickHouse Play",
-                Endpoint = endpoint,
-            });
-        if (options.Hosting.PersistentStorage)
-        {
-            server.WithDataVolume(ResourceNames.LegacyDataVolume(brain.ApplicationBuilder, ResourceNames.LegacyResource("clickhouse-server")))
-                .WithLifetime(ContainerLifetime.Persistent);
-        }
-
-        var database = server.AddDatabase(brain.ResourceName("clickhouse-database"), options.DatabaseName);
-        if (options.Hosting.AlwaysRunInitScripts)
-        {
-            server.WithEnvironment("CLICKHOUSE_ALWAYS_RUN_INITDB_SCRIPTS", "1");
-        }
-
-        brain.AddProjection(new ClickHouseProjection(database));
-    }
-
     private sealed class PostgresProjection(IResourceBuilder<PostgresServerResource> server, IResourceBuilder<PostgresDatabaseResource> database)
         : IntoChatOSModuleProjection
     {
@@ -139,18 +103,6 @@ public static class ManifestHostingProjector
         {
             ArgumentNullException.ThrowIfNull(builder);
             builder.WithEnvironment(ModuleConfiguration.EnvironmentName(IntegrationSchema.Key("postgres", "ConnectionString")), connection);
-        }
-    }
-
-    private sealed class ClickHouseProjection(IResourceBuilder<ClickHouseDatabaseResource> database) : IntoChatOSModuleProjection
-    {
-        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
-        {
-            ArgumentNullException.ThrowIfNull(builder);
-            builder
-                .WithEnvironment(ModuleConfiguration.EnvironmentName(IntegrationSchema.Key("clickhouse", "ConnectionString")), database.Resource.ConnectionStringExpression)
-                .WithEnvironment(ModuleConfiguration.EnvironmentName(ModuleConfiguration.ModuleSection("clickhouse") + ":Secrets:connection-string"), database.Resource.ConnectionStringExpression)
-                .WithAnnotation(new WaitAnnotation(database.Resource, WaitType.WaitUntilHealthy, exitCode: 0));
         }
     }
 }

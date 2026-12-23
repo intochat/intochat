@@ -182,7 +182,6 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
                 [$"{ModuleConfiguration.ModuleSection("artcraft")}:Enabled"] = "false",
                 [$"{ModuleConfiguration.ModuleSection("playwright")}:Enabled"] = "false",
                 [$"{ModuleConfiguration.ModuleSection("postgres")}:Enabled"] = "false",
-                [$"{ModuleConfiguration.ModuleSection("clickhouse")}:Enabled"] = "false",
             };
             if (!string.IsNullOrWhiteSpace(presenceFileOverride))
             {

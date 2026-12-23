@@ -83,11 +83,9 @@ public sealed class QdrantAndLiveKitAppHostReferenceFacts
     {
         var infra = new InfrastructureBackingBuilder()
             .Postgres(ResourceBacking.LocalProcess)
-            .ClickHouse(ResourceBacking.Embedded)
             .ArtCraft(ResourceBacking.Embedded);
 
         Assert.Equal(ResourceBacking.LocalProcess, infra.Policies["postgres"].Backing);
-        Assert.Equal(ResourceBacking.Embedded, infra.Policies["clickhouse"].Backing);
         Assert.Equal(ResourceBacking.Embedded, infra.Policies["artcraft"].Backing);
         _ = Assert.Throws<ArgumentException>(() => infra.Sandbox(ResourceBacking.LocalProcess));
         _ = Assert.Throws<ArgumentException>(() => infra.Playwright(ResourceBacking.LocalProcess));

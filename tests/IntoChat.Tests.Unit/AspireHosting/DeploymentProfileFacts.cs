@@ -30,7 +30,7 @@ public sealed class DeploymentProfileFacts
         LocalRunDefaults.Apply(configuration);
 
         Assert.False(LocalRunDefaults.IsEnabled(configuration, "postgres"));
-        Assert.False(LocalRunDefaults.IsEnabled(configuration, "clickhouse"));
+        Assert.False(LocalRunDefaults.IsEnabled(configuration, "artcraft"));
         Assert.True(LocalRunDefaults.IsEnabled(configuration, "relate"));
         Assert.True(LocalRunDefaults.IsEnabled(configuration, "mesh"));
         Assert.True(LocalRunDefaults.IsEnabled(configuration, "compute-fabric"));
@@ -44,7 +44,7 @@ public sealed class DeploymentProfileFacts
         LocalRunDefaults.Apply(configuration);
 
         Assert.True(LocalRunDefaults.IsEnabled(configuration, "postgres"));
-        Assert.False(LocalRunDefaults.IsEnabled(configuration, "clickhouse"));
+        Assert.False(LocalRunDefaults.IsEnabled(configuration, "artcraft"));
     }
 
     // The Aspire CLI hands the AppHost a JSON stream source; reloading every source would read that consumed stream again.
@@ -60,7 +60,7 @@ public sealed class DeploymentProfileFacts
         LocalRunDefaults.Apply(configuration);
 
         Assert.True(LocalRunDefaults.IsEnabled(configuration, "postgres"));
-        Assert.False(LocalRunDefaults.IsEnabled(configuration, "clickhouse"));
+        Assert.False(LocalRunDefaults.IsEnabled(configuration, "artcraft"));
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class DeploymentProfileFacts
         configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             [LocalRunDefaults.EnabledKey("postgres")] = "true",
-            [LocalRunDefaults.EnabledKey("clickhouse")] = "false",
+            [LocalRunDefaults.EnabledKey("artcraft")] = "false",
             [LocalRunDefaults.EnabledKey("github")] = "false",
         });
 

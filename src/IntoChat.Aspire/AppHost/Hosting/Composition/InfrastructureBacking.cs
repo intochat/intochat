@@ -4,7 +4,6 @@ using IntoChat.Host.Cluster;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.ArtCraft;
 using IntoChat.Modules.ArtCraft.Aspire.Hosting;
-using IntoChat.Modules.ClickHouse;
 using IntoChat.Modules.Infrastructure;
 using IntoChat.Modules.Microsoft.Orleans;
 using IntoChat.Modules.Microsoft.Playwright;
@@ -54,9 +53,6 @@ public sealed class InfrastructureBackingBuilder
     public InfrastructureBackingBuilder Postgres(ResourceBacking backing = ResourceBacking.LocalContainer, string? databaseName = null)
         => SetPolicy("postgres", nameof(Postgres), backing, databaseName);
 
-    public InfrastructureBackingBuilder ClickHouse(ResourceBacking backing = ResourceBacking.LocalContainer, string? databaseName = null)
-        => SetPolicy("clickhouse", nameof(ClickHouse), backing, databaseName);
-
     public InfrastructureBackingBuilder ArtCraft(ResourceBacking backing = ResourceBacking.LocalContainer)
         => SetPolicy("artcraft", nameof(ArtCraft), backing, null);
 
@@ -82,7 +78,6 @@ public sealed class InfrastructureBackingBuilder
         ArgumentNullException.ThrowIfNull(profile);
 
         os = ApplyPostgres(os, profile);
-        os = ApplyClickHouse(os, profile);
         os = ApplyPlaywrightAndSandbox(os, profile);
         os = ApplyArtCraft(os, profile);
         ApplyAzurite(os, profile);
@@ -113,32 +108,6 @@ public sealed class InfrastructureBackingBuilder
         var options = new PostgresModuleOptions();
         options.WithPostgres(o => o.DatabaseName = pg.DatabaseName ?? DerivePostgresDatabaseName(os.ServiceId));
         return os.WithSubModule<InfrastructureModule, PostgresModuleOptions>("postgres", options);
-    }
-
-    private IntoChatOSBuilder ApplyClickHouse(IntoChatOSBuilder os, DeploymentProfile profile)
-    {
-        if (!_policies.TryGetValue("clickhouse", out var ch) || !ShouldProvision(profile, "clickhouse", ch.Backing))
-        {
-            return os;
-        }
-
-        ProjectLocalEnablement(os, profile, "clickhouse", ch.Backing);
-        var options = new ClickHouseModuleOptions();
-        if (!string.IsNullOrWhiteSpace(ch.DatabaseName))
-        {
-            options.DatabaseName = ch.DatabaseName;
-        }
-
-        if (ch.Backing == ResourceBacking.LocalContainer)
-        {
-            options.WithClickHouse();
-        }
-        else
-        {
-            options.Hosting.Enabled = false;
-        }
-
-        return os.WithSubModule<InfrastructureModule, ClickHouseModuleOptions>("clickhouse", options);
     }
 
     private IntoChatOSBuilder ApplyPlaywrightAndSandbox(IntoChatOSBuilder os, DeploymentProfile profile)

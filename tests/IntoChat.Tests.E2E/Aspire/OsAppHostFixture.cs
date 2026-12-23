@@ -18,7 +18,6 @@ public sealed class OsAppHostFixture : IAsyncLifetime
         "artcraft",
         "playwright",
         "postgres",
-        "clickhouse",
         "azure",
         "roslyn",
         "sandbox",

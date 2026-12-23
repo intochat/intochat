@@ -38,7 +38,7 @@ public static class IntoChatOSNames
     public const int ContainerHttpPort = 8080;
 
     public static readonly IReadOnlyList<string> LocalDisabledModules =
-        ["postgres", "clickhouse", "artcraft", "playwright", "azure"];
+        ["postgres", "artcraft", "playwright", "azure"];
 
     public static string? CanonicalTopology(string? value)
     {
