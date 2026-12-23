@@ -2,7 +2,7 @@ using IntoChat.Operations;
 
 namespace IntoChat.Capabilities.Storage;
 
-public delegate Task<CapabilityConnection<IStorage>> StorageOwner(ItemId item, CancellationToken ct);
+public delegate Task<StorageMount> StorageOwner(ItemId item, CancellationToken ct);
 
 public delegate Task<OperationResult> StorageWriteResult(IStorage storage, OperationId operation, CancellationToken ct);
 

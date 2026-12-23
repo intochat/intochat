@@ -14,7 +14,6 @@ public sealed class OAuthTokenExchange(
     IOptions<OAuthConnectionsOptions> options,
     TimeProvider clock,
     IHttpClientFactory clients,
-    ModulePriceListRegistry operations,
     CallerAuthority edge) : IOAuthTokenExchange
 {
     public Task<OAuthGrant> ExchangeCodeAsync(string connectionKey, string authMethodId, string code, string codeVerifier, string redirectUri, string? target, CancellationToken ct)
@@ -65,9 +64,8 @@ public sealed class OAuthTokenExchange(
         var (id, secret) = Client(method);
         form["client_id"] = id;
         if (secret is not null) { form["client_secret"] = secret; }
-        var clientName = operation is null ? options.Value.ResolvedHttpClientName : options.Value.ResolvedMeteredHttpClientName;
-        var (response, json) = await OAuthHttpProtocol.PostFormJsonDocumentAsync(clients, clientName, new Uri(TokenEndpoint(connectorId, method)), form, clock,
-            operation is not null ? request => request.SetExternalCall(new(operation, Funding.OwnConnection, new(Neuron: connectionKey), Guid.NewGuid().ToString("N"))) : null, ct).ConfigureAwait(false);
+        var clientName = options.Value.ResolvedHttpClientName;
+        var (response, json) = await OAuthHttpProtocol.PostFormJsonDocumentAsync(clients, clientName, new Uri(TokenEndpoint(connectorId, method)), form, clock, null, ct).ConfigureAwait(false);
         using (json)
         {
             var root = json.RootElement;
@@ -88,10 +86,6 @@ public sealed class OAuthTokenExchange(
         if (trace is null || trace.BrainId != brain || trace.PayerAccountId != (caller.For?.Account ?? caller.Brain.Value))
         {
             throw new UnauthorizedAccessException("The token exchange requires the current owner's compute trace.");
-        }
-        if (operations.GetOperation(operation).Integration != method.IntegrationId)
-        {
-            throw new InvalidOperationException("The OAuth operation must belong to its declared integration.");
         }
         return operation;
     }

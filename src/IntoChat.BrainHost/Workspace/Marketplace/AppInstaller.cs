@@ -1,13 +1,13 @@
 using IntoChat.Access;
 using IntoChat.Brains;
-using IntoChat.Capabilities;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;
 
 public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketplace, FeatureCatalog catalog, FeatureLoader loader,
-    ICapabilitySatisfaction capabilities, ILogger<AppInstaller> logger, ICapabilityBroker? directory = null)
+    ICapabilitySatisfaction capabilities, ILogger<AppInstaller> logger, IIdentity? directory = null)
 {
     private readonly ILogger _logger = logger;
 

@@ -17,7 +17,7 @@ internal sealed partial class ArtCraftTools(
     INeuronProxies brain,
     McpCaller caller,
     ILogger<ArtCraftTools> logger,
-    ICapabilityBroker? broker = null,
+    IStorageMounts? broker = null,
     IOperationsQuery? operations = null,
     IOptions<ArtCraftModuleOptions>? artCraftOptions = null,
     IStudioDocumentNotifier? notifier = null,

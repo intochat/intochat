@@ -19,7 +19,7 @@ internal sealed class FeatureReconciler(
     FeatureCatalog catalog,
     FeatureLoader loader,
     ILogger<FeatureReconciler> logger,
-    ICapabilityBroker? directory = null,
+    IIdentity? directory = null,
     IHostApplicationLifetime? lifetime = null,
     IServiceProvider? services = null)
     : IntoChat.Neurons.Neuron, IFeatureReconciler
@@ -33,7 +33,7 @@ internal sealed class FeatureReconciler(
         token.ThrowIfCancellationRequested();
 
         var brainId = Id.Brain.Value;
-        if (directory is null || await (await directory.Identity(token)).KindOf(brainId, token) != BrainKind.Circle)
+        if (directory is null || await directory.KindOf(brainId, token) != BrainKind.Circle)
         {
             await InstallMissingAsync(brainId, token).ConfigureAwait(true);
             await SeedDefaultBehaviorsAsync(brainId, token).ConfigureAwait(true);

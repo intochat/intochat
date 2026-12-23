@@ -64,10 +64,7 @@ internal static class AIClients
                 provider.GetRequiredService<IAiCredentials>(),
                 ct),
             GenerationOf(provider, card.Provider));
-        IEmbeddingGenerator<string, Embedding<float>> limited = new LimitedEmbeddingGenerator(inner, provider.GetRequiredService<ProviderExecutionLimiter>());
-        return provider.GetService<ICostMeter>() is { } meter
-            ? new MeteringEmbeddingGenerator(limited, meter, FundingOf(card.Provider), card.Id.Value, provider.GetRequiredService<ILogger<MeteringEmbeddingGenerator>>())
-            : limited;
+        return new LimitedEmbeddingGenerator(inner, provider.GetRequiredService<ProviderExecutionLimiter>());
     }
 
     private static IEmbeddingGenerator<string, Embedding<float>> BuildDeviceEmbedder(IServiceProvider provider, ModelCard card)
@@ -76,10 +73,7 @@ internal static class AIClients
             ?? throw new InvalidOperationException($"No local embedding runtime is registered for '{card.Id.Value}'.");
         var inner = runtime.Embed(card.Id)
             ?? throw new InvalidOperationException($"Runtime '{runtime.Id.Value}' does not support embeddings for '{card.Id.Value}'.");
-        IEmbeddingGenerator<string, Embedding<float>> limited = new LimitedEmbeddingGenerator(inner, provider.GetRequiredService<ProviderExecutionLimiter>());
-        return provider.GetService<ICostMeter>() is { } meter
-            ? new MeteringEmbeddingGenerator(limited, meter, Funding.Local, card.Id.Value, provider.GetRequiredService<ILogger<MeteringEmbeddingGenerator>>())
-            : limited;
+        return new LimitedEmbeddingGenerator(inner, provider.GetRequiredService<ProviderExecutionLimiter>());
     }
 
     private sealed class TopologyAiOptionsPostConfigure(IServiceProvider services) : IPostConfigureOptions<AIOptions>
@@ -94,12 +88,6 @@ internal static class AIClients
             }
         }
     }
-
-    private static Funding FundingOf(AiProvider provider)
-        => AiIntegrations.KeyedProviders.Contains(provider) ? Funding.Integration : Funding.Local;
-
-    private static Funding FundingOf(string provider)
-        => Enum.TryParse<AiProvider>(provider, out var parsed) ? FundingOf(parsed) : Funding.Local;
 
     private static Func<CancellationToken, Task<long>> GenerationOf(IServiceProvider services, AiProvider provider)
         => ct => AiIntegrations.KeyedProviders.Contains(provider)
@@ -119,10 +107,6 @@ internal static class AIClients
         if (!supportsTools) { pipeline = StripUnsupportedTools(pipeline, rejectUnsupportedTools); }
         if (useFunctionInvocation) { pipeline = pipeline.UseFunctionInvocation(); }
         pipeline = pipeline.UseOpenTelemetry(loggerFactory: resolvedLoggerFactory, sourceName: $"{TelemetrySource}.{telemetryName}", configure: t => t.EnableSensitiveData = configuration.Telemetry.EnableSensitiveData ?? false);
-        if (meterProvider is not null && meterModel is not null && provider.GetService<ICostMeter>() is { } meter)
-        {
-            pipeline = pipeline.Use(inner => new MeteringChatClient(inner, meter, FundingOf(meterProvider), meterModel, resolvedLoggerFactory.CreateLogger<MeteringChatClient>()));
-        }
         if (provider.GetService<ProviderExecutionLimiter>() is { } limiter) { pipeline = pipeline.Use(inner => new LimitedChatClient(inner, limiter)); }
         return pipeline.Build(provider);
     }

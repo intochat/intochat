@@ -13,7 +13,7 @@ internal sealed record FilesStartedCommand(
     string? ItemId,
     string Action);
 
-internal sealed class FilesCommandService(ICapabilityBroker broker, IOperations operations)
+internal sealed class FilesCommandService(IStorageMounts broker, IOperations operations)
 {
     public async Task<FilesStartedCommand> CreateFolderAsync(
         BrainId brain, string connection, string parentFolderId, string name, CancellationToken ct = default)
@@ -95,7 +95,7 @@ internal sealed class FilesCommandService(ICapabilityBroker broker, IOperations 
     }
 
     private async Task<IStorage> ResolveStorageAsync(BrainId brain, StorageConnectionKey connection, CancellationToken ct)
-        => (await broker.ResolveAll<IStorage>(brain, ct).ConfigureAwait(false))
+        => (await broker.ListAsync(brain, ct).ConfigureAwait(false))
             .FirstOrDefault(item => string.Equals(item.ConnectionKey, connection.Value, StringComparison.Ordinal))?.Capability
             ?? throw new Unavailable(null);
 

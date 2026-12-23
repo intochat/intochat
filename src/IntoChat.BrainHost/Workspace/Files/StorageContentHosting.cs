@@ -70,7 +70,7 @@ internal static class StorageContentHosting
         if (parsed.Relative.Length == 0) { return EndpointErrorResults.Error(StatusCodes.Status400BadRequest, "The path names no file."); }
 
         var brain = new BrainId(brainId);
-        var files = new BrainWorkspaceFiles(http.RequestServices.GetRequiredService<ICapabilityBroker>(), brain);
+        var files = new BrainWorkspaceFiles(http.RequestServices.GetRequiredService<IStorageMounts>(), brain);
         var slash = parsed.Relative.LastIndexOf('/');
         var (folderPath, name) = slash < 0 ? ("", parsed.Relative) : (parsed.Relative[..slash], parsed.Relative[(slash + 1)..]);
         try
@@ -140,7 +140,7 @@ internal static class StorageContentHosting
 
     private static async Task<IStorage> Storage(IServiceProvider services, BrainId brain, string key, CancellationToken ct)
     {
-        var connections = await services.GetRequiredService<ICapabilityBroker>().ResolveAll<IStorage>(brain, ct).ConfigureAwait(false);
+        var connections = await services.GetRequiredService<IStorageMounts>().ListAsync(brain, ct).ConfigureAwait(false);
         return connections.FirstOrDefault(connection => string.Equals(connection.ConnectionKey, key, StringComparison.Ordinal))?.Capability
             ?? throw new NotFound(new ItemId(key));
     }

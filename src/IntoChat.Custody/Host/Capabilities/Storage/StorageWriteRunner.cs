@@ -30,10 +30,10 @@ public sealed class StorageWriteRunner(StorageOwner owner, StorageWriteResult re
         }
         var connection = source ?? target ?? throw new ArgumentException("The plan names neither a source nor a target folder.", nameof(plan));
         if (plan.DryRun) { return new OperationResult.Planned([Step(plan, connection.ConnectionKey)]); }
-        var effective = await ApplyConflict(connection.Capability, plan, ct).ConfigureAwait(false);
+        var effective = await ApplyConflict(connection.Storage, plan, ct).ConfigureAwait(false);
         if (effective is null) { return new OperationResult.Failed("conflict", $"storage conflict: {plan.Name ?? plan.Source?.Value}"); }
         await operation.Report(0).ConfigureAwait(false);
-        var done = await Write(connection.Capability, effective, ct).ConfigureAwait(false);
+        var done = await Write(connection.Storage, effective, ct).ConfigureAwait(false);
         if (done is OperationResult.Succeeded) { await operation.Report(1).ConfigureAwait(false); }
         return done;
     }
@@ -51,23 +51,23 @@ public sealed class StorageWriteRunner(StorageOwner owner, StorageWriteResult re
         return StorageConfirmation.For("cf-" + Guid.NewGuid().ToString("N"), plan, cross, name, storage, source?.Label ?? storage, folder, sourceFolder);
     }
 
-    private static async Task<string> ParentNameOf(CapabilityConnection<IStorage>? connection, ItemId? item, CancellationToken ct)
+    private static async Task<string> ParentNameOf(StorageMount? connection, ItemId? item, CancellationToken ct)
     {
         if (connection is null || item is not { } id) { return string.Empty; }
         try
         {
-            var ancestors = await connection.Capability.Ancestors(id, ct).ConfigureAwait(false);
+            var ancestors = await connection.Storage.Ancestors(id, ct).ConfigureAwait(false);
             return ancestors.Count > 0 ? ancestors[^1].Name : string.Empty;
         }
         catch (StorageException) { return string.Empty; }
     }
 
-    private static async Task<string> NameOf(CapabilityConnection<IStorage>? connection, ItemId? item, CancellationToken ct)
+    private static async Task<string> NameOf(StorageMount? connection, ItemId? item, CancellationToken ct)
     {
         if (connection is null || item is not { } id) { return "this item"; }
         try
         {
-            var name = (await connection.Capability.Stat(id, ct).ConfigureAwait(false)).Name;
+            var name = (await connection.Storage.Stat(id, ct).ConfigureAwait(false)).Name;
             return string.IsNullOrWhiteSpace(name) ? connection.Label : name;
         }
         catch (StorageException)

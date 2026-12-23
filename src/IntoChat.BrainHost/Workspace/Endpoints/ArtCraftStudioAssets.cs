@@ -86,7 +86,7 @@ internal static partial class ArtCraftStudioAssets
 
     private static async Task<IReadOnlyList<StudioRecentEntry>> ListWorkspaceStudioFilesAsync(string brain, ArtCraftAppDescriptor descriptor, HttpContext context, CancellationToken ct)
     {
-        if (context.RequestServices.GetService(typeof(ICapabilityBroker)) is not ICapabilityBroker broker) { return []; }
+        if (context.RequestServices.GetService(typeof(IStorageMounts)) is not IStorageMounts broker) { return []; }
         var logger = context.RequestServices.GetService(typeof(ILoggerFactory)) is ILoggerFactory lf ? lf.CreateLogger(typeof(ArtCraftStudioAssets)) : null;
         try
         {
@@ -99,7 +99,7 @@ internal static partial class ArtCraftStudioAssets
         }
     }
 
-    private static async Task<IReadOnlyList<StudioRecentEntry>> WalkStudioFilesAsync(ICapabilityBroker broker, BrainId brainId, ArtCraftAppDescriptor descriptor, DateTimeOffset now, CancellationToken ct)
+    private static async Task<IReadOnlyList<StudioRecentEntry>> WalkStudioFilesAsync(IStorageMounts broker, BrainId brainId, ArtCraftAppDescriptor descriptor, DateTimeOffset now, CancellationToken ct)
     {
         var storage = await new BrainWorkspaceFiles(broker, brainId).Storage(ct).ConfigureAwait(false);
         var roots = await storage.Roots(ct).ConfigureAwait(false);
