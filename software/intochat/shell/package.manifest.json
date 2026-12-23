@@ -1,0 +1,28 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "shell"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Shell",
+  "description": "Primary desktop, web, and mobile UI client shell for IntoChat OS.",
+  "isolation": "HostTrusted",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "hosting": {
+    "resourceName": "shell",
+    "environment": {
+      "INTOCHATOS_SHELL": "desk",
+      "INTOCHATOS_CHAT": "main"
+    },
+    "optionsSection": "IntoChatOS:Modules:shell:Options"
+  },
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [],
+  "requires": [],
+  "extends": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

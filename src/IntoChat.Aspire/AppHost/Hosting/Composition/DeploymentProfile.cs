@@ -48,7 +48,7 @@ public sealed record DeploymentProfile
             Topology = topology,
             Home = IntoChatOSHome.Resolve(configuration),
             UiPort = configuration.GetValue(UiPortKey, DefaultUiPort),
-            ShellEnabled = configuration.GetValue(IntoChatOSNames.ShellEnabledKey, HasLocalFlutterPackage(builder.AppHostDirectory)),
+            ShellEnabled = configuration.GetValue(IntoChatOSNames.ShellEnabledKey, HasLocalShellUi(builder.AppHostDirectory)),
             FrontEnabled = configuration.GetValue(IntoChatOSNames.FrontEnabledKey, true),
             ModuleOverrides = overrides,
             Orleans = orleans,
@@ -85,7 +85,7 @@ public sealed record DeploymentProfile
         return disabled;
     }
 
-    private static bool HasLocalFlutterPackage(string appHostDirectory)
+    private static bool HasLocalShellUi(string appHostDirectory)
     {
         for (var current = new DirectoryInfo(Path.GetFullPath(appHostDirectory)); current is not null; current = current.Parent)
         {

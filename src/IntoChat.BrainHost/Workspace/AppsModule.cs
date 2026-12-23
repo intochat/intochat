@@ -37,18 +37,20 @@ public sealed partial class WorkspaceModule
         ConfigureCatalogAndSandbox(services);
         ConfigureShellServices(services, configuration);
 
-        if (LocalRunDefaults.IsEnabled(configuration, FlutterHosting.ModuleName))
+        if (LocalRunDefaults.IsEnabled(configuration, ShellHosting.ModuleName)
+            && LocalRunDefaults.IsEnabled(configuration, "flutter"))
         {
-            FlutterHosting.ConfigureServices(services, configuration);
+            ShellHosting.ConfigureServices(services, configuration);
         }
 
         services.AddNeuronProxies();
         _ = services.AddModuleEndpoints(endpoints =>
         {
             MapEndpoints(endpoints);
-            if (LocalRunDefaults.IsEnabled(configuration, FlutterHosting.ModuleName))
+            if (LocalRunDefaults.IsEnabled(configuration, ShellHosting.ModuleName)
+                && LocalRunDefaults.IsEnabled(configuration, "flutter"))
             {
-                FlutterHosting.MapEndpoints(endpoints);
+                ShellHosting.MapEndpoints(endpoints);
             }
         });
     }

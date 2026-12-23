@@ -6,9 +6,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Modules.Flutter;
 
-public static class FlutterHosting
+public static class ShellHosting
 {
-    public const string ModuleName = "flutter";
+    public const string ModuleName = "shell";
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

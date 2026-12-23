@@ -13,7 +13,7 @@ abstract final class NodeContracts {
     ),
     'view': NodeContract(
       'IntoChat.Modules.Flutter.Views.IView',
-      'FlutterViewChanged',
+      'ViewChanged',
     ),
     'webbrowser': NodeContract(
       'IntoChat.Modules.Flutter.WebBrowser.IWebBrowser',

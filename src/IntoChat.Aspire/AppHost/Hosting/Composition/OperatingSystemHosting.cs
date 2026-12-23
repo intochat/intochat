@@ -2,7 +2,6 @@ using Aspire.Hosting.Yarp;
 using IntoChat.Mesh.Hosting;
 using IntoChat.Host.Cluster;
 using IntoChat.Modules.Devices.Aspire.Hosting;
-using IntoChat.Modules.Flutter.Aspire.Hosting;
 using IntoChat.Modules.Microsoft.Orleans;
 
 namespace IntoChat.Aspire.Hosting;
@@ -35,7 +34,7 @@ public static class OperatingSystemHosting
             .WithHttpIdentity();
         if (profile.ShellEnabled && os.ShowsShortNames)
         {
-            os = os.WithHosting<FlutterModuleHosting>();
+            os = os.AddDevShell();
         }
 
         return os.Resource;
