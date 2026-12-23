@@ -79,28 +79,9 @@ public sealed record Surface(
     string? Subtitle = null,
     double Padding = 18) : Node
 {
-    private readonly UiStyle? _style;
+    public bool Equals(Surface? other) => other is not null && Kind == other.Kind && Title == other.Title && Subtitle == other.Subtitle && Padding.Equals(other.Padding) && Children.SequenceEqual(other.Children);
 
-    [JsonIgnore]
-    public UiStyle? Style
-    {
-        get => _style;
-        init => _style = value;
-    }
-
-    [JsonPropertyName("style")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public JsonElement? StyleWire
-    {
-        get => _style?.ToWireJsonElement();
-        init => _style = value is { ValueKind: not JsonValueKind.Null and not JsonValueKind.Undefined }
-            ? UiStyle.FromWireJsonElement(value)
-            : null;
-    }
-
-    public bool Equals(Surface? other) => other is not null && Kind == other.Kind && Title == other.Title && Subtitle == other.Subtitle && Padding.Equals(other.Padding) && Equals(_style, other._style) && Children.SequenceEqual(other.Children);
-
-    public override int GetHashCode() => HashCode.Combine(Kind, Title, Children.Count, _style);
+    public override int GetHashCode() => HashCode.Combine(Kind, Title, Children.Count);
 }
 
 public sealed record Divider(string? Label = null) : Node;

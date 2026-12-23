@@ -6,10 +6,8 @@ public readonly record struct ButtonBuilder
 {
     private string? ExplicitKey { get; init; }
     private string LabelText { get; init; }
-    private ButtonMixPreset Preset { get; init; }
+    private ButtonVariant BaseVariant { get; init; }
     private string Tone { get; init; }
-    private UiStyle? ExplicitStyle { get; init; }
-    private Func<UiStyleBuilder, UiStyleBuilder>? StyleRefinement { get; init; }
     private string? IconSlug { get; init; }
     private bool IsSmall { get; init; }
     private ButtonVariant? ExplicitVariant { get; init; }
@@ -24,10 +22,10 @@ public readonly record struct ButtonBuilder
     private string? AccessibleName { get; init; }
     private Intent? BoundIntent { get; init; }
 
-    internal ButtonBuilder(string label, ButtonMixPreset preset, string tone, string? icon = null, bool small = false)
+    internal ButtonBuilder(string label, ButtonVariant variant, string tone, string? icon = null, bool small = false)
     {
         LabelText = label ?? string.Empty;
-        Preset = preset;
+        BaseVariant = variant;
         Tone = tone;
         IconSlug = icon;
         IsSmall = small;
@@ -59,29 +57,6 @@ public readonly record struct ButtonBuilder
 
     public ButtonBuilder Shortcut(string keys)
         => this with { TrailingNode = string.IsNullOrWhiteSpace(keys) ? null : new KeyCap(keys.Trim(), Flat: true) };
-
-    public ButtonBuilder Style(UiStyle style)
-    {
-        ArgumentNullException.ThrowIfNull(style);
-        return this with { ExplicitStyle = style, StyleRefinement = null };
-    }
-
-    public ButtonBuilder Style(UiStyleBuilder style)
-    {
-        ArgumentNullException.ThrowIfNull(style);
-        return this with { ExplicitStyle = style.Build(), StyleRefinement = null };
-    }
-
-    public ButtonBuilder Style(Func<UiStyleBuilder, UiStyleBuilder> configure)
-    {
-        ArgumentNullException.ThrowIfNull(configure);
-        var previous = StyleRefinement;
-        return this with
-        {
-            ExplicitStyle = null,
-            StyleRefinement = previous is null ? configure : builder => configure(previous(builder)),
-        };
-    }
 
     public ButtonBuilder Disabled(bool disabled = true)
         => disabled ? this with { IsDisabled = true } : this;
@@ -116,18 +91,17 @@ public readonly record struct ButtonBuilder
     {
         var label = LabelText ?? string.Empty;
         var key = ExplicitKey ?? SlugifyKey("btn", label.Length > 0 ? label : (IconSlug ?? "action"));
-        var command = BoundCommand;
-        if (command is not null && GuardReason is not null) { command = CommandMetadata.WithHint(command, GuardReason, tooltip: null); }
-        return new Button(key, label, command, BoundIntent, !IsDisabled, Tone ?? ButtonTone.Neutral, AccessibleName ?? "", TooltipText)
+        var variant = ExplicitVariant ?? BaseVariant;
+        return new Button(key, label, BoundCommand, BoundIntent, !IsDisabled, Tone ?? ButtonTone.Neutral, AccessibleName ?? "", TooltipText)
         {
-            Style = ResolveStyle(),
             Icon = IconSlug,
             Small = IsSmall,
-            Variant = ResolveVariant(),
+            Variant = variant,
             Size = ExplicitSize,
             Loading = IsLoading,
             Leading = LeadingNode,
             Trailing = TrailingNode,
+            GuardReason = GuardReason,
         };
     }
 
@@ -137,22 +111,6 @@ public readonly record struct ButtonBuilder
     {
         return builder.ToButton();
     }
-
-    private ButtonVariant ResolveVariant() => ExplicitVariant ?? Preset switch
-    {
-        ButtonMixPreset.Primary => ButtonVariant.Primary,
-        ButtonMixPreset.Soft => ButtonVariant.Soft,
-        ButtonMixPreset.Ghost => ButtonVariant.Ghost,
-        ButtonMixPreset.DangerPrimary => ButtonVariant.DangerPrimary,
-        ButtonMixPreset.Danger => ButtonVariant.DangerSecondary,
-        ButtonMixPreset.Link => ButtonVariant.Link,
-        _ => ButtonVariant.Secondary,
-    };
-
-    private UiStyle ResolveStyle()
-        => ExplicitStyle ?? (StyleRefinement is not null
-            ? StyleRefinement(OsMixStyles.ForButtonPreset(Preset, IsSmall)).Build()
-            : OsMixStyles.ForButtonPreset(Preset, IsSmall).Build());
 
     internal static string SlugifyKey(string prefix, string text)
     {

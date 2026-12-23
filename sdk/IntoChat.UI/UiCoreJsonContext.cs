@@ -8,8 +8,6 @@ using IntoChat.Units;
 namespace IntoChat.UI;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-[JsonSerializable(typeof(UiStyle))]
-[JsonSerializable(typeof(UiStyleBuilder))]
 [JsonSerializable(typeof(Command))]
 [JsonSerializable(typeof(PublishedView))]
 [JsonSerializable(typeof(View))]
