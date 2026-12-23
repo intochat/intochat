@@ -71,8 +71,7 @@ internal sealed partial class SkillPackagerNeuron(
         var (headRefs, weightBlobs) = await ExportMatchedHeadsAsync(normId, slug, prefixes, scripts, ct).ConfigureAwait(true);
         var (bddPass, bddTotal, bddErrors, peBlobs) = await SkillPackagerVerification.RunAsync(scripts, features, services, roslynBridge, _logger, ct).ConfigureAwait(true);
         if (bddErrors.Count > 0) { return new(false, null, new(false, [.. bddErrors], 0L, string.Empty), Error: string.Join("; ", bddErrors)); }
-        var gym = Context.ClassOf("ai.training-gym") is not null ? Brain.Get<ITrainingGym>(ITrainingGym.DefaultKey) : null;
-        var eval = await SkillPackagerVerification.ResolveEvalMetricsAsync(gym, headRefs, _logger, ct).ConfigureAwait(true);
+        var eval = SkillPackagerVerification.ResolveEvalMetrics(headRefs);
         var now = _clock.GetUtcNow();
         var manifest = new SkillManifest(normId, publisher, cleanVersion, title, summary, "sparkles", "Skill", reqEntities,
             headRefs.Count, expertise?.Zettels?.Length ?? 0, expertise?.Rules?.Length ?? 0, scripts.Length, features.Length, 0L, string.Empty, now, screenKeys);
