@@ -10,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Orleans.Journaling;
-using Orleans.Storage;
 
 namespace IntoChat.Persistence;
 
@@ -22,15 +21,6 @@ public static class PostgresSiloHosting
         var home = ResolveOrRegisterHome(silo.Services, silo.Configuration);
         RegisterCoreStorageSuite(silo.Services, home);
 
-        _ = silo.AddJournalStorage<PostgresJournalStorageProvider>(
-            "Default",
-            static sp =>
-            {
-                var stateStore = sp.GetRequiredService<IBrainStateStore>();
-                var metaStore = stateStore as IBrainJournalMetadataStore ?? sp.GetRequiredService<InMemoryBrainStateStore>();
-                return new PostgresJournalStorageProvider(stateStore, metaStore, sp.GetService<IOptions<JournaledStateManagerOptions>>());
-            });
-
         var pgConn = ResolvePostgresConnectionString(silo.Configuration);
         if (!string.IsNullOrWhiteSpace(pgConn))
         {
@@ -38,12 +28,13 @@ public static class PostgresSiloHosting
             _ = silo.Services.AddSingleton(dataSource);
             _ = silo.Services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>>(new PostgresSchemaLifecycle(dataSource));
             _ = silo.UseIntoChatOrleansPostgres(pgConn, singleSiloLocal: false, sharedDataSource: dataSource);
+            RegisterPostgresJournalStorage(silo);
             return;
         }
 
         if (home.IsInMemory || string.Equals(silo.Configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
         {
-            ConfigureInMemoryGrainStores(silo.Services);
+            ConfigureInMemoryGrainStores(silo);
             return;
         }
 
@@ -53,21 +44,7 @@ public static class PostgresSiloHosting
         _ = silo.Services.AddSingleton(embeddedDataSource);
         _ = silo.Services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>>(new PostgresSchemaLifecycle(embeddedDataSource));
         _ = silo.UseIntoChatOrleansPostgres(embeddedPg.ConnectionString, singleSiloLocal: embeddedPg.IsEmbedded, sharedDataSource: embeddedDataSource);
-    }
-
-    public static void ConfigureSovereignOrleansStores(IServiceCollection services, IConfiguration? configuration = null)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        var home = ResolveOrRegisterHome(services, configuration);
-        RegisterCoreStorageSuite(services, home);
-
-        if ((configuration is not null && !string.IsNullOrWhiteSpace(ResolvePostgresConnectionString(configuration)))
-            || (!home.IsInMemory && !string.Equals(configuration?["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase)))
-        {
-            return;
-        }
-
-        ConfigureInMemoryGrainStores(services);
+        RegisterPostgresJournalStorage(silo);
     }
 
     internal static string? ResolvePostgresConnectionString(IConfiguration configuration)
@@ -75,18 +52,27 @@ public static class PostgresSiloHosting
             ?? configuration.GetConnectionString("postgres")
             ?? configuration["IntoChatOS:Storage:PostgresConnectionString"];
 
+    private static void RegisterPostgresJournalStorage(ISiloBuilder silo)
+        => _ = silo.AddJournalStorage<PostgresJournalStorageProvider>(
+            "Default",
+            static sp =>
+            {
+                var stateStore = sp.GetRequiredService<IBrainStateStore>();
+                var metaStore = stateStore as IBrainJournalMetadataStore
+                    ?? throw new InvalidOperationException($"Registered {nameof(IBrainStateStore)} ({stateStore.GetType().Name}) must implement {nameof(IBrainJournalMetadataStore)}.");
+                return new PostgresJournalStorageProvider(stateStore, metaStore, sp.GetService<IOptions<JournaledStateManagerOptions>>());
+            });
+
     private static void RegisterCoreStorageSuite(IServiceCollection services, SovereignHome home)
     {
         if (services.Any(static d => d.ServiceType == typeof(IBrainStateStore))) { return; }
         _ = services.AddSingleton(home);
-        services.TryAddSingleton<InMemoryBrainStateStore>();
-        services.TryAddSingleton<InMemoryBrainGraphStore>();
-        services.TryAddSingleton<InMemoryTableStore>();
         services.TryAddSingleton<DigitalBrain.Runtime.Orleans.Persistence.InMemoryBrainPersistenceStore>();
         services.TryAddSingleton<IntoChat.Persistence.Memory.InMemoryMemoryStore>();
         services.TryAddSingleton<IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore>();
         services.Replace(ServiceDescriptor.Singleton<IBrainStateStore>(static sp =>
-            sp.GetService<PostgresBrainStateStore>() ?? (IBrainStateStore)sp.GetRequiredService<InMemoryBrainStateStore>()));
+            sp.GetService<PostgresBrainStateStore>()
+            ?? throw new InvalidOperationException("No durable PostgresBrainStateStore is registered.")));
         services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Runtime.Orleans.Persistence.IBrainPersistenceStore>(static sp =>
             sp.GetService<NpgsqlDataSource>() is { } ds
                 ? new PostgresBrainPersistenceStore(ds)
@@ -105,36 +91,18 @@ public static class PostgresSiloHosting
                 : sp.GetRequiredService<IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore>()));
         services.TryAddSingleton<IBrainCasStore>(sp => new SealedCasBlobStore(home, sp.GetService<IntoChat.Host.Custody.IMasterKeyCustody>()));
         services.TryAddSingleton<IBrainGraphStore, RelateDbBrainGraphStore>();
-        services.TryAddSingleton<IntoChat.Modules.Postgres.Tables.ITableStore>(static sp => sp.GetRequiredService<InMemoryTableStore>());
         services.TryAddSingleton<Microsoft.AspNetCore.DataProtection.Repositories.IXmlRepository>(static sp =>
             new BrainStateDataProtectionRepository(sp.GetRequiredService<IBrainStateStore>()));
     }
 
-    private static void ConfigureInMemoryGrainStores(IServiceCollection services)
+    private static void ConfigureInMemoryGrainStores(ISiloBuilder silo)
     {
-        HashSet<string> stores =
-        [
-            "Default",
-            IntoChatOSNames.PlatformGrainStorage,
-            IntoChatOSNames.ClusterGrainStorage,
-            IntoChatOSNames.GrainState,
-            HostOrleansPostgresExtensions.BrainStateStorageName,
-        ];
-
-        foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IGrainStorage) && d.ServiceKey is string key && stores.Contains(key)).ToArray())
-        {
-            _ = services.Remove(descriptor);
-        }
-
-        foreach (var name in stores)
-        {
-            var captured = name;
-            _ = services.AddKeyedSingleton<IGrainStorage>(captured, (sp, _) => new BrainStateGrainStorage(
-                captured, sp.GetRequiredService<IBrainStateStore>(), sp.GetRequiredService<IGrainStorageSerializer>()));
-        }
-
-        _ = services.RemoveAll<IReminderTable>();
-        _ = services.AddSingleton<IReminderTable, InMemoryReminderTable>();
+        _ = silo.AddMemoryGrainStorageAsDefault();
+        _ = silo.AddMemoryGrainStorage(IntoChatOSNames.PlatformGrainStorage);
+        _ = silo.AddMemoryGrainStorage(IntoChatOSNames.ClusterGrainStorage);
+        _ = silo.AddMemoryGrainStorage(IntoChatOSNames.GrainState);
+        _ = silo.AddMemoryGrainStorage(HostOrleansPostgresExtensions.BrainStateStorageName);
+        _ = silo.UseInMemoryReminderService();
     }
 
     private static SovereignHome ResolveOrRegisterHome(IServiceCollection services, IConfiguration? configuration)

@@ -7,7 +7,7 @@ namespace IntoChat.Modules.Infrastructure.Storage;
 public sealed class RelateDbBrainGraphStore(IRelateGraphs graphs, IBrainGraphStore? fallback = null) : IBrainGraphStore
 {
     private readonly IRelateGraphs _graphs = graphs ?? throw new ArgumentNullException(nameof(graphs));
-    private readonly IBrainGraphStore _fallback = fallback ?? new InMemoryBrainGraphStore();
+    private readonly IBrainGraphStore? _fallback = fallback;
 
     public async ValueTask UpsertGraphBatchAsync(
         BrainId brain,
@@ -22,8 +22,13 @@ public sealed class RelateDbBrainGraphStore(IRelateGraphs graphs, IBrainGraphSto
         var store = _graphs.For(brain);
         if (!store.IsAvailable)
         {
-            await _fallback.UpsertGraphBatchAsync(brain, nodes, edges, ct).ConfigureAwait(false);
-            return;
+            if (_fallback is not null)
+            {
+                await _fallback.UpsertGraphBatchAsync(brain, nodes, edges, ct).ConfigureAwait(false);
+                return;
+            }
+
+            throw new InvalidOperationException($"Graph store unavailable for brain '{brain.Value}'.");
         }
 
         await PersistGraphRecordsAsync(store, nodes, edges, ct).ConfigureAwait(false);
@@ -43,7 +48,12 @@ public sealed class RelateDbBrainGraphStore(IRelateGraphs graphs, IBrainGraphSto
         var store = _graphs.For(brain);
         if (!store.IsAvailable)
         {
-            return await _fallback.QueryAsync(brain, query, parameters, limits, ct).ConfigureAwait(false);
+            if (_fallback is not null)
+            {
+                return await _fallback.QueryAsync(brain, query, parameters, limits, ct).ConfigureAwait(false);
+            }
+
+            throw new InvalidOperationException($"Graph store unavailable for brain '{brain.Value}'.");
         }
 
         var res = await store.QueryBoundedAsync(query, parameters, new RelateQueryBounds(limits.MaxRows, limits.AllowWrites), ct).ConfigureAwait(false);
@@ -68,7 +78,12 @@ public sealed class RelateDbBrainGraphStore(IRelateGraphs graphs, IBrainGraphSto
             }
         }
 
-        return await _fallback.LoadWorkingEdgesAsync(brain, maxEdges, ct).ConfigureAwait(false);
+        if (_fallback is not null)
+        {
+            return await _fallback.LoadWorkingEdgesAsync(brain, maxEdges, ct).ConfigureAwait(false);
+        }
+
+        return [];
     }
 
     private static async ValueTask PersistGraphRecordsAsync(

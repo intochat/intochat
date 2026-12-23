@@ -1,11 +1,8 @@
 using System.Reflection;
 using IntoChat.Capabilities;
 using IntoChat.Host.Configuration;
-using IntoChat.Host.Custody;
 using IntoChat.Host.Devices;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Host.Storage;
-using IntoChat.Host.Strategies;
 using IntoChat.Mesh;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
@@ -51,7 +48,7 @@ public sealed class InfrastructureModule : IModule
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        RegisterStorageStores(services, configuration);
+        RegisterStorageStores(services);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppStorageHook, TableStorageHook>());
 
         RelateDbHosting.ConfigureServices(services, configuration);
@@ -66,24 +63,18 @@ public sealed class InfrastructureModule : IModule
         _ = services.AddModuleEndpoints(NotificationsEndpoints.Map);
     }
 
-    private static void RegisterStorageStores(IServiceCollection services, IConfiguration configuration)
+    private static void RegisterStorageStores(IServiceCollection services)
     {
         services.TryAddSingleton<IGraphBCsrStore>(static sp =>
             sp.GetService<Npgsql.NpgsqlDataSource>() is { } ds
                 ? new IntoChat.Persistence.Postgres.PostgresGraphBCsrStore(ds)
                 : new IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore());
-        services.TryAddSingleton<InMemoryBrainGraphStore>();
         services.TryAddSingleton<IBrainGraphStore>(sp =>
             sp.GetService<RelateDbBrainGraphStore>()
             ?? new RelateDbBrainGraphStore(
                 sp.GetRequiredService<IRelateGraphs>(),
                 sp.GetService<Npgsql.NpgsqlDataSource>() is { } ds
                     ? new PostgresBrainGraphStore(ds)
-                    : sp.GetRequiredService<InMemoryBrainGraphStore>()));
-        services.TryAddSingleton<InMemoryTableStore>();
-        if (!string.Equals(configuration[LocalRunDefaults.EnabledKey("postgres")], "true", StringComparison.OrdinalIgnoreCase))
-        {
-            services.TryAddSingleton<ITableStore>(static sp => sp.GetRequiredService<InMemoryTableStore>());
-        }
+                    : null));
     }
 }
