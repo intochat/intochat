@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Contracts.Decisions;
-using IntoChat.Graph;
 using IntoChat.State;
 using Microsoft.Extensions.Logging;
 
@@ -17,10 +16,10 @@ internal sealed partial class LocalVectorJsonContext : JsonSerializerContext;
 internal static partial class LocalVectorIndexHelpers
 {
     internal static readonly VectorTag DefaultVectorTag = new(
-        Encoder: "procrustes-384",
+        Encoder: "canonical-384",
         ReaderRevision: 1,
         Representation: "aligned-384",
-        Dimensions: ProcrustesCompassAligner.CanonicalDimensions,
+        Dimensions: EmbeddingGuard.CanonicalDimensions,
         Fields: ["title", "text"]);
 
     internal static HashSet<string> TokenizeBilingual(string? text)

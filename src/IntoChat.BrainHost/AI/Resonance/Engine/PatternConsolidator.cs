@@ -1,4 +1,6 @@
 
+using System.Numerics.Tensors;
+
 namespace IntoChat.Graph;
 
 internal static class PatternConsolidator
@@ -69,38 +71,32 @@ internal static class PatternConsolidator
         return promotedId;
     }
 
-    public static float[] ComputeParallelCentroid(IReadOnlyList<float[]> compassEmbeddings, int targetDimensions, ProcrustesCompassAligner? aligner)
+    public static float[] ComputeParallelCentroid(IReadOnlyList<float[]> compassEmbeddings, int targetDimensions = 0)
     {
         ArgumentNullException.ThrowIfNull(compassEmbeddings);
         var valid = compassEmbeddings.Where(static v => v is { Length: > 0 }).ToArray();
         if (valid.Length == 0) { return []; }
-        if (aligner is not null) { return aligner.ComputeAlignedCentroid(valid); }
         var firstLen = valid[0].Length;
         var dim = targetDimensions > 0 ? targetDimensions
-            : (valid.All(v => v.Length == firstLen) ? firstLen : Math.Min(ProcrustesCompassAligner.CanonicalDimensions, valid.Max(static v => v.Length)));
+            : (valid.All(v => v.Length == firstLen) ? firstLen : Math.Min(384, valid.Max(static v => v.Length)));
         var sum = new float[dim];
         foreach (var vec in valid)
         {
             var projected = ProjectCentroidMember(vec, dim);
-            GraphVectorMath.NormalizeInPlace(projected);
-            for (var d = 0; d < dim; d++) { sum[d] += projected[d]; }
+            ResonanceArena.NormalizeInPlace(projected);
+            TensorPrimitives.Add(sum, projected, sum);
         }
-        var invK = 1f / valid.Length;
-        for (var d = 0; d < dim; d++) { sum[d] *= invK; }
-        GraphVectorMath.NormalizeInPlace(sum);
+        TensorPrimitives.Divide(sum, valid.Length, sum);
+        ResonanceArena.NormalizeInPlace(sum);
         return sum;
     }
 
     private static float[] ProjectCentroidMember(float[] vec, int dim)
     {
         if (vec.Length == dim) { return [.. vec]; }
-        if (vec.Length % dim == 0 && vec.Length <= dim * 4)
-        {
-            var folded = new float[dim];
-            for (var i = 0; i < vec.Length; i++) { folded[i % dim] += vec[i]; }
-            return folded;
-        }
-        return ProcrustesCompassAligner.ProjectOrthogonalDeterministic(vec, dim);
+        var folded = new float[dim];
+        for (var i = 0; i < vec.Length; i++) { folded[i % dim] += vec[i]; }
+        return folded;
     }
 
     public static List<StablePattern> ExtractAndMergePatterns(ResonanceArena arena, List<int> activeFrontier)

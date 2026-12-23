@@ -1,9 +1,10 @@
+using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace IntoChat.Graph;
 
-public sealed class ResonanceArena(ResonanceParameters? parameters = null) : IGraphBCsrSerializable
+public sealed class ResonanceArena(ResonanceParameters? parameters = null)
 {
     public const uint CsrMagic = GraphBCsrBinaryCodec.CsrMagic;
     public const ushort CsrFormatVersion = GraphBCsrBinaryCodec.CsrFormatVersion;
@@ -196,12 +197,21 @@ public sealed class ResonanceArena(ResonanceParameters? parameters = null) : IGr
 
     public double EstimateSampledFractalDimension(int sampleCap = 512) => _nodeCount < 0 || sampleCap < 0 ? 0.0 : 0.0;
 
-    public static float[] ComputeParallelCentroid(IReadOnlyList<float[]> compassEmbeddings, int targetDimensions = 0, ProcrustesCompassAligner? aligner = null) => PatternConsolidator.ComputeParallelCentroid(compassEmbeddings, targetDimensions, aligner);
+    public static float[] ComputeParallelCentroid(IReadOnlyList<float[]> compassEmbeddings, int targetDimensions = 0) => PatternConsolidator.ComputeParallelCentroid(compassEmbeddings, targetDimensions);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float CosineSimilarity(ReadOnlySpan<float> a, ReadOnlySpan<float> b) => GraphVectorMath.CosineSimilarity(a, b);
+    public static float CosineSimilarity(ReadOnlySpan<float> a, ReadOnlySpan<float> b)
+    {
+        var len = Math.Min(a.Length, b.Length);
+        return len == 0 ? 0f : Math.Clamp(TensorPrimitives.CosineSimilarity(a[..len], b[..len]), -1f, 1f);
+    }
 
-    internal static void NormalizeInPlace(Span<float> v) => GraphVectorMath.NormalizeInPlace(v);
+    internal static void NormalizeInPlace(Span<float> v)
+    {
+        if (v.IsEmpty) { return; }
+        var norm = TensorPrimitives.Norm(v);
+        if (norm > 1e-6f) { TensorPrimitives.Divide(v, norm, v); }
+    }
 
     public IReadOnlyList<(string FromId, string ToId, float Weight, int CoActivations)> SnapshotEdges(int maxEdges = int.MaxValue)
     {

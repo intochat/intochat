@@ -16,7 +16,6 @@ internal sealed class BrainMindNeuron(
     IGraphBCsrStore? csrStore = null,
     IBrainCasStore? casStore = null,
     SandboxedRuleExpressionEvaluator? ruleEvaluator = null,
-    ProcrustesCompassAligner? aligner = null,
     TimeProvider? clock = null) : Neuron, IBrainMind
 {
     internal const string NeuronType = "ai.mind";
@@ -25,7 +24,6 @@ internal sealed class BrainMindNeuron(
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly BrainMindRepository _repository = new(vectorStore, graphStore, csrStore, casStore, clock);
     private readonly SandboxedRuleExpressionEvaluator _ruleEvaluator = ruleEvaluator ?? new SandboxedRuleExpressionEvaluator();
-    private readonly ProcrustesCompassAligner _aligner = aligner ?? new ProcrustesCompassAligner();
     private BrainMindAggregate? _mind;
 
     internal BrainMindAggregate Mind => _mind ?? throw new InvalidOperationException("BrainMindNeuron is not activated.");
@@ -40,7 +38,6 @@ internal sealed class BrainMindNeuron(
             new BrainId(string.IsNullOrWhiteSpace(brain) ? "owner" : brain),
             _repository,
             _ruleEvaluator,
-            _aligner,
             _clock);
         return Task.CompletedTask;
     }

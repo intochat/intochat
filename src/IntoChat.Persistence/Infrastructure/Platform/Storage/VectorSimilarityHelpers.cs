@@ -1,6 +1,5 @@
 using System.Numerics.Tensors;
 using System.Text;
-using IntoChat.Graph;
 
 namespace IntoChat.Host.Storage;
 
@@ -18,14 +17,12 @@ internal static class VectorSimilarityHelpers
 
     public static double PositiveCosineSimilarity(ReadOnlySpan<float> query, ReadOnlySpan<float> candidate)
     {
-        if (query.IsEmpty || candidate.IsEmpty)
+        if (query.IsEmpty || candidate.IsEmpty || candidate.Length != query.Length)
         {
             return 0.0;
         }
 
-        var sim = candidate.Length == query.Length
-            ? TensorPrimitives.CosineSimilarity(query, candidate)
-            : TensorPrimitives.CosineSimilarity(query, ProcrustesCompassAligner.ProjectOrthogonalDeterministic(candidate, query.Length));
+        var sim = TensorPrimitives.CosineSimilarity(query, candidate);
         return !float.IsNaN(sim) && sim > 0f ? sim : 0.0;
     }
 

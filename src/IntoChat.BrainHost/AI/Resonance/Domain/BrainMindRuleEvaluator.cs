@@ -18,7 +18,7 @@ internal static class BrainMindRuleEvaluator
         CancellationToken ct)
     {
         await mind.EnsureHydratedAsync(ct);
-        var centroid = ResonanceArena.ComputeParallelCentroid(compassEmbeddings, targetDimensions: 0, aligner: mind.Aligner);
+        var centroid = ResonanceArena.ComputeParallelCentroid(compassEmbeddings, targetDimensions: 0);
         var seeds = new List<(string NodeId, float Activation)>();
 
         var hits = await mind.Repository.SearchSpotlightAsync(mind.Brain, centroid, lexicalQuery, topKSpotlight, ct);

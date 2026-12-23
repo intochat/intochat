@@ -11,7 +11,6 @@ internal sealed class BrainMindAggregate(
     BrainId brain,
     BrainMindRepository repository,
     SandboxedRuleExpressionEvaluator ruleEvaluator,
-    ProcrustesCompassAligner aligner,
     TimeProvider clock,
     Action<ResonanceVizDelta>? onVizPublished = null)
 {
@@ -39,7 +38,6 @@ internal sealed class BrainMindAggregate(
 
     internal BrainMindRepository Repository => repository;
     internal SandboxedRuleExpressionEvaluator RuleEvaluator => ruleEvaluator;
-    internal ProcrustesCompassAligner Aligner => aligner;
     internal TimeProvider Clock => clock;
     internal ConcurrentDictionary<string, ZettelKnotRecord> ZettelsById => _zettelsById;
     internal ConcurrentDictionary<string, ConsciousnessDagCommit> CommitsByCid => _commitsByCid;

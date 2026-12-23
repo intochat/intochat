@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using IntoChat.Graph;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Strategies;
 using IntoChat.Modules.AI.Resonance;
@@ -23,17 +22,11 @@ public sealed class SovereignGraphBCsrStore : IGraphBCsrStore
 
     public SovereignHome Home => _home;
 
-    public async ValueTask SaveArenaSnapshotAsync(BrainId brain, IGraphBCsrSerializable arena, CancellationToken ct = default)
+    public async ValueTask SaveSnapshotAsync(BrainId brain, ReadOnlyMemory<byte> payload, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(arena);
         ct.ThrowIfCancellationRequested();
         var brainId = NormalizeBrainId(brain);
-
-        byte[] unsealed;
-        lock (arena)
-        {
-            unsealed = arena.ExportCsrBinary();
-        }
+        var unsealed = payload.ToArray();
 
         if (_home.IsInMemory)
         {
@@ -45,14 +38,11 @@ public sealed class SovereignGraphBCsrStore : IGraphBCsrStore
         await CustodySealedFileStore.WriteAtomicAsync(_home.BrainGraphBCsrPath(brainId), onDisk, ct).ConfigureAwait(false);
     }
 
-    public async ValueTask<bool> TryHydrateArenaAsync(BrainId brain, IGraphBCsrSerializable arena, CancellationToken ct = default)
+    public async ValueTask<byte[]?> TryLoadSnapshotAsync(BrainId brain, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(arena);
         ct.ThrowIfCancellationRequested();
         var unsealed = await ReadHydrationPayloadAsync(NormalizeBrainId(brain), ct).ConfigureAwait(false);
-        if (unsealed is null || unsealed.Length < 32) { return false; }
-        lock (arena) { arena.HydrateFromCsrBinary(unsealed); }
-        return true;
+        return unsealed is { Length: >= 32 } ? unsealed : null;
     }
 
     private async ValueTask<byte[]?> ReadHydrationPayloadAsync(string brainId, CancellationToken ct)

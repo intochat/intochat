@@ -68,25 +68,10 @@ internal sealed partial class HybridMemoryEmbedder
         catch (Exception error) when (error is not OperationCanceledException) { Warn_creating_ModelRole_Embed_generator_f(_logger, error); return null; }
     }
 
-    private async Task<(string ModelId, float[]? Vector, float Weight)> TryEmbedNamedWithModelRoleAsync(string text, ProcrustesCompassAligner? aligner, CancellationToken ct)
-    {
-        var vec = await TryEmbedWithModelRoleAsync(text, ct).ConfigureAwait(false);
-        if (vec is { Length: > 0 } && aligner is not null && vec.Length != aligner.TargetDimensions && !aligner.IsCalibrated("model-role-embed"))
-        {
-            await TryAutoCalibrateGeneratorAsync("model-role-embed", async batch =>
-            {
-                if (services?.GetService(typeof(ModelCatalog)) is not ModelCatalog catalog) { return null; }
-                var gen = await catalog.TryCreateEmbeddingGeneratorAsync(brainId: null, ct).ConfigureAwait(false);
-                if (gen is null) { return null; }
-                var res = await gen.GenerateAsync(batch, cancellationToken: ct).ConfigureAwait(false);
-                return [.. res.Select(static r => r.Vector.ToArray())];
-            }, aligner).ConfigureAwait(false);
-        }
+    private async Task<(string ModelId, float[]? Vector, float Weight)> TryEmbedNamedWithModelRoleAsync(string text, CancellationToken ct)
+        => ("model-role-embed", await TryEmbedWithModelRoleAsync(text, ct).ConfigureAwait(false), 1.0f);
 
-        return ("model-role-embed", vec, 1.0f);
-    }
-
-    private async Task<(string ModelId, float[]? Vector, float Weight)> TryEmbedAllRuntimeCardsAsync(ILocalRuntime runtime, string text, ProcrustesCompassAligner? aligner, CancellationToken ct)
+    private async Task<(string ModelId, float[]? Vector, float Weight)> TryEmbedAllRuntimeCardsAsync(ILocalRuntime runtime, string text, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(LocalEmbedTimeout);
@@ -104,36 +89,12 @@ internal sealed partial class HybridMemoryEmbedder
 
                 var vec = generated[0].Vector.ToArray();
                 NormalizeInPlace(vec);
-                await MaybeCalibrateLocalCardAsync(modelKey, vec, generator, aligner, cts.Token).ConfigureAwait(false);
                 return (modelKey, vec, 1.0f);
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { _logger.LogDebug("Timed out probing runtime {RuntimeId} for compass.", runtime.Id); }
         catch (Exception error) when (error is not OperationCanceledException) { Warn_probing_local_runtime_for_multi_comp(_logger, error); }
         return ($"{runtime.Id}:none", null, 0f);
-    }
-
-    private async Task MaybeCalibrateLocalCardAsync(
-        string modelKey, float[] vec, IEmbeddingGenerator<string, Embedding<float>> generator, ProcrustesCompassAligner? aligner, CancellationToken ct)
-    {
-        if (aligner is null || vec.Length == aligner.TargetDimensions || aligner.IsCalibrated(modelKey)) { return; }
-        await TryAutoCalibrateGeneratorAsync(modelKey, async batch =>
-        {
-            var anchorGen = await generator.GenerateAsync(batch, cancellationToken: ct).ConfigureAwait(false);
-            return [.. anchorGen.Select(static r => r.Vector.ToArray())];
-        }, aligner).ConfigureAwait(false);
-    }
-
-    private async Task TryAutoCalibrateGeneratorAsync(string modelKey, Func<IReadOnlyList<string>, Task<float[][]?>> batchEmbed, ProcrustesCompassAligner aligner)
-    {
-        try
-        {
-            var anchors = ProcrustesCompassAligner.DefaultAnchorCorpus;
-            var encAnchors = await batchEmbed(anchors).ConfigureAwait(false);
-            if (encAnchors is null || encAnchors.Length != anchors.Count) { return; }
-            aligner.CalibrateEncoder(modelKey, encAnchors, anchors.Select(LocalDeterministicEmbed).ToArray());
-        }
-        catch (Exception error) when (error is not OperationCanceledException) { Warn_calibrating_Procrustes_anchor_basis_(_logger, error); }
     }
 
     private async Task<float[]?> TryEmbedWithModelRoleAsync(string text, CancellationToken ct)
