@@ -3,6 +3,7 @@ using IntoChat.Confirmation;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Modules.AI.Decisions;
+using IntoChat.Jobs;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
@@ -37,7 +38,7 @@ internal sealed partial class CodebaseSessionNeuron(
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        await FollowOptionalAsync<IOrchestrator, OrchestrationChanged>(IOrchestrator.IndexKey).ConfigureAwait(true);
+        await FollowOptionalAsync<IJobTracker, JobUpdated>(IJobTracker.DefaultKey).ConfigureAwait(true);
         if (Context.ClassOf(ConfirmationsNeuron.NeuronType) is not null)
         {
             try { await Context.Wires.Ensure<ConfirmationAnswered>(IConfirmations.Of(Id.Brain)).ConfigureAwait(true); }
@@ -51,7 +52,7 @@ internal sealed partial class CodebaseSessionNeuron(
         catch (Exception ex) when (ex is not OperationCanceledException) { logger?.LogDebug(ex, "Following {Neuron} ({Key}) is optional.", typeof(TNeuron).Name, key); }
     }
 
-    [On] public Task OnOrchestrationChanged(OrchestrationChanged? changed, CancellationToken ct = default) => changed is null ? Task.CompletedTask : RefreshProjectionAsync("orchestration.changed", ct);
+    [On] public Task OnJobUpdated(JobUpdated? changed, CancellationToken ct = default) => changed is null ? Task.CompletedTask : RefreshProjectionAsync("job.updated", ct);
     public new Task<CodebaseSessionInfo> State(CancellationToken cancellationToken = default) => Task.FromResult(Current);
     public Task<CodebaseSymbolHit[]> Search(string query, int limit = 25, CancellationToken cancellationToken = default) => CodebaseSessionCollaboration.SearchAsync(Ports, Current, query, limit, cancellationToken);
     public Task<CodebaseTaskItem[]> RefreshTasks(CancellationToken cancellationToken = default) => RefreshProjectionAsync("refresh-tasks", cancellationToken);
@@ -124,8 +125,10 @@ internal sealed partial class CodebaseSessionNeuron(
     public async Task<CodebaseTaskItem> CancelTask(string workId, string? reason = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workId);
-        var orch = Ports.Orchestrator(workId.Trim()) ?? throw new InvalidOperationException("IOrchestrator is not available in this host.");
-        var item = CodebaseSessionProjection.ToItem(await orch.Steer(new OrchestrationSteer(SteerAction.Cancel, Input: reason), cancellationToken).ConfigureAwait(true));
+        var jobs = Ports.Jobs ?? throw new InvalidOperationException("IJobTracker is not available in this host.");
+        var snapshot = await jobs.ProvideInput(workId.Trim(), "cancel", reason, cancellationToken).ConfigureAwait(true)
+            ?? throw new InvalidOperationException($"Job '{workId.Trim()}' was not found.");
+        var item = CodebaseSessionProjection.ToItem(snapshot);
         await RefreshProjectionAsync("cancel-task", cancellationToken).ConfigureAwait(true);
         await TryForwardTaskOutcomeAsync(item, -1.0, reason ?? "Task cancelled", cancellationToken).ConfigureAwait(true);
         return item;
@@ -134,8 +137,8 @@ internal sealed partial class CodebaseSessionNeuron(
     public async Task<CodebaseTaskItem> CompleteTask(string workId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workId);
-        var orch = Ports.Orchestrator(workId.Trim()) ?? throw new InvalidOperationException("IOrchestrator is not available in this host.");
-        var snapshot = await orch.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 1), cancellationToken).ConfigureAwait(true);
+        var jobs = Ports.Jobs ?? throw new InvalidOperationException("IJobTracker is not available in this host.");
+        var snapshot = await jobs.Complete(workId.Trim(), ct: cancellationToken).ConfigureAwait(true);
         await RefreshProjectionAsync("complete-task", cancellationToken).ConfigureAwait(true);
         var item = CodebaseSessionProjection.ToItem(snapshot);
         await TryForwardTaskOutcomeAsync(item, 1.0, "Task completed", cancellationToken).ConfigureAwait(true);
@@ -222,7 +225,7 @@ internal sealed partial class CodebaseSessionNeuron(
     {
         _ when contract == typeof(IPassengerIde) => ResolveTyped<IPassengerIde>(contract, key),
         _ when contract == typeof(IInoWorkbench) => ResolveTyped<IInoWorkbench>(contract, key),
-        _ when contract == typeof(IOrchestrator) => ResolveTyped<IOrchestrator>(contract, key),
+        _ when contract == typeof(IJobTracker) => ResolveTyped<IJobTracker>(contract, key),
         _ when contract == typeof(ISourceControlEntity) => ResolveTyped<ISourceControlEntity>(contract, key),
         _ => null,
     };

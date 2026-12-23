@@ -3,6 +3,7 @@ using System.Collections.Frozen;
 using System.ComponentModel;
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Jobs;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Contracts;
 using IntoChat.Host.Http.Surface;
@@ -28,9 +29,6 @@ internal static class AgentTools
     private static readonly FrozenSet<string> MemoryScopedContracts = new[]
     {
         typeof(IBrainMemory).FullName!,
-        typeof(IMemory).FullName!,
-        typeof(ISessionJournal).FullName!,
-        typeof(IWorkingMemory).FullName!,
     }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<CoreToolKey> CoreToolMethods = new CoreToolKey[]
@@ -39,8 +37,6 @@ internal static class AgentTools
         new(typeof(IBrainMemory).FullName!, nameof(IBrainMemory.ReadMemoryDetail)),
         new(typeof(IBrainMemory).FullName!, nameof(IBrainMemory.RememberFactOrRule)),
         new(typeof(IBrainMemory).FullName!, nameof(IBrainMemory.PersonBrief)),
-        new(typeof(IPersonalMemory).FullName!, nameof(IPersonalMemory.Search)),
-        new(typeof(IPersonalMemory).FullName!, nameof(IPersonalMemory.PersonBrief)),
         new(typeof(IWebRead).FullName!, nameof(IWebRead.Read)),
         new(typeof(IWebSearch).FullName!, nameof(IWebSearch.Search)),
         new(typeof(ISkill).FullName!, nameof(ISkill.Read)),
@@ -51,9 +47,9 @@ internal static class AgentTools
         new(typeof(IFiles).FullName!, nameof(IFiles.Open)),
         new(typeof(IFiles).FullName!, nameof(IFiles.Write)),
         new(typeof(IInoWorkbench).FullName!, nameof(IInoWorkbench.DelegateMission)),
-        new(typeof(IOrchestrator).FullName!, nameof(IOrchestrator.Active)),
-        new(typeof(IOrchestrator).FullName!, nameof(IOrchestrator.Inspect)),
-        new(typeof(IOrchestrator).FullName!, nameof(IOrchestrator.Steer)),
+        new(typeof(IJobTracker).FullName!, nameof(IJobTracker.List)),
+        new(typeof(IJobTracker).FullName!, nameof(IJobTracker.Get)),
+        new(typeof(IJobTracker).FullName!, nameof(IJobTracker.ProvideInput)),
         new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Read)),
         new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Write)),
         new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Edit)),

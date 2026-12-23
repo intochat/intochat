@@ -13,6 +13,7 @@ using IntoChat.Kernel.Platform;
 using IntoChat.Kernel.Sandbox;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Memory;
+using IntoChat.Jobs;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
@@ -94,20 +95,14 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(IntoChat.Kernel.RuntimeShutdownEndpoints.RuntimeShutdownPayload))]
 [JsonSerializable(typeof(McpOrchestrationAwaitResult))]
 [JsonSerializable(typeof(McpChatTurnAwaitResult))]
-[JsonSerializable(typeof(Orchestration))]
-[JsonSerializable(typeof(Orchestration[]))]
-[JsonSerializable(typeof(OrchestrationTask))]
-[JsonSerializable(typeof(OrchestrationTask[]))]
-[JsonSerializable(typeof(OrchestrationTaskSpec))]
-[JsonSerializable(typeof(OrchestrationTaskPatch))]
-[JsonSerializable(typeof(OrchestrationSteer))]
+[JsonSerializable(typeof(Job))]
+[JsonSerializable(typeof(Job[]))]
+[JsonSerializable(typeof(JobStatus))]
 [JsonSerializable(typeof(IntoChat.Modules.Apps.Session.CodebaseSessionInfo))]
 [JsonSerializable(typeof(IntoChat.Modules.Apps.Session.CodebaseSelection))]
 [JsonSerializable(typeof(IntoChat.Modules.Apps.Session.CodebaseTaskItem[]))]
 [JsonSerializable(typeof(IntoChat.Modules.Apps.Session.CodebaseSymbolHit[]))]
 [JsonSerializable(typeof(IntoChat.Modules.Apps.Session.CodebaseTrashResult))]
-[JsonSerializable(typeof(TaskPhase))]
-[JsonSerializable(typeof(SteerAction))]
 [JsonSerializable(typeof(GiTurnReceipt))]
 [JsonSerializable(typeof(GiTurnReceipt[]))]
 [JsonSerializable(typeof(DecisionOutcomeResult))]

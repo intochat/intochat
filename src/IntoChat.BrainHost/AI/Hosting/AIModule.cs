@@ -4,42 +4,40 @@ using IntoChat.Capabilities.Compute;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Capabilities.Http;
+using IntoChat.Chat;
 using IntoChat.Graph;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Host.Http;
 using IntoChat.Host.Strategies;
-using IntoChat.Hosting;
 using IntoChat.Invocation;
+using IntoChat.Memory;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Connections;
 using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.AI.Media;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Pricing;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.AI.Resonance.Application;
-using IntoChat.Modules.Configuration;
-using IntoChat.Capabilities.Secrets;
-using IntoChat.Chat;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Infrastructure.Qdrant;
-using IntoChat.Modules.Options;
 using IntoChat.Neurons;
 using IntoChat.State;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.AI;
 
-public sealed partial class AIModule
+public sealed class AIModule
 {
     public static Assembly? Contracts { get; } = typeof(IAgentContext).Assembly;
     public static IntegrationSchema[] Integrations => AiIntegrations.All;
@@ -51,29 +49,15 @@ public sealed partial class AIModule
 
     public const string ModuleName = "ai";
 
-    private static IntoChat.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.Modules.ModuleDescriptor descriptor)
-        => descriptor with
-        {
-            ContractsAssembly = Contracts,
-            Integrations = Integrations,
-            Connectors = Connectors,
-            SubModuleIds = [DevicesHosting.ManifestName],
-            Settings =
-            [
-                Setting.Of<AiRuntimeOptions>(AiRuntimeOptions.Section),
-                Setting.Of<DevicesOptions>(ModuleConfiguration.ModuleOptionsSection(DevicesHosting.ManifestName)),
-            ],
-        };
-
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddLogging();
-        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<AiRuntimeOptions>, AiRuntimeOptionsValidator>();
+        services.AddSingleton<IValidateOptions<AiRuntimeOptions>, AiRuntimeOptionsValidator>();
         RegisterProtocols();
         RegisterStorageAndMemory(services, configuration);
         RegisterModelAndCredentialServices(services, configuration);
-        RegisterAgentAndResonanceServices(services);
+        RegisterResonanceServices(services);
         if (LocalRunDefaults.IsEnabled(configuration, DevicesHosting.ManifestName))
         {
             DevicesHosting.ConfigureServices(services, configuration);
@@ -81,7 +65,7 @@ public sealed partial class AIModule
 
         _ = services.AddModuleEndpoints(endpoints =>
         {
-            MapAiEndpoints(endpoints);
+            AiEndpoints.MapEndpoints(endpoints);
             if (LocalRunDefaults.IsEnabled(configuration, DevicesHosting.ManifestName))
             {
                 DevicesHosting.MapEndpoints(endpoints);
@@ -89,25 +73,23 @@ public sealed partial class AIModule
         });
     }
 
-    private static void MapAiEndpoints(IEndpointRouteBuilder endpoints)
+    internal static Caller? StampedCaller(HttpContext http) => AiEndpoints.StampedCaller(http);
+
+    internal static string CatalogKey(Caller? caller) => AiEndpoints.CatalogKey(caller);
+
+    internal static void RegisterAiClientDefaults(IServiceCollection services)
     {
-        ArgumentNullException.ThrowIfNull(endpoints);
-        AiGiEndpoints.MapEndpoints(endpoints);
-        foreach (var extension in endpoints.ServiceProvider.GetServices<IAiMediaExtension>())
-        {
-            extension.MapEndpoints(endpoints);
-        }
+        services.AddLogging();
+        RegisterEmbeddings(services);
+        services.TryAddSingleton<ModelCatalog>();
+        services.TryAddSingleton<IChatClient>(static sp => new LazyDefaultChatClient(sp));
+        services.TryAddSingleton(DefaultEmbeddingGenerator);
     }
-
-    internal static Caller? StampedCaller(HttpContext http) => AiGiEndpoints.StampedCaller(http);
-
-    internal static string CatalogKey(Caller? caller) => AiGiEndpoints.CatalogKey(caller);
 
     private static void RegisterProtocols()
     {
         RuntimeProtocol.Register(ChatJsonContext.Default);
         RuntimeProtocol.Register(ConversationJsonContext.Default);
-        RuntimeProtocol.Register(OrchestrationJsonContext.Default);
         RuntimeProtocol.Register(AiInferenceJson.Default);
         RuntimeProtocol.Register(AiModuleWebJsonContext.Default);
         RuntimeProtocol.Register(AttachmentJsonContext.Default);
@@ -116,40 +98,17 @@ public sealed partial class AIModule
 
     private static void RegisterStorageAndMemory(IServiceCollection services, IConfiguration configuration)
     {
-        var homeRoot = configuration[IntoChatOSNames.HomeKey];
-        var vectorRoot = SovereignHome.IsAmnesicToken(homeRoot)
-            ? null
-            : Path.Combine(homeRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"), "vectors");
-        var sovereignHome = SovereignHome.Resolve(configuration);
-        services.TryAddSingleton(sovereignHome);
+        services.TryAddSingleton(SovereignHome.Resolve(configuration));
         services.TryAddSingleton<IBrainVectorStore>(static _ => new InMemoryBrainVectorStore());
         services.TryAddSingleton<IMemoryEmbedder>(sp => new HybridMemoryEmbedder(
             sp.GetServices<ILocalRuntime>(), sp, sp.GetRequiredService<ILogger<HybridMemoryEmbedder>>()));
-        services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp => new LocalHybridVectorMemoryIndex(
-            vectorRoot,
-            sp.GetRequiredService<IMemoryEmbedder>(),
-            sp.GetService<IBrainVectorStore>(),
-            sp.GetService<IMasterKeyCustody>(),
-            sp.GetRequiredService<ILogger<LocalHybridVectorMemoryIndex>>()));
-        services.TryAddSingleton<IVectorMemoryIndex>(sp => new QdrantHybridVectorMemoryIndex(
-            sp.GetRequiredService<LocalHybridVectorMemoryIndex>(),
-            sp.GetRequiredService<IMemoryEmbedder>(),
-            sp.GetService<IQdrant>(),
-            sp.GetService<IConfiguration>() ?? configuration,
-            sp.GetRequiredService<ILogger<QdrantHybridVectorMemoryIndex>>()));
+        services.TryAddSingleton<IntoChat.Memory.IMemoryStore, IntoChat.Persistence.Memory.InMemoryMemoryStore>();
     }
 
     private static void RegisterModelAndCredentialServices(IServiceCollection services, IConfiguration configuration)
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ICredentialResolver, LayeredCredentialResolver>();
-        services.TryAddSingleton<IAiCredentials>(sp =>
-            new RegistrationCredentials(
-                sp.GetService<IConfiguration>() ?? configuration,
-                sp.GetRequiredService<TimeProvider>(),
-                sp.GetService<ICredentialResolver>()));
-        services.TryAddSingleton<BrainKeyAvailability>();
-        services.TryAddSingleton<ProviderPublicEndpoints>();
         services.TryAddSingleton<ModelsDevRegistry>();
         services.AddHostedService<ModelsDevSyncService>();
         RegisterAiClientDefaults(services);
@@ -169,7 +128,7 @@ public sealed partial class AIModule
         services.TryAddSingleton<SharedAttachmentRelay>();
     }
 
-    private static void RegisterAgentAndResonanceServices(IServiceCollection services)
+    private static void RegisterResonanceServices(IServiceCollection services)
     {
         services.TryAddSingleton<IAiVoiceTurnPolicy, DefaultAiVoiceTurnPolicy>();
         services.TryAddSingleton<SandboxedRuleExpressionEvaluator>();
@@ -182,19 +141,117 @@ public sealed partial class AIModule
             sp.GetService<IBrainCasStore>(),
             sp.GetService<SandboxedRuleExpressionEvaluator>())
         {
-            HostResolver = brain =>
-            {
-                if (sp.GetService<global::Orleans.IGrainFactory>() is null || sp.GetService<CallerAuthority>() is not { } authority)
-                {
-                    return null;
-                }
-
-                var resolvedBrain = string.IsNullOrWhiteSpace(brain.Value) ? new BrainId("owner") : brain;
-                var proxies = sp.GetService<INeuronProxies>();
-                if (proxies is null) { return null; }
-                var mind = proxies.Get<IBrainMind>(new NeuronId(resolvedBrain, BrainMindNeuron.NeuronType, BrainMindNeuron.DefaultKey));
-                return new BrainMindHost(mind, resolvedBrain, authority);
-            },
+            HostResolver = brain => ResolveBrainMindHost(sp, brain),
         });
+    }
+
+    private static BrainMindHost? ResolveBrainMindHost(IServiceProvider sp, BrainId brain)
+    {
+        if (sp.GetService<global::Orleans.IGrainFactory>() is null || sp.GetService<CallerAuthority>() is not { } authority)
+        {
+            return null;
+        }
+
+        var resolvedBrain = string.IsNullOrWhiteSpace(brain.Value) ? new BrainId("owner") : brain;
+        var proxies = sp.GetService<INeuronProxies>();
+        if (proxies is null) { return null; }
+        var mind = proxies.Get<IBrainMind>(new NeuronId(resolvedBrain, BrainMindNeuron.NeuronType, BrainMindNeuron.DefaultKey));
+        return new BrainMindHost(mind, resolvedBrain, authority);
+    }
+
+    private static void RegisterImageGeneration(IServiceCollection services)
+    {
+        var card = KnownModels.Find(KnownModels.Defaults.Cloud[ModelRole.Image].Value);
+        if (card is null || !card.Can.HasFlag(Abilities.Image))
+        {
+            services.AddSingleton<IImageGeneration>(_ => throw new InvalidOperationException("No default image model is available."));
+            return;
+        }
+
+        services.AddSingleton<IImageGeneration>(sp => new OpenAIImageGeneration(
+            card,
+            sp.GetRequiredService<ICredentialResolver>(),
+            sp.GetService<EgressHost>() ?? EgressHost.Hosted));
+    }
+
+    private static void RegisterEmbeddings(IServiceCollection services)
+    {
+        foreach (var card in KnownModels.All.Where(static c => c.Can.HasFlag(Abilities.Embed)))
+        {
+            if (ProviderFactoryRegistry.Supports(card.Provider))
+            {
+                services.AddKeyedSingleton<IEmbeddingGenerator<string, Embedding<float>>>(card.Id, (provider, _) =>
+                    new ResolvingEmbeddingGenerator(ct => ProviderFactoryRegistry.CreateEmbeddingGenerator(
+                        card,
+                        provider.GetService<EgressHost>() ?? EgressHost.Hosted,
+                        provider.GetRequiredService<ICredentialResolver>(),
+                        ct)));
+            }
+            else if (card.Where == Where.Device)
+            {
+                services.AddKeyedSingleton<IEmbeddingGenerator<string, Embedding<float>>>(card.Id, (provider, _) =>
+                {
+                    var runtime = provider.GetServices<ILocalRuntime>().FirstOrDefault(r => r.Id == RuntimeId.Ollama)
+                        ?? throw new InvalidOperationException($"No local embedding runtime is registered for '{card.Id.Value}'.");
+                    return runtime.Embed(card.Id)
+                        ?? throw new InvalidOperationException($"Runtime '{runtime.Id.Value}' does not support embeddings for '{card.Id.Value}'.");
+                });
+            }
+        }
+    }
+
+    private static async Task<IChatClient> DefaultChatClientAsync(IServiceProvider provider, CancellationToken cancellationToken)
+    {
+        var catalog = provider.GetRequiredService<ModelCatalog>();
+        var resolved = await catalog.Decide(brainId: null, ModelRole.Chat, ct: cancellationToken).ConfigureAwait(false);
+        return resolved.Provider is AiProvider.Host
+            ? throw new NoProviderConfiguredException("No chat provider is configured. Provision a provider integration or configure an Ollama endpoint.")
+            : await catalog.CreateClient(resolved, cancellationToken, invokesTools: true).ConfigureAwait(false);
+    }
+
+    private static IEmbeddingGenerator<string, Embedding<float>> DefaultEmbeddingGenerator(IServiceProvider provider)
+    {
+        var options = provider.GetService<IOptions<AiRuntimeOptions>>()?.Value;
+        var local = KnownModels.EmbeddingGemma;
+        if (provider.GetServices<ILocalRuntime>().Any(static r => r.Id == RuntimeId.Ollama) || options?.OllamaEndpoint is not null)
+        {
+            return provider.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>(local.Id);
+        }
+
+        if (KnownModels.Defaults.Cloud.TryGetValue(ModelRole.Embed, out var cloudDefaultId)
+            && KnownModels.Find(cloudDefaultId.Value) is { } cloudDefault)
+        {
+            return provider.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>(cloudDefault.Id);
+        }
+
+        throw new InvalidOperationException($"No embedding model is configured. Enable a local Ollama runtime for {local.Id}, or configure a cloud embedding provider.");
+    }
+
+    private sealed class LazyDefaultChatClient(IServiceProvider provider) : IChatClient
+    {
+        public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+            => await (await DefaultChatClientAsync(provider, cancellationToken).ConfigureAwait(false)).GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var client = await DefaultChatClientAsync(provider, cancellationToken).ConfigureAwait(false);
+            await foreach (var update in client.GetStreamingResponseAsync(messages, options, cancellationToken).ConfigureAwait(false)) { yield return update; }
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+        public void Dispose() { }
+    }
+
+    private sealed class ResolvingEmbeddingGenerator(Func<CancellationToken, Task<IEmbeddingGenerator<string, Embedding<float>>>> create)
+        : IEmbeddingGenerator<string, Embedding<float>>
+    {
+        public async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
+            IEnumerable<string> values, EmbeddingGenerationOptions? options = null, CancellationToken cancellationToken = default)
+            => await (await create(cancellationToken).ConfigureAwait(false)).GenerateAsync(values, options, cancellationToken).ConfigureAwait(false);
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+        public void Dispose() { }
     }
 }

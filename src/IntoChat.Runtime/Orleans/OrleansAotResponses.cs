@@ -54,10 +54,8 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Modules.AI.Resonance.CurriculumSplit>(services);
         AddNullableValue<IntoChat.Modules.AI.Resonance.CurriculumSplit>(services);
         AddEnum<IntoChat.Modules.AI.Voice.TranscriptionFormats>(services);
-        AddEnum<IntoChat.Modules.AI.TaskPhase>(services);
-        AddNullableValue<IntoChat.Modules.AI.TaskPhase>(services);
-        AddEnum<IntoChat.Modules.AI.SteerAction>(services);
-        AddNullableValue<IntoChat.Modules.AI.SteerAction>(services);
+        AddEnum<IntoChat.Jobs.JobStatus>(services);
+        AddNullableValue<IntoChat.Jobs.JobStatus>(services);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]
@@ -192,9 +190,7 @@ internal static partial class OrleansAotResponses
         Add<IntoChat.Modules.Apps.Session.CodebaseAtlasEdge>(services);
         Add<IntoChat.Modules.Apps.Session.CodebaseAtlasEdge[]>(services);
         Add<IntoChat.Modules.Apps.Session.CodebaseAtlasSnapshot>(services);
-        Add<IntoChat.Modules.AI.Orchestration>(services);
-        Add<IntoChat.Modules.AI.Orchestration[]>(services);
-        Add<IntoChat.Modules.AI.OrchestrationTask>(services);
-        Add<IntoChat.Modules.AI.OrchestrationTask[]>(services);
+        Add<IntoChat.Jobs.Job>(services);
+        Add<IntoChat.Jobs.Job[]>(services);
     }
 }

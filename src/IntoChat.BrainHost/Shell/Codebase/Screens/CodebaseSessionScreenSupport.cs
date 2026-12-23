@@ -1,3 +1,4 @@
+using IntoChat.Jobs;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.Apps.Session;
 using Microsoft.Extensions.Configuration;
@@ -77,7 +78,7 @@ internal static class CodebaseSessionScreenSupport
     {
         try
         {
-            if (context.ClassOf("ai.orchestrator") is not null) { await context.Wires.Ensure<OrchestrationChanged>(new NeuronId(id.Brain, "ai.orchestrator", IOrchestrator.IndexKey)).ConfigureAwait(true); }
+            if (context.ClassOf("jobs.tracker") is not null) { await context.Wires.Ensure<JobUpdated>(new NeuronId(id.Brain, "jobs.tracker", IJobTracker.DefaultKey)).ConfigureAwait(true); }
         }
         catch (Exception error) when (error is not OperationCanceledException) { logger.LogDebug(error, "Following IOrchestrator for the codebase screen is optional in this host."); }
     }

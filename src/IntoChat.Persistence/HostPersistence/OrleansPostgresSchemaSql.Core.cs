@@ -120,6 +120,25 @@ internal static partial class OrleansPostgresSchemaSql
             created_unix_ms bigint NOT NULL,
             CONSTRAINT pk_delta_envelopes PRIMARY KEY (brain_id, seq)
         );
+
+        CREATE TABLE IF NOT EXISTS jobs
+        (
+            brain_id text NOT NULL,
+            job_id text NOT NULL,
+            owner text NOT NULL,
+            title text NOT NULL,
+            status smallint NOT NULL,
+            done_steps integer NOT NULL,
+            total_steps integer NOT NULL,
+            started_at timestamptz NOT NULL,
+            summary text NULL,
+            prompt text NULL,
+            error text NULL,
+            finished_at timestamptz NULL,
+            CONSTRAINT pk_jobs PRIMARY KEY (brain_id, job_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_jobs_brain_started ON jobs (brain_id, started_at DESC);
         """;
 
     internal const string PostgresFunctionsDdl = """

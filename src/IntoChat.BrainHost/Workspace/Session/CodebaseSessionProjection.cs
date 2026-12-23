@@ -1,4 +1,5 @@
 using System.Globalization;
+using IntoChat.Jobs;
 using IntoChat.UI;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.Apps.Session;
@@ -9,13 +10,14 @@ internal static class CodebaseSessionProjection
 {
     public const int MaxTreeNodes = 400;
 
-    public static CodebaseTaskItem ToItem(Orchestration snapshot)
+    public static CodebaseTaskItem ToItem(Job snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        var phase = snapshot.Status == JobStatus.WaitingInput ? "blocked" : NormalizePhase(snapshot.Status.ToString());
         return new CodebaseTaskItem(
-            snapshot.Id, snapshot.Title, snapshot.Owner, snapshot.Key,
-            NormalizePhase(snapshot.Phase.ToString()), snapshot.DoneSteps, snapshot.TotalSteps,
-            snapshot.Error, snapshot.BlockedQuestion, snapshot.ConversationKey);
+            snapshot.Id, snapshot.Title, snapshot.Owner, snapshot.Id,
+            phase, snapshot.DoneSteps, snapshot.TotalSteps,
+            snapshot.Error, snapshot.Prompt, string.Empty);
     }
 
     public static string NormalizePhase(string? phase)

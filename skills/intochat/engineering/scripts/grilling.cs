@@ -1,5 +1,6 @@
 using System.Text.Json;
 using IntoChat.Chat;
+using IntoChat.Jobs;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Passenger;
@@ -18,19 +19,18 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var goal = string.IsNullOrWhiteSpace(req.Text) ? "Critique current plan" : req.Text.Trim();
     var convKey = ChatDefaults.KeyOf(req.Id);
     var runKey = string.IsNullOrWhiteSpace(req.EntryId.Value) ? $"grill-{ev.Cause}" : req.EntryId.Value;
-    var runId = OrchestrationId.From("engineering:grill", runKey);
-    var orch = Brain.Get<IOrchestrator>(runId);
-    var specs = lenses.Select(static l => new OrchestrationTaskSpec(l, $"Grill ({l})", Role: l, TotalSteps: 1)).ToArray();
-    await orch.Start("engineering:grill", runKey, $"Grill: {goal}", convKey, specs, ct: ct);
+    var runId = JobId.From("engineering:grill", runKey).Value;
+    var jobs = Brain.Get<IJobTracker>();
+    await jobs.Start(runId, "engineering:grill", $"Grill: {goal}", totalSteps: lenses.Length, ct: ct);
 
     var queryJson = JsonSerializer.Serialize(new Dictionary<string, object?> { ["query"] = goal, ["limit"] = 12 });
     var symbolRes = await Brain.Get<IPassengerIde>().RunTool("find_symbol", queryJson, ct);
     var symbols = symbolRes.IsError ? "none" : symbolRes.Text;
     var llm = Brain.Get<ILLM>();
+    var done = 0;
 
     var tasks = lenses.Select(async lens =>
     {
-        await orch.UpdateTask(new(lens, TaskPhase.Running, DoneSteps: 0), ct);
         var critique = await llm.Ask(
             $"Lens: {lens}\nGoal: {goal}\nSymbols: {symbols}\nIdentify concrete risks, gaps, or simplifications from the {lens} perspective.",
             $"You are the {lens} critic. Cite grounded symbols and keep findings sharp.",
@@ -39,7 +39,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         var cause = await Brain.SendAsync(new OrchestrationCodeChanged(runId, $"engineering:grill:{lens}", convKey, DateTimeOffset.UtcNow, [], $"Grill {lens}"), ct);
         var grounded = !string.IsNullOrWhiteSpace(critique) && critique.Length > 20;
         await Brain.LearnAsync(cause, grounded ? Outcome.Success : new Outcome(-0.4f), ct);
-        await orch.UpdateTask(new(lens, TaskPhase.Completed, DoneSteps: 1, CauseId: cause.ToString(), Summary: critique), ct);
+        await jobs.Progress(runId, Interlocked.Increment(ref done), lens, ct);
         return $"### {lens}\n{critique}";
     }).ToArray();
 
@@ -49,6 +49,8 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         "Produce a crisp deduplicated critique with top blockers and concrete next steps.",
         new ModelSelection("gemini-4-neon-low"),
         ct);
+
+    await jobs.Complete(runId, merged, ct);
 
     await Brain.SendAsync(new PostChatAssistantReply(convKey, "grill", merged), ct);
 }

@@ -3,6 +3,7 @@ using IntoChat.Access;
 using IntoChat.Confirmation;
 using IntoChat.Graph;
 using IntoChat.Modules.AI.Decisions;
+using IntoChat.Jobs;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps.DevBox;
@@ -114,7 +115,7 @@ internal static class CodebaseSessionCollaboration
         {
             _ when contract == typeof(IPassengerIde) => resolver(typeof(IPassengerIde), key),
             _ when contract == typeof(IInoWorkbench) => resolver(typeof(IInoWorkbench), key),
-            _ when contract == typeof(IOrchestrator) => resolver(typeof(IOrchestrator), key),
+            _ when contract == typeof(IJobTracker) => resolver(typeof(IJobTracker), key),
             _ when contract == typeof(ISourceControlEntity) => resolver(typeof(ISourceControlEntity), key),
             _ => null,
         };

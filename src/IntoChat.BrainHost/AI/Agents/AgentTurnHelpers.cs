@@ -1,6 +1,7 @@
 using System.Text;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Inference;
+using IntoChat.Jobs;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI;
 using IntoChat.UI;
@@ -96,27 +97,16 @@ internal static class AgentTurnHelpers
         return prompt;
     }
 
-    internal static string FormatOrchestrationsRadar(Orchestration[] items)
+    internal static string FormatOrchestrationsRadar(Job[] items)
     {
         if (items.Length == 0) { return string.Empty; }
-        var sb = new StringBuilder().AppendLine("Active orchestrations:");
-        foreach (var o in items.OrderByDescending(static x => x.Priority).Take(8))
+        var sb = new StringBuilder().AppendLine("Active jobs:");
+        foreach (var j in items.Take(8))
         {
-            var parent = string.IsNullOrWhiteSpace(o.ParentId) ? string.Empty : $" (child of {o.ParentId})";
-            var prio = o.Priority != 0 ? $" (p{o.Priority})" : string.Empty;
-            sb.AppendLine($"- [{o.Id}]{parent} {o.Phase}{prio}: {o.Title} [{o.DoneTasks}/{o.TotalTasks}]");
-            foreach (var t in o.Tasks)
+            sb.AppendLine($"- [{j.Id}] {j.Status}: {j.Title} [{j.DoneSteps}/{j.TotalSteps}]");
+            if (j.IsWaitingInput && !string.IsNullOrWhiteSpace(j.Prompt))
             {
-                if (t.Phase == TaskPhase.Blocked)
-                {
-                    sb.AppendLine($"  * BLOCKED {t.Id}: {t.Question ?? t.Title}");
-                }
-                else if (t.WorktreeId is not null || t.OwnedPaths.Length > 0)
-                {
-                    var wt = t.WorktreeId is not null ? $" wt={t.WorktreeId}" : string.Empty;
-                    var paths = t.OwnedPaths.Length > 0 ? $" paths={string.Join(",", t.OwnedPaths)}" : string.Empty;
-                    sb.AppendLine($"  - {t.Id} [{t.Phase}]{wt}{paths}");
-                }
+                sb.AppendLine($"  * WAITING: {j.Prompt}");
             }
         }
         return sb.ToString().Trim();

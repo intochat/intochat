@@ -1,6 +1,7 @@
 using System.Text;
 using IntoChat.Access;
 using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Jobs;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI;
@@ -134,54 +135,16 @@ internal static class AgentTurnContextLoader
 
     public static async Task<string> LoadOrchestrationsRadarAsync(IBrain brain, INeuronContext context, ILogger logger, CancellationToken ct)
     {
-        if (context.ClassOf("ai.orchestrator") is null) { return string.Empty; }
+        if (context.ClassOf("jobs.tracker") is null) { return string.Empty; }
         try
         {
-            var items = await brain.Get<IOrchestrator>(IOrchestrator.IndexKey).Active(includeRecentTerminal: false, ct).ConfigureAwait(false);
+            var items = await brain.Get<IJobTracker>().List(includeRecentTerminal: false, ct: ct).ConfigureAwait(false);
             return AgentTurnHelpers.FormatOrchestrationsRadar(items);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogDebug(ex, "Orchestrations radar block skipped for this turn.");
+            logger.LogDebug(ex, "Jobs radar block skipped for this turn.");
             return string.Empty;
-        }
-    }
-
-    public static Task<string?> TryBeginTurnWorkAsync(IBrain brain, INeuronContext context, bool isSharedRoom, string handle, string recallQuery, string replyId, int maxTurnSteps, string conversationKey, ILogger logger, CancellationToken ct)
-    {
-        _ = (brain, context, isSharedRoom, handle, recallQuery, replyId, maxTurnSteps, conversationKey, logger, ct);
-        return Task.FromResult<string?>(null);
-    }
-
-    public static async Task TryAdvanceTurnWorkAsync(IBrain brain, INeuronContext context, string? workId, int completedStepCount, ILogger logger, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(workId) || context.ClassOf("ai.orchestrator") is null) { return; }
-        try
-        {
-            await brain.Get<IOrchestrator>(workId).UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: completedStepCount), ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Optional IOrchestrator turn Advance skipped for {WorkId}.", workId);
-        }
-    }
-
-    public static async Task TryFinishTurnWorkAsync(IBrain brain, INeuronContext context, string? workId, string terminalPhase, string? error, ILogger logger, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(workId) || context.ClassOf("ai.orchestrator") is null) { return; }
-        try
-        {
-            var orchestrator = brain.Get<IOrchestrator>(workId);
-            _ = await (terminalPhase switch
-            {
-                "completed" => orchestrator.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed), ct),
-                "cancelled" => orchestrator.Steer(new OrchestrationSteer(SteerAction.Cancel, Input: error ?? "Stopped by caller."), ct),
-                _ => orchestrator.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Failed, Error: error ?? "Turn failed."), ct),
-            }).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Optional IOrchestrator turn completion ({Phase}) skipped for {WorkId}.", terminalPhase, workId);
         }
     }
 
