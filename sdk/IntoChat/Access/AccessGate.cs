@@ -5,10 +5,8 @@ namespace IntoChat.Access;
 
 internal sealed class AccessGate(
     ICallerAmbient callers,
-    Func<NeuronId, string, CancellationToken, ValueTask<Role?>>? roleLookup = null,
     Func<IEnumerable<IAccessAdmissionStage>>? admissionStages = null)
 {
-    internal const string OffersType = "component.offers";
     private IAccessAdmissionStage[]? _stages;
 
     private IAccessAdmissionStage[] Stages => _stages ??= admissionStages is null ? [] : [.. admissionStages()];
@@ -40,10 +38,6 @@ internal sealed class AccessGate(
         var decision = AccessPolicy.Decide(caller, target, call.Access);
         if (!decision.Allowed) { throw new UnauthorizedAccessException($"{decision.Explanation} ({call.Contract.Name}.{call.Method.Name} on {target.Type})"); }
         var info = new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly);
-        if (!target.Brain.IsSystem && IsOffered(call) && !string.Equals(target.Type, OffersType, StringComparison.Ordinal))
-        {
-            return AdmitOfferedAsync(caller, target, info, cancellationToken);
-        }
         return Stages.Length == 0 ? ValueTask.FromResult(caller) : RunStagesAsync(target, caller, info, cancellationToken);
     }
 
@@ -81,26 +75,6 @@ internal sealed class AccessGate(
 
     private static bool IsForeign(Caller caller, NeuronId target)
         => caller.Brain != target.Brain && !target.Brain.IsSystem && caller.Actor is not Actor.Kernel;
-
-    private static bool IsOffered(CallDescriptor call)
-        => call.Contract.IsDefined(typeof(OfferedAttribute), inherit: false)
-            || (call.Method.DeclaringType is { } declaring && declaring.IsDefined(typeof(OfferedAttribute), inherit: false));
-
-    private async ValueTask<Caller> AdmitOfferedAsync(Caller caller, NeuronId target, AccessCall call, CancellationToken cancellationToken)
-    {
-        var account = caller.For?.Account;
-        if (string.IsNullOrWhiteSpace(account) || roleLookup is null)
-        {
-            throw new UnauthorizedAccessException($"offer.none: {call.Contract.Name}.{call.Method} on {target} has no offer for this caller.");
-        }
-        var role = await roleLookup(target, account, cancellationToken).ConfigureAwait(true)
-            ?? throw new UnauthorizedAccessException($"offer.none: {call.Contract.Name}.{call.Method} on {target} has no offer for '{account}'.");
-        if (role == Role.Viewer && !call.ReadOnly)
-        {
-            throw new UnauthorizedAccessException($"offer.read-only: {call.Contract.Name}.{call.Method} on {target} requires Editor role (caller '{account}' has Viewer).");
-        }
-        return Stages.Length > 0 ? await RunStagesAsync(target, caller, call, cancellationToken).ConfigureAwait(true) : caller;
-    }
 
     private async ValueTask<Caller> RunStagesAsync(
         NeuronId target,

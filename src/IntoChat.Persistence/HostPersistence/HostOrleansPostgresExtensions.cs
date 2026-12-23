@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using DigitalBrain.Runtime.Orleans.Persistence;
+using IntoChat.Access;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.Infrastructure.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -85,6 +86,7 @@ public static class HostOrleansPostgresExtensions
             services.TryAddSingleton(dataSource);
             services.TryAddSingleton<PostgresCommandGate>();
             services.TryAddSingleton(new PostgresBrainStateStore(dataSource));
+            _ = services.Replace(ServiceDescriptor.Singleton<IResourceGrantStore>(new PostgresResourceGrantStore(dataSource)));
             _ = services.Replace(ServiceDescriptor.Singleton<IBrainPersistenceStore>(new PostgresBrainPersistenceStore(dataSource)));
             foreach (var name in SharedStorageNames)
             {

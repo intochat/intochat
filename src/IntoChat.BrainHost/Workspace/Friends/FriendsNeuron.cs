@@ -1,15 +1,16 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Chat;
 using IntoChat.Components;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
-using IntoChat.State;
-using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Invites.Contracts;
-using IntoChat.Modules.Handles.Contracts;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.Crypto.Contracts;
+using IntoChat.Modules.Handles.Contracts;
+using IntoChat.Modules.Invites.Contracts;
+using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -50,9 +51,8 @@ internal sealed class FriendsNeuron(IServiceProvider services, ILogger<FriendsNe
     private ICodeBook Book => services.GetRequiredService<ICodeBook>();
     private IProfile Profile => Get<IProfile>(new NeuronId(Id.Brain, "os.profile", "profile"));
     private IBrainKeys Keys => Context.Get<IBrainKeys>(IBrainKeys.Id(Id.Brain));
-    private IThreadDirectory Rooms => Context.Get<IThreadDirectory>(new NeuronId(Id.Brain, Threads.Type, IThreadDirectory.DefaultKey));
     private bool ProfileHosted => Context.ClassOf("os.profile") is not null;
-    private bool RoomsHosted => Context.ClassOf(Threads.Type) is not null;
+    private bool RoomsHosted => Context.ClassOf(ChatDefaults.ShelfNeuronType) is not null;
 
     public async Task<Code> Mint() { await Owner(); return await FriendsCommandService.MintAsync(Host(), Code.Validity, isShortCode: false); }
 
@@ -145,7 +145,7 @@ internal sealed class FriendsNeuron(IServiceProvider services, ILogger<FriendsNe
     public Task<FriendRequest[]> OutgoingRequests() { RequireSameBrain(PersonActs.Refused); return Task.FromResult(State.OutgoingRequests ?? []); }
 
     private FriendsCommandHost Host() => new(
-        Id.Brain, services, Owners, Book, Context.Offers, () => State, Context.Time.GetUtcNow, Store, Save,
+        Id.Brain, services, Owners, Book, services.GetService<IntoChat.Access.IResourceGrantStore>(), () => State, Context.Time.GetUtcNow, Store, Save,
         ReadProfileOrDefaultAsync, EnsurePublicKeysAsync,
         targetBrain => Context.Get<IFriends>(new BindingTarget.Offered(targetBrain, FriendsDefaults.Id(targetBrain.Value))),
         ResolveHandleBrainAsync, ResolveFriendAccountAsync, logger);
@@ -176,7 +176,11 @@ internal sealed class FriendsNeuron(IServiceProvider services, ILogger<FriendsNe
     {
         if (!RoomsHosted) { return []; }
         using var module = FriendsModuleAuthority.AsFriendsModule(services, Id.Brain);
-        return (await Rooms.List(archived: false, skip: 0, take: Threads.MaxPage, kind: ThreadKind.DirectPerson)).Entries;
+        var page = await ChatRuntimeDispatcher.AskNeuronAsync<ChatDirectoryPage>(
+            services,
+            ChatDefaults.ShelfId(Id.Brain),
+            new ListChatDirectory(Archived: false, Skip: 0, Take: Threads.MaxPage, Kind: ThreadKind.DirectPerson));
+        return page.Entries;
     }
 
     private async Task<string?> ResolveHandleBrainAsync(string normalizedHandle)

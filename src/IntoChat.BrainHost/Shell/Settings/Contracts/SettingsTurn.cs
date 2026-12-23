@@ -10,11 +10,11 @@ public readonly record struct SettingsTurn(
     INeuronContext Context,
     IBrain Brain,
     BrainId? BrainId,
-    ILogger Log)
+    ILogger Log,
+    IResourceGrantStore? ResourceGrants = null)
 {
     public Caller? Caller => Context.Caller;
     public TimeProvider Time => Context.Time;
-    public IOffers Offers => Context.Offers;
     public IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
     public IAppearanceSettings? OptionalAppearance => OptionalNeuron<IAppearanceSettings>(IAppearanceSettings.DefaultKey);
 

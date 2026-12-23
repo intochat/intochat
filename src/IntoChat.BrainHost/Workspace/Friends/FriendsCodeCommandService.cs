@@ -94,7 +94,10 @@ internal static partial class FriendsCommandService
         await host.SaveAsync(
             FriendsDomain.With(state, friends: [.. (state.Friends ?? []).Where(row => row.Account != friend)]),
             [new FriendRemoved(friend), new FriendsChanged("unfriend", friend.Value)]).ConfigureAwait(true);
-        await host.Offers.RevokeAll(friend.Value).ConfigureAwait(true);
+        if (host.ResourceGrants is not null)
+        {
+            await host.ResourceGrants.RevokeAllForGranteeAsync(host.OwnBrain, friend).ConfigureAwait(true);
+        }
         try { await host.OfferedPeerFriends(existing.Brain).Unfriended().ConfigureAwait(true); }
         catch (UnauthorizedAccessException refused) { LogPeerUnfriendRefused(host.Logger, refused, existing.Brain.Value); }
     }
@@ -114,7 +117,10 @@ internal static partial class FriendsCommandService
                 FriendsDomain.With(state, friends: [.. (state.Friends ?? []).Where(row => row.Account != target)]),
                 [new FriendRemoved(target), new FriendsChanged("unfriend", target.Value)]).ConfigureAwait(true);
         }
-        await host.Offers.RevokeAll(account).ConfigureAwait(true);
+        if (host.ResourceGrants is not null)
+        {
+            await host.ResourceGrants.RevokeAllForGranteeAsync(host.OwnBrain, target).ConfigureAwait(true);
+        }
     }
 
     private static async Task<ResolvedInviteTarget> ResolveRedeemTargetAsync(

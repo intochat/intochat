@@ -5,7 +5,7 @@ using IntoChat.Contracts;
 
 namespace IntoChat.Modules.Postgres.Tables
 {
-    [Shareable, Offered]
+    [Shareable]
     [NeuronAlias("postgres.table"), DefaultNeuronType("postgres.table")]
     public interface ITable
     {

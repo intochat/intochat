@@ -86,7 +86,8 @@ internal static partial class AppUiEndpoints
 
     internal static async Task<NeuronId> ResolveGuestShareableScreenAsync(
         INeuronProxies brain, Caller? caller, BrainId targetBrain, string screenType, string screenKey,
-        bool requireEditor, IHostedNeuronTypes? hostedNeurons, CallerAuthority? edge, CancellationToken ct)
+        bool requireEditor, IHostedNeuronTypes? hostedNeurons, CallerAuthority? edge, CancellationToken ct,
+        IResourceGrantStore? grants = null)
     {
         if (caller?.For?.Principal is not { Length: > 0 } || caller.For.Account is not { Length: > 0 } account)
         {
@@ -101,13 +102,11 @@ internal static partial class AppUiEndpoints
         SharedRoomAgentPolicy.ValidateShareableScreenClass(screenType.Trim(), screenClass, "cross-brain guest access");
 
         var screenId = new NeuronId(targetBrain, resolvedType, screenKey.Trim());
-        Role? offerRole;
-        using (edge?.Enter(edge.Kernel(targetBrain)))
-        {
-            offerRole = await brain.Get<IOffers>(new NeuronId(targetBrain, "component.offers", IOffers.DefaultKey)).RoleOf(screenId, account, ct).WaitAsync(ct);
-        }
-        if (offerRole is null) { throw new UnauthorizedAccessException($"Caller '{account}' has no active offer for shared mini-app '{screenId}'."); }
-        if (requireEditor && offerRole != Role.Editor) { throw new UnauthorizedAccessException($"Caller '{account}' does not have editor permission on shared mini-app '{screenId}'."); }
+        var grantRole = grants is null
+            ? null
+            : await grants.GetRoleAsync(screenId, new IntoChat.Capabilities.Identity.AccountId(account), ct).WaitAsync(ct);
+        if (grantRole is null) { throw new UnauthorizedAccessException($"Caller '{account}' has no active grant for shared mini-app '{screenId}'."); }
+        if (requireEditor && grantRole != AccessRole.Editor) { throw new UnauthorizedAccessException($"Caller '{account}' does not have editor permission on shared mini-app '{screenId}'."); }
         return screenId;
     }
 

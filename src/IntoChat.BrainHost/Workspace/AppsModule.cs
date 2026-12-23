@@ -54,6 +54,7 @@ public sealed partial class WorkspaceModule
         RegisterProtocols();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IIncomingGrainCallFilter, MarketplaceWriteGuard>();
+        services.AddSingleton<IIncomingGrainCallFilter, ResourceGrantGrainFilter>();
         ConfigureCatalogAndSandbox(services);
         ConfigureInstallationsAndLifecycle(services);
         ConfigureShellServices(services, configuration);

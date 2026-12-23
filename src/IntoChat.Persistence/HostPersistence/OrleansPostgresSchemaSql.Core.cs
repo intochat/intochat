@@ -91,6 +91,18 @@ internal static partial class OrleansPostgresSchemaSql
             CONSTRAINT pk_digitalbrain_stream_cursors PRIMARY KEY (topic_key, subscription_id)
         );
 
+        CREATE TABLE IF NOT EXISTS resource_grants
+        (
+            owner_brain_id text NOT NULL,
+            resource_id text NOT NULL,
+            grantee_id text NOT NULL,
+            role smallint NOT NULL,
+            granted_at timestamptz NOT NULL DEFAULT now(),
+            CONSTRAINT pk_resource_grants PRIMARY KEY (owner_brain_id, resource_id, grantee_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_resource_grants_grantee ON resource_grants (owner_brain_id, grantee_id);
+
         CREATE TABLE IF NOT EXISTS intochat_schema_migrations
         (
             version integer NOT NULL,

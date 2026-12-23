@@ -97,7 +97,7 @@ public sealed class Person
 
     public IBrain Client => _runtime.ForBrain(Brain);
 
-    public IOffers Offers => Get<IOffers>(new NeuronId(Brain, "offers", "default"));
+    public IResourceGrantStore ResourceGrants => Services.GetRequiredService<IResourceGrantStore>();
 
     public IDisposable ActAs() => _runtime.As(Caller);
 
