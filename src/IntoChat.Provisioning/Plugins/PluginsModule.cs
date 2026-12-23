@@ -1,4 +1,3 @@
-using IntoChat.Muncly;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Host.Configuration;
@@ -16,7 +15,6 @@ using IntoChat.Modules.Mcp;
 using IntoChat.Modules.Microsoft.GitHub;
 using IntoChat.Modules.Microsoft.Playwright;
 using IntoChat.Modules.Passenger;
-using IntoChat.Modules.Salesforce;
 using IntoChat.Modules.Tools;
 using IntoChat.Modules.Web;
 using Microsoft.Extensions.Configuration;
@@ -28,13 +26,21 @@ public sealed partial class PluginsModule
 {
     public const string ManifestName = "plugins";
 
-    private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
-        => descriptor with
+    internal static ModuleDescriptor AppendTo(ModuleDescriptor descriptor)
+    {
+        var secrets = new Dictionary<string, IReadOnlyList<Secret>>(descriptor.ScopedSecrets, StringComparer.Ordinal)
+        {
+            [GitHubHosting.ManifestName] = [Secret.Named("private-key-pem"), Secret.Named("client-secret"), Secret.Named("webhook-secret")],
+            [GoogleAuthHosting.ModuleName] = [Secret.Named("client-id"), Secret.Named("client-secret")],
+        };
+
+        return descriptor with
         {
             ContractsAssembly = typeof(IMcpToolConnection).Assembly,
-            Provides = [Capability.Storage.V1, Capability.Tools.V1],
+            Provides = [.. descriptor.Provides, Capability.Storage.V1, Capability.Tools.V1],
             Needs =
             [
+                .. descriptor.Needs,
                 Need.HttpClient("github", requestsPerMinute: 120),
                 Need.Webhook("/hooks/github/{hook}", "github.repo"),
                 Need.HttpClient("gmail", ModuleConfiguration.ModuleOptionsSection("gmail") + ":ApiBaseUri", requestsPerMinute: 120),
@@ -45,9 +51,10 @@ public sealed partial class PluginsModule
                 Need.HttpClient(WebHosting.ManifestName, requestsPerMinute: 60),
                 Need.HttpClient(PassengerBinary.HttpClientName, requestsPerMinute: 10),
             ],
-            SubModuleIds = ["artcraft", "cli", "github", "google-auth", "google-drive", "gmail", "linear", "mcp", "tools", "muncly", "playwright", "passenger", "salesforce", "webtools"],
+            SubModuleIds = [.. descriptor.SubModuleIds, "artcraft", "cli", "github", "google-auth", "google-drive", "gmail", "linear", "mcp", "tools", "playwright", "passenger", "webtools"],
             Settings =
             [
+                .. descriptor.Settings,
                 Setting.Of<ArtCraftModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ArtCraftHosting.ManifestName)),
                 Setting.Of<GitHubModuleOptions>(ModuleConfiguration.ModuleOptionsSection(GitHubHosting.ManifestName)),
                 Setting.Of<GoogleAuthModuleOptions>(ModuleConfiguration.ModuleOptionsSection(GoogleAuthHosting.ModuleName)),
@@ -55,40 +62,35 @@ public sealed partial class PluginsModule
                 Setting.Of<GmailModuleOptions>(ModuleConfiguration.ModuleOptionsSection("gmail")),
                 Setting.Of<LinearOptions>(ModuleConfiguration.ModuleOptionsSection(LinearHosting.ManifestName)),
                 Setting.Of<McpModuleOptions>(ModuleConfiguration.ModuleOptionsSection(McpHosting.ManifestName)),
-                Setting.Of<MunclyOptions>(ModuleConfiguration.ModuleOptionsSection(MunclyHosting.ManifestName)),
                 Setting.Of<PlaywrightModuleOptions>(ModuleConfiguration.ModuleOptionsSection(PlaywrightHosting.ManifestName)),
-                Setting.Of<SalesforceModuleOptions>(ModuleConfiguration.ModuleOptionsSection("salesforce")),
                 Setting.Of<WebModuleOptions>(ModuleConfiguration.ModuleOptionsSection(WebHosting.ManifestName)),
             ],
-            ScopedSecrets = new Dictionary<string, IReadOnlyList<Secret>>(StringComparer.Ordinal)
-            {
-                [GitHubHosting.ManifestName] = [Secret.Named("private-key-pem"), Secret.Named("client-secret"), Secret.Named("webhook-secret")],
-                [GoogleAuthHosting.ModuleName] = [Secret.Named("client-id"), Secret.Named("client-secret")],
-                ["salesforce"] = [Secret.Named("consumer-key"), Secret.Named("consumer-secret")],
-            },
-            Actions = [.. GitHubHosting.Actions, .. GmailHosting.Actions, .. McpHosting.Actions, .. SalesforceHosting.Actions],
+            ScopedSecrets = secrets,
+            Actions = [.. descriptor.Actions, .. GitHubHosting.Actions, .. GmailHosting.Actions, .. McpHosting.Actions],
             Integrations =
             [
+                .. descriptor.Integrations,
                 GitHubHosting.Integration,
                 GoogleAuthHosting.Integration,
                 GmailHosting.Integration,
                 LinearHosting.Integration,
-                MunclyHosting.Integration,
-                SalesforceHosting.Integration,
                 .. WebHosting.Integrations,
             ],
             Connectors =
             [
+                .. descriptor.Connectors,
                 GitHubHosting.Connector,
                 DriveHosting.Connector,
                 .. GmailHosting.Connectors,
                 LinearHosting.Connector,
                 McpHosting.Connector,
-                MunclyHosting.Connector,
-                .. SalesforceHosting.Connectors,
                 .. WebHosting.Connectors,
             ],
         };
+    }
+
+    private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
+        => AppendTo(descriptor);
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -104,10 +106,8 @@ public sealed partial class PluginsModule
         if (LocalRunDefaults.IsEnabled(configuration, LinearHosting.ManifestName)) { LinearHosting.ConfigureServices(services, configuration); }
         if (LocalRunDefaults.IsEnabled(configuration, McpHosting.ManifestName)) { McpHosting.ConfigureServices(services, configuration); }
         if (LocalRunDefaults.IsEnabled(configuration, "tools")) { ToolsHosting.ConfigureServices(services, configuration); }
-        if (LocalRunDefaults.IsEnabled(configuration, MunclyHosting.ManifestName)) { MunclyHosting.ConfigureServices(services, configuration); }
         if (LocalRunDefaults.IsEnabled(configuration, PlaywrightHosting.ManifestName)) { PlaywrightHosting.ConfigureServices(services, configuration); }
         if (LocalRunDefaults.IsEnabled(configuration, PassengerHosting.ManifestName)) { PassengerHosting.ConfigureServices(services, configuration); }
-        if (LocalRunDefaults.IsEnabled(configuration, "salesforce")) { SalesforceHosting.ConfigureServices(services, configuration); }
         if (LocalRunDefaults.IsEnabled(configuration, WebHosting.ManifestName)) { WebHosting.ConfigureServices(services, configuration); }
 
         _ = services.AddModuleEndpoints(endpoints =>
