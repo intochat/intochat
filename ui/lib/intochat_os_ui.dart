@@ -31,7 +31,6 @@ export 'src/components/code/code_feature_block.dart';
 export 'src/components/layout/master_detail.dart';
 export 'src/core/friendly_error_formatter.dart';
 export 'src/core/neuron_method_caller.dart';
-export 'src/nodes/data/brain_scene.dart';
 export 'src/nodes/cards/card_nodes.dart';
 export 'src/nodes/feedback/empty_and_error_nodes.dart';
 
@@ -39,6 +38,7 @@ export 'src/nodes/core/neuron_ref.dart';
 export 'src/nodes/core/node_common.dart' show UiNodeTone, nodeToneOf, toneOf;
 export 'src/nodes/node_context.dart';
 export 'src/composition/child_route.dart';
+export 'src/nodes/core/brain_view_scope.dart';
 export 'src/nodes/core/node_renderer.dart';
 export 'src/focus_registry.dart';
 

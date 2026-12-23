@@ -79,6 +79,12 @@ void main() {
       ]) {
         final (:client, :surface) = surfaceClientFromFixture(fixture);
         addTearDown(client.close);
+        final session = BrainSessionController(
+          brainId: 'local',
+          client: client,
+          knowsApp: (_) => false,
+        );
+        addTearDown(session.dispose);
         await tester.pumpWidget(
           MaterialApp(
             debugShowCheckedModeBanner: false,
@@ -87,12 +93,12 @@ void main() {
               child: SizedBox(
                 width: size.width,
                 height: size.height,
-                child: ApplicationSurface(
-                  knowsApp: (_) => false,
-                  client: client,
-                  workspace: 'local',
-                  application: 'creator',
-                  start: () async => surface,
+                child: BrainSessionScope(
+                  controller: session,
+                  child: ViewHost(
+                    kind: surface['kind'] as String,
+                    name: surface['name'] as String,
+                  ),
                 ),
               ),
             ),

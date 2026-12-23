@@ -6,8 +6,6 @@ import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../core/neuron_method_caller.dart';
-import 'package:intochat_os_flutter_shell/src/primitives/app_icon/ic_app_icon.dart' show IcAppIcon;
-import 'package:intochat_os_flutter_shell/src/primitives/app_icon/smart_app_tile_spec.dart';
 import '../nodes/node_context.dart';
 import 'ui_appearance_projection.dart';
 import '../theme/tokens/ui_tokens.dart' show DesktopTone, IcStylePreset;
@@ -152,11 +150,6 @@ class BrainSessionController extends ChangeNotifier {
   Object? _desktopError;
   bool _desktopLoading = false;
   bool _desktopReloadAgain = false;
-
-  bool _catalogDirty = true;
-  List<SmartAppTileSpec> _launcherApps = const [];
-  List<SmartAppTileSpec> _dockApps = const [];
-  Map<String, SmartAppTileSpec> _catalogById = const {};
 
   bool _smart = false;
   PresenceState? _presenceState;
