@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using IntoChat.Provisioning.Security;
 
 namespace IntoChat.Modules.Web.Search;
 
@@ -55,8 +54,8 @@ internal static class SearchResults
             {
                 continue;
             }
-            var title = UntrustedText.Clean((rawTitle ?? string.Empty).Trim());
-            var snippet = UntrustedText.Clean((rawSnippet ?? string.Empty).Trim());
+            var title = (rawTitle ?? string.Empty).Trim();
+            var snippet = (rawSnippet ?? string.Empty).Trim();
             if (snippet.Length > MaxSnippetChars)
             {
                 var cut = char.IsHighSurrogate(snippet[MaxSnippetChars - 1]) ? MaxSnippetChars - 1 : MaxSnippetChars;

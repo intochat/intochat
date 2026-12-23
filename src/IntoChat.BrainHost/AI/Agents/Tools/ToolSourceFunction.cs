@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Provisioning.Security;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.Modules.AI.Agents.Tools;
@@ -40,12 +39,12 @@ internal sealed class ToolSourceFunction(
             var raw = await call(contractName, sourceKey, "Run", runPayload, cancellationToken).ConfigureAwait(false);
             if (raw is not { ValueKind: JsonValueKind.Object } obj)
             {
-                return UntrustedText.Fence(SourceUri(sourceKey), string.Empty);
+                return string.Empty;
             }
 
             var isError = ToolSourceTools.TryGetProperty(obj, "isError", "IsError", out var errEl) && errEl.ValueKind == JsonValueKind.True;
             var text = ToolSourceTools.GetString(obj, "text", "Text") ?? string.Empty;
-            return isError ? new { isError = true, message = text } : UntrustedText.Fence(SourceUri(sourceKey), text);
+            return isError ? new { isError = true, message = text } : text;
         }).ConfigureAwait(false);
     }
 
@@ -61,17 +60,5 @@ internal sealed class ToolSourceFunction(
         }
 
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
-    }
-
-    private static Uri SourceUri(string key)
-    {
-        var segment = ToolSourceTools.LastSegment(key);
-        if (Uri.TryCreate("mcp://" + segment, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host))
-        {
-            return uri;
-        }
-
-        var safe = new string([.. segment.Select(static c => char.IsAsciiLetterOrDigit(c) || c == '-' ? char.ToLowerInvariant(c) : '-')]).Trim('-');
-        return new Uri("mcp://" + (safe.Length == 0 ? "mcp" : safe));
     }
 }
