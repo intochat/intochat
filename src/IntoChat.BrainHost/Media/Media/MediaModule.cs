@@ -1,5 +1,6 @@
 using IntoChat.Capabilities.Http;
 using IntoChat.Access;
+using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
@@ -31,7 +32,7 @@ public sealed partial class MediaModule
         services.TryAddSingleton<IAudioConverter, OggOpusToWavConverter>();
         services.TryAddSingleton<TranscriptionService>();
         services.TryAddSingleton<IAttachmentVoiceTranscriber, AttachmentVoiceTranscriber>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAiMediaExtension, AiMediaExtension>());
+        _ = services.AddModuleEndpoints(AiMediaExtension.MapEndpoints);
         ConfigureCallsAndVoiceServices(services);
     }
 
