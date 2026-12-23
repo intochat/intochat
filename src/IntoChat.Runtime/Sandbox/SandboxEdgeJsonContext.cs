@@ -8,7 +8,6 @@ namespace IntoChat.Kernel.Sandbox;
 [JsonSerializable(typeof(SandboxEdgeEndpoints.EdgeSignalAck))]
 [JsonSerializable(typeof(SandboxEdgeEndpoints.EdgeLogAck))]
 [JsonSerializable(typeof(SandboxEdgeEndpoints.EdgeStreamError))]
-[JsonSerializable(typeof(HttpSandboxRuntimeBridge.BehaviorDeploySettings))]
 [JsonSerializable(typeof(JsonElement[]))]
 [JsonSerializable(typeof(View))]
 internal sealed partial class SandboxEdgeJsonContext : JsonSerializerContext;

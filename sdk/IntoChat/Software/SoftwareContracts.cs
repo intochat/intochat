@@ -1,7 +1,27 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Modules;
+using IntoChat.Modules.Options;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Software;
+
+public sealed record ScreenDescriptor(
+    Type ScreenType,
+    string NeuronType,
+    string AppName,
+    string Title,
+    string Description = "",
+    string? Icon = null,
+    string? Category = null,
+    int? Dock = null,
+    int LaunchMode = 0,
+    bool IsStudio = false,
+    Func<object?>? BundleAccessor = null);
 
 [GenerateSerializer, Alias("software.id")]
 public readonly record struct SoftwareId(
@@ -144,6 +164,108 @@ public sealed record SoftwareDescriptor(
     public IReadOnlyList<string> AllowedEgressSniHosts { get; init; } = [];
     public string? MerkleRootCid { get; init; }
     public string? PublisherEd25519Signature { get; init; }
+
+    [JsonIgnore]
+    public Type? SoftwareType { get; init; }
+
+    [JsonIgnore]
+    public Action<IServiceCollection, IConfiguration>? ConfigureServicesAction { get; init; }
+
+    [JsonIgnore]
+    public IReadOnlyList<ScreenDescriptor> Screens { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<CapabilityId> Provides { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<CapabilityId> RequiresCapabilities { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<Need> Needs { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<Setting> Settings { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<Secret> Secrets { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<PrivilegedGrant> Privileged { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<IntegrationSchema> Integrations { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<ConnectorDefinition> Connectors { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<string> SubModuleIds { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyDictionary<string, IReadOnlyList<Secret>> ScopedSecrets { get; init; }
+        = new Dictionary<string, IReadOnlyList<Secret>>(StringComparer.Ordinal);
+
+    [JsonIgnore]
+    public Assembly? ContractsAssembly { get; init; }
+
+    [JsonIgnore]
+    public bool RequiresContainer { get; init; }
+
+    [JsonIgnore]
+    public int Order { get; init; }
+
+    [JsonIgnore]
+    public Func<string?, bool>? LoadsUnder { get; init; }
+
+    [JsonIgnore]
+    public ModuleId RuntimeId => new(Id.Name);
+
+    public bool SupportsTopology(string? topology) => LoadsUnder is null || LoadsUnder(topology);
+
+    public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ConfigureServicesAction?.Invoke(services, configuration);
+    }
+
+    public bool OwnsId(string id)
+        => string.Equals(Id.Name, id, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Id.FullName, id, StringComparison.OrdinalIgnoreCase)
+            || SubModuleIds.Any(sub => string.Equals(sub, id, StringComparison.OrdinalIgnoreCase));
+}
+
+public static class SoftwareDescriptorResolver
+{
+    public static SoftwareDescriptor Resolve<TSoftware>() where TSoftware : ISoftware => TSoftware.Descriptor;
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "ISoftware types declare public static SoftwareDescriptor Descriptor.")]
+    public static SoftwareDescriptor Resolve(Type softwareType)
+    {
+        ArgumentNullException.ThrowIfNull(softwareType);
+        var property = softwareType.GetProperty(nameof(ISoftware.Descriptor), BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"{softwareType.FullName} does not declare a public static SoftwareDescriptor Descriptor property.");
+        if (property.GetValue(null) is not SoftwareDescriptor descriptor)
+        {
+            throw new InvalidOperationException($"{softwareType.FullName}.Descriptor returned null.");
+        }
+
+        ValidateUniqueCapabilities(descriptor.Provides, $"Software '{descriptor.Id}' ({softwareType.FullName}) Provides");
+        ValidateUniqueCapabilities(descriptor.RequiresCapabilities, $"Software '{descriptor.Id}' ({softwareType.FullName}) RequiresCapabilities");
+        return descriptor.SoftwareType is null ? descriptor with { SoftwareType = softwareType } : descriptor;
+    }
+
+    private static void ValidateUniqueCapabilities(IReadOnlyList<CapabilityId> ids, string where)
+    {
+        var seen = new HashSet<CapabilityId>();
+        foreach (var id in ids)
+        {
+            if (!seen.Add(id))
+            {
+                throw new InvalidDataException($"{where} lists capability {id} more than once.");
+            }
+        }
+    }
 }
 
 [GenerateSerializer, Alias("software.override")]
@@ -194,9 +316,12 @@ public interface ISoftwareContext
 
     IBrain Brain { get; }
 
-    Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
+    IServiceCollection Services { get; }
 
     ISoftwareContext Neuron(Func<BrainId, INeuron> factory);
+
+    ISoftwareContext Neuron(Func<BrainId, IServiceProvider, INeuron> factory)
+        => Neuron(brainId => throw new NotSupportedException("Use an ISoftwareContext host that binds IServiceProvider."));
 
     ISoftwareContext Synapse(ISynapse synapse);
 
@@ -230,6 +355,10 @@ public interface ISoftware
     static virtual SoftwareDescriptor Manifest => TFallbackDescriptor();
 
     static virtual void Mount(ISoftwareContext context)
+    {
+    }
+
+    static virtual void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
     }
 

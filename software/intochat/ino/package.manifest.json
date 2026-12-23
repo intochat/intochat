@@ -1,0 +1,41 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "ino"
+  },
+  "version": "1.0.0",
+  "title": "Ino Assistant",
+  "description": "Built-in IntoChat assistant persona, constitutional self-model, and default cognitive synapses.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "hosting": {
+    "resourceName": "ino",
+    "optionsSection": "IntoChatOS:Modules:ino:Options"
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [
+    {
+      "owner": "intochat",
+      "name": "chat"
+    },
+    {
+      "owner": "intochat",
+      "name": "memory"
+    }
+  ],
+  "buildRequires": [],
+  "extends": [],
+  "category": "System",
+  "delivery": "BuiltIn",
+  "requiredCapabilities": [
+    "chat@1",
+    "memory@1"
+  ],
+  "providedCapabilities": [
+    "assistant@1"
+  ],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

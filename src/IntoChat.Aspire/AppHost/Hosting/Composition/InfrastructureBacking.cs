@@ -57,7 +57,7 @@ public sealed class InfrastructureBackingBuilder
         => SetPolicy("playwright", nameof(Playwright), backing, null);
 
     public InfrastructureBackingBuilder Sandbox(ResourceBacking backing = ResourceBacking.LocalContainer)
-        => SetPolicy(SandboxModuleHosting.ModuleName, nameof(Sandbox), backing, null);
+        => SetPolicy("sandbox", nameof(Sandbox), backing, null);
 
     public InfrastructureBackingBuilder Azurite(ResourceBacking backing = ResourceBacking.LocalContainer, string? dataVolume = "intochat-azurite-data")
     {
@@ -114,10 +114,9 @@ public sealed class InfrastructureBackingBuilder
             ProjectLocalEnablement(os, profile, "playwright", pw.Backing);
         }
 
-        if (_policies.TryGetValue(SandboxModuleHosting.ModuleName, out var sb) && sb.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, SandboxModuleHosting.ModuleName, sb.Backing))
+        if (_policies.TryGetValue("sandbox", out var sb) && sb.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, "sandbox", sb.Backing))
         {
-            ProjectLocalEnablement(os, profile, SandboxModuleHosting.ModuleName, sb.Backing);
-            os = os.WithHosting<SandboxModuleHosting>();
+            ProjectLocalEnablement(os, profile, "sandbox", sb.Backing);
         }
 
         return os;
@@ -188,12 +187,12 @@ public sealed class InfrastructureBackingBuilder
     {
         if (backing is ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart && !profile.IsEnabled(moduleId))
         {
-            os.SetSetting(LocalRunDefaults.EnabledKey(moduleId), "true");
+            os.SetSetting(ModuleConfiguration.EnabledKey(moduleId), "true");
         }
     }
 
     private static bool IsContainerOnlySandbox(string id)
-        => string.Equals(id, SandboxModuleHosting.ModuleName, StringComparison.OrdinalIgnoreCase)
+        => string.Equals(id, "sandbox", StringComparison.OrdinalIgnoreCase)
             || string.Equals(id, "playwright", StringComparison.OrdinalIgnoreCase)
             || string.Equals(id, "azurite", StringComparison.OrdinalIgnoreCase);
 

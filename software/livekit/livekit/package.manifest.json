@@ -1,0 +1,47 @@
+{
+  "id": {
+    "owner": "livekit",
+    "name": "livekit"
+  },
+  "version": "1.8.0",
+  "title": "LiveKit WebRTC SFU",
+  "description": "Real-time audio/video SFU server for IntoChat Calls and Voice-to-Voice sessions.",
+  "isolation": "DevContainer",
+  "allowOsNativeFallback": false,
+  "ociImage": "livekit/livekit-server:latest",
+  "hosting": {
+    "resourceName": "livekit",
+    "arguments": [
+      "--dev",
+      "--bind",
+      "0.0.0.0"
+    ],
+    "endpoints": [
+      {
+        "name": "http",
+        "targetPort": 7880,
+        "hostPort": 7880,
+        "scheme": "http"
+      },
+      {
+        "name": "rtc",
+        "targetPort": 7881,
+        "hostPort": 7881,
+        "scheme": "http"
+      }
+    ],
+    "explicitStart": true
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [],
+  "buildRequires": [],
+  "extends": [],
+  "category": "Network",
+  "delivery": "NativeBinary",
+  "requiredCapabilities": [],
+  "providedCapabilities": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

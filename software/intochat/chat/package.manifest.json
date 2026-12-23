@@ -1,0 +1,29 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "chat"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Chat",
+  "description": "Primary conversation threads, message history, and chat workspace portal.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "hosting": {
+    "resourceName": "chat",
+    "optionsSection": "IntoChatOS:Modules:chat:Options"
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [],
+  "buildRequires": [],
+  "extends": [],
+  "category": "App",
+  "delivery": "BuiltIn",
+  "requiredCapabilities": [],
+  "providedCapabilities": [
+    "chat@1"
+  ],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

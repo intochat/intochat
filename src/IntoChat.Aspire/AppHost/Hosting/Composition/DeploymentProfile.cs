@@ -25,7 +25,7 @@ public sealed record DeploymentProfile
     private IConfiguration Configuration { get; init; } = null!;
     private IReadOnlySet<string> ExplicitlyDisabledModules { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-    public bool IsEnabled(string moduleId) => LocalRunDefaults.IsEnabled(Configuration, moduleId);
+    public bool IsEnabled(string moduleId) => ModuleConfiguration.IsEnabled(Configuration, moduleId);
 
     public bool IsExplicitlyDisabled(string moduleId) => ExplicitlyDisabledModules.Contains(moduleId);
 
@@ -38,7 +38,7 @@ public sealed record DeploymentProfile
         var topology = ResolveTopology(configuration);
         var overrides = ExplicitModuleSettings(configuration, topology);
         var explicitlyDisabled = ExplicitDisabledModules(configuration);
-        LocalRunDefaults.Apply(configuration);
+        ModuleConfiguration.ApplyTopologyDefaults(configuration);
 
         var orleans = new OrleansOptions();
         if (topology == IntoChatOSNames.TopologyCloud) { orleans.WithAzurite(); }
@@ -63,9 +63,9 @@ public sealed record DeploymentProfile
 
     internal static IReadOnlyList<string> ExplicitModuleSettings(IConfiguration configuration, string topology)
     {
-        var defaults = LocalRunDefaults.For(topology);
+        var defaults = ModuleConfiguration.DefaultsForTopology(topology);
         return [.. configuration.GetSection(ModuleConfiguration.ModulesSectionName).GetChildren()
-            .Select(module => LocalRunDefaults.EnabledKey(module.Key))
+            .Select(module => ModuleConfiguration.EnabledKey(module.Key))
             .Where(key => configuration[key] is { Length: > 0 } value
                 && !string.Equals(value, defaults.GetValueOrDefault(key) ?? "true", StringComparison.OrdinalIgnoreCase))
             .Order(StringComparer.Ordinal)];
@@ -76,7 +76,7 @@ public sealed record DeploymentProfile
         var disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var module in configuration.GetSection(ModuleConfiguration.ModulesSectionName).GetChildren())
         {
-            if (string.Equals(configuration[LocalRunDefaults.EnabledKey(module.Key)], "false", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(configuration[ModuleConfiguration.EnabledKey(module.Key)], "false", StringComparison.OrdinalIgnoreCase))
             {
                 disabled.Add(module.Key);
             }

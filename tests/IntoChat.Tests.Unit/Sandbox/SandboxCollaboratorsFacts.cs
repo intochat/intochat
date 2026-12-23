@@ -252,27 +252,6 @@ public sealed class SandboxCollaboratorsFacts
         }
     }
 
-    [Fact]
-    public async Task LocalConfinedSandboxHostValidatesConfiguredPathAndDisposesCleanly()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        Assert.Throws<FileNotFoundException>(() => LocalConfinedSandboxHost.ResolveAssemblyPath(
-            Path.Combine(Path.GetTempPath(), "nonexistent-" + Guid.NewGuid().ToString("N") + ".dll")));
-
-        var options = Options.Create(new SandboxOptions
-        {
-            TokenSigningMaterial = "local-sandbox-host-test-signing-material-0123456789",
-        });
-        await using var services = new ServiceCollection().BuildServiceProvider();
-        var host = new LocalConfinedSandboxHost(options, services, NullLogger.Instance);
-
-        await host.DisposeAsync();
-        await host.DisposeAsync(); // idempotent
-
-        await Assert.ThrowsAsync<ObjectDisposedException>(() =>
-            host.EnsureStartedAsync(kernelCallbackUrl: null, ct));
-    }
-
     private sealed class SingleClientFactory(HttpClient client) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => client;

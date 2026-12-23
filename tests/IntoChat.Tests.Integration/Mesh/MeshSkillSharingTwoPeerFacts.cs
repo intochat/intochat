@@ -218,7 +218,7 @@ public sealed class MeshSkillSharingTwoPeerFacts
             }
 
             // Signed bundle carrying a leaked secret (sk-...) or banned API MUST be rejected by BundlePrivacyAndSafetyScanner.
-            var (privKey, pubKey) = SkillBundleSigning.DeriveDeterministicKeyPair("attacker-test-key");
+            var (privKey, pubKey) = SkillBundleSigning.GenerateRandomKeyPair();
             var leakedUnsigned = guardian with
             {
                 Manifest = guardian.Manifest with

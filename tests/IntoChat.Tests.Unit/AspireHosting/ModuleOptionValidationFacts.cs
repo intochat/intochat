@@ -42,11 +42,12 @@ public sealed partial class ModuleOptionValidationFacts
         }
     }
 
-    [IntoChat.Modules.Module("checked")]
-    public sealed class CheckedModule : IntoChat.Modules.IModule
+    [IntoChat.Software.SoftwarePackage("test", "checked", "1.0.0")]
+    public sealed class CheckedModule : IntoChat.Software.ISoftware
     {
-        public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("checked"), typeof(CheckedModule))
+        public static IntoChat.Software.SoftwareDescriptor Descriptor { get; } = new(new("test", "checked"), "1.0.0")
         {
+            SoftwareType = typeof(CheckedModule),
             Settings = [IntoChat.Modules.Setting.Of<CheckedOptions>(IntoChat.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("checked"))],
         };
     }

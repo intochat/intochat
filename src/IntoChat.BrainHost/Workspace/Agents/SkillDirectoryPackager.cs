@@ -151,9 +151,10 @@ public static class SkillDirectoryPackager
     }
 
     private static (byte[] Priv, byte[] Pub) ResolveKeys(string publisher)
-        => string.Equals(publisher, "intochat", StringComparison.OrdinalIgnoreCase)
-            ? SkillBundleSigning.GetShippedPublisherKeyPair()
-            : SkillBundleSigning.DeriveDeterministicKeyPair(publisher);
+    {
+        _ = publisher;
+        return SkillBundleSigning.GenerateRandomKeyPair();
+    }
 }
 
 internal sealed record SkillDirectoryMetadata(

@@ -1,0 +1,42 @@
+{
+  "id": {
+    "owner": "1password",
+    "name": "connect"
+  },
+  "version": "1.7.3",
+  "title": "1Password Connect",
+  "description": "Self-hosted 1Password Connect API server for secret injection.",
+  "isolation": "DevContainer",
+  "allowOsNativeFallback": false,
+  "ociImage": "1password/connect-api:latest",
+  "hosting": {
+    "resourceName": "onepassword-connect",
+    "endpoints": [
+      {
+        "name": "http",
+        "targetPort": 8080,
+        "scheme": "http"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "onepassword-connect-data",
+        "targetPath": "/home/opuser/.op/data",
+        "readOnly": false
+      }
+    ],
+    "explicitStart": true
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [],
+  "buildRequires": [],
+  "extends": [],
+  "category": "System",
+  "delivery": "NativeBinary",
+  "requiredCapabilities": [],
+  "providedCapabilities": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

@@ -35,7 +35,6 @@
     <Project Path="src/IntoChat.Persistence/IntoChat.Persistence.csproj" />
     <Project Path="src/IntoChat.Provisioning/IntoChat.Provisioning.csproj" />
     <Project Path="src/IntoChat.Runtime/IntoChat.Runtime.csproj" />
-    <Project Path="src/IntoChat.Worker/IntoChat.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj" />

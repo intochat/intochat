@@ -26,7 +26,7 @@ public sealed class PackageReleaseInputFacts
         if (parsed.IsDesktop())
         {
             Assert.Contains(verified, static path => path.EndsWith("IntoChat.Runtime.csproj", StringComparison.Ordinal));
-            Assert.Contains(verified, static path => path.EndsWith("IntoChat.Worker.csproj", StringComparison.Ordinal));
+            Assert.Contains(verified, static path => path.EndsWith("IntoChat.OS.csproj", StringComparison.Ordinal));
         }
     }
 

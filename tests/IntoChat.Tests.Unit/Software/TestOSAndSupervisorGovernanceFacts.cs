@@ -8,8 +8,11 @@ using IntoChat.Sdk.Wire;
 using IntoChat.Software;
 using IntoChat.Software.IntoChat.Calculator;
 using IntoChat.Software.IntoChat.Calls;
+using IntoChat.Software.IntoChat.Chat;
 using IntoChat.Software.IntoChat.Memory;
+using IntoChat.Software.IntoChat.Settings;
 using IntoChat.Software.IntoChat.Tasks;
+using IntoChat.Provisioning.Software;
 using IntoChat.Software.Sqlite;
 using IntoChat.SoftwarePackages.Postgres;
 using Microsoft.Extensions.Time.Testing;
@@ -61,12 +64,55 @@ public sealed class TestOSAndSupervisorGovernanceFacts : IDisposable
     public void CompiledSoftwareCatalogGeneratorDiscoversAllCompiledSoftwarePackagesWithZeroFakeAliases()
     {
         var all = CompiledSoftwareCatalog_IntoChat_Software.All;
-        Assert.True(all.Count >= 36, $"Expected >= 36 compiled ISoftware descriptors, found {all.Count}.");
+        Assert.Equal(37, all.Count);
         Assert.Contains(all, static d => d.Id.FullName == "intochat/ui" && d.BuildRequires.Contains(new SoftwareId("flutter", "flutter")));
         Assert.Contains(all, static d => d.Id.FullName == "flutter/flutter" && d.Category == SoftwareCategory.Toolchain);
         Assert.Contains(all, static d => d.Id.FullName == "sqlite/sqlite" && d.Category == SoftwareCategory.Storage);
         Assert.DoesNotContain(all, static d => d.Id.FullName == "intochat/shell");
+        Assert.DoesNotContain(all, static d => d.Id.FullName == "intochat/roslyn-compiler");
         Assert.All(all, static d => Assert.Empty(d.ProvidesNeuronAliases));
+
+        var repoRoot = FindRepoRoot();
+        var discovered = SoftwareCatalog.Discover(Path.Combine(repoRoot, "software"));
+        Assert.Equal(all.Count, discovered.Count);
+        Assert.Equal(
+            all.Select(static d => d.Id.FullName).Order(StringComparer.Ordinal),
+            discovered.Select(static d => d.Descriptor.Id.FullName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task TestOS_MountsChatAndSettingsSoftwareOverSwappableSqliteAndPostgresProviders()
+    {
+        await using (var sqliteOs = await TestOS.BootAsync<SqliteSoftware, ChatPackage, SettingsPackage>(ct: Ct))
+        {
+            Assert.Equal("sqlite/sqlite", sqliteOs.StateProvider.ProviderId);
+            var prefWave = await sqliteOs.PropagateAsync(new UserPreferenceSetRequested("theme", "sovereign-dark"), Ct);
+            Assert.Equal("sovereign-dark", prefWave.AssertEmitted<UserPreferenceUpdated>().Value);
+
+            var chatWave = await sqliteOs.PropagateAsync(new ChatPostRequested("thread-main", "vlad", "Hello TestOS"), Ct);
+            var committed = chatWave.AssertEmitted<ChatMessageCommitted>();
+            Assert.Equal(1, committed.ThreadMessageCount);
+
+            var raw = await sqliteOs.StateProvider.ReadAsync(ChatPackage.PackageId, "threads/thread-main/0001", Ct);
+            Assert.Equal("vlad:Hello TestOS", Encoding.UTF8.GetString(raw!));
+        }
+
+        await using (var pgOs = await TestOS.BootAsync<PostgresSoftware, ChatPackage, SettingsPackage>(ct: Ct))
+        {
+            Assert.Equal("postgres/postgres", pgOs.StateProvider.ProviderId);
+            var chatWave = await pgOs.PropagateAsync(new ChatPostRequested("thread-pg", "ino", "Swapped storage cleanly"), Ct);
+            Assert.Equal(1, chatWave.AssertEmitted<ChatMessageCommitted>().ThreadMessageCount);
+        }
+    }
+
+    private static string FindRepoRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "IntoChat.slnx"))) { return dir.FullName; }
+        }
+
+        throw new DirectoryNotFoundException("Could not locate IntoChat.slnx.");
     }
 
     [Fact]

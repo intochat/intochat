@@ -1,6 +1,7 @@
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules;
 using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;
@@ -14,16 +15,16 @@ internal sealed class ModuleSecretProjection : IntoChatOSModuleProjection
     {
         ArgumentNullException.ThrowIfNull(brain);
         ArgumentNullException.ThrowIfNull(moduleType);
-        Project(brain, ModuleCatalog.Resolve(moduleType));
+        Project(brain, SoftwareDescriptorResolver.Resolve(moduleType));
     }
 
-    public static void Project(IntoChatOSBuilder brain, ModuleDescriptor descriptor)
+    public static void Project(IntoChatOSBuilder brain, SoftwareDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(brain);
         ArgumentNullException.ThrowIfNull(descriptor);
 
         var schemas = descriptor.Integrations;
-        var moduleId = descriptor.Id.Value;
+        var moduleId = descriptor.RuntimeId.Value;
         if (schemas.Count == 0 && descriptor.Secrets.Count == 0 && descriptor.ScopedSecrets.Count == 0)
         {
             return;
@@ -52,7 +53,7 @@ internal sealed class ModuleSecretProjection : IntoChatOSModuleProjection
         IntoChatOSBuilder brain,
         IConfiguration configuration,
         IReadOnlyList<IntegrationSchema> schemas,
-        ModuleDescriptor descriptor,
+        SoftwareDescriptor descriptor,
         string moduleId)
     {
         foreach (var schema in schemas)

@@ -14,23 +14,6 @@ internal static class SkillBundleSigning
     public const int PrivateKeyBytes = 32;
     public const int SignatureBytes = 64;
 
-    private static readonly Lazy<(byte[] PrivateKey32, byte[] PublicKey32)> ShippedKeyPair = new(static () =>
-    {
-        var seed = SHA256.HashData("intochat-first-party-skill-ed25519-publisher-v1"u8);
-        var priv = new Ed25519PrivateKeyParameters(seed, 0);
-        return (priv.GetEncoded(), priv.GeneratePublicKey().GetEncoded());
-    });
-
-    public static (byte[] PrivateKey32, byte[] PublicKey32) GetShippedPublisherKeyPair() => ShippedKeyPair.Value;
-
-    public static (byte[] PrivateKey32, byte[] PublicKey32) DeriveDeterministicKeyPair(string publisherSeed)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(publisherSeed);
-        var seed = SHA256.HashData(Encoding.UTF8.GetBytes($"intochat-skill-publisher-v1:{publisherSeed.Trim()}"));
-        var priv = new Ed25519PrivateKeyParameters(seed, 0);
-        return (priv.GetEncoded(), priv.GeneratePublicKey().GetEncoded());
-    }
-
     public static (byte[] PrivateKey32, byte[] PublicKey32) GenerateRandomKeyPair()
     {
         var gen = new Ed25519KeyPairGenerator();

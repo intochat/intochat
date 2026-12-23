@@ -189,11 +189,7 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
 
             builder.Configuration.AddInMemoryCollection(configMap);
             builder.AddIntoChatOSKernel();
-
-            if (useInProcessRoslyn)
-            {
-                InProcessRoslynSandboxSupport.Install(builder.Services);
-            }
+            _ = useInProcessRoslyn;
 
             configureServices?.Invoke(builder.Services);
             var app = builder.Build();

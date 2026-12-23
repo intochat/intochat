@@ -7,10 +7,13 @@ using static IntoChat.UI.Kit;
 
 namespace IntoChat.Tests.Integration.Social;
 
-[Module("test-room-checklist")]
-internal sealed class TestRoomChecklistModule : IModule
+[IntoChat.Software.SoftwarePackage("test", "test-room-checklist", "1.0.0")]
+internal sealed class TestRoomChecklistModule : IntoChat.Software.ISoftware
 {
-    public static ModuleDescriptor Descriptor { get; } = new(new("test-room-checklist"), typeof(TestRoomChecklistModule));
+    public static IntoChat.Software.SoftwareDescriptor Descriptor { get; } = new(new("test", "test-room-checklist"), "1.0.0")
+    {
+        SoftwareType = typeof(TestRoomChecklistModule),
+    };
 }
 
 public sealed record ChecklistItem(string Id, string Label, bool Checked, string UpdatedBy = "");

@@ -2,6 +2,12 @@ namespace IntoChat.LocalSetup;
 
 public static class LauncherStepFlags
 {
+    public const string StageOsStepName = "stage-os";
+    public const string PackageDesktopStepName = "package-desktop";
+    public const string PackageMobileStepName = "package-mobile";
+    public const string PackageReleaseStepName = "package-release";
+    public const string PackageDryRunStepName = "package-dry-run";
+
     public static readonly IReadOnlyDictionary<string, Func<string, string>> PackageValues = new Dictionary<string, Func<string, string>>(StringComparer.Ordinal)
     {
         ["--platform"] = static v => $"--Release:Platform={v}",

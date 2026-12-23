@@ -1,6 +1,6 @@
 using System.Reflection;
-using IntoChat.Modules;
 using IntoChat.Neurons;
+using IntoChat.Software;
 
 namespace IntoChat.Capabilities.Connections;
 
@@ -8,25 +8,28 @@ public sealed class ConnectionNeuronTypes
 {
     private readonly Dictionary<string, (Type Neuron, IReadOnlyList<CapabilityId> Provides)> _connectors = new(StringComparer.Ordinal);
 
-    public ConnectionNeuronTypes(IEnumerable<ModuleDescriptor> modules)
+    public ConnectionNeuronTypes(IEnumerable<SoftwareDescriptor> packages)
     {
-        ArgumentNullException.ThrowIfNull(modules);
-        foreach (var descriptor in modules)
+        ArgumentNullException.ThrowIfNull(packages);
+        foreach (var descriptor in packages)
         {
-            ScanModule(descriptor);
+            ScanPackage(descriptor);
         }
 
         Types = _connectors.Keys.ToHashSet(StringComparer.Ordinal);
     }
 
-    public ConnectionNeuronTypes(IEnumerable<Type> moduleTypes)
-        : this(moduleTypes.Distinct().Select(ModuleCatalog.Resolve))
+    public ConnectionNeuronTypes(IEnumerable<Type> softwareTypes)
+        : this(softwareTypes.Distinct().Select(SoftwareDescriptorResolver.Resolve))
     {
     }
 
-    private void ScanModule(ModuleDescriptor descriptor)
+    private void ScanPackage(SoftwareDescriptor descriptor)
     {
-        foreach (var type in Loadable(descriptor.ModuleType.Assembly))
+        var assembly = descriptor.SoftwareType?.Assembly ?? descriptor.ContractsAssembly;
+        if (assembly is null) { return; }
+
+        foreach (var type in Loadable(assembly))
         {
             if (type is not { IsClass: true, IsAbstract: false } || !typeof(IConnection).IsAssignableFrom(type)) { continue; }
             if (type.GetCustomAttribute<NeuronAttribute>()?.Type is not { } connector) { continue; }
@@ -38,7 +41,7 @@ public sealed class ConnectionNeuronTypes
         }
     }
 
-    private static IReadOnlyList<CapabilityId> ResolveProvides(string connector, ModuleDescriptor descriptor)
+    private static IReadOnlyList<CapabilityId> ResolveProvides(string connector, SoftwareDescriptor descriptor)
     {
         if (descriptor.Provides.Count == 0) { return []; }
         var matching = descriptor.Connectors.FirstOrDefault(c => string.Equals(c.Id, connector, StringComparison.Ordinal));
@@ -62,7 +65,7 @@ public sealed class ConnectionNeuronTypes
     public IReadOnlyList<CapabilityId> ProvidesOf(string connector)
         => _connectors.TryGetValue(connector, out var entry) ? entry.Provides : [];
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Module neuron types are preserved at compile time by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Software neuron types are preserved at compile time by AotPreservationGenerator.")]
     private static IEnumerable<Type> Loadable(Assembly assembly)
     {
         try { return assembly.GetTypes(); }

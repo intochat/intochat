@@ -6,6 +6,7 @@ using IntoChat.Capabilities.Http;
 using IntoChat.Modules;
 using IntoChat.Neurons;
 using IntoChat.Host.Orleans;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -25,11 +26,10 @@ public static class HttpConnectionHosting
         Signals = [],
     };
 
-    public static ModuleDescriptor Descriptor { get; } = new(
-        new IntoChat.Modules.Options.ModuleId(Id),
-        typeof(HttpConnectionHosting),
-        ConfigureServices)
+    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", Id), "1.0.0")
     {
+        SoftwareType = typeof(HttpConnectionHosting),
+        ConfigureServicesAction = ConfigureServices,
         Provides = [Capability.Http.V1],
         Secrets = [Secret.Named(AuthMethod)],
         Connectors = [Connector],

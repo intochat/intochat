@@ -42,10 +42,13 @@ public sealed class ActProbeChildScreen : Screen<ActProbeState>
     public Task When(ActProbeSave signal) => Show(new ActProbeState { Value = signal.Value ?? "", By = signal.By ?? "" });
 }
 
-[IntoChat.Modules.Module("act-probe")]
-public sealed class ActProbeModule : IntoChat.Modules.IModule
+[IntoChat.Software.SoftwarePackage("test", "act-probe", "1.0.0")]
+public sealed class ActProbeModule : IntoChat.Software.ISoftware
 {
-    public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("act-probe"), typeof(ActProbeModule));
+    public static IntoChat.Software.SoftwareDescriptor Descriptor { get; } = new(new("test", "act-probe"), "1.0.0")
+    {
+        SoftwareType = typeof(ActProbeModule),
+    };
 }
 
 public sealed class ActProbeFixture : BothRuntimesFixture

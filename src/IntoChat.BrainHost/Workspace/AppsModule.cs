@@ -37,8 +37,8 @@ public sealed partial class WorkspaceModule
         ConfigureCatalogAndSandbox(services);
         ConfigureShellServices(services, configuration);
 
-        if (LocalRunDefaults.IsEnabled(configuration, ShellHosting.ModuleName)
-            && LocalRunDefaults.IsEnabled(configuration, "flutter"))
+        if (ModuleConfiguration.IsEnabled(configuration, ShellHosting.ModuleName)
+            && ModuleConfiguration.IsEnabled(configuration, "flutter"))
         {
             ShellHosting.ConfigureServices(services, configuration);
         }
@@ -47,8 +47,8 @@ public sealed partial class WorkspaceModule
         _ = services.AddModuleEndpoints(endpoints =>
         {
             MapEndpoints(endpoints);
-            if (LocalRunDefaults.IsEnabled(configuration, ShellHosting.ModuleName)
-                && LocalRunDefaults.IsEnabled(configuration, "flutter"))
+            if (ModuleConfiguration.IsEnabled(configuration, ShellHosting.ModuleName)
+                && ModuleConfiguration.IsEnabled(configuration, "flutter"))
             {
                 ShellHosting.MapEndpoints(endpoints);
             }
@@ -76,10 +76,7 @@ public sealed partial class WorkspaceModule
         services.TryAddSingleton<ICompiledApps>(static sp => sp.GetRequiredService<FeatureCatalog>());
         services.TryAddSingleton<IHostedAppTypes>(static sp => sp.GetRequiredService<FeatureCatalog>());
         services.TryAddSingleton<FeatureLoader>();
-        services.TryAddSingleton<IBehaviorScriptCompiler>(static sp =>
-            sp.GetService<IRoslynSandboxBridge>() is { } bridge
-                ? new SandboxBridgeBehaviorScriptCompiler(bridge)
-                : IBehaviorScriptCompiler.TestDefault ?? new SandboxBridgeBehaviorScriptCompiler(sp.GetRequiredService<IRoslynSandboxBridge>()));
+        services.TryAddSingleton<IBehaviorScriptCompiler>(static _ => IBehaviorScriptCompiler.TestDefault ?? StaticBehaviorScriptInspector.Shared);
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
         services.TryAddSingleton<MarketplaceView>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();

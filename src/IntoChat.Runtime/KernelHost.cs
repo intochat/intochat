@@ -2,7 +2,9 @@ using System.Reflection;
 using IntoChat.Apps.Settings;
 using IntoChat.Host.Configuration;
 using IntoChat.Kernel.Mcp;
+using IntoChat.Modules.Configuration;
 using IntoChat.Runtime.Hosting;
+using IntoChat.Software;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 #if !INTOCHAT_OS_AOT
 using Microsoft.OpenApi;
@@ -21,7 +23,7 @@ public static class KernelHost
 #if !INTOCHAT_OS_AOT
         if (IsOpenApiDocumentGeneration()) { ConfigureOpenApiBuildDefaults(builder.Configuration); }
 #endif
-        LocalRunDefaults.Apply(builder.Configuration);
+        ModuleConfiguration.ApplyTopologyDefaults(builder.Configuration);
         var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
         var catalog = DiscoverCatalog(topology);
         var dashboardEnabled = ResolveDashboardEnabled(builder, topology);
@@ -79,7 +81,7 @@ public static class KernelHost
 #endif
     }
 
-    private static Modules.ModuleDescriptor[] DiscoverCatalog(string? topology)
+    private static SoftwareDescriptor[] DiscoverCatalog(string? topology)
         => [.. RuntimeModules.All.Where(module => module.SupportsTopology(topology))];
 
     private static bool ResolveDashboardEnabled(WebApplicationBuilder builder, string? topology)
@@ -94,10 +96,11 @@ public static class KernelHost
     private static void ConfigureKernelServices(
         WebApplicationBuilder builder,
         string? topology,
-        Modules.ModuleDescriptor[] catalog,
+        SoftwareDescriptor[] catalog,
         bool dashboardEnabled,
         Action<IServiceCollection, IConfiguration>? configureServices)
     {
+        _ = topology;
         _ = builder.AddIntoChatRuntime(
             catalog,
             new RuntimeHostOptions(EnableOrleansDashboard: dashboardEnabled),

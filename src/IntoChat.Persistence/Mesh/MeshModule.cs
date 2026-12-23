@@ -5,6 +5,7 @@ using IntoChat.Modules;
 using IntoChat.Modules.Configuration;
 using IntoChat.Host.Mesh;
 using IntoChat.Mesh.Domain;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -12,19 +13,18 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.Mesh;
 
-public sealed partial class MeshModule
+[SoftwarePackage("intochat", IMesh.ModuleId, "1.0.0")]
+public sealed partial class MeshModule : ISoftware
 {
     public const string ManifestName = IMesh.ModuleId;
 
-    public static ModuleDescriptor Descriptor { get; } = ConfigureDescriptor(
-        new(new IntoChat.Modules.Options.ModuleId(ManifestName), typeof(MeshModule), ConfigureServices));
-
-    private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
-        => descriptor with
-        {
-            ContractsAssembly = typeof(IMesh).Assembly,
-            Settings = [Setting.Of<MeshOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        };
+    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", ManifestName), "1.0.0")
+    {
+        SoftwareType = typeof(MeshModule),
+        ConfigureServicesAction = ConfigureServices,
+        ContractsAssembly = typeof(IMesh).Assembly,
+        Settings = [Setting.Of<MeshOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
+    };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

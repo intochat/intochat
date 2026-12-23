@@ -18,7 +18,7 @@ public sealed class CompiledTypes
         : this(
             modules.ContractAssemblies(),
             (screenAssemblies ?? []).Concat(modules.ModuleAssemblies()),
-            assembly => modules.Declaring(assembly)?.Id.ToString() ?? assembly.GetName().Name!,
+            assembly => modules.Declaring(assembly)?.RuntimeId.ToString() ?? assembly.GetName().Name!,
             modules.Modules,
             sources)
     {
@@ -31,7 +31,7 @@ public sealed class CompiledTypes
         IEnumerable<Assembly> assemblies,
         IEnumerable<Assembly> screenAssemblies,
         Func<Assembly, string> provider,
-        IReadOnlyList<IntoChat.Modules.ModuleDescriptor> modules,
+        IReadOnlyList<IntoChat.Software.SoftwareDescriptor> modules,
         IEnumerable<IModuleTypeSource> sources)
     {
         ArgumentNullException.ThrowIfNull(sources);
@@ -126,7 +126,7 @@ public sealed class CompiledTypes
         Dictionary<string, Type> aliases,
         Dictionary<string, (Type ScreenClass, string Provider)> screens,
         Type[] visible,
-        IReadOnlyList<IntoChat.Modules.ModuleDescriptor> modules,
+        IReadOnlyList<IntoChat.Software.SoftwareDescriptor> modules,
         IModuleTypeSource[] typeSources,
         Func<Assembly, string> provider)
         =>

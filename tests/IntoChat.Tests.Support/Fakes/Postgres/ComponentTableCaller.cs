@@ -35,8 +35,11 @@ public sealed class ComponentTableCallerNeuron : Neuron, IComponentTableCaller
     }
 }
 
-[Module("test-component-table-caller")]
-public sealed class ComponentTableCallerModule : IModule
+[IntoChat.Software.SoftwarePackage("test", "test-component-table-caller", "1.0.0")]
+public sealed class ComponentTableCallerModule : IntoChat.Software.ISoftware
 {
-    public static ModuleDescriptor Descriptor { get; } = new(new("test-component-table-caller"), typeof(ComponentTableCallerModule));
+    public static IntoChat.Software.SoftwareDescriptor Descriptor { get; } = new(new("test", "test-component-table-caller"), "1.0.0")
+    {
+        SoftwareType = typeof(ComponentTableCallerModule),
+    };
 }

@@ -1,0 +1,27 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "gallery"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Media Gallery",
+  "description": "Workspace media browser with one-click handoff into ArtCraft studios.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "hosting": {
+    "resourceName": "gallery",
+    "optionsSection": "IntoChatOS:Modules:gallery:Options"
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [],
+  "buildRequires": [],
+  "extends": [],
+  "category": "App",
+  "delivery": "BuiltIn",
+  "requiredCapabilities": [],
+  "providedCapabilities": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

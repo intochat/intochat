@@ -1,10 +1,9 @@
-using IntoChat.Host.Custody;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Strategies;
 using IntoChat.Modules.AI.Resonance;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.Aspire.Hosting;
+namespace IntoChat.LocalSetup;
 
 public static class GiScorecardCommand
 {
