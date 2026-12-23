@@ -1,12 +1,10 @@
 using IntoChat.Host.Storage;
 using IntoChat.Modules.Infrastructure.Storage;
 using IntoChat.State;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Orleans.Configuration;
 using Orleans.Journaling;
 using Orleans.Serialization;
-using Orleans.Storage;
 
 namespace IntoChat.OrleansHost;
 
@@ -43,31 +41,10 @@ public static class OrleansHostHostingExtensions
             static sp =>
             {
                 var stateStore = sp.GetRequiredService<IBrainStateStore>();
-                var metaStore = stateStore as IBrainJournalMetadataStore ?? sp.GetRequiredService<InMemoryBrainStateStore>();
+                var metaStore = stateStore as IBrainJournalMetadataStore
+                    ?? throw new InvalidOperationException($"Registered {nameof(IBrainStateStore)} ({stateStore.GetType().Name}) must implement {nameof(IBrainJournalMetadataStore)}.");
                 return new PostgresJournalStorageProvider(stateStore, metaStore, sp.GetService<IOptions<JournaledStateManagerOptions>>());
             });
-    }
-
-    public static IServiceCollection AddBrainStateGrainStorage(this IServiceCollection services, string storeName)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentException.ThrowIfNullOrWhiteSpace(storeName);
-        foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IGrainStorage) && Equals(d.ServiceKey, storeName)).ToArray())
-        {
-            _ = services.Remove(descriptor);
-        }
-
-        return services.AddKeyedSingleton<IGrainStorage>(storeName, (sp, _) => new BrainStateGrainStorage(
-            storeName,
-            sp.GetRequiredService<IBrainStateStore>(),
-            sp.GetRequiredService<IGrainStorageSerializer>()));
-    }
-
-    public static IServiceCollection AddInMemoryReminderTable(this IServiceCollection services)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        _ = services.RemoveAll<IReminderTable>();
-        return services.AddSingleton<IReminderTable, InMemoryReminderTable>();
     }
 
     public static void ConfigureSingleSiloMembership(

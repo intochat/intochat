@@ -1,62 +1,10 @@
 using System.Buffers;
-using System.Collections.Concurrent;
-using DigitalBrain;
 using IntoChat.Modules.Infrastructure.Storage;
 using IntoChat.State;
 using Microsoft.Extensions.Options;
 using Orleans.Journaling;
-using Orleans.Storage;
 
 namespace IntoChat.Host.Storage;
-
-public sealed class BrainStateGrainStorage(string storeName, IBrainStateStore store, IGrainStorageSerializer serializer) : IGrainStorage
-{
-    private readonly string _storeName = !string.IsNullOrWhiteSpace(storeName) ? storeName : throw new ArgumentException("Store name required.", nameof(storeName));
-    private readonly IBrainStateStore _store = store ?? throw new ArgumentNullException(nameof(store));
-    private readonly IGrainStorageSerializer _serializer = serializer ?? throw new ArgumentNullException(nameof(serializer));
-
-    public async Task ReadStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
-    {
-        ArgumentNullException.ThrowIfNull(grainState);
-        var ownerKey = grainId.ToString();
-        var brain = PostgresBrainStateStore.InferBrainFromGrainKey(grainId.Key.ToString() ?? ownerKey);
-        var record = await _store.ReadRecordAsync(brain, _storeName, ownerKey, stateName, CancellationToken.None).ConfigureAwait(false);
-        if (record is null || record.Bytes.Length == 0)
-        {
-            grainState.RecordExists = false;
-            grainState.ETag = null;
-            return;
-        }
-
-        grainState.State = _serializer.Deserialize<T>(new BinaryData(record.Bytes));
-        grainState.RecordExists = true;
-        grainState.ETag = record.Stamp.ETag;
-    }
-
-    public async Task WriteStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
-    {
-        ArgumentNullException.ThrowIfNull(grainState);
-        var ownerKey = grainId.ToString();
-        var brain = PostgresBrainStateStore.InferBrainFromGrainKey(grainId.Key.ToString() ?? ownerKey);
-        var binary = _serializer.Serialize(grainState.State);
-        var expected = string.IsNullOrEmpty(grainState.ETag) ? new BrainRecordStamp(false, 0, null) : new BrainRecordStamp(true, 0, grainState.ETag);
-        var stamp = await _store.WriteRecordAsync(brain, _storeName, ownerKey, stateName, binary.ToMemory(), typeof(T).FullName, expected, CancellationToken.None).ConfigureAwait(false);
-        grainState.RecordExists = true;
-        grainState.ETag = stamp.ETag;
-    }
-
-    public async Task ClearStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
-    {
-        ArgumentNullException.ThrowIfNull(grainState);
-        var ownerKey = grainId.ToString();
-        var brain = PostgresBrainStateStore.InferBrainFromGrainKey(grainId.Key.ToString() ?? ownerKey);
-        var expected = string.IsNullOrEmpty(grainState.ETag) ? new BrainRecordStamp(false, 0, null) : new BrainRecordStamp(true, 0, grainState.ETag);
-        _ = await _store.ClearRecordAsync(brain, _storeName, ownerKey, stateName, expected, CancellationToken.None).ConfigureAwait(false);
-        grainState.State = default!;
-        grainState.RecordExists = false;
-        grainState.ETag = null;
-    }
-}
 
 public sealed class PostgresJournalStorageProvider : IJournalStorageProvider
 {
@@ -129,62 +77,4 @@ public sealed class PostgresJournalStorageProvider : IJournalStorageProvider
         public ValueTask DeleteAsync(CancellationToken cancellationToken = default)
             => metaStore.DeleteJournalAsync(_rawKey, cancellationToken);
     }
-}
-
-public sealed class InMemoryJournalStorageProvider(
-    InMemoryBrainStateStore store,
-    IOptions<JournaledStateManagerOptions>? options = null) : IJournalStorageProvider
-{
-    private readonly PostgresJournalStorageProvider _inner = new(store, store, options);
-
-    public IJournalStorage CreateStorage(JournalId journalId) => _inner.CreateStorage(journalId);
-}
-
-public sealed class InMemoryReminderTable : IReminderTable
-{
-    private readonly ConcurrentDictionary<(string GrainId, string Name), ReminderEntry> _rows = new();
-
-    public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-    public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-    public Task<ReminderTableData> ReadRows(GrainId grainId)
-    {
-        var gid = grainId.ToString();
-        return Task.FromResult(new ReminderTableData([.. _rows.Where(kv => string.Equals(kv.Key.GrainId, gid, StringComparison.Ordinal)).Select(static kv => kv.Value)]));
-    }
-
-    public Task<ReminderTableData> ReadRows(uint begin, uint end)
-        => Task.FromResult(new ReminderTableData([.. _rows.Values.Where(e => InRange(e.GrainId.GetUniformHashCode(), begin, end))]));
-
-    public Task<ReminderEntry?> ReadRow(GrainId grainId, string reminderName)
-        => Task.FromResult(_rows.TryGetValue((grainId.ToString(), reminderName), out var entry) ? entry : null);
-
-    public Task<string?> UpsertRow(ReminderEntry entry)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
-        var nextEtag = Guid.NewGuid().ToString("N");
-        entry.ETag = nextEtag;
-        _rows[(entry.GrainId.ToString(), entry.ReminderName)] = entry;
-        return Task.FromResult<string?>(nextEtag);
-    }
-
-    public Task<bool> RemoveRow(GrainId grainId, string reminderName, string eTag)
-    {
-        var key = (grainId.ToString(), reminderName);
-        if (_rows.TryGetValue(key, out var existing) && string.Equals(existing.ETag, eTag, StringComparison.Ordinal))
-        {
-            return Task.FromResult(_rows.TryRemove(key, out _));
-        }
-        return Task.FromResult(false);
-    }
-
-    public Task TestOnlyClearTable()
-    {
-        _rows.Clear();
-        return Task.CompletedTask;
-    }
-
-    private static bool InRange(uint hash, uint begin, uint end)
-        => begin < end ? (hash > begin && hash <= end) : (hash > begin || hash <= end);
 }

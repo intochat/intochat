@@ -50,7 +50,7 @@ public sealed class BrainRelayTransportKernelFacts
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<ICallerAmbient>(os.Callers);
         services.AddSingleton(os.Edge);
-        services.AddSingleton<IntoChat.State.IBrainStateStore, IntoChat.Modules.Infrastructure.Storage.InMemoryBrainStateStore>();
+        services.AddSingleton<IntoChat.State.IBrainStateStore, FakeBrainStateStore>();
         services.AddSingleton<IntoChat.Host.Custody.IMasterKeyCustody, IntoChat.Host.Custody.EphemeralRamMasterKeyCustody>();
         services.AddSingleton<IBrainKeySigner, BrainKeySigner>();
         services.AddKernelBrainRelayTransport();
@@ -88,7 +88,7 @@ public sealed class BrainRelayTransportKernelFacts
         services.AddSingleton<ICallerAmbient>(new DelegatingCallerAmbient(() => osRef!.Callers));
         services.AddSingleton(_ => osRef!.Proxies);
         services.AddSingleton<ISecretSealer, InMemoryBrainSecretSealer>();
-        services.AddSingleton<IntoChat.State.IBrainStateStore, IntoChat.Modules.Infrastructure.Storage.InMemoryBrainStateStore>();
+        services.AddSingleton<IntoChat.State.IBrainStateStore, FakeBrainStateStore>();
         services.AddSingleton<IntoChat.Host.Custody.IMasterKeyCustody, IntoChat.Host.Custody.EphemeralRamMasterKeyCustody>();
         services.AddSingleton<IBrainKeySigner, BrainKeySigner>();
         services.AddKernelBrainRelayTransport();
