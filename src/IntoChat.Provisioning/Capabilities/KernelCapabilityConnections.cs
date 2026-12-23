@@ -8,7 +8,6 @@ using IntoChat.Host.Orleans;
 using IntoChat.Host.Connections;
 using IntoChat.Modules.Identity.Directory;
 using IntoChat.Host.Vault;
-using IntoChat.Modules.LocalDisk;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -39,9 +38,16 @@ public sealed class KernelCapabilityConnections(IServiceProvider plain, IService
     public const string SandboxConnectionId = "sandbox-test";
     private readonly ILogger _logger = logger;
 
+    private const string WorkspaceNeuronType = "local-cloud";
+    private static string SandboxKey(string connector)
+    {
+        var name = new string([.. (connector ?? string.Empty).Where(static c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')]);
+        return "sandbox-" + (name.Length == 0 ? "default" : name);
+    }
+
     private static NeuronId LocalDiskId(BrainId brain) => new(brain, "local-disk", "main");
     private static string LocalDiskConnectionKey(BrainId brain) => LocalDiskId(brain).ToString();
-    public static NeuronId LocalCloudId(BrainId brain) => new(brain, CloudHosting.WorkspaceNeuronType, "main");
+    public static NeuronId LocalCloudId(BrainId brain) => new(brain, WorkspaceNeuronType, "main");
     public static string LocalCloudConnectionKey(BrainId brain) => LocalCloudId(brain).ToString();
     public static string SandboxConnectionKey(BrainId brain, string connector = "sandbox") => ConnectionKeys.For(brain.Value, connector, SandboxConnectionId);
 
@@ -154,7 +160,7 @@ public sealed class KernelCapabilityConnections(IServiceProvider plain, IService
 
     private ConnectionStorage BindIsolatedSandboxStorage(BrainId brain, string key, string connector)
     {
-        var sandboxId = new NeuronId(brain, CloudHosting.WorkspaceNeuronType, CloudHosting.SandboxKey(connector));
+        var sandboxId = new NeuronId(brain, WorkspaceNeuronType, SandboxKey(connector));
         return new ConnectionStorage(
             SiloNeurons.Get<StorageV1>(plain, sandboxId), key,
             (IStorageUpload)SiloNeurons.Get(plain, typeof(IStorageUpload), sandboxId),

@@ -11,7 +11,6 @@ using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Infrastructure.Storage;
-using IntoChat.Modules.LocalDisk;
 using IntoChat.Modules.Notifications;
 using IntoChat.Modules.Postgres;
 using IntoChat.Modules.Postgres.Tables;
@@ -55,7 +54,6 @@ public sealed class InfrastructureModule : IModule
         RegisterStorageStores(services, configuration);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppStorageHook, TableStorageHook>());
 
-        CloudHosting.ConfigureServices(services, configuration);
         RelateDbHosting.ConfigureServices(services, configuration);
         NotificationsHosting.ConfigureServices(services, configuration);
         MeshModule.ConfigureServices(services, configuration);
@@ -81,9 +79,7 @@ public sealed class InfrastructureModule : IModule
                 sp.GetRequiredService<IRelateGraphs>(),
                 sp.GetService<Npgsql.NpgsqlDataSource>() is { } ds
                     ? new PostgresBrainGraphStore(ds)
-                    : sp.GetRequiredService<InMemoryBrainGraphStore>(),
-                sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration),
-                sp.GetService<IMasterKeyCustody>()));
+                    : sp.GetRequiredService<InMemoryBrainGraphStore>()));
         services.TryAddSingleton<InMemoryTableStore>();
         if (!string.Equals(configuration[LocalRunDefaults.EnabledKey("postgres")], "true", StringComparison.OrdinalIgnoreCase))
         {

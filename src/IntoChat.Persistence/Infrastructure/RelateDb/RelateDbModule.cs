@@ -1,7 +1,6 @@
 using System.Reflection;
 using Azure.Storage.Blobs;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.LocalDisk;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
