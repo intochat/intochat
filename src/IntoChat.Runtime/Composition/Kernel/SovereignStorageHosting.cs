@@ -14,12 +14,6 @@ namespace IntoChat.Kernel.Composition.Kernel;
 
 internal static class SovereignStorageHosting
 {
-    public static bool IsCloud(IServiceCollection services)
-    {
-        _ = services;
-        return false;
-    }
-
     public static void PreConfigureSiloJournaling(ISiloBuilder silo)
     {
         ArgumentNullException.ThrowIfNull(silo);
