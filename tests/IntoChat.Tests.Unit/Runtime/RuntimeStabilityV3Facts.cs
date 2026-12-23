@@ -1,9 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
-using IntoChat.Contracts;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Mcp;
 using Microsoft.Extensions.Logging;
 
