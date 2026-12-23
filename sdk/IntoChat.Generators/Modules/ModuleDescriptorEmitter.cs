@@ -39,6 +39,22 @@ internal sealed record AssemblyModulesModel(
 
 internal static class ModuleDescriptorEmitter
 {
+    private static readonly DiagnosticDescriptor MissingModuleDeclaration = new(
+        "DB0065",
+        "Module assembly requires an IModule declaration",
+        "Module assembly '{0}' declares [Neuron] or [Screen] types without a [Module] IModule class",
+        "Architecture",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor DuplicateModuleDeclaration = new(
+        "DB0066",
+        "Module assembly declares multiple IModule classes",
+        "Module assembly '{0}' declares multiple [Module] classes ({1}); declare a single [Module] partial class : IModule per module assembly",
+        "Architecture",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static void EmitModulePartials(SourceProductionContext spc, AssemblyModulesModel model)
     {
         if (model.IsModuleAssembly && !model.IsTestAssembly)
@@ -46,14 +62,14 @@ internal static class ModuleDescriptorEmitter
             if (model.Modules.Length == 0 && model.HasNeuronsOrScreens)
             {
                 spc.ReportDiagnostic(Diagnostic.Create(
-                    Analyzers.RepoHygieneDescriptors.MissingModuleDeclaration,
+                    MissingModuleDeclaration,
                     Location.None,
                     model.AssemblyName));
             }
             else if (model.Modules.Length > 1)
             {
                 spc.ReportDiagnostic(Diagnostic.Create(
-                    Analyzers.RepoHygieneDescriptors.DuplicateModuleDeclaration,
+                    DuplicateModuleDeclaration,
                     Location.None,
                     model.AssemblyName,
                     string.Join(", ", SelectNames(model.Modules))));
