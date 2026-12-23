@@ -8,9 +8,10 @@
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <PackageId>IntoChat.Custody</PackageId>
     <Description>Ring-0 custody, identity, grants, pin-vault hardware secret broker, and base HTTP primitives (zero AI/Shell/MCP/Execution dependencies).</Description>
-    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;CA1812;IDE0058;IDE0290;IDE0059;IDE0051;CA1031;DB0064;DB0062;EnableGenerateDocumentationFile</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;CA1812;IDE0058;IDE0290;IDE0059;IDE0051;CA1031;EnableGenerateDocumentationFile</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <AdditionalFiles Include="BannedCustodySymbols.txt" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />

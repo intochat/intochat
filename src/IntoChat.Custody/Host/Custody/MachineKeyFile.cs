@@ -21,6 +21,7 @@ public static class MachineKeyProtectors
 
 public sealed class KeyFileMachineKeyProtector : IMachineKeyProtector
 {
+    internal KeyFileMachineKeyProtector() { }
     public byte[] Protect(byte[] key) { ArgumentNullException.ThrowIfNull(key); return [.. key]; }
     public byte[] Unprotect(byte[] stored) { ArgumentNullException.ThrowIfNull(stored); return [.. stored]; }
 }

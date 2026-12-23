@@ -1,0 +1,2 @@
+M:System.IO.Path.GetTempPath;Custody types must not use OS temp paths.
+M:System.IO.Path.GetTempFileName;Custody types must not use OS temp files.
