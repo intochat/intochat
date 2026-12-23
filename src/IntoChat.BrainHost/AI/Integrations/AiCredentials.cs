@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
-using IntoChat.Access;
 using IntoChat.Brains;
+using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Capabilities.Secrets;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Modules.AI;
 
@@ -17,10 +17,8 @@ internal interface IAiCredentials
 }
 
 internal sealed class RegistrationCredentials(
-    IModuleIntegrations<IntoChat.BrainHost.BrainHostModule> integrations,
+    IConfiguration configuration,
     TimeProvider time,
-    IBrainProviderKeys? brainKeys = null,
-    CallerAuthority? edge = null,
     ICredentialResolver? credentialResolver = null) : IAiCredentials
 {
     private static readonly TimeSpan StatusLifetime = TimeSpan.FromSeconds(5);
@@ -35,10 +33,7 @@ internal sealed class RegistrationCredentials(
         {
             return (await credentialResolver.ResolveAsync(new BrainId(brainId), provider, cancellationToken).ConfigureAwait(false)).ApiKey;
         }
-        if (brainKeys is null) { return null; }
-        using var own = edge?.Enter(edge.Module(AIModule.ModuleName, new BrainId(brainId)));
-        try { return await brainKeys.Release(brainId, AiIntegrations.IdOf(provider), cancellationToken).ConfigureAwait(false); }
-        catch (ArgumentException) { return null; }
+        return null;
     }
 
     public async Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default)
@@ -49,26 +44,24 @@ internal sealed class RegistrationCredentials(
 
     public async Task<ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default)
     {
-        using var own = edge?.Enter(edge.Module(AIModule.ModuleName, BrainId.Kernel));
-        var handle = integrations.Get(integrationId);
-        var snapshot = await handle.ReadAsync(cancellationToken).ConfigureAwait(false);
-        if (snapshot.Status != IntegrationStatus.Ready)
+        var apiKey = configuration.IntegrationValue(integrationId, AiIntegrations.ApiKeyField);
+        var endpoint = configuration.IntegrationValue(integrationId, AiIntegrations.EndpointField);
+        if (string.IsNullOrWhiteSpace(apiKey) && credentialResolver is not null && KeyedProvider(integrationId) is { } provider)
         {
-            if (credentialResolver is not null && KeyedProvider(integrationId) is { } provider)
-            {
-                var resolved = (await credentialResolver.ResolveAsync(BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false)).ApiKey;
-                if (resolved is { Length: > 0 })
-                {
-                    return new ReleasedIntegration
-                    {
-                        Snapshot = snapshot with { Status = IntegrationStatus.Ready, MissingFields = [] },
-                        Values = new(StringComparer.Ordinal) { [AiIntegrations.ApiKeyField] = resolved },
-                    };
-                }
-            }
-            throw new ProviderUnavailableException(integrationId, snapshot.Status.ToString(), snapshot.MissingFields);
+            var resolved = await credentialResolver.ResolveAsync(BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false);
+            apiKey = resolved.ApiKey;
+            endpoint ??= resolved.Endpoint;
         }
-        return await handle.ReleaseAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new ProviderUnavailableException(integrationId, IntegrationStatus.Unconfigured.ToString(), [AiIntegrations.ApiKeyField]);
+        }
+        var settings = string.IsNullOrWhiteSpace(endpoint) ? new Dictionary<string, string>(StringComparer.Ordinal) : new Dictionary<string, string>(StringComparer.Ordinal) { [AiIntegrations.EndpointField] = endpoint };
+        return new ReleasedIntegration
+        {
+            Snapshot = new IntegrationSnapshot { IntegrationId = integrationId, Status = IntegrationStatus.Ready, Settings = settings },
+            Values = new Dictionary<string, string>(settings, StringComparer.Ordinal) { [AiIntegrations.ApiKeyField] = apiKey },
+        };
     }
 
     public async Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default)
@@ -81,13 +74,18 @@ internal sealed class RegistrationCredentials(
         {
             var now = time.GetUtcNow();
             if (_statuses.TryGetValue(integrationId, out var cached) && now - cached.ReadAt < StatusLifetime) { return cached.Snapshot; }
-            using var own = edge?.Enter(edge.Module(AIModule.ModuleName, BrainId.Kernel));
-            var snapshot = await integrations.Get(integrationId).ReadAsync(cancellationToken).ConfigureAwait(false);
-            if (snapshot.Status != IntegrationStatus.Ready && credentialResolver is not null && KeyedProvider(integrationId) is { } provider)
+            var apiKey = configuration.IntegrationValue(integrationId, AiIntegrations.ApiKeyField);
+            var endpoint = configuration.IntegrationValue(integrationId, AiIntegrations.EndpointField);
+            if (string.IsNullOrWhiteSpace(apiKey) && credentialResolver is not null && KeyedProvider(integrationId) is { } provider)
             {
-                var resolved = (await credentialResolver.ResolveAsync(BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false)).ApiKey;
-                if (resolved is { Length: > 0 }) { snapshot = snapshot with { Status = IntegrationStatus.Ready, MissingFields = [] }; }
+                var resolved = await credentialResolver.ResolveAsync(BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false);
+                apiKey = resolved.ApiKey;
+                endpoint ??= resolved.Endpoint;
             }
+            var settings = string.IsNullOrWhiteSpace(endpoint) ? new Dictionary<string, string>(StringComparer.Ordinal) : new Dictionary<string, string>(StringComparer.Ordinal) { [AiIntegrations.EndpointField] = endpoint };
+            var snapshot = string.IsNullOrWhiteSpace(apiKey)
+                ? new IntegrationSnapshot { IntegrationId = integrationId, Status = IntegrationStatus.Unconfigured, MissingFields = [AiIntegrations.ApiKeyField], Settings = settings }
+                : new IntegrationSnapshot { IntegrationId = integrationId, Status = IntegrationStatus.Ready, Settings = settings };
             var generation = _statuses.TryGetValue(integrationId, out var previous) && SameRegistration(previous.Snapshot, snapshot)
                 ? previous.Generation : Interlocked.Increment(ref _generation);
             _statuses[integrationId] = (snapshot, now, generation);

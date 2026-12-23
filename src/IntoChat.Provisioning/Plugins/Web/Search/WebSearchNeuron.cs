@@ -1,9 +1,13 @@
-using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
-using IntoChat.Modules.Apps;
 using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Client;
+using IntoChat.Host.Vault;
+using IntoChat.Modules.Apps;
 using IntoChat.Modules.Plugins.ConnectorKit;
 using IntoChat.Neurons;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -15,8 +19,9 @@ internal sealed partial class WebSearchNeuron(
     IHttpClientFactory? clients = null,
     IEgress? egress = null,
     IOptions<WebModuleOptions>? options = null,
-    IBrainProviderKeys? brainKeys = null,
-    IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>? integrations = null,
+    IServiceProvider? services = null,
+    CallerAuthority? edge = null,
+    IConfiguration? configuration = null,
     IEnumerable<ISearchAdapter>? adapters = null,
     IEnumerable<SearchAdapterRegistration>? adapterRegistrations = null,
     ILogger<WebSearchNeuron>? logger = null) : Neuron, IWebSearch
@@ -112,10 +117,12 @@ internal sealed partial class WebSearchNeuron(
 
     private async Task<string?> TryReleaseBrainKeyAsync(string integrationId, CancellationToken ct)
     {
-        if (brainKeys is null) { return null; }
+        if (services is null || edge is null) { return null; }
         try
         {
-            var brainKey = await brainKeys.Release(Id.Brain.Value, integrationId, ct).ConfigureAwait(true);
+            var brainId = Id.Brain.Value;
+            var secretRef = new SecretRef { Reference = $"secret://{brainId}/{IVault.ProviderSecret(integrationId)}", Label = integrationId, Status = SecretStatus.Set };
+            var brainKey = await edge.AsKernel(Id.Brain, () => SiloNeurons.Get<IVault>(services, IVault.ForBrain(brainId)).Resolve(secretRef).WaitAsync(ct)).ConfigureAwait(true);
             return !string.IsNullOrWhiteSpace(brainKey) ? brainKey : null;
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -125,23 +132,8 @@ internal sealed partial class WebSearchNeuron(
         }
     }
 
-    private async Task<string?> TryReleaseDeploymentKeyAsync(string integrationId, CancellationToken ct)
-    {
-        if (integrations is null) { return null; }
-        try
-        {
-            var handle = integrations.Get(integrationId);
-            var snapshot = await handle.ReadAsync(ct).ConfigureAwait(true);
-            if (snapshot.Status != IntegrationStatus.Ready) { return null; }
-            var released = await handle.ReleaseAsync(ct).ConfigureAwait(true);
-            return released.Values.TryGetValue(WebIntegrations.ApiKeyField, out var key) && !string.IsNullOrWhiteSpace(key) ? key : null;
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            LogDeploymentKeyReleaseFailed(_logger, error, integrationId);
-            return null;
-        }
-    }
+    private Task<string?> TryReleaseDeploymentKeyAsync(string integrationId, CancellationToken ct)
+        => Task.FromResult(configuration?.IntegrationValue(integrationId, WebIntegrations.ApiKeyField));
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: releasing brain key for web search integration '{IntegrationId}'")]
     private static partial void LogBrainKeyReleaseFailed(ILogger logger, Exception error, string integrationId);

@@ -1,12 +1,13 @@
 using System.Collections.Concurrent;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Host.Client;
+using IntoChat.Host.Vault;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Capabilities.Secrets;
 
 namespace IntoChat.Modules.AI;
 
-internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFactory? grains = null, CallerAuthority? edge = null)
+internal sealed class BrainKeyAvailability(IAiCredentials credentials, IServiceProvider? services = null, CallerAuthority? edge = null)
 {
     internal const string ModuleId = "ai";
 
@@ -15,13 +16,13 @@ internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFac
     public async Task<(bool HasKey, long Version)> Read(string brainId, AiProvider provider, CancellationToken ct)
     {
         using var own = edge?.Enter(edge.Module(ModuleId, new BrainId(brainId)));
-        if (grains is null)
+        if (services is null)
         {
             var hasKey = await credentials.BrainKey(brainId, provider, ct).ConfigureAwait(false) is { Length: > 0 };
             return (hasKey, 0);
         }
 
-        var version = await EntriesVersion(grains, brainId, ct).ConfigureAwait(false);
+        var version = await VaultVersion(services, brainId, ct).ConfigureAwait(false);
         var slot = (brainId, AiIntegrations.IdOf(provider));
         if (_known.TryGetValue(slot, out var known) && known.Version == version) { return known; }
         var fresh = (await credentials.BrainKey(brainId, provider, ct).ConfigureAwait(false) is { Length: > 0 }, version);
@@ -30,8 +31,8 @@ internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFac
         return fresh;
     }
 
-    private static async Task<long> EntriesVersion(IGrainFactory entries, string brainId, CancellationToken ct)
-        => await entries.GetGrain<IBrainEntries>(brainId).Version().WaitAsync(ct).ConfigureAwait(false);
+    private static async Task<long> VaultVersion(IServiceProvider services, string brainId, CancellationToken ct)
+        => await SiloNeurons.Get<IVault>(services, IVault.ForBrain(brainId)).Version().WaitAsync(ct).ConfigureAwait(false);
 }
 
 internal sealed class BrainAwareCredentials(IAiCredentials deployment, BrainKeyAvailability keys, string brainId) : IAiCredentials

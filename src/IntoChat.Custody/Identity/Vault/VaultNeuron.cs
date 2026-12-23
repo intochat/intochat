@@ -13,13 +13,15 @@ public sealed class VaultNeuron(
     MasterKeyWrapper? keyWrapper = null,
     ISecretStoreBackend? backend = null,
     IBrainCapabilityPolicy? capabilityPolicy = null,
-    CachingSecretValueSource? redactionCache = null) : Neuron<VaultState>, IVault
+    CachingSecretValueSource? redactionCache = null,
+    TimeProvider? clock = null) : Neuron<VaultState>, IVault
 {
     private const int SecretFieldKind = 1;
     private readonly MasterKeyWrapper _keys = keyWrapper ?? new MasterKeyWrapper(custody);
     private readonly ISecretStoreBackend? _backend = backend;
     private readonly IBrainCapabilityPolicy? _capabilityPolicy = capabilityPolicy;
     private readonly CachingSecretValueSource? _redactionCache = redactionCache;
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     public async Task<SecretRef> Set(string name, string label, string value)
     {
@@ -65,6 +67,22 @@ public sealed class VaultNeuron(
         _redactionCache?.NotifyRemove(Principal());
     }
 
+    public async Task<SecretMetadata[]> List()
+    {
+        if (!VaultPolicy.CanList(Context.Caller, Principal())) { throw new UnauthorizedAccessException("Only the owner can list vault secrets."); }
+        if (_backend is not null)
+        {
+            var entries = await _backend.ListEntriesAsync(Principal()).ConfigureAwait(true);
+            return [.. entries.OrderBy(e => e.Name, StringComparer.Ordinal).Select(e => new SecretMetadata(e.Name, e.Label, Tail(e.Value), default))];
+        }
+        return [.. State.Fields.Values
+            .Where(f => f.IsSecret && f.IsSet)
+            .OrderBy(f => f.FieldPath, StringComparer.Ordinal)
+            .Select(f => new SecretMetadata(f.FieldPath, f.Label, f.Tail, f.UpdatedAt))];
+    }
+
+    public Task<long> Version() => Task.FromResult(State.Version);
+
     public async Task<string> Resolve(SecretRef secret)
     {
         if (!VaultPolicy.CanResolve(Context.Caller, Principal())) { throw new UnauthorizedAccessException("Only a trusted outbound call can resolve a secret."); }
@@ -106,6 +124,8 @@ public sealed class VaultNeuron(
             Label = resolvedLabel,
             IsSet = true,
             SealedSecret = SecretCipher.Seal(ownerKey, FieldContext(name), value),
+            Tail = Tail(value),
+            UpdatedAt = _clock.GetUtcNow(),
         };
         await Save(next, new VaultChanged(name)).ConfigureAwait(true);
     }
@@ -144,6 +164,12 @@ public sealed class VaultNeuron(
 
     private string Principal() => Context.Id.Key;
 
+    private static string? Tail(string value)
+    {
+        var runes = value.EnumerateRunes().ToArray();
+        return runes.Length < 8 ? null : string.Concat(runes[^4..].Select(rune => rune.ToString()));
+    }
+
     private static SecretRecord Copy(SecretRecord record, string sealedSecret) => new()
     {
         FieldPath = record.FieldPath,
@@ -153,6 +179,8 @@ public sealed class VaultNeuron(
         IsSet = record.IsSet,
         SealedValue = record.SealedValue,
         SealedSecret = sealedSecret,
+        Tail = record.Tail,
+        UpdatedAt = record.UpdatedAt,
     };
 
     private static VaultState Copy(VaultState state) => new()
@@ -160,5 +188,6 @@ public sealed class VaultNeuron(
         Owner = state.Owner,
         WrappedOwnerKey = state.WrappedOwnerKey,
         Fields = new Dictionary<string, SecretRecord>(state.Fields, StringComparer.Ordinal),
+        Version = state.Version + 1,
     };
 }

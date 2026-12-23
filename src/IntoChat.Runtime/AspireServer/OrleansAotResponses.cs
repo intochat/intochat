@@ -182,7 +182,7 @@ internal static partial class OrleansAotResponses
         Add<NeuronInstance[]>(services);
         Add<NeuronTypeHit[]>(services);
         Add<Feature[]>(services);
-        Add<EntrySummary[]>(services);
+        Add<IntoChat.Host.Vault.SecretMetadata[]>(services);
         Add<DataQueryResult>(services);
         Add<IntoChat.Modules.AI.Resonance.GiTurnReceipt>(services);
         Add<IntoChat.Modules.AI.Resonance.GiTurnReceipt[]>(services);

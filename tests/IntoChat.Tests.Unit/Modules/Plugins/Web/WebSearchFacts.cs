@@ -327,31 +327,12 @@ public sealed class WebSearchFacts
     }
 
     [Fact]
-    public void WebIntegrationsAndBrainEntriesExposeBraveAndTavily()
+    public void WebIntegrationsExposeBraveAndTavily()
     {
-        Assert.Contains("brave", BrainEntries.WebSearchKeyIds);
-        Assert.Contains("tavily", BrainEntries.WebSearchKeyIds);
         Assert.Contains(WebHosting.Integrations, static i => i.Id == "brave");
         Assert.Contains(WebHosting.Integrations, static i => i.Id == "tavily");
         Assert.Contains(WebHosting.Connectors, static c => c.Id == "brave");
         Assert.Contains(WebHosting.Connectors, static c => c.Id == "tavily");
-    }
-
-    [Fact]
-    public async Task BrainProviderKeysAcceptsWebSearchKeyIdsAndRefusesUnknownIds()
-    {
-        var entries = new RecordingBrainEntries(new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["provider:brave"] = "brave-secret",
-            ["provider:tavily"] = "tavily-secret",
-        });
-        var keys = new IntoChat.Modules.Identity.Entries.BrainProviderKeys(
-            new SingleGrainFactory<IBrainEntries>(entries),
-            IntoChat.Tests.TestEdge.Authority);
-
-        Assert.Equal("brave-secret", await keys.Release("owner", "brave", Ct));
-        Assert.Equal("tavily-secret", await keys.Release("owner", "tavily", Ct));
-        await Assert.ThrowsAsync<ArgumentException>(() => keys.Release("owner", "not-a-provider", Ct));
     }
 
     private static Harness CreateHarness(
@@ -369,7 +350,11 @@ public sealed class WebSearchFacts
             o.Provider = optionsProvider;
             o.SearxngUrl = searxngUrl;
         });
-        services.AddSingleton<IBrainProviderKeys>(new StubBrainKeys(brainKey));
+        services.AddSingleton(IntoChat.Tests.TestEdge.Authority);
+        if (brainKey is not null)
+        {
+            services.AddSingleton<Func<Type, string, object>>((_, _) => new StubBrainVault(brainKey));
+        }
         services.AddSingleton<IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>>(new StubWebIntegrations(deploymentKey));
         var settingsState = new UserSettingsState() with { Variables = variables ?? [] };
         services.AddSingleton(settingsState);
@@ -414,10 +399,14 @@ public sealed class WebSearchFacts
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
-    private sealed class StubBrainKeys(string? key) : IBrainProviderKeys
+    private sealed class StubBrainVault(string key) : IntoChat.Host.Vault.IVault
     {
-        public Task<string?> Release(string brainId, string providerId, CancellationToken cancellationToken = default)
-            => Task.FromResult(key);
+        public Task<SecretRef> Set(string name, string label, string value) => throw new NotSupportedException();
+        public Task Remove(string name) => throw new NotSupportedException();
+        public Task<IntoChat.Host.Vault.SecretMetadata[]> List() => Task.FromResult<IntoChat.Host.Vault.SecretMetadata[]>([]);
+        public Task<string> Resolve(SecretRef secret) => Task.FromResult(key);
+        public Task<string[]> Values() => Task.FromResult<string[]>([key]);
+        public Task<long> Version() => Task.FromResult(1L);
     }
 
     private sealed class StubWebIntegrations(string? apiKey) : IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>, IIntegrationHandle
@@ -471,14 +460,7 @@ public sealed class WebSearchFacts
         }
     }
 
-    private sealed class RecordingBrainEntries(Dictionary<string, string> secrets) : IBrainEntries
-    {
-        public Task<EntrySummary[]> List() => Task.FromResult<EntrySummary[]>([]);
-        public Task Put(string name, EntryKind kind, string value) => Task.CompletedTask;
-        public Task Remove(string name) => Task.CompletedTask;
-        public Task<string?> Release(string name) => Task.FromResult(secrets.TryGetValue(name, out var val) ? val : null);
-        public Task<long> Version() => Task.FromResult(1L);
-    }
+
 
     private sealed class SingleGrainFactory<TGrain>(TGrain grain) : Orleans.IGrainFactory where TGrain : Orleans.Runtime.IAddressable
     {
