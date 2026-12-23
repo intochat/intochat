@@ -10,7 +10,6 @@ using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Connections;
 using IntoChat.Modules.Identity.Directory;
 using IntoChat.Modules.Identity.Entries;
-using IntoChat.Modules.Identity.Handles;
 using IntoChat.Modules.Identity.Integrations;
 using IntoChat.Modules.Identity.Secrets;
 
@@ -36,7 +35,6 @@ internal sealed record ClaimPromptPayload(
 [JsonSerializable(typeof(IdentityCodePayload))]
 [JsonSerializable(typeof(AuthCapabilitiesPayload))]
 [JsonSerializable(typeof(ClaimPromptPayload))]
-[JsonSerializable(typeof(HandlePayload))]
 [JsonSerializable(typeof(DeploymentStorageIdentity.StorageBinding))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Grant))]
@@ -76,4 +74,6 @@ internal sealed record ClaimPromptPayload(
 [JsonSerializable(typeof(OAuthDevicePollResult))]
 [JsonSerializable(typeof(SecretInput))]
 [JsonSerializable(typeof(SecretRef))]
+[JsonSerializable(typeof(WebViewTicketRequest))]
+[JsonSerializable(typeof(WebViewTicketResponse))]
 internal sealed partial class IdentityJsonContext : JsonSerializerContext;

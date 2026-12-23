@@ -23,6 +23,7 @@ internal static partial class IdentityEndpoints
         routes.MapGet(AccountSession.CheckPath, static () => Results.NoContent()).WithMetadata(GuestSurface.Door.Instance);
         routes.MapGet(AccountSession.CapabilitiesPath, Capabilities).AllowAnonymous().WithMetadata(GuestSurface.Door.Instance);
         routes.MapPost(PresenceProof.ExchangePath, ExchangeLocalPresence);
+        WebViewTicketEndpoints.Map(routes);
         if (routes.ServiceProvider.GetRequiredService<IOptions<IdentityHostOptions>>().Value.BuiltInPasswordEndpoints)
         {
             if (NetworkSignInGuard.Configured(routes.ServiceProvider).OpenRegistration) { routes.MapPost("/identity/register", RegisterAsync); }

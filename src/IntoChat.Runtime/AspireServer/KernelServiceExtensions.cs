@@ -178,7 +178,6 @@ public static partial class ServerHostingExtensions
         _ = builder.Services.AddHttpClient("SandboxWorker");
         EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
         builder.Services.TryAddSingleton(TimeProvider.System);
-        _ = builder.Services.AddSingleton<WebViewTickets>();
         _ = builder.Services.AddSingleton<AppTokenService>();
         builder.Services.TryAddSingleton<IConfinedProcessRunner>(static sp =>
             ConfinedProcessRunners.ForCurrentPlatform(sp.GetService<ILoggerFactory>()));

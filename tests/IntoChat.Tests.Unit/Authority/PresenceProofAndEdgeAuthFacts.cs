@@ -261,14 +261,14 @@ public sealed class PresenceProofAndEdgeAuthFacts
     public async Task WebViewTicket_MintedWithThePresenceHeader_SignsInOnceAndOnlyForALocalTarget()
     {
         var proof = new PresenceProofValidator(RandomNumberGenerator.GetBytes(32));
-        await using var app = await StartEdgeTestAppAsync(IdentityPosture.Open, proof, tickets: true);
+        await using var app = await StartEdgeTestAppAsync(IdentityPosture.Open, proof);
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
 
-        Assert.Equal(IntoChat.Kernel.Auth.WebViewTicketEndpoints.MintPath, IntoChat.Aspire.Hosting.KernelPageCommands.TicketMintPath);
+        Assert.Equal(WebViewTicketEndpoints.MintPath, IntoChat.Aspire.Hosting.KernelPageCommands.TicketMintPath);
 
         async Task<HttpResponseMessage> Mint(string target, bool proved)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, IntoChat.Kernel.Auth.WebViewTicketEndpoints.MintPath)
+            using var request = new HttpRequestMessage(HttpMethod.Post, WebViewTicketEndpoints.MintPath)
             {
                 Content = JsonContent.Create(new { target }),
             };
@@ -282,7 +282,7 @@ public sealed class PresenceProofAndEdgeAuthFacts
         using var minted = await Mint("/devui/", proved: true);
         Assert.Equal(HttpStatusCode.OK, minted.StatusCode);
         var enterUrl = (await minted.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("enterUrl").GetString()!;
-        Assert.StartsWith(IntoChat.Kernel.Auth.WebViewTicketEndpoints.EnterPath + "?ticket=", enterUrl, StringComparison.Ordinal);
+        Assert.StartsWith(WebViewTicketEndpoints.EnterPath + "?ticket=", enterUrl, StringComparison.Ordinal);
         Assert.DoesNotContain(proof.Token, enterUrl, StringComparison.Ordinal);
 
         using (var entered = await client.GetAsync(enterUrl, Ct))
@@ -295,7 +295,7 @@ public sealed class PresenceProofAndEdgeAuthFacts
         Assert.Equal(HttpStatusCode.Unauthorized, reused.StatusCode);
     }
 
-    private static async Task<WebApplication> StartEdgeTestAppAsync(IdentityPosture posture, IPresenceProof proof, bool tickets = false)
+    private static async Task<WebApplication> StartEdgeTestAppAsync(IdentityPosture posture, IPresenceProof proof)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -315,13 +315,10 @@ public sealed class PresenceProofAndEdgeAuthFacts
         builder.Services.AddSingleton(IntoChat.Tests.TestEdge.Authority);
         builder.Services.AddSingleton(Host.Callers);
 
-        if (tickets) { builder.Services.AddSingleton<IntoChat.Kernel.Auth.WebViewTickets>(); }
-
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAccountSession();
         IdentityEndpoints.Map(app);
-        if (tickets) { IntoChat.Kernel.Auth.WebViewTicketEndpoints.Map(app); }
         app.MapGet("/probe/caller", (ICallerAmbient callers) =>
         {
             var caller = callers.Current ?? throw new UnauthorizedAccessException("no caller");

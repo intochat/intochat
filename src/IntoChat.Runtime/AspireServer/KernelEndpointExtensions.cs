@@ -82,7 +82,6 @@ public static partial class ServerHostingExtensions
         _ = app.MapDefaultEndpoints();
         _ = app.MapDownloadHub();
         RuntimeShutdownEndpoints.Map(app);
-        WebViewTicketEndpoints.Map(app);
         SandboxEdgeEndpoints.Map(app);
         MarketplaceSkillEndpoints.Map(app);
         MarketplacePackageEndpoints.Map(app);
