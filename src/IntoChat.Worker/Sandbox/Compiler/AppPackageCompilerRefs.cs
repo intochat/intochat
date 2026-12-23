@@ -5,7 +5,7 @@ using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using IntoChat.Host.Surface;
+using IntoChat.Provisioning.Sandbox;
 using Microsoft.CodeAnalysis;
 
 namespace IntoChat.Modules.Apps;
@@ -149,7 +149,7 @@ internal static class AppPackageCompilerRefs
     }
 
     private static bool IsPreloadCandidate(string simpleName)
-        => SandboxAdmittedReferences.IsAssemblyAllowed(simpleName)
+        => PeAssemblyVerifier.IsAssemblyAllowed(simpleName)
             && (simpleName.StartsWith("IntoChat.", StringComparison.OrdinalIgnoreCase)
                 || simpleName.StartsWith("DigitalBrain", StringComparison.OrdinalIgnoreCase));
 

@@ -1,6 +1,6 @@
 using System.Reflection;
 using System.Runtime.Loader;
-using IntoChat.Host.Surface;
+using IntoChat.Provisioning.Sandbox;
 
 namespace IntoChat.Sandbox;
 
@@ -57,7 +57,7 @@ internal sealed class AppLoadContext(string name, string? contractsDirectory = n
     internal static bool IsAssemblyAllowed(string? assemblyName)
         => !string.IsNullOrWhiteSpace(assemblyName)
             && !IsForbidden(assemblyName)
-            && (IsModuleContracts(assemblyName) || SandboxAdmittedReferences.IsAssemblyAllowed(assemblyName));
+            && (IsModuleContracts(assemblyName) || PeAssemblyVerifier.IsAssemblyAllowed(assemblyName));
 
     protected override Assembly? Load(AssemblyName assemblyName)
     {
