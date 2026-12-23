@@ -71,12 +71,10 @@ public sealed class AspireAppFacts
 
         var names = (await catalog.Bundles()).Keys.Where(key => key.Owner == "os").Select(key => key.Name).ToArray();
 
-        Assert.Empty(await catalog.Failures());
         Assert.Single(names, name => name == "aspire");
         Assert.Equal(PreMoveShippedApps, names);
         Assert.Contains(("os", "aspire"), await catalog.BootSet());
-        var origin = Assert.IsType<FeatureOrigin.ModuleSource>(await catalog.Origin("os", "aspire"));
-        Assert.Same(typeof(AspireModule).Assembly, origin.Assembly);
+        Assert.Same(typeof(AspireModule).Assembly, catalog.Origin("os", "aspire"));
     }
 
     private static TestHost RecordOs()
@@ -84,7 +82,7 @@ public sealed class AspireAppFacts
         var services = new ServiceCollection();
         services.AddOptions<AppsOptions>();
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<IHostedAppTypes>(new CatalogHostedAppTypes(DefaultCatalog()));
+        services.AddSingleton<IHostedAppTypes>(DefaultCatalog());
         return TestHost.Local(o => o.Services = services.BuildServiceProvider()).Register<AppNeuron>();
     }
 

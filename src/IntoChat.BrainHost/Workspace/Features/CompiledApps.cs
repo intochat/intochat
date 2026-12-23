@@ -1,20 +1,13 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using IntoChat.Modules.AI.Agents.Tools;
-using IntoChat.Host.Kernel;
-using IntoChat.Host.Modules;
 using IntoChat.UI;
 
 namespace IntoChat.Modules.Apps;
 
-internal abstract record FeatureOrigin
-{
-    public sealed record ModuleSource(Assembly Assembly) : FeatureOrigin;
-}
-
 internal static class CompiledApps
 {
-    internal readonly record struct Compiled(string Owner, AppBundle Bundle, FeatureOrigin.ModuleSource Origin, Type AppType);
+    internal readonly record struct Compiled(string Owner, AppBundle Bundle, Assembly Origin, Type AppType);
 
     private static readonly ConcurrentDictionary<Type, Func<AppBundle>> RegisteredBundles = new();
 
@@ -49,17 +42,11 @@ internal static class CompiledApps
     }
 
     internal static bool IsRegisteredCompiledType(string typeName)
-    {
-        if (string.IsNullOrWhiteSpace(typeName)) { return false; }
-        if (ScreenOperationsCatalog.IsRegisteredScreenType(typeName)) { return true; }
-        IndexLoadedModules();
-        return ScreenOperationsCatalog.IsRegisteredScreenType(typeName);
-    }
+        => !string.IsNullOrWhiteSpace(typeName) && ScreenOperationsCatalog.IsRegisteredScreenType(typeName);
 
     internal static IEnumerable<Compiled> Of(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
-        var origin = new FeatureOrigin.ModuleSource(assembly);
         var emitted = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var (type, factory) in RegisteredBundles.OrderBy(static kv => kv.Key.FullName, StringComparer.Ordinal))
@@ -68,35 +55,20 @@ internal static class CompiledApps
             var bundle = factory();
             if (bundle.Name.Length == 0 || !emitted.Add(bundle.Name)) { continue; }
             ScreenOperationsCatalog.RegisterScreenType(type);
-            yield return new Compiled(ShippedApps.Publisher, bundle with { CompiledType = bundle.CompiledType ?? type.AssemblyQualifiedName }, origin, type);
+            yield return new Compiled(ShippedApps.Publisher, bundle with { CompiledType = bundle.CompiledType ?? type.AssemblyQualifiedName }, assembly, type);
         }
 
-        foreach (var descriptor in IntoChatModuleDescriptorsOf(assembly))
+        foreach (var descriptor in RegisteredModules.Values.Where(d => d.ModuleType.Assembly == assembly))
         {
             foreach (var screen in descriptor.Screens)
             {
                 if (!screen.NeuronType.StartsWith("app.", StringComparison.Ordinal)) { continue; }
                 if (screen.AppName.Length == 0 || !emitted.Add(screen.AppName)) { continue; }
                 ScreenOperationsCatalog.RegisterScreenType(screen.ScreenType);
-                var bundle = ResolveScreenBundle(screen);
-                yield return new Compiled(ShippedApps.Publisher, bundle, origin, screen.ScreenType);
+                yield return new Compiled(ShippedApps.Publisher, ResolveScreenBundle(screen), assembly, screen.ScreenType);
             }
         }
     }
-
-    private static void IndexLoadedModules()
-    {
-        foreach (var descriptor in RegisteredModules.Values)
-        {
-            foreach (var screen in descriptor.Screens)
-            {
-                ScreenOperationsCatalog.RegisterScreenType(screen.ScreenType);
-            }
-        }
-    }
-
-    private static IEnumerable<ModuleDescriptor> IntoChatModuleDescriptorsOf(Assembly assembly)
-        => RegisteredModules.Values.Where(d => d.ModuleType.Assembly == assembly);
 
     private static AppBundle ResolveScreenBundle(ScreenDescriptor screen)
     {
@@ -123,26 +95,4 @@ internal static class CompiledApps
             Studio: screen.IsStudio,
             Category: screen.Category,
             Launch: (AppLaunch)screen.LaunchMode);
-}
-
-internal sealed class CompiledAppsList(ModuleInventory? inventory = null) : ICompiledApps
-{
-    public IReadOnlyList<CompiledApp> List()
-        => [.. (inventory?.ModuleAssemblies() ?? [])
-            .Append(typeof(WorkspaceModule).Assembly)
-            .Distinct()
-            .SelectMany(CompiledApps.Of)
-            .Select(c => new CompiledApp(c.Bundle.Name, c.Bundle.Manifest.Title))];
-}
-
-internal sealed class CatalogHostedAppTypes(FeatureCatalog catalog) : IHostedAppTypes
-{
-    public bool IsHostLoaded(string appKey)
-    {
-        if (string.IsNullOrWhiteSpace(appKey)) { return false; }
-        var name = IntoChat.Host.Primitives.AppRef.TryParse(appKey, out var app)
-            ? app.Name
-            : !appKey.Contains('/', StringComparison.Ordinal) ? appKey : null;
-        return name is not null && catalog.IsCompiledHostApp(name);
-    }
 }

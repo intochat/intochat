@@ -8,10 +8,8 @@ public sealed class FeatureCatalogFacts
     {
         var catalog = new FeatureCatalog([typeof(WorkspaceModule).Assembly]);
 
-        var origin = Assert.IsType<FeatureOrigin.ModuleSource>(await catalog.Origin("os", "files"));
-        Assert.Same(typeof(WorkspaceModule).Assembly, origin.Assembly);
+        Assert.Same(typeof(WorkspaceModule).Assembly, catalog.Origin("os", "files"));
         Assert.Contains(await catalog.Listings(), listing => listing.Publisher == "os" && listing.Name == "files");
-        Assert.Empty(await catalog.Failures());
     }
 
     [Fact]
