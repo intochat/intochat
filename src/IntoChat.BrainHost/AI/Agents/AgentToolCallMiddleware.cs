@@ -13,45 +13,25 @@ namespace IntoChat.Modules.AI.Agents;
 
 internal static class AgentToolCallMiddleware
 {
-    public static async ValueTask<object?> InvokeToolWithConcurrencyPolicyAsync(
-        FunctionInvocationContext context, SemaphoreSlim writeToolGate, TurnPlan effectivePlan, ResolvedModel activeResolved,
-        ModelDescriptor activeDescriptor, ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages,
-        ActiveToolSurface toolSurface, List<AITool> additionalTools, CallerAuthority? edge, bool sensitiveTelemetry,
-        Func<TurnCompactionBudget> getBudget, Action<TurnCompactionBudget> setBudget,
-        Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, Action<AgentTurnEvent> tryEmit,
-        ILogger logger, CancellationToken invCt, IServiceProvider? services = null)
-    {
-        if (IsConcurrentReadOnlyTool(context.Function))
-        {
-            return await AgentTurnToolInvoker.InvokeToolAsync(
-                context, effectivePlan, activeResolved, activeDescriptor, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, sensitiveTelemetry,
-                getBudget, setBudget, emitAckAsync, tryEmit, logger, invCt, services).ConfigureAwait(false);
-        }
-        await writeToolGate.WaitAsync(invCt).ConfigureAwait(false);
-        try
-        {
-            return await AgentTurnToolInvoker.InvokeToolAsync(
-                context, effectivePlan, activeResolved, activeDescriptor, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, sensitiveTelemetry,
-                getBudget, setBudget, emitAckAsync, tryEmit, logger, invCt, services).ConfigureAwait(false);
-        }
-        finally { writeToolGate.Release(); }
-    }
+    public static ValueTask<object?> InvokeToolWithConcurrencyPolicyAsync(
+        FunctionInvocationContext context,
+        TurnSession session,
+        CancellationToken invCt)
+        => session.ExecuteWithConcurrencyPolicyAsync(
+            IsConcurrentReadOnlyTool(context.Function),
+            ct => AgentTurnToolInvoker.InvokeToolAsync(context, session, ct),
+            invCt);
 
     internal static bool IsConcurrentReadOnlyTool(AIFunction function)
     {
         if (function is ContractTool ct && ct.Schema.ReadOnly) { return true; }
+        if (function.AdditionalProperties.TryGetValue("readOnly", out var ro) && ro is true) { return true; }
         var name = function.Name;
         return name is "fs_read" or "fs_glob" or "fs_grep" or "os_shell_which" or "files_find" or "files_open"
             || name.EndsWith("_read_file", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith("_read", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith("_list", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith("_list_worktrees", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("_roslyn_diagnostics", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("_roslyn_search", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("_roslyn_outline", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("_roslyn_callers", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("_dart_outline", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("_dart_analyze", StringComparison.OrdinalIgnoreCase)
             || name.Contains("search_memory", StringComparison.OrdinalIgnoreCase)
             || name.Contains("read_memory", StringComparison.OrdinalIgnoreCase);
     }
@@ -105,24 +85,25 @@ internal static class AgentToolCallMiddleware
     }
 
     public static void WidenAfterToolCall(
-        FunctionInvocationContext context, FunctionCallContent call, object? result, string serialized, TurnPlan effectivePlan,
-        ResolvedModel activeResolved, ModelDescriptor activeDescriptor, ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages,
-        ActiveToolSurface toolSurface, List<AITool> additionalTools, CallerAuthority? edge, Action<TurnCompactionBudget> setBudget, ILogger logger)
+        FunctionInvocationContext context, FunctionCallContent call, object? result, string serialized, TurnSession session)
     {
         var shouldRecompute = false;
         if (string.Equals(context.Function.Name, AgentTools.SearchName, StringComparison.Ordinal))
         {
-            AgentToolSet.WidenFromNeuronsSearch(result, serialized, toolSurface.RoutableTools, toolSurface.ActiveTools, initialOptions, context.Options, logger);
+            AgentToolSet.WidenFromNeuronsSearch(result, serialized, session.ToolSurface.RoutableTools, session.ToolSurface.ActiveTools, session.InitialOptions, context.Options, session.Logger);
             shouldRecompute = true;
         }
-        else if (toolSurface.OperationProxies is not null && ToolPolicy.TryExtractLaunchedAppId(context.Function.Name, call.Arguments) is { } appId)
+        else if (session.ToolSurface.OperationProxies is not null && ToolPolicy.TryExtractLaunchedAppId(context.Function.Name, call.Arguments) is { } appId)
         {
-            AgentToolSet.WidenOperationsForLaunchedApp(appId, edge, toolSurface.OperationProxies, effectivePlan.Conversation, toolSurface.RoutableTools, toolSurface.AllTools, toolSurface.ActiveTools, additionalTools, initialOptions, context.Options, logger);
+            AgentToolSet.WidenOperationsForLaunchedApp(appId, session.Edge, session.ToolSurface.OperationProxies, session.EffectivePlan.Conversation, session.ToolSurface.RoutableTools, session.ToolSurface.AllTools, session.ToolSurface.ActiveTools, session.AdditionalTools, session.InitialOptions, context.Options, session.Logger);
             shouldRecompute = true;
         }
-        else if (string.Equals(context.Function.Name, AgentToolSet.ToolsSearchName, StringComparison.Ordinal) || string.Equals(context.Function.Name, AgentToolSet.ActivateArtCraftStudioName, StringComparison.Ordinal))
-        { shouldRecompute = true; }
-        if (shouldRecompute) { setBudget(TurnCompactionFactory.CalculateBudget(activeResolved, activeDescriptor, context.Options?.Instructions ?? initialOptions.Instructions, toolSurface.ActiveTools, knowledgeMessages)); }
+        else if (string.Equals(context.Function.Name, AgentToolSet.ToolsSearchName, StringComparison.Ordinal))
+        {
+            shouldRecompute = true;
+        }
+
+        if (shouldRecompute) { session.RecalculateBudget(context.Options?.Instructions); }
     }
 }
 

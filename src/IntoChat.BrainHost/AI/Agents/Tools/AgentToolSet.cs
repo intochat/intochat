@@ -45,32 +45,6 @@ internal static class AgentToolSet
     public static AIFunction CreateToolsSearchFunction(List<AIFunction> routableTools, List<AITool> activeTools, ChatOptions turnOptions)
         => CoreScreenToolFactory.CreateToolsSearchFunction(routableTools, activeTools, turnOptions);
 
-    public static AIFunction CreateActivateArtCraftStudioFunction(
-        NeuronSurface restrictedSurface,
-        CallerAuthority? edge,
-        string conversation,
-        List<AIFunction> routableTools,
-        List<AIFunction> allTools,
-        List<AITool> activeTools,
-        List<AITool> additionalTools,
-        ChatOptions turnOptions,
-        ILogger? logger = null)
-        => ArtCraftStudioTools.CreateActivateArtCraftStudioFunction(
-            restrictedSurface, edge, conversation, routableTools, allTools, activeTools, additionalTools, turnOptions, logger);
-
-    public static AIFunction CreateActivatePassengerIdeFunction(
-        NeuronSurface restrictedSurface,
-        CallerAuthority? edge,
-        string conversation,
-        List<AIFunction> routableTools,
-        List<AIFunction> allTools,
-        List<AITool> activeTools,
-        List<AITool> additionalTools,
-        ChatOptions turnOptions,
-        ILogger? logger = null)
-        => PassengerIdeTools.CreateActivatePassengerIdeFunction(
-            restrictedSurface, edge, conversation, routableTools, allTools, activeTools, additionalTools, turnOptions, logger);
-
     public static IReadOnlyList<AIFunction> RankLexically(IReadOnlyList<AIFunction> pool, string? query, int k = 8, bool requirePositiveScore = false)
         => ToolCatalogFilter.RankLexically(pool, query, k, requirePositiveScore);
 

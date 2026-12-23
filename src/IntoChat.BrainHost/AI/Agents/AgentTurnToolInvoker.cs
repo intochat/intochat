@@ -112,23 +112,19 @@ internal static class AgentTurnToolInvoker
     }
 
     public static async ValueTask<object?> InvokeToolAsync(
-        FunctionInvocationContext context, TurnPlan effectivePlan, ResolvedModel activeResolved, ModelDescriptor activeDescriptor,
-        ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages, ActiveToolSurface toolSurface, List<AITool> additionalTools,
-        CallerAuthority? edge, bool sensitiveTelemetry, Func<TurnCompactionBudget> getBudget, Action<TurnCompactionBudget> setBudget,
-        Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, Action<AgentTurnEvent> tryEmit, ILogger logger, CancellationToken invCt, IServiceProvider? services = null)
+        FunctionInvocationContext context, TurnSession session, CancellationToken invCt)
     {
         var call = context.CallContent;
-        await emitAckAsync(new AgentTurnEvent.ToolStarted(call.CallId, call.Name, ToolJson.Serialize(call.Arguments)), invCt).ConfigureAwait(false);
-        if (await CheckPreExecutionBlockAsync(context, call, effectivePlan, services, emitAckAsync, invCt).ConfigureAwait(false) is { } blocked) { return blocked; }
+        await session.EmitAckAsync(new AgentTurnEvent.ToolStarted(call.CallId, call.Name, ToolJson.Serialize(call.Arguments)), invCt).ConfigureAwait(false);
+        if (await CheckPreExecutionBlockAsync(context, call, session.EffectivePlan, session.Services, session.EmitAckAsync, invCt).ConfigureAwait(false) is { } blocked) { return blocked; }
         var (result, serialized, fault) = await RootConsentElevation.ExecuteWithRootConsentAsync(
-            context, call, effectivePlan, edge, sensitiveTelemetry, services, emitAckAsync, invCt).ConfigureAwait(false);
-        if (fault is not null) { return await AgentToolCallMiddleware.HandleToolFaultAsync(fault, call, emitAckAsync, tryEmit, invCt).ConfigureAwait(false); }
+            context, call, session.EffectivePlan, session.Edge, session.SensitiveTelemetry, session.Services, session.EmitAckAsync, invCt).ConfigureAwait(false);
+        if (fault is not null) { return await AgentToolCallMiddleware.HandleToolFaultAsync(fault, call, session.EmitAckAsync, session.TryEmit, invCt).ConfigureAwait(false); }
         if (result is Dictionary<string, object?> { } earlyErr && earlyErr.ContainsKey("isError")) { return earlyErr; }
 
-        ToolBelt.RecordUsed(effectivePlan.Conversation, call.Name);
-        AgentToolCallMiddleware.WidenAfterToolCall(context, call, result, serialized, effectivePlan, activeResolved, activeDescriptor, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, setBudget, logger);
-        var clipped = TurnCompactionFactory.ClipToolPayloadIfNeeded(serialized, getBudget().MaxToolResultChars);
-        await emitAckAsync(new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, clipped), invCt).ConfigureAwait(false);
+        AgentToolCallMiddleware.WidenAfterToolCall(context, call, result, serialized, session);
+        var clipped = TurnCompactionFactory.ClipToolPayloadIfNeeded(serialized, session.Budget.MaxToolResultChars);
+        await session.EmitAckAsync(new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, clipped), invCt).ConfigureAwait(false);
         return ReferenceEquals(clipped, serialized) ? result : clipped;
     }
 

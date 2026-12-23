@@ -152,61 +152,55 @@ internal sealed partial class AgentTurnLoop(
         ValueTask EmitBufferedAsync(AgentTurnEvent ev, CancellationToken token) => AgentTurnChannelPump.EmitBufferedAsync(writer, ev, token);
         var provider = resonanceProvider ?? new ResonanceContextProvider(effectivePlan.ResonantPlaybookInstructions);
         provider.AttachToolSurface(toolSurface.RoutableTools, toolSurface.ActiveTools, additionalTools, effectivePlan.RequireApprovalForWrites);
-        var failoverClient = CreateFailoverClient(
-            primaryClient, catalog, effectivePlan, selection, settings, knowledgeMessages, toolSurface,
-            () => activeResolved, r => activeResolved = r, () => activeDescriptor, d => activeDescriptor = d, b => activeBudget = b, EmitAckAsync);
-        using var pipelineClient = BuildPipelineClient(failoverClient, effectivePlan, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, provider, () => activeResolved, () => activeDescriptor, () => activeBudget, b => activeBudget = b, EmitAckAsync, EmitBufferedAsync, ev => writer.TryWrite((ev, null)));
-        var agent = BuildChatClientAgent(pipelineClient, effectivePlan, initialOptions, historyMessages, knowledgeMessages, toolSurface.ActiveTools, activeBudget, summarizerClient, provider);
+        using var session = new TurnSession(
+            effectivePlan, activeResolved, activeDescriptor, activeBudget, initialOptions, knowledgeMessages,
+            toolSurface, additionalTools, edge, SensitiveTelemetry, EmitAckAsync, ev => writer.TryWrite((ev, null)), _logger, services);
+        var failoverClient = CreateFailoverClient(primaryClient, catalog, selection, settings, session);
+        using var pipelineClient = BuildPipelineClient(failoverClient, session, provider, EmitBufferedAsync);
+        var agent = BuildChatClientAgent(pipelineClient, effectivePlan, initialOptions, historyMessages, knowledgeMessages, toolSurface.ActiveTools, session.Budget, summarizerClient, provider);
         using var runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var runTask = AgentTurnChannelPump.RunAgentTaskAsync(agent, inputMessage, effectivePlan.Streaming, provider, writer, EmitBufferedAsync, turn, runCts.Token);
         await foreach (var ev in AgentTurnChannelPump.DrainChannelAsync(channel, runTask, runCts, _logger, ct)) { yield return ev; }
     }
 
     private DeviceFailoverChatClient CreateFailoverClient(
-        IChatClient primaryClient, ModelCatalog catalog, TurnPlan effectivePlan, ModelSelection? selection, InferenceOptions? settings,
-        IReadOnlyList<ChatMessage> knowledgeMessages, ActiveToolSurface toolSurface,
-        Func<ResolvedModel> getResolved, Action<ResolvedModel> setResolved, Func<ModelDescriptor> getDescriptor, Action<ModelDescriptor> setDescriptor,
-        Action<TurnCompactionBudget> setBudget, Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync)
+        IChatClient primaryClient, ModelCatalog catalog, ModelSelection? selection, InferenceOptions? settings, TurnSession session)
         => new(primaryClient, async (reason, currentOptions, fallbackCt) =>
         {
-            var resolved = getResolved();
-            if (resolved.Provider != AiProvider.Device) { throw new DeviceUnavailableException(reason); }
-            resolved = await catalog.ResolveCloudFallbackAsync(effectivePlan.ScopeId, ModelRole.Chat, selection, toolSurface.AllTools.Count > 0, resolved.Model, reason, fallbackCt).ConfigureAwait(false);
-            setResolved(resolved);
-            var roots = services.GetService<IntoChat.Modules.Devices.IConsentedFolderRootProvider>() is { } rp ? await rp.GetConsentedRootsAsync(IntoChat.Brains.BrainKey.BrainOf(effectivePlan.Conversation), fallbackCt).ConfigureAwait(false) : null;
-            var (rebuilt, descriptor, _) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, effectivePlan, selection, settings, resolved, toolSurface.ActiveTools, toolSurface.OpenApps, roots);
-            setDescriptor(descriptor);
-            setBudget(TurnCompactionFactory.CalculateBudget(resolved, getDescriptor(), rebuilt.Instructions, toolSurface.ActiveTools, knowledgeMessages));
+            if (session.Resolved.Provider != AiProvider.Device) { throw new DeviceUnavailableException(reason); }
+            session.Resolved = await catalog.ResolveCloudFallbackAsync(
+                session.EffectivePlan.ScopeId, ModelRole.Chat, selection, session.ToolSurface.AllTools.Count > 0, session.Resolved.Model, reason, fallbackCt).ConfigureAwait(false);
+            var roots = services.GetService<IntoChat.Modules.Devices.IConsentedFolderRootProvider>() is { } rp
+                ? await rp.GetConsentedRootsAsync(IntoChat.Brains.BrainKey.BrainOf(session.EffectivePlan.Conversation), fallbackCt).ConfigureAwait(false) : null;
+            var (rebuilt, descriptor, _) = AgentTurnOptionsBuilder.BuildTurnOptions(
+                catalog, session.EffectivePlan, selection, settings, session.Resolved, session.ToolSurface.ActiveTools, session.ToolSurface.OpenApps, roots);
+            session.Descriptor = descriptor;
+            session.RecalculateBudget(rebuilt.Instructions);
             AgentTurnOptionsBuilder.CopyChatOptions(rebuilt, currentOptions);
-            await emitAckAsync(new AgentTurnEvent.ModelSelected(resolved, descriptor), fallbackCt).ConfigureAwait(false);
-            return (await catalog.CreateClient(effectivePlan.ScopeId, resolved, fallbackCt).ConfigureAwait(false), currentOptions ?? rebuilt);
+            await session.EmitAckAsync(new AgentTurnEvent.ModelSelected(session.Resolved, descriptor), fallbackCt).ConfigureAwait(false);
+            return (await catalog.CreateClient(session.EffectivePlan.ScopeId, session.Resolved, fallbackCt).ConfigureAwait(false), currentOptions ?? rebuilt);
         });
 
     private IChatClient BuildPipelineClient(
-        IChatClient failoverClient, TurnPlan effectivePlan, ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages,
-        ActiveToolSurface toolSurface, List<AITool> additionalTools, CallerAuthority? edge, ResonanceContextProvider provider,
-        Func<ResolvedModel> getResolved, Func<ModelDescriptor> getDescriptor, Func<TurnCompactionBudget> getBudget, Action<TurnCompactionBudget> setBudget,
-        Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, Func<AgentTurnEvent, CancellationToken, ValueTask> emitBufferedAsync, Action<AgentTurnEvent> tryEmit)
+        IChatClient failoverClient, TurnSession session, ResonanceContextProvider provider,
+        Func<AgentTurnEvent, CancellationToken, ValueTask> emitBufferedAsync)
     {
-        var writeToolGate = new SemaphoreSlim(1, 1);
         var builder = new ChatClientBuilder(failoverClient);
-        builder.Use(inner => new CallIdNormalizerChatClient(inner, new HashSet<string>(StringComparer.Ordinal), additionalTools))
+        builder.Use(inner => new CallIdNormalizerChatClient(inner, new HashSet<string>(StringComparer.Ordinal), session.AdditionalTools))
             .UseFunctionInvocation(loggerFactory, cfg =>
             {
-                cfg.MaximumIterationsPerRequest = effectivePlan.MaxModelCalls;
+                cfg.MaximumIterationsPerRequest = session.EffectivePlan.MaxModelCalls;
                 cfg.MaximumConsecutiveErrorsPerRequest = 0;
                 cfg.AllowConcurrentInvocation = true;
-                cfg.AdditionalTools = additionalTools;
-                cfg.FunctionInvoker = (ctx, invCt) => AgentToolCallMiddleware.InvokeToolWithConcurrencyPolicyAsync(
-                    ctx, writeToolGate, effectivePlan, getResolved(), getDescriptor(), initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, SensitiveTelemetry,
-                    getBudget, setBudget, emitAckAsync, tryEmit, _logger, invCt, services);
+                cfg.AdditionalTools = session.AdditionalTools;
+                cfg.FunctionInvoker = (ctx, invCt) => AgentToolCallMiddleware.InvokeToolWithConcurrencyPolicyAsync(ctx, session, invCt);
             });
-        if (AgentTurnOptionsBuilder.IsLocalProvider(getResolved().Provider)) { builder.Use(inner => new ToolCallRecoveryChatClient(inner, loggerFactory?.CreateLogger<ToolCallRecoveryChatClient>())); }
+        if (AgentTurnOptionsBuilder.IsLocalProvider(session.Resolved.Provider)) { builder.Use(inner => new ToolCallRecoveryChatClient(inner, loggerFactory?.CreateLogger<ToolCallRecoveryChatClient>())); }
         if (loggerFactory is not null) { builder.UseLogging(loggerFactory); }
         return builder.Use(inner => new SystemOneFastPathChatClient(
-            inner, provider, provider.TurnContext?.ScopedServices, provider.TurnContext?.Edge ?? edge,
-            provider.TurnContext?.CapturedCaller ?? edge?.Current, effectivePlan.Conversation, effectivePlan.RunId, provider.TurnContext?.Seated,
-            onEventAsync: (ev, evCt) => ev is AgentTurnEvent.TextChunk ? emitBufferedAsync(ev, evCt).AsTask() : emitAckAsync(ev, evCt))).Build();
+            inner, provider, provider.TurnContext?.ScopedServices, provider.TurnContext?.Edge ?? session.Edge,
+            provider.TurnContext?.CapturedCaller ?? session.Edge?.Current, session.EffectivePlan.Conversation, session.EffectivePlan.RunId, provider.TurnContext?.Seated,
+            onEventAsync: (ev, evCt) => ev is AgentTurnEvent.TextChunk ? emitBufferedAsync(ev, evCt).AsTask() : session.EmitAckAsync(ev, evCt))).Build();
     }
 
     private ChatClientAgent BuildChatClientAgent(
