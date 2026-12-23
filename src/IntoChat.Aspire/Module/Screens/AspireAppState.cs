@@ -10,9 +10,7 @@ public sealed record AspireAppState(
     string? TraceId,
     bool IsConfiguredEndpoint,
     bool ShowConnectBar,
-    bool NavigationLocked,
     int ReloadRevision,
-    string LastTransition,
     string Status)
 {
     public const string DefaultBaseUrl = "http://localhost:18888";
@@ -23,7 +21,7 @@ public sealed record AspireAppState(
     public static readonly string[] EndpointKeys = [ConfiguredUrlKey, DashboardUrlEnvKey, DotnetDashboardUrlsKey];
     public static readonly string[] SupportedSections = ["resources", "traces", "structuredlogs", "consolelogs", "metrics"];
 
-    public AspireAppState() : this(DefaultBaseUrl, "resources", null, false, false, false, 0, ViewTransition.None, "Aspire Dashboard · Resources") { }
+    public AspireAppState() : this(DefaultBaseUrl, "resources", null, false, false, 0, "Aspire Dashboard · Resources") { }
 
     [JsonIgnore]
     public AspireObservatorySnapshot Observatory { get; init; } = AspireObservatorySnapshot.Empty;
@@ -46,9 +44,6 @@ public sealed record AspireAppState(
 
     [Invariant("ReloadRevision stays within bounded toggle range [0, 1]."), JsonIgnore]
     public bool BoundedReloadInvariant => ReloadRevision is 0 or 1;
-
-    [Invariant("LastTransition is always a canonical ViewTransition token."), JsonIgnore]
-    public bool ValidTransitionInvariant => ViewTransition.IsValid(LastTransition);
 
     [JsonIgnore]
     public string CurrentUrl
@@ -84,10 +79,6 @@ public sealed record AspireAppState(
     public static Rule ValidTraceIdRule(string? traceId) => Decision.Rule(
         "invalid_trace_id", traceId, static raw => !IsValidTraceId(raw),
         "TraceId must be 8–64 ASCII hexadecimal or token characters without path or query delimiters.");
-
-    public Rule CanDepartRule(NavigationDeparture departure) => Decision.Rule(
-        "navigation_locked", (Locked: NavigationLocked, departure.Force), static x => x.Locked && !x.Force,
-        "Aspire live telemetry view is pinned; unlock navigation or force departure.");
 
     public Decision<AspireAppState> SelectSection(
         [Sample("resources", "traces", "structuredlogs", "consolelogs", "metrics", "invalid-section")] string? section)
@@ -126,41 +117,36 @@ public sealed record AspireAppState(
     public AspireAppState ToggleConnectBar() => this with { ShowConnectBar = !ShowConnectBar };
 
     [IgnoreExplore]
-    public AspireAppState SetNavigationLock(bool locked) => this with { NavigationLocked = locked };
-
-    [IgnoreExplore]
-    public Decision<AspireAppState> ApplyNavigation(BrowserNavArgs? args, string transition = ViewTransition.FadeThrough)
+    public Decision<AspireAppState> ApplyOpen(string? section = null, string? traceId = null, string? route = null, string? baseUrl = null)
     {
-        var normalizedTransition = ViewTransition.Normalize(transition);
-        if (args is null) { return Decision.Accept(this with { LastTransition = normalizedTransition }); }
-        var (rules, routeSection, effectiveTraceId) = EvaluateNavigationRules(args);
-        if (rules.Count > 0 && Decision.Check("navigate-to", [.. rules]) is { } refused) { return refused; }
-        return Decision.Accept(BuildNavigatedState(args, routeSection, effectiveTraceId, normalizedTransition));
+        var (rules, routeSection, effectiveTraceId) = EvaluateOpenRules(section, traceId, route, baseUrl);
+        if (rules.Count > 0 && Decision.Check("open", [.. rules]) is { } refused) { return refused; }
+        return Decision.Accept(BuildOpenedState(baseUrl, routeSection, effectiveTraceId));
     }
 
-    private (List<Rule> Rules, string? RouteSection, string? EffectiveTraceId) EvaluateNavigationRules(BrowserNavArgs args)
+    private (List<Rule> Rules, string? RouteSection, string? EffectiveTraceId) EvaluateOpenRules(string? section, string? traceId, string? route, string? baseUrl)
     {
         var rules = new List<Rule>();
-        if (!string.IsNullOrWhiteSpace(args.BaseUrl)) { rules.Add(ValidBaseUrlRule(args.BaseUrl)); }
+        if (!string.IsNullOrWhiteSpace(baseUrl)) { rules.Add(ValidBaseUrlRule(baseUrl)); }
         string? routeSection = null;
         string? effectiveTraceId = null;
 
-        if (!string.IsNullOrWhiteSpace(args.Section))
+        if (!string.IsNullOrWhiteSpace(section))
         {
-            routeSection = args.Section;
+            routeSection = section;
             rules.Add(SupportedSectionRule(routeSection));
-            if (!string.IsNullOrWhiteSpace(args.TraceId)) { effectiveTraceId = args.TraceId.Trim(); rules.Add(ValidTraceIdRule(effectiveTraceId)); }
+            if (!string.IsNullOrWhiteSpace(traceId)) { effectiveTraceId = traceId.Trim(); rules.Add(ValidTraceIdRule(effectiveTraceId)); }
         }
-        else if (!string.IsNullOrWhiteSpace(args.TraceId)) { AspireAppStateRouting.ClassifyTraceOrFlowId(args.TraceId, out routeSection, out effectiveTraceId, rules); }
-        else if (!string.IsNullOrWhiteSpace(args.Route)) { AspireAppStateRouting.ClassifyRouteOrInput(args.Route, out routeSection, out effectiveTraceId, rules); }
+        else if (!string.IsNullOrWhiteSpace(traceId)) { AspireAppStateRouting.ClassifyTraceOrFlowId(traceId, out routeSection, out effectiveTraceId, rules); }
+        else if (!string.IsNullOrWhiteSpace(route)) { AspireAppStateRouting.ClassifyRouteOrInput(route, out routeSection, out effectiveTraceId, rules); }
         return (rules, routeSection, effectiveTraceId);
     }
 
-    private AspireAppState BuildNavigatedState(BrowserNavArgs args, string? routeSection, string? effectiveTraceId, string normalizedTransition)
+    private AspireAppState BuildOpenedState(string? baseUrl, string? routeSection, string? effectiveTraceId)
     {
         var nextBaseUrl = BaseUrl;
         var nextConfigured = IsConfiguredEndpoint;
-        if (!string.IsNullOrWhiteSpace(args.BaseUrl) && TryNormalizeBaseUrl(args.BaseUrl, out var parsedUrl)) { nextBaseUrl = parsedUrl!; nextConfigured = true; }
+        if (!string.IsNullOrWhiteSpace(baseUrl) && TryNormalizeBaseUrl(baseUrl, out var parsedUrl)) { nextBaseUrl = parsedUrl!; nextConfigured = true; }
         var nextSection = !string.IsNullOrWhiteSpace(effectiveTraceId) ? "traces"
             : (!string.IsNullOrWhiteSpace(routeSection) ? ResolveCanonicalSection(routeSection)! : Section);
         var nextTrace = string.Equals(nextSection, "traces", StringComparison.Ordinal)
@@ -174,7 +160,6 @@ public sealed record AspireAppState(
             ShowConnectBar = false,
             Section = nextSection,
             TraceId = nextTrace,
-            LastTransition = normalizedTransition,
             Status = $"Aspire Dashboard · {detail}",
         };
     }

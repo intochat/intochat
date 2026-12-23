@@ -21,7 +21,7 @@ namespace IntoChat.Apps.Settings;
 [Neuron("app.settings")]
 [OwnerSurface]
 [Screen("app.settings", Title = "Settings", Icon = "settings", Category = "System", Dock = 5)]
-public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>, IScreen, INavigatedTo<SettingsNavArgs>, INavigatedFrom
+public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>, IScreen
 {
     public const string DefaultMunclyCrmUrl = SettingsRules.DefaultMunclyCrmUrl;
     public const string MunclyMcpServerName = SettingsRules.MunclyMcpServerName;
@@ -133,25 +133,6 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
 
             throw;
         }
-    }
-
-    public async Task OnNavigatedTo(NavigationArrival<SettingsNavArgs> arrival, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(arrival);
-        ActiveTransition = ViewTransition.Normalize(arrival.Transition);
-        await UpdateAsync(await SyncAsync(State.ApplyArrival(arrival.Args, ActiveTransition)));
-    }
-
-    public Rule CanNavigateFrom(NavigationDeparture departure)
-    {
-        ArgumentNullException.ThrowIfNull(departure);
-        return State.CanDepart(departure.Force);
-    }
-
-    public Task OnNavigatedFrom(NavigationDeparture departure, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(departure);
-        return departure.Force && State.HasUnsavedChanges ? UpdateAsync(State with { HasUnsavedChanges = false }) : Task.CompletedTask;
     }
 
     protected override Node Render(SettingsAppState state)

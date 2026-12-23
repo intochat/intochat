@@ -103,40 +103,6 @@ public sealed partial record TasksWorkspaceState
         => this with { Status = status ?? string.Empty };
 
     [IgnoreExplore]
-    public TasksWorkspaceState ApplyArrival(TasksNavArgs? args)
-    {
-        if (args is null)
-        {
-            return this;
-        }
-
-        var next = string.IsNullOrWhiteSpace(args.FlowId) ? this : SelectTaskOrFlow(args.FlowId);
-        if (!string.IsNullOrWhiteSpace(args.ConfirmationId))
-        {
-            next = next with { FocusedConfirmationId = args.ConfirmationId.Trim() };
-        }
-
-        if (!string.IsNullOrWhiteSpace(args.DraftPreviewId))
-        {
-            next = next with { FocusedDraftPreviewId = args.DraftPreviewId.Trim() };
-        }
-
-        return ApplyArrivalTab(next, args);
-    }
-
-    private static TasksWorkspaceState ApplyArrivalTab(TasksWorkspaceState state, TasksNavArgs args)
-    {
-        if (!string.IsNullOrWhiteSpace(args.Tab))
-        {
-            return state.SelectTab(args.Tab);
-        }
-
-        return !string.IsNullOrWhiteSpace(args.ConfirmationId) || !string.IsNullOrWhiteSpace(args.DraftPreviewId)
-            ? state.SelectTab("approvals")
-            : state;
-    }
-
-    [IgnoreExplore]
     public TasksWorkspaceState ApplyOpen(string? input, string? flowId, string? view)
     {
         var next = !string.IsNullOrWhiteSpace(flowId)

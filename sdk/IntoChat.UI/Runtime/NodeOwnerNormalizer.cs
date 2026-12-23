@@ -37,11 +37,6 @@ internal static class NodeOwnerNormalizer
             Waiting = conv.Waiting is null ? null : Normalize(conv.Waiting, owner),
             Messages = [.. conv.Messages.Select(m => m.Cards is null ? m : m with { Cards = NormalizeList(m.Cards, owner) })],
         },
-        ChoiceCardNode choice => choice with { Options = [.. choice.Options.Select(o => o.Pick is null ? o : o with { Pick = NormalizeButton(o.Pick, owner) })] },
-        DraftCardNode draft => draft with { Send = NormalizeButtonOrNull(draft.Send, owner), Discard = NormalizeButtonOrNull(draft.Discard, owner) },
-        RecordCardNode record => record with { Open = NormalizeButtonOrNull(record.Open, owner) },
-        SecretCardNode secret => secret with { Enter = NormalizeButtonOrNull(secret.Enter, owner), Skip = NormalizeButtonOrNull(secret.Skip, owner) },
-        JobCardNode job => job with { Cancel = NormalizeButtonOrNull(job.Cancel, owner), OpenArtifact = NormalizeButtonOrNull(job.OpenArtifact, owner) },
         _ => null,
     };
 

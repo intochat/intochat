@@ -7,7 +7,7 @@ namespace IntoChat.Aspire.Screens;
 
 internal static class AspireAppView
 {
-    public static Node RenderShell(AspireAppState state, Rejected? lastRejection, string transition)
+    public static Node RenderShell(AspireAppState state, Rejected? lastRejection)
     {
         ArgumentNullException.ThrowIfNull(state);
         var obs = state.Observatory;
@@ -18,7 +18,7 @@ internal static class AspireAppView
             : RenderUnconfiguredObservatory(state, obs, osAState, osBState);
 
         return AppShell("aspire-shell", sidebar: null, body: body, toolbar: toolbarStack, inspector: null,
-            automationName: "Aspire Dashboard", transition: transition, edgeToEdge: state.IsConfiguredEndpoint,
+            automationName: "Aspire Dashboard", edgeToEdge: state.IsConfiguredEndpoint,
             externalUrl: state.IsConfiguredEndpoint ? state.CurrentUrl : "");
     }
 
@@ -53,7 +53,7 @@ internal static class AspireAppView
         Node?[] crumbs =
         [
             GhostButton("Aspire", "activity").Key("aspire:crumb-root").Small()
-                .Sends(NavigateToCommand(new BrowserNavArgs(Section: "resources"), fromNeuron: "app.aspire", transition: ViewTransition.FadeThrough)).ToNode(),
+                .Sends(new AspireSelectSection("resources")).ToNode(),
             GhostButton(AspireAppState.FormatSectionLabel(state.Section)).Key("aspire:crumb-section").Small().Sends(new AspireSelectSection(state.Section)).ToNode(),
             state.TraceId is { Length: > 0 } tid ? new TagPill($"Trace {AspireAppState.ShortTrace(tid)}", "accent", "git-branch") : null,
         ];

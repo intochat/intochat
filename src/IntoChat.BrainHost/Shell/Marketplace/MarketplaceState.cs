@@ -4,17 +4,6 @@ using IntoChat.Mesh;
 
 namespace IntoChat.Apps.Marketplace;
 
-public sealed record MarketplaceNavArgs(
-    string? ExperienceId = null,
-    string? Publisher = null,
-    string? App = null,
-    string? Sha256 = null,
-    string? Category = null,
-    string? Query = null,
-    string? Tab = null,
-    string? Route = null,
-    string? SkillId = null);
-
 public sealed record MarketplaceConsentSheet(
     string Kind,
     string TargetId,
@@ -89,7 +78,6 @@ public sealed record MarketplaceAppState(
 [Signal("marketplace.toggle-verification-drawer")] public sealed record MarketplaceToggleVerificationDrawer : Signal;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
-[JsonSerializable(typeof(MarketplaceNavArgs))]
 [JsonSerializable(typeof(MarketplaceConsentSheet))]
 [JsonSerializable(typeof(MarketplaceAppState))]
 [JsonSerializable(typeof(KnowledgePackManifest))]

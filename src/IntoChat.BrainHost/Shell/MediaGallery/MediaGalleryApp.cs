@@ -7,7 +7,7 @@ namespace IntoChat.Apps.MediaGallery;
 
 [Neuron("app.media"), OwnerSurface]
 [Screen("app.media", Title = "Gallery", Icon = "image", Category = "Workspace", Launch = AppLaunch.Maximized)]
-public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>, INavigatedTo<string>
+public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>
 {
     public const string AppName = "media";
     private readonly ILogger<MediaGalleryApp> _logger;
@@ -36,9 +36,6 @@ public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>, IN
         await base.OnActivate(cancellationToken);
         await RefreshFromWorkspaceAsync();
     }
-
-    public Task OnNavigatedTo(NavigationArrival<string> arrival, CancellationToken cancellationToken = default)
-        => ApplyTokenAsync(arrival?.Args);
 
     [On]
     public async Task Open(MediaGalleryOpen request)

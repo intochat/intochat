@@ -20,7 +20,6 @@ public sealed record LinearAppState(
     LinearIssueSummary[]? Issues = null,
     DateTimeOffset? SyncedAt = null,
     string? Notice = null,
-    string LastTransition = "",
     string? SignInUrl = null,
     bool RevokePending = false,
     string[]? RevokeByHand = null,
@@ -165,7 +164,6 @@ public sealed class LinearApp : MasterDetailScreen<LinearAppState>
             toolbar: toolbar,
             banner: banner,
             masterWidth: 348,
-            transition: state.LastTransition,
             windowStatus: "ok",
             windowStatusLabel: $"Connected · {state.Workspace}");
     }

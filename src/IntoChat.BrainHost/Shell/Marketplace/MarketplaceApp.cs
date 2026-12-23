@@ -11,7 +11,7 @@ namespace IntoChat.Apps.Marketplace;
 [Neuron("app.marketplace")]
 [OwnerSurface]
 [Screen("app.marketplace", Title = "Marketplace", Icon = "store", Category = "Workspace", Dock = 3)]
-public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppState>, INavigatedTo<MarketplaceNavArgs>
+public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppState>
 {
     public const string AppName = "marketplace";
 
@@ -72,23 +72,6 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
     }
 
     protected override Node Render(MarketplaceAppState state) => MarketplaceViewRenderer.Render(state, this.Controls());
-
-    public async Task OnNavigatedTo(NavigationArrival<MarketplaceNavArgs> arrival, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(arrival);
-        ActiveTransition = ViewTransition.Normalize(arrival.Transition);
-        var args = arrival.Args ?? new MarketplaceNavArgs();
-        var next = await LoadCatalogAsync(State with
-        {
-            Tab = NormalizeTab(args.Tab ?? (string.Equals(args.Route, "apps", StringComparison.OrdinalIgnoreCase) ? "apps" : State.Tab)),
-            Category = string.IsNullOrWhiteSpace(args.Category) ? State.Category : args.Category.Trim(),
-            SearchQuery = args.Query?.Trim() ?? State.SearchQuery,
-            Error = null,
-        });
-
-        next = await SelectNavTargetAsync(next, args);
-        await Show(next);
-    }
 
     [On]
     public async Task Open(MarketplaceOpen request)
