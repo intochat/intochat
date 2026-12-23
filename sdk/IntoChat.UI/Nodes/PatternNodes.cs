@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 namespace IntoChat.UI;
 
 
-[ViewNode("settingsPage")]
 public sealed record SettingsPageNode(
     [Showcase("""{"kind":"settingsPage","key":"apps-notes","title":"Notes","line":"Pages and lists you keep.","backLabel":"Apps","automationName":"Notes","sections":[{"kind":"settingsSection","key":"assistant","label":"Assistant access","automationName":"Assistant access","children":[{"kind":"settingRow","key":"assistant-use","label":"The assistant can use this app","help":"It reads your notes when you ask about them.","automationName":"The assistant can use this app"}]}]}""")]
     string Key,
@@ -26,7 +25,6 @@ public sealed record SettingsPageNode(
     public override int GetHashCode() => HashCode.Combine(Key, Title, Sections.Count);
 }
 
-[ViewNode("settingsSection")]
 public sealed record SettingsSectionNode(
     [Showcase("""{"kind":"settingsSection","key":"connection","label":"Connection","automationName":"Connection","children":[{"kind":"settingRow","key":"url","label":"URL","help":"https://notes.example.com","automationName":"URL"}]}""")]
     string Key,
@@ -46,7 +44,6 @@ public sealed record SettingsSectionNode(
     public override int GetHashCode() => HashCode.Combine(Key, Label, Children.Count);
 }
 
-[ViewNode("settingRow")]
 public sealed record SettingRowNode(
     [Showcase("""{"kind":"settingRow","key":"ask","label":"Ask before changes","help":"Creating, updating or deleting waits for your OK.","automationName":"Ask before changes"}""")]
     string Key,
@@ -61,7 +58,6 @@ public sealed record SettingRowNode(
     public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Label : AutomationName;
 }
 
-[ViewNode("threadRow")]
 public sealed record ThreadRowNode(
     [Showcase("""{"kind":"threadRow","key":"assistant","title":"Assistant","icon":"messages-square","preview":"Here are your three open tasks.","active":true,"pinned":true,"automationName":"Assistant"}""")]
     string Key,
@@ -78,7 +74,6 @@ public sealed record ThreadRowNode(
     public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Title : AutomationName;
 }
 
-[ViewNode("errorBoundary")]
 public sealed record ErrorBoundaryNode(
     [Showcase("""{"kind":"errorBoundary","title":"Could not load section","message":"The component did not respond in time.","detail":"Status 503 Service Unavailable after 1 retry.","retry":{"kind":"button","key":"retry","label":"Retry","command":{"target":".","signal":"Retry"},"tone":"neutral","automationName":"Retry"},"automationName":"Could not load section"}""")]
     string Title,
@@ -88,19 +83,4 @@ public sealed record ErrorBoundaryNode(
     string AutomationName = "") : Node
 {
     public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Title : AutomationName;
-}
-
-[ViewNode("masteryBadge")]
-public sealed record MasteryBadgeNode(
-    [Showcase("""{"kind":"masteryBadge","label":"Mastered","passRate":0.96,"ece":0.03,"state":"mastered","bddPassed":12,"bddTotal":12,"automationName":"Skill mastery: Mastered"}""")]
-    [Showcase("""{"kind":"masteryBadge","label":"Inhibited (-1.0f)","passRate":0.45,"ece":0.21,"state":"inhibited","bddPassed":5,"bddTotal":12,"automationName":"Skill mastery: Inhibited"}""")]
-    string Label,
-    double PassRate = 0,
-    double Ece = 0,
-    string State = "pending",
-    int BddPassed = 0,
-    int BddTotal = 0,
-    string AutomationName = "") : Node
-{
-    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Label : AutomationName;
 }
