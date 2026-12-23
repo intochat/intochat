@@ -28,8 +28,7 @@ abstract final class MarkdrawCanvasCodec {
         return baseName;
       }
     }
-    final rawTitle = (childProps[propTitleKey] ?? '').toString().trim();
-    return rawTitle;
+    return (childProps[propTitleKey] ?? '').toString().trim();
   }
 
   static String semanticsLabel(

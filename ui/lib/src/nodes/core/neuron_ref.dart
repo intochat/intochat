@@ -5,7 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
-import '../../wire/wire.dart';
+import 'node_parsers.dart';
 import '../../composition/child_route.dart';
 import '../controls/form_view.dart';
 import '../controls/toggle_and_button_views.dart';

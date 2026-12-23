@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../../primitives/primitives.dart';
-import '../../wire/wire.dart';
-import '../core/wire_widget_mappers.dart';
+import '../core/node_parsers.dart';
+import '../core/node_parsers.dart';
 import '../node_context.dart';
 import 'button_nodes.dart';
 

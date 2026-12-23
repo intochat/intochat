@@ -4,7 +4,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
-import '../../wire/wire.dart';
+import '../core/node_parsers.dart';
 import '../actions/button_nodes.dart';
 import '../node_context.dart';
 

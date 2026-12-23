@@ -3,10 +3,10 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../../theme/colors/ui_colors.dart';
 
-import '../../design/patterns/patterns.dart';
+import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
 import '../../nodes/core/node_renderer.dart';
 import '../../nodes/node_context.dart';
-import '../../wire/wire.dart';
+import '../chat_helpers.dart';
 import '../ui_copyable_message.dart';
 import '../voice_clip_card.dart';
 

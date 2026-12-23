@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../design/patterns/patterns.dart';
+import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
 import '../theme/colors/ui_colors.dart';
 import '../theme/tokens/ui_tokens.dart';
-import '../wire/wire.dart';
+import 'chat_helpers.dart';
 
 Widget threadLeading(WireAvatarKind kind, String title) => switch (kind) {
   WireAvatarKind.agent => const UiInoTile(size: 28),

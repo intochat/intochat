@@ -6,7 +6,7 @@ import 'image_node_view.dart';
 import 'json_tree_node_view.dart';
 import 'package:intochat_os_flutter_shell/src/chat/patterns/conversation_patterns.dart' show UiStatusWord;
 import '../../primitives/primitives.dart';
-import '../../wire/wire.dart';
+import '../core/node_parsers.dart';
 import '../node_context.dart';
 
 Widget renderBadge(BadgeNode node, NodeContext ctx) => node.word

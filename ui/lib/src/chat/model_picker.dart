@@ -4,9 +4,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/colors/ui_colors.dart';
 import '../theme/mix/ui_theme.dart';
-import '../wire/wire.dart';
+import 'chat_helpers.dart';
 
-export '../wire/wire.dart' show isApiKeyModelNote, resolveKeyedProviderId;
+export 'chat_helpers.dart' show isApiKeyModelNote, resolveKeyedProviderId;
 
 typedef ProviderKeySaver = Future<void> Function(
   String providerId,

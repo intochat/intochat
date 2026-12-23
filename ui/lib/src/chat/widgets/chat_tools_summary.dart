@@ -7,7 +7,7 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/brand_visuals.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
-import '../../wire/wire.dart';
+import '../chat_helpers.dart';
 
 String formatChatActivityLabel(String rawTitle, {required bool running}) =>
     formatWireActivityLabel(rawTitle, running: running);

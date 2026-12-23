@@ -4,10 +4,10 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
-import '../../generated/figcraft_tokens.g.dart';
-import '../../wire/wire_tones.dart' show UiDensity;
+import '../figcraft_tokens.g.dart';
+import 'ui_tones.dart' show UiDensity;
 
-export '../../generated/figcraft_tokens.g.dart'
+export '../figcraft_tokens.g.dart'
     show
         IcFoundation,
         IcSemantic,
@@ -16,7 +16,7 @@ export '../../generated/figcraft_tokens.g.dart'
         IcDensityComfortable,
         IcDensitySpacious;
 
-export '../../wire/wire_tones.dart' show UiDensity;
+export 'ui_tones.dart' show UiDensity;
 export 'desktop_tones.dart';
 
 part 'ui_tokens_presets.dart';

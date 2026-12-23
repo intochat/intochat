@@ -1,4 +1,4 @@
-import '../wire/wire.dart';
+import 'chat_helpers.dart';
 
 String modelLabel(String modelId, Map<String, String> cardNames) {
   final deviceRef = parseDeviceModelId(modelId);

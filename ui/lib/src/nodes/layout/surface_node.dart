@@ -8,7 +8,7 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
-import '../../wire/wire.dart';
+import '../core/node_parsers.dart';
 import '../core/node_common.dart';
 import '../core/node_renderer.dart';
 import '../node_context.dart';

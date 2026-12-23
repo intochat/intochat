@@ -15,7 +15,7 @@ import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/brand_visuals.dart';
 import '../../theme/mix/ui_theme.dart';
-import '../../wire/wire.dart';
+import '../chat_helpers.dart';
 import '../model_label.dart';
 import '../voice_clip_card.dart';
 import 'chat_tools_summary.dart';

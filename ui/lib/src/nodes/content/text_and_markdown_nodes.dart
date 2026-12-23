@@ -5,7 +5,7 @@ import 'package:intochat_os_flutter_shell/src/primitives/text/ui_markdown.dart';
 
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
-import '../../wire/wire.dart';
+import '../core/node_parsers.dart';
 import '../node_context.dart';
 
 Widget renderText(TextNode node, NodeContext ctx) => Builder(

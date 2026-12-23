@@ -11,6 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.6.0
+  mime: ^2.0.0
   uuid: ^4.6.0
   grpc: ^5.1.0
   protobuf: ^6.1.0
