@@ -28,10 +28,16 @@ public static class SecretsHostingExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return builder.AddContainer(name, VaultwardenImage, imageTag)
-            .WithHttpEndpoint(port: port, targetPort: 80, name: HttpEndpointName)
-            .WithVolume($"{name}-data", "/data")
-            .WithEnvironment("SIGNUPS_ALLOWED", "true");
+        var descriptor = new IntoChat.Software.SoftwareDescriptor(new IntoChat.Software.SoftwareId("vaultwarden", "server"), imageTag)
+        {
+            OciImage = $"{VaultwardenImage}:{imageTag}",
+            Hosting = new IntoChat.Software.SoftwareHosting(
+                ResourceName: name,
+                Endpoints: [new(HttpEndpointName, TargetPort: 80, HostPort: port)],
+                Volumes: [new($"{name}-data", "/data")],
+                Environment: new Dictionary<string, string> { ["SIGNUPS_ALLOWED"] = "true" }),
+        };
+        return builder.AddSoftwareContainer(descriptor, resourceName: name);
     }
 
     public static IResourceBuilder<ContainerResource> AddOnePasswordConnect(
