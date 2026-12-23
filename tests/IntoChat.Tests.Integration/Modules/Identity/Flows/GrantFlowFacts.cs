@@ -1,55 +1,45 @@
 using DigitalBrain;
+using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Host.Directory;
-using IntoChat.Testing;
+using IntoChat.Modules.Identity.Directory;
 
 namespace IntoChat.Authority.Tests.Flows;
 
-public sealed class GrantFlowFacts(IdentityFixture fixture) : IClassFixture<IdentityFixture>
+public sealed class GrantFlowFacts
 {
-    public static TheoryData<NeuronRuntimeKind> Kinds => IdentityFixture.Kinds;
-
-    [Theory, MemberData(nameof(Kinds))]
-    public async Task GrantThenRevokeIsVisibleThroughDirectoryList(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task GrantThenRevokeIsVisibleThroughDirectoryList()
     {
-        var runtime = await fixture.Runtime(kind);
-        var brainId = "facts-grant-flow-" + kind;
-        var directory = runtime.Get<IDirectory>(new NeuronId(new BrainId("system"), IDirectory.Type, "main"));
-        using (runtime.Edge.EnterKernel(new BrainId("system")))
+        var edge = new CallerAuthority();
+        IIdentityClient directory = new OsIdentityDirectory(new InMemoryIdentityDirectoryStore(), TimeProvider.System, edge: edge);
+        const string brainId = "facts-grant-flow";
+
+        await directory.ProvisionOwner(new Member
         {
-            await directory.ProvisionOwner(new Member
-            {
-                PrincipalId = "facts",
-                AccountId = "facts",
-                BrainId = brainId,
-                Role = MemberRole.Owner,
-                DisplayName = "Facts",
-            });
-        }
+            PrincipalId = "facts",
+            AccountId = "facts",
+            BrainId = brainId,
+            Role = MemberRole.Owner,
+            DisplayName = "Facts",
+        });
 
         var grant = Grant.Tuple("brain:" + brainId, "app:" + brainId + "/apps/demo", brainId + "/apps/demo", "os.notes") with
         {
-            Id = "grant-flow-" + kind,
+            Id = "grant-flow-1",
         };
 
-        using (runtime.Edge.Enter(runtime.Edge.Person("facts", "facts", new BrainId(brainId))))
+        using (edge.Enter(edge.Person("facts", "facts", new BrainId(brainId))))
         {
             await directory.GrantAsOwner(brainId, grant);
         }
 
-        using (runtime.Edge.EnterKernel(new BrainId("system")))
+        Assert.Single(await directory.ListGrants(brainId), g => g.Id == grant.Id);
+
+        using (edge.Enter(edge.Person("facts", "facts", new BrainId(brainId))))
         {
-            Assert.Single(await directory.ListGrants(brainId), g => g.Id == grant.Id);
+            await directory.RevokeAsOwner(brainId, grant.Id);
         }
 
-        using (runtime.Edge.Enter(runtime.Edge.Person("facts", "facts", new BrainId(brainId))))
-        {
-            Assert.True(await directory.RevokeGrantAsOwner(brainId, grant.Id));
-        }
-
-        using (runtime.Edge.EnterKernel(new BrainId("system")))
-        {
-            Assert.DoesNotContain(await directory.ListGrants(brainId), g => g.Id == grant.Id);
-        }
+        Assert.DoesNotContain(await directory.ListGrants(brainId), g => g.Id == grant.Id);
     }
 }

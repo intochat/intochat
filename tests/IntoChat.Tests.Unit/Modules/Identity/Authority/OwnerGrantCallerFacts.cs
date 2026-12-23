@@ -2,39 +2,37 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
-using IntoChat.Testing;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;
+using IntoChat.Modules.Identity.Directory;
+using Microsoft.Extensions.Options;
 
 namespace IntoChat.Authority.Identity;
 
-// Only the owner of the named brain, as the kernel stamped them, manages its grants. The brain is data; the stamped person is the authority.
 public sealed class OwnerGrantCallerFacts : IAsyncLifetime
 {
     private static readonly BrainId OwnerBrain = new("owner");
     private static readonly Grant Demo = Grant.Tuple("brain:owner", "app:owner/apps/demo", "owner/apps/demo", "os.notes");
-    private TestHost _os = null!;
-    private IDirectory _directory = null!;
+    private CallerAuthority _edge = null!;
+    private OsIdentityDirectory _directory = null!;
 
-    private CallerAuthority Edge => _os.Edge;
+    private CallerAuthority Edge => _edge;
 
     public async ValueTask InitializeAsync()
     {
-        var services = new ServiceCollection();
-        services.AddSingleton(TimeProvider.System);
-        services.AddSingleton(Options.Create(new AuthOptions { Posture = IdentityPosture.Open }));
-        services.AddSingleton<AuthorityMirror>();
-        services.AddSingleton<IDirectoryChangeObserver>(sp => sp.GetRequiredService<AuthorityMirror>());
-        _os = TestHost.Local(o => o.Services = services.BuildServiceProvider()).Register<DirectoryNeuron>();
-        _directory = _os.Get<IDirectory>(new NeuronId(new BrainId("system"), IDirectory.Type, "main"));
-        var identity = new OwnerBootstrapFacts.TestIdentityClient(_directory, _os.Edge);
-        await new OwnerBootstrap(identity, new OwnerBootstrapFacts.NoOpBrainBirths(), Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), TimeProvider.System)
+        _edge = new CallerAuthority();
+        var mirror = new AuthorityMirror();
+        _directory = new OsIdentityDirectory(
+            new InMemoryIdentityDirectoryStore(),
+            TimeProvider.System,
+            edge: _edge,
+            auth: Options.Create(new AuthOptions { Posture = IdentityPosture.Open }),
+            observer: mirror);
+        await new OwnerBootstrap(_directory, new OwnerBootstrapFacts.NoOpBrainBirths(), Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), TimeProvider.System)
             .Execute(TestContext.Current.CancellationToken);
     }
 
-    public async ValueTask DisposeAsync() => await _os.DisposeAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task GrantAsOwnerAllowsTheDirectOwner()
@@ -42,34 +40,34 @@ public sealed class OwnerGrantCallerFacts : IAsyncLifetime
         using var _ = Edge.Enter(Edge.Person("owner", "owner", OwnerBrain));
         var grant = await _directory.GrantAsOwner("owner", Demo);
         Assert.NotNull(grant);
-        Assert.Equal("os.notes", grant!.Scope);
+        Assert.Equal("os.notes", grant.Scope);
     }
 
     [Fact]
     public async Task GrantAsOwnerRefusesAnAgentActingForTheOwner()
     {
         using var _ = Edge.Enter(Edge.Agent(new Actor.Person("owner", "owner"), OwnerBrain));
-        Assert.Null(await _directory.GrantAsOwner("owner", Demo));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _directory.GrantAsOwner("owner", Demo));
     }
 
     [Fact]
     public async Task GrantAsOwnerRefusesABrainThePersonDoesNotOwn()
     {
         using var _ = Edge.Enter(Edge.Person("owner", "owner", OwnerBrain));
-        Assert.Null(await _directory.GrantAsOwner("other", Demo with { Owner = "brain:other" }));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _directory.GrantAsOwner("other", Demo with { Owner = "brain:other" }));
     }
 
     [Fact]
     public async Task GrantAsOwnerRefusesARelayedOwner()
     {
         using var _ = Edge.Enter(Edge.RelayedPerson("owner", "owner", OwnerBrain));
-        Assert.Null(await _directory.GrantAsOwner("owner", Demo));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _directory.GrantAsOwner("owner", Demo));
     }
 
     [Fact]
     public async Task RevokeAsOwnerRefusesAnotherPerson()
     {
         using var _ = Edge.Enter(Edge.Person("mallory", "mallory", OwnerBrain));
-        Assert.False(await _directory.RevokeGrantAsOwner("owner", "grant-1"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _directory.RevokeAsOwner("owner", "grant-1"));
     }
 }

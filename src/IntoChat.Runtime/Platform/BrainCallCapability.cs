@@ -128,10 +128,7 @@ internal static partial class BrainCall
         => (resolvedContract is not null
             && GuestDeniedCache.GetOrAdd(resolvedContract, static t =>
                 t.IsDefined(typeof(InternalAttribute), inherit: false)
-                || t.IsDefined(typeof(GuestDeniedAttribute), inherit: true)))
-            || (contractName?.Trim() is { Length: > 0 } name
-                && (string.Equals(name, "IDirectory", StringComparison.Ordinal)
-                    || name.EndsWith(".IDirectory", StringComparison.Ordinal)));
+                || t.IsDefined(typeof(GuestDeniedAttribute), inherit: true)));
 
     private static Type? TryResolveStaticContract(string? contract)
     {
@@ -146,7 +143,7 @@ internal static partial class BrainCall
         Type[] types =
         [
             typeof(IConnection), typeof(IConnectionInbound), typeof(IConnectionCatalog), typeof(IConnectionRequests),
-            typeof(IIntegration), typeof(ISecretVaultPort), typeof(IntoChat.Host.Directory.IDirectory),
+            typeof(IIntegration), typeof(ISecretVaultPort),
         ];
         var map = new Dictionary<string, Type>(StringComparer.Ordinal);
         foreach (var type in types)

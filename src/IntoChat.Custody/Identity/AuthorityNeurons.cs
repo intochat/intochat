@@ -4,7 +4,6 @@ using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Catalog;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Host.Connections;
-using IntoChat.Host.Directory;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.Identity.Accounts;
@@ -21,7 +20,6 @@ internal sealed class AuthorityNeurons(
     Func<string, IConnectionInbound>? connectionInboundOverride = null)
 {
     public IntoChat.Brains.IBrain Brain(string brainId) => SiloNeurons.Get<IntoChat.Brains.IBrain>(services, IntoChat.Brains.IBrain.Key(brainId));
-    public IDirectory Directory() => SiloNeurons.Get<IDirectory>(services, IDirectory.Key);
     public IVault Vault(string owner) => SiloNeurons.Get<IVault>(services, IVault.Key(owner));
     public IPrincipalCredential Credential(string principalId) => Resolve<IPrincipalCredential>(principalId);
     public IExternalTicketReplay ExternalTicketReplay(string issuer, string jti) => Resolve<IExternalTicketReplay>(IExternalTicketReplay.Key(issuer, jti));

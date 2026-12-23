@@ -60,11 +60,8 @@ public sealed class AccessFindingsUngatedGrainFacts(Gate20EdgeApprovalWallFacts.
         var host = fixture.Host;
         Orleans.Runtime.RequestContext.Clear();
 
-        var directory = IntoChat.Host.Orleans.SiloNeurons.Get<IntoChat.Host.Directory.IDirectory>(
-            host.Services,
-            IntoChat.Host.Directory.IDirectory.Key);
+        var directory = host.Services.GetRequiredService<IntoChat.Capabilities.Identity.IIdentityClient>();
 
-        // SHOULD hold: an unstamped call cannot grant itself membership of a brain with any role.
         await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => directory.EnsureMember(new IntoChat.Capabilities.Identity.Member
             {

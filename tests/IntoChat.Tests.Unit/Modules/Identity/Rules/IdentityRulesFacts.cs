@@ -35,17 +35,13 @@ public sealed class IdentityRulesFacts
     }
 
     [Fact]
-    public async Task DirectoryNeuronRefusesAccountOwnerConflict()
+    public async Task DirectoryRefusesAccountOwnerConflict()
     {
-        using var kernel = IntoChat.Tests.TestEdge.Authority.EnterKernel(new BrainId("system"));
-        var services = new ServiceCollection();
-        services.AddSingleton(TimeProvider.System);
-        await using var os = TestHost.Local(o => o.Services = services.BuildServiceProvider()).Register<DirectoryNeuron>();
-        var directory = os.Get<IDirectory>(new NeuronId(new BrainId("system"), IDirectory.Type, "main"));
+        var directory = new IntoChat.Modules.Identity.Directory.OsIdentityDirectory(new IntoChat.Modules.Identity.Directory.InMemoryIdentityDirectoryStore(), TimeProvider.System);
 
-        await directory.EnsureAccount(new Account { AccountId = "acct-1", OwnerPrincipalId = "alice", Name = "Alice" });
+        await directory.EnsureAccount(new Account { AccountId = "acct-1", OwnerPrincipalId = "alice", Name = "Alice" }, TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            directory.EnsureAccount(new Account { AccountId = "acct-1", OwnerPrincipalId = "bob", Name = "Bob" }));
+            directory.EnsureAccount(new Account { AccountId = "acct-1", OwnerPrincipalId = "bob", Name = "Bob" }, TestContext.Current.CancellationToken));
     }
 
     [Fact]
