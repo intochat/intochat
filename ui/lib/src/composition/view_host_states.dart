@@ -89,14 +89,12 @@ extension _ViewHostSurfacesExtension on _ViewHostState {
 class _ReadState extends StatelessWidget {
   const _ReadState({
     required this.viewName,
-    required this.state,
     this.inlineChild = false,
     this.error,
     this.onRetry,
   });
 
   final String viewName;
-  final WindowState state;
   final bool inlineChild;
   final Object? error;
   final VoidCallback? onRetry;
@@ -113,7 +111,7 @@ class _ReadState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (state.status == WindowStatus.loading) {
+    if (error == null) {
       final skeleton = EmbedSkeleton(compact: inlineChild);
       return inlineChild
           ? skeleton

@@ -136,9 +136,6 @@ extension _ViewHostRenderExtension on _ViewHostState {
         viewName: widget.name,
         inlineChild: widget.inlineChild,
         error: _error,
-        state: WindowState(
-          _error == null ? WindowStatus.loading : WindowStatus.failed,
-        ),
         onRetry: _error == null ? null : _reload,
       );
     }
@@ -199,6 +196,8 @@ extension _ViewHostRenderExtension on _ViewHostState {
       watch: _effectiveWatch,
       watchSignal: _effectiveWatchSignal,
       callNeuron: _effectiveCallNeuron,
+      sendSignal: _effectiveSendSignal,
+      askSignal: _effectiveAskSignal,
       onActivate: _effectiveOnActivate,
       knowsApp: _effectiveKnowsApp,
       reference: (kind, name, props) =>
