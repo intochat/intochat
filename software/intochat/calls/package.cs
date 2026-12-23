@@ -9,7 +9,12 @@ public sealed class CallsPackage : ISoftware
         Description = "WebRTC and LiveKit rooms emitting CallStarted, CallAudioSegment, and CallEnded signals with live transcription.",
         Isolation = SoftwareIsolation.SandboxScript,
         AllowOsNativeFallback = true,
+        Hosting = new SoftwareHosting(
+            ResourceName: "calls",
+            ExplicitStart: true,
+            OptionsSection: "IntoChatOS:Modules:media:Options"),
         ProvidesNeuronAliases = ["ICall"],
+        Requires = [new SoftwareId("livekit", "livekit")],
         Scripts = ["scripts/live-transcribe.cs"],
     };
 }

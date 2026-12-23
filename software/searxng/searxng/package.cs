@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.SearXng.SearXng;
 
 [SoftwarePackage("searxng", "searxng", "2025.4.0")]

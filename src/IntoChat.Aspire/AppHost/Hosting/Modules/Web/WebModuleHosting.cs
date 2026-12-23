@@ -2,6 +2,7 @@ using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
 using IntoChat.Modules.Plugins;
 using IntoChat.Aspire.Hosting;
+using IntoChat.Software.SearXng.SearXng;
 
 namespace IntoChat.Modules.Web.Aspire.Hosting;
 
@@ -9,8 +10,8 @@ public sealed class WebModuleHosting : ModuleHosting<IntoChat.Provisioning.Provi
 {
     public override ModuleId Module { get; } = new("webtools");
     public const string SearxngResourceName = "searxng";
-    public const string SearxngImage = "docker.io/searxng/searxng";
-    public const string SearxngImageTag = "2026.11.14-6ae7c6cb8";
+    public static string SearxngImage => SearXngPackage.Descriptor.OciImage!.Split(':')[0];
+    public static string SearxngImageTag => SearXngPackage.Descriptor.OciImage!.Split(':')[1];
 
     private static readonly string ProviderEnvironmentKey =
         ModuleConfiguration.EnvironmentName(ModuleConfiguration.ModuleOptionsSection("webtools") + ":Provider");

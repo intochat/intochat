@@ -145,7 +145,7 @@ public static partial class VisualCatalog
         ("Docker", "brand:docker", "#2496ED", "Developer", ["docker", "brand:docker"]),
         (".NET", "brand:dotnet", "#512BD4", "Developer", ["dotnet", "brand:dotnet"]),
         ("Bitcoin", "brand:bitcoin", "#F7931A", "Finance", ["bitcoin", "btcalert", "btc", "brand:bitcoin"]),
-        ("ArtCraft", "artcraft:artcraft", "#6366F1", "ArtCraft Studio", ["IArtCraftStudio", "IArtCraftEngine", "artcraft", "craft", "craft-launcher", "artcraft:artcraft"]),
+        ("ArtCraft", "artcraft:artcraft", "#6366F1", "ArtCraft Studio", ["IArtCraftStudio", "artcraft", "craft", "craft-launcher", "artcraft:artcraft"]),
     ], includeLabel: true);
 
     private static void AddArtCraft(Dictionary<string, VisualDescriptor> d)

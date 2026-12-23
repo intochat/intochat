@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Vaultwarden.Server;
 
 [SoftwarePackage("vaultwarden", "server", "1.33.2")]

@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.OnePassword.Connect;
 
 [SoftwarePackage("1password", "connect", "1.7.3")]
