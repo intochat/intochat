@@ -1,4 +1,5 @@
 using IntoChat.Host.Execution;
+using IntoChat.Modules.Devices;
 using Microsoft.Extensions.Time.Testing;
 
 namespace IntoChat.Tests.Unit.Host.Execution;
@@ -44,7 +45,7 @@ public sealed class CachedToolEnvironmentProbeFacts
         Assert.Contains(snapshot.DetectedTools, static tool => string.Equals(tool.Name, "dotnet", StringComparison.OrdinalIgnoreCase));
     }
 
-    private sealed class StubRootSource(string[] roots) : IConsentedFolderRootSource
+    private sealed class StubRootSource(string[] roots) : IConsentedFolderRootProvider
     {
         public int Calls { get; private set; }
 

@@ -32,7 +32,7 @@ internal sealed class HostAccessNeuron : Neuron<HostAccessState>, IHostAccess
             return;
         }
 
-        await Save(State with { Roots = [.. State.Roots, full] }).ConfigureAwait(true);
+        await Save(State with { Roots = [.. State.Roots, full] }, []).ConfigureAwait(true);
     }
 
     public async Task RevokeRoot(string path)
@@ -45,6 +45,6 @@ internal sealed class HostAccessNeuron : Neuron<HostAccessState>, IHostAccess
             return;
         }
 
-        await Save(State with { Roots = remaining }).ConfigureAwait(true);
+        await Save(State with { Roots = remaining }, []).ConfigureAwait(true);
     }
 }
