@@ -17,7 +17,6 @@ internal static class CodebaseSessionView
     internal sealed record ChildSlots(
         Func<string, SearchBoxProps, Node> Search,
         Func<string, TreeProps, Node> Tree,
-        Func<string, CodeDiffProps, Node> Diff,
         Func<string, KanbanProps, Node> Kanban);
 
     public static Node Render(CodebaseScreenState state, IConfiguration? configuration, ChildSlots slots)
@@ -67,7 +66,7 @@ internal static class CodebaseSessionView
         var excerpt = state.Excerpt ?? [];
         var symbols = state.Symbols ?? [];
         var openCard = string.IsNullOrWhiteSpace(state.Repository) ? BuildOpenWorkspaceCard(defaultRepo) : null;
-        var diffNode = slots.Diff(CodebaseSessionScreen.DiffKey, new CodeDiffProps("Selected file", AutomationName: "Selected file view"));
+        var diffNode = new CodeDiff(CodebaseSessionScreen.DiffKey, [], DiffVerdict.Pending, []);
         var excerptBlock = BuildExcerptBlock(selection, excerpt);
         var symbolsBlock = BuildSymbolsBlock(symbols);
         Node codePane = excerptBlock is not null || symbolsBlock is not null

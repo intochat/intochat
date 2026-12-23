@@ -66,7 +66,7 @@ public static class GalleryPages
         Control<ITabStripControl>(), Control<IComboBoxControl>(), Control<IListBoxControl>(), Control<IFormControl>(),
         Control<ILiveChartControl>(), Control<IQueryTableControl>(), Control<IKanbanControl>(), Control<IStepperControl>(),
         Control<ITreeControl>(), Control<ISliderControl>(), Control<IChatThreadControl>(), Control<IMarkdrawCanvas>(),
-        Control<IDiffControl>(), Control<ISearchBoxControl>(),
+        Control<ISearchBoxControl>(),
     ];
 
     public static IReadOnlyList<GalleryNodeKind> NodeKinds { get; } =
@@ -87,24 +87,10 @@ public static class GalleryPages
         Node<ActionRowNode>("actionRow"),
         Node<ErrorBoundaryNode>("errorBoundary"), Node<LottieNode>("lottie"),
         Node<CodeBlockNode>("codeBlock"),
-        Node<IntoChat.UI.Controls.ButtonView>("buttonControlView"),
-        Node<IntoChat.UI.Controls.CheckBoxView>("checkBoxView"),
-        Node<IntoChat.UI.Controls.ToggleSwitchView>("toggleSwitchView"),
-        Node<IntoChat.UI.Controls.ExpanderView>("expanderView"),
-        Node<IntoChat.UI.Controls.TabStripView>("tabStripView"),
-        Node<IntoChat.UI.Controls.ComboBoxView>("comboBoxView"),
-        Node<IntoChat.UI.Controls.FormView>("formView"),
-        Node<IntoChat.UI.Controls.LiveChartView>("liveChartView"),
-        Node<IntoChat.UI.Controls.ChatThreadView>("chatThreadView"),
-        Node<IntoChat.UI.Controls.QueryTableView>("queryTableView"),
-        Node<IntoChat.UI.Controls.ListBoxView>("listBoxView"),
-        Node<IntoChat.UI.Controls.KanbanView>("kanbanView"),
-        Node<IntoChat.UI.Controls.StepperView>("stepperView"),
-        Node<IntoChat.UI.Controls.TreeView>("treeView"),
-        Node<IntoChat.UI.Controls.SliderView>("sliderView"),
-        Node<IntoChat.UI.Controls.CanvasView>("canvasView"),
-        Node<IntoChat.UI.Controls.CodeDiffView>("codeDiffView"),
-        Node<IntoChat.UI.Controls.SearchBoxView>("searchBoxView"),
+        Node<Toggle>("toggle"), Node<CheckBox>("checkBox"), Node<Slider>("slider"),
+        Node<Select>("select"), Node<Tabs>("tabs"),
+        Node<KanbanBoard>("kanbanBoard"), Node<CodeDiff>("codeDiff"),
+        Node<DiagramCanvas>("diagramCanvas"), Node<PagedTable>("pagedTable"),
     ];
 
     public static IReadOnlyList<GalleryPage> All { get; } =

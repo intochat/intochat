@@ -26,6 +26,27 @@ public sealed record Field(
     string AutomationName = "") : Node
 {
     public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Label { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Value { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Helper { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Error { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LiveChange { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? InlineSaveState { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? InlineSaveLabel { get; init; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ButtonVariant>))]
@@ -79,25 +100,8 @@ public sealed record Button(
     [SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Bound by JsonConstructor for legacy wire views.")]
     private Command? LegacyEmit => null;
 
-    private readonly UiStyle _style = UiStyle.FromVariant("secondary");
-
     public Command? Command { get; init; } = OneAction(Command, Intent, "A button carries exactly one of Command and Intent.");
     public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
-
-    [JsonIgnore]
-    public UiStyle Style
-    {
-        get => _style;
-        init => _style = value ?? UiStyle.FromVariant("secondary");
-    }
-
-    [JsonPropertyName("style")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public JsonElement? StyleWire
-    {
-        get => _style.ToWireJsonElement();
-        init => _style = UiStyle.FromWireJsonElement(value);
-    }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Icon { get; init; }
@@ -119,6 +123,9 @@ public sealed record Button(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Node? Trailing { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GuardReason { get; init; }
+
     internal static Command? OneAction(Command? command, Intent? intent, string message)
         => (command is null) != (intent is null) ? command : throw new ArgumentException(message, nameof(intent));
 }
@@ -135,27 +142,8 @@ public sealed record IconButton(
     string AutomationName = "",
     [property: DefaultValue(true)] bool Visible = true) : Node
 {
-    private readonly UiStyle? _style;
-
     public Command? Command { get; init; } = Button.OneAction(Command, Intent, "An icon button carries exactly one of Command and Intent.");
     public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
-
-    [JsonIgnore]
-    public UiStyle? Style
-    {
-        get => _style;
-        init => _style = value;
-    }
-
-    [JsonPropertyName("style")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public JsonElement? StyleWire
-    {
-        get => _style?.ToWireJsonElement();
-        init => _style = value is { ValueKind: not JsonValueKind.Null and not JsonValueKind.Undefined }
-            ? UiStyle.FromWireJsonElement(value)
-            : null;
-    }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<IntentKind>))]
@@ -167,5 +155,15 @@ public enum IntentKind
 }
 
 public sealed record Intent([property: JsonPropertyName("intentKind")] IntentKind Kind, string? Arg = null) : Node;
+
+public sealed record Toggle(string Key, string Label, bool IsOn, Command OnToggle, bool IsEnabled = true) : Node;
+
+public sealed record CheckBox(string Key, string Label, bool IsOn, Command OnToggle, bool IsEnabled = true) : Node;
+
+public sealed record Slider(string Key, string Label, double Value, double Min, double Max, Command OnChange, double Step = 1, bool IsEnabled = true) : Node;
+
+public sealed record Select(string Key, string Label, string? SelectedId, IReadOnlyList<ComboBoxOption> Options, Command OnSelect, bool IsEnabled = true) : Node;
+
+public sealed record Tabs(string Key, string? SelectedId, IReadOnlyList<TabStripItem> Items, Command OnSelect) : Node;
 
 public sealed record Resolve(string PlanId);
