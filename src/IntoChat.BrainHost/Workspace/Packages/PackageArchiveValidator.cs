@@ -188,12 +188,12 @@ public static partial class PackageArchiveValidator
         if (string.IsNullOrWhiteSpace(manifest.Contents?.SandboxAssembly)) { return null; }
         var peEntry = archive.GetEntry(manifest.Contents.SandboxAssembly);
         if (peEntry is null) { return $"Declared sandboxAssembly '{manifest.Contents.SandboxAssembly}' not found in archive."; }
-        if (peEntry.Length > PeMetadataSafetyVerifier.MaxAssemblyBytes)
-        { return $"Sandbox assembly '{manifest.Contents.SandboxAssembly}' ({peEntry.Length} bytes) exceeds {PeMetadataSafetyVerifier.MaxAssemblyBytes} byte PE ceiling."; }
+        if (peEntry.Length > IntoChat.Provisioning.Sandbox.PeAssemblyVerifier.MaxAssemblyBytes)
+        { return $"Sandbox assembly '{manifest.Contents.SandboxAssembly}' ({peEntry.Length} bytes) exceeds {IntoChat.Provisioning.Sandbox.PeAssemblyVerifier.MaxAssemblyBytes} byte PE ceiling."; }
         using var peStream = peEntry.Open();
         using var peBuffer = new MemoryStream();
         peStream.CopyTo(peBuffer);
-        var violations = PeMetadataSafetyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBuffer.ToArray());
+        var violations = IntoChat.Provisioning.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBuffer.ToArray());
         return violations.Length > 0 ? $"PeMetadataSafetyVerifier rejected '{manifest.Contents.SandboxAssembly}': {string.Join("; ", violations)}" : null;
     }
 }

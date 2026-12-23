@@ -135,7 +135,7 @@ internal sealed partial class HttpSandboxRuntimeBridge
         ArgumentNullException.ThrowIfNull(assemblyBytes);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var normalizedScope = allowedContracts is null ? null : IntoChat.Host.Surface.NeuronContractDiscovery.NormalizeScopeList(allowedContracts);
+        var normalizedScope = allowedContracts is null ? null : IntoChat.Contracts.ContractCatalog.NormalizeScopeList(allowedContracts);
         var token = normalizedScope is null ? _tokens.Issue(brainId.Value, package.Key) : _tokens.IssueScoped(brainId, package.Key, normalizedScope);
         var kernelUrl = _workerClient.ResolveKernelCallbackUrl();
         var worker = await ResolveWorkerAsync(kernelUrl, cancellationToken).ConfigureAwait(false);

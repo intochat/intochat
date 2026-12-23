@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using IntoChat.Modules.Tools;
 using Microsoft.Extensions.Logging;
 
@@ -31,7 +31,7 @@ internal static partial class ToolSourceDiscovery
 
             if (!IsToolSource(type) || string.IsNullOrWhiteSpace(type.FullName)) { continue; }
             toolSourceTypes.Add(type);
-            var described = NeuronContractDiscovery.Describe(type);
+            var described = ContractCatalog.Describe(type);
             if (!string.IsNullOrWhiteSpace(described.DefaultNeuronType)) { byConnectorAlias.TryAdd(described.DefaultNeuronType, type.FullName); }
             if (!string.IsNullOrWhiteSpace(described.Alias)) { byConnectorAlias.TryAdd(described.Alias, type.FullName); }
         }

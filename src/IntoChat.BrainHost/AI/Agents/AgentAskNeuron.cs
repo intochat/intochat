@@ -2,7 +2,7 @@ using System.Text;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
@@ -108,7 +108,7 @@ internal sealed partial class AgentAskNeuron(
             throw new UnauthorizedAccessException($"Contract '{requested[0].Trim()}' is not permitted for IAgentAsk skill delegation (the stamped caller may not call it).");
         }
 
-        var callableSurface = await surface.ForCallerAsync(agentCaller, static c => !NeuronContractDiscovery.IsAuthorityOrInternal(c), ct);
+        var callableSurface = await surface.ForCallerAsync(agentCaller, static c => !ContractCatalog.IsAuthorityOrInternal(c), ct);
         var callableNames = (await callableSurface.Contracts(ct)).ToHashSet(StringComparer.Ordinal);
         return await CollectPermittedContractsAsync(requested, surface, callableSurface, callableNames, ct);
     }
@@ -122,7 +122,7 @@ internal sealed partial class AgentAskNeuron(
         {
             var contract = raw.Trim();
             var resolved = await surface.TryResolveContract(contract, ct);
-            if (resolved is not { IsInterface: true } || NeuronContractDiscovery.IsAuthorityOrInternal(resolved) || !callableNames.Contains(callableSurface.CurrentName(resolved.FullName ?? contract)))
+            if (resolved is not { IsInterface: true } || ContractCatalog.IsAuthorityOrInternal(resolved) || !callableNames.Contains(callableSurface.CurrentName(resolved.FullName ?? contract)))
             {
                 throw new UnauthorizedAccessException($"Contract '{contract}' is not permitted for IAgentAsk skill delegation (the stamped caller may not call it).");
             }

@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using InoMemory = IntoChat.Modules.AI.Memory.IMemory;
 using IntoChat.Modules.Apps.Approvals;
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 
 namespace IntoChat.Tests.Unit.Sandbox;
 
@@ -51,9 +51,9 @@ public sealed class AuthorityMetadataParityFacts
     [MemberData(nameof(AttributedAuthorityContracts))]
     public void AttributedAuthorityContractsAreExcludedByMetadataNotByPrefix(Type contract)
     {
-        Assert.True(NeuronContractDiscovery.IsAuthorityOrInternal(contract), $"{contract.FullName} must stay an authority contract.");
-        Assert.True(NeuronContractDiscovery.IsAuthorityContract(contract.FullName), $"{contract.FullName} name is authority.");
-        Assert.False(NeuronContractDiscovery.IsDiscoverableContract(contract), $"{contract.FullName} must not be discoverable by scripts.");
+        Assert.True(ContractCatalog.IsAuthorityOrInternal(contract), $"{contract.FullName} must stay an authority contract.");
+        Assert.True(ContractCatalog.IsAuthority(contract.FullName), $"{contract.FullName} name is authority.");
+        Assert.False(ContractCatalog.IsDiscoverable(contract), $"{contract.FullName} must not be discoverable by scripts.");
 
         var attributes = contract.GetCustomAttributes(inherit: false);
         Assert.Contains(attributes, static attribute => attribute is InternalAttribute or PerAccountAttribute or PersonOnlyAttribute);
@@ -67,7 +67,7 @@ public sealed class AuthorityMetadataParityFacts
     [InlineData("IntoChat.Modules.Apps.Approvals")]
     [InlineData("IntoChat.Modules.Identity")]
     public void NamespacesWithAttributedAuthorityTypesStayProtected(string @namespace)
-        => Assert.True(NeuronContractDiscovery.IsAuthorityContract(@namespace), $"{@namespace} still contains authority contracts.");
+        => Assert.True(ContractCatalog.IsAuthority(@namespace), $"{@namespace} still contains authority contracts.");
 
     [Fact]
     public void OrdinaryScriptFacingContractsStayDiscoverableAndCallable()
@@ -86,14 +86,14 @@ public sealed class AuthorityMetadataParityFacts
 
         foreach (var contract in ordinary)
         {
-            Assert.False(NeuronContractDiscovery.IsAuthorityOrInternal(contract), $"{contract.FullName} is not an authority contract.");
+            Assert.False(ContractCatalog.IsAuthorityOrInternal(contract), $"{contract.FullName} is not an authority contract.");
         }
     }
 
     [Fact]
     public void MethodLevelInternalOrchestrationOperationsAreFilteredFromTheDescribedContract()
     {
-        var described = NeuronContractDiscovery.Describe(typeof(IntoChat.Modules.AI.Memory.IBrainMemory));
+        var described = ContractCatalog.Describe(typeof(IntoChat.Modules.AI.Memory.IBrainMemory));
 
         Assert.DoesNotContain(described.Methods, static m => m.Name is nameof(IntoChat.Modules.AI.Memory.IBrainMemory.AssembleTurnPack) or nameof(IntoChat.Modules.AI.Memory.IBrainMemory.RecordSettledTurn));
         Assert.Contains(described.Methods, static m => m.Name == nameof(IntoChat.Modules.AI.Memory.IBrainMemory.SearchMemory));

@@ -80,7 +80,7 @@ public sealed partial class ShippedSkillBundlesFacts
         {
             var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(script.ScriptId, script.Source);
             Assert.True(compiled.Succeeded, $"{bundle.Manifest.SkillId} script '{script.ScriptId}' failed Roslyn compile: {string.Join("; ", compiled.Errors)}");
-            Assert.Empty(PeMetadataSafetyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes));
+            Assert.Empty(IntoChat.Provisioning.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes));
         }
     }
 

@@ -18,7 +18,7 @@ internal sealed partial class HttpSandboxRuntimeBridge
                 "Local desktop sandbox is disabled and no dedicated Sandbox:Url worker is configured.");
         }
 
-        var scoped = script with { AllowedContracts = IntoChat.Host.Surface.NeuronContractDiscovery.NormalizeScopeList(script.AllowedContracts) };
+        var scoped = script with { AllowedContracts = IntoChat.Contracts.ContractCatalog.NormalizeScopeList(script.AllowedContracts) };
         var result = await ISandboxRuntimeBridge.RunOnce(this, scoped, ct).ConfigureAwait(false);
         return result with { ExecutionTarget = hasDedicatedWorkerUrl ? "cloud-sandbox" : "local-sandbox", ExecutedByMachineId = null };
     }

@@ -1,4 +1,4 @@
-using IntoChat.Host.Surface;
+using IntoChat.Contracts;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Devices;
 
@@ -37,7 +37,7 @@ internal sealed class PairedPcWorkspaceAdapter(
     private ConnectedSandboxRequest BuildConnectedRequest(SandboxScript script)
     {
         var package = script.Package;
-        var scope = NeuronContractDiscovery.NormalizeScopeList(script.AllowedContracts);
+        var scope = ContractCatalog.NormalizeScopeList(script.AllowedContracts);
         return new ConnectedSandboxRequest(
             JobId: LocalConfinedSandboxHost.NewOperationId(),
             BrainId: script.Brain.Value,
