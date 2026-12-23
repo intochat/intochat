@@ -6,8 +6,8 @@
 #:property PublishAot=false
 using System.Diagnostics;
 using IntoChat.Aspire.Hosting;
-using IntoChat.Host.Provisioning;
 using IntoChat.LocalSetup;
+using IntoChat.Provisioning.Software;
 using IntoChat.Software;
 
 var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
@@ -66,7 +66,7 @@ return await EnsureLocalDotnetToolsAndRunAsync(root, async () =>
 
 static int ListSoftwarePackages(string repoRoot)
 {
-    var discovered = new SoftwareProvisioner().Discover(Path.Combine(repoRoot, "software"));
+    var discovered = SoftwareCatalog.Discover(Path.Combine(repoRoot, "software"));
     foreach (var pkg in discovered)
     {
         Console.WriteLine($"{pkg.Descriptor.Id.FullName,-28} v{pkg.Descriptor.Version,-10} [{pkg.Descriptor.Isolation}] {pkg.Descriptor.Title}");
@@ -77,7 +77,7 @@ static int ListSoftwarePackages(string repoRoot)
 static int InspectSoftwarePackage(string repoRoot, string targetId)
 {
     var id = SoftwareId.Parse(targetId);
-    var pkg = new SoftwareProvisioner().Discover(Path.Combine(repoRoot, "software"))
+    var pkg = SoftwareCatalog.Discover(Path.Combine(repoRoot, "software"))
         .FirstOrDefault(item => item.Descriptor.Id == id);
     if (pkg is null)
     {
