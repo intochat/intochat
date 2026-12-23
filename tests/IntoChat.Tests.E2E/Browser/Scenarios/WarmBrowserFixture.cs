@@ -70,7 +70,7 @@ public sealed class WarmBrowserFixture : IAsyncLifetime
             if (_browser is not null)
             {
                 try { await _browser.DisposeAsync().ConfigureAwait(false); }
-                catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or ObjectDisposedException or global::Microsoft.Playwright.PlaywrightException) { _ = ex; }
+                catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or ObjectDisposedException or PlaywrightException) { _ = ex; }
                 _browser = null;
             }
 
@@ -106,7 +106,7 @@ public sealed class WarmBrowserFixture : IAsyncLifetime
             if (_browser is not null)
             {
                 try { await _browser.DisposeAsync().ConfigureAwait(false); }
-                catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or ObjectDisposedException or global::Microsoft.Playwright.PlaywrightException) { _ = ex; }
+                catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or ObjectDisposedException or PlaywrightException) { _ = ex; }
                 _browser = null;
             }
 
