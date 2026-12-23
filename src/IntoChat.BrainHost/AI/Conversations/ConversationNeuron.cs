@@ -141,14 +141,20 @@ internal sealed partial class ConversationNeuron(
             SchemaVersion = next.SchemaVersion < CurrentStateSchemaVersion ? CurrentStateSchemaVersion : next.SchemaVersion,
             Revision = announce ? State.Revision + 1 : State.Revision,
         };
-        if (services?.GetService<IConversationStore>() is { } convStore && committed.Log.Length > State.Log.Length)
+        var toPersist = committed;
+        if (services?.GetService<IConversationStore>() is { } convStore)
         {
-            for (var i = State.Log.Length; i < committed.Log.Length; i++)
+            if (committed.Log.Length > State.Log.Length)
             {
-                await convStore.AppendAsync(Id.Brain, ConvId, committed.Log[i].Revision, committed.Log[i].Entry);
+                for (var i = State.Log.Length; i < committed.Log.Length; i++)
+                {
+                    await convStore.AppendAsync(Id.Brain, ConvId, committed.Log[i].Revision, committed.Log[i].Entry);
+                }
             }
+
+            toPersist = committed with { Log = [] };
         }
-        await Store(committed);
+        await Store(toPersist);
         if (!announce) { return; }
 
         var latest = committed.ActiveRun is null

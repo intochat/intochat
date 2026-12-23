@@ -11,7 +11,6 @@ internal sealed class ConversationMessagePrep(
     TimeProvider clock,
     string defaultAgentId,
     Func<string?, Task<string>> maskAsync,
-    Func<Task> enforceTrialPolicyAsync,
     Func<ConversationId, SharedThreadAttachments> attachments)
 {
     public async Task<(ConversationState? NextState, ConversationEntry Entry, UserMessagePosted? Signal, string? Activity)> PrepareUserMessageAsync(
@@ -28,7 +27,6 @@ internal sealed class ConversationMessagePrep(
             return (null, existing, null, null);
         }
 
-        if (!isShared) { await enforceTrialPolicyAsync(); }
         var sanitized = await SanitizeAttachmentsAsync(convId, state, attachmentsList, isShared, isSameBrain, callerBrain);
         var masked = string.IsNullOrEmpty(normalized) ? string.Empty : await maskAsync(normalized);
         var entry = new Said(EntryIds.Said(Guid.NewGuid().ToString("N")), speaker, clock.GetUtcNow(), masked,

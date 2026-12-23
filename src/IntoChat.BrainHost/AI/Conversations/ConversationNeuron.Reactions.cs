@@ -84,7 +84,6 @@ internal sealed partial class ConversationNeuron
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(req.RoomId);
         if (!IsSameBrainCaller()) { await Sup.Room.RequireSeat(State, requireEditor: false); }
-        await Sup.Room.NotifyCallActivityAsync(State, IsSameBrainCaller() ? Id.Brain : RequireCaller().Brain, req.RoomId.Trim(), req.Active, req.VideoEnabled, req.HostBrain);
         await Publish(new ChatAck(req.ThreadId, State.Revision));
     });
 
@@ -144,16 +143,17 @@ internal sealed partial class ConversationNeuron
     [On]
     public Task On(ManageChatThread req) => GuardedAsync(async () =>
     {
+        var conv = new Conversation(ConvId, State);
         switch (req.Action)
         {
             case ChatThreadAction.Rename:
                 RequireSameBrain();
-                await CommitStateAsync(State with { Title = Threads.ValidTitle(req.Value) }, announce: true);
+                await CommitStateAsync(conv.Rename(req.Value), announce: true);
                 break;
             case ChatThreadAction.Archive:
             case ChatThreadAction.Restore:
                 RequireSameBrain();
-                await CommitStateAsync(State with { Archived = req.Action == ChatThreadAction.Archive }, announce: true);
+                await CommitStateAsync(conv.SetArchived(req.Action == ChatThreadAction.Archive), announce: true);
                 break;
             case ChatThreadAction.Leave:
                 await Membership.LeaveAsync();
