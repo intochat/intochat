@@ -117,7 +117,7 @@ internal static class NeuronProxyEmitter
                 continue;
             }
 
-            encodedArgs.Add($"global::IntoChat.Invocation.PooledJson.Encode(p{idx}, typeof({p.Type.ToDisplayString(OsSymbolHelpers.BareTypeFormat)}))");
+            encodedArgs.Add($"global::IntoChat.Invocation.RuntimeProtocol.SerializeToElement(p{idx}, typeof({p.Type.ToDisplayString(OsSymbolHelpers.BareTypeFormat)}))");
         }
 
         var argsExpr = encodedArgs.Count == 0

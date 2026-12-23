@@ -60,7 +60,7 @@ internal sealed record CallDescriptor(
 
         var values = NeuronBinder.DeserializeArguments(NeuronBinder.Resolve(Method, arguments), cancellationToken);
         var returned = await Invoker(target, values).ConfigureAwait(true);
-        return ResultType is null ? null : PooledJson.Encode(returned, ResultType);
+        return ResultType is null ? null : RuntimeProtocol.SerializeToElement(returned, ResultType);
     }
 
     private IAsyncEnumerable<JsonElement> StreamCoreAsync(object target, JsonElement arguments, CancellationToken cancellationToken)
@@ -91,7 +91,7 @@ internal sealed record CallDescriptor(
         await foreach (var item in items.ConfigureAwait(true))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            yield return PooledJson.Encode(item, encodeAsDeclaredType ? itemType : (item?.GetType() ?? itemType));
+            yield return RuntimeProtocol.SerializeToElement(item, encodeAsDeclaredType ? itemType : (item?.GetType() ?? itemType));
         }
     }
 }

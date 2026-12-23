@@ -1,4 +1,5 @@
-using System.Collections.Concurrent;
+using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -7,26 +8,37 @@ namespace IntoChat.Invocation;
 
 public static class RuntimeProtocol
 {
-    private static readonly RuntimeTypeInfoResolver Resolver = new();
+    private static readonly Lock Gate = new();
+    private static readonly List<IJsonTypeInfoResolver> Resolvers = [RuntimeJsonContext.Default];
 
-    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    public static JsonSerializerOptions Json { get; private set; } = BuildOptions();
+
+    public static void Register(IJsonTypeInfoResolver resolver)
     {
-        MaxDepth = 128,
-        TypeInfoResolver = Resolver,
-        Converters = { BrainIdJsonConverter.Instance, NeuronIdJsonConverter.Instance, new UnionJsonConverterFactory() },
-    };
-
-    public static void Register(IJsonTypeInfoResolver resolver) => Resolver.Register(resolver);
+        ArgumentNullException.ThrowIfNull(resolver);
+        lock (Gate)
+        {
+            if (Resolvers.Contains(resolver)) { return; }
+            Resolvers.Insert(0, resolver);
+            Json = BuildOptions();
+        }
+    }
 
     public static JsonElement SerializeToElement(object? value, Type type)
-        => PooledJson.Encode(value, type);
+    {
+        var buffer = new ArrayBufferWriter<byte>(256);
+        using var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = Json.Encoder, Indented = false, MaxDepth = Json.MaxDepth });
+        SerializeToWriter(writer, value, type);
+        writer.Flush();
+        return JsonElement.Parse(buffer.WrittenSpan, new JsonDocumentOptions { MaxDepth = Json.MaxDepth });
+    }
 
     public static JsonElement Shape(JsonElement[] arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments.Length == 0) { return default; }
-        var buffer = new System.Buffers.ArrayBufferWriter<byte>(256);
-        using (var writer = new System.Text.Json.Utf8JsonWriter(buffer, new System.Text.Json.JsonWriterOptions { Encoder = Json.Encoder, Indented = false, MaxDepth = Json.MaxDepth }))
+        var buffer = new ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = Json.Encoder, Indented = false, MaxDepth = Json.MaxDepth }))
         {
             writer.WriteStartArray();
             foreach (var argument in arguments) { argument.WriteTo(writer); }
@@ -36,53 +48,53 @@ public static class RuntimeProtocol
         return JsonElement.Parse(buffer.WrittenSpan, new JsonDocumentOptions { MaxDepth = Json.MaxDepth });
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.SerializeAotBytes.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.SerializeAotBytes.")]
     public static byte[] SerializeToUtf8Bytes(object? value, Type type)
-        => !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported
-            ? RuntimeTypeInfoResolver.SerializeAotBytes(value, type)
-            : JsonSerializer.SerializeToUtf8Bytes(value, type, OptionsFor(value?.GetType() ?? type));
+    {
+        var actualType = value?.GetType() ?? type;
+        var info = Json.GetTypeInfo(actualType);
+        return JsonSerializer.SerializeToUtf8Bytes(value, info);
+    }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.DeserializeAotSpan.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.DeserializeAotSpan.")]
     public static object? Deserialize(ReadOnlySpan<byte> utf8Json, Type type)
-        => !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported
-            ? RuntimeTypeInfoResolver.DeserializeAotSpan(utf8Json, type)
-            : JsonSerializer.Deserialize(utf8Json, type, OptionsFor(type));
+        => JsonSerializer.Deserialize(utf8Json, Json.GetTypeInfo(type));
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.DeserializeAotElement.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.DeserializeAotElement.")]
     public static object? Deserialize(JsonElement element, Type type)
-        => !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported
-            ? RuntimeTypeInfoResolver.DeserializeAotElement(element, type)
-            : element.Deserialize(type, OptionsFor(type));
-
-    private static readonly ConcurrentDictionary<AssemblyLoadContext, JsonSerializerOptions> PerContext = new();
+        => element.Deserialize(Json.GetTypeInfo(type));
 
     public static JsonSerializerOptions OptionsFor(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        if (!type.IsCollectible || CollectibleContextOf(type) is not { } context) { return Json; }
-        return PerContext.GetOrAdd(context, static _ => new JsonSerializerOptions(Json) { TypeInfoResolver = new CollectibleTypeInfoResolver(Resolver) });
+        return Json;
     }
 
-    public static void Forget(AssemblyLoadContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        _ = PerContext.TryRemove(context, out _);
-    }
+    public static void Forget(AssemblyLoadContext context) => ArgumentNullException.ThrowIfNull(context);
 
-    private static AssemblyLoadContext? CollectibleContextOf(Type type)
+    private static void SerializeToWriter(Utf8JsonWriter writer, object? value, Type type)
     {
-        if (type.Assembly.IsCollectible) { return AssemblyLoadContext.GetLoadContext(type.Assembly); }
-        if (type.HasElementType && CollectibleContextOf(type.GetElementType()!) is { } element) { return element; }
-        if (type.IsGenericType)
+        if (value is null)
         {
-            foreach (var argument in type.GetGenericArguments())
-            {
-                if (CollectibleContextOf(argument) is { } found) { return found; }
-            }
+            writer.WriteNullValue();
+            return;
         }
-        return null;
+        var actualType = value.GetType();
+        JsonSerializer.Serialize(writer, value, Json.GetTypeInfo(actualType));
+    }
+
+    private static JsonSerializerOptions BuildOptions()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            MaxDepth = 128,
+            Converters = { BrainIdJsonConverter.Instance, NeuronIdJsonConverter.Instance, new UnionJsonConverterFactory() },
+        };
+        foreach (var resolver in Resolvers)
+        {
+            options.TypeInfoResolverChain.Add(resolver);
+        }
+        if (RuntimeFeature.IsDynamicCodeSupported)
+        {
+            options.TypeInfoResolverChain.Add(new DefaultJsonTypeInfoResolver());
+        }
+        return options;
     }
 }

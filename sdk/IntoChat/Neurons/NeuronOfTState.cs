@@ -10,7 +10,7 @@ public abstract class Neuron<TState> : Neuron, IStateInspectable where TState : 
     Task<System.Text.Json.JsonElement?> IStateInspectable.InspectState(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult<System.Text.Json.JsonElement?>(Invocation.PooledJson.Encode(State, typeof(TState)));
+        return Task.FromResult<System.Text.Json.JsonElement?>(Invocation.RuntimeProtocol.SerializeToElement(State, typeof(TState)));
     }
 
     internal virtual Task<TState?> LoadState() => Seat.Load<TState>();

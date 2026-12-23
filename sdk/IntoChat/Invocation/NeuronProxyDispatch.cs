@@ -45,7 +45,7 @@ public partial class NeuronProxy
             for (int index = 0, argument = 0; index < _parameters.Length; index++)
             {
                 if (_parameters[index] == typeof(CancellationToken)) { continue; }
-                arguments[argument++] = PooledJson.Encode(args is not null && index < args.Length ? args[index] : null, _parameters[index]);
+                arguments[argument++] = RuntimeProtocol.SerializeToElement(args is not null && index < args.Length ? args[index] : null, _parameters[index]);
             }
             return arguments;
         }

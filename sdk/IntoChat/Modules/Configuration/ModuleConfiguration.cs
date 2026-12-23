@@ -63,11 +63,11 @@ public static class ModuleConfiguration
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(section);
         var declared = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        Collect(IntoChat.Invocation.PooledJson.Encode(options, options.GetType()), section, declared);
+        Collect(IntoChat.Invocation.RuntimeProtocol.SerializeToElement(options, options.GetType()), section, declared);
         if (!omitDefaults) { return declared; }
         var defaults = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var defaultObj = Activator.CreateInstance(options.GetType())!;
-        Collect(IntoChat.Invocation.PooledJson.Encode(defaultObj, defaultObj.GetType()), section, defaults);
+        Collect(IntoChat.Invocation.RuntimeProtocol.SerializeToElement(defaultObj, defaultObj.GetType()), section, defaults);
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in declared)
         {

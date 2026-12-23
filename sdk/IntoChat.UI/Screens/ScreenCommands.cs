@@ -9,7 +9,7 @@ public static class ScreenCommands
     public static Command Sends<TSignal>(TSignal signal) where TSignal : Signal
     {
         ArgumentNullException.ThrowIfNull(signal);
-        return new Command(".", SignalAliases.Of(typeof(TSignal)), WithoutNulls(PooledJson.Encode(signal, typeof(TSignal))));
+        return new Command(".", SignalAliases.Of(typeof(TSignal)), WithoutNulls(RuntimeProtocol.SerializeToElement(signal, typeof(TSignal))));
     }
 
     private static JsonElement WithoutNulls(JsonElement args)

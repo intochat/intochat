@@ -32,7 +32,7 @@ public static class ScreenExtensions
     {
         ArgumentNullException.ThrowIfNull(screen);
         ArgumentNullException.ThrowIfNull(signal);
-        return screen.Request(SignalAliases.Of(typeof(TSignal)), PooledJson.Encode(signal, typeof(TSignal)));
+        return screen.Request(SignalAliases.Of(typeof(TSignal)), RuntimeProtocol.SerializeToElement(signal, typeof(TSignal)));
     }
 
     public static string ChildAddress(NeuronId parent, string key)
