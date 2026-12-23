@@ -7,8 +7,6 @@ public readonly record struct IconButtonBuilder
     private string IconSlug { get; init; }
     private string TooltipText { get; init; }
     private ButtonBuilder Inner { get; init; }
-    private UiStyle? ExplicitStyle { get; init; }
-    private Func<UiStyleBuilder, UiStyleBuilder>? StyleRefinement { get; init; }
 
     internal IconButtonBuilder(string icon, string tooltip)
     {
@@ -16,7 +14,7 @@ public readonly record struct IconButtonBuilder
         ArgumentException.ThrowIfNullOrWhiteSpace(tooltip);
         IconSlug = icon;
         TooltipText = tooltip;
-        Inner = new ButtonBuilder(tooltip, ButtonMixPreset.Ghost, ButtonTone.Neutral, icon, small: true);
+        Inner = new ButtonBuilder(tooltip, ButtonVariant.Ghost, ButtonTone.Neutral, icon, small: true);
     }
 
     public IconButtonBuilder Key(string key) => this with { Inner = Inner.Key(key) };
@@ -29,29 +27,6 @@ public readonly record struct IconButtonBuilder
 
     public IconButtonBuilder Guard(Rule rule) => this with { Inner = Inner.Guard(rule) };
 
-    public IconButtonBuilder Style(UiStyle style)
-    {
-        ArgumentNullException.ThrowIfNull(style);
-        return this with { ExplicitStyle = style, StyleRefinement = null };
-    }
-
-    public IconButtonBuilder Style(UiStyleBuilder style)
-    {
-        ArgumentNullException.ThrowIfNull(style);
-        return this with { ExplicitStyle = style.Build(), StyleRefinement = null };
-    }
-
-    public IconButtonBuilder Style(Func<UiStyleBuilder, UiStyleBuilder> configure)
-    {
-        ArgumentNullException.ThrowIfNull(configure);
-        var previous = StyleRefinement;
-        return this with
-        {
-            ExplicitStyle = null,
-            StyleRefinement = previous is null ? configure : builder => configure(previous(builder)),
-        };
-    }
-
     public IconButtonBuilder Sends<TSignal>(TSignal signal) where TSignal : Signal
         => this with { Inner = Inner.Sends(signal) };
 
@@ -63,13 +38,7 @@ public readonly record struct IconButtonBuilder
     public IconButton ToIconButton()
     {
         var button = Inner.ToButton();
-        var style = ExplicitStyle ?? (StyleRefinement is not null
-            ? StyleRefinement(OsMixStyles.IconButton()).Build()
-            : OsMixStyles.IconButton().Build());
-        return new IconButton(button.Key, IconSlug ?? string.Empty, TooltipText ?? string.Empty, button.Command, button.Intent, button.Enabled, button.AutomationName)
-        {
-            Style = style,
-        };
+        return new IconButton(button.Key, IconSlug ?? string.Empty, TooltipText ?? string.Empty, button.Command, button.Intent, button.Enabled, button.AutomationName);
     }
 
     public Node ToNode() => ToIconButton();

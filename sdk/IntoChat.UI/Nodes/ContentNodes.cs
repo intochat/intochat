@@ -105,29 +105,10 @@ public sealed record Card(
     Node? Header = null,
     Node? Footer = null) : Node
 {
-    private readonly UiStyle? _style;
-
-    [JsonIgnore]
-    public UiStyle? Style
-    {
-        get => _style;
-        init => _style = value;
-    }
-
-    [JsonPropertyName("style")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public JsonElement? StyleWire
-    {
-        get => _style?.ToWireJsonElement();
-        init => _style = value is { ValueKind: not JsonValueKind.Null and not JsonValueKind.Undefined }
-            ? UiStyle.FromWireJsonElement(value)
-            : null;
-    }
-
     public bool Equals(Card? other) => other is not null && Title == other.Title && Body == other.Body && Children.SequenceEqual(other.Children)
-        && Equals(Header, other.Header) && Equals(Footer, other.Footer) && Equals(_style, other._style);
+        && Equals(Header, other.Header) && Equals(Footer, other.Footer);
 
-    public override int GetHashCode() => HashCode.Combine(Title, Body, Children.Count, Header, Footer, _style);
+    public override int GetHashCode() => HashCode.Combine(Title, Body, Children.Count, Header, Footer);
 }
 
 public enum BadgeTone

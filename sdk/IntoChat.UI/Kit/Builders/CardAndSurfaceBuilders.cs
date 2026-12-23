@@ -8,7 +8,6 @@ public readonly record struct CardBuilder
     private IReadOnlyList<Node> ChildNodes { get; init; }
     private Node? HeaderNode { get; init; }
     private Node? FooterNode { get; init; }
-    private UiStyle? CardStyle { get; init; }
 
     internal CardBuilder(string title, string body, IReadOnlyList<Node?> children)
     {
@@ -23,25 +22,7 @@ public readonly record struct CardBuilder
 
     public CardBuilder Footer(Node? footer) => this with { FooterNode = footer };
 
-    public CardBuilder Style(UiStyle style)
-    {
-        ArgumentNullException.ThrowIfNull(style);
-        return this with { CardStyle = style };
-    }
-
-    public CardBuilder Style(UiStyleBuilder style)
-    {
-        ArgumentNullException.ThrowIfNull(style);
-        return this with { CardStyle = style.Build() };
-    }
-
-    public CardBuilder Style(Func<UiStyleBuilder, UiStyleBuilder> configure)
-    {
-        ArgumentNullException.ThrowIfNull(configure);
-        return this with { CardStyle = configure(OsMixStyles.Card()).Build() };
-    }
-
-    public Node ToNode() => new Card(TitleText ?? string.Empty, BodyText ?? string.Empty, ChildNodes ?? [], HeaderNode, FooterNode) { Style = CardStyle };
+    public Node ToNode() => new Card(TitleText ?? string.Empty, BodyText ?? string.Empty, ChildNodes ?? [], HeaderNode, FooterNode);
 
     public static implicit operator Node(CardBuilder builder)
     {
@@ -56,7 +37,6 @@ public readonly record struct SurfaceBuilder
     private string? SubtitleText { get; init; }
     private double PaddingSize { get; init; }
     private IReadOnlyList<Node> ChildNodes { get; init; }
-    private UiStyle? SurfaceStyle { get; init; }
 
     internal SurfaceBuilder(string kind, string? title, string? subtitle, double padding, IReadOnlyList<Node?> children)
     {
@@ -74,25 +54,7 @@ public readonly record struct SurfaceBuilder
 
     public SurfaceBuilder Padding(double padding) => this with { PaddingSize = padding };
 
-    public SurfaceBuilder Style(UiStyle style)
-    {
-        ArgumentNullException.ThrowIfNull(style);
-        return this with { SurfaceStyle = style };
-    }
-
-    public SurfaceBuilder Style(UiStyleBuilder style)
-    {
-        ArgumentNullException.ThrowIfNull(style);
-        return this with { SurfaceStyle = style.Build() };
-    }
-
-    public SurfaceBuilder Style(Func<UiStyleBuilder, UiStyleBuilder> configure)
-    {
-        ArgumentNullException.ThrowIfNull(configure);
-        return this with { SurfaceStyle = configure(OsMixStyles.Surface(Kind ?? SurfaceKind.Elevated, PaddingSize)).Build() };
-    }
-
-    public Node ToNode() => new Surface(ChildNodes ?? [], Kind ?? SurfaceKind.Elevated, TitleText, SubtitleText, PaddingSize) { Style = SurfaceStyle };
+    public Node ToNode() => new Surface(ChildNodes ?? [], Kind ?? SurfaceKind.Elevated, TitleText, SubtitleText, PaddingSize);
 
     public static implicit operator Node(SurfaceBuilder builder)
     {
