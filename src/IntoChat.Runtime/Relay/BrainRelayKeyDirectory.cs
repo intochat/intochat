@@ -1,52 +1,36 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Invocation;
-using IntoChat.Neurons;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Identity;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Kernel.Platform;
+namespace IntoChat.Runtime.Relay;
 
-public sealed class KernelBrainKeyDirectory(
+public sealed class BrainRelayKeyDirectory(
     IServiceProvider services,
     ICallerAmbient? callers = null,
-    IOptions<BrainRelayOptions>? options = null) : IBrainKeyDirectory
+    IOptionsMonitor<BrainRelayOptions>? options = null) : IBrainKeyDirectory
 {
     private const string DefaultScopeKey = "*";
 
     private readonly ConcurrentDictionary<string, InMemoryPinnedBrainKeyDirectory> _scopedPins = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<(string LocalBrain, string RemoteBrain), string> _pinnedAccounts = new();
-    private readonly Lock _accountGate = new();
+    private readonly ConcurrentDictionary<(string Scope, string RemoteBrain), string> _pinnedAccounts = new();
 
     public void PinAccount(BrainId remoteBrain, string accountId)
         => PinAccountFor(ResolveActiveLocalBrain(), remoteBrain, accountId);
 
     public void PinAccountFor(BrainId? localBrain, BrainId remoteBrain, string accountId)
     {
-        if (string.IsNullOrWhiteSpace(remoteBrain.Value))
-        {
-            throw new ArgumentException("Remote BrainId must be non-empty.", nameof(remoteBrain));
-        }
-
+        ArgumentException.ThrowIfNullOrWhiteSpace(remoteBrain.Value);
         ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
         var scope = ScopeKey(localBrain);
-        var key = (scope, remoteBrain.Value);
-        lock (_accountGate)
+        var existing = _pinnedAccounts.GetOrAdd((scope, remoteBrain.Value), accountId);
+        if (!string.Equals(existing, accountId, StringComparison.Ordinal))
         {
-            if (_pinnedAccounts.TryGetValue(key, out var existing))
-            {
-                if (!string.Equals(existing, accountId, StringComparison.Ordinal))
-                {
-                    throw new CryptographicException($"Account for brain '{remoteBrain.Value}' (scope '{scope}') is already pinned and cannot be silently reassigned.");
-                }
-
-                return;
-            }
-
-            _pinnedAccounts[key] = accountId;
+            throw new CryptographicException($"Account for brain '{remoteBrain.Value}' (scope '{scope}') is already pinned and cannot be silently reassigned.");
         }
     }
 
@@ -54,55 +38,30 @@ public sealed class KernelBrainKeyDirectory(
         => VerifyCallerAccountForAsync(ResolveActiveLocalBrain() ?? default, senderBrain, callerAccount, ct);
 
     public async ValueTask<bool> VerifyCallerAccountForAsync(
-        BrainId targetBrain,
-        BrainId senderBrain,
-        string callerAccount,
-        CancellationToken ct = default)
+        BrainId targetBrain, BrainId senderBrain, string callerAccount, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(senderBrain.Value) || string.IsNullOrWhiteSpace(callerAccount)) { return false; }
+
         var localScope = ResolveScopeBrain(targetBrain);
-        if (TryVerifyPinnedAccount(ScopeKey(localScope), senderBrain.Value, callerAccount) is { } pinned) { return pinned; }
+        var scopeKey = ScopeKey(localScope);
+        if (_pinnedAccounts.TryGetValue((scopeKey, senderBrain.Value), out var scopedAccount))
+        {
+            return string.Equals(scopedAccount, callerAccount, StringComparison.Ordinal);
+        }
+
+        if (scopeKey != DefaultScopeKey && _pinnedAccounts.TryGetValue((DefaultScopeKey, senderBrain.Value), out var defaultAccount))
+        {
+            return string.Equals(defaultAccount, callerAccount, StringComparison.Ordinal);
+        }
+
         if (services.GetService<IBrainOwners>() is { } owners
             && await owners.OwnerAccount(senderBrain, ct).ConfigureAwait(false) is { Length: > 0 } ownerAccount)
         {
             return string.Equals(ownerAccount, callerAccount, StringComparison.Ordinal);
         }
 
-        return await TryVerifyFriendRosterAccountAsync(localScope, senderBrain, callerAccount, ct).ConfigureAwait(false);
-    }
-
-    private bool? TryVerifyPinnedAccount(string scopeKey, string senderBrain, string callerAccount)
-    {
-        if (_pinnedAccounts.TryGetValue((scopeKey, senderBrain), out var scopedAccount))
-        {
-            return string.Equals(scopedAccount, callerAccount, StringComparison.Ordinal);
-        }
-
-        if (!string.Equals(scopeKey, DefaultScopeKey, StringComparison.Ordinal)
-            && _pinnedAccounts.TryGetValue((DefaultScopeKey, senderBrain), out var defaultAccount))
-        {
-            return string.Equals(defaultAccount, callerAccount, StringComparison.Ordinal);
-        }
-
-        return null;
-    }
-
-    private async ValueTask<bool> TryVerifyFriendRosterAccountAsync(
-        BrainId? localScope,
-        BrainId senderBrain,
-        string callerAccount,
-        CancellationToken ct)
-    {
-        if (localScope is not { IsSystem: false } target || string.IsNullOrWhiteSpace(target.Value)) { return false; }
-        var match = await TryFindFriendInRosterAsync(target, senderBrain).ConfigureAwait(false);
-        if (match is null || string.IsNullOrWhiteSpace(match.Account.Value)) { return false; }
-        PinAccountFor(target, senderBrain, match.Account.Value);
-        if (match.PublicKeys is { } friendKeys)
-        {
-            await PinForAsync(target, senderBrain, friendKeys, ct).ConfigureAwait(false);
-        }
-
-        return string.Equals(match.Account.Value, callerAccount, StringComparison.Ordinal);
+        var friend = await TryPinFriendFromRosterAsync(localScope, senderBrain, ct).ConfigureAwait(false);
+        return friend is not null && string.Equals(friend.Account.Value, callerAccount, StringComparison.Ordinal);
     }
 
     public async ValueTask<BrainPublicKeys?> GetPinnedKeysForAsync(BrainId localBrain, BrainId remoteBrain, CancellationToken ct = default)
@@ -115,39 +74,26 @@ public sealed class KernelBrainKeyDirectory(
             return scopedKeys;
         }
 
-        if (!string.Equals(scopeKey, DefaultScopeKey, StringComparison.Ordinal)
+        if (scopeKey != DefaultScopeKey
             && _scopedPins.TryGetValue(DefaultScopeKey, out var defaultDir)
             && await defaultDir.GetPinnedKeysAsync(remoteBrain, ct).ConfigureAwait(false) is { } defaultKeys)
         {
             return defaultKeys;
         }
 
-        return await TryPinFriendFromRosterAsync(scopeBrain, remoteBrain, ct).ConfigureAwait(false);
-    }
-
-    private async ValueTask<BrainPublicKeys?> TryPinFriendFromRosterAsync(BrainId? scopeBrain, BrainId remoteBrain, CancellationToken ct)
-    {
-        if (scopeBrain is not { IsSystem: false } target || string.IsNullOrWhiteSpace(target.Value)) { return null; }
-        var match = await TryFindFriendInRosterAsync(target, remoteBrain).ConfigureAwait(false);
-        if (match?.PublicKeys is not { } friendKeys) { return null; }
-        await PinForAsync(target, remoteBrain, friendKeys, ct).ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(match.Account.Value)) { PinAccountFor(target, remoteBrain, match.Account.Value); }
-        return friendKeys;
+        var friend = await TryPinFriendFromRosterAsync(scopeBrain, remoteBrain, ct).ConfigureAwait(false);
+        return friend?.PublicKeys;
     }
 
     public ValueTask PinForAsync(BrainId? localBrain, BrainId remoteBrain, BrainPublicKeys publicKeys, CancellationToken ct = default)
-        => _scopedPins.GetOrAdd(ScopeKey(localBrain), static _ => new InMemoryPinnedBrainKeyDirectory()).PinAsync(remoteBrain, publicKeys, ct);
+        => ScopeDirectory(localBrain).PinAsync(remoteBrain, publicKeys, ct);
 
     public ValueTask<IDisposable> BeginTransientHandshakeKeyAsync(
-        BrainId localBrain,
-        BrainId remoteBrain,
-        BrainPublicKeys candidateKeys,
-        CancellationToken ct = default)
-        => _scopedPins.GetOrAdd(ScopeKey(ResolveScopeBrain(localBrain)), static _ => new InMemoryPinnedBrainKeyDirectory())
-            .BeginTransientHandshakeKeyAsync(localBrain, remoteBrain, candidateKeys, ct);
+        BrainId localBrain, BrainId remoteBrain, BrainPublicKeys candidateKeys, CancellationToken ct = default)
+        => ScopeDirectory(ResolveScopeBrain(localBrain)).BeginTransientHandshakeKeyAsync(localBrain, remoteBrain, candidateKeys, ct);
 
     public ValueTask RotateForAsync(BrainId? localBrain, BrainKeyRotationProof proof, CancellationToken ct = default)
-        => _scopedPins.GetOrAdd(ScopeKey(localBrain), static _ => new InMemoryPinnedBrainKeyDirectory()).RotateAsync(proof, ct);
+        => ScopeDirectory(localBrain).RotateAsync(proof, ct);
 
     public ValueTask<BrainPublicKeys?> GetPinnedKeysAsync(BrainId brainId, CancellationToken ct = default)
         => GetPinnedKeysForAsync(ResolveActiveLocalBrain() ?? default, brainId, ct);
@@ -158,26 +104,37 @@ public sealed class KernelBrainKeyDirectory(
     public ValueTask RotateAsync(BrainKeyRotationProof proof, CancellationToken ct = default)
         => RotateForAsync(ResolveActiveLocalBrain(), proof, ct);
 
-    private async Task<Friend?> TryFindFriendInRosterAsync(BrainId localBrain, BrainId remoteBrain)
+    private InMemoryPinnedBrainKeyDirectory ScopeDirectory(BrainId? localBrain)
+        => _scopedPins.GetOrAdd(ScopeKey(localBrain), static _ => new InMemoryPinnedBrainKeyDirectory());
+
+    private async ValueTask<Friend?> TryPinFriendFromRosterAsync(BrainId? scopeBrain, BrainId remoteBrain, CancellationToken ct)
     {
+        if (scopeBrain is not { IsSystem: false } target || string.IsNullOrWhiteSpace(target.Value)) { return null; }
         if (services.GetService<INeuronProxies>() is not { } proxies) { return null; }
-        var edge = services.GetService<CallerAuthority>();
+
+        Friend? match;
         try
         {
-            using var scope = edge?.Enter(edge.Module(IdentityModule.Id, localBrain));
-            var friends = await proxies.Get<IFriends>(FriendsDefaults.Id(localBrain.Value)).List().ConfigureAwait(false);
-            return friends.FirstOrDefault(friend => friend.Brain == remoteBrain);
+            var edge = services.GetService<CallerAuthority>();
+            using var scope = edge?.Enter(edge.Module(IdentityModule.Id, target));
+            var friends = await proxies.Get<IFriends>(FriendsDefaults.Id(target.Value)).List().ConfigureAwait(false);
+            match = friends.FirstOrDefault(friend => friend.Brain == remoteBrain);
         }
         catch (InvalidOperationException)
         {
             return null;
         }
+
+        if (match is null) { return null; }
+        if (match.PublicKeys is { } keys) { await PinForAsync(target, remoteBrain, keys, ct).ConfigureAwait(false); }
+        if (!string.IsNullOrWhiteSpace(match.Account.Value)) { PinAccountFor(target, remoteBrain, match.Account.Value); }
+        return match;
     }
 
     private BrainId? ResolveActiveLocalBrain()
     {
         if (callers?.Current?.Brain is { IsSystem: false } active && !string.IsNullOrWhiteSpace(active.Value)) { return active; }
-        return options?.Value.LocalBrainId is { Length: > 0 } configured ? new BrainId(configured) : null;
+        return options?.CurrentValue.LocalBrainId is { Length: > 0 } configured ? new BrainId(configured) : null;
     }
 
     private BrainId? ResolveScopeBrain(BrainId explicitBrain)

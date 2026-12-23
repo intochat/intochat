@@ -1,60 +1,44 @@
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Invocation;
 using IntoChat.Modules.Devices.Link;
-using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Kernel.Platform;
+namespace IntoChat.Runtime.Relay;
 
-public sealed class KernelBrainRelayClientProvider : IBrainRelayClientProvider
+public sealed class BrainRelayClientProvider(
+    IHttpClientFactory httpFactory,
+    IOptionsMonitor<BrainRelayOptions> options,
+    TimeProvider? timeProvider = null,
+    IServiceAssertionSigner? assertionSigner = null,
+    ICallerAmbient? callers = null,
+    IDeviceLinkCredentialsProvider? deviceCredentials = null,
+    ILogger<BrainRelayClientProvider>? logger = null) : IBrainRelayClientProvider
 {
     internal const string RelayPurpose = "circle-brain-relay";
 
-    private readonly IHttpClientFactory _httpFactory;
-    private readonly IOptions<BrainRelayOptions> _options;
-    private readonly IServiceAssertionSigner? _assertionSigner;
-    private readonly IDeviceLinkCredentialsProvider? _deviceCredentials;
-    private readonly TimeProvider _timeProvider;
-    private readonly ICallerAmbient? _callers;
-    private readonly ILogger _logger;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<BrainRelayClientProvider>.Instance;
 
-    public KernelBrainRelayClientProvider(
-        IHttpClientFactory httpFactory,
-        IOptions<BrainRelayOptions> options,
-        TimeProvider? timeProvider = null,
-        IServiceAssertionSigner? assertionSigner = null,
-        ICallerAmbient? callers = null,
-        IDeviceLinkCredentialsProvider? deviceCredentials = null,
-        ILogger<KernelBrainRelayClientProvider>? logger = null)
-    {
-        ArgumentNullException.ThrowIfNull(httpFactory);
-        ArgumentNullException.ThrowIfNull(options);
-        _httpFactory = httpFactory;
-        _options = options;
-        _timeProvider = timeProvider ?? TimeProvider.System;
-        _assertionSigner = assertionSigner;
-        _callers = callers;
-        _deviceCredentials = deviceCredentials;
-        _logger = (ILogger?)logger ?? NullLogger<KernelBrainRelayClientProvider>.Instance;
-    }
+    public bool IsConfigured => RelayBaseUri is not null;
 
-    public bool IsConfigured => ResolveBaseUri() is not null;
+    public Uri? RelayBaseUri =>
+        options.CurrentValue.RelayBaseUri
+        ?? (assertionSigner is { IsConfigured: true, ServiceUri: { } uri } ? uri : null)
+        ?? (CanUseDeviceCredentials ? deviceCredentials!.TryGetServerUri() : null);
 
-    public Uri? RelayBaseUri => ResolveBaseUri();
+    internal bool CanWatchDynamicEnrollment => CanUseDeviceCredentials && assertionSigner is not { IsConfigured: true };
 
-    internal bool CanWatchDynamicEnrollment =>
-        _options.Value.AutoBindDeviceCredentials
-        && _deviceCredentials is not null
-        && _assertionSigner is not { IsConfigured: true };
+    private bool CanUseDeviceCredentials => options.CurrentValue.AutoBindDeviceCredentials && deviceCredentials is not null;
 
     IBrainRelayClient? IBrainRelayClientProvider.TryGetClient() => TryGetClient();
 
     public HttpBrainRelayClient? TryGetClient()
     {
-        var baseUri = ResolveBaseUri();
-        if (baseUri is null) { return null; }
-        var http = _httpFactory.CreateClient(BrainRelayTransportHosting.HttpClientName);
+        if (RelayBaseUri is not { } baseUri) { return null; }
+
+        var http = httpFactory.CreateClient(BrainRelayTransportHosting.HttpClientName);
         var clientOptions = new BrainRelayClientOptions
         {
             RecipientsHeaderName = BrainRelayTransportHosting.CircleBlobRecipientsHeader,
@@ -66,65 +50,53 @@ public sealed class KernelBrainRelayClientProvider : IBrainRelayClientProvider
         return new HttpBrainRelayClient(http, baseUri, AuthorizeAsync, _timeProvider, clientOptions);
     }
 
-    private Uri? ResolveBaseUri()
-    {
-        var opts = _options.Value;
-        if (opts.RelayBaseUri is not null) { return opts.RelayBaseUri; }
-        if (_assertionSigner is { IsConfigured: true, ServiceUri: { } uri }) { return uri; }
-        return opts.AutoBindDeviceCredentials && _deviceCredentials is not null ? _deviceCredentials.TryGetServerUri() : null;
-    }
-
     private async ValueTask AuthorizeAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        var opts = _options.Value;
-        var brainId = _callers?.Current?.Brain.Value ?? opts.LocalBrainId;
-        if (await CloudRelayRequestSigner.TrySignWithServiceAssertionAsync(request, _assertionSigner, brainId, RelayPurpose, ct).ConfigureAwait(false)) { return; }
-        if (await CloudRelayRequestSigner.TrySignWithBearerAsync(request, opts.BearerToken, opts.MachineProofFactory, ct).ConfigureAwait(false)) { return; }
+        var brainId = callers?.Current?.Brain.Value ?? options.CurrentValue.LocalBrainId;
+        if (await CloudRelayRequestSigner.TrySignWithServiceAssertionAsync(request, assertionSigner, brainId, RelayPurpose, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
         if (CanAutoBindOrigin(request.RequestUri))
         {
-            _ = await _deviceCredentials!.TryAuthorizeRequestAsync(request, ct).ConfigureAwait(false);
+            _ = await deviceCredentials!.TryAuthorizeRequestAsync(request, ct).ConfigureAwait(false);
         }
     }
 
-    internal async ValueTask RefreshAuthOnHandshakeFailureAsync(Uri httpStreamUri, CancellationToken ct)
+    private async ValueTask RefreshAuthOnHandshakeFailureAsync(Uri httpStreamUri, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(_options.Value.BearerToken) && CanAutoBindOrigin(httpStreamUri))
+        if (CanAutoBindOrigin(httpStreamUri))
         {
-            _ = await _deviceCredentials!.TryCreateStreamCredentialsAsync(httpStreamUri, forceRefresh: true, ct).ConfigureAwait(false);
+            _ = await deviceCredentials!.TryCreateStreamCredentialsAsync(httpStreamUri, forceRefresh: true, ct).ConfigureAwait(false);
         }
     }
 
-    internal async ValueTask<BrainStreamFrame?> CreateAuthRefreshFrameAsync(Uri httpStreamUri, CancellationToken ct)
+    private async ValueTask<BrainStreamFrame?> CreateAuthRefreshFrameAsync(Uri httpStreamUri, CancellationToken ct)
     {
-        var opts = _options.Value;
-        var brainId = _callers?.Current?.Brain.Value ?? opts.LocalBrainId;
-        if (_assertionSigner is { IsConfigured: true } && !string.IsNullOrWhiteSpace(brainId))
+        var brainId = callers?.Current?.Brain.Value ?? options.CurrentValue.LocalBrainId;
+        if (assertionSigner is { IsConfigured: true } && !string.IsNullOrWhiteSpace(brainId))
         {
-            var token = _assertionSigner.Sign(brainId, RelayPurpose, HttpMethod.Get.Method, httpStreamUri.PathAndQuery, []);
+            var token = assertionSigner.Sign(brainId, RelayPurpose, HttpMethod.Get.Method, httpStreamUri.PathAndQuery, []);
             return new BrainStreamFrame(BrainStreamFrameTypes.AuthRefresh, ServiceAssertion: token);
         }
 
-        if (string.IsNullOrWhiteSpace(opts.BearerToken) && CanAutoBindOrigin(httpStreamUri))
+        if (CanAutoBindOrigin(httpStreamUri)
+            && await deviceCredentials!.TryCreateStreamCredentialsAsync(httpStreamUri, forceRefresh: true, ct).ConfigureAwait(false) is { } creds)
         {
-            var creds = await _deviceCredentials!.TryCreateStreamCredentialsAsync(httpStreamUri, forceRefresh: true, ct).ConfigureAwait(false);
-            if (creds is not null)
-            {
-                return new BrainStreamFrame(BrainStreamFrameTypes.AuthRefresh, AccessToken: creds.AccessToken, MachineProof: creds.MachineProof);
-            }
+            return new BrainStreamFrame(BrainStreamFrameTypes.AuthRefresh, AccessToken: creds.AccessToken, MachineProof: creds.MachineProof);
         }
 
         return null;
     }
 
     private bool CanAutoBindOrigin(Uri? targetUri)
-        => _options.Value.AutoBindDeviceCredentials
-            && _deviceCredentials is not null
-            && HasMatchingOrigin(targetUri, _deviceCredentials.TryGetServerUri());
+        => CanUseDeviceCredentials && HasMatchingOrigin(targetUri, deviceCredentials!.TryGetServerUri());
 
     private static bool HasMatchingOrigin(Uri? targetUri, Uri? serverUri)
         => targetUri is { IsAbsoluteUri: true, Port: > 0 }
             && serverUri is { IsAbsoluteUri: true }
+            && targetUri.Port == serverUri.Port
             && string.Equals(targetUri.Scheme, serverUri.Scheme, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(targetUri.IdnHost, serverUri.IdnHost, StringComparison.OrdinalIgnoreCase)
-            && targetUri.Port == serverUri.Port;
+            && string.Equals(targetUri.IdnHost, serverUri.IdnHost, StringComparison.OrdinalIgnoreCase);
 }
