@@ -101,7 +101,7 @@ static IResourceBuilder<LiveKitResource>? TryAddLiveKit(IDistributedApplicationB
 static bool IsFeatureEnabled(IConfiguration config, string primaryKey, string secondaryKey)
 {
     var raw = config[primaryKey] ?? config[secondaryKey];
-    return !string.Equals(raw?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+    return string.Equals(raw?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 }
 
 static string[] ResolveReplicas(IConfiguration config, out bool isCluster)

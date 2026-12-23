@@ -11,7 +11,7 @@ public sealed class OllamaPackage : ISoftware
         Description = "Local model inference server for offline System-2 reasoning and embeddings.",
         Isolation = SoftwareIsolation.DevContainer,
         AllowOsNativeFallback = true,
-        OciImage = "ollama/ollama:latest",
+        OciImage = "ollama/ollama:0.40.6",
         Hosting = new SoftwareHosting(
             ResourceName: "ollama",
             Endpoints: [new("http", TargetPort: 11434, HostPort: 11434)],
