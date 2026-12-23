@@ -7,7 +7,6 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../wire/wire.dart';
 import '../../composition/child_route.dart';
-import '../../composition/live_child_neurons.dart';
 import '../controls/form_view.dart';
 import '../controls/toggle_and_button_views.dart';
 import '../controls/selection_control_views.dart';
@@ -135,6 +134,8 @@ Widget? _tryRenderControlledChildFastPath({
     watch: ctx.watch,
     watchSignal: ctx.watchSignal,
     callNeuron: ctx.callNeuron,
+    sendSignal: ctx.sendSignal,
+    askSignal: ctx.askSignal,
     onActivate: ctx.onActivate,
     knowsApp: ctx.knowsApp,
     reference: ctx.reference,

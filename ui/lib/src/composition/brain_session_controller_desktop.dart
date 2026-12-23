@@ -213,8 +213,6 @@ extension BrainSessionDesktopExtension on BrainSessionController {
     _computeSummary = null;
     _computeLoaded = false;
     _computeLoading = false;
-    _brainTelemetry = null;
-    _brainTelemetryBrainId = null;
     _profileDisplayName = null;
     _profileAvatarUrl = null;
     _profileHandle = null;

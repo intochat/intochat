@@ -38,7 +38,6 @@ class CodebaseWorkspaceWindow extends StatefulWidget {
 
 class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
   late final CodebaseAtlasClient _client;
-  late final InMemoryBrainTelemetryDataSource _atlasDataSource;
   final _searchCtrl = TextEditingController();
 
   CodebaseWorkspaceTab _tab = CodebaseWorkspaceTab.atlas;
@@ -62,14 +61,12 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
   void initState() {
     super.initState();
     _client = widget.client ?? CodebaseAtlasClient(session: widget.session);
-    _atlasDataSource = InMemoryBrainTelemetryDataSource();
     unawaited(_refreshAtlas());
   }
 
   @override
   void dispose() {
     _searchCtrl.dispose();
-    _atlasDataSource.dispose();
     super.dispose();
   }
 
@@ -82,9 +79,6 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
     try {
       final snap = await _client.loadAtlas(focusPath: focusPath);
       if (!mounted) return;
-      _atlasDataSource.emitSnapshot(
-        snap.toBrainVizSnapshot(brainId: widget.session.brainId),
-      );
       setState(() {
         _atlas = snap;
         _loading = false;

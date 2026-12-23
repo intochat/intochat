@@ -5,15 +5,13 @@ import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../brain_viz/brain_viz_models.dart';
-import '../brain_viz/grpc_brain_telemetry_data_source.dart';
 import '../core/neuron_method_caller.dart';
-import '../design/app_icon/ic_app_icon.dart' show IcAppIcon;
-import '../design/app_icon/smart_app_tile_spec.dart';
+import 'package:intochat_os_flutter_shell/src/primitives/app_icon/ic_app_icon.dart' show IcAppIcon;
+import 'package:intochat_os_flutter_shell/src/primitives/app_icon/smart_app_tile_spec.dart';
 import '../nodes/node_context.dart';
-import '../preferences/user_preferences.dart';
+import 'ui_appearance_projection.dart';
 import '../theme/tokens/ui_tokens.dart' show DesktopTone, IcStylePreset;
-import 'folded_apps.dart';
+import 'brain_transport.dart';
 import 'shell_activation.dart';
 
 part 'brain_session_controller_catalog.dart';
@@ -60,11 +58,14 @@ class BrainSessionController extends ChangeNotifier {
   BrainSessionController({
     required this._brainId,
     this._client,
+    BrainTransport? transport,
     DesktopProjectionLoader? loadProjection,
     NeuronLoader? loadNode,
     Stream<void> Function(String kind, String name)? watchNode,
     NeuronSignalWatcher? watchSignal,
     NeuronMethodCaller? callNeuron,
+    BrainSignalSender? sendSignal,
+    BrainSignalAsker? askSignal,
     ContractReader? readContract,
     NeuronAction? onAction,
     ValueChanged<ShellActivation>? onActivate,
@@ -77,14 +78,18 @@ class BrainSessionController extends ChangeNotifier {
     VoiceSpeaker? speak,
     SecretStore? storeSecret,
     void Function(Object error)? onDesktopActionError,
-    BrainTelemetryDataSource? brainTelemetry,
     this.reconnectDelay = const Duration(seconds: 2),
     bool desktopEnabled = false,
-  }) : _loadProjectionOverride = loadProjection,
+  }) : _transport =
+           transport ??
+           (_client == null ? null : ClientBrainTransport(_client)),
+       _loadProjectionOverride = loadProjection,
        _loadNodeOverride = loadNode,
        _watchNodeOverride = watchNode,
        _watchSignalOverride = watchSignal,
        _callNeuronOverride = callNeuron,
+       _sendSignalOverride = sendSignal,
+       _askSignalOverride = askSignal,
        _readContractOverride = readContract,
        _onActionOverride = onAction,
        _onActivateCallback = onActivate,
@@ -96,8 +101,7 @@ class BrainSessionController extends ChangeNotifier {
        _talkOverride = talk,
        _speakOverride = speak,
        _storeSecretOverride = storeSecret,
-       _onDesktopActionErrorCallback = onDesktopActionError,
-       _brainTelemetryOverride = brainTelemetry {
+       _onDesktopActionErrorCallback = onDesktopActionError {
     if (desktopEnabled) {
       enableDesktopSession(true);
     }
@@ -113,14 +117,17 @@ class BrainSessionController extends ChangeNotifier {
   static const _debuggerContract =
       'IntoChat.OS.Modules.Apps.Debugger.IDebuggerReads';
 
-  final UserPreferencesStore preferences = UserPreferencesStore();
+  final UiAppearanceProjection preferences = UiAppearanceProjection();
 
   final IntoChatOSUiClient? _client;
+  final BrainTransport? _transport;
   final DesktopProjectionLoader? _loadProjectionOverride;
   final NeuronLoader? _loadNodeOverride;
   final Stream<void> Function(String kind, String name)? _watchNodeOverride;
   final NeuronSignalWatcher? _watchSignalOverride;
   final NeuronMethodCaller? _callNeuronOverride;
+  final BrainSignalSender? _sendSignalOverride;
+  final BrainSignalAsker? _askSignalOverride;
   final ContractReader? _readContractOverride;
   final NeuronAction? _onActionOverride;
   final ValueChanged<ShellActivation>? _onActivateCallback;
@@ -132,7 +139,6 @@ class BrainSessionController extends ChangeNotifier {
   final VoiceSpeaker? _speakOverride;
   final SecretStore? _storeSecretOverride;
   final void Function(Object error)? _onDesktopActionErrorCallback;
-  final BrainTelemetryDataSource? _brainTelemetryOverride;
 
   final Duration reconnectDelay;
 
@@ -141,8 +147,6 @@ class BrainSessionController extends ChangeNotifier {
   bool _disposed = false;
   bool _desktopEnabled = false;
   Set<String> _installedApps;
-  BrainTelemetryDataSource? _brainTelemetry;
-  String? _brainTelemetryBrainId;
 
   DesktopShellProjection? _projection;
   Object? _desktopError;
@@ -186,6 +190,7 @@ class BrainSessionController extends ChangeNotifier {
 
   String get brainId => _brainId;
   IntoChatOSUiClient? get client => _client;
+  BrainTransport? get transport => _transport;
   DesktopShellProjection? get projection => _projection;
   Object? get desktopError => _desktopError;
   bool get smart => _smart;

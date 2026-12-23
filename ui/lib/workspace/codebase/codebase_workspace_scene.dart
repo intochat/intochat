@@ -10,46 +10,76 @@ extension _CodebaseWorkspaceSceneExtension on _CodebaseWorkspaceWindowState {
         border: Border.all(color: c.borderHairline),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Stack(
-        fit: StackFit.expand,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          WholeBrainScene(
-            key: const ValueKey('codebase:atlas-3d-scene'),
-            dataSource: _atlasDataSource,
-            showTimeline: false,
-            showInspector: false,
-            autoRotate: false,
-            initialZoom: 1.15,
-            useLayoutIsolate: false,
-            selectedElementId: _selectedNode?.id,
-            onSelectNode: (vizNode) {
-              final dto = _atlas.nodes
-                  .where((n) => n.id == vizNode.id)
-                  .firstOrNull;
-              if (dto != null) {
-                unawaited(_selectAtlasNode(dto));
-              }
-            },
-          ),
-          Positioned(
-            left: 12,
-            top: 12,
-            right: 12,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final layer in layers)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: _FilterPill(
-                        label: '${layer.label} (${layer.subtitle})',
-                        selected: _selectedNode?.id == layer.id,
-                        onTap: () => unawaited(_selectAtlasNode(layer)),
+          if (layers.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final layer in layers)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: _FilterPill(
+                          label: '${layer.label} (${layer.subtitle})',
+                          selected: _selectedNode?.id == layer.id,
+                          onTap: () => unawaited(_selectAtlasNode(layer)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              itemCount: _atlas.nodes.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 6),
+              itemBuilder: (context, index) {
+                final node = _atlas.nodes[index];
+                final selected = _selectedNode?.id == node.id;
+                return GestureDetector(
+                  onTap: () => unawaited(_selectAtlasNode(node)),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected ? c.surfaceCard : c.surfacePage,
+                      borderRadius: BorderRadius.circular(UiRadius.card),
+                      border: Border.all(
+                        color: selected ? c.accent : c.borderHairline,
                       ),
                     ),
-                ],
-              ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          node.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: UiType.textStyle(
+                            13,
+                            weight: FontWeight.w600,
+                            color: c.textStrong,
+                          ),
+                        ),
+                        if (node.subtitle.isNotEmpty)
+                          Text(
+                            node.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: UiType.textStyle(12, color: c.textMuted),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ],
