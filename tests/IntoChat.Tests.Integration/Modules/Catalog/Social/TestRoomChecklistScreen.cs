@@ -49,7 +49,7 @@ public sealed record ClearCompletedChecklistItems : Signal;
 /// </summary>
 [Shareable]
 [Neuron("room.checklist"), Screen("room.checklist", Title = "Shared Checklist", Icon = "check-square", Category = "Social")]
-public sealed class RoomChecklistApp : AggregateScreen<RoomChecklistState>
+public sealed class RoomChecklistApp : Screen<RoomChecklistState>
 {
     private readonly IServiceProvider? _services;
 
@@ -168,7 +168,7 @@ public sealed class RoomChecklistApp : AggregateScreen<RoomChecklistState>
         await Show(State with { Items = remaining, LastUpdatedBy = actor });
     }
 
-    protected override Node Render(RoomChecklistState state)
+    protected override View Render(RoomChecklistState state)
     {
         var completed = state.Items.Count(static i => i.Checked);
         var subtitle = string.IsNullOrWhiteSpace(state.LastUpdatedBy)
@@ -180,7 +180,7 @@ public sealed class RoomChecklistApp : AggregateScreen<RoomChecklistState>
             !string.IsNullOrWhiteSpace(item.UpdatedBy) ? (Node)MutedText($"by {item.UpdatedBy}") : null
         ]).ToArray();
 
-        return Card(state.Title, subtitle)[
+        return new View("Shared Checklist", Card(state.Title, subtitle)[
             VStack(Space.Sm,
             [
                 HStack(Space.Sm)[
@@ -200,6 +200,6 @@ public sealed class RoomChecklistApp : AggregateScreen<RoomChecklistState>
                     Button("Clear done", Icons.Trash2).Key("btn:clear-done").Small().Sends(Sends(new ClearCompletedChecklistItems()))
                 ],
             ])
-        ];
+        ]);
     }
 }

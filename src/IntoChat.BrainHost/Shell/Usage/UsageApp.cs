@@ -165,7 +165,7 @@ public sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
 
     public static string FormatUsd(long micros) => string.Create(CultureInfo.InvariantCulture, $"${micros / 1_000_000m:0.00}");
 
-    protected override Node Render(UsageAppState state)
+    protected override Node RenderNode(UsageAppState state)
     {
         var rows = state.Rows ?? [];
         var capped = state.MonthlyBudgetMicros > 0;

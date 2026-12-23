@@ -17,7 +17,7 @@ namespace IntoChat.Aspire.Screens;
 
 [Neuron("app.aspire")]
 [Screen("app.aspire", Title = ".NET Aspire", Icon = "activity", Category = "Developer", Launch = AppLaunch.Maximized)]
-public sealed partial class AspireApp : AggregateScreen<AspireAppState>
+public sealed partial class AspireApp : Screen<AspireAppState>
 {
     public const string AppName = "aspire";
 
@@ -60,8 +60,8 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>
         ]);
 
     public new AspireAppState State => base.State;
-    public View Render() => PreviewView(State);
-    protected override Node Render(AspireAppState state) => AspireAppView.RenderShell(state, LastRejection);
+    public View Render() => Preview(State);
+    protected override View Render(AspireAppState state) => new(".NET Aspire", AspireAppView.RenderShell(state, null));
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
@@ -83,12 +83,12 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>
             return;
         }
 
-        _ = await ApplyDecisionAsync(basis.ApplyOpen(requestedSection, request.TraceId, request.Input, request.BaseUrl));
+        _ = await Apply(basis.ApplyOpen(requestedSection, request.TraceId, request.Input, request.BaseUrl));
     }
 
-    [On] public Task SelectSection(AspireSelectSection request) => ApplyDecisionAsync(State.SelectSection((request ?? throw new ArgumentNullException(nameof(request))).Section));
-    [On] public Task FocusTrace(AspireFocusTrace request) => ApplyDecisionAsync(State.FocusTrace((request ?? throw new ArgumentNullException(nameof(request))).TraceId));
-    [On] public Task Connect(AspireConnect request) => ApplyDecisionAsync(State.ConnectEndpoint((request ?? throw new ArgumentNullException(nameof(request))).BaseUrl ?? request.Value));
+    [On] public Task SelectSection(AspireSelectSection request) => Apply(State.SelectSection((request ?? throw new ArgumentNullException(nameof(request))).Section));
+    [On] public Task FocusTrace(AspireFocusTrace request) => Apply(State.FocusTrace((request ?? throw new ArgumentNullException(nameof(request))).TraceId));
+    [On] public Task Connect(AspireConnect request) => Apply(State.ConnectEndpoint((request ?? throw new ArgumentNullException(nameof(request))).BaseUrl ?? request.Value));
     [On] public Task ToggleConnect(AspireToggleConnect request) { ArgumentNullException.ThrowIfNull(request); return Store(State.ToggleConnectBar()); }
 
     [On]

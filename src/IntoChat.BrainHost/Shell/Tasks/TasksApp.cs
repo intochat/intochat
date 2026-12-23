@@ -77,7 +77,7 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
     public View Render() => PreviewView(State);
     public View RenderSide() => TasksScreenView.RenderSideCore(State, State.ProjectedApprovals, State.Source, State.ProjectedBoard);
 
-    protected override Node Render(TasksWorkspaceState state) => TasksScreenView.RenderRootCore(
+    protected override Node RenderNode(TasksWorkspaceState state) => TasksScreenView.RenderRootCore(
         new TasksScreenView.TasksChildren(
             Child<ITabStripControl, TabStripProps>,
             Child<IKanbanControl, KanbanProps>,
@@ -85,7 +85,7 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
             Child<IQueryTableControl, QueryTableProps>),
         state,
         state.ProjectedBoard,
-        LastRejection,
+        null,
         state.ProjectedApprovals,
         state.ProjectedConfirmations,
         string.Empty);

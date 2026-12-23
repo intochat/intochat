@@ -6,7 +6,7 @@ namespace IntoChat.Apps.Gallery;
 
 public sealed partial class GalleryApp
 {
-    protected override Node Render(GalleryState state)
+    protected override Node RenderNode(GalleryState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         var ui = this.Controls();

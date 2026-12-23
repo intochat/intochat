@@ -145,7 +145,7 @@ public sealed class LinearApp : MasterDetailScreen<LinearAppState>
         }
     }
 
-    protected override Node Render(LinearAppState state)
+    protected override Node RenderNode(LinearAppState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (!state.Connected)

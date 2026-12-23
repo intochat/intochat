@@ -293,7 +293,7 @@ public sealed class LauncherVisibilityAndSetupFacts
     [Neuron("app.dependent-probe")]
     [Screen("app.dependent-probe", Title = "Dependent Probe", Category = "Workspace")]
     [Reacts(typeof(IProbeDependency), typeof(ProbeSignal))]
-    private sealed class DependentProbeScreen : AggregateScreen<ProbeState>
+    private sealed class DependentProbeScreen : Screen<ProbeState>
     {
         public static AppBundle Bundle => new(
             "dependent-probe",
@@ -302,13 +302,13 @@ public sealed class LauncherVisibilityAndSetupFacts
             string.Empty,
             new Dictionary<string, string>(StringComparer.Ordinal));
 
-        protected override Node Render(ProbeState state) => Kit.Text("probe").ToNode();
+        protected override View Render(ProbeState state) => new("Dependent Probe", Kit.Text("probe").ToNode());
     }
 
     [Neuron("app.concrete-dependent-probe")]
     [Screen("app.concrete-dependent-probe", Title = "Concrete Dependent Probe", Category = "Workspace")]
     [Reacts(typeof(ProbeConcreteDependencyNeuron), typeof(ProbeSignal))]
-    private sealed class ConcreteDependentProbeScreen : AggregateScreen<ProbeState>
+    private sealed class ConcreteDependentProbeScreen : Screen<ProbeState>
     {
         public static AppBundle Bundle => new(
             "concrete-dependent-probe",
@@ -317,13 +317,13 @@ public sealed class LauncherVisibilityAndSetupFacts
             string.Empty,
             new Dictionary<string, string>(StringComparer.Ordinal));
 
-        protected override Node Render(ProbeState state) => Kit.Text("probe").ToNode();
+        protected override View Render(ProbeState state) => new("Concrete Dependent Probe", Kit.Text("probe").ToNode());
     }
 
     [Neuron("app.bare-contract-probe")]
     [Screen("app.bare-contract-probe", Title = "Bare Contract Probe", Category = "Workspace")]
     [Reacts(typeof(IBareProbeContract), typeof(ProbeSignal))]
-    private sealed class BareContractProbeScreen : AggregateScreen<ProbeState>
+    private sealed class BareContractProbeScreen : Screen<ProbeState>
     {
         public static AppBundle Bundle => new(
             "bare-contract-probe",
@@ -332,7 +332,7 @@ public sealed class LauncherVisibilityAndSetupFacts
             string.Empty,
             new Dictionary<string, string>(StringComparer.Ordinal));
 
-        protected override Node Render(ProbeState state) => Kit.Text("probe").ToNode();
+        protected override View Render(ProbeState state) => new("Bare Contract Probe", Kit.Text("probe").ToNode());
     }
 
     private sealed record ProbeState;

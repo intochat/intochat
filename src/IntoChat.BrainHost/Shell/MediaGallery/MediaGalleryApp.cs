@@ -66,7 +66,7 @@ public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>
         return Show(State with { SelectedPath = string.IsNullOrWhiteSpace(request.Path) ? null : request.Path.Trim() });
     }
 
-    protected override Node Render(MediaGalleryState state)
+    protected override Node RenderNode(MediaGalleryState state)
     {
         var query = (state.SearchQuery ?? string.Empty).Trim();
         var visible = state.Items
