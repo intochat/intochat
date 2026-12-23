@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Http;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.SystemOne;
 using Microsoft.Extensions.Configuration;
@@ -11,9 +13,10 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.Modules.AI;
 
 internal sealed class HttpSystemOne(
-    IOptions<AIOptions> options,
+    IOptions<AiRuntimeOptions> options,
     IHttpClientFactory clients,
-    IConfiguration? configuration = null)
+    IConfiguration? configuration = null,
+    EgressHost? egressHost = null)
 {
     internal const string IntegrationId = "typesafe";
     internal const string HttpClientName = nameof(HttpSystemOne);
@@ -34,11 +37,12 @@ internal sealed class HttpSystemOne(
 
         var endpoint = configuration?.IntegrationValue(IntegrationId, AiIntegrations.EndpointField)
             ?? options.Value.SystemOne.Endpoint;
-        var model = request.Model is { Length: > 0 } ? request.Model : ResolveFastSystemOneModel(options.Value) ?? options.Value.SystemOne.Model;
+        var model = request.Model is { Length: > 0 } ? request.Model : options.Value.SystemOne.Model;
         var questions = request.Questions.ToDictionary(static kv => kv.Key, static kv => Body(kv.Value), StringComparer.Ordinal);
         var payload = new RequestDto(request.State, model, questions);
 
-        var target = ProviderEndpointHttp.Require(new Uri($"{endpoint.TrimEnd('/')}/v1/systemone", UriKind.Absolute), options.Value);
+        var host = egressHost ?? (configuration is not null ? EgressHosting.HostOf(configuration) : EgressHost.Hosted);
+        var target = ProviderEndpointHttp.Require(new Uri($"{endpoint.TrimEnd('/')}/v1/systemone", UriKind.Absolute), host);
         using var http = clients.CreateClient(HttpClientName);
         using var message = new HttpRequestMessage(HttpMethod.Post, target)
         {
@@ -52,22 +56,6 @@ internal sealed class HttpSystemOne(
             ?? throw new InvalidOperationException("TypeSafe returned an empty response.");
         var answers = parsed.Answers.ToDictionary(static kv => kv.Key, static kv => Answer(kv.Value), StringComparer.Ordinal);
         return new SystemOneResult(parsed.Model, answers, parsed.Usage?.InputTokens ?? 0, parsed.Usage?.OutputTokens ?? 0);
-    }
-
-    private static string? ResolveFastSystemOneModel(AIOptions ai)
-    {
-        var map = ai.Roles.ToRoleMap();
-        if (map.Device.TryGetValue(ModelRole.Fast, out var devId) && KnownModels.Find(devId.Value) is { } devCard && AIOptionsExtensions.IsSystemOne(devCard))
-        {
-            return devCard.Id.Value;
-        }
-
-        if (map.Cloud.TryGetValue(ModelRole.Fast, out var cloudId) && KnownModels.Find(cloudId.Value) is { } cloudCard && AIOptionsExtensions.IsSystemOne(cloudCard))
-        {
-            return cloudCard.Id.Value;
-        }
-
-        return null;
     }
 
     private static QuestionDto Body(SystemOneQuestion question) => question switch

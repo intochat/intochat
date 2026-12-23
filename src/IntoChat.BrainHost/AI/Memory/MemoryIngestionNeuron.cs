@@ -17,7 +17,6 @@ internal interface IMemoryIngestionPump
 [Neuron(NeuronType, State = "memory-ingestion")]
 [Reacts(typeof(ConversationNeuron), typeof(UserMessagePosted))]
 [Reacts(typeof(IPersonalMemory), typeof(AttachmentStored))]
-[Reacts(typeof(IAttachments), typeof(AttachmentStored))]
 internal sealed partial class MemoryIngestionNeuron(
     CallerAuthority? edgeAuthority = null,
     ILogger<MemoryIngestionNeuron>? logger = null,

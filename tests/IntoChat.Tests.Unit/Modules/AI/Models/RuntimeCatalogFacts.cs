@@ -103,7 +103,7 @@ public sealed class RuntimeCatalogFacts
     private static (ServiceProvider Services, ModelCatalog Catalog) CreateCatalog(params ILocalRuntime[] runtimes)
     {
         var services = new ServiceCollection();
-        services.AddOptions<AIOptions>();
+        services.AddOptions<AiRuntimeOptions>();
         services.AddSingleton<IAiCredentials>(new FixedAiCredentials());
         services.AddSingleton<IPriceList, ModelPriceList>();
         foreach (var runtime in runtimes)
@@ -311,7 +311,7 @@ public sealed class RuntimeCatalogFacts
 
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(config);
-        services.AddOptions<AIOptions>().Configure(ai => ai.Roles.Device[ModelRole.Embed] = KnownModels.EmbeddingGemma.Id.Value);
+        services.AddOptions<AiRuntimeOptions>();
         services.AddSingleton<IAiCredentials>(new FixedAiCredentials());
         services.AddSingleton<IPriceList, ModelPriceList>();
         services.AddSingleton<ILocalRuntime>(runtime);

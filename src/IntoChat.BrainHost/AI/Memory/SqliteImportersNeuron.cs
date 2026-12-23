@@ -108,8 +108,8 @@ internal sealed partial class SqliteImportersNeuron : Neuron, ISqliteImporters
 
     private IDisposable? EnterModuleScope() => _edgeAuthority?.Enter(_edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
 
-    private Task<SqliteArchive> OpenArchiveAsync(string attachmentId, CancellationToken ct) => _archives.OpenAsync(
-        Id.Brain, attachmentId, () => { using var _ = EnterModuleScope(); return Brain.Get<IAttachments>(); }, ct);
+    private Task<SqliteArchive> OpenArchiveAsync(string attachmentId, CancellationToken ct)
+        => _archives.OpenAsync(Id.Brain, attachmentId, ct);
 
     private async Task<(IMemoryArchiveSource Source, SqliteArchive Archive, SqliteSchema Schema)> OpenValidatedArchiveAsync(
         string attachmentId, string fileName, string importerId, string conversationKey, CancellationToken ct)

@@ -19,12 +19,9 @@ internal sealed class AIHostingState(
     private readonly HashSet<ModelId> _models = [];
     private readonly HashSet<AiProvider> _requestedProviders = [];
     private readonly Dictionary<ModelId, IResourceBuilder<OllamaModelResource>> _ollamaModels = [];
-    private readonly Dictionary<(Where Map, ModelRole Role), ModelId> _roles = [];
     private IResourceBuilder<OllamaResource>? _ollama;
 
     internal bool EnableSensitiveData { get; set; }
-    internal string? Reasoning { get; set; }
-    internal string? AzureFoundryEndpoint { get; set; }
 
     internal void AddModel(ModelCard card)
     {
@@ -41,35 +38,11 @@ internal sealed class AIHostingState(
         }
     }
 
-    internal void SetRoles(AIRoleOptions roles)
-    {
-        ArgumentNullException.ThrowIfNull(roles);
-        var map = roles.ToRoleMap();
-        foreach (var (role, id) in map.Device)
-        {
-            _roles[(Where.Device, role)] = id;
-        }
-
-        foreach (var (role, id) in map.Cloud)
-        {
-            _roles[(Where.Cloud, role)] = id;
-            if (KnownModels.Find(id.Value) is { } card)
-            {
-                _requestedProviders.Add(card.Provider);
-            }
-        }
-    }
-
     public override void Apply<TResource>(IResourceBuilder<TResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ApplyTelemetryAndModels(builder);
-        ApplyAiSettings(builder);
         ApplyKeyedProviderSecrets(builder);
-        foreach (var ((where, role), modelId) in _roles)
-        {
-            builder.WithEnvironment(ModuleConfiguration.EnvironmentName(AIKeys.Role(where, role)), modelId.Value);
-        }
     }
 
     internal IResourceBuilder<OllamaModelResource> AddOllamaBackingModel(string id)
@@ -113,24 +86,10 @@ internal sealed class AIHostingState(
                 .WithEnvironment(ModuleConfiguration.EnvironmentName(DevicesHostingExtensions.OllamaEndpointKey), _ollama.Resource.UriExpression);
         }
 
-        foreach (var (modelId, resource) in _ollamaModels)
+        foreach (var (_, resource) in _ollamaModels)
         {
             builder.WithAnnotation(new WaitAnnotation(resource.Resource, WaitType.WaitUntilHealthy, exitCode: 0))
-                .WithEnvironment(ModuleConfiguration.EnvironmentName(DevicesHostingExtensions.OllamaEndpointKey), resource.Resource.Parent.UriExpression)
-                .WithEnvironment(ModuleConfiguration.EnvironmentName(AIKeys.OllamaModels, $"{modelId.Value}:Model"), resource.Resource.ModelName);
-        }
-    }
-
-    private void ApplyAiSettings<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment
-    {
-        if (!string.IsNullOrWhiteSpace(Reasoning))
-        {
-            builder.WithEnvironment(ModuleConfiguration.EnvironmentName(ModuleConfiguration.ModuleOptionsSection("ai"), nameof(AIOptions.Reasoning)), Reasoning.Trim());
-        }
-
-        if (!string.IsNullOrWhiteSpace(AzureFoundryEndpoint))
-        {
-            builder.WithEnvironment(ModuleConfiguration.EnvironmentName(AIKeys.AzureFoundryEndpoint), AzureFoundryEndpoint.Trim());
+                .WithEnvironment(ModuleConfiguration.EnvironmentName(DevicesHostingExtensions.OllamaEndpointKey), resource.Resource.Parent.UriExpression);
         }
     }
 

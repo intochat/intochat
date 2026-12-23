@@ -76,7 +76,6 @@ internal sealed class ConversationTurnService(ConversationNeuron grain, ChatThre
         await grain.CommitStateAsync(prep.NextState, announce: true, activityText: prep.Activity);
         var signal = prep.Signal! with { Revision = State.Revision };
         await grain.PublishSignalAsync(signal);
-        await coordinator.IndexHumanTurnMemoryAsync(prep.Entry, author, isShared);
         await RouteAfterCommitAsync(signal, isShared, startTurn, ct);
         return (prep.Entry, isShared ? null : EntryIds.RunOf(prep.Entry.Id));
     }
@@ -102,7 +101,6 @@ internal sealed class ConversationTurnService(ConversationNeuron grain, ChatThre
     {
         if (isShared)
         {
-            await Sup.Room.NudgeDirectoriesAsync(State);
             if (startTurn && !string.IsNullOrWhiteSpace(signal.TargetAgentHandle))
             {
                 if (coordinator.FindResponderSeat(signal.TargetAgentHandle, isShared: true) is { } sharedResponder)

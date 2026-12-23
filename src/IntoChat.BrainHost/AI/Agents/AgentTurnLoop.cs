@@ -85,7 +85,7 @@ internal sealed partial class AgentTurnLoop(
         try { agent = proxies.Get<Cli.IAntigravityAgent>(neuronId); }
         catch (InvalidOperationException) when (services.GetService<IChatClient>() is { } hostFallback) { return hostFallback; }
         var enableSensitiveData = SensitiveTelemetry
-            || (services.GetService<global::Microsoft.Extensions.Options.IOptionsMonitor<AIOptions>>()?.CurrentValue.Telemetry.EnableSensitiveData ?? false)
+            || (services.GetService<global::Microsoft.Extensions.Options.IOptionsMonitor<AiRuntimeOptions>>()?.CurrentValue.EnableSensitiveTelemetry ?? false)
             || string.Equals(Environment.GetEnvironmentVariable("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"), "true", StringComparison.OrdinalIgnoreCase);
         var streamPool = services.GetService<Cli.IAntigravityStreamPool>();
         return new AntigravityChatClient(agent, resolved.Model, resolved.Reasoning, streamPool: streamPool)

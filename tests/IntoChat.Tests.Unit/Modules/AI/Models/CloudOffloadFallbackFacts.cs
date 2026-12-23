@@ -32,7 +32,7 @@ public sealed class CloudOffloadFallbackFacts
             .AddSingleton<TimeProvider>(clock)
             .BuildServiceProvider();
 
-        var catalog = new ModelCatalog(services, new StaticOptionsMonitor(new AIOptions()));
+        var catalog = new ModelCatalog(services, new StaticOptionsMonitor(new AiRuntimeOptions()));
         var resolved = await catalog.ResolveCloudFallbackAsync(null, ModelRole.Chat, null, requiresTools: true, "qwen3:14b", "oom", TestContext.Current.CancellationToken);
 
         Assert.Equal(AiProvider.OpenAICompatible, resolved.Provider);
@@ -75,7 +75,7 @@ public sealed class CloudOffloadFallbackFacts
         }).Build();
         var services = new ServiceCollection()
             .AddSingleton<IConfiguration>(config).AddSingleton(clock).AddSingleton<IAiCredentials>(new StubAiCredentials()).BuildServiceProvider();
-        var catalog = new ModelCatalog(services, new StaticOptionsMonitor(new AIOptions()));
+        var catalog = new ModelCatalog(services, new StaticOptionsMonitor(new AiRuntimeOptions()));
         Assert.Null(catalog.TryResolveEntitledCloudProxy(ModelRole.Chat));
         try
         {
@@ -157,10 +157,10 @@ public sealed class CloudOffloadFallbackFacts
         public Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken ct = default) => Task.FromResult<string?>(null);
     }
 
-    private sealed class StaticOptionsMonitor(AIOptions current) : IOptionsMonitor<AIOptions>
+    private sealed class StaticOptionsMonitor(AiRuntimeOptions current) : IOptionsMonitor<AiRuntimeOptions>
     {
-        public AIOptions CurrentValue => current;
-        public AIOptions Get(string? name) => current;
-        public IDisposable? OnChange(Action<AIOptions, string?> listener) => null;
+        public AiRuntimeOptions CurrentValue => current;
+        public AiRuntimeOptions Get(string? name) => current;
+        public IDisposable? OnChange(Action<AiRuntimeOptions, string?> listener) => null;
     }
 }

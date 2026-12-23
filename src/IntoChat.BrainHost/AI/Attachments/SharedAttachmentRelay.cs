@@ -1,18 +1,21 @@
 using System.Security.Cryptography;
 using IntoChat.Chat;
 using IntoChat.Invocation;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.AI.Attachments;
 
-internal sealed class SharedAttachmentRelay(IServiceProvider services)
+internal sealed class SharedAttachmentRelay(
+    FileAttachmentStore? store = null,
+    IBrainKeySigner? signer = null,
+    IBrainKeyDirectory? keyDirectory = null,
+    IBrainRelayClientProvider? relayProvider = null,
+    IBrainRelayClient? relayClient = null)
 {
     private IBrainRelayClient? TryGetRelayClient()
-        => services.GetService<IBrainRelayClientProvider>()?.TryGetClient()
-            ?? services.GetService<IBrainRelayClient>();
+        => relayProvider?.TryGetClient() ?? relayClient;
 
     public bool IsAvailable
-        => TryGetRelayClient() is not null && services.GetService<IBrainKeySigner>() is not null;
+        => TryGetRelayClient() is not null && signer is not null;
 
     public async Task<AttachmentRef> SealAndUploadAsync(
         BrainId senderBrain,
@@ -82,24 +85,24 @@ internal sealed class SharedAttachmentRelay(IServiceProvider services)
 
     private (FileAttachmentStore Store, IBrainRelayClient Relay, IBrainKeySigner Signer) ResolveRequiredServices()
     {
-        var store = services.GetService<FileAttachmentStore>() ?? throw new InvalidOperationException("Attachment store is unavailable; cannot seal attachment.");
+        var resolvedStore = store ?? throw new InvalidOperationException("Attachment store is unavailable; cannot seal attachment.");
         var relay = TryGetRelayClient() ?? throw new InvalidOperationException("Brain relay client is not configured; cannot access shared E2EE blob.");
-        var signer = services.GetService<IBrainKeySigner>() ?? throw new InvalidOperationException("Brain key signer is unavailable; cannot process shared E2EE blob.");
-        return (store, relay, signer);
+        var resolvedSigner = signer ?? throw new InvalidOperationException("Brain key signer is unavailable; cannot process shared E2EE blob.");
+        return (resolvedStore, relay, resolvedSigner);
     }
 
     private async Task<BrainPublicKeys> ResolveSenderKeysAsync(
         BrainId recipientBrain,
         BrainId senderBrain,
         BrainPublicKeys? expectedSenderKeys,
-        IBrainKeySigner signer,
+        IBrainKeySigner activeSigner,
         CancellationToken ct)
     {
         var keys = expectedSenderKeys;
         if (keys is null)
         {
-            if (senderBrain == recipientBrain) { keys = await signer.GetPublicKeysAsync(recipientBrain, ct).ConfigureAwait(false); }
-            else if (services.GetService<IBrainKeyDirectory>() is { } dir) { keys = await dir.GetPinnedKeysForAsync(recipientBrain, senderBrain, ct).ConfigureAwait(false); }
+            if (senderBrain == recipientBrain) { keys = await activeSigner.GetPublicKeysAsync(recipientBrain, ct).ConfigureAwait(false); }
+            else if (keyDirectory is not null) { keys = await keyDirectory.GetPinnedKeysForAsync(recipientBrain, senderBrain, ct).ConfigureAwait(false); }
         }
         if (keys is null) { throw new CryptographicException($"No pinned public keys are known for blob sender brain '{senderBrain.Value}'."); }
         BrainPublicKeyValidation.ValidateNistP256(keys);
@@ -118,7 +121,7 @@ internal sealed class SharedAttachmentRelay(IServiceProvider services)
         ConversationId? conversationId,
         CancellationToken ct)
     {
-        if (persistToLocalStore && services.GetService<FileAttachmentStore>() is { } store)
+        if (persistToLocalStore && store is not null)
         {
             var saved = await store.SaveAsync(recipientBrain, conversationId, validated, plaintext, redactedTranscript, ct).ConfigureAwait(false);
             return (saved with { BlobId = remoteAttachment.BlobId, BlobSha256 = blobSha256, SenderBrainId = senderBrain.Value }, plaintext);

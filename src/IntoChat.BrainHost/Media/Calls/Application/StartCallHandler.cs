@@ -155,15 +155,14 @@ internal sealed partial class StartCallHandler(
 
     private async Task<bool> HasCloudCredentialsAsync(string brainId, CancellationToken ct)
     {
-        var aiOptions = AIOptionsRuntime.Read(configuration);
         if (credentials is not null)
         {
-            return await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.AzureFoundry, aiOptions, credentials, ct).ConfigureAwait(false)
+            return await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.AzureFoundry, credentials, ct).ConfigureAwait(false)
                 || await HasProviderKeyAsync(credentials, brainId, AiProvider.OpenAI, ct).ConfigureAwait(false)
                 || await HasProviderKeyAsync(credentials, brainId, AiProvider.Google, ct).ConfigureAwait(false);
         }
 
-        return !string.IsNullOrWhiteSpace(aiOptions.AzureFoundry.Endpoint) && aiOptions.AzureFoundry.UseEntraId;
+        return false;
     }
 
     private async Task<(bool Reachable, string? Error)> ProbeDictationAsync(

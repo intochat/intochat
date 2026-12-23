@@ -26,7 +26,6 @@ public sealed class AntigravityModelCatalogFacts
             TypeSafeReady: false,
             HasHostChatClient: false);
         var availability = ModelAvailabilityEvaluator.EvaluateAvailability(
-            new AIOptions(),
             LocalRuntimeSnapshot.Empty,
             readiness);
 
@@ -46,7 +45,6 @@ public sealed class AntigravityModelCatalogFacts
             TypeSafeReady: false,
             HasHostChatClient: false);
         var availability = ModelAvailabilityEvaluator.EvaluateAvailability(
-            new AIOptions(),
             LocalRuntimeSnapshot.Empty,
             readiness);
 

@@ -33,18 +33,18 @@ internal sealed record SqliteSchema(IReadOnlyDictionary<string, IReadOnlySet<str
 
 internal interface ISqliteArchiveFactory
 {
-    Task<SqliteArchive> OpenAsync(BrainId brain, string attachmentId, Func<IAttachments> fallback, CancellationToken ct);
+    Task<SqliteArchive> OpenAsync(BrainId brain, string attachmentId, CancellationToken ct);
 }
 
-internal sealed class SqliteArchive((IAttachments Port, string Id)? fallback = null) : IAsyncDisposable, IDisposable
+internal sealed class SqliteArchive : IAsyncDisposable, IDisposable
 {
     public static SqliteArchive FromFile(string path)
     {
         _ = path;
-        return new SqliteArchive(null);
+        return new SqliteArchive();
     }
 
-    public static SqliteArchive FromAttachments(IAttachments port, string id) => new((port, id));
+    public static SqliteArchive Empty() => new();
 
     public void Dispose()
     {
@@ -52,32 +52,19 @@ internal sealed class SqliteArchive((IAttachments Port, string Id)? fallback = n
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    public async Task<SqliteSchema> InspectSchemaAsync(CancellationToken ct)
+    public Task<SqliteSchema> InspectSchemaAsync(CancellationToken ct)
     {
-        if (fallback is not { } fb)
-        {
-            return new SqliteSchema(new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase));
-        }
-
-        var tables = await fb.Port.Tables(fb.Id, ct).ConfigureAwait(true);
-        var map = new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var t in tables.Where(static n => n.Length > 0 && n.All(static c => char.IsLetterOrDigit(c) || c == '_')))
-        {
-            var cols = await fb.Port.Columns(fb.Id, t, ct).ConfigureAwait(true);
-            map[t] = cols.Where(static c => c.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        }
-
-        return new SqliteSchema(map);
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(new SqliteSchema(new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase)));
     }
 
-    public async Task<T[]> QueryAsync<T>(string sql, Func<SqliteRow, T> mapRow, string?[]? parameters = null, int maxRows = 100_000, CancellationToken ct = default)
+    public Task<T[]> QueryAsync<T>(string sql, Func<SqliteRow, T> mapRow, string?[]? parameters = null, int maxRows = 100_000, CancellationToken ct = default)
     {
-        if (fallback is not { } fb)
-        {
-            return [];
-        }
-
-        var raw = await fb.Port.Query(fb.Id, sql, parameters ?? [], Math.Clamp(maxRows, 1, IAttachments.MaxRows), ct).ConfigureAwait(true);
-        return [.. raw.Select(cells => mapRow(new SqliteRow(cells)))];
+        _ = sql;
+        _ = mapRow;
+        _ = parameters;
+        _ = maxRows;
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(Array.Empty<T>());
     }
 }

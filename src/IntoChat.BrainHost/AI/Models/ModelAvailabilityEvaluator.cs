@@ -34,12 +34,10 @@ internal static class ModelAvailabilityEvaluator
 {
     internal static (bool Ready, string? Reason) CheckCardAvailability(
         ModelCard card,
-        AIOptions configuration,
         LocalRuntimeSnapshot local,
         ProviderReadiness readiness)
     {
         ArgumentNullException.ThrowIfNull(card);
-        ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(local);
         ArgumentNullException.ThrowIfNull(readiness);
 
@@ -48,7 +46,7 @@ internal static class ModelAvailabilityEvaluator
             AiProvider.Ollama or AiProvider.FoundryLocal or AiProvider.LlamaCpp => CheckLocalRuntimeCard(card, local),
             AiProvider.SherpaOnnx => local.TryGetInstalled(card.Id.Value, out var sherpaHit) && sherpaHit.Probe.Reachable
                 ? (true, null) : (false, ModelDecisionPolicy.NotInstalledReason),
-            AiProvider.OpenAICompatible => CheckOpenAICompatibleCard(card, configuration, local),
+            AiProvider.OpenAICompatible => CheckOpenAICompatibleCard(card, local),
             AiProvider.OpenAI or AiProvider.Anthropic or AiProvider.Google or AiProvider.XAI or AiProvider.OpenRouter
                 => readiness.IsCloudConfigured(card.Provider) ? (true, null) : (false, ModelDecisionPolicy.NoKeyReason),
             AiProvider.AzureFoundry
@@ -63,19 +61,17 @@ internal static class ModelAvailabilityEvaluator
     }
 
     internal static ModelAvailability[] EvaluateAvailability(
-        AIOptions configuration,
         LocalRuntimeSnapshot local,
         ProviderReadiness readiness,
         IEnumerable<ModelCard>? deviceRouteCards = null)
     {
-        ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(local);
         ArgumentNullException.ThrowIfNull(readiness);
 
         var results = new List<ModelAvailability>(local.Cards.Length + 4);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        AddCards(local.Cards, configuration, local, readiness, results, seen);
-        AddCards(KnownModels.All, configuration, local, readiness, results, seen);
+        AddCards(local.Cards, local, readiness, results, seen);
+        AddCards(KnownModels.All, local, readiness, results, seen);
 
         foreach (var deviceCard in deviceRouteCards ?? [])
         {
@@ -117,7 +113,6 @@ internal static class ModelAvailabilityEvaluator
 
     private static void AddCards(
         IEnumerable<ModelCard> source,
-        AIOptions configuration,
         LocalRuntimeSnapshot local,
         ProviderReadiness readiness,
         List<ModelAvailability> results,
@@ -127,7 +122,7 @@ internal static class ModelAvailabilityEvaluator
         {
             if (seen.Add(card.Id.Value))
             {
-                var (ready, reason) = CheckCardAvailability(card, configuration, local, readiness);
+                var (ready, reason) = CheckCardAvailability(card, local, readiness);
                 results.Add(new ModelAvailability(card.Id, ready, reason));
             }
         }
@@ -148,14 +143,10 @@ internal static class ModelAvailabilityEvaluator
         return (false, ModelDecisionPolicy.NotInstalledReason);
     }
 
-    private static (bool Ready, string? Reason) CheckOpenAICompatibleCard(ModelCard card, AIOptions configuration, LocalRuntimeSnapshot local)
+    private static (bool Ready, string? Reason) CheckOpenAICompatibleCard(ModelCard card, LocalRuntimeSnapshot local)
     {
         if (Connections.IInferenceConnection.TryParseModelId(card.Id.Value, out _, out _)) { return (true, null); }
         if (local.TryGetInstalled(card.Id.Value, out var compatHit) && compatHit.Probe.Reachable) { return (true, null); }
-        if (configuration.ModelProfiles.Values.Any(p => string.Equals(p.Provider, nameof(AiProvider.OpenAICompatible), StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(p.Endpoint)))
-        {
-            return (true, null);
-        }
         if (local.ProviderProbes.TryGetValue(AiProvider.OpenAICompatible, out var compatProbe) && !compatProbe.AnyReachable)
         {
             return (false, "Local server is not running");

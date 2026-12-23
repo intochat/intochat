@@ -66,7 +66,7 @@ public sealed class MemoryRecallLadderFacts
             .AddSingleton<ModelCatalog>()
             .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
             .AddSingleton(TimeProvider.System);
-        sc.AddOptions<AIOptions>();
+        sc.AddOptions<AiRuntimeOptions>();
         var services = sc.BuildServiceProvider();
         return TestHost.Local(options => options.Services = services).Register(typeof(ConversationNeuron).Assembly);
     }

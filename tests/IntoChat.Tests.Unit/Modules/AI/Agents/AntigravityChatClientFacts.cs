@@ -66,7 +66,6 @@ public sealed class AntigravityChatClientFacts
             ModelRole.Chat,
             new ModelSelection(Model: "gemini-4-neon-low"),
             person: null,
-            new AIOptions(),
             topology: null,
             LocalRuntimeSnapshot.Empty,
             readiness,

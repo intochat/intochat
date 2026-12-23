@@ -9,7 +9,7 @@ using Microsoft.Extensions.Configuration;
 namespace IntoChat.Aspire.Hosting;
 
 internal sealed record AIDeploymentPlan(
-    AIOptions Ai,
+    AiRuntimeOptions Ai,
     DevicesOptions? Devices,
     WebModuleOptions? Web,
     McpModuleOptions? Mcp);
@@ -71,38 +71,22 @@ public sealed class AIDeployment
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        var ai = new AIOptions();
-        var devices = ResolveDevicePlan(profile, configuration, ai);
-        ResolveCloudRoles(profile, configuration, ai);
+        var ai = new AiRuntimeOptions();
+        var devices = ResolveDevicePlan(profile, configuration);
         var (web, mcp) = ResolveWebPlan(profile);
         return new AIDeploymentPlan(ai, devices, web, mcp);
     }
 
-    private DevicesOptions? ResolveDevicePlan(DeploymentProfile profile, IConfiguration configuration, AIOptions ai)
+    private DevicesOptions? ResolveDevicePlan(DeploymentProfile profile, IConfiguration configuration)
     {
-        if (!profile.UsesDevice)
+        if (!profile.UsesDevice || _device is null)
         {
             return null;
         }
 
         var localModel = configuration[IntoChatOSHostingOptions.LocalModelKey];
-        if (_device is null)
-        {
-            if (!string.IsNullOrWhiteSpace(localModel))
-            {
-                ai.Roles.Device[ModelRole.Chat] = KnownModels.Find(localModel.Trim())?.Id.Value ?? localModel.Trim();
-            }
-
-            return null;
-        }
-
-        foreach (var (role, card) in _device.RoleBindings.Bindings)
-        {
-            ai.Roles.Device[role] = card.Id.Value;
-        }
-
         var devices = BuildDevicesOptions(_device);
-        devices.Prefetch = BuildPrefetchList(_device, ai, localModel);
+        devices.Prefetch = BuildPrefetchList(_device, localModel);
         return devices;
     }
 
@@ -126,7 +110,7 @@ public sealed class AIDeployment
         return options;
     }
 
-    private static List<string> BuildPrefetchList(DeviceDeployment device, AIOptions ai, string? localModel)
+    private static List<string> BuildPrefetchList(DeviceDeployment device, string? localModel)
     {
         var prefetch = new List<string>();
         foreach (var card in device.PrefetchCards)
@@ -146,41 +130,10 @@ public sealed class AIDeployment
         {
             var trimmed = localModel.Trim();
             var resolved = KnownModels.Find(trimmed)?.Id.Value ?? trimmed;
-            ai.Roles.Device[ModelRole.Chat] = resolved;
             AddDistinct(prefetch, resolved);
         }
 
         return prefetch;
-    }
-
-    private void ResolveCloudRoles(DeploymentProfile profile, IConfiguration configuration, AIOptions ai)
-    {
-        if (_cloud is null) { return; }
-
-        var bindAll = profile.UsesCloud || _device is null;
-        if (!bindAll && !_cloud.RoleBindings.Bindings.Keys.Any(r => !ai.Roles.Device.ContainsKey(r))) { return; }
-
-        ApplyCloudFoundry(_cloud, configuration, ai);
-        foreach (var (role, card) in _cloud.RoleBindings.Bindings)
-        {
-            if (bindAll || !ai.Roles.Device.ContainsKey(role))
-            {
-                ai.WithRole(role, card, Where.Cloud);
-            }
-        }
-    }
-
-    private static void ApplyCloudFoundry(CloudDeployment cloud, IConfiguration configuration, AIOptions ai)
-    {
-        if (!cloud.AzureFoundryEnabled) { return; }
-
-        var endpoint = cloud.AzureFoundryEndpoint ?? configuration[AIKeys.AzureFoundryEndpoint] ?? configuration["AZURE_AI_FOUNDRY_ENDPOINT"];
-        if (!string.IsNullOrWhiteSpace(endpoint))
-        {
-            ai.AzureFoundry.Endpoint = endpoint.Trim();
-        }
-
-        ai.AzureFoundry.UseEntraId = true;
     }
 
     private (WebModuleOptions? Web, McpModuleOptions? Mcp) ResolveWebPlan(DeploymentProfile profile)

@@ -1,41 +1,10 @@
-using System.Collections.Immutable;
 using IntoChat.Host.Configuration;
 
 namespace IntoChat.Modules.AI.Models;
 
 internal static class RoleMaps
 {
-    internal static RoleMap For(AIOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        var configured = options.Roles.ToRoleMap();
-        var cloudOnlyConfigured = configured.Device.IsEmpty && !configured.Cloud.IsEmpty;
-
-        var device = cloudOnlyConfigured
-            ? ImmutableDictionary.CreateBuilder<ModelRole, ModelId>()
-            : KnownModels.Defaults.Device.ToBuilder();
-        foreach (var (role, id) in configured.Device)
-        {
-            device[role] = id;
-        }
-
-        var cloud = KnownModels.Defaults.Cloud.ToBuilder();
-        foreach (var (role, id) in configured.Cloud)
-        {
-            cloud[role] = id;
-        }
-
-        return new RoleMap(device.ToImmutable(), cloud.ToImmutable());
-    }
-
-    internal static RoleMap DefaultsFor(AIOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        var configured = options.Roles.ToRoleMap();
-        return configured.Device.IsEmpty && !configured.Cloud.IsEmpty
-            ? new RoleMap(ImmutableDictionary<ModelRole, ModelId>.Empty, KnownModels.Defaults.Cloud)
-            : KnownModels.Defaults;
-    }
+    internal static RoleMap Defaults => KnownModels.Defaults;
 
     internal static IEnumerable<ModelId> Deployment(RoleMap map, string? topology, ModelRole role)
     {
@@ -79,16 +48,5 @@ internal static class RoleMaps
         {
             yield return id;
         }
-    }
-
-    internal static ModelId? Explicit(AIOptions options, string? topology, ModelRole role)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        foreach (var id in Candidates(options.Roles.ToRoleMap(), topology, role))
-        {
-            return id;
-        }
-
-        return null;
     }
 }
