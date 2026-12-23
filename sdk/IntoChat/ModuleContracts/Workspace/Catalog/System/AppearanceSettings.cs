@@ -10,8 +10,6 @@ public enum StylePreset { FluentAcrylic, SpatialGlass, CyberSynaptic, WarmPaper,
 
 public enum DesktopTone { Cream, Sand, Peat, Ink }
 
-public enum AppearanceLayer { Brain, Device }
-
 public sealed record AppearanceSettings(
     ThemeMode Mode,
     StylePreset Preset,
@@ -43,7 +41,7 @@ public interface IAppearanceSettings
     [IntoChat.Contracts.ReadOnlyCall]
     Task<AppearanceSettings> Read(CancellationToken cancellationToken = default);
 
-    Task Apply(AppearanceSettings next, AppearanceLayer layer = AppearanceLayer.Brain, CancellationToken cancellationToken = default);
+    Task Apply(AppearanceSettings next, CancellationToken cancellationToken = default);
 }
 
 public static class AppearanceSettingsMapping

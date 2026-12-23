@@ -6,7 +6,6 @@ using IntoChat.Apps.Settings;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Devices.Contracts;
 using IntoChat.Modules.Identity.Devices;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Modules.Workspace;
 
@@ -111,55 +110,6 @@ public sealed class SettingsAuthorityAndAotFacts
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => authority.SetConsent(DeviceConsentKeys.AllowConsole, true));
         }
-    }
-
-    [Fact]
-    public async Task AppearanceSettingsNeuron_RoutesDeviceLayer_ToDevicePreferenceStore()
-    {
-        var brainId = new BrainId("appearance-device-brain");
-        var deviceStore = new InMemoryDevicePreferenceStore();
-        await using var sp = new ServiceCollection()
-            .AddSingleton<IDevicePreferenceStore>(deviceStore)
-            .BuildServiceProvider();
-        await using var os = TestHost.Local(o =>
-        {
-            o.DefaultBrain = brainId;
-            o.Services = sp;
-        });
-        os.Register<UserSettingsNeuron>();
-        os.Register<AppearanceSettingsNeuron>();
-
-        using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", brainId), Standing.Owner));
-        var appearance = os.Brain.Get<IAppearanceSettings>(IAppearanceSettings.DefaultKey);
-        var userSettings = os.Brain.Get<IUserSettings>(IUserSettings.DefaultKey);
-
-        var baseline = await appearance.Read(Ct);
-        var deviceNext = baseline with
-        {
-            Density = "compact",
-            Motion = "reduced",
-            Radius = "sharp",
-            Tone = DesktopTone.Ink,
-        };
-
-        // Must not throw InvalidOperationException for AppearanceLayer.Device.
-        await appearance.Apply(deviceNext, AppearanceLayer.Device, Ct);
-
-        // Device store received the values.
-        Assert.Equal("compact", await deviceStore.GetAsync(AppearanceSettingsKeys.Density, Ct));
-        Assert.Equal("reduced", await deviceStore.GetAsync(AppearanceSettingsKeys.Motion, Ct));
-        Assert.Equal("sharp", await deviceStore.GetAsync(AppearanceSettingsKeys.Radius, Ct));
-
-        // Brain os.settings was NOT mutated for density/motion.
-        var brainState = await userSettings.Read();
-        Assert.DoesNotContain(brainState.Variables, v => v.Key == AppearanceSettingsKeys.Density && v.Value == "compact");
-
-        // Reading back through AppearanceSettings overlays the device-layer values.
-        var resolved = await appearance.Read(Ct);
-        Assert.Equal("compact", resolved.Density);
-        Assert.Equal("reduced", resolved.Motion);
-        Assert.Equal("sharp", resolved.Radius);
-        Assert.Equal(DesktopTone.Ink, resolved.Tone);
     }
 
     [Fact]
