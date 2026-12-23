@@ -3,7 +3,6 @@ using System.Reflection;
 using IntoChat.Components;
 using IntoChat.Host.Kernel;
 using IntoChat.Host.Modules;
-using IntoChat.Modules.Apps.Swarm;
 using IntoChat.UI;
 
 namespace IntoChat.Modules.Apps;
@@ -19,11 +18,23 @@ internal static class CompiledApps
 
     private static readonly ConcurrentDictionary<Type, Func<AppBundle>> RegisteredBundles = new();
 
+    private static readonly ConcurrentDictionary<Type, ModuleDescriptor> RegisteredModules = new();
+
     static CompiledApps()
     {
+        RegisterModule(IntoChat.BrainHost.BrainHostModule.Descriptor);
         RegisterBuiltIn(typeof(FilesBrowserNeuron), FilesBrowserNeuron.Bundle);
         RegisterBuiltIn(typeof(ChatShelfNeuron), ChatShelfNeuron.Bundle);
-        RegisterBuiltIn(typeof(SwarmScreenNeuron), SwarmScreenNeuron.Bundle);
+    }
+
+    internal static void RegisterModule(ModuleDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        RegisteredModules[descriptor.ModuleType] = descriptor;
+        foreach (var screen in descriptor.Screens)
+        {
+            ScreenOperationsCatalog.RegisterScreenType(screen.ScreenType);
+        }
     }
 
     internal static void RegisterBuiltIn(Type appType, AppBundle bundle)
@@ -75,22 +86,17 @@ internal static class CompiledApps
 
     private static void IndexLoadedModules()
     {
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        foreach (var descriptor in RegisteredModules.Values)
         {
-            if (assembly.IsDynamic) { continue; }
-            foreach (var descriptor in IntoChatModuleDescriptorsOf(assembly))
+            foreach (var screen in descriptor.Screens)
             {
-                foreach (var screen in descriptor.Screens)
-                {
-                    ScreenOperationsCatalog.RegisterScreenType(screen.ScreenType);
-                }
+                ScreenOperationsCatalog.RegisterScreenType(screen.ScreenType);
             }
         }
     }
 
     private static IEnumerable<ModuleDescriptor> IntoChatModuleDescriptorsOf(Assembly assembly)
-        => assembly.GetCustomAttributes<IntoChatModuleAttribute>()
-            .Select(static attr => ModuleCatalog.Resolve(attr.ModuleType));
+        => RegisteredModules.Values.Where(d => d.ModuleType.Assembly == assembly);
 
     private static AppBundle ResolveScreenBundle(ScreenDescriptor screen)
     {
