@@ -9,13 +9,13 @@ public interface IBehaviorAuthoring
 
     static string Key(string brainId) => $"{brainId}/main";
 
-    [Interleaves]
+    [Orleans.Concurrency.AlwaysInterleave]
     Task<BehaviorProposalOutcome> ProposeScript(BehaviorScriptProposal proposal, CancellationToken ct = default);
 
-    [Interleaves, IntoChat.Access.PersonOnly]
+    [Orleans.Concurrency.AlwaysInterleave, IntoChat.Access.PersonOnly]
     Task<bool> ApprovePlan(string planId, CancellationToken ct = default);
 
-    [Interleaves, IntoChat.Access.PersonOnly]
+    [Orleans.Concurrency.AlwaysInterleave, IntoChat.Access.PersonOnly]
     Task<PackagedSkillOutcome> PackageMountedSkill(PackageSkillRequest request, CancellationToken ct = default);
 }
 

@@ -24,6 +24,6 @@ public interface IInstalledApps
 {
     const string DefaultKey = "main";
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<AppTile[]> List();
 }

@@ -63,7 +63,7 @@ internal static class CallPolicy
     internal static bool IsOneWay(MethodInfo method, MethodInfo? implementation)
     {
         ArgumentNullException.ThrowIfNull(method);
-        return Marked<OneWayCallAttribute>(method, implementation);
+        return Marked<Orleans.Concurrency.OneWayAttribute>(method, implementation);
     }
 
     public static TimeSpan? TimeoutOf(MethodInfo method) => TimeoutOf(method, implementation: null);
@@ -71,8 +71,8 @@ internal static class CallPolicy
     internal static TimeSpan? TimeoutOf(MethodInfo method, MethodInfo? implementation)
     {
         ArgumentNullException.ThrowIfNull(method);
-        return method.GetCustomAttribute<CallTimeoutAttribute>()?.Timeout
-            ?? implementation?.GetCustomAttribute<CallTimeoutAttribute>()?.Timeout;
+        return method.GetCustomAttribute<Orleans.ResponseTimeoutAttribute>()?.Timeout
+            ?? implementation?.GetCustomAttribute<Orleans.ResponseTimeoutAttribute>()?.Timeout;
     }
 
     internal static bool Marked<TAttribute>(MethodInfo contractMethod, MethodInfo? implementationMethod) where TAttribute : Attribute
@@ -209,5 +209,5 @@ internal static class CallPolicy
     }
 
     private static bool Marked(MethodInfo method)
-        => method.IsDefined(typeof(InterleavesAttribute), false) || method.IsDefined(typeof(ReadOnlyCallAttribute), false);
+        => method.IsDefined(typeof(Orleans.Concurrency.AlwaysInterleaveAttribute), false) || method.IsDefined(typeof(Orleans.Concurrency.ReadOnlyAttribute), false);
 }

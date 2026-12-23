@@ -38,7 +38,7 @@ public interface IDeviceAuthority
 
     static string Key(BrainId brainId) => $"{brainId.Value}/{DefaultKey}";
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<DeviceConsentState> Read();
 
     Task<DeviceConsentState> SetConsent(string consentKey, bool allowed);

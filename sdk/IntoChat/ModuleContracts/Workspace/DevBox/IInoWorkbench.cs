@@ -84,13 +84,13 @@ public interface IInoWorkbench
     [Description("Create an isolated git worktree on an 'ino/<goal>' feature branch from the active local repository HEAD without dirtying the user's checkout.")]
     Task<InoWorktreeSession> PrepareWorktree(string goal, string? repositoryPath = null, string? baseRef = null, CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("List active isolated worktrees managed by Ino's engineering workbench.")]
+    [Orleans.Concurrency.ReadOnly, Description("List active isolated worktrees managed by Ino's engineering workbench.")]
     Task<InoWorktreeSession[]> ListWorktrees(CancellationToken ct = default);
 
     [Description("Remove and clean up a temporary git worktree once merged, pushed, or discarded.")]
     Task<bool> CleanupWorktree(string worktreeId, CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Read a UTF-8 text file inside an isolated worktree (or the default local checkout when worktreeId is omitted).")]
+    [Orleans.Concurrency.ReadOnly, Description("Read a UTF-8 text file inside an isolated worktree (or the default local checkout when worktreeId is omitted).")]
     Task<string> ReadFile(string relativePath, string? worktreeId = null, int? startLine = null, int? maxLines = null, CancellationToken ct = default);
 
     [Description("Write or update a UTF-8 file inside an isolated worktree (refuses direct writes to the user's primary checkout unless worktreeId is provided).")]
@@ -99,10 +99,10 @@ public interface IInoWorkbench
     [Description("Apply a targeted exact-match substring replacement inside a file in an isolated worktree.")]
     Task<string> ReplaceInFile(string relativePath, string targetText, string replacementText, string worktreeId, CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Extract a fast structural AST outline (classes, widgets, mixins, methods) of a Dart/Flutter .dart source file.")]
+    [Orleans.Concurrency.ReadOnly, Description("Extract a fast structural AST outline (classes, widgets, mixins, methods) of a Dart/Flutter .dart source file.")]
     Task<InoDartOutlineItem[]> DartOutline(string relativePath, string? worktreeId = null, CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Run 'dart analyze' on the Flutter/Dart package (e.g. 'ui') inside the worktree or checkout and return structured diagnostics.")]
+    [Orleans.Concurrency.ReadOnly, Description("Run 'dart analyze' on the Flutter/Dart package (e.g. 'ui') inside the worktree or checkout and return structured diagnostics.")]
     Task<InoDartDiagnostic[]> DartAnalyze(string subDirectory = "ui", string? worktreeId = null, CancellationToken ct = default);
 
     [Description("Run a build, test, or verification command (e.g. 'dotnet', 'dart', 'flutter', 'git') inside an isolated worktree.")]
@@ -112,7 +112,7 @@ public interface IInoWorkbench
     Task<Orchestration> StartCommandWork(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 900, CancellationToken ct = default)
         => throw new NotSupportedException();
 
-    [ReadOnlyCall, Interleaves, Description("Read the captured DevBoxCommandResult of a completed StartCommandWork orchestrationId.")]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave, Description("Read the captured DevBoxCommandResult of a completed StartCommandWork orchestrationId.")]
     Task<DevBoxCommandResult?> ReadCommandWorkResult(string workId, CancellationToken ct = default)
         => Task.FromResult<DevBoxCommandResult?>(null);
 
@@ -120,7 +120,7 @@ public interface IInoWorkbench
     Task<bool> CancelCommandWork(string workId, CancellationToken ct = default)
         => Task.FromResult(false);
 
-    [Interleaves]
+    [Orleans.Concurrency.AlwaysInterleave]
     Task RecordCommandWorkResult(string workId, DevBoxCommandResult result, CancellationToken ct = default)
         => Task.CompletedTask;
 
@@ -136,7 +136,6 @@ public interface IInoWorkbench
         => Task.FromResult(0);
 
     [Description("Delegate a multi-file (>=3 files) software engineering feature, architectural refactor, or creative campaign to the mounted specialist pipeline ('software-engineering' / '@architect' -> '@scrum-master' -> '@developer' -> '@qa', or 'creative-studio' / '@creative-director') tracked durably by IOrchestrator.")]
-    [CoreTool]
     Task<InoDelegatedMissionResult> DelegateMission(
         string goal,
         string targetExperience = "software-engineering",

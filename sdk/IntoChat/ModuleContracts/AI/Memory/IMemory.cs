@@ -36,7 +36,7 @@ public interface IMemory
 {
     const string DefaultKey = "memory";
 
-    [ReadOnlyCall, Interleaves] Task<MemorySnapshot> Read();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemorySnapshot> Read();
 
     [Description("Record a summarized conversation episode.")]
     Task<MemoryEpisode> CaptureEpisode(string agent, string summary, int importance = 5);
@@ -60,29 +60,29 @@ public interface IMemory
     Task<bool> Delete(string itemId, CancellationToken ct = default);
 
     [Description("Export the full memory snapshot for this scope.")]
-    [ReadOnlyCall, Interleaves] Task<MemorySnapshot> Export(CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemorySnapshot> Export(CancellationToken ct = default);
 
     [Description("List durable rules and preferences stored in this memory scope.")]
-    [ReadOnlyCall, Interleaves] Task<MemoryNote[]> ListRules(string? scope = null, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemoryNote[]> ListRules(string? scope = null, CancellationToken ct = default);
 
     [Description("List durable facts stored in this memory scope.")]
-    [ReadOnlyCall, Interleaves] Task<MemoryFact[]> ListFacts(CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemoryFact[]> ListFacts(CancellationToken ct = default);
 
     [Description("Link two entities in the memory graph (for example 'repo:os', 'uses', 'xUnit v3').")]
     Task<MemoryGraphEdge> LinkEntities(string sourceEntity, string relation, string targetEntity, double weight = 1.0);
 
     [Description("Recall the most relevant facts, preferences, and episodes matching the query.")]
-    [ReadOnlyCall, Interleaves] Task<MemoryRecallHit[]> Recall(string query, int limit = 5);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemoryRecallHit[]> Recall(string query, int limit = 5);
 
     [Description("Recall both scoped owner rules (Slot P2) and hybrid top-K memories (Slot P6) for a turn.")]
-    [ReadOnlyCall, Interleaves] Task<MemoryRecallPack> RecallPack(string query, string? activeScope = null, int limit = 5);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemoryRecallPack> RecallPack(string query, string? activeScope = null, int limit = 5);
 
     [Description("Rung 1 of recall: short ranked snippets (lexical, vector, graph, authority and recency) across the scopes this memory may read. Open a hit with ai_memory_expand when its snippet is not enough.")]
-    [ReadOnlyCall, Interleaves] Task<MemorySearchHit[]> Search(string query, int limit = 8, bool ownScopeOnly = false);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemorySearchHit[]> Search(string query, int limit = 8, bool ownScopeOnly = false);
 
     [Description("Rung 2 of recall: the full text of one search hit by its ref, with the items linked to it.")]
-    [ReadOnlyCall, Interleaves] Task<MemoryExpansion> Expand(string hitRef, int neighbors = 4);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemoryExpansion> Expand(string hitRef, int neighbors = 4);
 
     [Description("Rung 3 of recall: the exact entries of one turn (its run id) of an owner-trusted conversation, with up to 'around' neighbouring turns either side.")]
-    [ReadOnlyCall, Interleaves] Task<MemoryTranscript> ReadTranscript(string conversationId, string turnId, int around = 1);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MemoryTranscript> ReadTranscript(string conversationId, string turnId, int around = 1);
 }

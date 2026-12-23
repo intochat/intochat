@@ -72,12 +72,12 @@ public sealed record AppDetail(
 [IntoChat.Contracts.NeuronAlias("apps.store"), IntoChat.Contracts.DefaultNeuronType("apps.store")]
 public interface IAppStore
 {
-    [IntoChat.Access.Public, IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves] Task<IReadOnlyList<GalleryEntry>> List();
+    [IntoChat.Access.Public, Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<IReadOnlyList<GalleryEntry>> List();
     Task<AppInstallOutcome> Get(string publisher, string name);
     Task<AppInstallOutcome> Install(AppInstallRequest request);
     Task<AppInstallOutcome> Update(UpdateRequest request);
     Task<AppInstallOutcome> Remove(string name);
-    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves] Task<AppDetail?> Describe(AppRef reference);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<AppDetail?> Describe(AppRef reference);
     static string Key(string brainId) => $"{brainId}/{Relative}";
     const string Relative = "apps/store";
 }

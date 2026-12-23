@@ -8,7 +8,7 @@ namespace IntoChat.Modules.Linear;
 [Shareable]
 public interface ILinearIssue
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<LinearIssueState> State(CancellationToken ct = default);
 
     Task Transition(string statusName, CancellationToken ct = default);
@@ -24,12 +24,12 @@ public interface ILinearIssue
 [Shareable]
 public interface ILinearProject
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<LinearProjectState> State(CancellationToken ct = default);
 
     Task<LinearMilestoneSummary> EnsureMilestone(string name, string description = "", CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<LinearIssueSummary[]> Issues(string? milestone = null, string? status = null, CancellationToken ct = default);
 }
 
@@ -37,7 +37,7 @@ public interface ILinearProject
 [Shareable]
 public interface ILinearTeam
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<LinearTeamState> State(CancellationToken ct = default);
 
     Task<LinearIssueSummary> CreateIssue(

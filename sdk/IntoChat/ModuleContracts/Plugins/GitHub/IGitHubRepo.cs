@@ -9,13 +9,13 @@ public interface IGitHubRepo
 {
     const string KeyPattern = "{owner}/{repo}";
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<GitHubRepoState> State(CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<GitHubIssueSummary[]> OpenIssues(string? label = null, string? assignee = null, CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<GitHubPrSummary[]> OpenPullRequests(string? baseBranch = null, CancellationToken ct = default);
 
     Task<GitHubIssueSummary> CreateIssue(string title, string body = "", string[]? labels = null, string[]? assignees = null, CancellationToken ct = default);
@@ -28,13 +28,13 @@ public interface IGitHubRepo
 [IntoChat.Access.Internal, DefaultNeuronType("github.repo")]
 public interface IGitHubRepoSync
 {
-    [OneWayCall]
+    [Orleans.Concurrency.OneWay]
     Task SyncMetadata(GitHubRepoState metadata, CancellationToken ct = default);
 
-    [OneWayCall]
+    [Orleans.Concurrency.OneWay]
     Task UpsertIssueSummary(GitHubIssueSummary summary, CancellationToken ct = default);
 
-    [OneWayCall]
+    [Orleans.Concurrency.OneWay]
     Task UpsertPrSummary(GitHubPrSummary summary, CancellationToken ct = default);
 
     Task ReconcileSummaries(GitHubIssueSummary[] issues, GitHubPrSummary[] pullRequests, DateTimeOffset? lastWebhookAt, CancellationToken ct = default);

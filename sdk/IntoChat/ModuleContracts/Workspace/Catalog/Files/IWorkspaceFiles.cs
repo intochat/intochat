@@ -16,11 +16,11 @@ public static class WorkspaceFilesDefaults
 [NeuronAlias(WorkspaceFilesDefaults.TypeName), DefaultNeuronType(WorkspaceFilesDefaults.TypeName)]
 public interface IWorkspaceFiles
 {
-    [ReadOnlyCall] Task<WorkspaceFile?> Find(string path);
+    [Orleans.Concurrency.ReadOnly] Task<WorkspaceFile?> Find(string path);
 
-    [ReadOnlyCall] Task<WorkspaceFile[]> List(string folder);
+    [Orleans.Concurrency.ReadOnly] Task<WorkspaceFile[]> List(string folder);
 
-    [ReadOnlyCall] Task<byte[]?> Read(string path);
+    [Orleans.Concurrency.ReadOnly] Task<byte[]?> Read(string path);
 
     Task<WorkspaceFile> Write(string path, byte[] content);
 }

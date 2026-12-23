@@ -15,11 +15,11 @@ public sealed record AgentAskResult([property: Id(0)] string Answer, [property: 
 [NeuronAlias("ai.ask"), DefaultNeuronType("ai.ask")]
 public interface IAgentAsk
 {
-    [CallTimeout(600000)]
+    [Orleans.ResponseTimeout("00:10:00")]
     [Description("Ask an agent one idempotent question (optionally with scoped MCP toolSources) and persist the answer under this neuron key.")]
     Task<string> Ask(string instructions, string question, string? model = null, string[]? toolSources = null);
 
-    [CallTimeout(600000)]
+    [Orleans.ResponseTimeout("00:10:00")]
     [Description("Invoke a bounded, capability-scoped agent step from a C# skill or workflow with explicit neuron contracts, memory scope, or structured JSON schema.")]
     Task<AgentAskResult> AskAgent(AgentAskRequest request, CancellationToken ct = default);
 }

@@ -114,19 +114,19 @@ public interface IFriends
     Task Revoke(Code code);
     Task Unfriend(AccountId friend);
     Task<Friend[]> List();
-    [Shared, IntoChat.Contracts.Interleaves] Task<bool> IsFriend(AccountId account);
-    [IntoChat.Contracts.Interleaves, IntoChat.Contracts.ReadOnlyCall] Task<AccountId?> AccountOf(BrainId brain);
+    [Shared, Orleans.Concurrency.AlwaysInterleave] Task<bool> IsFriend(AccountId account);
+    [Orleans.Concurrency.AlwaysInterleave, Orleans.Concurrency.ReadOnly] Task<AccountId?> AccountOf(BrainId brain);
     [Shared] Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null, string? avatarUrl = null);
     [Shared] Task Unfriended();
-    [IntoChat.Contracts.ReadOnlyCall] Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly] Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default);
 
-    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<FriendsDirectoryDto> GetDirectory(CancellationToken ct = default);
 
-    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<FriendHandleLookup> LookupHandle(string targetHandle);
 
-    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<FriendHandleSearch> SearchHandles(string prefix, int take = 10);
 
     Task<FriendRequest> SendFriendRequest(string targetHandle, string? note = null);
@@ -136,10 +136,10 @@ public interface IFriends
     Task DeclineFriendRequest(string requestId);
     Task CancelFriendRequest(string requestId, CancellationToken ct = default);
 
-    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<FriendRequest[]> IncomingRequests();
 
-    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<FriendRequest[]> OutgoingRequests();
 
     [Shared] Task ReceiveFriendRequest(FriendRequest request);

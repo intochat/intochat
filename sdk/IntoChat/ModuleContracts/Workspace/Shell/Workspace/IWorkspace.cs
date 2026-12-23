@@ -22,5 +22,5 @@ public interface IWorkspace
     Task<WorkspaceState> NewTab(string? windowId = null, string appId = "ino") => throw new NotSupportedException();
     Task<WorkspaceState> SetPinned(string appId, bool pinned) => throw new NotSupportedException();
     Task<WorkspaceState> ToggleFavourite(string windowId) => throw new NotSupportedException();
-    [IntoChat.Contracts.ReadOnlyCall] Task<WorkspaceState> Read();
+    [Orleans.Concurrency.ReadOnly] Task<WorkspaceState> Read();
 }

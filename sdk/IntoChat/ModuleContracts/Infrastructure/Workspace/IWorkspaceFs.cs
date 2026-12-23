@@ -52,7 +52,7 @@ public interface IWorkspaceFs
 {
     const string DefaultKey = "local";
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     [Description("Read UTF-8 text lines from a file inside consented roots, or detect binary files with CLI inspection guidance.")]
     Task<WorkspaceFileReadResult> Read(
         string path,
@@ -76,14 +76,14 @@ public interface IWorkspaceFs
         bool replaceAll = false,
         CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     [Description("Find files matching a glob pattern inside consented roots while honoring .gitignore and hard-deny rules.")]
     Task<string[]> Glob(
         string pattern,
         string? root = null,
         CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     [Description("Search file contents by regex pattern inside consented roots using ripgrep with a streaming C# fallback.")]
     Task<WorkspaceGrepResult> Grep(
         string pattern,

@@ -31,7 +31,7 @@ public interface IShell
 {
     const string DefaultKey = "local";
 
-    [Interleaves, CallTimeout(300_000)]
+    [Orleans.Concurrency.AlwaysInterleave, Orleans.ResponseTimeout("00:05:00")]
     [Description("Run a command using pwsh, powershell, cmd, bash, zsh, or direct exec inside consented roots with live PATH refresh.")]
     Task<ShellRunResult> Run(
         string command,
@@ -42,7 +42,7 @@ public interface IShell
         bool background = false,
         CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     [Description("Locate an executable on the live refreshed PATH and well-known tool directories.")]
     Task<ShellWhichResult> Which(string command, CancellationToken cancellationToken = default);
 }

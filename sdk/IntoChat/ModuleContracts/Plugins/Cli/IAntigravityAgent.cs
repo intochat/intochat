@@ -57,14 +57,14 @@ public interface IAntigravityAgent
     const string TypeName = "antigravity";
     const string DefaultKey = "agent/antigravity";
 
-    [CallTimeout(300_000)]
+    [Orleans.ResponseTimeout("00:05:00")]
     Task<AgentReply> Ask(AgentTurn turn, CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<string?> CurrentConversationId(CancellationToken ct = default) => Task.FromResult<string?>(null);
 
     [Description("Delegate a task or question to the Antigravity agent CLI (agy). Accepts model names: neon, carbon, helium (or full IDs like gemini-4-neon-low, gemini-4-carbon-low, gemini-helium-low; hydrogen is forbidden by R4 policy) and optional effort (low, medium, high, xhigh).")]
-    [CallTimeout(300_000)]
+    [Orleans.ResponseTimeout("00:05:00")]
     Task<AgentReply> AskPrompt(
         [Description("The prompt or task to send to Antigravity.")] string prompt,
         [Description("Optional model: neon (default gemini-4-neon-low), carbon, helium, or an exact agy model ID.")] string? model = null,

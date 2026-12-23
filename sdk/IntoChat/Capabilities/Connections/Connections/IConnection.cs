@@ -18,7 +18,7 @@ public enum ConnectionStatus
 [NeuronAlias("connection"), ConnectionContract]
 public interface IConnection
 {
-    [ReadOnlyCall] Task<ConnectionView> Read();
+    [Orleans.Concurrency.ReadOnly] Task<ConnectionView> Read();
     Task<ConnectionView> Connect(string authMethodId, string value);
     Task<ConnectionView> Probe();
     Task Disconnect();
@@ -31,13 +31,13 @@ public interface IConnection
 
     [Internal] Task ShareInto(string brainId, string app);
 
-    [Internal, Interleaves] Task<bool> IsSharedInto(string brainId, string app);
+    [Internal, Orleans.Concurrency.AlwaysInterleave] Task<bool> IsSharedInto(string brainId, string app);
 
     [Internal] Task UnshareFrom(string brainId, string app);
 
     [Internal] Task ShareWith(string principalId);
 
-    [Internal, Interleaves] Task<bool> IsSharedWith(string principalId);
+    [Internal, Orleans.Concurrency.AlwaysInterleave] Task<bool> IsSharedWith(string principalId);
 
     [Internal] Task UnshareWith(string principalId);
 }

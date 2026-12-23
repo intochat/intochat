@@ -32,12 +32,12 @@ public interface IFileShares
 {
     Task<WorkspaceShare> Share(string account, string path, ShareRole role);
     Task Unshare(string shareId);
-    [ReadOnlyCall] Task<WorkspaceShare[]> Shares();
+    [Orleans.Concurrency.ReadOnly] Task<WorkspaceShare[]> Shares();
 
-    [Shared, ReadOnlyCall] Task<WorkspaceShare[]> SharedWithCaller();
-    [Shared, ReadOnlyCall] Task<WorkspaceShare> Describe(string shareId);
-    [Shared, ReadOnlyCall] Task<SharedEntry[]> List(string shareId, string? relativePath);
-    [Shared, ReadOnlyCall] Task<byte[]?> Read(string shareId, string? relativePath);
+    [Shared, Orleans.Concurrency.ReadOnly] Task<WorkspaceShare[]> SharedWithCaller();
+    [Shared, Orleans.Concurrency.ReadOnly] Task<WorkspaceShare> Describe(string shareId);
+    [Shared, Orleans.Concurrency.ReadOnly] Task<SharedEntry[]> List(string shareId, string? relativePath);
+    [Shared, Orleans.Concurrency.ReadOnly] Task<byte[]?> Read(string shareId, string? relativePath);
     [Shared] Task<SharedEntry> Write(string shareId, string relativePath, byte[] content);
 }
 
@@ -58,7 +58,7 @@ public interface ISharedWithMe
 
     Task<SharedPointer> Add(string ownerBrain, string shareId);
     Task Forget(string ownerBrain, string shareId);
-    [ReadOnlyCall] Task<SharedPointer[]> Pointers();
+    [Orleans.Concurrency.ReadOnly] Task<SharedPointer[]> Pointers();
     Task<SharedEntry[]> List(string ownerBrain, string shareId, string? relativePath);
     Task<byte[]?> Read(string ownerBrain, string shareId, string? relativePath);
     Task<SharedEntry> Write(string ownerBrain, string shareId, string relativePath, byte[] content);

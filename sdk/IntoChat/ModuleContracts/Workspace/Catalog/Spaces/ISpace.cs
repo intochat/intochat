@@ -124,7 +124,7 @@ public interface ISpace
     const string TypeName = "spaces";
     const string DefaultKey = "main";
 
-    [Shared, ReadOnlyCall, Interleaves]
+    [Shared, Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<SpaceSnapshotDto> GetSnapshot(CancellationToken ct = default);
 
     Task<SpaceSnapshotDto> ConfigureSpace(string title, string? icon = null, string? accentHex = null, CancellationToken ct = default);
@@ -146,7 +146,7 @@ public interface ISpace
 
     Task<string> CreateInviteUri(SpaceRole grantedRole = SpaceRole.Member, TimeSpan? ttl = null, CancellationToken ct = default);
 
-    [Shared, ReadOnlyCall]
+    [Shared, Orleans.Concurrency.ReadOnly]
     Task<SpaceSnapshotDto> RedeemInvite(string inviteUri, string? displayName = null, CancellationToken ct = default);
 
     Task<CrystallizedThreadSkillDto> CrystallizeThreadSkill(string channelId, string title, string? summary = null, CancellationToken ct = default);

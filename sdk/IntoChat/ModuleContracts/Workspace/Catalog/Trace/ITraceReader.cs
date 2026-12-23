@@ -13,6 +13,6 @@ public interface ITraceReader
 
     static DigitalBrain.NeuronId Key(string brain) => new(new DigitalBrain.BrainId(brain), "trace.reader", DefaultKey);
 
-    [IntoChat.Contracts.ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<TracePage> ReadTrace(string traceId, long since, int limit);
 }

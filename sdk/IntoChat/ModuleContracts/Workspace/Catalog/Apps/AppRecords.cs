@@ -15,7 +15,7 @@ public interface IInoRecords
     const string Key = "apps/ino/records";
     const int MaxLinksKept = 200;
 
-    [IntoChat.Contracts.ReadOnlyCall] Task<InoRecords> Read();
+    [Orleans.Concurrency.ReadOnly] Task<InoRecords> Read();
     Task Write(InoRecords records);
 }
 

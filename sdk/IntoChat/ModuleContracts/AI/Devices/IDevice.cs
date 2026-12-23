@@ -19,7 +19,7 @@ public sealed record DeviceView(
 public interface IDevice
 {
     static string Key(string brainId, string machineId) => $"{brainId}/devices/{machineId}";
-    [ReadOnlyCall, Interleaves] Task<DeviceView> Read();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<DeviceView> Read();
     Task Use(ModelRole role, ModelId model);
     Task Install(ModelId model);
     Task Pause(ModelId model);

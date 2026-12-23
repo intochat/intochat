@@ -25,8 +25,8 @@ public partial class NeuronProxy
             _parameters = [.. method.GetParameters().Select(static p => p.ParameterType)];
             _token = Array.IndexOf(_parameters, typeof(CancellationToken));
             ArgumentCount = _parameters.Count(static type => type != typeof(CancellationToken));
-            Shape = new CallShape(method.GetCustomAttribute<CallTimeoutAttribute>()?.Timeout, method.Name);
-            IsDeclaredInterleaved = method.IsDefined(typeof(ReadOnlyCallAttribute), false) || method.IsDefined(typeof(InterleavesAttribute), false);
+            Shape = new CallShape(method.GetCustomAttribute<Orleans.ResponseTimeoutAttribute>()?.Timeout, method.Name);
+            IsDeclaredInterleaved = method.IsDefined(typeof(Orleans.Concurrency.ReadOnlyAttribute), false) || method.IsDefined(typeof(Orleans.Concurrency.AlwaysInterleaveAttribute), false);
         }
 
         public int ArgumentCount { get; }
@@ -58,7 +58,7 @@ public partial class NeuronProxy
     {
         var returnType = method.ReturnType;
         var definition = returnType.IsGenericType ? returnType.GetGenericTypeDefinition() : null;
-        if (method.GetCustomAttribute<OneWayCallAttribute>() is not null) { return DispatchOneWay(method, returnType); }
+        if (method.GetCustomAttribute<Orleans.Concurrency.OneWayAttribute>() is not null) { return DispatchOneWay(method, returnType); }
         if (returnType == typeof(Task)) { return static (proxy, call, shape, token) => proxy.InvokeNone(call, shape, token); }
         if (returnType == typeof(ValueTask)) { return static (proxy, call, shape, token) => new ValueTask(proxy.InvokeNone(call, shape, token)); }
         if (definition == typeof(Task<>)) { return Generic(InvokeValueMethod, returnType); }

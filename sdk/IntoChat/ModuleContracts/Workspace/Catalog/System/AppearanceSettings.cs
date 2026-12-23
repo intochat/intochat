@@ -38,7 +38,7 @@ public interface IAppearanceSettings
 
     static string Key(BrainId brainId) => $"{brainId.Value}/appearance";
 
-    [IntoChat.Contracts.ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<AppearanceSettings> Read(CancellationToken cancellationToken = default);
 
     Task Apply(AppearanceSettings next, CancellationToken cancellationToken = default);

@@ -57,28 +57,28 @@ namespace IntoChat.Modules.Apps.Debugger
 
         static DigitalBrain.NeuronId Key(string brain) => new(new DigitalBrain.BrainId(brain), "creator.reads", DefaultKey);
 
-        [IntoChat.Contracts.ReadOnlyCall]
+        [Orleans.Concurrency.ReadOnly]
         Task<string?> State(string alias);
 
-        [IntoChat.Contracts.ReadOnlyCall]
+        [Orleans.Concurrency.ReadOnly]
         Task<string?> View(string alias);
 
-        [IntoChat.Contracts.ReadOnlyCall]
+        [Orleans.Concurrency.ReadOnly]
         Task<TracePage> Signals(string alias, string? publisher, int limit);
 
-        [IntoChat.Contracts.ReadOnlyCall]
+        [Orleans.Concurrency.ReadOnly]
         Task<TracePage> Failures(string alias, int limit);
 
-        [IntoChat.Contracts.ReadOnlyCall]
+        [Orleans.Concurrency.ReadOnly]
         Task<TraceEntry?> Failing(string alias);
 
-        [IntoChat.Contracts.ReadOnlyCall]
+        [Orleans.Concurrency.ReadOnly]
         Task<BrainTopology> Topology();
 
-        [IntoChat.Contracts.ReadOnlyCall]
+        [Orleans.Concurrency.ReadOnly]
         Task<bool> Loaded(string alias);
 
-        [IntoChat.Contracts.ReadOnlyCall]
+        [Orleans.Concurrency.ReadOnly]
         Task<long> Head();
     }
 }

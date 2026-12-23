@@ -73,7 +73,7 @@ public interface ISkillPackager
         string? outputPath = null,
         CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<SkillSafetyScanReport> VerifyAsync(
         SkillBundle bundle,
         CancellationToken ct = default);

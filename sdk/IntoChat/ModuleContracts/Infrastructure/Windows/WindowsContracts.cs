@@ -10,7 +10,7 @@ namespace IntoChat.Modules.Microsoft.Windows;
 public interface IConsole
 {
     [Description("Run one cmd.exe command line on this Windows machine and return its exit code, standard output and standard error. workingDirectory defaults to the first allowed root.")]
-    [Interleaves, CallTimeout(300_000)]
+    [Orleans.Concurrency.AlwaysInterleave, Orleans.ResponseTimeout("00:05:00")]
     Task<CommandResult> Run(string command, string? workingDirectory = null, int timeoutSeconds = 60, CancellationToken cancellationToken = default);
 }
 
@@ -24,11 +24,11 @@ public sealed record CommandResult(
 public interface IFileSystem
 {
     [Description("Read a text file on this Windows machine. path is absolute or relative to the first allowed root.")]
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<string> Read(string path, CancellationToken cancellationToken = default);
 
     [Description("List the file and folder paths in a folder on this Windows machine.")]
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<string[]> List(string path, CancellationToken cancellationToken = default);
 }
 
@@ -36,11 +36,11 @@ public interface IFileSystem
 public interface IWindows
 {
     [Description("Facts about this Windows machine: id, name, Windows version, processors and memory.")]
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<WindowsFacts> Facts();
 
     [Description("The folders on this machine that files and console commands may use.")]
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<string[]> Roots();
 
     [Description("Allow files and console commands inside a folder on this machine.")]
@@ -79,23 +79,23 @@ public interface IWindowsFolderGateway
 
     Task RevokeAppAsync(string appKey, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<WindowsFolderGrant[]> ListGrantsAsync(CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<FolderEntry[]> ListAsync(string slot, string relativePath = "", CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<string> ReadTextAsync(string slot, string relativePath, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<byte[]> ReadBytesAsync(string slot, string relativePath, CancellationToken cancellationToken = default);
 
     Task WriteTextAsync(string slot, string relativePath, string content, CancellationToken cancellationToken = default);
 
     Task WriteBytesAsync(string slot, string relativePath, byte[] content, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<bool> ExistsAsync(string slot, string relativePath, CancellationToken cancellationToken = default);
 
     Task DeleteAsync(string slot, string relativePath, CancellationToken cancellationToken = default);

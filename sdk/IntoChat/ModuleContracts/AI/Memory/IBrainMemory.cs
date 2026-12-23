@@ -28,15 +28,14 @@ public interface IBrainMemory
     const string DefaultKey = "main";
 
     [Description("Search memories (conversations, calls, meetings, recordings, facts, and preferences) by query and optional person or ISO date window.")]
-    [CoreTool, ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<BrainMemoryHit[]> SearchMemory(string query, string? person = null, string? fromIso = null, string? toIso = null, int limit = 8, CancellationToken ct = default);
 
     [Description("Open full details, transcript excerpts, decisions, and action items for a memory hit id or ref.")]
-    [CoreTool, ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<BrainMemoryDetail?> ReadMemoryDetail(string memoryIdOrRef, CancellationToken ct = default);
 
     [Description("Save a durable fact, user preference, or standing rule ('fact', 'preference', or 'rule').")]
-    [CoreTool]
     Task<string> RememberFactOrRule(string subject, string text, string kind = "fact", string scope = "owner", int importance = 7, CancellationToken ct = default);
 
     [Description("Forget and delete a memory entry, fact, or note by id.")]
@@ -46,10 +45,10 @@ public interface IBrainMemory
     Task<string> UpsertWorkingNote(string slice = "scratchpad", string? content = null, CancellationToken ct = default);
 
     [Description("Fetch a collaborator brief (organization, shared meetings, and open commitments) by name or email.")]
-    [CoreTool, ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default);
 
-    [Internal, ReadOnlyCall, Interleaves]
+    [Internal, Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<BrainMemoryTurnPack> AssembleTurnPack(string query, string? activeScope = "owner", int limit = 8, CancellationToken ct = default);
 
     [Internal]

@@ -86,7 +86,7 @@ public interface IMesh
     const string ModuleId = "mesh";
     const string DefaultKey = "mesh";
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<MeshStatusSnapshot> Status();
 
     Task<MeshStatusSnapshot> RegisterPeer(MeshPeerTarget peer);
@@ -97,7 +97,7 @@ public interface IMesh
 
     Task RecordReplication(long sequence);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<MeshSharedSkillCard[]> ListSharedSkills() => Task.FromResult<MeshSharedSkillCard[]>([]);
 
     Task<MeshSharedSkillReceipt> ShareSkillToPeer(string peerId, MeshSharedSkillCard card)

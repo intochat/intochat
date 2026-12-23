@@ -11,10 +11,10 @@ public interface IFlutter
 {
     const string DefaultKey = "flutter/ui";
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<FlutterWidgetTree> WidgetTree(bool summaryOnly = true, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<FlutterRuntimeErrors> RuntimeErrors(CancellationToken cancellationToken = default);
 
     Task<FlutterReloadResult> HotReload(CancellationToken cancellationToken = default);

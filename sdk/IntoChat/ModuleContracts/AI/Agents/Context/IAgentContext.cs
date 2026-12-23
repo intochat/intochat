@@ -11,7 +11,7 @@ namespace IntoChat.Modules.AI.Agents.Context
         Task Remove(string name);
         Task<bool> Upsert(ContextEntry entry);
         Task<bool> Withdraw(string name);
-        [ReadOnlyCall, Interleaves] Task<ContextSnapshot> Read();
+        [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<ContextSnapshot> Read();
     }
 
     public sealed record EntryProvenance(string Writer, DateTimeOffset At, string Trust);

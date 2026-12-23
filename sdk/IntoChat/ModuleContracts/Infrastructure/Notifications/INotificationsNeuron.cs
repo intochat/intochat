@@ -15,6 +15,6 @@ public interface INotificationsInbox : IntoChat.Sdk.IBrainNotifications
 
     Task ClearAsync(CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<int> UnreadCountAsync(CancellationToken cancellationToken = default);
 }

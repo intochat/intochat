@@ -9,7 +9,7 @@ public interface IResonanceField
 {
     const string DefaultKey = "main";
 
-    [ReadOnlyCall, Description("Evaluate the Graph B System-1 Gate and resonant Knot topology for an utterance.")]
+    [Orleans.Concurrency.ReadOnly, Description("Evaluate the Graph B System-1 Gate and resonant Knot topology for an utterance.")]
     Task<ResonanceFieldGateOutcome> EvaluateTurn(string utterance, string modality = "chat", string anchor = "conversations/main", CancellationToken ct = default);
 
     [Description("Ingest any directory or repository into Graph B as content-addressed Knots, structural ties, and STE-100 Zettel-Knots (tracked via IOrchestrator).")]
@@ -18,7 +18,7 @@ public interface IResonanceField
     [Description("Run Counterfactual 32-Foil Sleep Consolidation on this brain's Resonance Field and seal checkpoints.")]
     Task<GiReadinessSnapshot> Consolidate(int minClusterEpisodes = 2, CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Read live Graph B readiness metrics, promoted rule IDs, and active Knot counts for this brain.")]
+    [Orleans.Concurrency.ReadOnly, Description("Read live Graph B readiness metrics, promoted rule IDs, and active Knot counts for this brain.")]
     Task<GiReadinessSnapshot> Snapshot(CancellationToken ct = default);
 
     [Description("Synchronize all mounted C# reactive skills (ISkill + Gherkin .feature specs) on this brain into Graph B as resonant skill Knots.")]
@@ -33,7 +33,7 @@ public interface IResonanceField
     [Description("Attach non-destructive -1.0f inhibitory edges from a trigger Knot to retired, deleted, or failed Knots.")]
     Task<int> Inhibit(KnotInhibition inhibition, CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Single-hop pre-turn Expertise evaluation: runs Graph B wave propagation, checks Tier-0 System-1 reflexes, pre-hydrates woken [Ref Previews], and returns PreferredTools.")]
+    [Orleans.Concurrency.ReadOnly, Description("Single-hop pre-turn Expertise evaluation: runs Graph B wave propagation, checks Tier-0 System-1 reflexes, pre-hydrates woken [Ref Previews], and returns PreferredTools.")]
     Task<ExpertiseTurnPack> PrepareTurn(
         string utterance,
         string conversationKey = "conversations/main",
@@ -59,7 +59,7 @@ public interface IResonanceField
         bool queueTeacherDistillation = true,
         CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Export generalized STE-100 Zettel-Knots and counterfactual-verified RuleExpressions from this brain (stripped of private transcripts and local paths) for packaging into a portable ExperienceBundle.")]
+    [Orleans.Concurrency.ReadOnly, Description("Export generalized STE-100 Zettel-Knots and counterfactual-verified RuleExpressions from this brain (stripped of private transcripts and local paths) for packaging into a portable ExperienceBundle.")]
     Task<GiExportedExpertisePack> ExportExperienceExpertise(
         string? domainPrefix = null,
         float minQualityScore = 1.0f,
@@ -71,7 +71,7 @@ public interface IResonanceField
         string? experienceAnchor = null,
         CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Export a unified PortableKnowledgeGraph v2 (What: Zettels & SharedNeuronBindings; Weights: +w excitatory & -1.0f inhibitory synapses + CombinatorialRecipes; How: mounted C# ISkill scripts) from this brain's Resonance Field.")]
+    [Orleans.Concurrency.ReadOnly, Description("Export a unified PortableKnowledgeGraph v2 (What: Zettels & SharedNeuronBindings; Weights: +w excitatory & -1.0f inhibitory synapses + CombinatorialRecipes; How: mounted C# ISkill scripts) from this brain's Resonance Field.")]
     Task<PortableKnowledgeGraph> ExportKnowledgeGraph(
         string packId,
         string? domainPrefix = null,

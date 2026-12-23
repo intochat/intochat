@@ -16,6 +16,6 @@ public interface ICallTranscript
 
     Task<int> Append(CallTranscriptLine[] lines, CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<CallTranscriptLine[]> Read(int skip = 0, int take = 500, CancellationToken ct = default);
 }

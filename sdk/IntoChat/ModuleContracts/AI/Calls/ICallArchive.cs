@@ -34,9 +34,9 @@ public interface ICallArchive
 
     [Shared] Task SaveHostedAsync(CallRecordDto record, CallShareDto[] shares, CancellationToken ct = default);
     [Shared] Task ImportAsync(CallRecordDto record, CancellationToken ct = default);
-    [Shared, ReadOnlyCall] Task<CallShareDto[]> PendingForAsync(BrainId participant, CancellationToken ct = default);
-    [Shared, ReadOnlyCall] Task<CallRecordDto?> ReadForAsync(string callId, BrainId participant, CancellationToken ct = default);
+    [Shared, Orleans.Concurrency.ReadOnly] Task<CallShareDto[]> PendingForAsync(BrainId participant, CancellationToken ct = default);
+    [Shared, Orleans.Concurrency.ReadOnly] Task<CallRecordDto?> ReadForAsync(string callId, BrainId participant, CancellationToken ct = default);
     [Shared] Task MarkDeliveredAsync(string shareId, CancellationToken ct = default);
-    [Shared, ReadOnlyCall] Task<CallArchiveItem[]> ListAsync(int take = 50, CancellationToken ct = default);
-    [Shared, ReadOnlyCall] Task<CallRecordDto?> ReadAsync(string callId, CancellationToken ct = default);
+    [Shared, Orleans.Concurrency.ReadOnly] Task<CallArchiveItem[]> ListAsync(int take = 50, CancellationToken ct = default);
+    [Shared, Orleans.Concurrency.ReadOnly] Task<CallRecordDto?> ReadAsync(string callId, CancellationToken ct = default);
 }

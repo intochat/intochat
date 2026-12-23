@@ -20,7 +20,6 @@ public static class ToolSchemas
 {
     private const int MaxToolNameLength = 64;
     private const int MaxSchemaDepth = 6;
-    private static readonly ConcurrentDictionary<string, ToolSchema[]> ByContract = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<Type, IReadOnlyList<ToolSchema>> Cache = new();
     private static readonly JsonSerializerOptions SchemaSerializerOptions = CreateSerializerOptions();
     private static readonly JsonSchemaExporterOptions ExporterOptions = new() { TransformSchemaNode = TransformSchemaNode };
@@ -40,16 +39,10 @@ public static class ToolSchemas
         return new JsonSerializerOptions(JsonSerializerDefaults.Web) { TypeInfoResolver = resolver, Converters = { new JsonStringEnumConverter() } };
     }
 
-    public static void Register(ToolSchema[] schemas)
-    {
-        ArgumentNullException.ThrowIfNull(schemas);
-        foreach (var group in schemas.GroupBy(static schema => schema.Contract, StringComparer.Ordinal)) { ByContract[group.Key] = [.. group]; }
-    }
-
     public static IReadOnlyList<ToolSchema> Of(Type contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        return contract.FullName is { } fullName && ByContract.TryGetValue(fullName, out var registered) ? registered : Cache.GetOrAdd(contract, BuildForContract);
+        return Cache.GetOrAdd(contract, BuildForContract);
     }
 
     public static string SchemaJsonOf(Type signalOrObjectType)
@@ -77,7 +70,7 @@ public static class ToolSchemas
         if (toolName.Length > MaxToolNameLength) { toolName = toolName[..MaxToolNameLength].TrimEnd('_'); }
         var description = overloads.Select(static m => m.GetCustomAttribute<DescriptionAttribute>(inherit: false)?.Description)
             .FirstOrDefault(static d => !string.IsNullOrWhiteSpace(d)) ?? $"{alias}.{methodName}";
-        var readOnly = overloads.All(static m => m.IsDefined(typeof(ReadOnlyCallAttribute), inherit: false));
+        var readOnly = overloads.All(static m => m.IsDefined(typeof(Orleans.Concurrency.ReadOnlyAttribute), inherit: false));
         return new ToolSchema(contractFullName, toolName, methodName, description, BuildParametersJson(overloads, defaultKey, keyPattern), defaultKey, keyPattern, readOnly);
     }
 

@@ -22,12 +22,12 @@ public interface ISourceControlEntity
 {
     const string DefaultKey = "main";
 
-    [ReadOnlyCall, Description("Read a unified diff for a repository or pull request target.")]
+    [Orleans.Concurrency.ReadOnly, Description("Read a unified diff for a repository or pull request target.")]
     Task<string> ReadDiffAsync(
         string target,
         CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("List relative file paths changed for a repository or pull request target.")]
+    [Orleans.Concurrency.ReadOnly, Description("List relative file paths changed for a repository or pull request target.")]
     Task<string[]> ListChangedFilesAsync(
         string target,
         CancellationToken ct = default);

@@ -20,7 +20,7 @@ public interface ISqliteImporters
     const string CalendarId = "calendar";
     const string PlaudId = "plaud";
 
-    [ReadOnlyCall] Task<ImportRecognition> Recognize(string attachmentId, string? expectedImporterId = null, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly] Task<ImportRecognition> Recognize(string attachmentId, string? expectedImporterId = null, CancellationToken ct = default);
     Task<SqliteImportStepResult> ImportPage(string attachmentId, string fileName, string importerId, string conversationKey, string? ownerScriptId = null, CancellationToken ct = default);
     Task<int> Import(string attachmentId, string fileName, string importerId, string conversationKey, string? ownerScriptId = null, CancellationToken ct = default);
 }

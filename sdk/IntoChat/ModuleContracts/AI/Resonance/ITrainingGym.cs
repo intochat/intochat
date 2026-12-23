@@ -43,6 +43,6 @@ public interface ITrainingGym
     [Description("Evaluate held-out curriculum episodes without updating weights and return the held-out BrainIntelligenceScorecard.")]
     Task<BrainIntelligenceScorecard> EvaluateHeldOut(int epoch, CurriculumEpisode[] episodes, CancellationToken ct = default);
 
-    [ReadOnlyCall, Description("Read recorded BrainIntelligenceScorecard snapshots across training epochs.")]
+    [Orleans.Concurrency.ReadOnly, Description("Read recorded BrainIntelligenceScorecard snapshots across training epochs.")]
     Task<BrainIntelligenceScorecard[]> ReadScorecards(CancellationToken ct = default);
 }

@@ -75,7 +75,7 @@ public sealed class RuntimeStabilityV3Facts
         Assert.NotEmpty(mindMethods);
         foreach (var method in mindMethods)
         {
-            Assert.NotNull(method.GetCustomAttribute<InterleavesAttribute>());
+            Assert.NotNull(method.GetCustomAttribute<Orleans.Concurrency.AlwaysInterleaveAttribute>());
         }
 
         var resonanceType = typeof(ResonanceFieldNeuron);
@@ -91,7 +91,7 @@ public sealed class RuntimeStabilityV3Facts
         {
             var method = resonanceType.GetMethod(name);
             Assert.NotNull(method);
-            Assert.NotNull(method!.GetCustomAttribute<InterleavesAttribute>());
+            Assert.NotNull(method!.GetCustomAttribute<Orleans.Concurrency.AlwaysInterleaveAttribute>());
         }
     }
 

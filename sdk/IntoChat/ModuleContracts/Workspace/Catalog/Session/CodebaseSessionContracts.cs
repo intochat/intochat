@@ -27,19 +27,19 @@ public interface ICodebaseSessionView
 {
     const string DefaultKey = "default";
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<CodebaseSelection> Selection(CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<CodebaseTaskItem[]> Tasks(CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<CodebaseSymbolHit[]> Tree(string? repository = null, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<CodebaseFileLine[]> Excerpt(int? aroundLine = null, int radius = 20, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<string?> Repository(CancellationToken cancellationToken = default);
 }
 
@@ -54,7 +54,7 @@ public interface ICodebaseSession
     [Description("Open a repository the brain may read; connects Passenger IDE MCP, loads the worktree and solution path, and refreshes the task projection.")]
     Task<CodebaseSessionInfo> Open(string repository, string? solutionPath = null, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves, Description("Read the whole session: repository, solution, selection, expanded paths, snapshot references and projected tasks.")]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave, Description("Read the whole session: repository, solution, selection, expanded paths, snapshot references and projected tasks.")]
     Task<CodebaseSessionInfo> State(CancellationToken cancellationToken = default);
 
     [Description("Select a file in the session; kind is 'file', 'symbol', 'diagnostic', 'diff-hunk' or 'task'.")]
@@ -71,13 +71,13 @@ public interface ICodebaseSession
     [Description("Expand or collapse a folder path in the session tree.")]
     Task<CodebaseSessionInfo> Expand(string path, bool isExpanded, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves, Description("Search symbols and files in the open repository through Passenger IDE MCP.")]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave, Description("Search symbols and files in the open repository through Passenger IDE MCP.")]
     Task<CodebaseSymbolHit[]> Search(string query, int limit = 25, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves, Description("Refresh the read-only projection of IOrchestrator tasks.")]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave, Description("Refresh the read-only projection of IOrchestrator tasks.")]
     Task<CodebaseTaskItem[]> RefreshTasks(CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves, Description("Read the lines around the selected line (or the requested line) of the selected file.")]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave, Description("Read the lines around the selected line (or the requested line) of the selected file.")]
     Task<CodebaseFileLine[]> ReadLines(int? aroundLine = null, int radius = 20, CancellationToken cancellationToken = default);
 
     [Description("Cancel a durable orchestration task through IOrchestrator.Steer (gated by the orchestrator contract's caller rules).")]
@@ -110,7 +110,7 @@ public interface ICodebaseSession
         CancellationToken cancellationToken = default)
         => Task.FromResult(new CodebaseBuildOracleReport(false, -1, [], string.Empty, "Build oracle not implemented in this stub.", null));
 
-    [ReadOnlyCall, Interleaves, Description("Build a 3-tier Codebase Architecture Atlas (Bounded Contexts/Layers -> Modules/Aggregates -> Hotspot Files & Call Graph) enriched with active IOrchestrator tasks and Graph B Zettels/inhibitions.")]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave, Description("Build a 3-tier Codebase Architecture Atlas (Bounded Contexts/Layers -> Modules/Aggregates -> Hotspot Files & Call Graph) enriched with active IOrchestrator tasks and Graph B Zettels/inhibitions.")]
     Task<CodebaseAtlasSnapshot> BuildAtlas(
         string? focusPath = null,
         CancellationToken cancellationToken = default)

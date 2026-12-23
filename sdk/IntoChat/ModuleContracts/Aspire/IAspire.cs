@@ -34,13 +34,13 @@ public interface IAspire
 {
     const string KeyPattern = "diagnostics/aspire";
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<AspireResources> Resources();
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<string[]> ConsoleLog(string resource, int tail = 50);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<AspireTelemetrySnapshot> TelemetrySnapshot(string? resourceFilter = null, int limit = 100)
         => Task.FromResult(new AspireTelemetrySnapshot([], [], 0, 0));
 

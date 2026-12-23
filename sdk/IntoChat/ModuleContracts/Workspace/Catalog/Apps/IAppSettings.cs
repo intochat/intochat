@@ -12,7 +12,7 @@ public interface IAppSettings
 
     static NeuronId NeuronIdOf(BrainId brain, string app) => new(brain, TypeNameOf(app), $"app-settings/{app}");
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<AppSettingsPage> Read(CancellationToken ct = default);
 
     Task<AppSettingsPage> Apply(AppSettingChange change, CancellationToken ct = default);

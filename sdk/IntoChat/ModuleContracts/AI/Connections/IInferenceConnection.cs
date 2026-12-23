@@ -68,13 +68,13 @@ public interface IInferenceConnection : IConnection
         return connectionId.Length is > 0 and <= 64 && modelId.Length is > 0 and <= 200;
     }
 
-    [CallTimeout(30_000)] Task<InferenceNodeView> ConfigureNode(InferenceNodeConfig config, CancellationToken ct = default);
-    [ReadOnlyCall, Interleaves] Task<InferenceNodeView> ReadNode(CancellationToken ct = default);
-    [CallTimeout(120_000)] Task<InferenceChatReply> CompleteChat(InferenceChatRequest request, CancellationToken ct = default);
-    [CallTimeout(120_000)] IAsyncEnumerable<InferenceChatStreamUpdate> StreamChat(InferenceChatRequest request, CancellationToken ct = default);
-    [CallTimeout(60_000)] Task<float[][]> GenerateEmbeddings(string modelId, string[] inputs, CancellationToken ct = default);
-    [CallTimeout(60_000)] Task<string> TranscribeAudio(string modelId, byte[] wavBytes, string? language = null, CancellationToken ct = default);
-    [CallTimeout(60_000)] Task<byte[]> SynthesizeSpeech(string modelId, string text, string? voice = null, CancellationToken ct = default);
+    [Orleans.ResponseTimeout("00:00:30")] Task<InferenceNodeView> ConfigureNode(InferenceNodeConfig config, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<InferenceNodeView> ReadNode(CancellationToken ct = default);
+    [Orleans.ResponseTimeout("00:02:00")] Task<InferenceChatReply> CompleteChat(InferenceChatRequest request, CancellationToken ct = default);
+    [Orleans.ResponseTimeout("00:02:00")] IAsyncEnumerable<InferenceChatStreamUpdate> StreamChat(InferenceChatRequest request, CancellationToken ct = default);
+    [Orleans.ResponseTimeout("00:01:00")] Task<float[][]> GenerateEmbeddings(string modelId, string[] inputs, CancellationToken ct = default);
+    [Orleans.ResponseTimeout("00:01:00")] Task<string> TranscribeAudio(string modelId, byte[] wavBytes, string? language = null, CancellationToken ct = default);
+    [Orleans.ResponseTimeout("00:01:00")] Task<byte[]> SynthesizeSpeech(string modelId, string text, string? voice = null, CancellationToken ct = default);
 }
 
 [GenerateSerializer, Alias("ai.inference-node-chat-msg")]

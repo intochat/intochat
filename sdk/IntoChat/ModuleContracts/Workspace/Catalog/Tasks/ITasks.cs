@@ -83,14 +83,11 @@ public interface ITasks
 
     static NeuronId Key(BrainId brain) => new(brain, "tasks", DefaultKey);
 
-    [ReadOnlyCall, Interleaves]
-    [CoreTool]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<TaskRecord[]> List(TaskStatus? status = null);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<TaskRecord?> Read(string taskId);
-
-    [CoreTool]
     Task<TaskRecord> Create(
         string title,
         string description = "",

@@ -109,7 +109,7 @@ public interface IRelateGraph
     const string TypeName = "relate.graph";
     const string DefaultKey = "default";
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<RelateQueryResult> QueryRead(
         string cypher,
         IReadOnlyDictionary<string, object?>? parameters = null,
@@ -145,7 +145,7 @@ public interface IRelateGraph
         IReadOnlyDictionary<string, object?>? properties = null,
         CancellationToken ct = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<RelateGraphSnapshot> SnapshotAsync(
         int maxNodes = 250,
         int maxRelationships = 500,
@@ -160,14 +160,14 @@ public interface IRelateGraphRead
     const string TypeName = "relate.graph.read";
     const string DefaultKey = "default";
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<RelateQueryResult> QueryRead(
         string cypher,
         IReadOnlyDictionary<string, object?>? parameters = null,
         int maxRows = 100,
         CancellationToken ct = default);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<RelateGraphSnapshot> Snapshot(
         int maxNodes = 100,
         int maxRelationships = 200,

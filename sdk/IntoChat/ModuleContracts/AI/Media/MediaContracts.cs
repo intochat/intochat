@@ -28,15 +28,15 @@ public interface IImageGeneration
 [NeuronAlias("ai.media.IImageGenerator"), DefaultNeuronType("imagegeneratorneuron")]
 public interface IImageGenerator
 {
-    [ReadOnlyCall] Task<MediaCapabilities> Describe();
-    [CallTimeout(600000)] Task<ImageGenerationResult> Generate(ImageGenerationRequest request, CancellationToken cancellationToken = default);
+    [Orleans.Concurrency.ReadOnly] Task<MediaCapabilities> Describe();
+    [Orleans.ResponseTimeout("00:10:00")] Task<ImageGenerationResult> Generate(ImageGenerationRequest request, CancellationToken cancellationToken = default);
 }
 
 [NeuronAlias("ai.media.IEmbeddingModel"), DefaultNeuronType("embeddingneuron")]
 public interface IEmbeddingModel
 {
-    [ReadOnlyCall] Task<MediaCapabilities> Describe();
-    [CallTimeout(600000)] Task<EmbeddingResult> Embed(EmbeddingRequest request, CancellationToken cancellationToken = default);
+    [Orleans.Concurrency.ReadOnly] Task<MediaCapabilities> Describe();
+    [Orleans.ResponseTimeout("00:10:00")] Task<EmbeddingResult> Embed(EmbeddingRequest request, CancellationToken cancellationToken = default);
 }
 
 [Signal("ai.media.ImageGenerated")] public sealed record ImageGenerated(Guid OperationId, string Model) : Signal;

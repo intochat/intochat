@@ -92,7 +92,7 @@ public interface IAspireHost
 {
     Task<DevBoxAspireStatus> Start(string? appHostRelativePath = null, string[]? extraArgs = null, CancellationToken ct = default);
     Task<DevBoxAspireStatus> Stop(CancellationToken ct = default);
-    [ReadOnlyCall] Task<DevBoxAspireResource[]> Resources(CancellationToken ct = default);
-    [ReadOnlyCall] Task<DevBoxAspireSpan[]> Traces(int limit = 100, bool errorsOnly = false, CancellationToken ct = default);
-    [ReadOnlyCall] Task<DevBoxAspireLogLine[]> Logs(string? resource = null, int tail = 200, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly] Task<DevBoxAspireResource[]> Resources(CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly] Task<DevBoxAspireSpan[]> Traces(int limit = 100, bool errorsOnly = false, CancellationToken ct = default);
+    [Orleans.Concurrency.ReadOnly] Task<DevBoxAspireLogLine[]> Logs(string? resource = null, int tail = 200, CancellationToken ct = default);
 }

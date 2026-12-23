@@ -8,13 +8,13 @@ public interface IArtCraftStudio
 {
     const string StudioKey = "artcraft";
 
-    [CallTimeout(120000)] Task<ArtCraftSession> Open(string app, CancellationToken ct = default);
+    [Orleans.ResponseTimeout("00:02:00")] Task<ArtCraftSession> Open(string app, CancellationToken ct = default);
 
-    [CallTimeout(120000)] Task<IReadOnlyList<ToolDescriptor>> ListTools(string app, string? filter = null, CancellationToken ct = default);
+    [Orleans.ResponseTimeout("00:02:00")] Task<IReadOnlyList<ToolDescriptor>> ListTools(string app, string? filter = null, CancellationToken ct = default);
 
-    [CallTimeout(120000)] Task<ToolResult> RunTool(string app, string toolName, string argsJson = "{}", CancellationToken ct = default);
+    [Orleans.ResponseTimeout("00:02:00")] Task<ToolResult> RunTool(string app, string toolName, string argsJson = "{}", CancellationToken ct = default);
 
-    [CallTimeout(120000)]
+    [Orleans.ResponseTimeout("00:02:00")]
     Task<StudioEditResult> EditDocument(
         string app,
         string documentPath,
