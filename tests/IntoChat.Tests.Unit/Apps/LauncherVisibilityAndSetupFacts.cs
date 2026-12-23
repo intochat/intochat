@@ -77,7 +77,6 @@ public sealed class LauncherVisibilityAndSetupFacts
             IntoChat.Tests.TestEdge.Authority.Person("local", "local", OwnerBrain));
         RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Apps.Data.DataStudioApp).Assembly.ManifestModule.ModuleHandle);
-        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.SystemLifecycle.Screens.OsInstallerApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly.ManifestModule.ModuleHandle);
         CompiledApps.Register(typeof(DependentProbeScreen), static () => DependentProbeScreen.Bundle);
         CompiledApps.Register(typeof(ConcreteDependentProbeScreen), static () => ConcreteDependentProbeScreen.Bundle);
@@ -151,68 +150,6 @@ public sealed class LauncherVisibilityAndSetupFacts
         Assert.False(cloudPolicy.Visible("aspire", AppVisibilityPolicy.DeveloperCategory, null, OwnerBrain.Value));
         Assert.False(cloudPolicy.Visible("devui", AppVisibilityPolicy.DeveloperCategory, null, OwnerBrain.Value));
         Assert.False(cloudPolicy.Visible("orleans", AppVisibilityPolicy.DeveloperCategory, null, OwnerBrain.Value));
-    }
-
-    [Fact]
-    public async Task InstalledAppsNeuron_HidesInstallerOnDesktop_UnlessExplicitlyEnabled_AndDoesNotBypassAvailability()
-    {
-        using var person = IntoChat.Tests.TestEdge.Authority.Enter(
-            IntoChat.Tests.TestEdge.Authority.Person("local", "local", OwnerBrain));
-        RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
-        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Apps.Data.DataStudioApp).Assembly.ManifestModule.ModuleHandle);
-        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.SystemLifecycle.Screens.OsInstallerApp).Assembly.ManifestModule.ModuleHandle);
-        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly.ManifestModule.ModuleHandle);
-
-        // 1. Default desktop hides app.installer and excludes NeedsProvisioning apps via FeatureCatalog.Availability.
-        var defaultCatalog = new FeatureCatalog(
-            [
-                typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly,
-                typeof(SettingsApp).Assembly,
-                typeof(IntoChat.Apps.Data.DataStudioApp).Assembly,
-                typeof(IntoChat.SystemLifecycle.Screens.OsInstallerApp).Assembly,
-            ],
-            isNeuronTypeHosted: static n => !string.Equals(n, "app.data", StringComparison.Ordinal));
-        var defaultServices = new ServiceCollection()
-            .AddSingleton(defaultCatalog)
-            .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
-            .BuildServiceProvider();
-
-        await using (var os = TestHost.Local(o => o.Services = defaultServices))
-        {
-            os.Register<InstalledAppsNeuron>();
-            var tiles = await os.Get<IInstalledApps>(new NeuronId(OwnerBrain, "apps.installed", IInstalledApps.DefaultKey)).List();
-
-            Assert.DoesNotContain(tiles, static t => string.Equals(t.Id, "installer", StringComparison.OrdinalIgnoreCase));
-            Assert.DoesNotContain(tiles, static t => string.Equals(t.Id, "data", StringComparison.OrdinalIgnoreCase));
-            Assert.DoesNotContain(tiles, static t => string.Equals(t.Id, "dependent-probe", StringComparison.OrdinalIgnoreCase));
-            Assert.Contains(tiles, static t => string.Equals(t.Id, "settings", StringComparison.OrdinalIgnoreCase));
-        }
-
-        // 2. Explicit INTOCHAT_ENABLE_INSTALLER=1 surfaces app.installer in the launcher.
-        var installerConfig = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["INTOCHAT_ENABLE_INSTALLER"] = "1",
-            })
-            .Build();
-        var installerServices = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog(
-            [
-                typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly,
-                typeof(SettingsApp).Assembly,
-                typeof(IntoChat.Apps.Data.DataStudioApp).Assembly,
-                typeof(IntoChat.SystemLifecycle.Screens.OsInstallerApp).Assembly,
-            ]))
-            .AddSingleton<IConfiguration>(installerConfig)
-            .BuildServiceProvider();
-
-        await using (var os = TestHost.Local(o => o.Services = installerServices))
-        {
-            os.Register<InstalledAppsNeuron>();
-            var tiles = await os.Get<IInstalledApps>(new NeuronId(OwnerBrain, "apps.installed", IInstalledApps.DefaultKey)).List();
-
-            Assert.Contains(tiles, static t => string.Equals(t.Id, "installer", StringComparison.OrdinalIgnoreCase));
-        }
     }
 
     [Fact]

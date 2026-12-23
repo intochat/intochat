@@ -26,6 +26,4 @@ public sealed class ShellModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Apps.
 
 public sealed class StudiosModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Studios.StudiosModule>;
 
-public sealed class SystemLifecycleModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.SystemLifecycle.SystemLifecycleModule>;
-
 public sealed class WorkspaceModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.Apps.WorkspaceModule>;

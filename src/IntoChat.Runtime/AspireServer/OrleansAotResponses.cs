@@ -34,8 +34,10 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.UI.StatusKind>(services);
         AddEnum<IntoChat.Modules.AI.Agents.AgentFailure>(services);
         AddEnum<IntoChat.Modules.AI.Agents.AgentRunStatus>(services);
-        AddEnum<IntoChat.Modules.Flutter.Conversations.ThreadTrustPosture>(services);
-        AddEnum<IntoChat.Modules.Flutter.Conversations.ThreadKind>(services);
+        AddEnum<IntoChat.Chat.ThreadTrustPosture>(services);
+        AddEnum<IntoChat.Chat.ThreadKind>(services);
+        AddNullableValue<IntoChat.Chat.ThreadKind>(services);
+        AddEnum<IntoChat.Chat.ChatThreadAction>(services);
         AddEnum<IntoChat.Modules.AI.Inference.CapabilitySupport>(services);
         AddEnum<IntoChat.Modules.AI.Media.MediaOperation>(services);
         AddEnum<IntoChat.Modules.AI.Memory.MemorySourceKind>(services);
@@ -73,7 +75,7 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Modules.Devices.InstallState>(services);
         AddEnum<IntoChat.Accelerator>(services);
         AddEnum<IntoChat.Modules.Devices.Fit>(services);
-        AddEnum<IntoChat.Modules.Flutter.Conversations.Visibility>(services);
+        AddEnum<IntoChat.Chat.Visibility>(services);
         AddEnum<IntoChat.Modules.Google.Gmail.GmailDraftOperationStatus>(services);
         AddEnum<IntoChat.Modules.Google.Gmail.GmailAccountingStatus>(services);
         AddEnum<IntoChat.Modules.Postgres.PostgresIsolation>(services);
@@ -82,10 +84,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Host.Custody.MasterKeyCustodyKind>(services);
         AddEnum<IntoChat.ComputeFabric.ComputePriority>(services);
         AddEnum<IntoChat.ComputeFabric.ComputeBackendKind>(services);
-        AddEnum<IntoChat.SystemLifecycle.OsSlot>(services);
-        AddEnum<IntoChat.SystemLifecycle.SystemUpdatePhase>(services);
-        AddEnum<IntoChat.SystemLifecycle.OsInstallPhase>(services);
-        AddEnum<IntoChat.SystemLifecycle.OsInstallLayoutMode>(services);
         AddEnum<IntoChat.Graph.KnotModality>(services);
         AddNullableValue<IntoChat.Graph.KnotModality>(services);
     }
@@ -166,8 +164,8 @@ internal static partial class OrleansAotResponses
         AddNullableValue<IntoChat.Modules.Devices.RuntimeId>(services);
         AddValue<IntoChat.Capabilities.Identity.AccountId>(services);
         AddNullableValue<IntoChat.Capabilities.Identity.AccountId>(services);
-        AddValue<IntoChat.Modules.Flutter.Conversations.EntryId>(services);
-        AddNullableValue<IntoChat.Modules.Flutter.Conversations.EntryId>(services);
+        AddValue<IntoChat.Chat.EntryId>(services);
+        AddNullableValue<IntoChat.Chat.EntryId>(services);
         AddValue<IntoChat.Host.Primitives.SafeRelativePath>(services);
         AddNullableValue<IntoChat.Host.Primitives.SafeRelativePath>(services);
         AddValue<IntoChat.Modules.Apps.Installations.CapabilityRef>(services);

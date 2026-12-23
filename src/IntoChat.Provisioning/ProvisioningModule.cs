@@ -11,7 +11,6 @@ using IntoChat.Modules.Devices;
 using IntoChat.Modules.Infrastructure.HostEdge;
 using IntoChat.Modules.Microsoft.Windows;
 using IntoChat.Modules.Plugins;
-using IntoChat.SystemLifecycle;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -31,7 +30,6 @@ public sealed partial class ProvisioningModule : IModule
                 PluginsModule.ManifestName,
                 ComputeFabricModule.ManifestName,
                 CiRunnersModule.ManifestName,
-                SystemLifecycleModule.ManifestName,
                 BrowserModule.ManifestName,
                 "host-edge",
                 "windows",
@@ -40,7 +38,6 @@ public sealed partial class ProvisioningModule : IModule
             [
                 Setting.Of<ComputeFabricOptions>(ModuleConfiguration.ModuleOptionsSection(ComputeFabricModule.ManifestName)),
                 Setting.Of<CiRunnerOptions>(ModuleConfiguration.ModuleOptionsSection(CiRunnersModule.ManifestName)),
-                Setting.Of<SystemLifecycleOptions>(ModuleConfiguration.ModuleOptionsSection(SystemLifecycleModule.ManifestName)),
                 Setting.Of<WindowsOptions>(ModuleConfiguration.ModuleOptionsSection(WindowsHosting.ManifestName)),
             ],
             Connectors = [WindowsHosting.Connector],
@@ -63,7 +60,6 @@ public sealed partial class ProvisioningModule : IModule
         HostEdgeHosting.ConfigureServices(services, configuration);
         ComputeFabricModule.ConfigureServices(services, configuration);
         CiRunnersModule.ConfigureServices(services, configuration);
-        SystemLifecycleModule.ConfigureServices(services, configuration);
         PluginsModule.ConfigureServices(services, configuration);
         BrowserModule.ConfigureServices(services, configuration);
         ConfigureWindowsIfEnabled(services, configuration);

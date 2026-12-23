@@ -2,7 +2,6 @@ using IntoChat.Host.Custody.PinVault;
 using IntoChat.Host.Strategies;
 using IntoChat.Kernel;
 using IntoChat.Kernel.Composition.Kernel;
-using IntoChat.SystemLifecycle.Domain;
 
 if (args.Length > 0 && string.Equals(args[0], PinVaultCliLauncher.CustodyWrapFlag, StringComparison.Ordinal))
 {
@@ -28,7 +27,6 @@ if (args.Length > 0 && string.Equals(args[0], PinVaultCliLauncher.PinReceiverFla
 var isPid1 = args.Any(static a => string.Equals(a, "--pid1", StringComparison.Ordinal));
 WebApplication? app = null;
 IBootstrapStrategy? bootstrap = null;
-Pid1Supervisor? pid1Supervisor = null;
 try
 {
     bootstrap = KernelBootstrapHosting.SelectBootstrapStrategy(args);
@@ -39,12 +37,6 @@ try
     app = builder.Build();
     app.MapIntoChatOSKernel();
     bootstrap.OnApplicationBuilt(app);
-
-    if (isPid1)
-    {
-        pid1Supervisor = app.Services.GetRequiredService<Pid1Supervisor>();
-        _ = pid1Supervisor.StartAll();
-    }
 
     Environment.ExitCode = await app.RunIntoChatOSKernelAsync(args);
     bootstrap.MarkIntentionalShutdown();
@@ -65,8 +57,6 @@ catch (Exception ex) when (ex is not OutOfMemoryException)
 }
 finally
 {
-    pid1Supervisor?.ShutdownAllGracefully();
-
     if (app is not null)
     {
         await app.DisposeAsync();

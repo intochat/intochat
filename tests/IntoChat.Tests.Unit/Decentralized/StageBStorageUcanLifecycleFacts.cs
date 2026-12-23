@@ -2,9 +2,6 @@ using System.Security.Cryptography;
 using DigitalBrain;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Mesh.Domain;
-using IntoChat.SystemLifecycle;
-using IntoChat.SystemLifecycle.Domain;
-using Org.BouncyCastle.Crypto.Parameters;
 
 namespace IntoChat.Tests.Unit.Decentralized;
 
@@ -99,50 +96,6 @@ public sealed class StageBStorageUcanLifecycleFacts
         Assert.False((await sut.VerifyChainAsync([ttlExceeded], MeshScopes.ShardRead, verifier, now, ct)).IsValid);
         Assert.False((await sut.VerifyChainAsync([revoked], MeshScopes.ShardRead, verifier, now, ct)).IsValid);
         Assert.False((await sut.VerifyChainAsync([validRoot, escalatedLeaf], MeshScopes.ShardReadWrite, verifier, now, ct)).IsValid);
-    }
-
-    [Fact]
-    public void LoaderEntryOneShotPlanner_DoesNotMutateLoaderConfDuringTrialBootAndSupportsRollback()
-    {
-        var planner = new LoaderEntryOneShotPlanner();
-
-        var trial = planner.PlanTrialBoot(OsSlot.SlotA);
-        Assert.Equal(SlotSwitchAction.StageTrialBoot, trial.Action);
-        Assert.Equal(OsSlot.SlotB, trial.TargetSlot);
-        Assert.False(trial.LoaderConf.ShouldWrite);
-        Assert.Null(trial.LoaderConf.Content);
-        Assert.False(trial.EfiVariable.ClearVariable);
-        Assert.True(trial.AutoRollbackOnUnhealthyBoot);
-
-        var rollback = planner.RollbackToActiveSlot(OsSlot.SlotA);
-        Assert.Equal(SlotSwitchAction.RollbackToActiveSlot, rollback.Action);
-        Assert.Equal(OsSlot.SlotA, rollback.TargetSlot);
-        Assert.True(rollback.EfiVariable.ClearVariable);
-        Assert.False(rollback.LoaderConf.ShouldWrite);
-    }
-
-    [Fact]
-    public void Tpm2PolicyAuthorizePlan_VerifiesSignedPcr11OtaSurvivalPolicy()
-    {
-        var privateSeed = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
-        var publicKey = new Ed25519PrivateKeyParameters(privateSeed, 0).GeneratePublicKey().GetEncoded();
-        var pcr11Hex = new string('a', Tpm2PolicyAuthorizePlan.Sha256HexLength);
-
-        var descriptor = Tpm2PolicyAuthorizePlan.CreateSignedDescriptor(
-            "1.4.0", securityEpoch: 7, pcr11Hex, "release-key-1", privateSeed);
-        var plan = new Tpm2PolicyAuthorizePlan([publicKey]);
-
-        var ok = plan.VerifyForOtaSurvival(descriptor, minimumSecurityEpoch: 7);
-        Assert.True(ok.IsValid);
-        Assert.Null(ok.FailureReason);
-        Assert.Equal(descriptor.PolicyDigestHex, ok.ComputedPolicyDigestHex);
-
-        var rollbackRejected = plan.VerifyForOtaSurvival(descriptor, minimumSecurityEpoch: 8);
-        Assert.False(rollbackRejected.IsValid);
-
-        var tampered = descriptor with { ExpectedPcr11DigestHex = new string('b', Tpm2PolicyAuthorizePlan.Sha256HexLength) };
-        var tamperedRejected = plan.VerifyForOtaSurvival(tampered, minimumSecurityEpoch: 7);
-        Assert.False(tamperedRejected.IsValid);
     }
 
     private static DelegatedCapabilityToken CreateToken(
