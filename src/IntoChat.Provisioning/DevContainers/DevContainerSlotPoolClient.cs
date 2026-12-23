@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using IntoChat.Boot.Contracts;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Host.Execution;
 using IntoChat.Modules.Apps;
@@ -115,7 +116,11 @@ internal sealed class DevContainerSlotPoolClient : ICompartmentSlotPool, IOrches
         ArgumentNullException.ThrowIfNull(command);
         if (command.Count == 0) { throw new ArgumentException("Exec command cannot be empty.", nameof(command)); }
         var leaseToken = await ResolveLeaseTokenAsync(normalizedHolder, slotId.Trim(), ct).ConfigureAwait(false);
-        var sanitizedEnv = environment is { Count: > 0 } ? SlotProxyAuthBridge.BuildSanitizedSlotEnvironment(environment) : null;
+        var sanitizedEnv = environment is { Count: > 0 }
+            ? environment
+                .Where(static kv => !ChildEnvironmentPolicy.IsBlockedSecretVariableName(kv.Key))
+                .ToDictionary(static kv => kv.Key, static kv => kv.Value, StringComparer.Ordinal)
+            : null;
         if (sanitizedEnv is { Count: 0 }) { sanitizedEnv = null; }
         var payload = DevContainerSlotPoolHelpers.SerializePayload(
             new OrchestratorExecRequest(slotId.Trim(), leaseToken, [.. command], string.IsNullOrWhiteSpace(workingDirectory) ? null : workingDirectory.Trim(), Env: sanitizedEnv),

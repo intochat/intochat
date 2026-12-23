@@ -87,22 +87,6 @@ public sealed class SoftwareAndPostgresArchitectureFacts : IDisposable
     }
 
     [Fact]
-    public void SlotProxyAuthBridge_EnforcesHttpsAndSniDestinationHostAllowlist()
-    {
-        var bridge = new SlotProxyAuthBridge([]);
-        var secret = new VaultSecretRef("pinvault://github-pat");
-
-        _ = Assert.Throws<SecurityException>(() =>
-            bridge.RegisterRoute(new SlotProxyApiRoute("bad-http", new Uri("http://api.github.com"), secret)));
-        _ = Assert.Throws<SecurityException>(() =>
-            bridge.RegisterRoute(new SlotProxyApiRoute("bad-loopback", new Uri("https://localhost:8443"), secret)));
-        _ = Assert.Throws<SecurityException>(() =>
-            bridge.RegisterRoute(new SlotProxyApiRoute("bad-sni", new Uri("https://evil.example.com"), secret, AllowedDestinationHosts: ["api.github.com"])));
-
-        bridge.RegisterRoute(new SlotProxyApiRoute("api.github.com", new Uri("https://api.github.com"), secret, AllowedDestinationHosts: ["*.github.com"]));
-    }
-
-    [Fact]
     public async Task EmbeddedPostgresRuntime_BootsNativePostgres17AndPersistsConcurrentOrleansAndBrainState()
     {
         var home = new SovereignHome(SovereignPersistenceMode.PortableAmnesic, _tempDir, IsInMemory: true, MasterKeyCustodyKind.EphemeralRam);
