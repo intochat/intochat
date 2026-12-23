@@ -361,7 +361,7 @@ public sealed class SandboxEndToEndIntegrationFacts
     }
 
     [Fact]
-    public void LinuxLocalSandboxConfinementSpecEnforcesZeroNetworkBubblewrapUnshareNetAndZeroTcpListeners()
+    public void LinuxLocalSandboxProcessRequestUsesUnixSocketAndZeroTcpListeners()
     {
         var tempAssemblyDir = Directory.CreateTempSubdirectory("intochat-sbx-it-asm-");
         var tempWorkDir = Directory.CreateTempSubdirectory("intochat-sbx-it-work-");
@@ -375,23 +375,19 @@ public sealed class SandboxEndToEndIntegrationFacts
             Assert.DoesNotContain("http://127.0.0.1:0", posixLaunch.Arguments);
 
             var edgeUds = IntoChat.Host.Http.UnixSocketReadinessProbe.ToUnixUri(Path.Combine(tempWorkDir.FullName, "edge", "edge.sock"));
-            var posixSpec = HttpSandboxRuntimeBridge.BuildLocalConfinementSpec(
+            var posixRequest = HttpSandboxRuntimeBridge.BuildLocalProcessRequest(
                 posixLaunch,
                 fakeAssembly,
                 tempAssemblyDir.FullName,
                 tempWorkDir.FullName,
                 enrollKey: "it-enroll",
                 kernelCallbackUrl: edgeUds,
-                sandboxId: "sandbox-zero-net-it",
                 isWindows: false);
 
-            Assert.Equal(IntoChat.Host.Execution.NetworkPolicy.None, posixSpec.Network);
-            Assert.False(posixSpec.CleanEnvironment.ContainsKey("ASPNETCORE_URLS"));
-            Assert.True(posixSpec.CleanEnvironment.ContainsKey("SANDBOX_UNIX_SOCKET"));
-
-            var bwrapArgs = IntoChat.Host.Execution.PosixSandboxCommandBuilder.BuildBubblewrapArguments(posixSpec);
-            Assert.Contains("--unshare-net", bwrapArgs);
-            Assert.DoesNotContain("/etc/resolv.conf", bwrapArgs);
+            Assert.NotNull(posixRequest.Environment);
+            Assert.False(posixRequest.Environment!.ContainsKey("ASPNETCORE_URLS"));
+            Assert.True(posixRequest.Environment.ContainsKey("SANDBOX_UNIX_SOCKET"));
+            Assert.True(posixRequest.KillWithParent);
         }
         finally
         {

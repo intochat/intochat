@@ -8,8 +8,6 @@ internal sealed class LocalConfinedSandboxHost(
     IOptions<SandboxOptions> options,
     IServiceProvider services,
     ILogger logger,
-    IConfinedProcessRunner? confinedProcessRunner = null,
-    ILoggerFactory? loggerFactory = null,
     TimeProvider? timeProvider = null) : IAsyncDisposable
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? services.GetService<TimeProvider>() ?? TimeProvider.System;
@@ -17,8 +15,6 @@ internal sealed class LocalConfinedSandboxHost(
     private LocalWorkerSession? _session;
     private int _disposed;
 
-    internal ConfinementMode? ActiveConfinementMode => _session?.EffectiveMode;
-    internal string? ActiveTempDirectory => _session?.TempDirectory;
     internal string? ActiveWorkingDirectory => _session?.WorkingDirectory;
     internal string? ActiveWorkerUrl => _session?.WorkerUrl;
 
@@ -59,20 +55,15 @@ internal sealed class LocalConfinedSandboxHost(
             : sandboxDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var started = await LocalWorkerSession.StartAsync(
             assemblyPath, contractsDir, Convert.ToHexString(RandomNumberGenerator.GetBytes(24)), kernelCallbackUrl,
-            ResolveConfinedProcessRunner(), logger, _timeProvider, cancellationToken, []).ConfigureAwait(false);
+            logger, _timeProvider, cancellationToken, []).ConfigureAwait(false);
         _session = started;
         return new LocalSandboxEndpoint(started.WorkerUrl, started.EnrollKey);
     }
 
-    internal IConfinedProcessRunner ResolveConfinedProcessRunner()
-        => confinedProcessRunner
-            ?? services.GetService<IConfinedProcessRunner>()
-            ?? ConfinedProcessRunners.ForCurrentPlatform(loggerFactory);
-
-    internal static ConfinementSpec BuildConfinementSpec(
+    internal static HostProcessRequest BuildProcessRequest(
         LocalSandboxLaunchCommand command, string assemblyPath, string contractsDirectory, string sessionWorkingDirectory,
-        string enrollKey, string? kernelCallbackUrl = null, string? sandboxId = null, bool? isWindows = null, IReadOnlyList<string>? workspaceRoots = null)
-        => SandboxBwrapLaunchBuilder.BuildConfinementSpec(command, assemblyPath, contractsDirectory, sessionWorkingDirectory, enrollKey, kernelCallbackUrl, sandboxId, isWindows, workspaceRoots);
+        string enrollKey, string? kernelCallbackUrl = null, bool? isWindows = null, IReadOnlyList<string>? workspaceRoots = null)
+        => SandboxBwrapLaunchBuilder.BuildProcessRequest(command, assemblyPath, contractsDirectory, sessionWorkingDirectory, enrollKey, kernelCallbackUrl, isWindows, workspaceRoots);
 
     internal static LocalSandboxLaunchCommand ResolveLaunchCommand(string assemblyPath, string contractsDirectory, bool? isWindows = null)
         => SandboxBwrapLaunchBuilder.ResolveLaunchCommand(assemblyPath, contractsDirectory, isWindows);
