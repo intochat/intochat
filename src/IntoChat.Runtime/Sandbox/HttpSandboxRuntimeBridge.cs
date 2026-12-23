@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using DigitalBrain;
 using IntoChat.Host.Execution;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Scripts;
@@ -26,9 +25,7 @@ internal sealed partial class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, 
         IOptions<SandboxOptions> options,
         AppTokenService tokens,
         IServiceProvider services,
-        ILogger<HttpSandboxRuntimeBridge> logger,
-        IConfinedProcessRunner? confinedProcessRunner = null,
-        ILoggerFactory? loggerFactory = null)
+        ILogger<HttpSandboxRuntimeBridge> logger)
     {
         _options = options;
         _tokens = tokens;
@@ -36,18 +33,13 @@ internal sealed partial class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, 
         _logger = logger;
         _workerClient = new HttpSandboxWorkerClient(httpClientFactory, options, services, logger);
         _callbackProxy = new SandboxCallbackProxy(options, tokens, services, ForwardSignalAsync, DeploymentKey, logger);
-        _localHost = new LocalConfinedSandboxHost(options, services, logger, confinedProcessRunner, loggerFactory);
+        _localHost = new LocalConfinedSandboxHost(options, services, logger);
     }
 
-    internal ConfinementMode? ActiveLocalConfinementMode => _localHost.ActiveConfinementMode;
-    internal string? ActiveLocalTempDirectory => _localHost.ActiveTempDirectory;
     internal string? ActiveLocalWorkingDirectory => _localHost.ActiveWorkingDirectory;
     internal string? ActiveLocalWorkerUrl => _localHost.ActiveWorkerUrl;
     internal AppTokenService Tokens => _tokens;
     public bool IsRemoteConfigured => !string.IsNullOrWhiteSpace(_options.Value.Url);
-
-    internal IConfinedProcessRunner ResolveConfinedProcessRunner()
-        => _localHost.ResolveConfinedProcessRunner();
 
     internal Guid RegisterRemoteCallback(string deploymentKey, string? canonicalOrigin, string? rejectionReason)
         => _callbackProxy.RegisterRemoteCallback(deploymentKey, canonicalOrigin, rejectionReason);
@@ -61,23 +53,21 @@ internal sealed partial class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, 
     internal string? ResolveKernelCallbackUrl()
         => _workerClient.ResolveKernelCallbackUrl();
 
-    internal static ConfinementSpec BuildLocalConfinementSpec(
+    internal static HostProcessRequest BuildLocalProcessRequest(
         LocalSandboxLaunchCommand command,
         string assemblyPath,
         string contractsDirectory,
         string sessionWorkingDirectory,
         string enrollKey,
         string? kernelCallbackUrl = null,
-        string? sandboxId = null,
         bool? isWindows = null)
-        => LocalConfinedSandboxHost.BuildConfinementSpec(
+        => LocalConfinedSandboxHost.BuildProcessRequest(
             command,
             assemblyPath,
             contractsDirectory,
             sessionWorkingDirectory,
             enrollKey,
             kernelCallbackUrl,
-            sandboxId,
             isWindows);
 
     internal static LocalSandboxLaunchCommand ResolveLocalLaunchCommand(

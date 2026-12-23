@@ -64,6 +64,15 @@ public static partial class HostProcess
     public static HostProcessResult Run(HostProcessRequest request, ILogger? logger)
         => Task.Run(() => RunAsync(request, CancellationToken.None, logger)).GetAwaiter().GetResult();
 
+    public static Process Start(HostProcessRequest request, ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var process = new Process { StartInfo = CreateStartInfo(request, redirect: !request.InheritConsole) };
+        if (!process.Start()) { throw new InvalidOperationException($"'{request.FileName}' did not start."); }
+        AssignKillWithParentIfRequested(process, request, logger ?? NullLogger.Instance);
+        return process;
+    }
+
     public static int Detach(HostProcessRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);

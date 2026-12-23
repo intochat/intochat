@@ -27,9 +27,9 @@ internal static class SandboxBwrapLaunchBuilder
         return new LocalSandboxLaunchCommand(fileName, [.. arguments]);
     }
 
-    public static ConfinementSpec BuildConfinementSpec(
+    public static HostProcessRequest BuildProcessRequest(
         LocalSandboxLaunchCommand command, string assemblyPath, string contractsDirectory, string sessionWorkingDirectory,
-        string enrollKey, string? kernelCallbackUrl = null, string? sandboxId = null, bool? isWindows = null, IReadOnlyList<string>? workspaceRoots = null)
+        string enrollKey, string? kernelCallbackUrl = null, bool? isWindows = null, IReadOnlyList<string>? workspaceRoots = null)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentException.ThrowIfNullOrWhiteSpace(assemblyPath);
@@ -37,33 +37,26 @@ internal static class SandboxBwrapLaunchBuilder
         ArgumentException.ThrowIfNullOrWhiteSpace(enrollKey);
 
         var windows = isWindows ?? OperatingSystem.IsWindows();
-        List<string> readOnlyPaths = [];
-        List<string> readWritePaths = [];
         var cleanEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["SANDBOX_ENROLL_KEY"] = enrollKey };
-        AddAssemblyAndNetworkBindings(assemblyPath, sessionWorkingDirectory, windows, readOnlyPaths, readWritePaths, cleanEnvironment);
-        AddContractsAndKernelCallback(contractsDirectory, kernelCallbackUrl, readOnlyPaths, readWritePaths, cleanEnvironment);
-        AddDotNetAndWorkspaceRoots(workspaceRoots, readOnlyPaths, readWritePaths, cleanEnvironment);
-        var isTcpCallback = !string.IsNullOrWhiteSpace(kernelCallbackUrl) && !UnixSocketReadinessProbe.TryExtractSocketPath(kernelCallbackUrl, out _);
-        return new ConfinementSpec(
-            SandboxId: string.IsNullOrWhiteSpace(sandboxId) ? "sandbox-" + Guid.NewGuid().ToString("N")[..12] : sandboxId,
-            ExecutablePath: command.FileName, Arguments: command.Arguments, WorkingDirectory: sessionWorkingDirectory,
-            ReadOnlyPaths: readOnlyPaths, ReadWritePaths: readWritePaths, CleanEnvironment: cleanEnvironment,
-            Network: windows || isTcpCallback ? NetworkPolicy.LoopbackOnly : NetworkPolicy.None,
-            MaxMemoryBytes: workspaceRoots is { Count: > 0 } ? 4096L * 1024 * 1024 : 1024L * 1024 * 1024,
-            MaxProcesses: 16, PreferAppContainer: false, UseLessPrivilegedAppContainer: false);
+        AddAssemblyAndNetworkBindings(assemblyPath, sessionWorkingDirectory, windows, cleanEnvironment);
+        AddContractsAndKernelCallback(contractsDirectory, kernelCallbackUrl, cleanEnvironment);
+        AddDotNetAndWorkspaceRoots(workspaceRoots, cleanEnvironment);
+        return new HostProcessRequest(command.FileName, command.Arguments)
+        {
+            WorkingDirectory = sessionWorkingDirectory,
+            Environment = cleanEnvironment,
+            KillWithParent = true,
+        };
     }
 
     private static void AddAssemblyAndNetworkBindings(
-        string assemblyPath, string sessionWorkingDirectory, bool windows,
-        List<string> readOnlyPaths, List<string> readWritePaths, Dictionary<string, string> env)
+        string assemblyPath, string sessionWorkingDirectory, bool windows, Dictionary<string, string> env)
     {
-        var assemblyDir = Path.GetDirectoryName(Path.GetFullPath(assemblyPath));
-        if (!string.IsNullOrWhiteSpace(assemblyDir) && Directory.Exists(assemblyDir)) { readOnlyPaths.Add(assemblyDir); }
+        _ = assemblyPath;
         if (windows) { env["ASPNETCORE_URLS"] = "http://127.0.0.1:0"; return; }
         var socketDir = Path.Combine(Path.GetFullPath(sessionWorkingDirectory), "ipc");
         CreateOwnerSocketDirectory(socketDir);
         env["SANDBOX_UNIX_SOCKET"] = Path.Combine(socketDir, "worker.sock");
-        readWritePaths.Add(socketDir);
     }
 
     private static void CreateOwnerSocketDirectory(string socketDir)
@@ -75,7 +68,7 @@ internal static class SandboxBwrapLaunchBuilder
     }
 
     private static void AddContractsAndKernelCallback(
-        string contractsDirectory, string? kernelCallbackUrl, List<string> readOnlyPaths, List<string> readWritePaths, Dictionary<string, string> env)
+        string contractsDirectory, string? kernelCallbackUrl, Dictionary<string, string> env)
     {
         if (!string.IsNullOrWhiteSpace(contractsDirectory))
         {
@@ -83,7 +76,6 @@ internal static class SandboxBwrapLaunchBuilder
             if (Directory.Exists(fullContractsDir))
             {
                 env["SANDBOX_CONTRACTS_DIR"] = fullContractsDir;
-                AddUniquePath(readOnlyPaths, fullContractsDir);
             }
         }
 
@@ -92,36 +84,24 @@ internal static class SandboxBwrapLaunchBuilder
         if (UnixSocketReadinessProbe.TryExtractSocketPath(kernelCallbackUrl, out var edgeSocketPath))
         {
             env["SANDBOX_KERNEL_UDS"] = edgeSocketPath;
-            if (Path.GetDirectoryName(edgeSocketPath) is { Length: > 0 } edgeDir) { AddUniquePath(readWritePaths, edgeDir); }
         }
     }
 
     private static void AddDotNetAndWorkspaceRoots(
-        IReadOnlyList<string>? workspaceRoots, List<string> readOnlyPaths, List<string> readWritePaths, Dictionary<string, string> env)
+        IReadOnlyList<string>? workspaceRoots, Dictionary<string, string> env)
     {
         var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
         if (!string.IsNullOrWhiteSpace(dotnetRoot) && Directory.Exists(dotnetRoot))
         {
-            var fullDotnetRoot = Path.GetFullPath(dotnetRoot);
-            env["DOTNET_ROOT"] = fullDotnetRoot;
-            AddUniquePath(readOnlyPaths, fullDotnetRoot);
+            env["DOTNET_ROOT"] = Path.GetFullPath(dotnetRoot);
         }
 
         if (workspaceRoots is not { Count: > 0 }) { return; }
-        var mounted = new List<string>(workspaceRoots.Count);
-        foreach (var rawRoot in workspaceRoots.Where(static r => !string.IsNullOrWhiteSpace(r) && Directory.Exists(r)))
-        {
-            var fullRoot = Path.GetFullPath(rawRoot);
-            mounted.Add(fullRoot);
-            AddUniquePath(readWritePaths, fullRoot);
-        }
-
+        var mounted = workspaceRoots
+            .Where(static r => !string.IsNullOrWhiteSpace(r) && Directory.Exists(r))
+            .Select(Path.GetFullPath)
+            .ToList();
         if (mounted.Count > 0) { env["SANDBOX_WORKSPACE_ROOTS"] = string.Join(Path.PathSeparator, mounted); }
-    }
-
-    private static void AddUniquePath(List<string> paths, string fullPath)
-    {
-        if (!paths.Contains(fullPath, StringComparer.OrdinalIgnoreCase)) { paths.Add(fullPath); }
     }
 
     private static bool TryResolveApphostExecutable(string assemblyOrExecutablePath, bool isWindows, out string executablePath)

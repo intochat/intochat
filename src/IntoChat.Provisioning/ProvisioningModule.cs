@@ -55,8 +55,6 @@ public sealed class ProvisioningModule : IModule
         services.TryAddSingleton<IHardwareProbe, HostHardwareProbe>();
         services.TryAddSingleton<IConsentedFolderRootProvider, HostAccessRootProvider>();
         services.TryAddSingleton<IntoChat.Host.Execution.IProcessRunner, IntoChat.Host.Execution.SystemProcessRunner>();
-        services.TryAddSingleton<IntoChat.Host.Execution.IConfinedProcessRunner>(static sp =>
-            IntoChat.Host.Execution.ConfinedProcessRunners.ForCurrentPlatform(sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()));
 
         CiRunnersModule.ConfigureServices(services, configuration);
         BrowserModule.ConfigureServices(services, configuration);

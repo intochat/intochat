@@ -118,7 +118,6 @@ public sealed class WorkspaceFsAndShellFacts : IDisposable
     {
         var services = new ServiceCollection();
         _ = services.AddSingleton(new MachineId("local"));
-        _ = services.AddSingleton<IConfinedProcessRunner>(_ => ConfinedProcessRunners.ForCurrentPlatform());
         var provider = services.BuildServiceProvider();
         var os = TestHost.Local(options => options.Services = provider).Register(typeof(IntoChat.Provisioning.ProvisioningModule).Assembly);
         using (os.Edge.EnterKernel(new BrainId("owner")))

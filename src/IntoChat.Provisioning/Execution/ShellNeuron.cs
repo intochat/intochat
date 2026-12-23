@@ -1,5 +1,4 @@
 using IntoChat.Capabilities.Storage.Confinement;
-using IntoChat.Contracts;
 using IntoChat.Host.Machine;
 using IntoChat.Modules.Infrastructure.Workspace;
 using IntoChat.Neurons;
@@ -7,9 +6,7 @@ using IntoChat.Neurons;
 namespace IntoChat.Host.Execution;
 
 [Neuron("os.shell")]
-internal sealed class ShellNeuron(
-    IConfinedProcessRunner runner,
-    MachineId? machineId = null) : Neuron, IShell
+internal sealed class ShellNeuron(MachineId? machineId = null) : Neuron, IShell
 {
     private const int MaxOutputChars = 20_000;
     private const int MaxTimeoutSeconds = 270;
@@ -29,26 +26,38 @@ internal sealed class ShellNeuron(
         var caller = RequireSameBrain();
         var cwd = await ResolveWorkingDirectoryAsync(caller.Conversation, workingDirectory).ConfigureAwait(true);
         var (mode, exe, args) = ResolveShellCommand(command, shell);
-        var spec = new ConfinementSpec(
-            SandboxId: $"os.shell.{Id.Brain.Value}",
-            ExecutablePath: exe,
-            Arguments: args,
-            WorkingDirectory: cwd,
-            ReadOnlyPaths: [],
-            ReadWritePaths: [cwd],
-            CleanEnvironment: environment ?? new Dictionary<string, string>(),
-            Network: NetworkPolicy.LoopbackOnly,
-            Timeout: TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 1, MaxTimeoutSeconds)));
+        var timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 1, MaxTimeoutSeconds));
+        var request = new HostProcessRequest(exe, args)
+        {
+            WorkingDirectory = cwd,
+            Environment = environment,
+            Timeout = timeout,
+            KillWithParent = true,
+        };
 
-        var result = await runner.RunAsync(spec, cancellationToken).ConfigureAwait(true);
-        return new ShellRunResult(
-            result.ExitCode,
-            Clip(result.StandardOutput),
-            Clip(result.StandardError),
-            result.TimedOut,
-            WorkId: null,
-            ResolvedShell: mode,
-            Backgrounded: false);
+        try
+        {
+            var result = await HostProcess.RunAsync(request, cancellationToken).ConfigureAwait(true);
+            return new ShellRunResult(
+                result.ExitCode,
+                Clip(result.Output),
+                Clip(result.Error),
+                TimedOut: false,
+                WorkId: null,
+                ResolvedShell: mode,
+                Backgrounded: false);
+        }
+        catch (TimeoutException ex)
+        {
+            return new ShellRunResult(
+                ExitCode: -1,
+                StandardOutput: string.Empty,
+                StandardError: Clip(ex.Message),
+                TimedOut: true,
+                WorkId: null,
+                ResolvedShell: mode,
+                Backgrounded: false);
+        }
     }
 
     public Task<ShellWhichResult> Which(string command, CancellationToken cancellationToken = default)
