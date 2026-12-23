@@ -28,7 +28,7 @@ internal static partial class TrainingGymEvaluator
         var canUsePool = useSlotPool && slotPool is not null && await IsSlotPoolReadyAsync(slotPool, logger, ct).ConfigureAwait(false);
         var anySlotCommand = canUsePool && episodes.Any(static e => !string.IsNullOrWhiteSpace(TrainingGymSpecParser.Parse(e.ExpectedOracleSpecJson).SlotCommand));
         var concurrency = Math.Min(MaxParallelSlots, Math.Max(1, episodes.Length));
-        bool hasGate = context.ClassOf("ai.decision-gate") is not null, hasDocs = context.ClassOf("ai.entity.docs") is not null, hasPerc = context.ClassOf("ai.perception") is not null;
+        bool hasGate = context.ClassOf("ai.decision-gate") is not null, hasDocs = false, hasPerc = context.ClassOf("ai.perception") is not null;
 
         var queue = new ConcurrentQueue<int>();
         for (var i = 0; i < episodes.Length; i++) { queue.Enqueue(i); }

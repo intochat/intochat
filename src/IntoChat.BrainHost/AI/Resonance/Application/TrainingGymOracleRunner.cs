@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Perception;
@@ -20,7 +19,7 @@ internal static partial class TrainingGymOracleRunner
         var perception = await InspectPerceptionAsync(episode, oracle, hasPerception, brain, localPerception, logger, ct).ConfigureAwait(true);
 
         var (chosen, hitS1, tokens, decisionMs) = await TryEvaluateGateAsync(episode, oracle, perception, hasGate, brain, logger, ct).ConfigureAwait(true);
-        var docsConsulted = await TryConsultDocsAsync(episode, oracle, perception, hasDocs, brain, logger, ct).ConfigureAwait(true);
+        const bool docsConsulted = false;
         var failureDetail = await TryRunCompartmentOracleAsync(lease, slotPool, oracle, ct).ConfigureAwait(true);
 
         if (chosen is null && !hitS1)
@@ -110,21 +109,6 @@ internal static partial class TrainingGymOracleRunner
         return string.Equals(match.Representation, perceptionRep, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task<bool> TryConsultDocsAsync(CurriculumEpisode episode, OracleSpec oracle, EntityPerceptionVector perception, bool hasDocs, IBrain brain, ILogger logger, CancellationToken ct)
-    {
-        if (!hasDocs || (!oracle.RequireOfficialDocs && perception.DetectedSdks is not { Length: > 0 })) { return false; }
-        try
-        {
-            var query = perception.DetectedSdks is { Length: > 0 } ? string.Join(' ', perception.DetectedSdks) : episode.Prompt[..Math.Min(80, episode.Prompt.Length)];
-            return (await brain.Get<IDocumentationEntity>().SearchOfficialDocsAsync(query, maxResults: 2, ct).ConfigureAwait(true)).Length > 0;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            DocsLookupSkipped(logger, ex, episode.EpisodeId);
-            return false;
-        }
-    }
-
     private static async Task<string?> TryRunCompartmentOracleAsync(CompartmentSlotLease? lease, ICompartmentSlotPool? slotPool, OracleSpec oracle, CancellationToken ct)
     {
         if (lease is null || slotPool is null || string.IsNullOrWhiteSpace(oracle.SlotCommand)) { return null; }
@@ -161,9 +145,6 @@ internal static partial class TrainingGymOracleRunner
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "TrainingGym DecisionGate probe failed for episode '{EpisodeId}'.")]
     private static partial void GateProbeFailed(ILogger logger, Exception ex, string episodeId);
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "TrainingGym IDocumentationEntity lookup skipped for episode '{EpisodeId}'.")]
-    private static partial void DocsLookupSkipped(ILogger logger, Exception ex, string episodeId);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Local System-2 escalation skipped in TrainingGym for episode '{EpisodeId}'.")]
     private static partial void SystemTwoSkipped(ILogger logger, Exception ex, string episodeId);

@@ -165,7 +165,6 @@ public sealed partial class MarketplaceApp
 
         return contract switch
         {
-            "entity.docs.official" => Context.ClassOf("ai.entity.docs") is not null || Context.ClassOf("ai.decisions") is not null,
             "entity.vcs" => Context.ClassOf("workspace.entity.vcs") is not null,
             "entity.canvas.raster" => Context.ClassOf("workspace.entity.canvas") is not null || Context.ClassOf("artcraft.studio") is not null,
             _ => Context.ClassOf(contract) is not null,

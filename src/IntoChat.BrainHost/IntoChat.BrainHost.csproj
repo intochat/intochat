@@ -19,7 +19,6 @@
     <Compile Remove="Shell/Experiences/**/*.cs" />
     <Compile Remove="Shell/Skills/Scripts/lottie-creator.cs" />
     <EmbeddedResource Include="AI/Prompts/ConstitutionZettels.json" LogicalName="IntoChat.Modules.AI.Prompts.ConstitutionZettels.json" />
-    <EmbeddedResource Include="AI/Decisions/BuiltInDocsIndex.json" LogicalName="IntoChat.Modules.AI.Decisions.BuiltInDocsIndex.json" />
     <EmbeddedResource Include="Shell/Experiences/**/*.cs" />
     <EmbeddedResource Include="Shell/Skills/Scripts/lottie-creator.cs" />
     <EmbeddedResource Include="Shell/Skills/lottie-creator.feature" />

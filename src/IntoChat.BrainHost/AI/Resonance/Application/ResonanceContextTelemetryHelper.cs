@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using IntoChat.Graph;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.Apps.Session;
@@ -163,7 +162,6 @@ internal static class ResonanceContextTelemetryHelper
     }
 
     public static IDecisionGate? ResolveDecisionGate(ResonanceTurnContext? turn) => turn?.DecisionGate ?? ResolveOptionalGrain<IDecisionGate>(turn, "ai.decision-gate", IDecisionGate.DefaultKey);
-    public static IDocumentationEntity? ResolveDocumentationEntity(ResonanceTurnContext? turn) => turn?.DocumentationEntity ?? ResolveOptionalGrain<IDocumentationEntity>(turn, "ai.entity.docs", IDocumentationEntity.DefaultKey);
 
     private static async Task RecordSystemTwoEpisodeAsync(ResonanceTurnContext turn, string query, string replyText, string modality, List<(string ToolName, string ArgumentsJson, string ResultJson)> traces, CancellationToken ct)
     {

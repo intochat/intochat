@@ -4,7 +4,6 @@ using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Conversations;
-using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI;
@@ -58,7 +57,6 @@ internal sealed partial class AiModulePascalJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(PromotedSkillMeshBundle))]
 [JsonSerializable(typeof(PortableKnowledgeGraph))]
 [JsonSerializable(typeof(GiReadinessSnapshot))]
-[JsonSerializable(typeof(DocumentationSearchHit[]))]
 [JsonSerializable(typeof(KnotObservation[]))]
 [JsonSerializable(typeof(Orchestration))]
 [JsonSerializable(typeof(Orchestration[]))]
@@ -95,9 +93,6 @@ internal sealed partial class AiModuleWebJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(RecordToolCallInternal))]
 [JsonSerializable(typeof(RecordToolResultInternal))]
 [JsonSerializable(typeof(AttachGiReceiptInternal))]
-[JsonSerializable(typeof(ConversationLogPage))]
-[JsonSerializable(typeof(ConversationLogPageRef))]
-[JsonSerializable(typeof(ConversationLogPageRef[]))]
 internal sealed partial class ConversationJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]

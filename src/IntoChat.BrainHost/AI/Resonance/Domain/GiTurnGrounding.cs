@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text;
 using IntoChat.Graph;
-using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.State;
 
@@ -12,20 +11,12 @@ internal static class GiTurnGrounding
     public static async Task<GiPreflightService.SystemTwoGroundingResult> RunAsync(
         BrainId brain,
         string recallQuery,
-        bool hasEngineeringIntent,
-        string[] sdks,
-        string? activeVennHeadId,
-        string selectedRoute,
-        IDocumentationEntity? docs,
         ResonanceWaveResult? wave,
         IBrainVectorStore? vectorStore,
         CancellationToken ct)
     {
-        var docsTask = FetchOfficialDocsLineAsync(hasEngineeringIntent, sdks, activeVennHeadId, selectedRoute, docs, ct);
-        var refsTask = wave is null ? Task.FromResult<string?>(null) : HydrateWokenRefPreviewsCoreAsync(brain, recallQuery, wave, vectorStore, ct);
-        await Task.WhenAll(docsTask, refsTask).ConfigureAwait(false);
-        var (docsLine, docEntities) = await docsTask.ConfigureAwait(false);
-        return new GiPreflightService.SystemTwoGroundingResult(docsLine, await refsTask.ConfigureAwait(false), docEntities);
+        var refsBlock = wave is null ? null : await HydrateWokenRefPreviewsCoreAsync(brain, recallQuery, wave, vectorStore, ct).ConfigureAwait(false);
+        return new GiPreflightService.SystemTwoGroundingResult(null, refsBlock, []);
     }
 
     public static async Task<string?> HydrateWokenRefPreviewsCoreAsync(
@@ -63,43 +54,6 @@ internal static class GiTurnGrounding
         {
             Trace.TraceInformation($"HydrateWokenRefPreviewsCoreAsync skipped: {ex.Message}");
             return null;
-        }
-    }
-
-    private static async Task<(string? OfficialDocsLine, string[] StoredDocEntities)> FetchOfficialDocsLineAsync(
-        bool hasEngineeringIntent,
-        string[] sdks,
-        string? activeVennHeadId,
-        string selectedRoute,
-        IDocumentationEntity? docs,
-        CancellationToken ct)
-    {
-        if (!hasEngineeringIntent || docs is null || (sdks.Length == 0 && string.IsNullOrWhiteSpace(activeVennHeadId))) { return (null, []); }
-        var docQuery = sdks.Length > 0 ? string.Join(' ', sdks) : (!string.IsNullOrWhiteSpace(selectedRoute) && !string.Equals(selectedRoute, "none", StringComparison.Ordinal) ? selectedRoute : string.Empty);
-        if (string.IsNullOrWhiteSpace(docQuery)) { return (null, []); }
-
-        try
-        {
-            using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            budgetCts.CancelAfter(TimeSpan.FromMilliseconds(350));
-            var hits = await docs.SearchOfficialDocsAsync(docQuery, maxResults: 2, budgetCts.Token).ConfigureAwait(false);
-            if (hits.Length == 0) { return (null, []); }
-            var entities = new List<string>(hits.Length + 1) { "entity.docs.official" };
-            foreach (var h in hits) { if (!string.IsNullOrWhiteSpace(h.Url)) { entities.Add(h.Url); } }
-            return ($"[OfficialDocsPreflight: {string.Join("; ", hits.Select(static h => $"{h.Title} ({h.Url})"))}]", [.. entities]);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            var cached = Decisions.DocumentationIndexLookup.SearchOfflineCache(docQuery, 2);
-            if (cached.Length == 0) { return (null, []); }
-            var entities = new List<string>(cached.Length + 1) { "entity.docs.official" };
-            foreach (var h in cached) { if (!string.IsNullOrWhiteSpace(h.Url)) { entities.Add(h.Url); } }
-            return ($"[OfficialDocsPreflight: {string.Join("; ", cached.Select(static h => $"{h.Title} ({h.Url})"))}]", [.. entities]);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Trace.TraceInformation($"IDocumentationEntity preflight skipped: {ex.Message}");
-            return (null, []);
         }
     }
 }

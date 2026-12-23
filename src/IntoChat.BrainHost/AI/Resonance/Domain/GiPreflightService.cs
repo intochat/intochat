@@ -108,15 +108,10 @@ internal static class GiPreflightService
     public static Task<SystemTwoGroundingResult> RunSystemTwoGroundingAsync(
         BrainId brain,
         string recallQuery,
-        bool hasEngineeringIntent,
-        string[] sdks,
-        string? activeVennHeadId,
-        string selectedRoute,
-        Entities.IDocumentationEntity? docs,
         ResonanceWaveResult? wave,
         IBrainVectorStore? vectorStore,
         CancellationToken ct)
-        => GiTurnGrounding.RunAsync(brain, recallQuery, hasEngineeringIntent, sdks, activeVennHeadId, selectedRoute, docs, wave, vectorStore, ct);
+        => GiTurnGrounding.RunAsync(brain, recallQuery, wave, vectorStore, ct);
 
     public static Task<string?> HydrateWokenRefPreviewsCoreAsync(
         BrainId brain,

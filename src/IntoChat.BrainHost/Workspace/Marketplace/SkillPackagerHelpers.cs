@@ -109,7 +109,6 @@ internal static partial class SkillPackagerHelpers
     public static void DetectEntityContractsInSource(string? source, SortedSet<string> contracts)
     {
         if (string.IsNullOrWhiteSpace(source)) { return; }
-        if (source.Contains("IDocumentationEntity", StringComparison.Ordinal)) { contracts.Add("entity.docs.official"); }
         if (source.Contains("ISourceControlEntity", StringComparison.Ordinal)) { contracts.Add("entity.vcs"); }
         if (source.Contains("IRasterCanvasEntity", StringComparison.Ordinal)) { contracts.Add("entity.canvas.raster"); }
     }

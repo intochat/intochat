@@ -29,7 +29,6 @@ using IntoChat.Host.Strategies;
 using IntoChat.Kernel;
 using IntoChat.Runtime.Hosting;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
@@ -1080,7 +1079,7 @@ internal static class SkillTransferVerificationSupport
         return verdictOk && item.RequiredPolicyKeywords.Any(k => reply.Contains(k, StringComparison.OrdinalIgnoreCase));
     }
 
-    public static string BuildExpertisePromptContext(GiExportedExpertisePack expertise, DocumentationSearchHit[] docHits)
+    public static string BuildExpertisePromptContext(GiExportedExpertisePack expertise)
     {
         var sb = new StringBuilder();
         foreach (var z in expertise.Zettels)
@@ -1091,11 +1090,6 @@ internal static class SkillTransferVerificationSupport
         foreach (var r in expertise.Rules)
         {
             sb.Append("- [Rule ").Append(r.RuleId).Append("] anchors=[").Append(string.Join(", ", r.KnotAnchors ?? [])).AppendLine("]");
-        }
-
-        foreach (var d in docHits.Take(3))
-        {
-            sb.Append("- [Official Doc] ").Append(d.Title).Append(": ").AppendLine(d.Snippet);
         }
 
         sb.AppendLine("- House tags: reject-swallow-catch (empty catch without [LoggerMessage]), reject-db0050-or-grain-hazard (DB0050 ConfigureAwait(false) or List<T> in [GenerateSerializer] or DB0053 cross-context bypass), reject-aot-reflection-hazard (PublishAot JsonSerializer.Serialize without JsonSerializerContext / Type.GetType / DateTime.UtcNow), reject-anemic-or-primitive-obsession (anemic public setters / raw string IDs instead of Value Objects), approve-clean-ddd-csharp, use-span-tensor-zero-alloc, use-orleans-grain-single-writer, use-sourcegen-native-aot, instant-edit (1 file), architect-plan-required (multi-module refactor), parallel-orchestrated-slots (3-4+ disjoint lanes).");

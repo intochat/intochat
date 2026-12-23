@@ -2,7 +2,6 @@ using IntoChat.Access;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.AI.Perception;
 using IntoChat.Sandbox.Wire;
 using Microsoft.Agents.AI;
@@ -24,7 +23,6 @@ internal sealed record ResonanceTurnContext(
     IResonanceField? ResonanceField = null,
     IDecisionGate? DecisionGate = null,
     IEntityPerception? EntityPerception = null,
-    IDocumentationEntity? DocumentationEntity = null,
     bool IsSharedRoom = false,
     IReadOnlyList<string>? PreHashedAttachmentCasRefs = null);
 

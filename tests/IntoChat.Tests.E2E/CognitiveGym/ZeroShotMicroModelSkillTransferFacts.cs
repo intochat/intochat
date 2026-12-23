@@ -4,7 +4,6 @@ using IntoChat.Neurons;
 using IntoChat.Apps.Skills;
 using IntoChat.Host.Strategies;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Entities;
 using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
@@ -111,7 +110,6 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
         var resonanceB = hostB.GetNeuron<IResonanceField>(brainB, IResonanceField.DefaultKey);
         var masteryB = hostB.GetNeuron<ISkillMastery>(brainB, ISkillMastery.DefaultKey);
         var behaviorHostB = hostB.GetNeuron<IBehaviorHost>(brainB, IBehaviorHost.DefaultKey);
-        var docsB = hostB.GetNeuron<IDocumentationEntity>(brainB, IDocumentationEntity.DefaultKey);
         var vcsB = hostB.GetNeuron<ISourceControlEntity>(brainB, ISourceControlEntity.DefaultKey);
         var installStoreB = hostB.Services.GetRequiredService<INeuronProxies>().Get<IInstallationStore>(new NeuronId(brainB, "apps.installations", "main"));
 
@@ -146,23 +144,21 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
         var gMasterReport = await masteryB.MasterAsync(guardianFromDisk!, guardianFromDisk!.Sha256, Ct);
         var aMasterReport = await masteryB.MasterAsync(architectFromDisk!, architectFromDisk!.Sha256, Ct);
         Assert.True(gMasterReport.Succeeded && gMasterReport.SignatureVerified && gMasterReport.EntitiesBound && gMasterReport.BddVerified, gMasterReport.Error);
-        Assert.True(gMasterReport.BoundEntities.Contains("entity.docs.official") && gMasterReport.BoundEntities.Contains("entity.vcs") && gMasterReport.MissingEntities.Length == 0);
+        Assert.True(gMasterReport.BoundEntities.Contains("entity.vcs") && gMasterReport.MissingEntities.Length == 0);
         Assert.True(gMasterReport.ActivatedHeads >= 2 && gMasterReport.ActivatedZettels >= 4 && gMasterReport.ActivatedRules >= 2);
         Assert.Equal("skill:intochat/codebase-guardian", gMasterReport.OverlayAnchor);
 
         Assert.True(aMasterReport.Succeeded && aMasterReport.SignatureVerified && aMasterReport.EntitiesBound && aMasterReport.BddVerified, aMasterReport.Error);
-        Assert.True(aMasterReport.BoundEntities.Contains("entity.docs.official") && aMasterReport.BoundEntities.Contains("entity.vcs") && aMasterReport.MissingEntities.Length == 0);
+        Assert.True(aMasterReport.BoundEntities.Contains("entity.vcs") && aMasterReport.MissingEntities.Length == 0);
         Assert.True(aMasterReport.ActivatedHeads >= 1 && aMasterReport.ActivatedZettels >= 4 && aMasterReport.ActivatedRules >= 2);
         Assert.Equal("skill:intochat/senior-csharp-ddd-architect", aMasterReport.OverlayAnchor);
 
-        var docHits = await docsB.SearchOfficialDocsAsync("Orleans ConfigureAwait PublishAot Span", maxResults: 3, Ct);
-        Assert.NotEmpty(docHits);
         Assert.NotNull(await vcsB.ListChangedFilesAsync(Environment.CurrentDirectory, Ct));
 
         // 5. Turn-1 Evaluation IMMEDIATELY after install (>= 80% Held-Out Pass@1).
         var (turn1GateHits, turn1QwenGroundedHits, antiPatternTotal, antiPatternHits) = (0, 0, 0, 0);
         var gateLatencies = new List<double>(heldOutSplit.Length);
-        var expertiseBlock = SkillTransferVerificationSupport.BuildExpertisePromptContext(await resonanceB.ExportExperienceExpertise(domainPrefix: null, minQualityScore: 0.90f, ct: Ct), docHits);
+        var expertiseBlock = SkillTransferVerificationSupport.BuildExpertisePromptContext(await resonanceB.ExportExperienceExpertise(domainPrefix: null, minQualityScore: 0.90f, ct: Ct));
 
         foreach (var item in heldOutSplit)
         {

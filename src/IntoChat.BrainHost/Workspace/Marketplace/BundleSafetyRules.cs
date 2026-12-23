@@ -18,8 +18,7 @@ internal static partial class BundleSafetyRules
     [
         ("IArtCraftStudio", "IRasterCanvasEntity (entity.canvas.raster)"),
         ("IGitHubRepo", "ISourceControlEntity (entity.vcs)"),
-        ("IWebSearch", "IDocumentationEntity (entity.docs.official)"),
-        ("IMcpToolConnection", "an [EntityContract] facade (IDocumentationEntity / ISourceControlEntity / IRasterCanvasEntity)"),
+        ("IMcpToolConnection", "an [EntityContract] facade (ISourceControlEntity / IRasterCanvasEntity)"),
     ];
 
     public static void ScanText(string fieldLabel, string? text, List<string> findings)
