@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../generated/node_commands.dart';
 import '../../primitives/primitives.dart';
 import '../node_context.dart';
 
@@ -104,15 +103,13 @@ class _FormViewState extends State<_FormView> {
       _controller(field).clear();
     }
     setState(() => _secretError = null);
-    await actFormSubmit(
-      widget.ctx,
-      '.',
-      values: {
+    await widget.ctx.act('.', 'control.submit', {
+      'values': {
         for (final field in editable)
           if (!_isSecret(field)) field.key: _controller(field).text,
       },
-      secretRefs: secretRefs,
-    );
+      'secretRefs': secretRefs,
+    });
     if (!mounted) return;
     _typed.clear();
   }

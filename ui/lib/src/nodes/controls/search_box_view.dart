@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../generated/node_commands.dart';
 import '../../primitives/primitives.dart';
 import '../node_context.dart';
 
@@ -79,7 +78,7 @@ class _SearchBoxControlViewState extends State<_SearchBoxControlView> {
     final current = _controller.text;
     final token = ++_sent;
     unawaited(
-      actSearchBoxSearch(widget.ctx, '.', value: current)
+      widget.ctx.act('.', 'control.search', {'value': current})
           .whenComplete(() {
             if (token == _sent) _dirty = false;
           })

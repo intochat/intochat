@@ -24,7 +24,7 @@ class FollowRequest extends $pb.GeneratedMessage {
     $core.Iterable<$core.String>? signalAliases,
     $core.String? publisher,
   }) {
-    final result = FollowRequest._();
+    final result = create();
     if (brainId != null) result.brainId = brainId;
     if (script != null) result.script = script;
     if (signalAliases != null) result.signalAliases.addAll(signalAliases);
@@ -36,15 +36,15 @@ class FollowRequest extends $pb.GeneratedMessage {
 
   factory FollowRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      FollowRequest()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory FollowRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      FollowRequest()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'FollowRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: FollowRequest.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'brainId')
     ..aOS(2, _omitFieldNames ? '' : 'script')
     ..pPS(3, _omitFieldNames ? '' : 'signalAliases')
@@ -62,15 +62,12 @@ class FollowRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use FollowRequest() / FollowRequest.new instead')
   static FollowRequest create() => FollowRequest._();
-  static $pb.GeneratedMessage $_createMessage() => FollowRequest._();
   @$core.override
-  FollowRequest createEmptyInstance() => FollowRequest._();
+  FollowRequest createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static FollowRequest getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<FollowRequest>(
-          FollowRequest.$_createMessage);
+  static FollowRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<FollowRequest>(create);
   static FollowRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -112,7 +109,7 @@ class CallRequest extends $pb.GeneratedMessage {
     $core.String? method,
     $core.List<$core.int>? arguments,
   }) {
-    final result = CallRequest._();
+    final result = create();
     if (brainId != null) result.brainId = brainId;
     if (contract != null) result.contract = contract;
     if (key != null) result.key = key;
@@ -125,15 +122,15 @@ class CallRequest extends $pb.GeneratedMessage {
 
   factory CallRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      CallRequest()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory CallRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      CallRequest()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CallRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: CallRequest.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'brainId')
     ..aOS(2, _omitFieldNames ? '' : 'contract')
     ..aOS(3, _omitFieldNames ? '' : 'key')
@@ -153,15 +150,12 @@ class CallRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use CallRequest() / CallRequest.new instead')
   static CallRequest create() => CallRequest._();
-  static $pb.GeneratedMessage $_createMessage() => CallRequest._();
   @$core.override
-  CallRequest createEmptyInstance() => CallRequest._();
+  CallRequest createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static CallRequest getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CallRequest>(
-          CallRequest.$_createMessage);
+  static CallRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CallRequest>(create);
   static CallRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -214,7 +208,7 @@ class CallReply extends $pb.GeneratedMessage {
   factory CallReply({
     $core.List<$core.int>? result,
   }) {
-    final result$ = CallReply._();
+    final result$ = create();
     if (result != null) result$.result = result;
     return result$;
   }
@@ -223,15 +217,15 @@ class CallReply extends $pb.GeneratedMessage {
 
   factory CallReply.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      CallReply()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory CallReply.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      CallReply()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CallReply',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: CallReply.$_createMessage)
+      createEmptyInstance: create)
     ..a<$core.List<$core.int>>(
         1, _omitFieldNames ? '' : 'result', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
@@ -246,14 +240,12 @@ class CallReply extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use CallReply() / CallReply.new instead')
   static CallReply create() => CallReply._();
-  static $pb.GeneratedMessage $_createMessage() => CallReply._();
   @$core.override
-  CallReply createEmptyInstance() => CallReply._();
+  CallReply createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static CallReply getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CallReply>(CallReply.$_createMessage);
+  static CallReply getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CallReply>(create);
   static CallReply? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -272,7 +264,7 @@ class WatchSource extends $pb.GeneratedMessage {
     $core.String? key,
     $core.Iterable<$core.String>? signalTypes,
   }) {
-    final result = WatchSource._();
+    final result = create();
     if (contract != null) result.contract = contract;
     if (key != null) result.key = key;
     if (signalTypes != null) result.signalTypes.addAll(signalTypes);
@@ -283,15 +275,15 @@ class WatchSource extends $pb.GeneratedMessage {
 
   factory WatchSource.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      WatchSource()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory WatchSource.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      WatchSource()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'WatchSource',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: WatchSource.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'contract')
     ..aOS(2, _omitFieldNames ? '' : 'key')
     ..pPS(3, _omitFieldNames ? '' : 'signalTypes')
@@ -308,15 +300,12 @@ class WatchSource extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use WatchSource() / WatchSource.new instead')
   static WatchSource create() => WatchSource._();
-  static $pb.GeneratedMessage $_createMessage() => WatchSource._();
   @$core.override
-  WatchSource createEmptyInstance() => WatchSource._();
+  WatchSource createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static WatchSource getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<WatchSource>(
-          WatchSource.$_createMessage);
+  static WatchSource getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<WatchSource>(create);
   static WatchSource? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -346,7 +335,7 @@ class WatchRequest extends $pb.GeneratedMessage {
     $core.String? brainId,
     $core.Iterable<WatchSource>? sources,
   }) {
-    final result = WatchRequest._();
+    final result = create();
     if (brainId != null) result.brainId = brainId;
     if (sources != null) result.sources.addAll(sources);
     return result;
@@ -356,18 +345,18 @@ class WatchRequest extends $pb.GeneratedMessage {
 
   factory WatchRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      WatchRequest()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory WatchRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      WatchRequest()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'WatchRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: WatchRequest.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'brainId')
     ..pPM<WatchSource>(2, _omitFieldNames ? '' : 'sources',
-        subBuilder: WatchSource.$_createMessage)
+        subBuilder: WatchSource.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -381,15 +370,12 @@ class WatchRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use WatchRequest() / WatchRequest.new instead')
   static WatchRequest create() => WatchRequest._();
-  static $pb.GeneratedMessage $_createMessage() => WatchRequest._();
   @$core.override
-  WatchRequest createEmptyInstance() => WatchRequest._();
+  WatchRequest createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static WatchRequest getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<WatchRequest>(
-          WatchRequest.$_createMessage);
+  static WatchRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<WatchRequest>(create);
   static WatchRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -414,7 +400,7 @@ class SignalEnvelope extends $pb.GeneratedMessage {
     $core.List<$core.int>? payload,
     $fixnum.Int64? serverTimeMs,
   }) {
-    final result = SignalEnvelope._();
+    final result = create();
     if (source != null) result.source = source;
     if (type != null) result.type = type;
     if (publisher != null) result.publisher = publisher;
@@ -428,15 +414,15 @@ class SignalEnvelope extends $pb.GeneratedMessage {
 
   factory SignalEnvelope.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      SignalEnvelope()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory SignalEnvelope.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      SignalEnvelope()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SignalEnvelope',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: SignalEnvelope.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'source')
     ..aOS(2, _omitFieldNames ? '' : 'type')
     ..aOS(3, _omitFieldNames ? '' : 'publisher')
@@ -457,15 +443,12 @@ class SignalEnvelope extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use SignalEnvelope() / SignalEnvelope.new instead')
   static SignalEnvelope create() => SignalEnvelope._();
-  static $pb.GeneratedMessage $_createMessage() => SignalEnvelope._();
   @$core.override
-  SignalEnvelope createEmptyInstance() => SignalEnvelope._();
+  SignalEnvelope createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static SignalEnvelope getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SignalEnvelope>(
-          SignalEnvelope.$_createMessage);
+  static SignalEnvelope getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SignalEnvelope>(create);
   static SignalEnvelope? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -529,7 +512,7 @@ class NeuronStateRequest extends $pb.GeneratedMessage {
     $core.String? contract,
     $core.String? key,
   }) {
-    final result = NeuronStateRequest._();
+    final result = create();
     if (brainId != null) result.brainId = brainId;
     if (contract != null) result.contract = contract;
     if (key != null) result.key = key;
@@ -540,15 +523,15 @@ class NeuronStateRequest extends $pb.GeneratedMessage {
 
   factory NeuronStateRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      NeuronStateRequest()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory NeuronStateRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      NeuronStateRequest()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'NeuronStateRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: NeuronStateRequest.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'brainId')
     ..aOS(2, _omitFieldNames ? '' : 'contract')
     ..aOS(3, _omitFieldNames ? '' : 'key')
@@ -565,15 +548,12 @@ class NeuronStateRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use NeuronStateRequest() / NeuronStateRequest.new instead')
   static NeuronStateRequest create() => NeuronStateRequest._();
-  static $pb.GeneratedMessage $_createMessage() => NeuronStateRequest._();
   @$core.override
-  NeuronStateRequest createEmptyInstance() => NeuronStateRequest._();
+  NeuronStateRequest createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
   static NeuronStateRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<NeuronStateRequest>(
-          NeuronStateRequest.$_createMessage);
+      $pb.GeneratedMessage.$_defaultFor<NeuronStateRequest>(create);
   static NeuronStateRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -608,7 +588,7 @@ class NeuronStateReply extends $pb.GeneratedMessage {
   factory NeuronStateReply({
     $core.List<$core.int>? stateJson,
   }) {
-    final result = NeuronStateReply._();
+    final result = create();
     if (stateJson != null) result.stateJson = stateJson;
     return result;
   }
@@ -617,15 +597,15 @@ class NeuronStateReply extends $pb.GeneratedMessage {
 
   factory NeuronStateReply.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      NeuronStateReply()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory NeuronStateReply.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      NeuronStateReply()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'NeuronStateReply',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: NeuronStateReply.$_createMessage)
+      createEmptyInstance: create)
     ..a<$core.List<$core.int>>(
         1, _omitFieldNames ? '' : 'stateJson', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
@@ -641,15 +621,12 @@ class NeuronStateReply extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use NeuronStateReply() / NeuronStateReply.new instead')
   static NeuronStateReply create() => NeuronStateReply._();
-  static $pb.GeneratedMessage $_createMessage() => NeuronStateReply._();
   @$core.override
-  NeuronStateReply createEmptyInstance() => NeuronStateReply._();
+  NeuronStateReply createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static NeuronStateReply getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<NeuronStateReply>(
-          NeuronStateReply.$_createMessage);
+  static NeuronStateReply getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<NeuronStateReply>(create);
   static NeuronStateReply? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -668,7 +645,7 @@ class StreamBrainActivityRequest extends $pb.GeneratedMessage {
     $core.bool? includeTier2Constellations,
     $core.int? replaySeconds,
   }) {
-    final result = StreamBrainActivityRequest._();
+    final result = create();
     if (brainId != null) result.brainId = brainId;
     if (includeTier2Constellations != null)
       result.includeTier2Constellations = includeTier2Constellations;
@@ -680,15 +657,15 @@ class StreamBrainActivityRequest extends $pb.GeneratedMessage {
 
   factory StreamBrainActivityRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      StreamBrainActivityRequest()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory StreamBrainActivityRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      StreamBrainActivityRequest()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'StreamBrainActivityRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: StreamBrainActivityRequest.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'brainId')
     ..aOB(2, _omitFieldNames ? '' : 'includeTier2Constellations')
     ..aI(3, _omitFieldNames ? '' : 'replaySeconds')
@@ -707,18 +684,12 @@ class StreamBrainActivityRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated(
-      'Use StreamBrainActivityRequest() / StreamBrainActivityRequest.new instead')
   static StreamBrainActivityRequest create() => StreamBrainActivityRequest._();
-  static $pb.GeneratedMessage $_createMessage() =>
-      StreamBrainActivityRequest._();
   @$core.override
-  StreamBrainActivityRequest createEmptyInstance() =>
-      StreamBrainActivityRequest._();
+  StreamBrainActivityRequest createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
   static StreamBrainActivityRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<StreamBrainActivityRequest>(
-          StreamBrainActivityRequest.$_createMessage);
+      $pb.GeneratedMessage.$_defaultFor<StreamBrainActivityRequest>(create);
   static StreamBrainActivityRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -762,7 +733,7 @@ class BrainNodeProto extends $pb.GeneratedMessage {
     $core.String? knotModality,
     $core.bool? isStablePattern,
   }) {
-    final result = BrainNodeProto._();
+    final result = create();
     if (id != null) result.id = id;
     if (label != null) result.label = label;
     if (kind != null) result.kind = kind;
@@ -780,15 +751,15 @@ class BrainNodeProto extends $pb.GeneratedMessage {
 
   factory BrainNodeProto.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainNodeProto()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory BrainNodeProto.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainNodeProto()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'BrainNodeProto',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: BrainNodeProto.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'label')
     ..aOS(3, _omitFieldNames ? '' : 'kind')
@@ -812,15 +783,12 @@ class BrainNodeProto extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use BrainNodeProto() / BrainNodeProto.new instead')
   static BrainNodeProto create() => BrainNodeProto._();
-  static $pb.GeneratedMessage $_createMessage() => BrainNodeProto._();
   @$core.override
-  BrainNodeProto createEmptyInstance() => BrainNodeProto._();
+  BrainNodeProto createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static BrainNodeProto getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BrainNodeProto>(
-          BrainNodeProto.$_createMessage);
+  static BrainNodeProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BrainNodeProto>(create);
   static BrainNodeProto? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -923,7 +891,7 @@ class BrainEdgeProto extends $pb.GeneratedMessage {
     $core.String? label,
     $core.double? weight,
   }) {
-    final result = BrainEdgeProto._();
+    final result = create();
     if (id != null) result.id = id;
     if (sourceId != null) result.sourceId = sourceId;
     if (targetId != null) result.targetId = targetId;
@@ -937,15 +905,15 @@ class BrainEdgeProto extends $pb.GeneratedMessage {
 
   factory BrainEdgeProto.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainEdgeProto()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory BrainEdgeProto.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainEdgeProto()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'BrainEdgeProto',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: BrainEdgeProto.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'sourceId')
     ..aOS(3, _omitFieldNames ? '' : 'targetId')
@@ -965,15 +933,12 @@ class BrainEdgeProto extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use BrainEdgeProto() / BrainEdgeProto.new instead')
   static BrainEdgeProto create() => BrainEdgeProto._();
-  static $pb.GeneratedMessage $_createMessage() => BrainEdgeProto._();
   @$core.override
-  BrainEdgeProto createEmptyInstance() => BrainEdgeProto._();
+  BrainEdgeProto createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static BrainEdgeProto getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BrainEdgeProto>(
-          BrainEdgeProto.$_createMessage);
+  static BrainEdgeProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BrainEdgeProto>(create);
   static BrainEdgeProto? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1046,7 +1011,7 @@ class BrainVizObservatorySummaryProto extends $pb.GeneratedMessage {
     $core.String? replicaStatus,
     $core.String? activeReplica,
   }) {
-    final result = BrainVizObservatorySummaryProto._();
+    final result = create();
     if (system1OffloadPercent != null)
       result.system1OffloadPercent = system1OffloadPercent;
     if (fractalDimension != null) result.fractalDimension = fractalDimension;
@@ -1069,15 +1034,15 @@ class BrainVizObservatorySummaryProto extends $pb.GeneratedMessage {
 
   factory BrainVizObservatorySummaryProto.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainVizObservatorySummaryProto()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory BrainVizObservatorySummaryProto.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainVizObservatorySummaryProto()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'BrainVizObservatorySummaryProto',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: BrainVizObservatorySummaryProto.$_createMessage)
+      createEmptyInstance: create)
     ..aD(1, _omitFieldNames ? '' : 'system1OffloadPercent')
     ..aD(2, _omitFieldNames ? '' : 'fractalDimension')
     ..aI(3, _omitFieldNames ? '' : 'promotedRuleCount')
@@ -1105,19 +1070,14 @@ class BrainVizObservatorySummaryProto extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated(
-      'Use BrainVizObservatorySummaryProto() / BrainVizObservatorySummaryProto.new instead')
   static BrainVizObservatorySummaryProto create() =>
       BrainVizObservatorySummaryProto._();
-  static $pb.GeneratedMessage $_createMessage() =>
-      BrainVizObservatorySummaryProto._();
   @$core.override
-  BrainVizObservatorySummaryProto createEmptyInstance() =>
-      BrainVizObservatorySummaryProto._();
+  BrainVizObservatorySummaryProto createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
   static BrainVizObservatorySummaryProto getDefault() => _defaultInstance ??=
       $pb.GeneratedMessage.$_defaultFor<BrainVizObservatorySummaryProto>(
-          BrainVizObservatorySummaryProto.$_createMessage);
+          create);
   static BrainVizObservatorySummaryProto? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1236,7 +1196,7 @@ class BrainGraphSnapshotProto extends $pb.GeneratedMessage {
     $fixnum.Int64? serverTimeMs,
     BrainVizObservatorySummaryProto? observatory,
   }) {
-    final result = BrainGraphSnapshotProto._();
+    final result = create();
     if (nodes != null) result.nodes.addAll(nodes);
     if (edges != null) result.edges.addAll(edges);
     if (serverTimeMs != null) result.serverTimeMs = serverTimeMs;
@@ -1248,23 +1208,23 @@ class BrainGraphSnapshotProto extends $pb.GeneratedMessage {
 
   factory BrainGraphSnapshotProto.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainGraphSnapshotProto()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory BrainGraphSnapshotProto.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainGraphSnapshotProto()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'BrainGraphSnapshotProto',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: BrainGraphSnapshotProto.$_createMessage)
+      createEmptyInstance: create)
     ..pPM<BrainNodeProto>(1, _omitFieldNames ? '' : 'nodes',
-        subBuilder: BrainNodeProto.$_createMessage)
+        subBuilder: BrainNodeProto.create)
     ..pPM<BrainEdgeProto>(2, _omitFieldNames ? '' : 'edges',
-        subBuilder: BrainEdgeProto.$_createMessage)
+        subBuilder: BrainEdgeProto.create)
     ..aInt64(3, _omitFieldNames ? '' : 'serverTimeMs')
     ..aOM<BrainVizObservatorySummaryProto>(
         6, _omitFieldNames ? '' : 'observatory',
-        subBuilder: BrainVizObservatorySummaryProto.$_createMessage)
+        subBuilder: BrainVizObservatorySummaryProto.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1279,16 +1239,12 @@ class BrainGraphSnapshotProto extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated(
-      'Use BrainGraphSnapshotProto() / BrainGraphSnapshotProto.new instead')
   static BrainGraphSnapshotProto create() => BrainGraphSnapshotProto._();
-  static $pb.GeneratedMessage $_createMessage() => BrainGraphSnapshotProto._();
   @$core.override
-  BrainGraphSnapshotProto createEmptyInstance() => BrainGraphSnapshotProto._();
+  BrainGraphSnapshotProto createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
   static BrainGraphSnapshotProto getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<BrainGraphSnapshotProto>(
-          BrainGraphSnapshotProto.$_createMessage);
+      $pb.GeneratedMessage.$_defaultFor<BrainGraphSnapshotProto>(create);
   static BrainGraphSnapshotProto? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1328,7 +1284,7 @@ class BrainTopologyDeltaProto extends $pb.GeneratedMessage {
     $fixnum.Int64? serverTimeMs,
     BrainVizObservatorySummaryProto? observatory,
   }) {
-    final result = BrainTopologyDeltaProto._();
+    final result = create();
     if (upsertedNodes != null) result.upsertedNodes.addAll(upsertedNodes);
     if (removedNodeIds != null) result.removedNodeIds.addAll(removedNodeIds);
     if (upsertedEdges != null) result.upsertedEdges.addAll(upsertedEdges);
@@ -1342,25 +1298,25 @@ class BrainTopologyDeltaProto extends $pb.GeneratedMessage {
 
   factory BrainTopologyDeltaProto.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainTopologyDeltaProto()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory BrainTopologyDeltaProto.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainTopologyDeltaProto()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'BrainTopologyDeltaProto',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: BrainTopologyDeltaProto.$_createMessage)
+      createEmptyInstance: create)
     ..pPM<BrainNodeProto>(1, _omitFieldNames ? '' : 'upsertedNodes',
-        subBuilder: BrainNodeProto.$_createMessage)
+        subBuilder: BrainNodeProto.create)
     ..pPS(2, _omitFieldNames ? '' : 'removedNodeIds')
     ..pPM<BrainEdgeProto>(3, _omitFieldNames ? '' : 'upsertedEdges',
-        subBuilder: BrainEdgeProto.$_createMessage)
+        subBuilder: BrainEdgeProto.create)
     ..pPS(4, _omitFieldNames ? '' : 'removedEdgeIds')
     ..aInt64(5, _omitFieldNames ? '' : 'serverTimeMs')
     ..aOM<BrainVizObservatorySummaryProto>(
         6, _omitFieldNames ? '' : 'observatory',
-        subBuilder: BrainVizObservatorySummaryProto.$_createMessage)
+        subBuilder: BrainVizObservatorySummaryProto.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1375,16 +1331,12 @@ class BrainTopologyDeltaProto extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated(
-      'Use BrainTopologyDeltaProto() / BrainTopologyDeltaProto.new instead')
   static BrainTopologyDeltaProto create() => BrainTopologyDeltaProto._();
-  static $pb.GeneratedMessage $_createMessage() => BrainTopologyDeltaProto._();
   @$core.override
-  BrainTopologyDeltaProto createEmptyInstance() => BrainTopologyDeltaProto._();
+  BrainTopologyDeltaProto createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
   static BrainTopologyDeltaProto getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<BrainTopologyDeltaProto>(
-          BrainTopologyDeltaProto.$_createMessage);
+      $pb.GeneratedMessage.$_defaultFor<BrainTopologyDeltaProto>(create);
   static BrainTopologyDeltaProto? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1433,7 +1385,7 @@ class SignalFlightProto extends $pb.GeneratedMessage {
     $core.bool? isError,
     $fixnum.Int64? timestampMs,
   }) {
-    final result = SignalFlightProto._();
+    final result = create();
     if (id != null) result.id = id;
     if (kind != null) result.kind = kind;
     if (sourceId != null) result.sourceId = sourceId;
@@ -1450,15 +1402,15 @@ class SignalFlightProto extends $pb.GeneratedMessage {
 
   factory SignalFlightProto.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      SignalFlightProto()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory SignalFlightProto.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      SignalFlightProto()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SignalFlightProto',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: SignalFlightProto.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'kind')
     ..aOS(3, _omitFieldNames ? '' : 'sourceId')
@@ -1481,15 +1433,12 @@ class SignalFlightProto extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use SignalFlightProto() / SignalFlightProto.new instead')
   static SignalFlightProto create() => SignalFlightProto._();
-  static $pb.GeneratedMessage $_createMessage() => SignalFlightProto._();
   @$core.override
-  SignalFlightProto createEmptyInstance() => SignalFlightProto._();
+  SignalFlightProto createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static SignalFlightProto getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SignalFlightProto>(
-          SignalFlightProto.$_createMessage);
+  static SignalFlightProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SignalFlightProto>(create);
   static SignalFlightProto? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1579,7 +1528,7 @@ class SignalFlightBatchProto extends $pb.GeneratedMessage {
     $core.Iterable<SignalFlightProto>? flights,
     $fixnum.Int64? serverTimeMs,
   }) {
-    final result = SignalFlightBatchProto._();
+    final result = create();
     if (flights != null) result.flights.addAll(flights);
     if (serverTimeMs != null) result.serverTimeMs = serverTimeMs;
     return result;
@@ -1589,17 +1538,17 @@ class SignalFlightBatchProto extends $pb.GeneratedMessage {
 
   factory SignalFlightBatchProto.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      SignalFlightBatchProto()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory SignalFlightBatchProto.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      SignalFlightBatchProto()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SignalFlightBatchProto',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: SignalFlightBatchProto.$_createMessage)
+      createEmptyInstance: create)
     ..pPM<SignalFlightProto>(1, _omitFieldNames ? '' : 'flights',
-        subBuilder: SignalFlightProto.$_createMessage)
+        subBuilder: SignalFlightProto.create)
     ..aInt64(2, _omitFieldNames ? '' : 'serverTimeMs')
     ..hasRequiredFields = false;
 
@@ -1615,16 +1564,12 @@ class SignalFlightBatchProto extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated(
-      'Use SignalFlightBatchProto() / SignalFlightBatchProto.new instead')
   static SignalFlightBatchProto create() => SignalFlightBatchProto._();
-  static $pb.GeneratedMessage $_createMessage() => SignalFlightBatchProto._();
   @$core.override
-  SignalFlightBatchProto createEmptyInstance() => SignalFlightBatchProto._();
+  SignalFlightBatchProto createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
   static SignalFlightBatchProto getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SignalFlightBatchProto>(
-          SignalFlightBatchProto.$_createMessage);
+      $pb.GeneratedMessage.$_defaultFor<SignalFlightBatchProto>(create);
   static SignalFlightBatchProto? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1648,7 +1593,7 @@ class BrainActivityFrameProto extends $pb.GeneratedMessage {
     BrainTopologyDeltaProto? delta,
     SignalFlightBatchProto? flights,
   }) {
-    final result = BrainActivityFrameProto._();
+    final result = create();
     if (snapshot != null) result.snapshot = snapshot;
     if (delta != null) result.delta = delta;
     if (flights != null) result.flights = flights;
@@ -1659,10 +1604,10 @@ class BrainActivityFrameProto extends $pb.GeneratedMessage {
 
   factory BrainActivityFrameProto.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainActivityFrameProto()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory BrainActivityFrameProto.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      BrainActivityFrameProto()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static const $core.Map<$core.int, BrainActivityFrameProto_Payload>
       _BrainActivityFrameProto_PayloadByTag = {
@@ -1674,14 +1619,14 @@ class BrainActivityFrameProto extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'BrainActivityFrameProto',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: BrainActivityFrameProto.$_createMessage)
+      createEmptyInstance: create)
     ..oo(0, [1, 2, 3])
     ..aOM<BrainGraphSnapshotProto>(1, _omitFieldNames ? '' : 'snapshot',
-        subBuilder: BrainGraphSnapshotProto.$_createMessage)
+        subBuilder: BrainGraphSnapshotProto.create)
     ..aOM<BrainTopologyDeltaProto>(2, _omitFieldNames ? '' : 'delta',
-        subBuilder: BrainTopologyDeltaProto.$_createMessage)
+        subBuilder: BrainTopologyDeltaProto.create)
     ..aOM<SignalFlightBatchProto>(3, _omitFieldNames ? '' : 'flights',
-        subBuilder: SignalFlightBatchProto.$_createMessage)
+        subBuilder: SignalFlightBatchProto.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1696,16 +1641,12 @@ class BrainActivityFrameProto extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated(
-      'Use BrainActivityFrameProto() / BrainActivityFrameProto.new instead')
   static BrainActivityFrameProto create() => BrainActivityFrameProto._();
-  static $pb.GeneratedMessage $_createMessage() => BrainActivityFrameProto._();
   @$core.override
-  BrainActivityFrameProto createEmptyInstance() => BrainActivityFrameProto._();
+  BrainActivityFrameProto createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
   static BrainActivityFrameProto getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<BrainActivityFrameProto>(
-          BrainActivityFrameProto.$_createMessage);
+      $pb.GeneratedMessage.$_defaultFor<BrainActivityFrameProto>(create);
   static BrainActivityFrameProto? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1759,7 +1700,7 @@ class InspectBrainElementRequest extends $pb.GeneratedMessage {
     $core.String? elementKind,
     $core.String? traceId,
   }) {
-    final result = InspectBrainElementRequest._();
+    final result = create();
     if (brainId != null) result.brainId = brainId;
     if (elementId != null) result.elementId = elementId;
     if (elementKind != null) result.elementKind = elementKind;
@@ -1771,15 +1712,15 @@ class InspectBrainElementRequest extends $pb.GeneratedMessage {
 
   factory InspectBrainElementRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      InspectBrainElementRequest()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory InspectBrainElementRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      InspectBrainElementRequest()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'InspectBrainElementRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: InspectBrainElementRequest.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'brainId')
     ..aOS(2, _omitFieldNames ? '' : 'elementId')
     ..aOS(3, _omitFieldNames ? '' : 'elementKind')
@@ -1799,18 +1740,12 @@ class InspectBrainElementRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated(
-      'Use InspectBrainElementRequest() / InspectBrainElementRequest.new instead')
   static InspectBrainElementRequest create() => InspectBrainElementRequest._();
-  static $pb.GeneratedMessage $_createMessage() =>
-      InspectBrainElementRequest._();
   @$core.override
-  InspectBrainElementRequest createEmptyInstance() =>
-      InspectBrainElementRequest._();
+  InspectBrainElementRequest createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
   static InspectBrainElementRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<InspectBrainElementRequest>(
-          InspectBrainElementRequest.$_createMessage);
+      $pb.GeneratedMessage.$_defaultFor<InspectBrainElementRequest>(create);
   static InspectBrainElementRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1860,7 +1795,7 @@ class CausalHopProto extends $pb.GeneratedMessage {
     $core.bool? isError,
     $fixnum.Int64? timestampMs,
   }) {
-    final result = CausalHopProto._();
+    final result = create();
     if (sourceId != null) result.sourceId = sourceId;
     if (targetId != null) result.targetId = targetId;
     if (kind != null) result.kind = kind;
@@ -1875,15 +1810,15 @@ class CausalHopProto extends $pb.GeneratedMessage {
 
   factory CausalHopProto.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      CausalHopProto()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory CausalHopProto.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      CausalHopProto()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CausalHopProto',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: CausalHopProto.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'sourceId')
     ..aOS(2, _omitFieldNames ? '' : 'targetId')
     ..aOS(3, _omitFieldNames ? '' : 'kind')
@@ -1904,15 +1839,12 @@ class CausalHopProto extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use CausalHopProto() / CausalHopProto.new instead')
   static CausalHopProto create() => CausalHopProto._();
-  static $pb.GeneratedMessage $_createMessage() => CausalHopProto._();
   @$core.override
-  CausalHopProto createEmptyInstance() => CausalHopProto._();
+  CausalHopProto createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
-  static CausalHopProto getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CausalHopProto>(
-          CausalHopProto.$_createMessage);
+  static CausalHopProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CausalHopProto>(create);
   static CausalHopProto? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1990,7 +1922,7 @@ class InspectBrainElementReply extends $pb.GeneratedMessage {
     $core.String? featureSource,
     $core.Iterable<CausalHopProto>? causalChain,
   }) {
-    final result = InspectBrainElementReply._();
+    final result = create();
     if (elementId != null) result.elementId = elementId;
     if (title != null) result.title = title;
     if (kind != null) result.kind = kind;
@@ -2006,15 +1938,15 @@ class InspectBrainElementReply extends $pb.GeneratedMessage {
 
   factory InspectBrainElementReply.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      InspectBrainElementReply()..mergeFromBuffer(data, registry);
+      create()..mergeFromBuffer(data, registry);
   factory InspectBrainElementReply.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      InspectBrainElementReply()..mergeFromJson(json, registry);
+      create()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'InspectBrainElementReply',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: InspectBrainElementReply.$_createMessage)
+      createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'elementId')
     ..aOS(2, _omitFieldNames ? '' : 'title')
     ..aOS(3, _omitFieldNames ? '' : 'kind')
@@ -2023,7 +1955,7 @@ class InspectBrainElementReply extends $pb.GeneratedMessage {
     ..aOS(6, _omitFieldNames ? '' : 'csharpSource')
     ..aOS(7, _omitFieldNames ? '' : 'featureSource')
     ..pPM<CausalHopProto>(8, _omitFieldNames ? '' : 'causalChain',
-        subBuilder: CausalHopProto.$_createMessage)
+        subBuilder: CausalHopProto.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2038,17 +1970,12 @@ class InspectBrainElementReply extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated(
-      'Use InspectBrainElementReply() / InspectBrainElementReply.new instead')
   static InspectBrainElementReply create() => InspectBrainElementReply._();
-  static $pb.GeneratedMessage $_createMessage() => InspectBrainElementReply._();
   @$core.override
-  InspectBrainElementReply createEmptyInstance() =>
-      InspectBrainElementReply._();
+  InspectBrainElementReply createEmptyInstance() => create();
   @$core.pragma('dart2js:noInline')
   static InspectBrainElementReply getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<InspectBrainElementReply>(
-          InspectBrainElementReply.$_createMessage);
+      $pb.GeneratedMessage.$_defaultFor<InspectBrainElementReply>(create);
   static InspectBrainElementReply? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -2116,6 +2043,910 @@ class InspectBrainElementReply extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(8)
   $pb.PbList<CausalHopProto> get causalChain => $_getList(7);
+}
+
+class BrainScopeRequest extends $pb.GeneratedMessage {
+  factory BrainScopeRequest({
+    $core.String? brainId,
+  }) {
+    final result = create();
+    if (brainId != null) result.brainId = brainId;
+    return result;
+  }
+
+  BrainScopeRequest._();
+
+  factory BrainScopeRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory BrainScopeRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BrainScopeRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'brainId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainScopeRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainScopeRequest copyWith(void Function(BrainScopeRequest) updates) =>
+      super.copyWith((message) => updates(message as BrainScopeRequest))
+          as BrainScopeRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static BrainScopeRequest create() => BrainScopeRequest._();
+  @$core.override
+  BrainScopeRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static BrainScopeRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BrainScopeRequest>(create);
+  static BrainScopeRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get brainId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set brainId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBrainId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBrainId() => $_clearField(1);
+}
+
+class SynapseProto extends $pb.GeneratedMessage {
+  factory SynapseProto({
+    $core.String? id,
+    $core.String? sourceType,
+    $core.String? sourceKey,
+    $core.String? targetType,
+    $core.String? targetKey,
+    $core.double? baseWeight,
+    $core.double? personalDelta,
+    $core.bool? isPlastic,
+    $core.String? signalType,
+    $core.String? knowledgeId,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (sourceType != null) result.sourceType = sourceType;
+    if (sourceKey != null) result.sourceKey = sourceKey;
+    if (targetType != null) result.targetType = targetType;
+    if (targetKey != null) result.targetKey = targetKey;
+    if (baseWeight != null) result.baseWeight = baseWeight;
+    if (personalDelta != null) result.personalDelta = personalDelta;
+    if (isPlastic != null) result.isPlastic = isPlastic;
+    if (signalType != null) result.signalType = signalType;
+    if (knowledgeId != null) result.knowledgeId = knowledgeId;
+    return result;
+  }
+
+  SynapseProto._();
+
+  factory SynapseProto.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SynapseProto.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SynapseProto',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'sourceType')
+    ..aOS(3, _omitFieldNames ? '' : 'sourceKey')
+    ..aOS(4, _omitFieldNames ? '' : 'targetType')
+    ..aOS(5, _omitFieldNames ? '' : 'targetKey')
+    ..aD(6, _omitFieldNames ? '' : 'baseWeight', fieldType: $pb.PbFieldType.OF)
+    ..aD(7, _omitFieldNames ? '' : 'personalDelta',
+        fieldType: $pb.PbFieldType.OF)
+    ..aOB(8, _omitFieldNames ? '' : 'isPlastic')
+    ..aOS(9, _omitFieldNames ? '' : 'signalType')
+    ..aOS(10, _omitFieldNames ? '' : 'knowledgeId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SynapseProto clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SynapseProto copyWith(void Function(SynapseProto) updates) =>
+      super.copyWith((message) => updates(message as SynapseProto))
+          as SynapseProto;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SynapseProto create() => SynapseProto._();
+  @$core.override
+  SynapseProto createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SynapseProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SynapseProto>(create);
+  static SynapseProto? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get sourceType => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set sourceType($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSourceType() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSourceType() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get sourceKey => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set sourceKey($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSourceKey() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSourceKey() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get targetType => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set targetType($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTargetType() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTargetType() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get targetKey => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set targetKey($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasTargetKey() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearTargetKey() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.double get baseWeight => $_getN(5);
+  @$pb.TagNumber(6)
+  set baseWeight($core.double value) => $_setFloat(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasBaseWeight() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearBaseWeight() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.double get personalDelta => $_getN(6);
+  @$pb.TagNumber(7)
+  set personalDelta($core.double value) => $_setFloat(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasPersonalDelta() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearPersonalDelta() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.bool get isPlastic => $_getBF(7);
+  @$pb.TagNumber(8)
+  set isPlastic($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasIsPlastic() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearIsPlastic() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get signalType => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set signalType($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasSignalType() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearSignalType() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.String get knowledgeId => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set knowledgeId($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasKnowledgeId() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearKnowledgeId() => $_clearField(10);
+}
+
+class SynapsesReply extends $pb.GeneratedMessage {
+  factory SynapsesReply({
+    $core.Iterable<SynapseProto>? synapses,
+  }) {
+    final result = create();
+    if (synapses != null) result.synapses.addAll(synapses);
+    return result;
+  }
+
+  SynapsesReply._();
+
+  factory SynapsesReply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SynapsesReply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SynapsesReply',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..pPM<SynapseProto>(1, _omitFieldNames ? '' : 'synapses',
+        subBuilder: SynapseProto.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SynapsesReply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SynapsesReply copyWith(void Function(SynapsesReply) updates) =>
+      super.copyWith((message) => updates(message as SynapsesReply))
+          as SynapsesReply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SynapsesReply create() => SynapsesReply._();
+  @$core.override
+  SynapsesReply createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SynapsesReply getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SynapsesReply>(create);
+  static SynapsesReply? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<SynapseProto> get synapses => $_getList(0);
+}
+
+class ConnectSynapseRequest extends $pb.GeneratedMessage {
+  factory ConnectSynapseRequest({
+    $core.String? brainId,
+    SynapseProto? synapse,
+  }) {
+    final result = create();
+    if (brainId != null) result.brainId = brainId;
+    if (synapse != null) result.synapse = synapse;
+    return result;
+  }
+
+  ConnectSynapseRequest._();
+
+  factory ConnectSynapseRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ConnectSynapseRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ConnectSynapseRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'brainId')
+    ..aOM<SynapseProto>(2, _omitFieldNames ? '' : 'synapse',
+        subBuilder: SynapseProto.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ConnectSynapseRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ConnectSynapseRequest copyWith(
+          void Function(ConnectSynapseRequest) updates) =>
+      super.copyWith((message) => updates(message as ConnectSynapseRequest))
+          as ConnectSynapseRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ConnectSynapseRequest create() => ConnectSynapseRequest._();
+  @$core.override
+  ConnectSynapseRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ConnectSynapseRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ConnectSynapseRequest>(create);
+  static ConnectSynapseRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get brainId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set brainId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBrainId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBrainId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  SynapseProto get synapse => $_getN(1);
+  @$pb.TagNumber(2)
+  set synapse(SynapseProto value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSynapse() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSynapse() => $_clearField(2);
+  @$pb.TagNumber(2)
+  SynapseProto ensureSynapse() => $_ensure(1);
+}
+
+class DisconnectSynapseRequest extends $pb.GeneratedMessage {
+  factory DisconnectSynapseRequest({
+    $core.String? brainId,
+    $core.String? synapseId,
+  }) {
+    final result = create();
+    if (brainId != null) result.brainId = brainId;
+    if (synapseId != null) result.synapseId = synapseId;
+    return result;
+  }
+
+  DisconnectSynapseRequest._();
+
+  factory DisconnectSynapseRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DisconnectSynapseRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DisconnectSynapseRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'brainId')
+    ..aOS(2, _omitFieldNames ? '' : 'synapseId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DisconnectSynapseRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DisconnectSynapseRequest copyWith(
+          void Function(DisconnectSynapseRequest) updates) =>
+      super.copyWith((message) => updates(message as DisconnectSynapseRequest))
+          as DisconnectSynapseRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DisconnectSynapseRequest create() => DisconnectSynapseRequest._();
+  @$core.override
+  DisconnectSynapseRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DisconnectSynapseRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DisconnectSynapseRequest>(create);
+  static DisconnectSynapseRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get brainId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set brainId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBrainId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBrainId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get synapseId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set synapseId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSynapseId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSynapseId() => $_clearField(2);
+}
+
+class DisconnectSynapseReply extends $pb.GeneratedMessage {
+  factory DisconnectSynapseReply({
+    $core.bool? disconnected,
+  }) {
+    final result = create();
+    if (disconnected != null) result.disconnected = disconnected;
+    return result;
+  }
+
+  DisconnectSynapseReply._();
+
+  factory DisconnectSynapseReply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DisconnectSynapseReply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DisconnectSynapseReply',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'disconnected')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DisconnectSynapseReply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DisconnectSynapseReply copyWith(
+          void Function(DisconnectSynapseReply) updates) =>
+      super.copyWith((message) => updates(message as DisconnectSynapseReply))
+          as DisconnectSynapseReply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DisconnectSynapseReply create() => DisconnectSynapseReply._();
+  @$core.override
+  DisconnectSynapseReply createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DisconnectSynapseReply getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DisconnectSynapseReply>(create);
+  static DisconnectSynapseReply? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get disconnected => $_getBF(0);
+  @$pb.TagNumber(1)
+  set disconnected($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDisconnected() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDisconnected() => $_clearField(1);
+}
+
+class SendSignalRequest extends $pb.GeneratedMessage {
+  factory SendSignalRequest({
+    $core.String? brainId,
+    $core.String? signalName,
+    $core.String? payloadJson,
+  }) {
+    final result = create();
+    if (brainId != null) result.brainId = brainId;
+    if (signalName != null) result.signalName = signalName;
+    if (payloadJson != null) result.payloadJson = payloadJson;
+    return result;
+  }
+
+  SendSignalRequest._();
+
+  factory SendSignalRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SendSignalRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SendSignalRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'brainId')
+    ..aOS(2, _omitFieldNames ? '' : 'signalName')
+    ..aOS(3, _omitFieldNames ? '' : 'payloadJson')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SendSignalRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SendSignalRequest copyWith(void Function(SendSignalRequest) updates) =>
+      super.copyWith((message) => updates(message as SendSignalRequest))
+          as SendSignalRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SendSignalRequest create() => SendSignalRequest._();
+  @$core.override
+  SendSignalRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SendSignalRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SendSignalRequest>(create);
+  static SendSignalRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get brainId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set brainId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBrainId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBrainId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get signalName => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set signalName($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSignalName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSignalName() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get payloadJson => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set payloadJson($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPayloadJson() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPayloadJson() => $_clearField(3);
+}
+
+class SendSignalReply extends $pb.GeneratedMessage {
+  factory SendSignalReply({
+    $core.String? causeId,
+  }) {
+    final result = create();
+    if (causeId != null) result.causeId = causeId;
+    return result;
+  }
+
+  SendSignalReply._();
+
+  factory SendSignalReply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SendSignalReply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SendSignalReply',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'causeId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SendSignalReply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SendSignalReply copyWith(void Function(SendSignalReply) updates) =>
+      super.copyWith((message) => updates(message as SendSignalReply))
+          as SendSignalReply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SendSignalReply create() => SendSignalReply._();
+  @$core.override
+  SendSignalReply createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SendSignalReply getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SendSignalReply>(create);
+  static SendSignalReply? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get causeId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set causeId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCauseId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCauseId() => $_clearField(1);
+}
+
+class AskSignalRequest extends $pb.GeneratedMessage {
+  factory AskSignalRequest({
+    $core.String? brainId,
+    $core.String? requestSignalName,
+    $core.String? requestPayloadJson,
+    $core.String? expectedReplySignalName,
+  }) {
+    final result = create();
+    if (brainId != null) result.brainId = brainId;
+    if (requestSignalName != null) result.requestSignalName = requestSignalName;
+    if (requestPayloadJson != null)
+      result.requestPayloadJson = requestPayloadJson;
+    if (expectedReplySignalName != null)
+      result.expectedReplySignalName = expectedReplySignalName;
+    return result;
+  }
+
+  AskSignalRequest._();
+
+  factory AskSignalRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AskSignalRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AskSignalRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'brainId')
+    ..aOS(2, _omitFieldNames ? '' : 'requestSignalName')
+    ..aOS(3, _omitFieldNames ? '' : 'requestPayloadJson')
+    ..aOS(4, _omitFieldNames ? '' : 'expectedReplySignalName')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AskSignalRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AskSignalRequest copyWith(void Function(AskSignalRequest) updates) =>
+      super.copyWith((message) => updates(message as AskSignalRequest))
+          as AskSignalRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AskSignalRequest create() => AskSignalRequest._();
+  @$core.override
+  AskSignalRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AskSignalRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AskSignalRequest>(create);
+  static AskSignalRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get brainId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set brainId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBrainId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBrainId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get requestSignalName => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set requestSignalName($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRequestSignalName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRequestSignalName() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get requestPayloadJson => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set requestPayloadJson($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRequestPayloadJson() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRequestPayloadJson() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get expectedReplySignalName => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set expectedReplySignalName($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasExpectedReplySignalName() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearExpectedReplySignalName() => $_clearField(4);
+}
+
+class BrainImpulseProto extends $pb.GeneratedMessage {
+  factory BrainImpulseProto({
+    $core.String? causeId,
+    $core.String? sourceNeuronId,
+    $core.String? signalName,
+    $core.String? payloadJson,
+  }) {
+    final result = create();
+    if (causeId != null) result.causeId = causeId;
+    if (sourceNeuronId != null) result.sourceNeuronId = sourceNeuronId;
+    if (signalName != null) result.signalName = signalName;
+    if (payloadJson != null) result.payloadJson = payloadJson;
+    return result;
+  }
+
+  BrainImpulseProto._();
+
+  factory BrainImpulseProto.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory BrainImpulseProto.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BrainImpulseProto',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'causeId')
+    ..aOS(2, _omitFieldNames ? '' : 'sourceNeuronId')
+    ..aOS(3, _omitFieldNames ? '' : 'signalName')
+    ..aOS(4, _omitFieldNames ? '' : 'payloadJson')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainImpulseProto clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainImpulseProto copyWith(void Function(BrainImpulseProto) updates) =>
+      super.copyWith((message) => updates(message as BrainImpulseProto))
+          as BrainImpulseProto;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static BrainImpulseProto create() => BrainImpulseProto._();
+  @$core.override
+  BrainImpulseProto createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static BrainImpulseProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BrainImpulseProto>(create);
+  static BrainImpulseProto? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get causeId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set causeId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCauseId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCauseId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get sourceNeuronId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set sourceNeuronId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSourceNeuronId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSourceNeuronId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get signalName => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set signalName($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSignalName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSignalName() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get payloadJson => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set payloadJson($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasPayloadJson() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearPayloadJson() => $_clearField(4);
+}
+
+class LearnOutcomeRequest extends $pb.GeneratedMessage {
+  factory LearnOutcomeRequest({
+    $core.String? brainId,
+    $core.String? causeId,
+    $core.double? valence,
+  }) {
+    final result = create();
+    if (brainId != null) result.brainId = brainId;
+    if (causeId != null) result.causeId = causeId;
+    if (valence != null) result.valence = valence;
+    return result;
+  }
+
+  LearnOutcomeRequest._();
+
+  factory LearnOutcomeRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory LearnOutcomeRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LearnOutcomeRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'brainId')
+    ..aOS(2, _omitFieldNames ? '' : 'causeId')
+    ..aD(3, _omitFieldNames ? '' : 'valence', fieldType: $pb.PbFieldType.OF)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LearnOutcomeRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LearnOutcomeRequest copyWith(void Function(LearnOutcomeRequest) updates) =>
+      super.copyWith((message) => updates(message as LearnOutcomeRequest))
+          as LearnOutcomeRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static LearnOutcomeRequest create() => LearnOutcomeRequest._();
+  @$core.override
+  LearnOutcomeRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static LearnOutcomeRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LearnOutcomeRequest>(create);
+  static LearnOutcomeRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get brainId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set brainId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBrainId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBrainId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get causeId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set causeId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCauseId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCauseId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.double get valence => $_getN(2);
+  @$pb.TagNumber(3)
+  set valence($core.double value) => $_setFloat(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasValence() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearValence() => $_clearField(3);
+}
+
+class LearnOutcomeReply extends $pb.GeneratedMessage {
+  factory LearnOutcomeReply({
+    $core.bool? learned,
+  }) {
+    final result = create();
+    if (learned != null) result.learned = learned;
+    return result;
+  }
+
+  LearnOutcomeReply._();
+
+  factory LearnOutcomeReply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory LearnOutcomeReply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LearnOutcomeReply',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'learned')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LearnOutcomeReply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LearnOutcomeReply copyWith(void Function(LearnOutcomeReply) updates) =>
+      super.copyWith((message) => updates(message as LearnOutcomeReply))
+          as LearnOutcomeReply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static LearnOutcomeReply create() => LearnOutcomeReply._();
+  @$core.override
+  LearnOutcomeReply createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static LearnOutcomeReply getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LearnOutcomeReply>(create);
+  static LearnOutcomeReply? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get learned => $_getBF(0);
+  @$pb.TagNumber(1)
+  set learned($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLearned() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLearned() => $_clearField(1);
 }
 
 const $core.bool _omitFieldNames =

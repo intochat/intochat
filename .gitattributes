@@ -19,7 +19,7 @@ Dockerfile* text eol=lf
 
 # Dart/Flutter tooling expects LF (dart format on Linux CI).
 *.dart text eol=lf
-ui/lib/src/generated/figcraft_tokens.g.dart text eol=lf
+ui/lib/src/theme/figcraft_tokens.g.dart text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
 pubspec.lock text eol=lf

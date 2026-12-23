@@ -5,7 +5,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../primitives/actions/icon_button.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';
-import '../../generated/node_commands.dart';
 import '../../theme/icons/ui_icon.dart';
 import '../node_context.dart';
 part 'kanban_view_card.dart';
@@ -24,13 +23,11 @@ Widget renderKanbanView(KanbanViewNode node, NodeContext ctx) {
   void Function()? moveTo(KanbanCardItem card, KanbanColumnItem? column) =>
       !enabled || column == null || column.id == card.columnId
       ? null
-      : () => actKanbanMoveCard(
-          ctx,
-          '.',
-          cardId: card.id,
-          columnId: column.id,
-          index: cardsOf(column.id).length,
-        );
+      : () => ctx.act('.', 'control.moveCard', {
+          'cardId': card.id,
+          'columnId': column.id,
+          'index': cardsOf(column.id).length,
+        });
 
   return Semantics(
     container: true,
@@ -90,7 +87,7 @@ Widget renderKanbanView(KanbanViewNode node, NodeContext ctx) {
                           colors: c,
                           enabled: enabled,
                           onSelect: enabled && card.id != selectedId
-                              ? () => actKanbanSelect(ctx, '.', id: card.id)
+                              ? () => ctx.act('.', 'control.select', {'id': card.id})
                               : null,
                           onLeft: moveTo(
                             card,

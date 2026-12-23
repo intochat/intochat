@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import 'package:intochat_os_flutter_shell/src/primitives/app_icon/ic_app_icon.dart';
-import '../../generated/node_commands.dart';
 import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/ui_icon.dart';
@@ -32,7 +31,7 @@ Widget renderTabStripView(TabStripViewNode node, NodeContext ctx) {
           : {for (var i = 0; i < props.items.length; i++) i},
       onChanged: (i) {
         if (enabled && i != index) {
-          actTabStripSelect(ctx, '.', id: props.items[i].id);
+          ctx.act('.', 'control.select', {'id': props.items[i].id});
         }
       },
     ),
@@ -58,7 +57,7 @@ Widget renderComboBoxView(ComboBoxViewNode node, NodeContext ctx) {
       ],
       onChanged: enabled
           ? (id) {
-              if (id != selected) actComboBoxSelect(ctx, '.', id: id);
+              if (id != selected) ctx.act('.', 'control.select', {'id': id});
             }
           : null,
     ),
@@ -122,7 +121,7 @@ Widget renderListBoxView(ListBoxViewNode node, NodeContext ctx) {
                 props.selectionMode == ListSelectionMode.single &&
                 item.id == selectedId,
             onTap: selectable && item.id != selectedId
-                ? () => actListBoxSelect(ctx, '.', id: item.id)
+                ? () => ctx.act('.', 'control.select', {'id': item.id})
                 : null,
           ),
         ],

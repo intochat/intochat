@@ -4,7 +4,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';
-import '../../generated/node_commands.dart';
 import '../../theme/icons/ui_icon.dart';
 import '../node_context.dart';
 
@@ -32,15 +31,13 @@ Widget renderTreeView(TreeViewNode node, NodeContext ctx) {
           isSelected: item.id == selectedId,
           colors: c,
           onSelect: enabled && item.id != selectedId
-              ? () => actTreeSelect(ctx, '.', id: item.id)
+              ? () => ctx.act('.', 'control.select', {'id': item.id})
               : null,
           onExpand: enabled
-              ? () => actTreeExpandNode(
-                  ctx,
-                  '.',
-                  id: item.id,
-                  isExpanded: !expanded.contains(item.id),
-                )
+              ? () => ctx.act('.', 'control.expandNode', {
+                  'id': item.id,
+                  'isExpanded': !expanded.contains(item.id),
+                })
               : null,
         ),
         if (expanded.contains(item.id)) ...level(item.id, depth + 1, c, drawn),

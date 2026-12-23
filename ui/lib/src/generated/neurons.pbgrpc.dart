@@ -83,6 +83,57 @@ class NeuronsClient extends $grpc.Client {
     return $createUnaryCall(_$inspectBrainElement, request, options: options);
   }
 
+  $grpc.ResponseFuture<$0.SynapsesReply> getSynapses(
+    $0.BrainScopeRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getSynapses, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.SynapseProto> connectSynapse(
+    $0.ConnectSynapseRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$connectSynapse, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.DisconnectSynapseReply> disconnectSynapse(
+    $0.DisconnectSynapseRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$disconnectSynapse, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.SendSignalReply> sendSignal(
+    $0.SendSignalRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$sendSignal, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.BrainImpulseProto> askSignal(
+    $0.AskSignalRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$askSignal, request, options: options);
+  }
+
+  $grpc.ResponseStream<$0.BrainImpulseProto> propagateSignal(
+    $0.SendSignalRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(
+        _$propagateSignal, $async.Stream.fromIterable([request]),
+        options: options);
+  }
+
+  $grpc.ResponseFuture<$0.LearnOutcomeReply> learnOutcome(
+    $0.LearnOutcomeRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$learnOutcome, request, options: options);
+  }
+
   // method descriptors
 
   static final _$call = $grpc.ClientMethod<$0.CallRequest, $0.CallReply>(
@@ -113,6 +164,41 @@ class NeuronsClient extends $grpc.Client {
       '/intochat.os.Neurons/InspectBrainElement',
       ($0.InspectBrainElementRequest value) => value.writeToBuffer(),
       $0.InspectBrainElementReply.fromBuffer);
+  static final _$getSynapses =
+      $grpc.ClientMethod<$0.BrainScopeRequest, $0.SynapsesReply>(
+          '/intochat.os.Neurons/GetSynapses',
+          ($0.BrainScopeRequest value) => value.writeToBuffer(),
+          $0.SynapsesReply.fromBuffer);
+  static final _$connectSynapse =
+      $grpc.ClientMethod<$0.ConnectSynapseRequest, $0.SynapseProto>(
+          '/intochat.os.Neurons/ConnectSynapse',
+          ($0.ConnectSynapseRequest value) => value.writeToBuffer(),
+          $0.SynapseProto.fromBuffer);
+  static final _$disconnectSynapse = $grpc.ClientMethod<
+          $0.DisconnectSynapseRequest, $0.DisconnectSynapseReply>(
+      '/intochat.os.Neurons/DisconnectSynapse',
+      ($0.DisconnectSynapseRequest value) => value.writeToBuffer(),
+      $0.DisconnectSynapseReply.fromBuffer);
+  static final _$sendSignal =
+      $grpc.ClientMethod<$0.SendSignalRequest, $0.SendSignalReply>(
+          '/intochat.os.Neurons/SendSignal',
+          ($0.SendSignalRequest value) => value.writeToBuffer(),
+          $0.SendSignalReply.fromBuffer);
+  static final _$askSignal =
+      $grpc.ClientMethod<$0.AskSignalRequest, $0.BrainImpulseProto>(
+          '/intochat.os.Neurons/AskSignal',
+          ($0.AskSignalRequest value) => value.writeToBuffer(),
+          $0.BrainImpulseProto.fromBuffer);
+  static final _$propagateSignal =
+      $grpc.ClientMethod<$0.SendSignalRequest, $0.BrainImpulseProto>(
+          '/intochat.os.Neurons/PropagateSignal',
+          ($0.SendSignalRequest value) => value.writeToBuffer(),
+          $0.BrainImpulseProto.fromBuffer);
+  static final _$learnOutcome =
+      $grpc.ClientMethod<$0.LearnOutcomeRequest, $0.LearnOutcomeReply>(
+          '/intochat.os.Neurons/LearnOutcome',
+          ($0.LearnOutcomeRequest value) => value.writeToBuffer(),
+          $0.LearnOutcomeReply.fromBuffer);
 }
 
 @$pb.GrpcServiceName('intochat.os.Neurons')
@@ -167,6 +253,60 @@ abstract class NeuronsServiceBase extends $grpc.Service {
         ($core.List<$core.int> value) =>
             $0.InspectBrainElementRequest.fromBuffer(value),
         ($0.InspectBrainElementReply value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.BrainScopeRequest, $0.SynapsesReply>(
+        'GetSynapses',
+        getSynapses_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.BrainScopeRequest.fromBuffer(value),
+        ($0.SynapsesReply value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.ConnectSynapseRequest, $0.SynapseProto>(
+        'ConnectSynapse',
+        connectSynapse_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.ConnectSynapseRequest.fromBuffer(value),
+        ($0.SynapseProto value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.DisconnectSynapseRequest,
+            $0.DisconnectSynapseReply>(
+        'DisconnectSynapse',
+        disconnectSynapse_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.DisconnectSynapseRequest.fromBuffer(value),
+        ($0.DisconnectSynapseReply value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.SendSignalRequest, $0.SendSignalReply>(
+        'SendSignal',
+        sendSignal_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.SendSignalRequest.fromBuffer(value),
+        ($0.SendSignalReply value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.AskSignalRequest, $0.BrainImpulseProto>(
+        'AskSignal',
+        askSignal_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.AskSignalRequest.fromBuffer(value),
+        ($0.BrainImpulseProto value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.SendSignalRequest, $0.BrainImpulseProto>(
+        'PropagateSignal',
+        propagateSignal_Pre,
+        false,
+        true,
+        ($core.List<$core.int> value) => $0.SendSignalRequest.fromBuffer(value),
+        ($0.BrainImpulseProto value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.LearnOutcomeRequest, $0.LearnOutcomeReply>(
+            'LearnOutcome',
+            learnOutcome_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.LearnOutcomeRequest.fromBuffer(value),
+            ($0.LearnOutcomeReply value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.CallReply> call_Pre(
@@ -218,4 +358,62 @@ abstract class NeuronsServiceBase extends $grpc.Service {
 
   $async.Future<$0.InspectBrainElementReply> inspectBrainElement(
       $grpc.ServiceCall call, $0.InspectBrainElementRequest request);
+
+  $async.Future<$0.SynapsesReply> getSynapses_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.BrainScopeRequest> $request) async {
+    return getSynapses($call, await $request);
+  }
+
+  $async.Future<$0.SynapsesReply> getSynapses(
+      $grpc.ServiceCall call, $0.BrainScopeRequest request);
+
+  $async.Future<$0.SynapseProto> connectSynapse_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.ConnectSynapseRequest> $request) async {
+    return connectSynapse($call, await $request);
+  }
+
+  $async.Future<$0.SynapseProto> connectSynapse(
+      $grpc.ServiceCall call, $0.ConnectSynapseRequest request);
+
+  $async.Future<$0.DisconnectSynapseReply> disconnectSynapse_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.DisconnectSynapseRequest> $request) async {
+    return disconnectSynapse($call, await $request);
+  }
+
+  $async.Future<$0.DisconnectSynapseReply> disconnectSynapse(
+      $grpc.ServiceCall call, $0.DisconnectSynapseRequest request);
+
+  $async.Future<$0.SendSignalReply> sendSignal_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.SendSignalRequest> $request) async {
+    return sendSignal($call, await $request);
+  }
+
+  $async.Future<$0.SendSignalReply> sendSignal(
+      $grpc.ServiceCall call, $0.SendSignalRequest request);
+
+  $async.Future<$0.BrainImpulseProto> askSignal_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.AskSignalRequest> $request) async {
+    return askSignal($call, await $request);
+  }
+
+  $async.Future<$0.BrainImpulseProto> askSignal(
+      $grpc.ServiceCall call, $0.AskSignalRequest request);
+
+  $async.Stream<$0.BrainImpulseProto> propagateSignal_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.SendSignalRequest> $request) async* {
+    yield* propagateSignal($call, await $request);
+  }
+
+  $async.Stream<$0.BrainImpulseProto> propagateSignal(
+      $grpc.ServiceCall call, $0.SendSignalRequest request);
+
+  $async.Future<$0.LearnOutcomeReply> learnOutcome_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.LearnOutcomeRequest> $request) async {
+    return learnOutcome($call, await $request);
+  }
+
+  $async.Future<$0.LearnOutcomeReply> learnOutcome(
+      $grpc.ServiceCall call, $0.LearnOutcomeRequest request);
 }

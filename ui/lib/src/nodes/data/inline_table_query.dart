@@ -1,4 +1,4 @@
-import '../../generated/node_models.dart';
+import '../node_models.g.dart';
 
 typedef ShownTableRow = ({String? id, List<String> cells});
 

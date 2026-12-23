@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/src/chat/conversation_view.dart';
-import 'package:intochat_os_flutter_shell/src/generated/node_models.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/node_models.g.dart';
 import 'package:intochat_os_flutter_shell/src/nodes/node_context.dart';
 import 'package:intochat_os_flutter_shell/src/nodes/patterns/settings_pattern_nodes.dart';
 

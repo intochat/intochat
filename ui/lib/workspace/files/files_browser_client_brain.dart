@@ -3,20 +3,21 @@ part of 'files_browser_client.dart';
 final class BrainFilesBrowserClient implements FilesBrowserClient {
   BrainFilesBrowserClient({required this.session, this.httpClient});
 
-  static const String neuronContract = FilesBrowserRpc.contract;
-  static const String neuronKey = FilesBrowserRpc.key;
+  static const String neuronContract = 'files.browser';
+  static const String neuronKey = 'default';
 
   final BrainSessionController session;
   final http.Client? httpClient;
 
-  late final FilesBrowserRpc _rpc = FilesBrowserRpc(session.callNeuron);
+  Future<Map<String, dynamic>?> _call(String method, [List<Object?> args = const []]) =>
+      session.callNeuron(neuronContract, neuronKey, method, args);
 
-  Future<void> _callVoid(Future<Map<String, dynamic>?> call) =>
-      call.then((_) {});
+  Future<void> _callVoid(String method, [List<Object?> args = const []]) =>
+      _call(method, args).then((_) {});
 
   @override
   Future<List<StorageSummaryDto>> listStorages() async {
-    final res = await _rpc.listStorages();
+    final res = await _call('ListStorages');
     if (res == null) return const [];
     final raw =
         pickJson(res, 'value') ??
@@ -40,12 +41,7 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     String? cursor,
     int pageSize = 100,
   }) async {
-    final res = await _rpc.browse(
-      connection,
-      folderId: folderId,
-      cursor: cursor,
-      pageSize: pageSize,
-    );
+    final res = await _call('Browse', [connection, folderId, cursor, pageSize]);
     return res == null
         ? DirectoryPageDto(connection: connection, folderId: folderId)
         : DirectoryPageDto.fromJson(res);
@@ -58,12 +54,7 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     String? withinFolderId,
     bool everywhere = false,
   }) async {
-    final res = await _rpc.search(
-      query,
-      connection: connection,
-      withinFolderId: withinFolderId,
-      everywhere: everywhere,
-    );
+    final res = await _call('Search', [query, connection, withinFolderId, everywhere]);
     return res == null
         ? SearchResultsDto(query: query)
         : SearchResultsDto.fromJson(res);
@@ -74,7 +65,7 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     required String connection,
     required String itemId,
   }) async {
-    final res = await _rpc.preview(connection, itemId);
+    final res = await _call('Preview', [connection, itemId]);
     return res == null
         ? FilePreviewDto(
             connection: connection,
@@ -88,7 +79,7 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
 
   @override
   Future<List<OperationStatusDto>> listOperations() async {
-    final res = await _rpc.listOperations();
+    final res = await _call('ListOperations');
     if (res == null) return const [];
     final raw =
         pickJson(res, 'value') ??
@@ -117,7 +108,7 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     required String connection,
     String? parentFolderId,
     required String name,
-  }) => _callVoid(_rpc.createFolder(connection, parentFolderId ?? '', name));
+  }) => _callVoid('CreateFolder', [connection, parentFolderId ?? '', name]);
 
   @override
   Future<void> writeText({
@@ -126,22 +117,20 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     required String name,
     required String content,
     String conflict = 'fail',
-  }) => _callVoid(
-    _rpc.writeTextFile(
-      connection,
-      parentFolderId ?? '',
-      name,
-      content,
-      conflict: _conflictPolicyCode(conflict),
-    ),
-  );
+  }) => _callVoid('WriteTextFile', [
+    connection,
+    parentFolderId ?? '',
+    name,
+    content,
+    _conflictPolicyCode(conflict),
+  ]);
 
   @override
   Future<void> rename({
     required String connection,
     required String itemId,
     required String newName,
-  }) => _callVoid(_rpc.rename(connection, itemId, newName));
+  }) => _callVoid('Rename', [connection, itemId, newName]);
 
   @override
   Future<void> transfer({
@@ -151,24 +140,22 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     String? destFolderId,
     required bool isMove,
     String conflict = 'fail',
-  }) => _callVoid(
-    _rpc.transfer(
-      sourceConnection,
-      sourceItemId,
-      destConnection,
-      destFolderId ?? '',
-      isMove,
-      conflict: _conflictPolicyCode(conflict),
-    ),
-  );
+  }) => _callVoid('Transfer', [
+    sourceConnection,
+    sourceItemId,
+    destConnection,
+    destFolderId ?? '',
+    isMove,
+    _conflictPolicyCode(conflict),
+  ]);
 
   @override
   Future<void> trash({required String connection, required String itemId}) =>
-      _callVoid(_rpc.trash(connection, itemId));
+      _callVoid('Trash', [connection, itemId]);
 
   @override
   Future<void> cancelOperation(String operationId) =>
-      _callVoid(_rpc.cancelOperation(operationId));
+      _callVoid('CancelOperation', [operationId]);
 
   @override
   Future<Uint8List?> downloadBytes(String contentUrl) async {

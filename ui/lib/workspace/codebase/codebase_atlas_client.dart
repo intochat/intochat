@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../src/composition/brain_session_controller.dart';
-import '../../src/generated/workspace_rpc.dart';
 import '../chat/chat_workspace_client.dart';
 import '../shared/json_map_reader.dart';
 
@@ -11,21 +10,25 @@ part 'codebase_atlas_models.dart';
 
 class CodebaseAtlasClient {
   CodebaseAtlasClient({required this.session})
-    : _codebaseRpc = CodebaseSessionRpc(session.callNeuron),
-      _chatClient = BrainChatWorkspaceClient(session: session);
+    : _chatClient = BrainChatWorkspaceClient(session: session);
+
+  static const String _contract = 'codebase.session';
+  static const String _key = 'default';
 
   final BrainSessionController session;
-  final CodebaseSessionRpc _codebaseRpc;
   final BrainChatWorkspaceClient _chatClient;
 
+  Future<Map<String, dynamic>?> _call(String method, [List<Object?> args = const []]) =>
+      session.callNeuron(_contract, _key, method, args);
+
   Future<CodebaseAtlasSnapshotDto> loadAtlas({String? focusPath}) async {
-    final json = await _codebaseRpc.buildAtlas(focusPath: focusPath);
+    final json = await _call('BuildAtlas', [focusPath]);
     if (json == null) return const CodebaseAtlasSnapshotDto();
     return CodebaseAtlasSnapshotDto.fromJson(json);
   }
 
   Future<void> openRepository(String repository, {String? solutionPath}) async {
-    await _codebaseRpc.open(repository, solutionPath: solutionPath);
+    await _call('Open', [repository, solutionPath]);
   }
 
   Future<void> selectTarget({
@@ -34,14 +37,11 @@ class CodebaseAtlasClient {
     int? line,
     String? symbol,
   }) async {
-    await _codebaseRpc.select(kind, path: path, line: line, symbol: symbol);
+    await _call('Select', [kind, path, line, null, null, symbol, null]);
   }
 
   Future<List<String>> readExcerpt({int? aroundLine, int radius = 35}) async {
-    final raw = await _codebaseRpc.readLines(
-      aroundLine: aroundLine,
-      radius: radius,
-    );
+    final raw = await _call('ReadLines', [aroundLine, radius]);
     if (raw == null) return const [];
     final list = pickJson(raw, 'value') ?? raw['items'] ?? raw;
     if (list is! List) return const [];
@@ -53,9 +53,7 @@ class CodebaseAtlasClient {
   }
 
   Future<CodebaseBuildOracleDto?> runBuildOracle({String? target}) async {
-    final raw = await _codebaseRpc.verifyBuildOracle(
-      targetProjectOrSolution: target,
-    );
+    final raw = await _call('VerifyBuildOracle', [target, null]);
     if (raw == null) return null;
     final map = pickJson(raw, 'value') is Map
         ? Map<String, dynamic>.from(pickJson(raw, 'value') as Map)
