@@ -101,7 +101,6 @@ internal sealed class ConversationReplyCommitter(ConversationNeuron grain, ChatT
             throw new ArgumentException("Regenerate requires a reply entry id.", nameof(reply));
         }
 
-        await Sup.EnforceTrialTurnPolicyAsync();
         var latestRun = State.Runs.LastOrDefault(static r => !r.Posted);
         if (latestRun is null || !string.Equals(latestRun.RunId, targetRunId, StringComparison.Ordinal) || ConversationLog.IsSuperseded(State.Log, reply))
         {

@@ -55,34 +55,18 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
     public async Task InviteAsync(AccountId friend, BrainId? friendBrain, Role role)
     {
         grain.RequireSameBrainAccess();
-        var (next, invitedBrain) = await Sup.Room.InviteAsync(State, friend, friendBrain, role);
+        var (next, _) = await Sup.Room.InviteAsync(State, friend, friendBrain, role);
         await grain.CommitStateAsync(next, announce: false);
-        var title = State.Title;
-        var kind = State.Kind;
-        if (kind == ThreadKind.DirectPerson && invitedBrain != grain.NeuronIdValue.Brain)
-        {
-            title = await Sup.Room.ResolveHostDisplayNameAsync() ?? title;
-        }
-
-        await Sup.Room.NotifyInviteAsync(invitedBrain, title, kind);
     }
 
     public async Task RemoveMemberAsync(AccountId account)
     {
         grain.RequireSameBrainAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(account.Value);
-        var removedBrain = State.Members.FirstOrDefault(member => string.Equals(member.Account, account.Value, StringComparison.Ordinal))?.Brain;
         if (await Sup.Room.RevokeMemberAsync(State, account.Value) is { } next)
         {
             await grain.CommitStateAsync(next, announce: true);
         }
-
-        if (removedBrain is { } brain && brain != grain.NeuronIdValue.Brain)
-        {
-            await Sup.Room.NotifyRemovedAsync(brain);
-        }
-
-        await Sup.Room.NudgeDirectoriesAsync(State);
     }
 
     public async Task PinAsync(string screenType, string screenKey)
@@ -91,7 +75,6 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
         if (await Sup.Room.PinAsync(State, screenType, screenKey) is { } next)
         {
             await grain.CommitStateAsync(next, announce: true);
-            await Sup.Room.NudgeDirectoriesAsync(State);
         }
     }
 
@@ -99,7 +82,6 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
     {
         var view = await Sup.Room.ActAsync(State, screenType, screenKey, command);
         await grain.CommitStateAsync(State, announce: true);
-        await Sup.Room.NudgeDirectoriesAsync(State);
         return view;
     }
 
@@ -112,8 +94,6 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
         {
             await grain.CommitStateAsync(next, announce: true);
         }
-
-        await Sup.Room.NudgeDirectoriesAsync(State);
     }
 
     public async Task ReactAsync(EntryId target, string emoji, bool remove)

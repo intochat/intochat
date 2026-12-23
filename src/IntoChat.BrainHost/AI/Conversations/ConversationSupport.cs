@@ -35,7 +35,7 @@ internal sealed class ConversationSupport(
     public string Scope => NeuronAddress.ScopeOf(id.FullKey()) ?? id.Brain.Value;
     public INeuronProxies? Proxies => services?.GetService<INeuronProxies>();
     public IBrainCasStore? CasStore => services?.GetService<IBrainCasStore>();
-    private ConversationMessagePrep Prep => _prep ??= new(clock, DefaultAgentId, Mask, EnforceTrialTurnPolicyAsync, Attachments);
+    private ConversationMessagePrep Prep => _prep ??= new(clock, DefaultAgentId, Mask, Attachments);
 
     public IPersonalMemory? PersonalMemory(BrainId targetBrain)
         => targetBrain == id.Brain
@@ -58,7 +58,7 @@ internal sealed class ConversationSupport(
     }
 
     public static bool IsPostureLocked(ConversationState s)
-        => s.PostureLocked || s.Log.Length > 0 || s.ArchivedPages.Length > 0 || s.Agents.Length > 0 || s.Participants.Length > 0 || s.Members.Length > 0 || s.PinnedScreens.Length > 0;
+        => s.PostureLocked || s.Log.Length > 0 || s.Agents.Length > 0 || s.Participants.Length > 0 || s.Members.Length > 0 || s.PinnedScreens.Length > 0;
 
     public static void ValidateKindMatchesPosture(ThreadTrustPosture posture, ThreadKind kind)
     {
@@ -69,8 +69,6 @@ internal sealed class ConversationSupport(
 
     public IDisposable? OwnModuleIfForeign() => OwnModuleIfForeignCore(services, context, id);
     public IDisposable? ModuleOf(BrainId targetBrain) => targetBrain == id.Brain ? null : services?.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Module(AIModule.ModuleName, targetBrain)) : null;
-
-    public Task EnforceTrialTurnPolicyAsync() => Task.CompletedTask;
 
     public string[] ActivePresence(Dictionary<string, DateTimeOffset> presence)
     {

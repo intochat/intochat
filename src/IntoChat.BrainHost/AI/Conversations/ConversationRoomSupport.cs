@@ -51,13 +51,6 @@ internal sealed partial class ConversationRoomSupport(
         }
     }
 
-    public Task<string?> ResolveHostDisplayNameAsync() => Task.FromResult<string?>(null);
-    public Task NudgeDirectoriesAsync(ConversationState state) => Task.CompletedTask;
-    public Task NotifyInviteAsync(BrainId targetBrain, string? title, ThreadKind kind) => Task.CompletedTask;
-    public Task NotifyRemovedAsync(BrainId targetBrain) => Task.CompletedTask;
-    public Task NotifyCallActivityAsync(ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled, string? hostBrain = null)
-        => Task.CompletedTask;
-
     public async Task<(ConversationState NextState, BrainId TargetBrain)> InviteAsync(ConversationState state, AccountId friend, BrainId? friendBrain, Role role)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(friend.Value);
