@@ -32,6 +32,7 @@ internal sealed partial class ProviderClientBuilder
     {
         AiProvider.ClaudeCli => new CliChatClient(CliSpecs.Claude, resolved.Model, resolved.Reasoning),
         AiProvider.CodexCli => new CliChatClient(CliSpecs.Codex, resolved.Model, resolved.Reasoning),
+        AiProvider.Antigravity => new CliChatClient(CliSpecs.Antigravity, resolved.Model, resolved.Reasoning),
         _ => null,
     };
 

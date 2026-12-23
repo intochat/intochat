@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 using IntoChat.Host.Execution;
 using Microsoft.Extensions.AI;
 
@@ -13,8 +12,9 @@ internal static class CliSpecs
 
     internal static ICliSpec Claude { get; } = new ClaudeCliSpec();
     internal static ICliSpec Codex { get; } = new CodexCliSpec();
+    internal static ICliSpec Antigravity { get; } = new AntigravityCliSpec();
 
-    private static HostProcessRequest CreateProcessRequest(string exe, string[] args, string? workDir, string? stdin) => new(exe, args)
+    internal static HostProcessRequest CreateProcessRequest(string exe, string[] args, string? workDir, string? stdin) => new(exe, args)
     {
         WorkingDirectory = string.IsNullOrWhiteSpace(workDir) ? null : workDir.Trim(),
         Timeout = DefaultTimeout,
@@ -23,10 +23,10 @@ internal static class CliSpecs
         RemoveVariables = StrippedCertVars,
     };
 
-    private static long? ReadLong(JsonElement root, string name)
+    internal static long? ReadLong(JsonElement root, string name)
         => root.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var val) ? val : null;
 
-    private static string? ReadString(JsonElement root, string name)
+    internal static string? ReadString(JsonElement root, string name)
         => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;
 
     private sealed class ClaudeCliSpec : ICliSpec
