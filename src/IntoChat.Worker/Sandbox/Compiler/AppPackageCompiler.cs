@@ -34,7 +34,7 @@ internal sealed class AppPackageCompiler
         global using IntoChat.Modules.Apps;
         global using IntoChat.Modules.Apps.Scripts;
         global using IntoChat.Modules.Behaviors;
-        global using IntoChat.Modules.Flutter.Conversations;
+        global using IntoChat.Chat;
         global using IntoChat.Modules.Google.Gmail;
         global using IntoChat.Modules.Linear;
         global using IntoChat.Modules.Microsoft.GitHub;
@@ -228,7 +228,7 @@ internal sealed class AppPackageCompiler
         }
         else if (errors.Any(static e => e.Contains("CS5001", StringComparison.Ordinal)))
         {
-            errors.Add("Hint: Behavior scripts are top-level C# programs (no wrapping class/Main needed) with pre-bound `Brain` and `ct` globals. Example: `await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { var conv = Brain.Get<IConversation>(IConversation.KeyOf(ev.Signal.Id)); await conv.PostReply(\"ino\", \"hi\", ct: ct); }`");
+            errors.Add("Hint: Behavior scripts are top-level C# programs (no wrapping class/Main needed) with pre-bound `Brain` and `ct` globals. Example: `await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { await Brain.SendAsync(new PostChatAssistantReply(ChatDefaults.KeyOf(ev.Signal.Id), \"ino\", \"hi\"), ct); }`");
         }
     }
 

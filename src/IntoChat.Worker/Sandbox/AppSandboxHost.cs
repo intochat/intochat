@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using IntoChat.Invocation;
-using IntoChat.Host.Http;
 using IntoChat.Sandbox.Wire;
 
 namespace IntoChat.Sandbox;
@@ -94,14 +93,10 @@ public sealed class AppSandboxHost
     }
 
     internal static bool TryExtractUnixSocketPath(string? rawUriOrPath, out string socketPath)
-        => UnixSocketReadinessProbe.TryExtractSocketPath(rawUriOrPath, out socketPath);
+        => SandboxHostSetup.TryExtractUnixSocketPath(rawUriOrPath, out socketPath);
 
     internal static string ToUnixUri(string socketPath)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(socketPath);
-        var normalized = Path.GetFullPath(socketPath).Replace('\\', '/');
-        return normalized.StartsWith('/') ? $"unix://{normalized}" : $"unix:///{normalized}";
-    }
+        => SandboxHostSetup.ToUnixUri(socketPath);
 
     private LoadedScript LoadAndStartScript(DeployAppRequest request, string key)
     {
