@@ -166,7 +166,7 @@ public sealed partial class AIModule
         services.TryAddSingleton<EntityPerceptionService>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
         services.TryAddSingleton<NeuronSurface>();
-        RegisterImageGeneration(services, configuration[IntoChatOSNames.TopologyKey]);
+        RegisterImageGeneration(services);
         services.TryAddSingleton<FileAttachmentStore>();
         services.TryAddSingleton<SharedAttachmentRelay>();
     }

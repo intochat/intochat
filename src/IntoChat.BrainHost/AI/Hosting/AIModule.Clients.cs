@@ -1,4 +1,3 @@
-using IntoChat.Capabilities.Compute;
 using IntoChat.Capabilities.Http;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI.Media;
@@ -24,7 +23,7 @@ internal sealed partial class AIModule
         services.TryAddSingleton(DefaultEmbeddingGenerator);
     }
 
-    internal static void RegisterImageGeneration(IServiceCollection services, string? topology = null)
+    internal static void RegisterImageGeneration(IServiceCollection services)
     {
         var card = KnownModels.Find(KnownModels.Defaults.Cloud[ModelRole.Image].Value);
         if (card is null || !card.Can.HasFlag(Abilities.Image))
