@@ -52,12 +52,6 @@ public static class BrainStoreCustody
             ? parsedMode
             : SovereignBootMode.Installed;
         ValidateBootModeCustodyMatch(bootMode, options.Custody, actualKind, custody);
-        if (OperatingSystem.IsLinux()
-            && !string.IsNullOrWhiteSpace(options.Directory)
-            && (Environment.ProcessId == 1 || options.Directory.StartsWith("/var/lib/intochat", StringComparison.Ordinal)))
-        {
-            StorageEncryptionVerifier.AssertLiveSystemEncryptedStateMount(options.Directory, bootMode);
-        }
     }
 
     private static void ValidateDeclaredCustodyInstance(

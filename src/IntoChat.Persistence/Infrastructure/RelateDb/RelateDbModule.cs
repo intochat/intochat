@@ -1,8 +1,6 @@
 using System.Reflection;
 using Azure.Storage.Blobs;
-using IntoChat.Host.Boot;
 using IntoChat.Host.Configuration;
-using IntoChat.Host.Custody;
 using IntoChat.Modules.LocalDisk;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -54,9 +52,7 @@ public static class RelateDbHosting
             throw new InvalidOperationException("Sovereign OS requires an explicit encrypted IntoChatOS:Home path for RelateDB (Path.GetTempPath() fallback is forbidden).");
         }
         var (homePath, isInMemory) = ResolveHome(rawHome);
-        var bootMode = SovereignBootModes.TryParse(config[IntoChatOSNames.BootModeKey], out var parsedMode) ? parsedMode : SovereignBootMode.Installed;
         if (isInMemory || homePath is null) { return new RelateGraphs(null, checkpoints, logger, isSovereignTopology: false); }
-        StorageEncryptionVerifier.AssertLiveSystemEncryptedStateMount(homePath, bootMode);
         return new RelateGraphs(new BrainWorkspaceRoots(homePath, Path.Combine(homePath, "run")), checkpoints, logger, isSovereignTopology: true);
     }
 
