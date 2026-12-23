@@ -8,7 +8,6 @@ using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Social;
 using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Handles.Contracts;
 using IntoChat.Tests.Support.Fakes;
 
 namespace IntoChat.Tests.Integration.Journeys;
@@ -110,11 +109,6 @@ public sealed class SocialPostsAndRoomsJourney
         var profile = alice.Get<IProfile>(new NeuronId(alice.Brain, "os.profile", "profile"));
         var updated = await profile.UpdateProfile(handle, "Alice", "Building social", []);
         Assert.Equal(handle, updated.Handle);
-
-        var normalized = IHandleDirectory.Normalize(handle);
-        var handleId = new NeuronId(new BrainId(IHandleDirectory.BrainOf(normalized)), IHandleDirectory.TypeName, $"handles/{normalized}");
-        var directory = alice.Get<IHandleDirectory>(handleId);
-        Assert.Equal(alice.Brain.Value, await directory.Resolve());
     }
 
     [Fact]

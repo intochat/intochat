@@ -18,7 +18,6 @@ using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Identity.Directory;
 using IntoChat.Modules.Identity.Entries;
 using IntoChat.Modules.Identity.Grants;
-using IntoChat.Modules.Identity.Handles;
 using IntoChat.Modules.Identity.Hosting;
 using IntoChat.Modules.Identity.Integrations;
 using IntoChat.Modules.Identity.Keys;
@@ -127,7 +126,6 @@ public static class PlatformHosting
         BrainEntriesEndpoints.MapBrainEntries(endpoints);
         endpoints.MapCapabilities();
         IdentityEndpoints.Map(endpoints);
-        HandleRoutes.Map(endpoints);
         return endpoints;
     }
 }

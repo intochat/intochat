@@ -8,7 +8,6 @@ using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.Crypto.Contracts;
-using IntoChat.Modules.Handles.Contracts;
 using IntoChat.Modules.Invites.Contracts;
 using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
@@ -183,8 +182,8 @@ internal sealed class FriendsNeuron(IServiceProvider services, ILogger<FriendsNe
         return page.Entries;
     }
 
-    private async Task<string?> ResolveHandleBrainAsync(string normalizedHandle)
-        => Context.ClassOf(IHandleDirectory.TypeName) is null ? null : await Brain.Get<IHandleDirectory>(IHandleDirectory.IdOf(normalizedHandle)).Resolve();
+    private Task<string?> ResolveHandleBrainAsync(string normalizedHandle)
+        => Task.FromResult<string?>(null);
 
     private ValueTask<string?> ResolveFriendAccountAsync(BrainId peerBrain, CancellationToken ct)
         => ValueTask.FromResult((State.Friends ?? []).FirstOrDefault(friend => friend.Brain == peerBrain)?.Account.Value);

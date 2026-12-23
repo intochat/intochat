@@ -1,7 +1,7 @@
 using IntoChat.Rules;
 using IntoChat.Modules.Apps.Approvals;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Handles.Contracts;
+using IntoChat.Identity;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;
@@ -152,21 +152,16 @@ public sealed class WorkspaceSettingsDomain
     public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> LookupHandleAsync(
         SettingsTurn turn, SettingsAppState state, SettingsLookupHandle request)
     {
-        var raw = request.Handle?.Trim().TrimStart('@').Trim();
-        if (string.IsNullOrWhiteSpace(raw) || !IHandleDirectory.IsValid(raw.ToLowerInvariant()))
+        if (!Handle.TryParse(request.Handle, out var parsed))
         {
             const string err = "Handles must be 3-32 lowercase letters, digits, or hyphens.";
             return (state with { Workspace = state.Workspace with { HandleLookupResult = null, TeamError = err } }, new SettingsActionResult(err, NavigateSection: "team"));
         }
 
-        var normalized = IHandleDirectory.Normalize(raw);
-        string? resolvedBrain = null;
-        try { resolvedBrain = await turn.Brain.Get<IHandleDirectory>(IHandleDirectory.IdOf(normalized)).Resolve(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Handle lookup unavailable."); }
-
+        var normalized = parsed.Value;
         var roster = state.Workspace.TeamRoster ?? await TryReadTeamRosterAsync(turn, state.Workspace);
         var match = (roster ?? []).FirstOrDefault(f => string.Equals(f.Account.Value, normalized, StringComparison.OrdinalIgnoreCase) || string.Equals(f.Name, normalized, StringComparison.OrdinalIgnoreCase));
-        var result = resolvedBrain is { Length: > 0 } ? $"@{normalized} · brain {resolvedBrain}" : match is not null ? $"@{normalized} · friend ({match.Brain.Value})" : $"@{normalized} not found";
+        var result = match is not null ? $"@{normalized} · friend ({match.Brain.Value})" : $"@{normalized} not found";
         return (state with { Workspace = state.Workspace with { HandleLookupResult = result, TeamError = null } }, new SettingsActionResult(result, NavigateSection: "team"));
     }
 
