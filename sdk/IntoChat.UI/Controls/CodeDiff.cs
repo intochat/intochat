@@ -19,7 +19,6 @@ public sealed record CodeDiffState
     public override int GetHashCode() => HashCode.Combine(ReviewRound, MaxRounds, Verdict, SequenceHash.Of(Files), SequenceHash.Of(Comments));
 }
 
-[ViewNode("codeDiffView")]
 public sealed record CodeDiffView(
     string Key,
     IReadOnlyList<DiffFileEntry> Files,

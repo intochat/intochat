@@ -7,7 +7,6 @@ public sealed record ButtonState
     public int ClickCount { get; init; }
 }
 
-[ViewNode("buttonControlView")]
 public sealed record ButtonView(string Key, int ClickCount) : Node;
 
 public sealed record CheckBoxState
@@ -17,7 +16,6 @@ public sealed record CheckBoxState
     public bool IsOn { get; init; }
 }
 
-[ViewNode("checkBoxView")]
 public sealed record CheckBoxView(string Key, bool IsOn) : Node;
 
 public sealed record ComboBoxState
@@ -27,7 +25,6 @@ public sealed record ComboBoxState
     public string? SelectedId { get; init; }
 }
 
-[ViewNode("comboBoxView")]
 public sealed record ComboBoxView(string Key, string? SelectedId) : Node;
 
 public sealed record ExpanderState
@@ -37,7 +34,6 @@ public sealed record ExpanderState
     public bool IsExpanded { get; init; }
 }
 
-[ViewNode("expanderView")]
 public sealed record ExpanderView(string Key, bool IsExpanded) : Node;
 
 public sealed record KanbanState
@@ -47,7 +43,6 @@ public sealed record KanbanState
     public string? SelectedCardId { get; init; }
 }
 
-[ViewNode("kanbanView")]
 public sealed record KanbanView(string Key, string? SelectedCardId) : Node;
 
 public sealed record ListBoxState
@@ -57,7 +52,6 @@ public sealed record ListBoxState
     public string? SelectedId { get; init; }
 }
 
-[ViewNode("listBoxView")]
 public sealed record ListBoxView(string Key, string? SelectedId) : Node;
 
 public sealed record SearchBoxState
@@ -67,7 +61,6 @@ public sealed record SearchBoxState
     public string Query { get; init; } = "";
 }
 
-[ViewNode("searchBoxView")]
 public sealed record SearchBoxView(string Key, string Query = "") : Node;
 
 public sealed record SliderControlState
@@ -77,7 +70,6 @@ public sealed record SliderControlState
     public double? Value { get; init; }
 }
 
-[ViewNode("sliderView")]
 public sealed record SliderView(string Key, double? Value) : Node;
 
 public sealed record StepperControlState
@@ -87,7 +79,6 @@ public sealed record StepperControlState
     public string? ActiveStepId { get; init; }
 }
 
-[ViewNode("stepperView")]
 public sealed record StepperView(string Key, string? ActiveStepId) : Node;
 
 public sealed record TabStripState
@@ -97,7 +88,6 @@ public sealed record TabStripState
     public string? SelectedId { get; init; }
 }
 
-[ViewNode("tabStripView")]
 public sealed record TabStripView(string Key, string? SelectedId) : Node;
 
 public sealed record ToggleSwitchState
@@ -107,5 +97,4 @@ public sealed record ToggleSwitchState
     public bool IsOn { get; init; }
 }
 
-[ViewNode("toggleSwitchView")]
 public sealed record ToggleSwitchView(string Key, bool IsOn) : Node;

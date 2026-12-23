@@ -18,14 +18,23 @@ public sealed record ChatThreadState
     public override int GetHashCode() => Messages.Count;
 }
 
-[ViewNode("chatThreadView")]
 public sealed record ChatThreadView(string Key, IReadOnlyList<MessageNode> Messages, ComposerNode Composer, Button? Stop = null, Button? Retry = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ChatThreadProps? Props = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ModelSelectNode? SelectModel = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ModelSelectNode? PinModel = null) : Node
 {
+    public const string NoAnswer = "The model did not answer.";
+    public const int MaxDrawnMessages = 100;
+    public const int MaxDrawnChars = 1_000_000;
+    public const string ComposerKey = "composer";
+    public const string SelectModelKey = "composer-model";
+    public const string PinModelKey = "composer-model-default";
+    public const string StopKey = "stop";
+    public const string ErrorRetryKey = "error-action";
+    public static string RetryKeyOf(string id) => $"retry:{id}";
+    public static string RegenerateKeyOf(string id) => $"regenerate:{id}";
+
     public bool Equals(ChatThreadView? other) => other is not null && Key == other.Key && Messages.SequenceEqual(other.Messages)
-        && Equals(Composer, other.Composer) && Equals(Stop, other.Stop) && Equals(Retry, other.Retry) && Equals(Props, other.Props)
+        && Equals(Composer, other.Composer) && Equals(Stop, other.Stop) && Equals(Retry, other.Retry)
         && Equals(SelectModel, other.SelectModel) && Equals(PinModel, other.PinModel);
 
     public override int GetHashCode() => HashCode.Combine(Key, Messages.Count);
