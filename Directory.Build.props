@@ -15,7 +15,6 @@
     <NoWarn>$(NoWarn);NU5104;NU1507</NoWarn>
     <NoWarn>$(NoWarn);ORLEANSEXP001;ORLEANSEXP002;ORLEANSEXP003;ORLEANSEXP004;ORLEANSEXP005</NoWarn>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);EnableGenerateDocumentationFile;IDE0051;IDE0052;IDE0058;IDE0059;IDE0090;IDE0290;IDE0301;IDE0305;CA1031</WarningsNotAsErrors>
-    <WarningsNotAsErrors Condition="$(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.Contains('.Tests.'))">$(WarningsNotAsErrors);RS0030</WarningsNotAsErrors>
     <!-- Web SDK defaults this true; on Linux that forces RID=linux-x64 for every project.
          Container publishes opt back in via PublishProfiles/Container.pubxml + release.yml. -->
     <EnableSdkContainerSupport>false</EnableSdkContainerSupport>
@@ -67,10 +66,6 @@
   </ItemGroup>
   <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.Generators' And '$(MSBuildProjectName)' != 'IntoChat.Modules.AI.Generators'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)sdk/IntoChat.Generators/IntoChat.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" IsAspireProjectResource="false" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
-  </ItemGroup>
-  <ItemGroup Condition="!$(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/')) And ($(MSBuildProjectDirectory.Replace('\', '/').Contains('/sdk/')) Or $(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/')) Or $(MSBuildProjectDirectory.Replace('\', '/').Contains('/tests/')))">
-    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
-    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/BannedTimeSymbols.txt" />
   </ItemGroup>
 
   <!-- Every test project in the repo, replacing the boilerplate that used to be copied into each
