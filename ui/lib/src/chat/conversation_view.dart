@@ -4,95 +4,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart' hide Focus;
 
-import '../calls/call_api.dart';
-import '../calls/call_overlay_shell.dart';
-import '../composition/shell_activation.dart';
-import '../core/friendly_error_formatter.dart';
-import '../core/mention_parser.dart';
-import '../design/patterns/patterns.dart';
-import '../design/stage/prompt_dock.dart';
-import '../design/stage/split_stage_canvas.dart';
-import '../design/stage/voice_huddle_strip.dart';
+import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
 import '../nodes/actions/button_nodes.dart';
+import '../nodes/core/node_renderer.dart';
 import '../nodes/feedback/empty_and_error_nodes.dart';
 import '../nodes/node_context.dart';
 import '../primitives/primitives.dart';
 import '../theme/colors/ui_colors.dart';
-import '../theme/tokens/ui_tokens.dart';
+import '../theme/mix/ui_theme.dart';
 import '../wire/wire.dart';
-import 'conversation_controller.dart';
-import 'picked_file_bytes.dart';
-import 'widgets/chat_conversation_dock.dart';
-import 'widgets/chat_conversation_header.dart';
-import 'widgets/chat_conversation_timeline.dart';
+import 'model_picker.dart';
+import 'widgets/chat_assistant_message_bubble.dart';
+import 'widgets/chat_message_bubbles.dart';
 import 'widgets/chat_timeline_helpers.dart';
-part 'conversation_view_draft.dart';
-part 'conversation_view_actions.dart';
-part 'conversation_view_build.dart';
 
 class ConversationView extends StatefulWidget {
   const ConversationView({
     super.key,
     required this.node,
     required this.ctx,
-    this.onErrorAction,
+    this.title,
     this.models,
     this.activeModelId,
     this.selectModel,
-    this.pinModel,
-    this.readAloud = false,
-    this.conversationKey,
-    this.talkConversation,
-    this.deltas,
-    this.readConversation,
-    this.title,
-    this.presence,
-    this.avatarKind,
-    this.dockedPrompt,
-    this.stagePane,
-    this.stageTitle,
-    this.stageAgentHandle,
-    this.onStagePopOut,
-    this.onStageClose,
-    this.huddleStrip,
-    this.callApi,
-    this.giReceipts,
-    this.onInhibitAndRetry,
-    this.onExportSkill,
   });
 
-  final Map<String, UiGiTurnReceipt>? giReceipts;
-  final Future<void> Function(MessageNode message, UiGiTurnReceipt receipt)?
-  onInhibitAndRetry;
-  final void Function(MessageNode message, UiGiTurnReceipt receipt)?
-  onExportSkill;
-  final CallApi? callApi;
-  final VoiceHuddleStrip? huddleStrip;
-  final DockedPromptComposer? dockedPrompt;
-  final Widget? stagePane;
-  final String? stageTitle;
-  final String? stageAgentHandle;
-  final VoidCallback? onStagePopOut;
-  final VoidCallback? onStageClose;
-  final String? title;
-  final String? presence;
-  final String? avatarKind;
   final ConversationNode node;
   final NodeContext ctx;
-  final VoidCallback? onErrorAction;
+  final String? title;
   final List<ModelChoice>? models;
   final String? activeModelId;
   final ModelSelectNode? selectModel;
-  final ModelSelectNode? pinModel;
-  final bool readAloud;
-  final String? conversationKey;
-  final String? talkConversation;
-  final Stream<Map<String, dynamic>>? deltas;
-  final Future<Map<String, dynamic>?> Function()? readConversation;
-
-  @visibleForTesting
-  static bool isStallOrTimeoutError(ErrorLineNode error) =>
-      isChatStallOrTimeoutError(error);
 
   @visibleForTesting
   static List<MessageNode> deduplicateTimelineMessages(
@@ -112,139 +54,170 @@ class ConversationView extends StatefulWidget {
 }
 
 class _ConversationViewState extends State<ConversationView> {
-  static const double _maxColumnWidth = 760;
-
-  final _controller = TextEditingController();
-  final _composerFocus = FocusNode(debugLabel: 'ConversationComposer');
-  final _dockFocus = FocusNode(debugLabel: 'ConversationWaitingDock');
-  final _scrollController = ScrollController();
-
+  final _draft = TextEditingController();
+  final _focus = FocusNode(debugLabel: 'ConversationComposer');
+  final _seenAt = <String, DateTime>{};
   bool _submitting = false;
-  bool _submitInFlight = false;
-  bool _hadWaiting = false;
-  bool _suppressWaitingDefault = false;
-  bool _chattingAboutWaiting = false;
-  String _lastDraftText = '';
-  int? _mentionDismissOffset;
-  int _mentionSelectedIndex = 0;
-
-  late final ConversationController _conversation;
-  final List<AttachmentNode> _stagedAttachments = <AttachmentNode>[];
-  final Map<String, DateTime> _messageFirstSeenAt = <String, DateTime>{};
-  bool _uploadingAttachment = false;
-  bool _startingCall = false;
-  bool _lastCallVideoEnabled = false;
-  FriendlyError? _callPlanError;
-  String? _optimisticModelId;
-
-  @override
-  void initState() {
-    super.initState();
-    _hadWaiting = widget.node.waiting != null;
-    _conversation = ConversationController(
-      messages: widget.node.messages,
-      deltas: widget.deltas,
-      readConversation: widget.readConversation,
-      createAudioOut: widget.ctx.createAudioOut,
-      createMicStream: widget.ctx.createMicStream,
-      speak: widget.ctx.speak,
-      talk: widget.ctx.talk,
-      talkConversation: widget.talkConversation,
-    )..addListener(_refresh);
-    _composerFocus.addListener(_refresh);
-    _controller.addListener(_onDraftChange);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.node.waiting != null && !_suppressWaitingDefault) {
-        PromptKeys.focus(_dockFocus);
-      }
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant ConversationView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _conversation.update(
-      messages: widget.node.messages,
-      deltas: widget.deltas,
-      readConversation: widget.readConversation,
-      createAudioOut: widget.ctx.createAudioOut,
-      createMicStream: widget.ctx.createMicStream,
-      speak: widget.ctx.speak,
-      talk: widget.ctx.talk,
-      talkConversation: widget.talkConversation,
-    );
-    if (widget.activeModelId != oldWidget.activeModelId ||
-        widget.conversationKey != oldWidget.conversationKey) {
-      _optimisticModelId = null;
-    }
-    if (widget.conversationKey != oldWidget.conversationKey) {
-      _callPlanError = null;
-    }
-    final hasWaiting = widget.node.waiting != null;
-    if (hasWaiting && !_hadWaiting) {
-      final hasDraft = _controller.text.isNotEmpty;
-      _suppressWaitingDefault = hasDraft;
-      if (!hasDraft) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted &&
-              widget.node.waiting != null &&
-              !_suppressWaitingDefault) {
-            PromptKeys.focus(_dockFocus);
-          }
-        });
-      }
-    } else if (!hasWaiting && _hadWaiting) {
-      _suppressWaitingDefault = false;
-      _chattingAboutWaiting = false;
-    }
-    _hadWaiting = hasWaiting;
-
-    final addedMessage =
-        widget.node.messages.length > oldWidget.node.messages.length ||
-        (widget.node.messages.isNotEmpty &&
-            oldWidget.node.messages.isNotEmpty &&
-            widget.node.messages.last.id != oldWidget.node.messages.last.id);
-    if (addedMessage &&
-        _scrollController.hasClients &&
-        _scrollController.offset <= 64) {
-      final duration = UiMotion.effectiveDuration(
-        context,
-        UiTokens.of(context).fast,
-      );
-      if (duration == Duration.zero) {
-        _scrollController.jumpTo(0);
-      } else {
-        unawaited(
-          _scrollController.animateTo(
-            0,
-            duration: duration,
-            curve: UiTokens.of(context).ease,
-          ),
-        );
-      }
-    }
-  }
 
   @override
   void dispose() {
-    _conversation
-      ..removeListener(_refresh)
-      ..dispose();
-    _composerFocus.removeListener(_refresh);
-    _controller.removeListener(_onDraftChange);
-    _controller.dispose();
-    _composerFocus.dispose();
-    _dockFocus.dispose();
-    _scrollController.dispose();
+    _draft.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
-  void _refresh() {
-    if (mounted) setState(() {});
+  Future<void> _submit() async {
+    final text = _draft.text.trim();
+    if (_submitting || text.isEmpty || !widget.node.composer.enabled) return;
+    setState(() => _submitting = true);
+    try {
+      final cmd = widget.node.composer.onSubmit;
+      await widget.ctx.act(cmd.target, cmd.signal, <String, dynamic>{
+        if (cmd.args case final Map<String, dynamic> args) ...args,
+        'text': text,
+      });
+      if (mounted) _draft.clear();
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
-  void _rebuild(VoidCallback fn) => setState(fn);
-
   @override
-  Widget build(BuildContext context) => _buildView(context);
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final messages = deduplicateChatTimelineMessages(
+      widget.node.messages,
+      seenAt: _seenAt,
+    );
+    final models = widget.models;
+    final selectModel = widget.selectModel;
+
+    return Column(
+      children: [
+        if ((widget.title != null && widget.title!.isNotEmpty) ||
+            (models != null && models.isNotEmpty))
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                if (widget.title case final title? when title.isNotEmpty)
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiType.textStyle(
+                        14,
+                        weight: FontWeight.w600,
+                        color: c.textStrong,
+                      ),
+                    ),
+                  ),
+                if (models != null && models.isNotEmpty)
+                  ModelPickerButton(
+                    models: models,
+                    activeModelId: widget.activeModelId,
+                    enabled: widget.ctx.interactive && selectModel != null,
+                    onSelect: selectModel == null
+                        ? null
+                        : (id) => unawaited(
+                            widget.ctx.act(
+                              selectModel.onSubmit.target,
+                              selectModel.onSubmit.signal,
+                              <String, dynamic>{'modelId': id},
+                            ),
+                          ),
+                  ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: messages.isEmpty && widget.node.empty != null
+              ? Center(child: NodeRenderer.render(widget.node.empty!, widget.ctx))
+              : ListView.builder(
+                  reverse: true,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final msg = messages[messages.length - 1 - index];
+                    final isUser =
+                        parseMessageRole(msg.role) == WireMessageRole.user;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: isUser
+                          ? ChatUserMessageBubble(
+                              message: msg,
+                              ctx: widget.ctx,
+                            )
+                          : ChatAssistantMessageBubble(
+                              message: msg,
+                              ctx: widget.ctx,
+                            ),
+                    );
+                  },
+                ),
+        ),
+        if (widget.node.error case final error?)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: ErrorLineView(node: error, ctx: widget.ctx),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Focus(
+                  onKeyEvent: (_, event) {
+                    if (event is KeyDownEvent &&
+                        event.logicalKey == LogicalKeyboardKey.enter &&
+                        !HardwareKeyboard.instance.isShiftPressed) {
+                      unawaited(_submit());
+                      return KeyEventResult.handled;
+                    }
+                    return KeyEventResult.ignored;
+                  },
+                  child: TextField(
+                    controller: _draft,
+                    focusNode: _focus,
+                    enabled: widget.node.composer.enabled && widget.ctx.interactive,
+                    minLines: 1,
+                    maxLines: 5,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: widget.node.composer.placeholder,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (widget.node.stop case final stop?)
+                UiMixButton.preset(
+                  label: stop.label,
+                  style: UiMixButtonStyle.secondary,
+                  compact: true,
+                  onPressed: stop.enabled && widget.ctx.interactive
+                      ? () => pressCommand(stop.key, stop.command, widget.ctx, context)
+                      : null,
+                )
+              else
+                ListenableBuilder(
+                  listenable: _draft,
+                  builder: (_, _) => UiComposerSubmitButton(
+                    enabled: widget.node.composer.enabled &&
+                        widget.ctx.interactive &&
+                        _draft.text.trim().isNotEmpty,
+                    busy: _submitting,
+                    onSend: () => unawaited(_submit()),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

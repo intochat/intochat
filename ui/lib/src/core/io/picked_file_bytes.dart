@@ -5,10 +5,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../core/host_environment.dart';
-import '../theme/colors/ui_colors.dart';
-import '../theme/tokens/ui_tokens.dart';
-import '../theme/tokens/ui_type.dart';
+import '../host_environment.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../theme/tokens/ui_type.dart';
 import 'picked_file_bytes_io.dart'
     if (dart.library.js_interop) 'picked_file_bytes_web.dart'
     as file_bytes;

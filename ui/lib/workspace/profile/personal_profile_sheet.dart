@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-import '../../src/chat/picked_file_bytes.dart';
+import '../../src/core/io/picked_file_bytes.dart';
 import '../friends/friends_client.dart';
 import 'personal_profile_client.dart';
 

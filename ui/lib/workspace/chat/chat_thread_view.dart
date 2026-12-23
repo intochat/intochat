@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/chat/model_picker.dart';
-import '../../src/chat/picked_file_bytes.dart';
+import '../../src/core/io/picked_file_bytes.dart';
 import '../../src/chat/widgets/chat_composer_widgets.dart';
 import '../../src/chat/widgets/chat_empty_hero.dart';
 import '../../src/chat/widgets/chat_entry_decorations.dart';
@@ -17,7 +17,7 @@ import '../../src/chat/widgets/chat_thread_header_bar.dart';
 import '../../src/chat/widgets/chat_timeline_helpers.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/composition/shell_activation.dart';
-import '../../src/core/friendly_error_banner.dart';
+import '../../src/primitives/feedback/friendly_error_banner.dart';
 import '../../src/design/patterns/patterns.dart';
 import '../../src/design/stage/prompt_dock.dart';
 import '../../src/nodes/node_context.dart';
