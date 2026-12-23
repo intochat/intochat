@@ -19,7 +19,6 @@ public sealed class BrainResonanceCoordinator
 
     private readonly BrainMindRepository _repository;
     private readonly SandboxedRuleExpressionEvaluator _ruleEvaluator;
-    private readonly ProcrustesCompassAligner _aligner;
     private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<string, BrainMindAggregate> _minds = new(StringComparer.Ordinal);
 
@@ -29,18 +28,15 @@ public sealed class BrainResonanceCoordinator
         TimeProvider? clock = null,
         IGraphBCsrStore? csrStore = null,
         IBrainCasStore? casStore = null,
-        SandboxedRuleExpressionEvaluator? ruleEvaluator = null,
-        ProcrustesCompassAligner? aligner = null)
+        SandboxedRuleExpressionEvaluator? ruleEvaluator = null)
     {
         _clock = clock ?? TimeProvider.System;
         _repository = new BrainMindRepository(vectorStore, graphStore, csrStore, casStore, _clock);
         _ruleEvaluator = ruleEvaluator ?? new SandboxedRuleExpressionEvaluator();
-        _aligner = aligner ?? new ProcrustesCompassAligner();
     }
 
     public event Action<ResonanceVizDelta>? OnVizDeltaPublished;
 
-    public ProcrustesCompassAligner Aligner => _aligner;
     internal IBrainVectorStore? VectorStore => _repository.VectorStore;
     internal IBrainGraphStore? GraphStore => _repository.GraphStore;
     internal TimeProvider Clock => _clock;
@@ -55,7 +51,7 @@ public sealed class BrainResonanceCoordinator
         var key = NormalizeBrainId(brain);
         return _minds.GetOrAdd(
             key,
-            k => new BrainMindAggregate(new BrainId(k), _repository, _ruleEvaluator, _aligner, _clock, delta => OnVizDeltaPublished?.Invoke(delta)));
+            k => new BrainMindAggregate(new BrainId(k), _repository, _ruleEvaluator, _clock, delta => OnVizDeltaPublished?.Invoke(delta)));
     }
 
     public ResonanceArena ArenaFor(BrainId brain) => MindFor(brain).Arena;

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using IntoChat.Graph;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Strategies;
 using IntoChat.Modules.AI.Resonance;
@@ -16,28 +15,20 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore, ICompactableVector
 
     private readonly SovereignHome _home;
     private readonly IMasterKeyCustody? _custody;
-    private readonly ProcrustesCompassAligner? _aligner;
     private readonly int _warmTierThreshold;
     private readonly ConcurrentDictionary<string, BrainSlabArena> _arenas = new(StringComparer.Ordinal);
 
     public SlabBrainVectorStore(
         SovereignHome home,
         IMasterKeyCustody? custody = null,
-        ProcrustesCompassAligner? aligner = null,
         int warmTierThreshold = BrainSlabArena.DefaultWarmTierThreshold)
     {
         _home = home ?? throw new ArgumentNullException(nameof(home));
         _custody = custody;
-        _aligner = aligner;
         _warmTierThreshold = Math.Max(1, warmTierThreshold);
     }
 
     public SovereignHome Home => _home;
-
-    public float[] AlignVector(float[] vector, string? modelId = null)
-        => _aligner is null || vector.Length == 0 || vector.Length == _aligner.TargetDimensions
-            ? vector
-            : _aligner.Project(modelId, vector);
 
     public static IReadOnlyList<(T Item, double Score)> FuseByReciprocalRank<T>(
         IReadOnlyList<(T Item, double Dense, double Lexical)> candidates)
@@ -57,14 +48,13 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore, ICompactableVector
             return;
         }
 
-        var aligned = AlignBatch(entries);
         var arena = GetArena(brain);
         await arena.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             arena.EnsureLoaded(_home, _custody);
-            arena.UpsertBatch(collection, aligned);
-            await arena.AppendWalOrCompactAsync(_home, _custody, BuildUpsertDeltas(collection, aligned), ct).ConfigureAwait(false);
+            arena.UpsertBatch(collection, entries);
+            await arena.AppendWalOrCompactAsync(_home, _custody, BuildUpsertDeltas(collection, entries), ct).ConfigureAwait(false);
         }
         finally
         {
@@ -83,12 +73,9 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore, ICompactableVector
     {
         ct.ThrowIfCancellationRequested();
         if (topK <= 0) { return []; }
-        var alignedQuery = (_aligner is not null && !queryVector.IsEmpty && queryVector.Length != _aligner.TargetDimensions)
-            ? _aligner.Project(modelId: null, queryVector.ToArray()).AsMemory()
-            : queryVector;
         var arena = GetArena(brain);
         await arena.Gate.WaitAsync(ct).ConfigureAwait(false);
-        try { arena.EnsureLoaded(_home, _custody); return arena.Search(_home, collection, alignedQuery.Span, lexicalQuery, filter, topK); }
+        try { arena.EnsureLoaded(_home, _custody); return arena.Search(_home, collection, queryVector.Span, lexicalQuery, filter, topK); }
         finally { _ = arena.Gate.Release(); }
     }
 
@@ -153,11 +140,6 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore, ICompactableVector
             _ = arena.Gate.Release();
         }
     }
-
-    private IReadOnlyList<VectorCompassEntry> AlignBatch(IReadOnlyList<VectorCompassEntry> entries)
-        => _aligner is null
-            ? entries
-            : [.. entries.Select(e => e.Vector is { Length: > 0 } v && v.Length != _aligner.TargetDimensions ? e with { Vector = _aligner.Project(modelId: null, v) } : e)];
 
     private static PersistedVectorWalDelta[] BuildUpsertDeltas(string collection, IReadOnlyList<VectorCompassEntry> alignedEntries)
         => [.. alignedEntries.Select(e => new PersistedVectorWalDelta(

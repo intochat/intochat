@@ -10,8 +10,10 @@ public sealed record SpectralDecomposition(
 
 public static class SpectralLaplacianBasis
 {
+    public const int CanonicalDimensions = 384;
+
     public static SpectralDecomposition ComputeGraphSpectrum(
-        double[] adjacencyMatrix, int vertexCount, int targetEmbeddingDim = ProcrustesCompassAligner.CanonicalDimensions)
+        double[] adjacencyMatrix, int vertexCount, int targetEmbeddingDim = CanonicalDimensions)
     {
         ArgumentNullException.ThrowIfNull(adjacencyMatrix);
         if (vertexCount <= 0 || adjacencyMatrix.Length != vertexCount * vertexCount)
@@ -19,7 +21,7 @@ public static class SpectralLaplacianBasis
             throw new ArgumentException("Adjacency matrix length must equal vertexCount^2.");
         }
         var normLaplacian = BuildNormalizedLaplacian(adjacencyMatrix, vertexCount);
-        var (eigRaw, eigVecs) = JacobiSvdSolver.SymmetricJacobiEigen(normLaplacian, vertexCount, maxSweeps: 22);
+        var (eigRaw, eigVecs) = SymmetricJacobiEigen(normLaplacian, vertexCount, maxSweeps: 22);
         var order = Enumerable.Range(0, vertexCount).OrderBy(idx => eigRaw[idx]).ToArray();
         var sortedEigenvalues = new float[vertexCount];
         for (var k = 0; k < vertexCount; k++) { sortedEigenvalues[k] = (float)Math.Max(0.0, eigRaw[order[k]]); }
@@ -76,7 +78,10 @@ public static class SpectralLaplacianBasis
             for (var k = 0; k < sortedEigenvalues.Length; k++) { trace += Math.Exp(-t * sortedEigenvalues[k]); }
             descriptor[copyCount + h] = (float)(trace / vertexCount);
         }
-        return ProcrustesCompassAligner.ProjectOrthogonalDeterministic(descriptor, targetEmbeddingDim);
+        var output = new float[targetEmbeddingDim];
+        for (var i = 0; i < descriptor.Length; i++) { output[i % targetEmbeddingDim] += descriptor[i]; }
+        ResonanceArena.NormalizeInPlace(output);
+        return output;
     }
 
     private static float[] ExtractFiedlerVector(double[] eigVecs, int[] order, int vertexCount)
@@ -90,7 +95,7 @@ public static class SpectralLaplacianBasis
 
     public static SpectralDecomposition Decompose2DSignalGrid(
         ReadOnlySpan<float> gridIntensities, int gridWidth, int gridHeight, float sigma = 0.25f,
-        int targetEmbeddingDim = ProcrustesCompassAligner.CanonicalDimensions)
+        int targetEmbeddingDim = CanonicalDimensions)
     {
         if (gridWidth <= 0 || gridHeight <= 0 || gridIntensities.Length < gridWidth * gridHeight)
         {
@@ -124,7 +129,7 @@ public static class SpectralLaplacianBasis
     }
 
     public static SpectralDecomposition DecomposeStructuralTree(
-        string structuredText, int maxNodes = 32, int targetEmbeddingDim = ProcrustesCompassAligner.CanonicalDimensions)
+        string structuredText, int maxNodes = 32, int targetEmbeddingDim = CanonicalDimensions)
     {
         if (string.IsNullOrWhiteSpace(structuredText)) { return ComputeGraphSpectrum([0.0], 1, targetEmbeddingDim); }
         var cap = Math.Clamp(maxNodes, 4, 48);
@@ -145,5 +150,57 @@ public static class SpectralLaplacianBasis
             if (parents[i] >= 0 && parents[i] < parents.Count) { adj[(parents[i] * parents.Count) + i] = adj[(i * parents.Count) + parents[i]] = 1.0; }
         }
         return ComputeGraphSpectrum(adj, parents.Count, targetEmbeddingDim);
+    }
+
+    private static (double[] Eigenvalues, double[] Eigenvectors) SymmetricJacobiEigen(double[] a, int n, int maxSweeps)
+    {
+        var work = (double[])a.Clone();
+        var v = new double[n * n];
+        for (var i = 0; i < n; i++) { v[(i * n) + i] = 1.0; }
+        for (var sweep = 0; sweep < maxSweeps; sweep++)
+        {
+            if (RunJacobiSweep(work, v, n) <= 1e-10) { break; }
+        }
+        var eig = new double[n];
+        for (var i = 0; i < n; i++) { eig[i] = work[(i * n) + i]; }
+        return (eig, v);
+    }
+
+    private static double RunJacobiSweep(double[] work, double[] v, int n)
+    {
+        var maxOff = 0.0;
+        for (var p = 0; p < n - 1; p++)
+        {
+            for (var q = p + 1; q < n; q++)
+            {
+                var apq = work[(p * n) + q];
+                var abs = Math.Abs(apq);
+                if (abs > maxOff) { maxOff = abs; }
+                if (abs > 1e-11) { RotateJacobiPair(work, v, n, p, q, apq); }
+            }
+        }
+        return maxOff;
+    }
+
+    private static void RotateJacobiPair(double[] work, double[] v, int n, int p, int q, double apq)
+    {
+        double app = work[(p * n) + p], aqq = work[(q * n) + q], tau = (aqq - app) / (2.0 * apq);
+        var t = tau >= 0.0 ? 1.0 / (tau + Math.Sqrt(1.0 + (tau * tau))) : -1.0 / (-tau + Math.Sqrt(1.0 + (tau * tau)));
+        double c = 1.0 / Math.Sqrt(1.0 + (t * t)), s = t * c;
+        work[(p * n) + p] = app - (t * apq);
+        work[(q * n) + q] = aqq + (t * apq);
+        work[(p * n) + q] = work[(q * n) + p] = 0.0;
+        for (var r = 0; r < n; r++)
+        {
+            if (r != p && r != q)
+            {
+                double arp = work[(r * n) + p], arq = work[(r * n) + q];
+                work[(r * n) + p] = work[(p * n) + r] = (c * arp) - (s * arq);
+                work[(r * n) + q] = work[(q * n) + r] = (s * arp) + (c * arq);
+            }
+            double vrp = v[(r * n) + p], vrq = v[(r * n) + q];
+            v[(r * n) + p] = (c * vrp) - (s * vrq);
+            v[(r * n) + q] = (s * vrp) + (c * vrq);
+        }
     }
 }

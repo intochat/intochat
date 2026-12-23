@@ -1,11 +1,10 @@
 using System.Collections.Concurrent;
 using System.Numerics.Tensors;
-using IntoChat.Graph;
 using IntoChat.State;
 
 namespace IntoChat.Modules.AI.Memory;
 
-internal sealed class InMemoryBrainVectorStore(ProcrustesCompassAligner aligner) : IBrainVectorStore
+internal sealed class InMemoryBrainVectorStore : IBrainVectorStore
 {
     private readonly ConcurrentDictionary<(string Brain, string Collection, string EntryId), StoredEntry> _entries = new();
 
@@ -20,9 +19,9 @@ internal sealed class InMemoryBrainVectorStore(ProcrustesCompassAligner aligner)
         ct.ThrowIfCancellationRequested();
         foreach (var entry in entries)
         {
-            var aligned = entry.Vector.Length == 0 || entry.Vector.Length == aligner.TargetDimensions
+            var aligned = entry.Vector.Length == 0 || entry.Vector.Length == EmbeddingGuard.CanonicalDimensions
                 ? entry
-                : entry with { Vector = aligner.Project(modelId: null, entry.Vector) };
+                : entry with { Vector = EmbeddingGuard.FitToDimensions(entry.Vector) };
             _entries[(brain.Value, collection, entry.EntryId)] = new StoredEntry(brain.Value, collection, aligned, Inhibited: false);
         }
 
@@ -96,10 +95,8 @@ internal sealed class InMemoryBrainVectorStore(ProcrustesCompassAligner aligner)
 
     private static double ComputeDense(ReadOnlySpan<float> query, float[] candidate)
     {
-        if (query.IsEmpty || candidate.Length == 0) { return 0.0; }
-        var sim = candidate.Length == query.Length
-            ? TensorPrimitives.CosineSimilarity(query, candidate)
-            : TensorPrimitives.CosineSimilarity(query, ProcrustesCompassAligner.ProjectOrthogonalDeterministic(candidate, query.Length));
+        if (query.IsEmpty || candidate.Length == 0 || candidate.Length != query.Length) { return 0.0; }
+        var sim = TensorPrimitives.CosineSimilarity(query, candidate);
         return !float.IsNaN(sim) && sim > 0f ? sim : 0.0;
     }
 

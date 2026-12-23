@@ -22,18 +22,17 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
     private readonly string? _legacyRootDirectory;
     private readonly IBrainVectorStore _vectorStore;
     private readonly IMemoryEmbedder? _embedder;
-    private readonly ProcrustesCompassAligner _aligner;
     private readonly VectorTag _expectedTag;
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, byte> _migratedBrains = new(StringComparer.Ordinal);
 
     public LocalHybridVectorMemoryIndex(string? rootDirectory = null, ILogger<LocalHybridVectorMemoryIndex>? logger = null)
-        : this(rootDirectory, embedder: null, vectorStore: null, aligner: null, custody: null, logger: logger)
+        : this(rootDirectory, embedder: null, vectorStore: null, custody: null, logger: logger)
     {
     }
 
     internal LocalHybridVectorMemoryIndex(string? rootDirectory, IMemoryEmbedder? embedder, ILogger<LocalHybridVectorMemoryIndex>? logger = null)
-        : this(rootDirectory, embedder, vectorStore: null, aligner: null, custody: null, logger: logger)
+        : this(rootDirectory, embedder, vectorStore: null, custody: null, logger: logger)
     {
     }
 
@@ -41,17 +40,15 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         string? rootDirectory,
         IMemoryEmbedder? embedder,
         IBrainVectorStore? vectorStore,
-        ProcrustesCompassAligner? aligner = null,
         IMasterKeyCustody? custody = null,
         ILogger<LocalHybridVectorMemoryIndex>? logger = null)
     {
         _ = custody;
         _legacyRootDirectory = rootDirectory;
         _embedder = embedder;
-        _aligner = aligner ?? new ProcrustesCompassAligner();
-        _expectedTag = DefaultVectorTag with { Dimensions = _aligner.TargetDimensions, Representation = $"aligned-{_aligner.TargetDimensions}" };
+        _expectedTag = DefaultVectorTag;
         _logger = (ILogger?)logger ?? NullLogger<LocalHybridVectorMemoryIndex>.Instance;
-        _vectorStore = vectorStore ?? new InMemoryBrainVectorStore(_aligner);
+        _vectorStore = vectorStore ?? new InMemoryBrainVectorStore();
     }
 
     public IBrainVectorStore BackingStore => _vectorStore;
@@ -109,7 +106,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 
         if (document.Tag is not null) { _expectedTag.EnsureCompatible(document.Tag); }
         await EnsureLegacyMigratedAsync(brainId, ct).ConfigureAwait(false);
-        var enriched = (await EmbedMissingAsync(_embedder, [document], _aligner, ct).ConfigureAwait(false))[0];
+        var enriched = (await EmbedMissingAsync(_embedder, [document], ct).ConfigureAwait(false))[0];
         if (enriched.Tag is null) { enriched = enriched with { Tag = _expectedTag }; }
         await _vectorStore.UpsertBatchAsync(new BrainId(brainId), collection, [LocalVectorIndexHelpers.ToCompassEntry(enriched)], ct).ConfigureAwait(false);
     }
@@ -122,7 +119,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 
         foreach (var doc in documents) { if (doc.Tag is not null) { _expectedTag.EnsureCompatible(doc.Tag); } }
         await EnsureLegacyMigratedAsync(brain.Value, ct).ConfigureAwait(false);
-        var enriched = await EmbedMissingAsync(_embedder, documents, _aligner, ct).ConfigureAwait(false);
+        var enriched = await EmbedMissingAsync(_embedder, documents, ct).ConfigureAwait(false);
         for (var i = 0; i < enriched.Length; i++)
         {
             if (enriched[i].Tag is null) { enriched[i] = enriched[i] with { Tag = _expectedTag }; }
@@ -132,20 +129,19 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
     }
 
     internal static async Task<VectorMemoryDocument[]> EmbedMissingAsync(
-        IMemoryEmbedder? embedder, IReadOnlyList<VectorMemoryDocument> documents, ProcrustesCompassAligner? aligner, CancellationToken ct)
+        IMemoryEmbedder? embedder, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct)
     {
-        var proj = aligner ?? new ProcrustesCompassAligner();
         var missing = documents.Where(static d => d.DenseVector is not { Length: > 0 }).ToArray();
         var byDoc = new Dictionary<VectorMemoryDocument, float[]>(ReferenceEqualityComparer.Instance);
         if (missing.Length > 0)
         {
             var texts = missing.Select(static d => $"{d.Title} {d.Text}".Trim()).ToArray();
             var rawVectors = embedder is not null ? await embedder.EmbedBatchAsync(texts, ct).ConfigureAwait(false) : texts.Select(HybridMemoryEmbedder.LocalDeterministicEmbed).ToArray();
-            for (var i = 0; i < missing.Length; i++) { byDoc[missing[i]] = proj.Project(modelId: null, rawVectors[i]); }
+            for (var i = 0; i < missing.Length; i++) { byDoc[missing[i]] = EmbeddingGuard.FitToDimensions(rawVectors[i]); }
         }
 
         return [.. documents.Select(d => byDoc.TryGetValue(d, out var v) ? d with { DenseVector = v }
-            : d.DenseVector is { Length: > 0 } existing && existing.Length != proj.TargetDimensions ? d with { DenseVector = proj.Project(null, existing) } : d)];
+            : d.DenseVector is { Length: > 0 } existing && existing.Length != EmbeddingGuard.CanonicalDimensions ? d with { DenseVector = EmbeddingGuard.FitToDimensions(existing) } : d)];
     }
 
     public async Task<PersonalMemoryHit[]> SearchAsync(string brainId, PersonalMemorySearchRequest request, CancellationToken ct = default)

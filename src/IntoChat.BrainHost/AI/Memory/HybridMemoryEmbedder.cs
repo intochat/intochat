@@ -70,18 +70,15 @@ internal sealed partial class HybridMemoryEmbedder(
         if (compasses.Count == 0) { return LocalDeterministicEmbed(text); }
         if (compasses.Count == 1 && compasses[0].Vector.Length == LocalDimension) { return compasses[0].Vector; }
 
-        var aligner = services?.GetService(typeof(ProcrustesCompassAligner)) as ProcrustesCompassAligner
-            ?? new ProcrustesCompassAligner(LocalDimension);
-        return aligner.ComputeAlignedCentroid([.. compasses.Select(static c => ((string?)c.ModelId, c.Vector, c.Weight))]);
+        return EmbeddingGuard.ComputeWeightedCentroid([.. compasses.Select(static c => (c.Vector, c.Weight))], LocalDimension);
     }
 
     public async Task<IReadOnlyList<(string ModelId, float[] Vector, float Weight)>> EmbedParallelCompassesAsync(string text, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(text)) { return [("local-deterministic", new float[LocalDimension], 1.0f)]; }
 
-        var aligner = services?.GetService(typeof(ProcrustesCompassAligner)) as ProcrustesCompassAligner;
-        var tasks = new List<Task<(string ModelId, float[]? Vector, float Weight)>>(4) { TryEmbedNamedWithModelRoleAsync(text, aligner, ct) };
-        foreach (var rt in runtimes ?? []) { tasks.Add(TryEmbedAllRuntimeCardsAsync(rt, text, aligner, ct)); }
+        var tasks = new List<Task<(string ModelId, float[]? Vector, float Weight)>>(4) { TryEmbedNamedWithModelRoleAsync(text, ct) };
+        foreach (var rt in runtimes ?? []) { tasks.Add(TryEmbedAllRuntimeCardsAsync(rt, text, ct)); }
 
         var completed = await Task.WhenAll(tasks).ConfigureAwait(false);
         return CollectCompassResults(text, completed);

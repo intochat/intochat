@@ -122,9 +122,7 @@ internal static class BrainMindObservationService
 
         mind.MarkSystemTwoEscalation();
         var nowMs = mind.Clock.GetUtcNow().ToUnixTimeMilliseconds();
-        var alignedVec = canonicalEmbedding.Length == mind.Aligner.TargetDimensions
-            ? canonicalEmbedding
-            : mind.Aligner.Project(modelId: null, canonicalEmbedding);
+        var alignedVec = Memory.EmbeddingGuard.FitToDimensions(canonicalEmbedding);
 
         var contentCid = await mind.Repository.ComputeOrStoreCasAnchorAsync(mind.Brain, utterance, ct);
         var concepts = ConceptTokenizer.ExtractKnotAndToolIds(utterance, toolCalls);
@@ -183,8 +181,6 @@ internal static class BrainMindObservationService
                 $"{observation.PrimaryKnotId} {observation.EnvironmentAnchor} {string.Join(' ', observation.TiedKnotIds)} {summaryBody}");
         }
 
-        return observation.Embedding.Length == mind.Aligner.TargetDimensions
-            ? observation.Embedding
-            : mind.Aligner.Project(null, observation.Embedding);
+        return Memory.EmbeddingGuard.FitToDimensions(observation.Embedding);
     }
 }

@@ -190,10 +190,10 @@ public sealed class CognitiveTurnPreflightAndIdempotencyFacts
     {
         public int SaveCount;
 
-        public ValueTask<bool> TryHydrateArenaAsync(BrainId brain, IntoChat.Graph.IGraphBCsrSerializable arena, CancellationToken ct = default)
-            => ValueTask.FromResult(false);
+        public ValueTask<byte[]?> TryLoadSnapshotAsync(BrainId brain, CancellationToken ct = default)
+            => ValueTask.FromResult<byte[]?>(null);
 
-        public ValueTask SaveArenaSnapshotAsync(BrainId brain, IntoChat.Graph.IGraphBCsrSerializable arena, CancellationToken ct = default)
+        public ValueTask SaveSnapshotAsync(BrainId brain, ReadOnlyMemory<byte> payload, CancellationToken ct = default)
         {
             Interlocked.Increment(ref SaveCount);
             return ValueTask.CompletedTask;

@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 using IntoChat.Contracts.Decisions;
-using IntoChat.Graph;
+using IntoChat.Modules.AI.Memory;
 using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -71,15 +71,14 @@ internal static partial class SkillActivationPipeline
     {
         var decoded = new List<CompiledDecisionHead>(bundle.CompiledHeads?.Length ?? 0);
         var blobsBySha = (bundle.WeightBlobs ?? []).ToDictionary(static b => b.CasSha256, StringComparer.OrdinalIgnoreCase);
-        var aligner = new ProcrustesCompassAligner(ProcrustesCompassAligner.CanonicalDimensions);
         foreach (var headRef in bundle.CompiledHeads ?? [])
         {
             if (!blobsBySha.TryGetValue(headRef.WeightsCasSha256, out var blob)) { continue; }
             var head = SkillWeightSerializer.Deserialize(headRef, blob);
             var isStandard = head.Tag.Representation is "image-spectral-64" or "code-stack-768" or "aligned-384";
-            if (!isStandard && head.Tag.Dimensions != ProcrustesCompassAligner.CanonicalDimensions)
+            if (!isStandard && head.Tag.Dimensions != EmbeddingGuard.CanonicalDimensions)
             {
-                head = AlignHeadToCanonical384(head, aligner);
+                head = AlignHeadToCanonical384(head);
             }
             decoded.Add(head);
         }
@@ -180,20 +179,20 @@ internal static partial class SkillActivationPipeline
         return firstError;
     }
 
-    private static CompiledDecisionHead AlignHeadToCanonical384(CompiledDecisionHead head, ProcrustesCompassAligner aligner)
+    private static CompiledDecisionHead AlignHeadToCanonical384(CompiledDecisionHead head)
     {
-        const int targetDim = ProcrustesCompassAligner.CanonicalDimensions;
+        const int targetDim = EmbeddingGuard.CanonicalDimensions;
         var srcDim = head.Tag.Dimensions;
         var aCount = head.Actions.Length;
         var aligned = head.Kind is HeadKind.Rank16BilinearAwr or HeadKind.Rank16BilinearBc
-            ? AlignBilinearWeights(head, aligner, srcDim, targetDim, aCount)
-            : AlignLinearWeights(head, aligner, srcDim, targetDim, aCount);
-        var alignedTag = new VectorTag("procrustes-aligned-384", 1, "aligned-384", targetDim, head.Tag.Fields);
+            ? AlignBilinearWeights(head, srcDim, targetDim, aCount)
+            : AlignLinearWeights(head, srcDim, targetDim, aCount);
+        var alignedTag = new VectorTag("canonical-384", 1, "aligned-384", targetDim, head.Tag.Fields);
         var sha = CompiledDecisionHead.ComputeWeightsSha256(head.Kind, alignedTag, head.Actions, aligned, head.Biases, head.Temperature, head.AbstentionThreshold);
         return head with { Tag = alignedTag, Weights = aligned, WeightsSha256 = sha };
     }
 
-    private static float[] AlignBilinearWeights(CompiledDecisionHead head, ProcrustesCompassAligner aligner, int srcDim, int targetDim, int aCount)
+    private static float[] AlignBilinearWeights(CompiledDecisionHead head, int srcDim, int targetDim, int aCount)
     {
         const int rank = CompiledDecisionHead.BilinearRank;
         var uLen = aCount * rank;
@@ -204,13 +203,13 @@ internal static partial class SkillActivationPipeline
             var srcOff = uLen + (r * srcDim);
             if (srcOff + srcDim <= head.Weights.Length)
             {
-                Array.Copy(aligner.Project(head.Tag.Encoder, head.Weights.AsSpan(srcOff, srcDim)), 0, aligned, uLen + (r * targetDim), targetDim);
+                Array.Copy(EmbeddingGuard.FitToDimensions(head.Weights.AsSpan(srcOff, srcDim), targetDim), 0, aligned, uLen + (r * targetDim), targetDim);
             }
         }
         return aligned;
     }
 
-    private static float[] AlignLinearWeights(CompiledDecisionHead head, ProcrustesCompassAligner aligner, int srcDim, int targetDim, int aCount)
+    private static float[] AlignLinearWeights(CompiledDecisionHead head, int srcDim, int targetDim, int aCount)
     {
         var aligned = new float[aCount * targetDim];
         for (var a = 0; a < aCount; a++)
@@ -218,7 +217,7 @@ internal static partial class SkillActivationPipeline
             var srcOff = a * srcDim;
             if (srcOff + srcDim <= head.Weights.Length)
             {
-                Array.Copy(aligner.Project(head.Tag.Encoder, head.Weights.AsSpan(srcOff, srcDim)), 0, aligned, a * targetDim, targetDim);
+                Array.Copy(EmbeddingGuard.FitToDimensions(head.Weights.AsSpan(srcOff, srcDim), targetDim), 0, aligned, a * targetDim, targetDim);
             }
         }
         return aligned;

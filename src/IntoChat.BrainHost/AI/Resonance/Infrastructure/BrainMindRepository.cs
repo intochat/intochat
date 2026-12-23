@@ -33,7 +33,16 @@ internal sealed class BrainMindRepository(
 
     public async ValueTask HydrateAggregateAsync(BrainId brain, BrainMindAggregate aggregate, CancellationToken ct)
     {
-        var loadedFromCsr = csrStore is not null && await csrStore.TryHydrateArenaAsync(brain, aggregate.Arena, ct);
+        var loadedFromCsr = false;
+        if (csrStore is not null)
+        {
+            var payload = await csrStore.TryLoadSnapshotAsync(brain, ct);
+            if (payload is { Length: >= 32 })
+            {
+                lock (aggregate.Arena) { aggregate.Arena.HydrateFromCsrBinary(payload); }
+                loadedFromCsr = true;
+            }
+        }
         if (loadedFromCsr)
         {
             aggregate.RebuildPromotedSignaturesFromArena();
@@ -68,7 +77,12 @@ internal sealed class BrainMindRepository(
     }
 
     public ValueTask SaveCsrSnapshotAsync(BrainId brain, ResonanceArena arena, CancellationToken ct)
-        => csrStore is not null ? csrStore.SaveArenaSnapshotAsync(brain, arena, ct) : ValueTask.CompletedTask;
+    {
+        if (csrStore is null) { return ValueTask.CompletedTask; }
+        byte[] payload;
+        lock (arena) { payload = arena.ExportCsrBinary(); }
+        return csrStore.SaveSnapshotAsync(brain, payload, ct);
+    }
 
     public ValueTask PersistZettelObservationAsync(BrainId brain, ResonanceArena arena, ZettelKnotRecord zettel, string summaryBody, float[] vec, long nowMs, CancellationToken ct)
         => _persistence.PersistZettelObservationAsync(brain, arena, zettel, summaryBody, vec, nowMs, ct);

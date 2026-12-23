@@ -12,20 +12,6 @@ public enum KnotKind : byte
     Abstraction = 3,
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter<KnotModality>))]
-public enum KnotModality : byte
-{
-    Text = 0,
-    Image = 1,
-    Audio = 2,
-    Video = 3,
-    Context = 4,
-    Timestamp = 5,
-    ToolBinding = 6,
-    StablePattern = 7,
-    StructuralRef = 8,
-}
-
 public interface IKnot
 {
     string Id { get; }

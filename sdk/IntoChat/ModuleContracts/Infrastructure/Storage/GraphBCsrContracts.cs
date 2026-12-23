@@ -1,12 +1,11 @@
 using DigitalBrain;
-using IntoChat.Graph;
 
 namespace IntoChat.Modules.AI.Resonance;
 
 public interface IGraphBCsrStore
 {
-    ValueTask SaveArenaSnapshotAsync(BrainId brain, IGraphBCsrSerializable arena, CancellationToken ct = default);
-    ValueTask<bool> TryHydrateArenaAsync(BrainId brain, IGraphBCsrSerializable arena, CancellationToken ct = default);
+    ValueTask SaveSnapshotAsync(BrainId brain, ReadOnlyMemory<byte> payload, CancellationToken ct = default);
+    ValueTask<byte[]?> TryLoadSnapshotAsync(BrainId brain, CancellationToken ct = default);
 }
 
 public interface ICompactableVectorStore

@@ -123,15 +123,13 @@ public sealed partial class AIModule
             : Path.Combine(homeRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"), "vectors");
         var sovereignHome = SovereignHome.Resolve(configuration);
         services.TryAddSingleton(sovereignHome);
-        services.TryAddSingleton(static _ => new ProcrustesCompassAligner());
-        services.TryAddSingleton<IBrainVectorStore>(static sp => new InMemoryBrainVectorStore(sp.GetRequiredService<ProcrustesCompassAligner>()));
+        services.TryAddSingleton<IBrainVectorStore>(static _ => new InMemoryBrainVectorStore());
         services.TryAddSingleton<IMemoryEmbedder>(sp => new HybridMemoryEmbedder(
             sp.GetServices<ILocalRuntime>(), sp, sp.GetRequiredService<ILogger<HybridMemoryEmbedder>>()));
         services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp => new LocalHybridVectorMemoryIndex(
             vectorRoot,
             sp.GetRequiredService<IMemoryEmbedder>(),
             sp.GetService<IBrainVectorStore>(),
-            sp.GetRequiredService<ProcrustesCompassAligner>(),
             sp.GetService<IMasterKeyCustody>(),
             sp.GetRequiredService<ILogger<LocalHybridVectorMemoryIndex>>()));
         services.TryAddSingleton<IVectorMemoryIndex>(sp => new QdrantHybridVectorMemoryIndex(
@@ -184,8 +182,7 @@ public sealed partial class AIModule
             sp.GetService<TimeProvider>(),
             sp.GetService<IGraphBCsrStore>(),
             sp.GetService<IBrainCasStore>(),
-            sp.GetService<SandboxedRuleExpressionEvaluator>(),
-            sp.GetService<ProcrustesCompassAligner>())
+            sp.GetService<SandboxedRuleExpressionEvaluator>())
         {
             HostResolver = brain =>
             {

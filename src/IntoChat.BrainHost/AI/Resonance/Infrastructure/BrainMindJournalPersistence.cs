@@ -26,7 +26,7 @@ internal sealed class BrainMindJournalPersistence(
             await vectorStore.UpsertBatchAsync(brain, BrainMindRepository.ZettelsJournalKey, [new VectorCompassEntry(zettel.KnotId, "zettel_knot", zettel.KnotId, summaryBody, vec, nowMs, meta)], ct);
         }
 
-        if (csrStore is not null) { await csrStore.SaveArenaSnapshotAsync(brain, arena, ct); }
+        if (csrStore is not null) { await SaveArenaAsync(brain, arena, ct); }
 
         if (graphStore is not null)
         {
@@ -72,15 +72,22 @@ internal sealed class BrainMindJournalPersistence(
             await vectorStore.UpsertBatchAsync(brain, BrainMindRepository.EpisodeJournalKey, [new VectorCompassEntry($"ep:{trace.EpisodeId}", "episode_journal", trace.Utterance.Length <= 80 ? trace.Utterance : trace.Utterance[..80], body, trace.CanonicalEmbedding, trace.TimestampUnixMs, meta)], ct);
         }
 
-        if (csrStore is not null) { await csrStore.SaveArenaSnapshotAsync(brain, arena, ct); }
+        if (csrStore is not null) { await SaveArenaAsync(brain, arena, ct); }
     }
 
     public async ValueTask PersistInhibitionAsync(BrainId brain, ResonanceArena arena, string triggerId, IReadOnlyList<string> retiredKnotIds, float weight, long nowMs, CancellationToken ct)
     {
-        if (csrStore is not null) { await csrStore.SaveArenaSnapshotAsync(brain, arena, ct); }
+        if (csrStore is not null) { await SaveArenaAsync(brain, arena, ct); }
         if (graphStore is null || retiredKnotIds.Count == 0) { return; }
         var edges = retiredKnotIds.Where(static s => !string.IsNullOrWhiteSpace(s)).Select(r => new GraphEdgeRecord(triggerId, r.Trim(), "INHIBITS", weight, nowMs)).ToArray();
         await graphStore.UpsertGraphBatchAsync(brain, [new GraphNodeRecord(triggerId, ["Inhibition"], new Dictionary<string, object?> { ["timestamp"] = nowMs })], edges, ct);
+    }
+
+    private ValueTask SaveArenaAsync(BrainId brain, ResonanceArena arena, CancellationToken ct)
+    {
+        byte[] payload;
+        lock (arena) { payload = arena.ExportCsrBinary(); }
+        return csrStore!.SaveSnapshotAsync(brain, payload, ct);
     }
 
     public async ValueTask UpsertLongTermGraphAsync(BrainId brain, IReadOnlyList<GraphNodeRecord> nodes, IReadOnlyList<GraphEdgeRecord> edges, CancellationToken ct)
