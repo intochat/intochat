@@ -14,7 +14,7 @@ public sealed class DisplayNodeFacts
     [Fact]
     public void An_image_is_an_image_node_with_its_source_caption_height_and_fit()
     {
-        var wire = Wire(Kit.Image("https://example.test/a.png", "Preview", height: 200, fit: ImageFit.Cover));
+        var wire = Wire(new Image("https://example.test/a.png", "Preview", Height: 200, Fit: ImageFit.Cover));
 
         Assert.Equal("image", wire.GetProperty("kind").GetString());
         Assert.Equal("https://example.test/a.png", wire.GetProperty("url").GetString());
@@ -27,12 +27,12 @@ public sealed class DisplayNodeFacts
 
     [Fact]
     public void An_image_fits_inside_its_box_unless_told_otherwise()
-        => Assert.Equal("Contain", Wire(Kit.Image("data:image/png;base64,AA==")).GetProperty("fit").GetString());
+        => Assert.Equal("Contain", Wire(new Image("data:image/png;base64,AA==")).GetProperty("fit").GetString());
 
     [Fact]
     public void A_json_tree_carries_its_title_and_the_json_text()
     {
-        var wire = Wire(Kit.JsonTree("State", """{"balance":42,"owners":["a","b"]}"""));
+        var wire = Wire(new JsonTree("State", """{"balance":42,"owners":["a","b"]}"""));
 
         Assert.Equal("jsonTree", wire.GetProperty("kind").GetString());
         Assert.Equal("State", wire.GetProperty("title").GetString());
@@ -45,7 +45,7 @@ public sealed class DisplayNodeFacts
     public void Both_nodes_read_back_from_the_wire()
     {
         var options = RuntimeProtocol.OptionsFor(typeof(Node));
-        Node[] nodes = [Kit.Image("https://example.test/a.png", "A"), Kit.JsonTree("State", "{}")];
+        Node[] nodes = [new Image("https://example.test/a.png", "A"), new JsonTree("State", "{}")];
         foreach (var node in nodes)
         {
             Assert.Equal(node, JsonSerializer.Deserialize<Node>(JsonSerializer.Serialize(node, options), options));
