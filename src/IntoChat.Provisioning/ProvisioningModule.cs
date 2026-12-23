@@ -123,7 +123,11 @@ public sealed partial class ProvisioningModule : IModule
 
         services.TryAddSingleton<IHardwareProbe, HardwareProbe>();
         services.TryAddSingleton<IConsentedFolderRootProvider, WindowsConsentedFolderRootProvider>();
+        services.TryAddSingleton<IntoChat.Host.Execution.IProcessRunner, IntoChat.Host.Execution.SystemProcessRunner>();
+        services.TryAddSingleton<IntoChat.Host.Execution.IConfinedProcessRunner>(static sp =>
+            IntoChat.Host.Execution.ConfinedProcessRunners.ForCurrentPlatform(sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()));
         services.TryAddSingleton<ISandboxProvider, TieredSandboxProvider>();
+        services.TryAddSingleton<ISandboxRuntime, TieredSandboxRuntime>();
         services.TryAddSingleton<SoftwareProvisioner>();
 
         HostEdgeHosting.ConfigureServices(services, configuration);
