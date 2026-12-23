@@ -1,16 +1,13 @@
-using System.Security;
 using System.Text;
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Persistence;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Observability;
 using IntoChat.Host.Persistence;
-using IntoChat.Host.Provisioning;
 using IntoChat.Host.Runtime;
 using IntoChat.Host.Strategies;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.Modules.Infrastructure.Storage;
-using IntoChat.Modules.Workspace.DevBox;
+using IntoChat.Provisioning.Software;
 using IntoChat.Software;
 using IntoChat.State;
 using Npgsql;
@@ -31,23 +28,23 @@ public sealed class SoftwareAndPostgresArchitectureFacts : IDisposable
     }
 
     [Fact]
-    public void SoftwareProvisioner_DiscoversAll23PackagesAndWritesAtomicStageZeroLock()
+    public void SoftwareCatalog_DiscoversAll23PackagesAndAppliesOverrides()
     {
         var repoRoot = FindRepoRoot();
-        var lockPath = Path.Combine(_tempDir, "state", "software.lock");
-        var softwareLock = new StageZeroSoftwareLock(lockPath);
-        var provisioner = new SoftwareProvisioner(softwareLock);
-
-        var discovered = provisioner.Discover(Path.Combine(repoRoot, "software"));
+        var discovered = SoftwareCatalog.Discover(Path.Combine(repoRoot, "software"));
         Assert.True(discovered.Count >= 23, $"Expected >= 23 packages, found {discovered.Count}.");
         Assert.Contains(discovered, static p => p.Descriptor.Id.FullName == "postgres/postgres");
         Assert.Contains(discovered, static p => p.Descriptor.Id.FullName == "hanzhad/pin-vault");
         Assert.Contains(discovered, static p => p.Descriptor.Id.FullName == "zaneris/passenger" && p.Descriptor.Isolation == SoftwareIsolation.DevContainer);
         Assert.Contains(discovered, static p => p.Descriptor.Id.FullName == "intochat/calculator");
 
-        var written = provisioner.SyncLock(discovered);
-        var reloaded = softwareLock.Read();
-        Assert.Equal(written.Count, reloaded.Count);
+        var disabled = new Dictionary<SoftwareId, SoftwareOverride>
+        {
+            [new SoftwareId("intochat", "calculator")] = new(new SoftwareId("intochat", "calculator"), Enabled: false),
+        };
+        var filtered = SoftwareCatalog.Discover(Path.Combine(repoRoot, "software"), disabled);
+        Assert.Equal(discovered.Count - 1, filtered.Count);
+        Assert.DoesNotContain(filtered, static p => p.Descriptor.Id.FullName == "intochat/calculator");
     }
 
     [Fact]
