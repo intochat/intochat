@@ -126,13 +126,8 @@ internal sealed class ConnectionsSection : ISettingsSection
             new("conn:github:device-flow", "GitHub Device Flow", "Sign in with GitHub; the brain registers its own webhook.",
                 Control: _ => PrimaryButton("Sign in with GitHub (Device Flow)", "log-in").Key("settings:github:device-flow-start").Small().Sends(new SettingsStartDeviceFlow("github", "main")),
                 Below: ctx => BuildDeviceFlowStatus(ctx.App.Connections)),
+            new("conn:github:pat", "Fine-Grained PAT", Below: ctx => SettingsControls.GitHubPatForm(ctx.Children, state)),
         };
-        if (state.WebhooksTunnelOn is { } tunnelOn)
-        {
-            rows.Add(new SettingsRowModel("conn:github:tunnel", "Webhook tunnel", Below: ctx => WebhooksTunnelSwitch(ctx, state, tunnelOn)));
-        }
-
-        rows.Add(new SettingsRowModel("conn:github:pat", "Fine-Grained PAT", Below: ctx => SettingsControls.GitHubPatForm(ctx.Children, state)));
         return new SettingsGroupModel("github", "GitHub", rows, Description: "Sign in with GitHub (Device Flow) or connect a repository via Fine-Grained PAT; the brain registers its own webhook");
     }
 
@@ -152,19 +147,5 @@ internal sealed class ConnectionsSection : ISettingsSection
             ],
             !string.IsNullOrWhiteSpace(conn.DeviceFlowStatus) ? MutedText(conn.DeviceFlowStatus!).ToNode() : null
         ].ToNode();
-    }
-
-    private static Node WebhooksTunnelSwitch(SettingsContext context, ConnectionsSettingsState state, bool isOn)
-    {
-        const string label = "Live GitHub and Linear updates through a public tunnel";
-        var managed = state.WebhooksTunnelManaged || state.IsManaged(SettingsControls.WebhooksTunnel);
-        var locked = managed || !state.WebhooksTunnelOwner;
-        var reason = managed ? "Managed by deployment policy." : !state.WebhooksTunnelOwner ? "Only this PC's owner can toggle the public webhook tunnel." : null;
-        var shown = managed ? $"{label} (managed)" : state.WebhooksTunnelOwner ? label : $"{label} (this PC's owner only)";
-        return VStack(Space.Xs)[
-            context.Children.ToggleSwitch(SettingsControls.WebhooksTunnel, new ToggleSwitchProps(
-                shown, IsEnabled: !locked, AutomationName: label, IsOn: isOn, OnChange: Sends(new SettingsSetToggle(SettingsControls.WebhooksTunnel, isOn)), Locked: locked, LockedReason: reason)),
-            MutedText("Opens a cloudflared tunnel to this PC's webhook listener only. Off: connections catch up after each start.")
-        ];
     }
 }

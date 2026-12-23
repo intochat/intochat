@@ -6,10 +6,7 @@ namespace IntoChat.Apps.Settings.Sections;
 public sealed record ConnectionsSettingsState(
     ConnectionRow[]? Rows = null,
     ConnectorOfferRow[]? Offers = null,
-    string[]? ManagedControls = null,
-    bool? WebhooksTunnelOn = null,
-    bool WebhooksTunnelManaged = false,
-    bool WebhooksTunnelOwner = false)
+    string[]? ManagedControls = null)
 {
     public bool IsManaged(string control) => (ManagedControls ?? []).Contains(control, StringComparer.Ordinal);
 

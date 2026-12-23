@@ -136,7 +136,6 @@ internal sealed class SettingsCommandRouter
 
     private async Task<SettingsAppState?> HandleSetToggleAsync(SettingsTurn turn, SettingsAppState state, SettingsSetToggle request) => request.Key switch
     {
-        SettingsControls.WebhooksTunnel => await Connections.HandleWebhooksTunnelToggledAsync(turn, state, request.IsOn),
         _ when SettingsControls.DesktopToggleKeys.Contains(request.Key, StringComparer.Ordinal) => await Appearance.HandleToggledAsync(turn, state, request.Key, request.IsOn),
         _ => null,
     };

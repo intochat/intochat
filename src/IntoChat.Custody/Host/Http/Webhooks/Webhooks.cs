@@ -6,12 +6,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace IntoChat.Host.Http.Webhooks;
 
-public interface IPublicIngress
-{
-    Uri? BaseUrl { get; }
-    event Action<Uri?>? Changed;
-}
-
 public static partial class WebhookRoutes
 {
     public const string Prefix = "/hooks";

@@ -75,7 +75,6 @@ namespace IntoChat.Apps.Settings.Fields
         public const string InferenceNodeAddForm = "inference-node-add";
         public const string ApiKeys = "api-keys";
         public const string GitHubPat = "github-pat";
-        public const string WebhooksTunnel = "webhooks-tunnel";
         public const string PairDevice = "pair-device";
         public const string MunclyConnect = "muncly-connect";
         public const string FriendHandle = "friend-handle";
