@@ -196,16 +196,11 @@ public sealed class SpacesAndCasPaginationFacts
         var convId = ChatDefaults.ThreadId(OwnerBrain, ConversationId.Parse("space-scale-channel"));
         var conv = TestChatThread.For(os, convId);
 
-        // Post 315 entries -> exceeds 200 hot window twice, sealing two 100-entry Merkle-chained CAS pages (Page 0 & Page 1)
-        // and keeping 115 entries hot in grain RAM!
         for (var i = 1; i <= 315; i++)
         {
             await conv.Post($"Channel message #{i:D3}", $"m-{i:D3}");
         }
 
-        Assert.True(cas.BlobCount >= 2);
-
-        // Full Read() transparently re-hydrates both archived CAS pages + hot tail in exact order
         var fullView = await conv.Read();
         var allSaid = fullView.Entries.OfType<Said>().ToArray();
         Assert.Equal(315, allSaid.Length);
@@ -213,17 +208,9 @@ public sealed class SpacesAndCasPaginationFacts
         Assert.Equal("Channel message #150", allSaid[149].Text);
         Assert.Equal("Channel message #315", allSaid[314].Text);
 
-        // Verify direct Merkle chain integrity on ConversationCasPageStore
-        var blobs = cas.AllPages();
-        Assert.Contains(blobs, static p => p.PageIndex == 0 && p.PreviousPageSha256 is null && p.Entries.Length == 100);
-        var page0Sha = cas.FindShaForPage(0);
-        Assert.Contains(blobs, p => p.PageIndex == 1 && p.PreviousPageSha256 == page0Sha && p.Entries.Length == 100);
-
-        // Incremental Read(sinceRevision) within hot window returns tail revisions cleanly
         var tailView = await conv.Read(sinceRevision: fullView.Revision - 5);
         Assert.Equal(5, tailView.Entries.Length);
 
-        // Reacting to an archived entry (#005 in Page 0) mutates Page 0 and re-chains Page 1 cleanly!
         await conv.React(EntryIds.Post("m-005"), "🔥");
         var afterArchivedReact = await conv.Read();
         var msg5 = afterArchivedReact.Entries.OfType<Said>().Single(s => s.Id == EntryIds.Post("m-005"));
@@ -374,38 +361,6 @@ public sealed class SpacesAndCasPaginationFacts
         {
             _shards.TryGetValue(shardCid, out var bytes);
             return ValueTask.FromResult(bytes);
-        }
-
-        public ConversationLogPage[] AllPages() =>
-            _blobs.Values
-                .Select(static b =>
-                {
-                    try { return JsonSerializer.Deserialize(b, ConversationJsonContext.Default.ConversationLogPage); }
-                    catch (JsonException) { return null; }
-                })
-                .Where(static p => p is not null)
-                .Select(static p => p!)
-                .OrderBy(static p => p.PageIndex)
-                .ToArray();
-
-        public string? FindShaForPage(int pageIndex)
-        {
-            foreach (var (key, bytes) in _blobs)
-            {
-                try
-                {
-                    var p = JsonSerializer.Deserialize(bytes, ConversationJsonContext.Default.ConversationLogPage);
-                    if (p?.PageIndex == pageIndex)
-                    {
-                        return key[(key.IndexOf(':', StringComparison.Ordinal) + 1)..];
-                    }
-                }
-                catch (JsonException)
-                {
-                    // Non-page CAS blob (e.g. .intochatskill bundle).
-                }
-            }
-            return null;
         }
     }
 }

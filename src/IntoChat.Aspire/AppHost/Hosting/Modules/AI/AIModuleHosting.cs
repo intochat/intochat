@@ -8,5 +8,5 @@ public sealed class AIModuleHosting : ModuleHosting<IntoChat.BrainHost.BrainHost
     public override ModuleId Module { get; } = new("ai");
     public override void Configure(IntoChatOSBuilder brain)
         => AIHostingExtensions.ConfigureDeclaration(brain,
-            brain.GetModuleConfiguration("ai").GetModuleOptions<AIOptions>("ai"));
+            brain.GetModuleConfiguration("ai").GetModuleOptions<AiRuntimeOptions>("ai"));
 }

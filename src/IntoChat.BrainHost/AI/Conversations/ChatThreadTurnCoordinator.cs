@@ -11,7 +11,6 @@ namespace IntoChat.Modules.AI.Conversations;
 internal sealed class ChatThreadTurnCoordinator(ConversationNeuron grain)
 {
     private const string ResponderTimeoutTimerName = "conversation.responder.timeout";
-    private readonly SharedThreadMemoryIndexer _memoryIndexer = new(grain);
     private ParkedResponder? _parkedResponder;
     private string? _pendingRunId;
 
@@ -49,12 +48,6 @@ internal sealed class ChatThreadTurnCoordinator(ConversationNeuron grain)
         => string.Equals(name, ResponderTimeoutTimerName, StringComparison.Ordinal)
             ? HandleResponderTimeoutAsync()
             : Task.CompletedTask;
-
-    public Task IndexHumanTurnMemoryAsync(ConversationEntry entry, string authorAccount, bool isShared)
-        => _memoryIndexer.IndexHumanTurnMemoryAsync(entry, authorAccount, isShared);
-
-    public Task IndexSharedAssistantReplyMemoryAsync(string replyId, string agentHandle, string replyText)
-        => _memoryIndexer.IndexSharedAssistantReplyMemoryAsync(replyId, agentHandle, replyText);
 
     public SeatedAgent? FindResponderSeat(string? targetAgentHandle, bool isShared)
     {
@@ -197,6 +190,5 @@ internal sealed class ChatThreadTurnCoordinator(ConversationNeuron grain)
             Runs = ConversationSupport.KeepRun(State.Runs, closedRun),
         };
         await grain.CommitStateAsync(next, announce: true);
-        if (parked.IsShared) { await Sup.Room.NudgeDirectoriesAsync(State); }
     }
 }

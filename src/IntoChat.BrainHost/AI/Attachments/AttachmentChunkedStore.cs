@@ -75,10 +75,22 @@ internal sealed partial class FileAttachmentStore
         }
 
         var id = Guid.NewGuid().ToString("N");
+        ConversationId? conversation = ConversationId.TryParse(session.ConversationId ?? string.Empty, out var parsed) ? parsed : null;
+        if (_cas is not null)
+        {
+            var payload = await File.ReadAllBytesAsync(partPath, ct).ConfigureAwait(false);
+            var casSha = await _cas.PutContentAsync(ownerBrain, payload, ct).ConfigureAwait(false);
+            validated = validated with { Sha256 = casSha };
+            File.Delete(partPath);
+            File.Delete(sessionPath);
+            if (_inMemoryOnly) { return WriteMemoryMetadata(ownerBrain, id, conversation, validated, null); }
+            var (_, casMetaPath) = ResolveItemPaths(ResolveBrainDirectory(ownerBrain), id);
+            return await WriteMetadataAsync(ownerBrain, id, casMetaPath, conversation, validated, null, ct).ConfigureAwait(false);
+        }
+
         var (blobPath, metaPath) = ResolveItemPaths(ResolveBrainDirectory(ownerBrain), id);
         File.Move(partPath, blobPath);
         File.Delete(sessionPath);
-        ConversationId? conversation = ConversationId.TryParse(session.ConversationId ?? string.Empty, out var parsed) ? parsed : null;
         return await WriteMetadataAsync(ownerBrain, id, metaPath, conversation, validated, null, ct).ConfigureAwait(false);
     }
 

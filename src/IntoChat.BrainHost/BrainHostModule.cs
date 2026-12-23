@@ -51,7 +51,7 @@ public sealed class BrainHostModule : IModule
         ],
         Settings =
         [
-            Setting.Of<AIOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId(AIModule.ModuleName))),
+            Setting.Of<AiRuntimeOptions>(AiRuntimeOptions.Section),
             Setting.Of<DevicesOptions>(ModuleConfiguration.ModuleOptionsSection(DevicesHosting.ManifestName)),
             Setting.Of<AppsOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("apps"))),
             Setting.Of<FlutterModuleOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("flutter"))),

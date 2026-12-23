@@ -18,8 +18,6 @@ internal sealed partial class ConversationRoomSupport(
     Func<IDisposable?> ownModuleIfForeign,
     ILogger logger)
 {
-    private readonly ConversationDirectoryNudge _nudge = new(services, context, brain, id, ownModuleIfForeign, logger);
-
     public async Task<string> RequireSeat(ConversationState state, bool requireEditor)
     {
         var caller = context.Caller ?? throw new UnauthorizedAccessException($"{id}: the call carries no caller.");
@@ -53,12 +51,12 @@ internal sealed partial class ConversationRoomSupport(
         }
     }
 
-    public Task<string?> ResolveHostDisplayNameAsync() => _nudge.ResolveHostDisplayNameAsync();
-    public Task NudgeDirectoriesAsync(ConversationState state) => _nudge.NudgeDirectoriesAsync(state);
-    public Task NotifyInviteAsync(BrainId targetBrain, string? title, ThreadKind kind) => _nudge.NotifyInviteAsync(targetBrain, title, kind);
-    public Task NotifyRemovedAsync(BrainId targetBrain) => _nudge.NotifyRemovedAsync(targetBrain);
+    public Task<string?> ResolveHostDisplayNameAsync() => Task.FromResult<string?>(null);
+    public Task NudgeDirectoriesAsync(ConversationState state) => Task.CompletedTask;
+    public Task NotifyInviteAsync(BrainId targetBrain, string? title, ThreadKind kind) => Task.CompletedTask;
+    public Task NotifyRemovedAsync(BrainId targetBrain) => Task.CompletedTask;
     public Task NotifyCallActivityAsync(ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled, string? hostBrain = null)
-        => _nudge.NotifyCallActivityAsync(state, callerBrain, roomId, active, videoEnabled, hostBrain);
+        => Task.CompletedTask;
 
     public async Task<(ConversationState NextState, BrainId TargetBrain)> InviteAsync(ConversationState state, AccountId friend, BrainId? friendBrain, Role role)
     {

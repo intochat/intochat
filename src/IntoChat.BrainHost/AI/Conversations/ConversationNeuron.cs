@@ -142,7 +142,13 @@ internal sealed partial class ConversationNeuron(
             SchemaVersion = next.SchemaVersion < CurrentStateSchemaVersion ? CurrentStateSchemaVersion : next.SchemaVersion,
             Revision = announce ? State.Revision + 1 : State.Revision,
         };
-        committed = await ConversationCasPageStore.SealOverflowIfNeededAsync(committed, Id.Brain, Sup.CasStore);
+        if (services?.GetService<IConversationStore>() is { } convStore && committed.Log.Length > State.Log.Length)
+        {
+            for (var i = State.Log.Length; i < committed.Log.Length; i++)
+            {
+                await convStore.AppendAsync(Id.Brain, ConvId, committed.Log[i].Revision, committed.Log[i].Entry);
+            }
+        }
         await Store(committed);
         if (!announce) { return; }
 

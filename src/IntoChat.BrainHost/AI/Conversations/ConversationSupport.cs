@@ -210,7 +210,10 @@ internal sealed class ConversationSupport(
     {
         var viewerAccount = isOwner ? ownerAccount : await Room.RequireSeat(state, requireEditor: false);
         var hold = isOwner ? await ActiveInterruptReasonAsync(state) : null;
-        var combinedLog = await ConversationCasPageStore.LoadCombinedLogAsync(state, id.Brain, CasStore, sinceRevision);
+        var combinedLog = services?.GetService<IConversationStore>() is { } convStore
+            && await convStore.ReadAsync(id.Brain, convId, sinceRevision) is { Length: > 0 } stored
+                ? stored
+                : state.Log;
         var activeRun = state.ActiveRun is { } active && replies.TryGetValue(active.RunId, out var liveBuf) && liveBuf.Visible.Length > (active.Reply?.Length ?? 0)
             ? active with { Reply = liveBuf.Visible }
             : state.ActiveRun;

@@ -75,7 +75,7 @@ internal static class AgentTurnContextLoader
             return null;
         }
 
-        var options = services?.GetService<IOptions<AIOptions>>()?.Value.SystemOne;
+        var options = services?.GetService<IOptions<AiRuntimeOptions>>()?.Value.SystemOne;
         if (options is { FastPath: false })
         {
             return null;

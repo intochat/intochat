@@ -30,7 +30,7 @@ public static class AIDeploymentExtensions
         configure(deployment);
 
         var plan = deployment.Resolve(profile, os.ApplicationBuilder.Configuration);
-        os = os.WithHosting<AIModuleHosting, AIOptions>(plan.Ai);
+        os = os.WithHosting<AIModuleHosting, AiRuntimeOptions>(plan.Ai);
         os = ApplyDevicePlan(os, profile, plan.Devices);
         if (plan.Web is not null && profile.IsEnabled("webtools"))
         {

@@ -6,7 +6,7 @@ internal static partial class ModelDecisionResolution
 {
     private static ModelDecision? TryResolveDeviceProvider(
         AiProvider provider, string modelId, ref string? endpoint, string? profileName, ref Abilities? declared, ModelCard? preset,
-        AIOptions configuration, LocalRuntimeSnapshot local, ProviderReadiness readiness, string? reasoning, int? maxTokens)
+        LocalRuntimeSnapshot local, ProviderReadiness readiness, string? reasoning, int? maxTokens)
     {
         if (Connections.IInferenceConnection.TryParseModelId(modelId, out _, out _))
         {
@@ -25,7 +25,7 @@ internal static partial class ModelDecisionResolution
         }
         else if (endpoint is null)
         {
-            if (readiness.HasHostChatClient && !AnyProviderConfigured(configuration, local, readiness))
+            if (readiness.HasHostChatClient && !AnyProviderConfigured(local, readiness))
             {
                 return HostFallback(modelId, profileName, declared, preset, reasoning, maxTokens);
             }
@@ -48,7 +48,7 @@ internal static partial class ModelDecisionResolution
         if ((capabilities & ~AllKnownAbilities) != 0) { throw new ArgumentException("Model capabilities contain unknown flags."); }
         if (requiresTools && !capabilities.HasFlag(Abilities.Tools))
         {
-            throw new ArgumentException($"Model '{modelId}' does not declare tool support. Configure Tools capabilities in its model profile before attaching tools.");
+            throw new ArgumentException($"Model '{modelId}' does not declare tool support.");
         }
 
         reasoning = NormalizeReasoning(reasoning);
@@ -72,8 +72,6 @@ internal static partial class ModelDecisionResolution
         return new ModelDecision(host with { Revision = ComputeRevision(host) });
     }
 
-    private static bool AnyProviderConfigured(AIOptions configuration, LocalRuntimeSnapshot local, ProviderReadiness readiness)
-        => configuration.ModelProfiles.Values.Any(profile => !string.IsNullOrWhiteSpace(profile.Endpoint))
-            || readiness.AnyCloudConfigured
-            || local.AnyDeviceChatReachable();
+    private static bool AnyProviderConfigured(LocalRuntimeSnapshot local, ProviderReadiness readiness)
+        => readiness.AnyCloudConfigured || local.AnyDeviceChatReachable();
 }

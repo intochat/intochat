@@ -85,7 +85,7 @@ public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture
             services.AddSingleton(new NeuronSurface());
             services.AddSingleton<IAiCredentials, NoProviders>();
             services.AddSingleton<ISecretRedactor, NoSecrets>();
-            services.AddOptions<AIOptions>();
+            services.AddOptions<AiRuntimeOptions>();
             services.AddSingleton<ModelCatalog>();
         });
 

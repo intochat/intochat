@@ -44,21 +44,6 @@ public sealed class DevicesHostingFacts
     }
 
     [Fact]
-    public async Task AHearCardBecomesAPrefetchEntry()
-    {
-        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
-        var ai = new AIOptions().WithRole(ModelRole.Hear, KnownModels.WhisperLargeV3Turbo);
-        var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions())
-            .WithHosting<AIModuleHosting, AIOptions>(ai);
-        var kernel = builder.AddExecutable("OperatingSystem", "unused", ".").WithReference(brain);
-
-        var env = await EvaluateEnvironmentAsync(builder, kernel.Resource);
-
-        Assert.True(env.TryGetValue("IntoChatOS__Modules__devices__Options__Prefetch__0", out var value));
-        Assert.Equal(KnownModels.WhisperLargeV3Turbo.Id.Value, value?.ToString());
-    }
-
-    [Fact]
     public void NoFoundryDownloadResourceRemains()
     {
         Assert.Null(typeof(AIModuleHosting).Assembly.GetType("IntoChat.Modules.AI.Aspire.Hosting.FoundryLocalModelResource"));
@@ -67,29 +52,13 @@ public sealed class DevicesHostingFacts
             static a => a.Name!.StartsWith("Microsoft.AI.Foundry", StringComparison.Ordinal));
 
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
-        var ai = new AIOptions().WithRole(ModelRole.Hear, KnownModels.WhisperLargeV3Turbo);
         var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions())
-            .WithHosting<AIModuleHosting, AIOptions>(ai);
+            .WithHosting<AIModuleHosting, AiRuntimeOptions>(new AiRuntimeOptions());
         _ = builder.AddExecutable("OperatingSystem", "unused", ".").WithReference(brain);
 
         Assert.DoesNotContain(
             builder.Resources,
             static r => r.GetType().Name.Contains("Foundry", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Fact]
-    public async Task OllamaEndpointGoesToDevices()
-    {
-        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
-        var ai = new AIOptions().WithModel(KnownModels.Qwen35);
-        var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions())
-            .WithHosting<AIModuleHosting, AIOptions>(ai);
-        var kernel = builder.AddExecutable("OperatingSystem", "unused", ".").WithReference(brain);
-
-        var env = await EvaluateEnvironmentAsync(builder, kernel.Resource);
-
-        Assert.True(env.ContainsKey("IntoChatOS__Modules__devices__Options__Ollama__Endpoint"));
-        Assert.False(env.ContainsKey("IntoChatOS__Modules__ai__Options__Ollama__Endpoint"));
     }
 
     [Fact]

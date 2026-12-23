@@ -120,9 +120,14 @@ internal sealed class ConversationReplyCommitter(ConversationNeuron grain, ChatT
     public async Task CommitEntryMutationAsync(EntryId target, Func<Said, string, Said> transform)
     {
         var account = await Sup.Room.RequireSeat(State, requireEditor: true);
-        var (mutated, _) = await ConversationCasPageStore.MutateEntryAcrossPagesAsync(State, grain.NeuronIdValue.Brain, Sup.CasStore, target, State.Revision + 1, said => transform(said, account));
+        var nextRev = State.Revision + 1;
+        if (grain.Services?.GetService<IConversationStore>() is { } convStore)
+        {
+            _ = await convStore.UpdateSaidAsync(grain.NeuronIdValue.Brain, grain.ConvId, target, nextRev, said => transform(said, account));
+        }
+
+        var mutated = State with { Log = ConversationLog.Replace(State.Log, target, nextRev, said => transform(said, account)) };
         await grain.CommitStateAsync(mutated, announce: true);
-        if (State.TrustPosture == ThreadTrustPosture.CrossBrainShared) { await Sup.Room.NudgeDirectoriesAsync(State); }
     }
 
     public async Task<ConversationEntry> CommitAssistantReplyAsync(
@@ -205,12 +210,6 @@ internal sealed class ConversationReplyCommitter(ConversationNeuron grain, ChatT
                 SingleTool = string.IsNullOrWhiteSpace(singleTool) ? null : singleTool.Trim(),
             };
             await grain.PublishSignalAsync(settled);
-        }
-
-        if (posture == ThreadTrustPosture.CrossBrainShared)
-        {
-            await coordinator.IndexSharedAssistantReplyMemoryAsync(replyId, agentHandle, maskedText);
-            await Sup.Room.NudgeDirectoriesAsync(State);
         }
     }
 }

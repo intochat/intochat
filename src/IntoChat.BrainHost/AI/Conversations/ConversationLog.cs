@@ -6,11 +6,6 @@ using IntoChat.Chat;
 
 namespace IntoChat.Modules.AI.Conversations;
 
-internal sealed record LoggedEntry(
-    long Revision,
-    ConversationEntry Entry,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CallSummaryDto? CallSummary = null);
-
 internal static class ConversationLog
 {
     public const int MaxEntries = 1_024;

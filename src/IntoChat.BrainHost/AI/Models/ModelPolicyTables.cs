@@ -120,46 +120,4 @@ internal static class ModelPolicyTables
         var family = colon > 0 ? tag[..colon] : tag;
         return new ModelCard(new ModelId(tag), AiProvider.Ollama, family, tag, Where.Device, Abilities.Text | Abilities.Tools, Tier.Balanced);
     }
-
-    internal static string? TryResolveConfiguredOllamaTag(OllamaOptions ollama, ModelCard card)
-    {
-        if (ollama.Models.TryGetValue(card.Id.Value, out var direct) && !string.IsNullOrWhiteSpace(direct.Model))
-        {
-            return direct.Model.Trim();
-        }
-
-        foreach (var (key, entry) in ollama.Models)
-        {
-            if (KnownModels.Find(key)?.Id == card.Id && !string.IsNullOrWhiteSpace(entry.Model))
-            {
-                return entry.Model.Trim();
-            }
-        }
-
-        return null;
-    }
-
-    internal static bool TryFindProfile(AIOptions configuration, string key, out string profileName, out AIModelProfileOptions profile)
-    {
-        if (configuration.ModelProfiles.TryGetValue(key, out var exact))
-        {
-            profileName = key;
-            profile = exact;
-            return true;
-        }
-
-        foreach (var entry in configuration.ModelProfiles)
-        {
-            if (string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase))
-            {
-                profileName = entry.Key;
-                profile = entry.Value;
-                return true;
-            }
-        }
-
-        profileName = string.Empty;
-        profile = null!;
-        return false;
-    }
 }

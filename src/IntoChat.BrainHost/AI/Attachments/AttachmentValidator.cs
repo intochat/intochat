@@ -1,4 +1,4 @@
-using MimeKit;
+using System.Net.Http.Headers;
 
 namespace IntoChat.Modules.AI.Attachments;
 
@@ -110,8 +110,8 @@ internal static partial class AttachmentValidator
     public static string NormalizeMediaType(string? rawMediaType)
     {
         if (string.IsNullOrWhiteSpace(rawMediaType)) { return string.Empty; }
-        var core = ContentType.TryParse(rawMediaType, out var parsed)
-            ? $"{parsed.MediaType}/{parsed.MediaSubtype}".ToLowerInvariant()
+        var core = MediaTypeHeaderValue.TryParse(rawMediaType, out var parsed) && !string.IsNullOrWhiteSpace(parsed.MediaType)
+            ? parsed.MediaType.ToLowerInvariant()
             : rawMediaType.Split(';', 2)[0].Trim().ToLowerInvariant();
         return core switch
         {

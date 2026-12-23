@@ -189,11 +189,9 @@ public sealed class ScriptBrowserJourneyFixture(WarmBrowserFixture browser) : IA
             // Keep test kernel deterministic and fast without probing local Ollama/Foundry runtimes on shutdown.
             kernelBuilder.Services.RemoveAll<IntoChat.Modules.Devices.IDeviceChatRoute>();
             kernelBuilder.Services.RemoveAll<IntoChat.Modules.Devices.ILocalRuntime>();
-            kernelBuilder.Services.PostConfigure<IntoChat.Modules.AI.AIOptions>(ai =>
+            kernelBuilder.Services.PostConfigure<IntoChat.Modules.AI.AiRuntimeOptions>(ai =>
             {
-                ai.Ollama.Endpoint = null;
-                ai.Roles.Device.Clear();
-                ai.Roles.Cloud.Clear();
+                ai.OllamaEndpoint = null;
             });
 
             _kernelApp = kernelBuilder.Build();

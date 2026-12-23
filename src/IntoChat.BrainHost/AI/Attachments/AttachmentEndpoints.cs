@@ -23,13 +23,29 @@ internal static partial class AttachmentEndpoints
 
     internal static Caller? StampedCaller(HttpContext http) => http.RequestServices.GetService<ICallerAmbient>()?.Current;
 
+    internal static bool TryAuthorizeOwner(HttpContext http, out Caller caller, out IResult? denied)
+    {
+        if (StampedCaller(http) is not { } current)
+        {
+            caller = default!;
+            denied = Results.Unauthorized();
+            return false;
+        }
+
+        if (!current.IsPersonInPerson(current.Brain) || GuestSurface.Is(current) || !BrainScope.IsValidId(current.Brain.Value))
+        {
+            caller = default!;
+            denied = Results.StatusCode(StatusCodes.Status403Forbidden);
+            return false;
+        }
+
+        caller = current;
+        denied = null;
+        return true;
+    }
+
     internal static DigitalBrain.BrainId? OwnerCaller(HttpContext http)
-        => StampedCaller(http) is { } caller
-            && caller.IsPersonInPerson(caller.Brain)
-            && !GuestSurface.Is(caller)
-            && BrainScope.IsValidId(caller.Brain.Value)
-                ? caller.Brain
-                : null;
+        => TryAuthorizeOwner(http, out var caller, out _) ? caller.Brain : null;
 
     public static async Task<IResult> UploadAsync(
         HttpContext http,
@@ -41,11 +57,7 @@ internal static partial class AttachmentEndpoints
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(store);
-        if (StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
-        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
-        {
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
-        }
+        if (!TryAuthorizeOwner(http, out var caller, out var denied)) { return denied!; }
 
         AttachmentUploadHelper.ParsedUpload parsed;
         try { parsed = await AttachmentUploadHelper.ReadUploadRequestAsync(http.Request, ct).ConfigureAwait(false); }
@@ -108,11 +120,7 @@ internal static partial class AttachmentEndpoints
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(store);
-        if (StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
-        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
-        {
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
-        }
+        if (!TryAuthorizeOwner(http, out var caller, out var denied)) { return denied!; }
         if (!AttachmentValidator.IsValidAttachmentId(id)) { return Results.Problem("Invalid attachment id.", statusCode: StatusCodes.Status400BadRequest); }
 
         var stored = await store.TryReadAsync(caller.Brain, id, ct).ConfigureAwait(false);
@@ -125,11 +133,7 @@ internal static partial class AttachmentEndpoints
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(sharedRelay);
-        if (StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
-        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
-        {
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
-        }
+        if (!TryAuthorizeOwner(http, out var caller, out var denied)) { return denied!; }
         if (!sharedRelay.IsAvailable) { return Results.NotFound(); }
 
         var reference = BuildSharedBlobReference(http.Request.Query, blobId);

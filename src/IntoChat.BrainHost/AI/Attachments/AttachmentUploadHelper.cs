@@ -23,11 +23,20 @@ internal static class AttachmentUploadHelper
         var rawDuration = request.Query["durationMs"].ToString();
         var rawConversation = request.Query["conversation"].ToString();
 
-        var (bytes, fileName, mediaType) = request.HasFormContentType
-            ? await ReadFormUploadAsync(request, v => rawKind = v, v => rawTranscribe = v, v => rawDuration = v, v => rawConversation = v,
-                () => (rawKind, rawTranscribe, rawDuration, rawConversation), ct).ConfigureAwait(false)
-            : (await ReadBoundedAsync(request.Body, AttachmentValidator.MaxAttachmentBytes, ct).ConfigureAwait(false),
-                request.Query["fileName"].ToString(), request.ContentType);
+        byte[] bytes;
+        string? fileName;
+        string? mediaType;
+        if (request.HasFormContentType)
+        {
+            var form = await ReadFormUploadAsync(request, rawKind, rawTranscribe, rawDuration, rawConversation, ct).ConfigureAwait(false);
+            (bytes, fileName, mediaType, rawKind, rawTranscribe, rawDuration, rawConversation) = form;
+        }
+        else
+        {
+            bytes = await ReadBoundedAsync(request.Body, AttachmentValidator.MaxAttachmentBytes, ct).ConfigureAwait(false);
+            fileName = request.Query["fileName"].ToString();
+            mediaType = request.ContentType;
+        }
 
         var isVoiceNote = string.Equals(rawKind, AttachmentValidator.KindVoiceNote, StringComparison.OrdinalIgnoreCase);
         var shouldTranscribe = isVoiceNote ? !string.Equals(rawTranscribe, "false", StringComparison.OrdinalIgnoreCase) : string.Equals(rawTranscribe, "true", StringComparison.OrdinalIgnoreCase);
@@ -42,13 +51,12 @@ internal static class AttachmentUploadHelper
         return new ParsedUpload(bytes, fileName, mediaType, isVoiceNote, shouldTranscribe, durationMs, conversationId);
     }
 
-    private static async Task<(byte[] Bytes, string? FileName, string? MediaType)> ReadFormUploadAsync(
+    private static async Task<(byte[] Bytes, string? FileName, string? MediaType, string Kind, string Transcribe, string Duration, string Conversation)> ReadFormUploadAsync(
         HttpRequest request,
-        Action<string> setKind,
-        Action<string> setTranscribe,
-        Action<string> setDuration,
-        Action<string> setConversation,
-        Func<(string Kind, string Transcribe, string Duration, string Conversation)> readRaw,
+        string rawKind,
+        string rawTranscribe,
+        string rawDuration,
+        string rawConversation,
         CancellationToken ct)
     {
         var formOptions = new FormOptions { MultipartBodyLengthLimit = AttachmentEndpoints.MaxUploadRequestBytes, ValueCountLimit = 32 };
@@ -63,15 +71,14 @@ internal static class AttachmentUploadHelper
             throw new AttachmentValidationException($"Attachment exceeds the {AttachmentValidator.MaxAttachmentBytes / (1024 * 1024)} MiB size limit.", statusCode: 413);
         }
 
-        var raw = readRaw();
-        if (string.IsNullOrWhiteSpace(raw.Kind) && form.TryGetValue("kind", out var formKind)) { setKind(formKind.ToString()); }
-        if (string.IsNullOrWhiteSpace(raw.Transcribe) && form.TryGetValue("transcribe", out var formTrans)) { setTranscribe(formTrans.ToString()); }
-        if (string.IsNullOrWhiteSpace(raw.Duration) && form.TryGetValue("durationMs", out var formDur)) { setDuration(formDur.ToString()); }
-        if (string.IsNullOrWhiteSpace(raw.Conversation) && form.TryGetValue("conversation", out var formConv)) { setConversation(formConv.ToString()); }
+        if (string.IsNullOrWhiteSpace(rawKind) && form.TryGetValue("kind", out var formKind)) { rawKind = formKind.ToString(); }
+        if (string.IsNullOrWhiteSpace(rawTranscribe) && form.TryGetValue("transcribe", out var formTrans)) { rawTranscribe = formTrans.ToString(); }
+        if (string.IsNullOrWhiteSpace(rawDuration) && form.TryGetValue("durationMs", out var formDur)) { rawDuration = formDur.ToString(); }
+        if (string.IsNullOrWhiteSpace(rawConversation) && form.TryGetValue("conversation", out var formConv)) { rawConversation = formConv.ToString(); }
 
         await using var stream = file.OpenReadStream();
         var bytes = await ReadBoundedAsync(stream, AttachmentValidator.MaxAttachmentBytes, ct).ConfigureAwait(false);
-        return (bytes, file.FileName, file.ContentType);
+        return (bytes, file.FileName, file.ContentType, rawKind, rawTranscribe, rawDuration, rawConversation);
     }
 
     private static async Task<byte[]> ReadBoundedAsync(Stream stream, int maxBytes, CancellationToken ct)

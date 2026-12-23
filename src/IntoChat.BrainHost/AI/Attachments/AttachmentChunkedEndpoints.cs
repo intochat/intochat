@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 
 namespace IntoChat.Modules.AI.Attachments;
@@ -10,8 +10,7 @@ internal static partial class AttachmentEndpoints
     public static void MapChunkedUpload(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/ai/attachments/chunked/init", InitChunkedAsync);
-        endpoints.MapPut("/ai/attachments/chunked/{uploadId}", PutChunkAsync)
-            .WithMetadata(new RequestSizeLimitAttribute(MaxChunkBytes + 64 * 1024));
+        endpoints.MapPut("/ai/attachments/chunked/{uploadId}", PutChunkAsync);
         endpoints.MapPost("/ai/attachments/chunked/{uploadId}/complete", CompleteChunkedAsync);
     }
 
@@ -45,6 +44,10 @@ internal static partial class AttachmentEndpoints
     private static async Task<IResult> PutChunkAsync(HttpContext http, string uploadId, long offset, FileAttachmentStore store)
     {
         if (OwnerCaller(http) is not { } brain) { return Results.Unauthorized(); }
+        if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+        {
+            bodyLimit.MaxRequestBodySize = MaxChunkBytes + 64 * 1024;
+        }
         var session = await store.TryReadChunkedAsync(brain, uploadId, http.RequestAborted).ConfigureAwait(false);
         if (session is null) { return Results.NotFound(); }
         try

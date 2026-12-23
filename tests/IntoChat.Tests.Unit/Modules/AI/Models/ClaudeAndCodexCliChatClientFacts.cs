@@ -126,9 +126,9 @@ public sealed class ClaudeAndCodexCliChatClientFacts
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IOptionsMonitor<AIOptions>>(new StaticOptionsMonitor<AIOptions>(new AIOptions()));
+        services.AddSingleton<IOptionsMonitor<AiRuntimeOptions>>(new StaticOptionsMonitor<AiRuntimeOptions>(new AiRuntimeOptions()));
         await using var sp = services.BuildServiceProvider();
-        var builder = new ProviderClientBuilder(sp, sp.GetRequiredService<IOptionsMonitor<AIOptions>>(), new LocalRuntimeInventory(sp));
+        var builder = new ProviderClientBuilder(sp, sp.GetRequiredService<IOptionsMonitor<AiRuntimeOptions>>(), new LocalRuntimeInventory(sp));
 
         var claudeResolved = MakeResolved(AiProvider.ClaudeCli, "claude-sonnet-4-6");
         var codexResolved = MakeResolved(AiProvider.CodexCli, "codex-cli");
@@ -154,8 +154,8 @@ public sealed class ClaudeAndCodexCliChatClientFacts
         var readiness = new ProviderReadiness([AiProvider.ClaudeCli], TypeSafeReady: false, HasHostChatClient: false);
         var local = new LocalRuntimeSnapshot([], System.Collections.Immutable.ImmutableDictionary<string, InstalledLocalModel>.Empty, System.Collections.Immutable.ImmutableDictionary<AiProvider, ProviderProbeState>.Empty);
 
-        Assert.True(ModelAvailabilityEvaluator.CheckCardAvailability(claudeCard, new AIOptions(), local, readiness).Ready);
-        Assert.False(ModelAvailabilityEvaluator.CheckCardAvailability(codexCard, new AIOptions(), local, readiness).Ready);
+        Assert.True(ModelAvailabilityEvaluator.CheckCardAvailability(claudeCard, local, readiness).Ready);
+        Assert.False(ModelAvailabilityEvaluator.CheckCardAvailability(codexCard, local, readiness).Ready);
         Assert.Contains(KnownModels.All, static c => c.Provider == AiProvider.ClaudeCli);
         Assert.Contains(KnownModels.All, static c => c.Provider == AiProvider.CodexCli);
     }
@@ -164,9 +164,9 @@ public sealed class ClaudeAndCodexCliChatClientFacts
     public async Task CliProvidersRespectNoConfiguredTestCredentials()
     {
         var unconfigured = new UnconfiguredStubCredentials();
-        Assert.False(await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.Antigravity, new AIOptions(), unconfigured, Ct));
-        Assert.False(await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.ClaudeCli, new AIOptions(), unconfigured, Ct));
-        Assert.False(await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.CodexCli, new AIOptions(), unconfigured, Ct));
+        Assert.False(await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.Antigravity, unconfigured, Ct));
+        Assert.False(await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.ClaudeCli, unconfigured, Ct));
+        Assert.False(await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.CodexCli, unconfigured, Ct));
     }
 
     private sealed class UnconfiguredStubCredentials : IntoChat.Modules.AI.IAiCredentials

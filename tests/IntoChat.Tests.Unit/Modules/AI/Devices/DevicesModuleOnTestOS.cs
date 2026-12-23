@@ -39,7 +39,7 @@ public sealed class DevicesOptionsFacts
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [AIKeys.OllamaEndpoint] = "http://127.0.0.1:22434",
+                [$"{AiRuntimeOptions.Section}:{nameof(AiRuntimeOptions.OllamaEndpoint)}"] = "http://127.0.0.1:22434",
             })
             .Build();
         var services = new ServiceCollection();
@@ -58,7 +58,7 @@ public sealed class DevicesOptionsFacts
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [AIKeys.OllamaEndpoint] = "http://127.0.0.1:22434",
+                [$"{AiRuntimeOptions.Section}:{nameof(AiRuntimeOptions.OllamaEndpoint)}"] = "http://127.0.0.1:22434",
                 [devicesKey] = "http://127.0.0.1:33434",
             })
             .Build();

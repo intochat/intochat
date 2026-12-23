@@ -24,7 +24,7 @@ public sealed class ProviderEndpointHttpFacts
     [InlineData("http://127.0.0.1:1234/v1")]
     [InlineData("http://localhost:1234/v1")]
     public void AnEndpointTheKernelMayNotCallIsRefusedBeforeAnyRequest(string endpoint)
-        => Assert.Throws<ArgumentException>(() => ProviderEndpointHttp.Require(new Uri(endpoint), new AIOptions()));
+        => Assert.Throws<ArgumentException>(() => ProviderEndpointHttp.Require(new Uri(endpoint), EgressHost.Hosted));
 
     [Theory]
     [InlineData("https://api.openai.com/v1", false)]
@@ -34,7 +34,7 @@ public sealed class ProviderEndpointHttpFacts
     public void APublicEndpointAndALocalKernelsLoopbackPass(string endpoint, bool loopbackReachable)
     {
         var uri = new Uri(endpoint);
-        Assert.Same(uri, ProviderEndpointHttp.Require(uri, new AIOptions { EgressHost = loopbackReachable ? EgressHost.OwnMachine : EgressHost.Hosted }));
+        Assert.Same(uri, ProviderEndpointHttp.Require(uri, loopbackReachable ? EgressHost.OwnMachine : EgressHost.Hosted));
     }
 
     [Theory]
@@ -57,7 +57,7 @@ public sealed class ProviderEndpointHttpFacts
     [InlineData(true, false)]
     public async Task TheProviderClientRefusesLoopbackOnAHostedKernel(bool loopbackReachable, bool refused)
     {
-        using var client = ProviderEndpointHttp.Client(new AIOptions { EgressHost = loopbackReachable ? EgressHost.OwnMachine : EgressHost.Hosted });
+        using var client = ProviderEndpointHttp.Client(loopbackReachable ? EgressHost.OwnMachine : EgressHost.Hosted);
 
         // Port 9 (discard) is closed: a local kernel gets as far as a refused socket, a hosted one is refused before any socket.
         var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri("http://127.0.0.1:9/v1/models"), Ct));
@@ -69,27 +69,9 @@ public sealed class ProviderEndpointHttpFacts
     [InlineData(IntoChatOSNames.TopologyLocal, true)]
     public void LoopbackIsReachableOnlyFromALocalKernel(string topology, bool expected)
     {
-        using var provider = AiServices(topology);
+        using var provider = AiServices(topology, withModule: true);
 
-        Assert.Equal(expected, provider.GetRequiredService<IOptions<AIOptions>>().Value.LoopbackReachable);
-    }
-
-    [Fact]
-    public void LoopbackReachableIsNeverReadFromSettings()
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologyCloud,
-                [$"{AIKeys.Options}:LoopbackReachable"] = "true",
-            })
-            .Build();
-        var services = new ServiceCollection().AddSingleton<IConfiguration>(configuration);
-        services.AddOptions<AIOptions>().Bind(configuration.GetSection(AIKeys.Options));
-        AIModule.RegisterAiClientDefaults(services);
-        using var provider = services.BuildServiceProvider();
-
-        Assert.False(provider.GetRequiredService<IOptions<AIOptions>>().Value.LoopbackReachable);
+        Assert.Equal(expected, provider.GetRequiredService<EgressHost>().LoopbackReachable);
     }
 
     [Theory]
@@ -116,7 +98,7 @@ public sealed class ProviderEndpointHttpFacts
             .Build();
         var services = new ServiceCollection().AddSingleton<IConfiguration>(configuration);
         services.AddLogging();
-        services.AddOptions<AIOptions>();
+        services.AddOptions<AiRuntimeOptions>();
         if (withModule)
         {
             AIModule.ConfigureServices(services, configuration);

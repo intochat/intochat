@@ -11,10 +11,8 @@ internal static class ProviderEndpointHttp
     private static readonly IEgress Hosted = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.Hosted);
     private static IEgress? _ownMachine;
 
-    public static HttpClient Client(AIOptions configuration)
+    public static HttpClient Client(EgressHost host)
     {
-        ArgumentNullException.ThrowIfNull(configuration);
-        var host = configuration.EgressHost;
         var egress = host.LoopbackReachable
             ? LazyInitializer.EnsureInitialized(ref _ownMachine, () => Egress.Standalone(EgressPolicy.LoopbackAllowed, host))
             : Hosted;
@@ -23,21 +21,20 @@ internal static class ProviderEndpointHttp
         return client;
     }
 
-    public static HttpClientPipelineTransport Transport(AIOptions configuration) => new(Client(configuration));
+    public static HttpClientPipelineTransport Transport(EgressHost host) => new(Client(host));
 
-    public static OpenAIClientOptions OpenAI(AIOptions configuration, Uri? endpoint, TimeSpan? networkTimeout = null)
+    public static OpenAIClientOptions OpenAI(EgressHost host, Uri? endpoint, TimeSpan? networkTimeout = null)
     {
-        var options = new OpenAIClientOptions { Transport = Transport(configuration) };
+        var options = new OpenAIClientOptions { Transport = Transport(host) };
         if (networkTimeout is { } timeout) { options.NetworkTimeout = timeout; }
-        if (endpoint is not null) { options.Endpoint = Require(endpoint, configuration); }
+        if (endpoint is not null) { options.Endpoint = Require(endpoint, host); }
         return options;
     }
 
-    public static Uri Require(Uri endpoint, AIOptions configuration)
+    public static Uri Require(Uri endpoint, EgressHost host)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
-        ArgumentNullException.ThrowIfNull(configuration);
-        if (!HttpHosts.IsAllowedEndpoint(endpoint, requireHttps: false) || (endpoint.IsLoopback && !configuration.LoopbackReachable))
+        if (!HttpHosts.IsAllowedEndpoint(endpoint, requireHttps: false) || (endpoint.IsLoopback && !host.LoopbackReachable))
         {
             throw new ArgumentException(
                 $"The provider endpoint '{(endpoint.IsAbsoluteUri ? endpoint.IdnHost : "(no host)")}' is not an address this kernel may call.",
@@ -49,14 +46,14 @@ internal static class ProviderEndpointHttp
 
     public static async Task<Uri> RequireRealtime(
         Uri endpoint,
-        AIOptions configuration,
+        EgressHost host,
         VettedConnect.Resolver? resolve = null,
         CancellationToken ct = default)
     {
-        Require(endpoint, configuration);
+        Require(endpoint, host);
         try
         {
-            await VettedConnect.RequireResolvesAllowed(endpoint, configuration.LoopbackReachable, resolve, ct).ConfigureAwait(false);
+            await VettedConnect.RequireResolvesAllowed(endpoint, host.LoopbackReachable, resolve, ct).ConfigureAwait(false);
         }
         catch (HostNotAllowedException error)
         {
