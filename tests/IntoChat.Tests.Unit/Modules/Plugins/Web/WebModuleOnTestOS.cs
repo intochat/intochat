@@ -1,6 +1,5 @@
 using System.Text.Json;
 using IntoChat.Contracts;
-using IntoChat.Modules;
 using IntoChat.Testing;
 
 namespace IntoChat.Modules.Web;

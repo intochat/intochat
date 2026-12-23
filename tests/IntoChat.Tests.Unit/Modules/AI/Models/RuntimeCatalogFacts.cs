@@ -1,10 +1,8 @@
 using System.Runtime.CompilerServices;
-using IntoChat.Capabilities.Compute;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI.Pricing;
 using IntoChat.Modules.Devices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;

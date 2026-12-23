@@ -1,14 +1,10 @@
-using DigitalBrain;
 using IntoChat.Testing;
-using IntoChat.Host.Execution;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Prompts;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.ArtCraft;
 using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.Tests.Unit.Modules.Workspace;
 

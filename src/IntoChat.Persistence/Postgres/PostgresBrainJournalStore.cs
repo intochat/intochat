@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.State;
 using Npgsql;
 
 namespace IntoChat.Modules.Infrastructure.Storage;

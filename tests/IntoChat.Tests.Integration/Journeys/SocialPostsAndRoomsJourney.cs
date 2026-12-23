@@ -7,8 +7,6 @@ using IntoChat.Chat;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Social;
 using IntoChat.Tests.Integration.Social;
-using IntoChat.Tests.Support.Chat;
-using IntoChat.Tests.Support.Fakes;
 
 namespace IntoChat.Tests.Integration.Journeys;
 

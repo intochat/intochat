@@ -1,7 +1,6 @@
 using System.Reflection;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Contracts;
-using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Workspace.Entities;
 using IntoChat.Runtime;
 

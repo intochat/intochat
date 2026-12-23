@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
 using IntoChat.Confirmation;
-using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 

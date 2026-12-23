@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Memory;
 
 namespace IntoChat.Tests.Unit.Modules.AI.Memory;

@@ -3,7 +3,6 @@ using IntoChat.Chat;
 using IntoChat.Access;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context.Signals;
-using IntoChat.UI;
 using IntoChat.Units;
 
 namespace IntoChat.Modules.AI.Conversations;

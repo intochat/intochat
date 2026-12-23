@@ -1,18 +1,14 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Invocation;
 using IntoChat.Testing;
 using IntoChat.UI;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Screens;
 using IntoChat.Apps;
-using IntoChat.Apps.Tests.Unit;
 using IntoChat.Host.Kernel;
-using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

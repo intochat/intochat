@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain;
 using IntoChat.Capabilities.Tools;
 using IntoChat.Contracts;
 using IntoChat.Modules.Tools;

@@ -5,7 +5,6 @@ using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.SystemOne;
 using IntoChat.Modules.AI.SystemOne.Signals;
 using IntoChat.Modules.AI.Venn;
-using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI;

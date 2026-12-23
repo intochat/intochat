@@ -5,7 +5,6 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Aspire.Hosting;
-using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices.Aspire.Hosting;
 using IntoChat.Modules.Flutter.Aspire.Hosting;
 using IntoChat.Boot.Contracts;

@@ -1,7 +1,5 @@
-using DigitalBrain;
 using IntoChat.Chat;
 using IntoChat.Modules.Notifications;
-using IntoChat.Neurons;
 using IntoChat.Sdk;
 
 namespace IntoChat.Modules.Apps;

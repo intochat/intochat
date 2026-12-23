@@ -1,9 +1,7 @@
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Kernel;
 using IntoChat.Modules.Tools;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Mcp.Tests.Unit;
 

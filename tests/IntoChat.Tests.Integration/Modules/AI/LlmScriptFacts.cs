@@ -3,7 +3,6 @@ using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.Web;
 using IntoChat.Testing;
 using IntoChat.Tests.Integration.Journeys;
-using IntoChat.Tests.Support.Chat;
 using IntoChat.Tests.Support.Fakes;
 using IntoChat.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.AI;

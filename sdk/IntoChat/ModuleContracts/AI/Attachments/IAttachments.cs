@@ -1,6 +1,3 @@
-using DigitalBrain;
-using IntoChat.Contracts;
-
 namespace IntoChat.Modules.AI.Attachments;
 
 [Signal("attachments.stored")]

@@ -1,5 +1,4 @@
 using IntoChat.Modules.AI.Calls.Domain;
-using IntoChat.Neurons;
 
 namespace IntoChat.Modules.AI.Calls.Infrastructure;
 

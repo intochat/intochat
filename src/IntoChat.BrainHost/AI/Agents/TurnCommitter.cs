@@ -1,7 +1,6 @@
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Agents;

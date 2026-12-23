@@ -3,8 +3,6 @@ using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.Apps.Scripts;
-using IntoChat.UI;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Conversations;
 

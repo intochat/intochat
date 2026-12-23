@@ -1,6 +1,5 @@
 using System.Globalization;
 using IntoChat.Modules.Apps.Tasks;
-using Microsoft.Extensions.Logging;
 using CardMoved = IntoChat.UI.Commands.CardMoved;
 using RowSelected = IntoChat.UI.Commands.RowSelected;
 using SelectionChanged = IntoChat.UI.Commands.SelectionChanged;

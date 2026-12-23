@@ -1,5 +1,4 @@
 using Aspire.Hosting.Dotnet;
-using IntoChat.Aspire.Hosting;
 
 namespace IntoChat.Aspire.Hosting;
 

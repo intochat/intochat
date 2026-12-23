@@ -1,5 +1,3 @@
-using DigitalBrain;
-
 namespace IntoChat.Modules.Flutter.WebBrowser.Signals;
 
 [Signal("ui.browser-connected")]

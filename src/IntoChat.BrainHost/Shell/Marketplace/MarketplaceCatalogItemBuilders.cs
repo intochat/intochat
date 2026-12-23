@@ -1,5 +1,4 @@
 using IntoChat.Graph;
-using IntoChat.Modules.UI.Controls;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Marketplace;

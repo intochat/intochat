@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Contracts;
 
 namespace IntoChat.Modules.AI.Venn;

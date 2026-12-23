@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Apps.Settings.Sections;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Models;

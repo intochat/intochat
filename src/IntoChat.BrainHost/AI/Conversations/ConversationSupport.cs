@@ -1,14 +1,11 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Neurons;
 using IntoChat.State;
-using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

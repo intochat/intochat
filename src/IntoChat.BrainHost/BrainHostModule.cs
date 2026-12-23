@@ -7,7 +7,6 @@ using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Media;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Flutter;
 using IntoChat.Modules.Options;
 using IntoChat.Modules.Web;
 using Microsoft.Extensions.Configuration;

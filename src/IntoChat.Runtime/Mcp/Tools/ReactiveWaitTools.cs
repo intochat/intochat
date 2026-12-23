@@ -1,10 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using DigitalBrain;
 using IntoChat.Chat;
 using IntoChat.Host.Runtime;
 using IntoChat.Jobs;
-using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Models;

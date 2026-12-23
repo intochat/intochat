@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using IntoChat.UI.Commands;
 
 namespace IntoChat.Apps.Gallery;
 

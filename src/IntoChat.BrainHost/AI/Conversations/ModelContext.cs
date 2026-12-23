@@ -1,7 +1,6 @@
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Inference;
-using IntoChat.UI;
 
 namespace IntoChat.Modules.AI.Conversations;
 

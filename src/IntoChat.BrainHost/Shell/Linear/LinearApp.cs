@@ -1,8 +1,6 @@
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Catalog;
-using IntoChat.UI.Commands;
 using IntoChat.Apps;
-using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

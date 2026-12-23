@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections.Broker;
@@ -7,7 +6,6 @@ using IntoChat.Testing;
 using IntoChat.Modules.Apps.Approvals;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Apps.Social;
-using IntoChat.Modules.Flutter;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

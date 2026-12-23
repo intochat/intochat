@@ -1,6 +1,5 @@
 using IntoChat.Host.Strategies;
 using IntoChat.Jobs;
-using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance.Domain;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;

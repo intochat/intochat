@@ -1,5 +1,4 @@
 using IntoChat.Invocation;
-using IntoChat.UI.Commands;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Gallery;

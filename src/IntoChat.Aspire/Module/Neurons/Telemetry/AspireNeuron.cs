@@ -1,5 +1,4 @@
 using System.Net.Sockets;
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Confirmation;
 using IntoChat.Neurons;

@@ -1,7 +1,6 @@
 using IntoChat.Modules.Postgres.Tables;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace IntoChat.Modules.Postgres;

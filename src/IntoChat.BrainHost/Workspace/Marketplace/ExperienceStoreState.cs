@@ -1,5 +1,3 @@
-using IntoChat.Modules.Apps.Installations;
-
 namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("apps.experience-store-state")]

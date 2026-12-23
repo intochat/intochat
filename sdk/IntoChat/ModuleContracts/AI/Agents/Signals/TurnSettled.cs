@@ -1,5 +1,3 @@
-using DigitalBrain;
-
 namespace IntoChat.Modules.AI.Agents.Signals;
 
 [Signal("ai.turn.settled")]

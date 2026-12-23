@@ -1,5 +1,3 @@
-using System.Text.Json;
-using IntoChat.Modules.Apps;
 using Microsoft.AspNetCore.Http;
 
 namespace IntoChat.Modules.Apps;

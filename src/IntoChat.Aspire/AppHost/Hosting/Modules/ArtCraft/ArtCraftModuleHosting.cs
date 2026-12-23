@@ -1,6 +1,5 @@
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
-using IntoChat.Modules.Plugins;
 using IntoChat.Aspire.Hosting;
 
 namespace IntoChat.Modules.ArtCraft.Aspire.Hosting;

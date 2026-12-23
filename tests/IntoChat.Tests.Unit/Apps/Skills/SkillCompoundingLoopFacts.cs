@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Modules.AI.Decisions;
@@ -6,7 +5,6 @@ using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.Installations;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Behaviors;
 using Microsoft.Extensions.DependencyInjection;

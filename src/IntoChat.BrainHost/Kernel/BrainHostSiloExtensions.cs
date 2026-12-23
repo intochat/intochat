@@ -1,6 +1,4 @@
 using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Capabilities.Storage;
 using IntoChat.Host.Kernel;
 using IntoChat.Host.Machine;

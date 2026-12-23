@@ -1,8 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Modules.AI.Agents.Context.Rules;
 using IntoChat.Modules.AI.Agents.Context.Signals;
-using IntoChat.Modules.Apps;
-using IntoChat.Neurons;
 using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

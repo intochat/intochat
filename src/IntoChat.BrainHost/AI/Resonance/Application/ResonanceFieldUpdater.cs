@@ -2,11 +2,9 @@ using IntoChat.Graph;
 using IntoChat.Host.Strategies;
 using IntoChat.Jobs;
 using IntoChat.Modules.AI.Agents.Signals;
-using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance.Domain;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

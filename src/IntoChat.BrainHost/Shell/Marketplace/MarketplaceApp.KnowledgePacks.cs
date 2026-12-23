@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Marketplace;

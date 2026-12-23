@@ -3,7 +3,6 @@ using IntoChat.Capabilities.Http;
 using IntoChat.Host.Http;
 using IntoChat.Modules.AI.Models.AzureFoundry;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Options;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

@@ -3,7 +3,6 @@ using IntoChat.UI;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
-using IntoChat.Modules.Flutter.Screens;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.Tests.Unit.Modules.AI.Agents;

@@ -1,7 +1,5 @@
 using System.ComponentModel;
 using System.Text.Json;
-using DigitalBrain;
-using IntoChat.Capabilities;
 using IntoChat.Neurons;
 using IntoChat.Operations;
 using IntoChat.Modules.Apps;

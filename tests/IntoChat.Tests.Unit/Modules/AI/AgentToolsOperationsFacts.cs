@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Modules.AI;

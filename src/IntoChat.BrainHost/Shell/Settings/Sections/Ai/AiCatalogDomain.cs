@@ -1,5 +1,4 @@
 using IntoChat.Capabilities.Connections.Catalog;
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Rules;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;

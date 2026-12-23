@@ -1,5 +1,4 @@
 using IntoChat.Kernel;
-using IntoChat.Modules.Flutter.Screens;
 using IntoChat.Runtime;
 
 namespace IntoChat.Modules.Apps;

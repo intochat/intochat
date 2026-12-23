@@ -1,7 +1,5 @@
 using System.Reflection;
 using IntoChat.Contracts;
-using IntoChat.Rules;
-using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps;
 

@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using IntoChat.Contracts;
-using IntoChat.Modules.UI.Controls;
 using BrainTopologyNode = IntoChat.Modules.Apps.BrainTopologyNode;
 
 namespace IntoChat.Apps.Gallery;

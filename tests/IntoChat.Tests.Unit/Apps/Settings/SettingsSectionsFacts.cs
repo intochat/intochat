@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using DigitalBrain;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Catalog;
 using IntoChat.Invocation;

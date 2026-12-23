@@ -5,7 +5,6 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Capabilities.Storage;
 using IntoChat.Host.Modules;
-using IntoChat.Modules;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;

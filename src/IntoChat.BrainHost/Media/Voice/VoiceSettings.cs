@@ -1,5 +1,3 @@
-using IntoChat.Modules.Apps;
-using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Voice;

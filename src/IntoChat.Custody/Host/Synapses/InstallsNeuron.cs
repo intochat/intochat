@@ -1,5 +1,4 @@
 using IntoChat.Confirmation;
-using IntoChat.Contracts;
 using IntoChat.Neurons;
 
 namespace IntoChat.Units;

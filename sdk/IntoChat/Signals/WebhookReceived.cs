@@ -1,5 +1,3 @@
-using DigitalBrain;
-
 namespace IntoChat.Signals;
 
 public sealed record WebhookReceived(

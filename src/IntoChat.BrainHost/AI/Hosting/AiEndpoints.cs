@@ -1,9 +1,7 @@
 using IntoChat.Access;
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Neurons;
 using IntoChat.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

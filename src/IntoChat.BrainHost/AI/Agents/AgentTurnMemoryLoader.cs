@@ -1,7 +1,6 @@
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Agents;

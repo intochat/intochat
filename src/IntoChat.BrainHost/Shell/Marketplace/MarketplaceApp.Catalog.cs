@@ -1,6 +1,5 @@
 using IntoChat.Graph;
 using IntoChat.Mesh;
-using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Marketplace;

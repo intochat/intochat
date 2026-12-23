@@ -1,5 +1,3 @@
-using DigitalBrain;
-
 namespace IntoChat.Modules.Devices.Link;
 
 public sealed record RemoteSynapseCall(string CallId, string Capability, string PayloadJson, bool Streaming, string? TargetMachineId = null);

@@ -1,9 +1,7 @@
 using IntoChat.Confirmation;
-using IntoChat.Rules;
 using IntoChat.Modules.Apps.Approvals;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Apps.Tasks;
-using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using CardMoved = IntoChat.UI.Commands.CardMoved;

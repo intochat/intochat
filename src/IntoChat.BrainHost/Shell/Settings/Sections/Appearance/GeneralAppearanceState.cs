@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using IntoChat.Modules.AI.Models;
 
 namespace IntoChat.Apps.Settings.Sections;
 

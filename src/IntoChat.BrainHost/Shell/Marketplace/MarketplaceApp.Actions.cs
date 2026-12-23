@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using IntoChat.Access;
 using IntoChat.Mesh;
-using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Marketplace;

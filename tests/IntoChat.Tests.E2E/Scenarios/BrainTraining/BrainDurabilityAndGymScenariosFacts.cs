@@ -1,4 +1,3 @@
-using IntoChat.Modules.AI.Resonance;
 using static IntoChat.Kernel.Tests.E2E.Scenarios.BrainTraining.BrainTrainingMcpHarness;
 
 namespace IntoChat.Kernel.Tests.E2E.Scenarios.BrainTraining;

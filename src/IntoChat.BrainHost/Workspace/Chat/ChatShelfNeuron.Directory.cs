@@ -1,6 +1,4 @@
-using DigitalBrain;
 using IntoChat.Chat;
-using IntoChat.Neurons;
 
 namespace IntoChat.Modules.Apps;
 

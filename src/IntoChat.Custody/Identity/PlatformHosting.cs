@@ -1,7 +1,5 @@
-using IntoChat.Capabilities.Compute;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Host.Directory;
 using IntoChat.Host.Http.OAuth;
@@ -14,7 +12,6 @@ using IntoChat.Modules.Identity.Codes;
 using IntoChat.Modules.Identity.Connections;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Invites.Contracts;
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Identity.Directory;
 using IntoChat.Modules.Identity.Hosting;
 using IntoChat.Modules.Identity.Keys;

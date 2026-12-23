@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using DigitalBrain;
 using IntoChat.State;
 using IntoChat.Modules.AI.Memory;
 

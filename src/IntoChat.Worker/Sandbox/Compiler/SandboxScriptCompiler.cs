@@ -1,4 +1,3 @@
-using IntoChat.Sandbox;
 using IntoChat.Modules.Apps;
 using IntoChat.Sandbox.Wire;
 

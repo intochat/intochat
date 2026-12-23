@@ -3,7 +3,6 @@ using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Models;
-using IntoChat.UI;
 
 namespace IntoChat.Modules.AI.Conversations;
 

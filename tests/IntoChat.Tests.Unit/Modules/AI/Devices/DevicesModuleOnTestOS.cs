@@ -1,5 +1,4 @@
 using IntoChat.Modules.Configuration;
-using IntoChat.Testing;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.Devices;
 using Microsoft.Extensions.Configuration;

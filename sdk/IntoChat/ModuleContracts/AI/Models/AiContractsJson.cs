@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI.Resonance;
 
 namespace IntoChat.Modules.AI.Models;
 

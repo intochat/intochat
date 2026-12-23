@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.Json;
-using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
 

@@ -1,5 +1,3 @@
-using static IntoChat.UI.Kit;
-
 namespace IntoChat.Apps;
 
 public abstract class MasterDetailScreen<TState> : WorkbenchScreenBase<TState>

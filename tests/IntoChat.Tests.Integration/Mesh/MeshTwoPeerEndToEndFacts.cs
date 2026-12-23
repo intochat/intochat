@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain;
 using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Host.Mesh;

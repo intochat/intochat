@@ -4,7 +4,6 @@ using System.ComponentModel;
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Jobs;
-using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Contracts;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.AI.Memory;

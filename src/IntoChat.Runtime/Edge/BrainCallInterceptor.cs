@@ -1,7 +1,6 @@
 using Grpc.Core;
 using Grpc.Core.Interceptors;
 using IntoChat.Access;
-using IntoChat.Kernel.Platform.Proto;
 
 namespace IntoChat.Kernel.Platform
 {

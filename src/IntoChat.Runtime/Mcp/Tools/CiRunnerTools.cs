@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using DigitalBrain;
 using IntoChat.Neurons;
 using IntoChat.CiRunners;
 using ModelContextProtocol.Protocol;

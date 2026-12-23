@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Host.Brains;
 using IntoChat.Modules.AI.Conversations;
-using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 

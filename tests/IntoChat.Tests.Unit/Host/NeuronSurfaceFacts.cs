@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Contracts;
 using IntoChat.Kernel;
 using IntoChat.Neurons;
@@ -10,7 +9,6 @@ using IntoChat.Units;
 using IntoChat.Apps.Gallery;
 using IntoChat.Host.Kernel;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 

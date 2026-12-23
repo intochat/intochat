@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Contracts;

@@ -1,4 +1,3 @@
-using IntoChat.UI;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Settings.Fields;

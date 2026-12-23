@@ -2,7 +2,6 @@ using IntoChat.Access;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
-using IntoChat.Neurons;
 
 namespace IntoChat.Modules.AI.Calls.Infrastructure;
 

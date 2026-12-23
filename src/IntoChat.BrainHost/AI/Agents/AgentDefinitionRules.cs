@@ -1,4 +1,3 @@
-using IntoChat.Modules.AI.Memory;
 using IntoChat.Capabilities.Identity;
 using MemoryScope = IntoChat.Modules.AI.Memory.MemoryScope;
 

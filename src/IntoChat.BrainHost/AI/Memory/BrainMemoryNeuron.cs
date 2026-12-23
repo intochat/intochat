@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using IntoChat.Memory;
-using IntoChat.Neurons;
 
 namespace IntoChat.Modules.AI.Memory;
 

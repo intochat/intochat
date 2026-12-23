@@ -3,8 +3,6 @@ using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Voice;
-using IntoChat.Modules.Apps;
-using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Calls.Infrastructure;

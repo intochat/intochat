@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using IntoChat.Access;
-using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
 

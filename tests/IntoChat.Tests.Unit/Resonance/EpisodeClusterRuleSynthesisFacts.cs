@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using DigitalBrain;
 using IntoChat.State;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance;

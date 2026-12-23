@@ -1,5 +1,3 @@
-using DigitalBrain;
-
 namespace IntoChat.Modules.AI.Calls;
 
 public sealed record CallStarted(

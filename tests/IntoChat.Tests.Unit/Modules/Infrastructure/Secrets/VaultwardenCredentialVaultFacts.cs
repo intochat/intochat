@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using IntoChat.Modules.Infrastructure.Secrets;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
 namespace IntoChat.Tests.Unit.Modules.Infrastructure.Secrets;

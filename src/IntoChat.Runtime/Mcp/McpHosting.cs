@@ -1,8 +1,6 @@
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Integrations;
-using IntoChat.Kernel;
 using IntoChat.Neurons;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;

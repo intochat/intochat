@@ -1,6 +1,5 @@
 using System.ClientModel;
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices.Runtimes;
 using IntoChat.Modules.Devices.Runtimes.OpenAiCompat;

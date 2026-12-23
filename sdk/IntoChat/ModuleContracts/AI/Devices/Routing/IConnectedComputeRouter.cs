@@ -1,5 +1,3 @@
-using DigitalBrain;
-
 namespace IntoChat.Modules.Devices;
 
 public interface IClientCodeSandboxConsent

@@ -1,5 +1,4 @@
 using IntoChat.Apps.Settings.Sections;
-using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Settings;
 

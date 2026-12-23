@@ -4,7 +4,6 @@ using IntoChat.Host.Custody;
 using IntoChat.Host.Custody.Ephemeral;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace IntoChat.Tests.Unit.Modules.Infrastructure.Storage;
 

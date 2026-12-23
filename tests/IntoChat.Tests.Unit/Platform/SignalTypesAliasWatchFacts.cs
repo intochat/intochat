@@ -4,7 +4,6 @@ using IntoChat.Kernel.Platform;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.Apps;
 using IntoChat.Testing;
-using IntoChat.Tests.Support.Chat;
 
 namespace IntoChat.Tests.Unit.Platform;
 

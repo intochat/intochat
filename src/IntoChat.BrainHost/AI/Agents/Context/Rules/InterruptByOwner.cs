@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Modules.Apps;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Rules;
 using Microsoft.Extensions.Logging;

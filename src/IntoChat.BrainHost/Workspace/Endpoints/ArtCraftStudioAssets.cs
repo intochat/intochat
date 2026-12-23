@@ -1,6 +1,3 @@
-using System.Text.Json;
-using DigitalBrain;
-using IntoChat.Capabilities;
 using IntoChat.Capabilities.Storage;
 using IntoChat.Modules.ArtCraft;
 using Microsoft.AspNetCore.Hosting;

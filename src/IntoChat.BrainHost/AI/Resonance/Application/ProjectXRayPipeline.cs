@@ -4,7 +4,6 @@ using IntoChat.Graph;
 using IntoChat.Host.Strategies;
 using IntoChat.Jobs;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance.Domain;
 using IntoChat.State;
 using Microsoft.Extensions.AI;

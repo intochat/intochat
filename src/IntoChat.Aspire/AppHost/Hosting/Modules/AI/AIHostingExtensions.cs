@@ -1,6 +1,5 @@
 using IntoChat.Modules.Configuration;
 using IntoChat.Aspire.Hosting;
-using IntoChat.Modules.AI;
 
 namespace IntoChat.Modules.AI.Aspire.Hosting;
 

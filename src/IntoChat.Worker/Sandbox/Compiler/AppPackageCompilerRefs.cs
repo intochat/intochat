@@ -4,7 +4,6 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain;
 using IntoChat.Sandbox;
 using Microsoft.CodeAnalysis;
 

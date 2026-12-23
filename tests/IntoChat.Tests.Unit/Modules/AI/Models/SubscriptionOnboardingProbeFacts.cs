@@ -1,4 +1,3 @@
-using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Apps.Settings.Sections;
 using IntoChat.Host.Devices;
 using IntoChat.Modules.AI;

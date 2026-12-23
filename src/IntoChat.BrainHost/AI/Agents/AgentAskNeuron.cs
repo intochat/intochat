@@ -1,4 +1,3 @@
-using System.Text;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Host.Http.Surface;
@@ -7,7 +6,6 @@ using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
 using MemoryScope = IntoChat.Modules.AI.Memory.MemoryScope;
-using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

@@ -1,9 +1,6 @@
 using IntoChat.Chat;
-using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context.Signals;
-using IntoChat.Modules.Apps;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Neurons;
 
 namespace IntoChat.Modules.AI.Conversations;
 

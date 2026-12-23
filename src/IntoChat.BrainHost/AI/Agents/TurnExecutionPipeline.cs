@@ -7,8 +7,6 @@ using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance.Application;
-using IntoChat.Neurons;
-using IntoChat.UI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

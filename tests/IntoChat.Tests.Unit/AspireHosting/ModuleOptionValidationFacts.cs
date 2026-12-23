@@ -1,5 +1,4 @@
 using Aspire.Hosting;
-using IntoChat.Modules;
 using IntoChat.Modules.Options;
 using IntoChat.Modules.Validation;
 

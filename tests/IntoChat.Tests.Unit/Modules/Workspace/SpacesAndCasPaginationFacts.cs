@@ -1,18 +1,14 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
-using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.State;
 using IntoChat.Testing;
 using IntoChat.Modules.AI;
-using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
 using IntoChat.Modules.Apps;
-using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Modules.Workspace;

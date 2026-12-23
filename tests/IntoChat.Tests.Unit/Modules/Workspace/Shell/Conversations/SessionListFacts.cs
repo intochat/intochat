@@ -2,7 +2,6 @@ using System.Text.Json;
 using IntoChat.Chat;
 using IntoChat.Modules.Apps;
 using IntoChat.Testing;
-using IntoChat.Tests.Support.Chat;
 
 namespace IntoChat.Tests.Unit.Modules.Shell.Conversations;
 

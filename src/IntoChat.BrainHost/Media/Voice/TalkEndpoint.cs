@@ -1,5 +1,4 @@
 using System.Net.WebSockets;
-using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
@@ -12,7 +11,6 @@ using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Media;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Models.AzureFoundry;
-using IntoChat.Neurons;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;

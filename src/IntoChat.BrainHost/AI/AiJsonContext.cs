@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents.Tools;
@@ -6,7 +5,6 @@ using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps.Tasks;
 using IntoChat.Modules.Behaviors;

@@ -1,5 +1,4 @@
 using IntoChat.Apps.Skills;
-using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Prompts;
 using IntoChat.Modules.AI.Voice;

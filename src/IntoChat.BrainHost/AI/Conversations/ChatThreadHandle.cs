@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Models;
 

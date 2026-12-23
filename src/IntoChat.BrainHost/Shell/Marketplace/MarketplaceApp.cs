@@ -1,8 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Mesh;
-using IntoChat.Modules.Apps.Installations;
-using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

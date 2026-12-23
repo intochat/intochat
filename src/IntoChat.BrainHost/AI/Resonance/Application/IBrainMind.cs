@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Contracts;
 using IntoChat.Graph;
 using IntoChat.Host.Strategies;
 using IntoChat.Modules.Behaviors;

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.Access;
 using IntoChat.BrainHost.Runtime;
@@ -8,7 +7,6 @@ using IntoChat.Units;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.Host.Kernel;
 using IntoChat.Chat;
-using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Trace;
 using IntoChat.Modules.Flutter.Screens;
 using IntoChat.Capabilities.Identity;

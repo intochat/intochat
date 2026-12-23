@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using IntoChat.Modules.AI.Devices.Runtimes.Ollama;
 using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.AI;

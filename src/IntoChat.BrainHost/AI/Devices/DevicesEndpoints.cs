@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Errors;
 using IntoChat.Host.Devices;
@@ -6,7 +5,6 @@ using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Machine;
 using IntoChat.Host.Orleans;
-using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Onboarding;
 using Microsoft.AspNetCore.Builder;

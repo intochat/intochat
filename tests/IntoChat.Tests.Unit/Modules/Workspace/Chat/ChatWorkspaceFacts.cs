@@ -9,7 +9,6 @@ using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Prompts;
 using IntoChat.Modules.Apps;
 using IntoChat.Testing;
-using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Modules.Workspace.Chat;

@@ -5,7 +5,6 @@ using System.Text.Json;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Storage;
-using IntoChat.Host.Http.Storage;
 using IntoChat.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

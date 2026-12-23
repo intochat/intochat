@@ -1,6 +1,5 @@
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Directory;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

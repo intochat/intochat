@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using DigitalBrain;
 using IntoChat.Modules.AI.Models;
 
 namespace IntoChat.Modules.Devices;

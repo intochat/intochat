@@ -1,5 +1,4 @@
 using IntoChat.Capabilities.Http;
-using IntoChat.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.Modules.Web.Search;
 

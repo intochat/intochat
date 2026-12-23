@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Contracts;
@@ -10,7 +9,6 @@ using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Runtime.Relay;
 using IntoChat.Modules.Identity;
-using IntoChat.Modules.Crypto.Contracts;
 using IntoChat.Modules.Identity.Keys;
 using IntoChat.Tests.Support.Fakes;
 using Microsoft.Extensions.DependencyInjection;

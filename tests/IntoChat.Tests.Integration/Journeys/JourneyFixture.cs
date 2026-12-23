@@ -4,7 +4,6 @@ using IntoChat.Modules.AI;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Identity;
 using IntoChat.Modules.Infrastructure;
-using IntoChat.Modules.Plugins;
 using IntoChat.Tests.Support.Fakes;
 
 namespace IntoChat.Tests.Integration.Journeys;

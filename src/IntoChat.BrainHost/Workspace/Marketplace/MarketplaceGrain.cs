@@ -1,7 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Graph;
 using IntoChat.State;
-using IntoChat.Modules.Apps.Installations;
 
 namespace IntoChat.Modules.Apps;
 

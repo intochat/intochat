@@ -2,7 +2,6 @@ using System.Diagnostics;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.AI.Tests.Integration;
 

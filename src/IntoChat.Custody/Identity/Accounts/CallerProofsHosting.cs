@@ -1,5 +1,4 @@
 using IntoChat.Capabilities.Identity;
-using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.Identity.Edge;
 using IntoChat.Modules.Identity.Edge.Proofs;

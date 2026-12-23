@@ -1,7 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Host.Vault;
-using IntoChat.Modules.Apps;
-using IntoChat.Neurons;
 using IntoChat.Rules;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

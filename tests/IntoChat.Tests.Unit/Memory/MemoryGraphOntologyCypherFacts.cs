@@ -1,5 +1,3 @@
-using IntoChat.Modules.AI.Memory;
-
 namespace IntoChat.Tests.Unit.Memory;
 
 /// <summary>

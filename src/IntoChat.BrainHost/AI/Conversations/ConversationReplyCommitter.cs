@@ -1,9 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Chat;
-using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Models;
-using IntoChat.UI;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Conversations;
 

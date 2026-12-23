@@ -1,5 +1,3 @@
-using DigitalBrain;
-
 namespace IntoChat.Modules.AI.Models
 {
     public static class ModelAddress
