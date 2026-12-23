@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Numerics.Tensors;
 using System.Text;
 using System.Text.Json;
-using IntoChat.Contracts.Decisions;
 using IntoChat.Graph;
 using IntoChat.Host.Custody;
 using IntoChat.State;
@@ -17,12 +16,10 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
     internal const double LexicalWeight = ReciprocalRankFusion.LexicalWeight;
     internal const double MinHybridScore = ReciprocalRankFusion.MinHybridScore;
     internal const int RrfK = ReciprocalRankFusion.RrfK;
-    internal static readonly VectorTag DefaultVectorTag = LocalVectorIndexHelpers.DefaultVectorTag;
 
     private readonly string? _legacyRootDirectory;
     private readonly IBrainVectorStore _vectorStore;
     private readonly IMemoryEmbedder? _embedder;
-    private readonly VectorTag _expectedTag;
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, byte> _migratedBrains = new(StringComparer.Ordinal);
 
@@ -46,7 +43,6 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         _ = custody;
         _legacyRootDirectory = rootDirectory;
         _embedder = embedder;
-        _expectedTag = DefaultVectorTag;
         _logger = (ILogger?)logger ?? NullLogger<LocalHybridVectorMemoryIndex>.Instance;
         _vectorStore = vectorStore ?? new InMemoryBrainVectorStore();
     }
@@ -56,30 +52,9 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
     internal static IReadOnlyList<(T Item, double Score)> FuseByReciprocalRank<T>(IReadOnlyList<(T Item, double Dense, double Lexical)> candidates)
         => ReciprocalRankFusion.Fuse(candidates);
 
-    internal static SimdSlabHit[] ScoreWithSimdSlab(IReadOnlyList<VectorMemoryDocument> documents, ReadOnlySpan<float> queryVector, VectorTag queryTag, int topK = 10)
+    internal static float SimdCosine(ReadOnlySpan<float> left, ReadOnlySpan<float> right)
     {
-        ArgumentNullException.ThrowIfNull(documents);
-        ArgumentNullException.ThrowIfNull(queryTag);
-        if (queryVector.Length != queryTag.Dimensions)
-        {
-            throw new InvalidOperationException($"VectorTag Dimensions mismatch: expected {queryTag.Dimensions}, got {queryVector.Length}.");
-        }
-
-        var slab = new SimdOutcomeSlab(queryTag, Math.Max(8, documents.Count));
-        foreach (var doc in documents)
-        {
-            if (doc.DenseVector is not { Length: > 0 } vec) { continue; }
-            if (doc.Tag is not null) { queryTag.EnsureCompatible(doc.Tag); }
-            slab.Add(vec, doc.Id, outcomeScore: 1.0, doc.Tag ?? queryTag);
-        }
-
-        return slab.ScoreTopK(queryVector, topK, queryTag);
-    }
-
-    internal static float SimdCosine(ReadOnlySpan<float> left, ReadOnlySpan<float> right, VectorTag? leftTag = null, VectorTag? rightTag = null)
-    {
-        if (leftTag is not null && rightTag is not null) { leftTag.EnsureCompatible(rightTag); }
-        if (left.Length != right.Length) { throw new InvalidOperationException($"VectorTag Dimensions mismatch: {left.Length} vs {right.Length}."); }
+        if (left.Length != right.Length) { throw new InvalidOperationException($"Vector dimension mismatch: {left.Length} vs {right.Length}."); }
         return left.IsEmpty ? 0f : TensorPrimitives.CosineSimilarity(left, right);
     }
 
@@ -91,23 +66,14 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 
     internal static void PopulateOptionalMetadata(Dictionary<string, string> target, VectorMemoryDocument doc) => LocalVectorIndexHelpers.PopulateOptionalMetadata(target, doc);
 
-    internal async Task<PersonalMemoryHit[]> SearchWithTagAsync(string brainId, PersonalMemorySearchRequest request, VectorTag queryTag, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(queryTag);
-        _expectedTag.EnsureCompatible(queryTag);
-        return await SearchAsync(brainId, request, ct).ConfigureAwait(false);
-    }
-
     public async Task UpsertAsync(string brainId, string collection, VectorMemoryDocument document, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         ArgumentNullException.ThrowIfNull(document);
 
-        if (document.Tag is not null) { _expectedTag.EnsureCompatible(document.Tag); }
         await EnsureLegacyMigratedAsync(brainId, ct).ConfigureAwait(false);
         var enriched = (await EmbedMissingAsync(_embedder, [document], ct).ConfigureAwait(false))[0];
-        if (enriched.Tag is null) { enriched = enriched with { Tag = _expectedTag }; }
         await _vectorStore.UpsertBatchAsync(new BrainId(brainId), collection, [LocalVectorIndexHelpers.ToCompassEntry(enriched)], ct).ConfigureAwait(false);
     }
 
@@ -117,14 +83,8 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         ArgumentNullException.ThrowIfNull(documents);
         if (documents.Count == 0) { return; }
 
-        foreach (var doc in documents) { if (doc.Tag is not null) { _expectedTag.EnsureCompatible(doc.Tag); } }
         await EnsureLegacyMigratedAsync(brain.Value, ct).ConfigureAwait(false);
         var enriched = await EmbedMissingAsync(_embedder, documents, ct).ConfigureAwait(false);
-        for (var i = 0; i < enriched.Length; i++)
-        {
-            if (enriched[i].Tag is null) { enriched[i] = enriched[i] with { Tag = _expectedTag }; }
-        }
-
         await _vectorStore.UpsertBatchAsync(brain, collection, enriched.Select(LocalVectorIndexHelpers.ToCompassEntry).ToArray(), ct).ConfigureAwait(false);
     }
 

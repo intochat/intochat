@@ -89,19 +89,10 @@ internal static class BundlePrivacyAndSafetyScanner
     {
         foreach (var headRef in heads)
         {
-            if (string.IsNullOrWhiteSpace(headRef.WeightsCasSha256) || !blobBySha.TryGetValue(headRef.WeightsCasSha256, out var matching))
+            if (string.IsNullOrWhiteSpace(headRef.WeightsCasSha256) || !blobBySha.TryGetValue(headRef.WeightsCasSha256, out _))
             {
                 findings.Add($"CompiledHead '{headRef.HeadId}' references missing weight blob '{headRef.WeightsCasSha256}'.");
-                continue;
             }
-            try
-            {
-                if (SkillWeightSerializer.Deserialize(headRef, matching).Actions.Length == 0)
-                {
-                    findings.Add($"CompiledHead '{headRef.HeadId}' declares no actions.");
-                }
-            }
-            catch (InvalidDataException ex) { findings.Add($"CompiledHead '{headRef.HeadId}' failed binary deserialization: {ex.Message}"); }
         }
     }
 

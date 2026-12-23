@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Contracts.Decisions;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 
@@ -43,27 +42,6 @@ internal static class SkillSigningAndWeightCodec
             "softwareengineering" or "software-engineering" or "into-chat/software-engineering" or "intochat/software-engineering" => "intochat/software-engineering",
             _ => trimmed,
         };
-    }
-
-    public static (CompiledHeadBlobRef HeadRef, SkillWeightBlob Blob) SerializeHead(CompiledDecisionHead head)
-    {
-        var weights = head.Weights ?? [];
-        var biases = head.Biases ?? [];
-        var headRefUnsigned = CreateUnsignedRef(head);
-        var metaDigest = ComputeMetadataDigest(headRefUnsigned);
-        var buffer = new byte[HeaderBytes + ((weights.Length + biases.Length) * 4) + MetadataDigestBytes];
-        var span = buffer.AsSpan();
-        BinaryPrimitives.WriteUInt32LittleEndian(span[..4], Magic);
-        span[4] = FormatVersion;
-        span[5] = 0;
-        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(6, 2), (ushort)head.Actions.Length);
-        BinaryPrimitives.WriteInt32LittleEndian(span.Slice(8, 4), weights.Length);
-        BinaryPrimitives.WriteInt32LittleEndian(span.Slice(12, 4), biases.Length);
-        MemoryMarshal.AsBytes(weights.AsSpan()).CopyTo(span.Slice(HeaderBytes, weights.Length * 4));
-        MemoryMarshal.AsBytes(biases.AsSpan()).CopyTo(span.Slice(HeaderBytes + (weights.Length * 4), biases.Length * 4));
-        metaDigest.CopyTo(span.Slice(HeaderBytes + ((weights.Length + biases.Length) * 4), MetadataDigestBytes));
-        var casSha = Convert.ToHexStringLower(SHA256.HashData(buffer));
-        return (headRefUnsigned with { WeightsCasSha256 = casSha, WeightsByteLength = buffer.LongLength }, new SkillWeightBlob(casSha, Convert.ToBase64String(buffer)));
     }
 
     public static SkillBundle SignShippedBundle(SkillBundle unsignedBundle)
@@ -113,34 +91,6 @@ internal static class SkillSigningAndWeightCodec
         }
 
         return count;
-    }
-
-    private static CompiledHeadBlobRef CreateUnsignedRef(CompiledDecisionHead head) => new(
-        head.HeadId,
-        head.Domain,
-        head.Kind.ToString(),
-        head.Tag.Encoder,
-        head.Tag.ReaderRevision,
-        head.Tag.Representation,
-        head.Tag.Dimensions,
-        head.Actions,
-        head.Temperature,
-        head.AbstentionThreshold,
-        head.ReportEce,
-        head.IsCalibrated,
-        string.Empty,
-        0L);
-
-    private static byte[] ComputeMetadataDigest(CompiledHeadBlobRef headRef)
-    {
-        var sb = new StringBuilder();
-        _ = sb.Append(CultureInfo.InvariantCulture, $"icwh-meta-v2|{headRef.HeadId}|{headRef.Domain}|{headRef.HeadKind}|{headRef.VectorTagProfile}|{headRef.ReaderRevision}|{headRef.Representation}|{headRef.Dimensions}|{headRef.Temperature:R}|{headRef.AbstentionThreshold:R}");
-        foreach (var action in headRef.Actions ?? [])
-        {
-            _ = sb.Append('|').Append(action);
-        }
-
-        return SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
     }
 
     private static byte[] BuildCertificatePayload(EvalCertificate cert)

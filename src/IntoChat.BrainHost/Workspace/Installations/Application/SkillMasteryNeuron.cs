@@ -1,7 +1,6 @@
 using System.Text.Json;
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Contracts.Decisions;
 using IntoChat.State;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Memory;
@@ -91,10 +90,9 @@ internal sealed class SkillMasteryNeuron(
         if (integrityFail is not null) { return integrityFail; }
         var (bound, missing) = await _binder.BindEntityContractsAsync(Id.Brain.Value, bundle.Manifest.RequiredEntityContracts ?? [], IsLocallyBoundEntityOrNeuron, ct).ConfigureAwait(true);
         if (missing.Length > 0) { return SkillActivationPipeline.FailMastery(capRef.Key, true, $"Missing required [EntityContract] capability bindings: {string.Join(", ", missing)}", false, bound, missing); }
-        var decodedHeads = SkillActivationPipeline.DecodeAndAlignHeads(bundle);
         var (bddPassed, bddError) = await SkillActivationPipeline.DryRunFeaturesAsync(bundle, roslynBridge, services, _logger, ct).ConfigureAwait(true);
         if (!bddPassed) { return SkillActivationPipeline.FailMastery(capRef.Key, true, bddError ?? "BDD dry-run verification failed.", true, bound); }
-        return await MountOverlayAsync(bundle, capRef, computedSha, bound, decodedHeads, mountedScreenKeys, ct).ConfigureAwait(true);
+        return await MountOverlayAsync(bundle, capRef, computedSha, bound, mountedScreenKeys, ct).ConfigureAwait(true);
     }
 
     public async Task<bool> InhibitAsync(string skillId, CancellationToken ct = default)
@@ -118,7 +116,7 @@ internal sealed class SkillMasteryNeuron(
     }
 
     private async Task<SkillMasteryReport> MountOverlayAsync(
-        SkillBundle bundle, CapabilityRef capRef, string computedSha, string[] bound, List<CompiledDecisionHead> decodedHeads, List<string> mountedScreenKeys, CancellationToken ct)
+        SkillBundle bundle, CapabilityRef capRef, string computedSha, string[] bound, List<string> mountedScreenKeys, CancellationToken ct)
     {
         var skillId = capRef.Key;
         var overlayAnchor = $"skill:{skillId}";
@@ -129,16 +127,13 @@ internal sealed class SkillMasteryNeuron(
             ? await _binder.ImportResonanceAsync(Brain.Get<IResonanceField>(IResonanceField.DefaultKey), bundle, skillId, overlayAnchor, casHash, mountedScreenKeys, knots, rules, ct).ConfigureAwait(true)
             : (bundle.Expertise?.Zettels?.Length ?? 0, bundle.Expertise?.Rules?.Length ?? 0);
         var currentOverlays = NormalizeOverlays(State.Overlays, out _);
-        var gate = Context.ClassOf("ai.decision-gate") is not null ? Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey) : null;
-        await _binder.MountDecisionGateHeadsAsync(gate, decodedHeads, mountedScreenKeys, bundle, skillId, overlayAnchor,
-            currentOverlays.FirstOrDefault(o => string.Equals(o.SkillId, skillId, StringComparison.OrdinalIgnoreCase)), headDomains, preservedDomains, ct).ConfigureAwait(true);
         var host = Context.ClassOf("behavior.host") is not null ? Brain.Get<IBehaviorHost>(IBehaviorHost.DefaultKey) : null;
         var scriptFail = await _binder.MountScriptsAsync(host, Context.ClassOf("workspace.skill") is not null ? k => Brain.Get<ISkill>(k) : null, bundle, skillId, overlayAnchor, bound, scripts, knots, ct).ConfigureAwait(true);
         if (scriptFail is not null) { return scriptFail; }
         await _binder.SeedOwnerRulesAsync(Context.ClassOf("ai.memory") is not null ? Brain.Get<IMemory>(IMemory.DefaultKey) : null, bundle, skillId, overlayAnchor, rules, ct).ConfigureAwait(true);
         await ActivateMountedScreensAsync(bundle, mountedScreenKeys, ct).ConfigureAwait(true);
         await PersistMasteredOverlayAsync(bundle, capRef, computedSha, casHash, currentOverlays, overlayAnchor, knots, rules, scripts, headDomains, preservedDomains, mountedScreenKeys, ct).ConfigureAwait(true);
-        return new(true, skillId, true, true, true, bound, [], decodedHeads.Count, zettelsCount, rulesCount, overlayAnchor, null);
+        return new(true, skillId, true, true, true, bound, [], 0, zettelsCount, rulesCount, overlayAnchor, null);
     }
 
     private async Task ActivateMountedScreensAsync(SkillBundle bundle, List<string> mountedScreenKeys, CancellationToken ct)

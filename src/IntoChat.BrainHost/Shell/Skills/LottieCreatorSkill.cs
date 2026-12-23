@@ -93,7 +93,6 @@ public static class LottieCreatorSkill
             icon: "sparkles",
             category: "Creative",
             requiredEntityContracts: ["ai.llm", "artcraft.studio"],
-            heads: [],
             zettels: zettels,
             rules: [],
             scripts: scripts,

@@ -14,7 +14,6 @@ internal static class SeniorCSharpDddArchitectSkill
 
     private static SkillBundle Build()
     {
-        var head = ShippedSkillBuilder.TrainCodeStackHead("senior-csharp-ddd-architect:plan-gate:v1", ArchitectureDomain, BuildTrainingSamples(), 0.62f);
         return ShippedSkillBuilder.CreateDecisionSkill(new DecisionSkillSpec(
             SkillId,
             "Senior C# DDD Architect",
@@ -22,7 +21,6 @@ internal static class SeniorCSharpDddArchitectSkill
             "git-branch",
             "Engineering",
             ["entity.docs.official", "entity.vcs"],
-            [head],
             BuildZettels(),
             BuildScripts(),
             BuildFeatures(),

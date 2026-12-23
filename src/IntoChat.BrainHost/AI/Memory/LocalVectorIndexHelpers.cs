@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.Contracts.Decisions;
 using IntoChat.State;
 using Microsoft.Extensions.Logging;
 
@@ -15,13 +14,6 @@ internal sealed partial class LocalVectorJsonContext : JsonSerializerContext;
 
 internal static partial class LocalVectorIndexHelpers
 {
-    internal static readonly VectorTag DefaultVectorTag = new(
-        Encoder: "canonical-384",
-        ReaderRevision: 1,
-        Representation: "aligned-384",
-        Dimensions: EmbeddingGuard.CanonicalDimensions,
-        Fields: ["title", "text"]);
-
     internal static HashSet<string> TokenizeBilingual(string? text)
     {
         var tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -57,36 +49,12 @@ internal static partial class LocalVectorIndexHelpers
 
     internal static VectorCompassEntry ToCompassEntry(VectorMemoryDocument doc)
     {
-        var tag = doc.Tag ?? DefaultVectorTag with
-        {
-            Dimensions = doc.DenseVector is { Length: > 0 } dv ? dv.Length : DefaultVectorTag.Dimensions,
-            Representation = doc.DenseVector is { Length: > 0 } dv2 ? $"aligned-{dv2.Length}" : DefaultVectorTag.Representation,
-        };
         var meta = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["memoryId"] = string.IsNullOrWhiteSpace(doc.MemoryId) ? doc.Id : doc.MemoryId!,
-            ["vectorTagEncoder"] = tag.Encoder,
-            ["vectorTagRevision"] = tag.ReaderRevision.ToString(CultureInfo.InvariantCulture),
-            ["vectorTagRepresentation"] = tag.Representation,
-            ["vectorTagDimensions"] = tag.Dimensions.ToString(CultureInfo.InvariantCulture),
         };
         PopulateOptionalMetadata(meta, doc);
         return new VectorCompassEntry(doc.Id, doc.Kind, doc.Title, doc.Text, doc.DenseVector ?? [], doc.OccurredAt?.ToUnixTimeMilliseconds() ?? 0L, meta);
-    }
-
-    internal static VectorTag? ReconstructVectorTag(IReadOnlyDictionary<string, string>? metadata)
-    {
-        if (metadata is null || !metadata.TryGetValue("vectorTagRepresentation", out var rep) || string.IsNullOrWhiteSpace(rep))
-        {
-            return null;
-        }
-
-        var encoder = metadata.GetValueOrDefault("vectorTagEncoder") ?? DefaultVectorTag.Encoder;
-        var revision = int.TryParse(metadata.GetValueOrDefault("vectorTagRevision"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var rev)
-            ? rev : DefaultVectorTag.ReaderRevision;
-        var dimensions = int.TryParse(metadata.GetValueOrDefault("vectorTagDimensions"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var dim)
-            ? dim : DefaultVectorTag.Dimensions;
-        return new VectorTag(encoder, revision, rep, dimensions, DefaultVectorTag.Fields);
     }
 
     internal static void PopulateOptionalMetadata(Dictionary<string, string> target, VectorMemoryDocument doc)

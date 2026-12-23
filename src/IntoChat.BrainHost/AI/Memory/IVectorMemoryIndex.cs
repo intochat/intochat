@@ -1,5 +1,3 @@
-using IntoChat.Contracts.Decisions;
-
 namespace IntoChat.Modules.AI.Memory;
 
 internal interface IVectorMemoryIndex
@@ -26,6 +24,6 @@ internal sealed record VectorMemoryDocument(
     string Id, string Kind, string Title, string Text, DateTimeOffset? OccurredAt, float[]? DenseVector = null,
     string? RecordingFileId = null, string? MeetingEventRef = null, string[]? Participants = null,
     string? Project = null, string? Language = null, string? ConversationId = null,
-    string? Speaker = null, string? Trust = null, string? MemoryId = null, VectorTag? Tag = null);
+    string? Speaker = null, string? Trust = null, string? MemoryId = null);
 
 internal sealed record PersistedVectorRecord(string BrainId, string Collection, VectorMemoryDocument Document);

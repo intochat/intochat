@@ -15,8 +15,6 @@ internal static class CodebaseGuardianSkill
 
     private static SkillBundle Build()
     {
-        var idiomHead = ShippedSkillBuilder.TrainCodeStackHead("codebase-guardian:idiom:v1", IdiomDomain, CodebaseGuardianSamples.BuildIdiomSamples(), 0.42f);
-        var reviewHead = ShippedSkillBuilder.TrainCodeStackHead("codebase-guardian:review:v1", ReviewDomain, CodebaseGuardianSamples.BuildReviewSamples(), 0.40f);
         return ShippedSkillBuilder.CreateDecisionSkill(new DecisionSkillSpec(
             SkillId,
             "Codebase Guardian",
@@ -24,7 +22,6 @@ internal static class CodebaseGuardianSkill
             "shield-check",
             "Engineering",
             ["entity.docs.official", "entity.vcs"],
-            [idiomHead, reviewHead],
             BuildZettels(),
             BuildScripts(),
             BuildFeatures(),
