@@ -1,7 +1,6 @@
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.Modules.Devices.Link;
 

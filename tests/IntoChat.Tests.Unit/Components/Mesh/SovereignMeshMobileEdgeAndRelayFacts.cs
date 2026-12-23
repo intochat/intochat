@@ -14,7 +14,6 @@ using IntoChat.Mesh.Domain;
 using IntoChat.Mesh.Presentation;
 using IntoChat.Kernel.AspireServer;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using IntoChat.Release.Distribution;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

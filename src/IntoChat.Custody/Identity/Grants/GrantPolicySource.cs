@@ -2,7 +2,6 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;

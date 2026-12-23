@@ -3,7 +3,7 @@ using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Devices.Link;
-using IntoChat.Modules.Identity.Contracts.Devices;
+using IntoChat.Modules.Devices.Contracts;
 using IntoChat.Modules.Infrastructure.Cloud;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;

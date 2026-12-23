@@ -5,7 +5,7 @@ using IntoChat.Neurons;
 using IntoChat.Rules;
 using IntoChat.Testing;
 using IntoChat.Modules.Identity.Codes;
-using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Modules.Invites.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

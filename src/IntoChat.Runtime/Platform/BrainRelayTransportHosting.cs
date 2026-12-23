@@ -7,7 +7,7 @@ using IntoChat.Host.Orleans;
 using IntoChat.Mesh.Domain;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Devices.Link;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 

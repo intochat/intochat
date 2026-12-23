@@ -94,7 +94,7 @@ public sealed class IntoChatClientFacts
                 "Microsoft.AspNetCore.Http",
                 "IntoChat.Kernel",
                 "IntoChat.Modules.Identity",
-                "IntoChat.Modules.Identity.Contracts",
+                "IntoChat.Capabilities.Identity",
                 "IntoChat.Modules.Infrastructure",
                 "IntoChat.Modules.Plugins",
                 "IntoChat.Modules.AI",

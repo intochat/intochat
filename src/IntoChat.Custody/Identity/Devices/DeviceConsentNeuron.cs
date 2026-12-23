@@ -1,5 +1,5 @@
 using IntoChat.Access;
-using IntoChat.Modules.Identity.Contracts.Devices;
+using IntoChat.Modules.Devices.Contracts;
 using IntoChat.Neurons;
 
 namespace IntoChat.Modules.Identity.Devices;

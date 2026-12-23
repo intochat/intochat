@@ -5,7 +5,6 @@ using IntoChat.Boot.Contracts;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using IntoChat.Modules.Identity.Edge;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;

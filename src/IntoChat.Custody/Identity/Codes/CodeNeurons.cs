@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Modules.Invites.Contracts;
 using IntoChat.Neurons;
 using IntoChat.Rules;
 using Microsoft.Extensions.Configuration;

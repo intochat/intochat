@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.IntoChat.Calls;
 
 [SoftwarePackage("intochat", "calls", "1.0.0")]

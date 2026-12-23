@@ -3,7 +3,7 @@ using IntoChat.Brains;
 using Microsoft.AspNetCore.Mvc;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Kernel.Platform;
 

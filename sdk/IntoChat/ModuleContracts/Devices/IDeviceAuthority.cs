@@ -1,7 +1,7 @@
 using DigitalBrain;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Identity.Contracts.Devices;
+namespace IntoChat.Modules.Devices.Contracts;
 
 public static class DeviceConsentKeys
 {

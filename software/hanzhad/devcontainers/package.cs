@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Hanzhad.DevContainers;
 
 [SoftwarePackage("hanzhad", "devcontainers", "1.2.0")]

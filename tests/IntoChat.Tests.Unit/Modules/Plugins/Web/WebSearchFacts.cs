@@ -6,7 +6,7 @@ using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Web.Search;
 using Microsoft.Extensions.DependencyInjection;
 

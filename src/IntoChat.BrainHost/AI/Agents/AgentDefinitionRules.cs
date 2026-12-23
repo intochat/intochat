@@ -1,5 +1,5 @@
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using MemoryScope = IntoChat.Modules.AI.Memory.MemoryScope;
 
 namespace IntoChat.Modules.AI.Agents;

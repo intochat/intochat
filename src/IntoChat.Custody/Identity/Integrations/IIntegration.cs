@@ -2,12 +2,12 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Integrations;
 using Orleans.Concurrency;
 
-namespace IntoChat.Modules.Identity.Contracts.Integrations;
+namespace IntoChat.Modules.Identity.Integrations;
 
 [Alias("integration.registration")]
 [Orleans.Metadata.DefaultGrainType("integration.registration")]
 [Internal]
-public interface IIntegration : IGrainWithStringKey
+internal interface IIntegration : IGrainWithStringKey
 {
     [ReadOnly]
     Task<IntegrationSnapshot> Read();

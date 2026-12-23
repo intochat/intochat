@@ -2,7 +2,7 @@ using IntoChat.Capabilities.Storage;
 using IntoChat.Components;
 using IntoChat.Operations;
 using IntoChat.State;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

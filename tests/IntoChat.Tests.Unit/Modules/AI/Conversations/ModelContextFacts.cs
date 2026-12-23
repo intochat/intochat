@@ -2,7 +2,7 @@ using IntoChat.UI;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Tests.Unit.Modules.AI.Conversations;
 

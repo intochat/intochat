@@ -3,7 +3,7 @@ using IntoChat.Access;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

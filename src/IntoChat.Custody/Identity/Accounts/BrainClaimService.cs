@@ -1,7 +1,6 @@
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Http;
 
 namespace IntoChat.Modules.Identity.Accounts;

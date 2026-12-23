@@ -11,7 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.ServiceDefaults;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.Tests.Unit.Authority;
 

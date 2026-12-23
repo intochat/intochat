@@ -79,7 +79,7 @@ return await EnsureLocalDotnetToolsAndRunAsync(root, async () =>
         return 2;
     }
 
-    var targetProject = useAspire || command.Kind == LauncherKind.Reset ? appHost : runtimeProject;
+    var targetProject = command.Kind == LauncherKind.Headless && !useAspire ? runtimeProject : appHost;
     return await RunProjectAsync(targetProject, appHostArguments, stopStaleKernel: true);
 }, syncTools: useAspire && (filteredArgs is ["preflight" or "local", ..] or []));
 

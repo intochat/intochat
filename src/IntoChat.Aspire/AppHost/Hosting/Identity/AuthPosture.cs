@@ -1,6 +1,6 @@
 using IntoChat.Modules.Configuration;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Aspire.Hosting;
 

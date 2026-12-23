@@ -7,7 +7,7 @@ using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using IntoChat.State;
 using IntoChat.UI;

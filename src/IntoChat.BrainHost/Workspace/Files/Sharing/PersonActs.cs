@@ -2,7 +2,6 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;

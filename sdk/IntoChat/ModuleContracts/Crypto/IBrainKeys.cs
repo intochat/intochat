@@ -3,7 +3,7 @@ using IntoChat.Access;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 
-namespace IntoChat.Modules.Identity.Contracts.Keys;
+namespace IntoChat.Modules.Crypto.Contracts;
 
 [Internal, NeuronAlias(IBrainKeys.Type), DefaultNeuronType(IBrainKeys.Type)]
 [IntoChat.Brains.RequiresCapability(IntoChat.Brains.BrainCapability.DurableSecrets)]

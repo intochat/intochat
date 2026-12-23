@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Identity.External;

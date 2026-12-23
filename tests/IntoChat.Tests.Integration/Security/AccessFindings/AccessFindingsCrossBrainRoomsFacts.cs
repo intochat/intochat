@@ -6,7 +6,7 @@ using IntoChat.Host.Orleans;
 using IntoChat.Testing;
 using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Tests.Integration.Journeys;
 using IntoChat.Tests.Support.Fakes;
 using Microsoft.Extensions.DependencyInjection;

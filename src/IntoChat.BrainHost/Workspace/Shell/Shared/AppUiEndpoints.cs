@@ -12,7 +12,7 @@ using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Trace;
 using IntoChat.Modules.Flutter.Conversations;
 using IntoChat.Modules.Flutter.Screens;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

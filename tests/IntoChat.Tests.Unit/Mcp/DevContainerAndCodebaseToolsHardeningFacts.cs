@@ -12,7 +12,6 @@ using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using IntoChat.Modules.Identity.Edge;
 using IntoChat.Modules.Workspace.DevBox;
 using Microsoft.AspNetCore.Http;

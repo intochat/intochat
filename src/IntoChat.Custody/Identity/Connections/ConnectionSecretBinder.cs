@@ -4,7 +4,6 @@ using IntoChat.Access;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Modules.Identity.Contracts.Connections;
 
 namespace IntoChat.Modules.Identity.Connections;
 

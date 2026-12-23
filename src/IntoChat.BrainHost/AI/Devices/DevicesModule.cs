@@ -11,7 +11,7 @@ using IntoChat.Modules.Devices.Runtimes.FoundryLocal;
 using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
 using IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 using IntoChat.Modules.Devices.Voice;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Integrations;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;

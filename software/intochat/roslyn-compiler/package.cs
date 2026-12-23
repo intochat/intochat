@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.IntoChat.RoslynCompiler;
 
 [SoftwarePackage("intochat", "roslyn-compiler", "1.0.0")]

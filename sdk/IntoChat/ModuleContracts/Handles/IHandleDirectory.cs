@@ -3,7 +3,7 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Identity.Contracts.Handles;
+namespace IntoChat.Modules.Handles.Contracts;
 
 public sealed record HandleLandingResponse(string ContentType, string Body, string? ContentSecurityPolicy = null);
 

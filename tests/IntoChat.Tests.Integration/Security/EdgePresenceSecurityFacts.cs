@@ -16,7 +16,6 @@ using IntoChat.Kernel.Platform;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Identity.Grants;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using IntoChat.Boot.Contracts;
 
 namespace IntoChat.Tests.Integration.Security;

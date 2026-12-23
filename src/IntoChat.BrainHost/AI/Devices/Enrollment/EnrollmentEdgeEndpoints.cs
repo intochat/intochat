@@ -2,7 +2,7 @@ using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Host.Http;
 using IntoChat.Host.Orleans;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;

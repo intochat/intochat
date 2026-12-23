@@ -1,7 +1,7 @@
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Capabilities.Secrets;
 using IntoChat.Tests.Integration.Security;
 using Microsoft.Extensions.DependencyInjection;
 

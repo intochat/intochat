@@ -10,7 +10,7 @@ public sealed partial class IdentityModule : IModule
     private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
         => descriptor with
         {
-            ContractsAssembly = typeof(Contracts.Accounts.IIdentityClient).Assembly,
+            ContractsAssembly = typeof(IntoChat.Capabilities.Identity.IIdentityClient).Assembly,
             Needs = [Need.State("directory"), Need.State("vault")],
             SubModuleIds = ["authority", "local-directory", "local-vault"],
         };

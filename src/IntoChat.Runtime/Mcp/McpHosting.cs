@@ -11,7 +11,7 @@ using IntoChat.Host.Brains;
 using IntoChat.Host.Modules;
 using IntoChat.Kernel.Platform;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Edge;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ModelContextProtocol;

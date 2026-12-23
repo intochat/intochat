@@ -1,7 +1,7 @@
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Capabilities.Http;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Plugins.ConnectorKit;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;

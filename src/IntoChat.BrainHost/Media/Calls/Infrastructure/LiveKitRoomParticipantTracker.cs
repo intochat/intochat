@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using IntoChat.Access;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Voice;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using LiveKit.Rtc;
 using Microsoft.Extensions.Logging;
 

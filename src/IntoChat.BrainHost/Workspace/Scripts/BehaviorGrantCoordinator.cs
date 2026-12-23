@@ -3,7 +3,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Surface;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Logging;
 using Idn = IntoChat.Capabilities.Identity;
 

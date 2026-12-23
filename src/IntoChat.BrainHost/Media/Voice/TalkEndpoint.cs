@@ -11,7 +11,7 @@ using IntoChat.Modules.AI.Media;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Models.AzureFoundry;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;

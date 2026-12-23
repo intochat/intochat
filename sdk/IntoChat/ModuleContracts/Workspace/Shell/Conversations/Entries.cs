@@ -3,7 +3,7 @@ using IntoChat.UI;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.Flutter.Conversations;
 

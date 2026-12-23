@@ -7,8 +7,8 @@ using IntoChat.Tests.Integration.Social;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Social;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
-using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Handles.Contracts;
 using IntoChat.Tests.Support.Fakes;
 
 namespace IntoChat.Tests.Integration.Journeys;

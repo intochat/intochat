@@ -6,10 +6,10 @@ using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.State;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
-using IntoChat.Modules.Identity.Contracts.Codes;
-using IntoChat.Modules.Identity.Contracts.Handles;
-using IntoChat.Modules.Identity.Contracts.Keys;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Invites.Contracts;
+using IntoChat.Modules.Handles.Contracts;
+using IntoChat.Modules.Crypto.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

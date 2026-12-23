@@ -7,7 +7,6 @@ using IntoChat.Apps.Settings;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Apps.Tests.Unit.Settings;

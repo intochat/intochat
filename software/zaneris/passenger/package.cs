@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Zaneris.Passenger;
 
 [SoftwarePackage("zaneris", "passenger", "1.0.0")]

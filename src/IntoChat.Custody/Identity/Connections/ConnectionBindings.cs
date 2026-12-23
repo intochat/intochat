@@ -7,7 +7,7 @@ using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Components;
 using IntoChat.Host.Http.OAuth;
 using IntoChat.Host.Orleans;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Grants;
 using IntoChat.Modules.Identity.Integrations;
 using Microsoft.AspNetCore.Http;

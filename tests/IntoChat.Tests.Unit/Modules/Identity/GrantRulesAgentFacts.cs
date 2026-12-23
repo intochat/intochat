@@ -2,7 +2,6 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Grants;
-using IntoChat.Modules.Identity.Contracts.Grants;
 
 namespace IntoChat.Authority;
 

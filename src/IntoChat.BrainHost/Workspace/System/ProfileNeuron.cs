@@ -1,4 +1,4 @@
-using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Modules.Handles.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;

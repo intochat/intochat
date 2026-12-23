@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Contracts;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.Flutter.Conversations;
 

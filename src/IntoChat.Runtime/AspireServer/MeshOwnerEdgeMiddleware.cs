@@ -7,7 +7,6 @@ using IntoChat.Host.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.Mesh.Presentation;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.Kernel.AspireServer;
 

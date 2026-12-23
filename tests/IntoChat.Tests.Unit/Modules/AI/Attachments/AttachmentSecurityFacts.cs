@@ -8,7 +8,7 @@ using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 

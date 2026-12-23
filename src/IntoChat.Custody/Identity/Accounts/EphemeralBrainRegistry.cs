@@ -3,7 +3,6 @@ using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
 using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Identity.Accounts;

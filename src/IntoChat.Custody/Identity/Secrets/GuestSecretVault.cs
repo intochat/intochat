@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Vault;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.Identity.Secrets;
 

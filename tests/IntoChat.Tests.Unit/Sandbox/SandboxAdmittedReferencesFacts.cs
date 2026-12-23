@@ -29,7 +29,7 @@ public sealed class SandboxAdmittedReferencesFacts
     [InlineData("IntoChat.Sandbox", false)]
     [InlineData("IntoChat.Modules.AI", false)]
     [InlineData("IntoChat.Modules.Workspace", false)]
-    [InlineData("IntoChat.Modules.Identity.Contracts", false)]
+    [InlineData("IntoChat.Capabilities.Identity", false)]
     [InlineData("IntoChat.Modules.Infrastructure", false)]
     [InlineData("IntoChat.Modules.Infrastructure.Contracts.Extra", false)]
     [InlineData("IntoChat.Mesh", false)]

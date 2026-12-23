@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Artcraft.Filmcraft;
 
 [SoftwarePackage("artcraft", "filmcraft", "1.0.0")]

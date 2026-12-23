@@ -2,7 +2,7 @@ using System.Collections.Frozen;
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Host.Orleans;
-using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Modules.Handles.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

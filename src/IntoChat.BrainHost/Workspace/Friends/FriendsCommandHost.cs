@@ -1,7 +1,7 @@
 using DigitalBrain;
 using IntoChat.Components;
 using IntoChat.Invocation;
-using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Modules.Invites.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

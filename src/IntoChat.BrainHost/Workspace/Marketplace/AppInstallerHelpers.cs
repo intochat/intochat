@@ -7,7 +7,6 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Orleans;
 using IntoChat.State;
 using IntoChat.Modules.Apps.Installations;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 using Idn = IntoChat.Capabilities.Identity;
 

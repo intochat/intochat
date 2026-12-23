@@ -5,7 +5,6 @@ using IntoChat.Host.Directory;
 using IntoChat.Rules;
 using IntoChat.Testing;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using IntoChat.Modules.Identity.Rules;
 
 namespace IntoChat.Authority.Tests.Flows;

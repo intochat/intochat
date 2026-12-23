@@ -14,7 +14,7 @@ using IntoChat.Kernel.AspireServer;
 using IntoChat.Kernel.Composition.Machine;
 using IntoChat.Modules.AI.Voice;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.AI;

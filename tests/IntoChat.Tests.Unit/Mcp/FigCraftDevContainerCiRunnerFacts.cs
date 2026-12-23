@@ -14,7 +14,6 @@ using IntoChat.Kernel.Mcp;
 using IntoChat.Kernel.Mcp.Tools;
 using IntoChat.Modules.ArtCraft;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using IntoChat.Modules.Identity.Edge;
 using IntoChat.Modules.Workspace.DevBox;
 using Microsoft.AspNetCore.Http;

@@ -11,7 +11,7 @@ using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Kernel.Platform;
 using IntoChat.Modules.Identity;
-using IntoChat.Modules.Identity.Contracts.Keys;
+using IntoChat.Modules.Crypto.Contracts;
 using IntoChat.Modules.Identity.Keys;
 using IntoChat.Tests.Support.Fakes;
 using Microsoft.Extensions.DependencyInjection;

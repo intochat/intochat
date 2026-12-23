@@ -7,7 +7,7 @@ using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Voice;
 using IntoChat.Modules.Devices.Voice;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using LiveKit.Rtc;
 using Microsoft.Extensions.Configuration;

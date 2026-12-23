@@ -7,7 +7,7 @@ using IntoChat.Modules.Apps;
 using IntoChat.Modules.ArtCraft;
 using IntoChat.Modules.Flutter.Screens;
 using IntoChat.Modules.Flutter.Workspace;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Runtime;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using IntoChat.Access;
 
-namespace IntoChat.Modules.Identity.Contracts.Entries;
+namespace IntoChat.Capabilities.Secrets;
 
 [JsonConverter(typeof(EntryKindJson))]
 public enum EntryKind

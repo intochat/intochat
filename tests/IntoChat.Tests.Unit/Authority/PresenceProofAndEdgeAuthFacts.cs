@@ -15,7 +15,6 @@ using DbIdentity = IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Identity.Grants;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using IntoChat.Boot.Contracts;
 
 namespace IntoChat.Tests.Unit.Authority;

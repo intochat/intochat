@@ -3,7 +3,7 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Brains;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Edge;
 
 namespace IntoChat.Kernel.Mcp.Tools;

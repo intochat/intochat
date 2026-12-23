@@ -1,7 +1,7 @@
 using DigitalBrain;
 using IntoChat.Host.Surface;
 using IntoChat.Kernel.Composition.Kernel;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Kernel.Sandbox;
 

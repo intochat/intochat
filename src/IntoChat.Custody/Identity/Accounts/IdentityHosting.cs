@@ -6,7 +6,6 @@ using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.ServiceDefaults;
 using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using IntoChat.Modules.Identity.Directory;
 using IntoChat.Modules.Identity.Edge;
 using IntoChat.Modules.Identity.Edge.Proofs;

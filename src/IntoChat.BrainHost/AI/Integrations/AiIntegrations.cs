@@ -1,6 +1,6 @@
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Capabilities.Secrets;
 
 namespace IntoChat.Modules.AI;
 

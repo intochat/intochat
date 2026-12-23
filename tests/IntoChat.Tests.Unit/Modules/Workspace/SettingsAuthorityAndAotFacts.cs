@@ -4,7 +4,7 @@ using IntoChat.Access;
 using IntoChat.Testing;
 using IntoChat.Apps.Settings;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Identity.Contracts.Devices;
+using IntoChat.Modules.Devices.Contracts;
 using IntoChat.Modules.Identity.Devices;
 using Microsoft.Extensions.DependencyInjection;
 

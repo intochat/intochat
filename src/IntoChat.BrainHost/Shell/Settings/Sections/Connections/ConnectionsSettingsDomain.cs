@@ -4,7 +4,6 @@ using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.Identity.Contracts.Connections;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;

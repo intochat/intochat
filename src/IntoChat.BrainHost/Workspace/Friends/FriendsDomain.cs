@@ -3,7 +3,7 @@ using System.Text;
 using DigitalBrain;
 using IntoChat.Invocation;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Modules.Handles.Contracts;
 
 namespace IntoChat.Modules.Apps;
 

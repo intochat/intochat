@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Artcraft.Figcraft;
 
 [SoftwarePackage("artcraft", "figcraft", "1.0.0")]

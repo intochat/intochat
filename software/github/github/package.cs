@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Github.Github;
 
 [SoftwarePackage("github", "github", "1.0.0")]

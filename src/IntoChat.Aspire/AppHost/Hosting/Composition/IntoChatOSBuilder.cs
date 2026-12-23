@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Orleans;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;

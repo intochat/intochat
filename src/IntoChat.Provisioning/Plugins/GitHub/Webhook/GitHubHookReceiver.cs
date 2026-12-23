@@ -5,7 +5,6 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http.Webhooks;
 using IntoChat.Host.Webhooks;
 using IntoChat.Modules.Hooks;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

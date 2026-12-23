@@ -6,7 +6,6 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Testing;
 using IntoChat.Kernel.AspireServer;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Boot.Contracts;
 

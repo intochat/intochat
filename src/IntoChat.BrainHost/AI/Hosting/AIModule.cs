@@ -26,7 +26,7 @@ using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Infrastructure.Qdrant;
 using IntoChat.Modules.Options;
 using IntoChat.Neurons;

@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http.Webhooks;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Integration.Modules.Devices;

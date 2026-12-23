@@ -6,8 +6,7 @@ using IntoChat.Neurons;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using Grpc.Core;
-using IntoChat.Modules.Identity.Contracts.Accounts;
-using IntoChat.Modules.Identity.Contracts.Grants;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Kernel.Platform;
 

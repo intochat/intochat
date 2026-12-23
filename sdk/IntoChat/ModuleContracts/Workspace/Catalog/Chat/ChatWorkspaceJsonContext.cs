@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Apps.Spaces;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.Apps;
 

@@ -4,7 +4,6 @@ using IntoChat.Capabilities.Secrets;
 using IntoChat.Rules;
 using IntoChat.UI.Commands;
 using IntoChat.Apps;
-using IntoChat.Modules.Identity.Contracts.Connections;
 using IntoChat.Modules.Mcp;
 using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.Configuration;

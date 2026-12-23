@@ -4,7 +4,7 @@ using IntoChat.Mesh;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Devices.Link;
-using IntoChat.Modules.Identity.Contracts.Devices;
+using IntoChat.Modules.Devices.Contracts;
 using IntoChat.Modules.Infrastructure.Cloud;
 
 namespace IntoChat.Apps.Settings.Sections;

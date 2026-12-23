@@ -8,7 +8,6 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Connections;
-using IntoChat.Modules.Identity.Contracts.Entries;
 using IntoChat.Modules.Identity.Directory;
 using IntoChat.Modules.Identity.Entries;
 using IntoChat.Modules.Identity.Handles;
