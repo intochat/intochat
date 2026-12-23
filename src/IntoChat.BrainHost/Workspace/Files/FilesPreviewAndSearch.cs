@@ -9,7 +9,7 @@ namespace IntoChat.Modules.Apps;
 internal static class FilesPreviewAndSearch
 {
     public static async Task<SearchResultsDto> SearchAsync(
-        ICapabilityBroker broker,
+        IStorageMounts broker,
         BrainId brain,
         TimeSpan searchTimeout,
         string query,
@@ -20,7 +20,7 @@ internal static class FilesPreviewAndSearch
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
         var needle = query.Trim();
-        var allConnections = await broker.ResolveAll<IStorage>(brain, ct).ConfigureAwait(false);
+        var allConnections = await broker.ListAsync(brain, ct).ConfigureAwait(false);
         var targets = allConnections
             .Where(item => everywhere || string.IsNullOrWhiteSpace(connection) || string.Equals(item.ConnectionKey, connection.Trim(), StringComparison.Ordinal))
             .ToArray();
@@ -81,19 +81,19 @@ internal static class FilesPreviewAndSearch
     }
 
     private static async Task<SearchGroupDto> SearchOneAsync(
-        BrainId brain, CapabilityConnection<IStorage> connection, string needle, ItemId? within, TimeSpan searchTimeout, CancellationToken ct)
+        BrainId brain, StorageMount connection, string needle, ItemId? within, TimeSpan searchTimeout, CancellationToken ct)
     {
         var label = FilesContentClassification.FormatStorageLabel(connection.Label, "storage");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(searchTimeout);
         try
         {
-            var page = await connection.Capability.Search(new SearchQuery(needle, Within: within, PageSize: FilesQueryService.DefaultPageSize), timeout.Token).ConfigureAwait(false);
+            var page = await connection.Storage.Search(new SearchQuery(needle, Within: within, PageSize: FilesQueryService.DefaultPageSize), timeout.Token).ConfigureAwait(false);
             var connKey = StorageConnectionKey.Parse(connection.ConnectionKey);
             var items = new DirectoryEntryDto[page.Items.Count];
             for (var i = 0; i < page.Items.Count; i++)
             {
-                items[i] = FilesQueryService.ToEntry(brain, connKey, page.Items[i], await TryAncestorsAsync(connection.Capability, page.Items[i].Id, timeout.Token).ConfigureAwait(false)).ToDto();
+                items[i] = FilesQueryService.ToEntry(brain, connKey, page.Items[i], await TryAncestorsAsync(connection.Storage, page.Items[i].Id, timeout.Token).ConfigureAwait(false)).ToDto();
             }
             return new SearchGroupDto(connection.ConnectionKey, label, items, false, page.NextCursor is not null, page.NextCursor);
         }

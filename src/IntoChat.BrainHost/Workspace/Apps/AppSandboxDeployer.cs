@@ -58,11 +58,10 @@ internal sealed partial class AppSandboxDeployer(
     internal async Task EnsureAppPrincipalAsync()
     {
         var current = readState();
-        if (services?.GetService<ICapabilityBroker>() is not { } broker || current.Manifest is not { } manifest || !isOwnerInPerson()) { return; }
+        if (services?.GetService<IIdentity>() is not { } directory || current.Manifest is not { } manifest || !isOwnerInPerson()) { return; }
         var brain = brainId();
         try
         {
-            var directory = await broker.Identity().ConfigureAwait(true);
             var account = await directory.OwnerOfBrain(brain).ConfigureAwait(true);
             if (account is null) { return; }
             var principalId = AppPrincipal.Id(fullKey());
@@ -88,12 +87,11 @@ internal sealed partial class AppSandboxDeployer(
 
     internal async Task RemoveAppPrincipalAsync()
     {
-        if (services?.GetService<ICapabilityBroker>() is not { } broker || !isOwnerInPerson()) { return; }
+        if (services?.GetService<IIdentity>() is not { } directory || !isOwnerInPerson()) { return; }
         var brain = brainId();
         var principal = AppPrincipal.Id(fullKey());
         try
         {
-            var directory = await broker.Identity().ConfigureAwait(true);
             var account = await directory.OwnerOfBrain(brain).ConfigureAwait(true);
             if (account is null || await directory.Membership(brain, principal).ConfigureAwait(true) is not { Role: MemberRole.App }) { return; }
             using (Edge?.EnterInProcess()) { await directory.RemovePrincipalMember(brain, principal).ConfigureAwait(true); }

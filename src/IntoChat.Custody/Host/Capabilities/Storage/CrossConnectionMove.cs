@@ -3,7 +3,7 @@ using IntoChat.Operations;
 namespace IntoChat.Capabilities.Storage;
 
 internal sealed class CrossConnectionMove(
-    CapabilityConnection<IStorage> source, CapabilityConnection<IStorage> target, WritePlan plan, IOperation operation, StorageWriteRunner runner)
+    StorageMount source, StorageMount target, WritePlan plan, IOperation operation, StorageWriteRunner runner)
 {
     private ItemId? _created;
     private bool _publishingReplacement;
@@ -11,9 +11,9 @@ internal sealed class CrossConnectionMove(
     public async Task<OperationResult> Run()
     {
         var ct = operation.Cancellation;
-        var root = await source.Capability.Stat(plan.Source!.Value, ct).ConfigureAwait(false);
+        var root = await source.Storage.Stat(plan.Source!.Value, ct).ConfigureAwait(false);
         var tree = new List<Node>();
-        await Collect(source.Capability, root, -1, tree, ct).ConfigureAwait(false);
+        await Collect(source.Storage, root, -1, tree, ct).ConfigureAwait(false);
         var (name, policy, folder, conflictResult) = await ResolveConflictAsync(root.Name, ct).ConfigureAwait(false);
         if (conflictResult is not null) { return conflictResult; }
         var move = plan.Kind == WriteKind.Move;
@@ -28,7 +28,7 @@ internal sealed class CrossConnectionMove(
     private async Task<(string Name, ConflictPolicy Policy, ItemId Folder, OperationResult? Conflict)> ResolveConflictAsync(string rootName, CancellationToken ct)
     {
         var folder = plan.TargetFolder!.Value;
-        var taken = (await StorageWriteRunner.Children(target.Capability, folder, ct).ConfigureAwait(false)).Select(i => i.Name).ToList();
+        var taken = (await StorageWriteRunner.Children(target.Storage, folder, ct).ConfigureAwait(false)).Select(i => i.Name).ToList();
         string name = rootName;
         var policy = plan.Conflict;
         if (taken.Contains(name, StringComparer.OrdinalIgnoreCase))
@@ -79,7 +79,7 @@ internal sealed class CrossConnectionMove(
     private async Task<(ItemId Id, OperationResult? Failure)> TransferNodeAsync(
         Node node, ItemId parent, string itemName, ConflictPolicy itemPolicy, bool isRoot, CancellationToken ct)
     {
-        IStorage a = source.Capability, b = target.Capability;
+        IStorage a = source.Storage, b = target.Storage;
         if (node.Item.Kind == ItemKind.Folder)
         {
             var made = await runner.Write(b, WritePlan.CreateFolder(parent, itemName, itemPolicy), ct).ConfigureAwait(false);
@@ -101,7 +101,7 @@ internal sealed class CrossConnectionMove(
     private async Task<OperationResult?> VerifySourceUnchangedAsync(List<Node> tree, ItemId[] ids, Item root, string stagedName, CancellationToken ct)
     {
         bool unchanged;
-        try { unchanged = await SourceStillMatches(source.Capability, target.Capability, tree, ids, ct).ConfigureAwait(false); }
+        try { unchanged = await SourceStillMatches(source.Storage, target.Storage, tree, ids, ct).ConfigureAwait(false); }
         catch (StorageException error)
         {
             return new OperationResult.Failed("source-check-failed", $"copied to {target.ConnectionKey}:{stagedName}; checking {source.ConnectionKey}:{root.Id.Value} failed: {error.Code}; both copies were kept");
@@ -112,7 +112,7 @@ internal sealed class CrossConnectionMove(
     private async Task<OperationResult?> PublishReplacementAsync(ItemId stagedRoot, string name, CancellationToken ct)
     {
         _publishingReplacement = true;
-        var published = await runner.Write(target.Capability, WritePlan.Rename(stagedRoot, name, ConflictPolicy.Overwrite), ct).ConfigureAwait(false);
+        var published = await runner.Write(target.Storage, WritePlan.Rename(stagedRoot, name, ConflictPolicy.Overwrite), ct).ConfigureAwait(false);
         if (published is not OperationResult.Succeeded) { return published; }
         _created = null;
         return null;
@@ -121,7 +121,7 @@ internal sealed class CrossConnectionMove(
     private async Task<OperationResult?> TryDeleteSourceAsync(Item root, string name)
     {
         OperationResult deleted;
-        try { deleted = await runner.Write(source.Capability, WritePlan.Delete(root.Id), CancellationToken.None).ConfigureAwait(false); }
+        try { deleted = await runner.Write(source.Storage, WritePlan.Delete(root.Id), CancellationToken.None).ConfigureAwait(false); }
         catch (StorageException error) { deleted = new OperationResult.Failed(error.Code, error.Message); }
         if (deleted is OperationResult.Succeeded) { return null; }
         var code = deleted is OperationResult.Failed failed ? failed.Code : deleted is OperationResult.Cancelled ? "cancelled" : "not-applied";
@@ -196,7 +196,7 @@ internal sealed class CrossConnectionMove(
         if (_publishingReplacement || _created is not { } created) { return result; }
         foreach (var permanent in new[] { true, false })
         {
-            try { if (await runner.Write(target.Capability, WritePlan.Delete(created, permanent), CancellationToken.None).ConfigureAwait(false) is OperationResult.Succeeded) { break; } }
+            try { if (await runner.Write(target.Storage, WritePlan.Delete(created, permanent), CancellationToken.None).ConfigureAwait(false) is OperationResult.Succeeded) { break; } }
             catch (StorageException error) { _ = error; }
         }
         return result;

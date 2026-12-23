@@ -38,14 +38,14 @@ internal sealed class FilesBrowserNeuron : Neuron<FilesBrowserState>, IFilesBrow
     private const int MaxActiveOperations = 8;
     private const int KeptCompletedOperations = 24;
 
-    private readonly ICapabilityBroker? _broker;
+    private readonly IStorageMounts? _broker;
     private readonly IOperations? _operations;
     private readonly ISignalHistory? _history;
 
     public FilesBrowserNeuron() : this(null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public FilesBrowserNeuron(ICapabilityBroker? broker = null, IOperations? operations = null, ISignalHistory? history = null)
+    public FilesBrowserNeuron(IStorageMounts? broker = null, IOperations? operations = null, ISignalHistory? history = null)
     {
         _broker = broker;
         _operations = operations;
@@ -69,7 +69,7 @@ internal sealed class FilesBrowserNeuron : Neuron<FilesBrowserState>, IFilesBrow
 
     private string AppKey => Id.Brain.Value + "/apps/" + FilesBrowserDefaults.AppName;
 
-    private ICapabilityBroker ScopedBroker()
+    private IStorageMounts ScopedBroker()
         => _broker ?? throw new InvalidOperationException("Storage capability broker is unavailable.");
 
     private FilesQueryService Queries() => new(ScopedBroker());

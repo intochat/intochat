@@ -9,7 +9,7 @@ namespace IntoChat.Modules.Apps;
 [IntoChat.Neurons.Neuron("apps.artcraft-engine")]
 internal sealed partial class ArtCraftEngineNeuron(ILogger<ArtCraftEngineNeuron> logger, IServiceProvider? services = null) : IntoChat.Neurons.Neuron, IArtCraftEngine
 {
-    private BrainWorkspaceFiles? Workspace => services?.GetService<ICapabilityBroker>() is { } broker ? new BrainWorkspaceFiles(broker, Id.Brain) : null;
+    private BrainWorkspaceFiles? Workspace => services?.GetService<IStorageMounts>() is { } broker ? new BrainWorkspaceFiles(broker, Id.Brain) : null;
 
     public async Task<ArtCraftEngineResult> Execute(
         string app,

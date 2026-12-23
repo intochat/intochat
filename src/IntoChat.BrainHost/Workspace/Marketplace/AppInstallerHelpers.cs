@@ -22,9 +22,9 @@ internal static class AppInstallerHelpers
             : SiloNeurons.Get<IApp>(plain, app.Neuron);
     }
 
-    public static async Task<bool> IsOwnerAsync(ICapabilityBroker? directory, string scope, Caller? caller)
+    public static async Task<bool> IsOwnerAsync(Idn.IIdentity? directory, string scope, Caller? caller)
         => directory is not null && caller?.Actor is Actor.Person person && caller.Brain.Value == scope
-           && (await (await directory.Identity().ConfigureAwait(true)).Membership(scope, person.Principal).ConfigureAwait(true))?.Role == Idn.MemberRole.Owner;
+           && (await directory.Membership(scope, person.Principal).ConfigureAwait(true))?.Role == Idn.MemberRole.Owner;
 
     public static async Task<(Dictionary<string, string>? Canonical, string? Refusal)> ResolveBindingsAsync(
         IServiceProvider plain, string scope, AppManifest manifest, Dictionary<string, string>? bindings, CancellationToken ct)
@@ -46,7 +46,7 @@ internal static class AppInstallerHelpers
     }
 
     public static async Task GrantAsync(
-        IServiceProvider plain, ICapabilityBroker? directory, string appKey, string[]? types, Caller? caller, string ownerOnlyMsg, CancellationToken ct)
+        IServiceProvider plain, Idn.IIdentity? directory, string appKey, string[]? types, Caller? caller, string ownerOnlyMsg, CancellationToken ct)
     {
         if (types is not { Length: > 0 }) { return; }
         if (caller is null) { throw new UnauthorizedAccessException(ownerOnlyMsg); }
@@ -59,8 +59,7 @@ internal static class AppInstallerHelpers
             }
             return;
         }
-        if (directory is null) { throw new UnauthorizedAccessException(ownerOnlyMsg); }
-        var grants = await directory.Grants(ct).ConfigureAwait(true);
+        if (plain?.GetService(typeof(Idn.IGrants)) is not Idn.IGrants grants) { throw new UnauthorizedAccessException(ownerOnlyMsg); }
         foreach (var type in types)
         {
             await grants.GrantAsOwner(new Idn.Grant { AppId = appKey, SemanticTypeId = type, Mode = Idn.GrantMode.Always, WorkspaceId = caller.Brain.Value }, ct).ConfigureAwait(true);
@@ -68,11 +67,10 @@ internal static class AppInstallerHelpers
     }
 
     public static async Task RollBackAsync(
-        IServiceProvider plain, ICapabilityBroker? directory, string scope, string name, string appKey, string[]? types, Caller? caller)
+        IServiceProvider plain, Idn.IIdentity? directory, string scope, string name, string appKey, string[]? types, Caller? caller)
     {
-        if (directory is not null && caller is not null)
+        if (plain?.GetService(typeof(Idn.IGrants)) is Idn.IGrants grants && caller is not null)
         {
-            var grants = await directory.Grants().ConfigureAwait(true);
             foreach (var type in types ?? [])
             {
                 try { await grants.RevokeAsOwner(appKey, type, Idn.GrantMode.Always).ConfigureAwait(true); }
@@ -96,7 +94,7 @@ internal static class AppInstallerHelpers
     }
 
     public static async Task<ExperienceInstallOutcome> WriteExperienceInstallationAsync(
-        IServiceProvider plain, ICapabilityBroker? directory, string scope, ExperienceBundle bundle, string approvedSha256,
+        IServiceProvider plain, Idn.IIdentity? directory, string scope, ExperienceBundle bundle, string approvedSha256,
         Caller? activeCaller, string ownerOnlyMsg, CancellationToken ct)
     {
         var experienceId = bundle.Manifest.ExperienceId;

@@ -53,41 +53,15 @@ public sealed record HttpConnectionState : ConnectionState
 
 [Neuron(IHttpConnection.TypeName, State = "http")]
 internal sealed class HttpReadConnection(
-    IHttpClientFactory? clients = null,
-    IntoChat.Capabilities.Compute.ICostMeter? meter = null) : ConnectionNeuron<HttpConnectionState>, IHttpRead, IHttpConnection
+    IHttpClientFactory? clients = null) : ConnectionNeuron<HttpConnectionState>, IHttpRead, IHttpConnection
 {
     public Task<string[]> AllowedHosts() => Task.FromResult<string[]>([.. Snapshot.AllowedHosts]);
 
     public async Task<JsonElement> GetJson(string url, CancellationToken ct)
-    {
-        var http = Http();
-        var json = await http.GetJson(Url(url), Snapshot.AllowedHosts, ct);
-        await RecordMeterAsync(http.TotalBytesRead, ct);
-        return json;
-    }
+        => await Http().GetJson(Url(url), Snapshot.AllowedHosts, ct);
 
     public async Task<string> GetText(string url, CancellationToken ct)
-    {
-        var http = Http();
-        var text = await http.GetText(Url(url), Snapshot.AllowedHosts, ct);
-        await RecordMeterAsync(http.TotalBytesRead, ct);
-        return text;
-    }
-
-    private async ValueTask RecordMeterAsync(long bytesRead, CancellationToken ct)
-    {
-        if (meter is not null)
-        {
-            await meter.RecordAsync(
-                IntoChat.Capabilities.Compute.CostKind.Http,
-                IHttpConnection.TypeName,
-                bytesRead,
-                "bytes",
-                IntoChat.Capabilities.Compute.Funding.Local,
-                Guid.NewGuid().ToString("N"),
-                ct).ConfigureAwait(true);
-        }
-    }
+        => await Http().GetText(Url(url), Snapshot.AllowedHosts, ct);
 
     protected override async Task OnConnectedAsync()
     {

@@ -153,7 +153,6 @@ public sealed partial class AIModule
         services.TryAddSingleton<ProviderPublicEndpoints>();
         services.TryAddSingleton<ModelsDevRegistry>();
         services.AddHostedService<ModelsDevSyncService>();
-        services.TryAddSingleton<IPriceList, ModelPriceList>();
         AIClients.Add(services);
         services.AddHttpClient();
         services.AddOsEgressHost(configuration);

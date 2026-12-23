@@ -5,7 +5,7 @@ using IntoChat.Host.Http.Storage;
 
 namespace IntoChat.Modules.Apps;
 
-internal sealed class FilesQueryService(ICapabilityBroker broker, TimeSpan? searchTimeout = null)
+internal sealed class FilesQueryService(IStorageMounts broker, TimeSpan? searchTimeout = null)
 {
     public const int DefaultPageSize = 100;
     public const int MaxPageSize = 500;
@@ -13,7 +13,7 @@ internal sealed class FilesQueryService(ICapabilityBroker broker, TimeSpan? sear
 
     public async Task<StorageSummaryDto[]> ListStoragesAsync(BrainId brain, CancellationToken ct = default)
     {
-        var connections = await broker.ResolveAll<IStorage>(brain, ct).ConfigureAwait(false);
+        var connections = await broker.ListAsync(brain, ct).ConfigureAwait(false);
         var summaries = new List<StorageSummaryDto>(connections.Count);
         foreach (var connection in connections)
         {
@@ -76,11 +76,11 @@ internal sealed class FilesQueryService(ICapabilityBroker broker, TimeSpan? sear
             + "/items/" + StorageContentEndpoints.Escape(folderId.Value)
             + "/upload-ticket";
 
-    private static async Task<StorageSummaryDto> DescribeStorageAsync(CapabilityConnection<IStorage> connection, CancellationToken ct)
+    private static async Task<StorageSummaryDto> DescribeStorageAsync(StorageMount connection, CancellationToken ct)
     {
         try
         {
-            var descriptor = await connection.Capability.Describe(ct).ConfigureAwait(false);
+            var descriptor = await connection.Storage.Describe(ct).ConfigureAwait(false);
             var quota = descriptor.Quota;
             long? usedBytes = quota?.State is QuotaState.Known or QuotaState.Unlimited ? quota.Used : null;
             long? totalBytes = quota?.State == QuotaState.Known ? quota.Total : null;
@@ -116,7 +116,7 @@ internal sealed class FilesQueryService(ICapabilityBroker broker, TimeSpan? sear
     }
 
     private async Task<IStorage> ResolveStorageAsync(BrainId brain, StorageConnectionKey connection, CancellationToken ct)
-        => (await broker.ResolveAll<IStorage>(brain, ct).ConfigureAwait(false))
+        => (await broker.ListAsync(brain, ct).ConfigureAwait(false))
             .FirstOrDefault(item => string.Equals(item.ConnectionKey, connection.Value, StringComparison.Ordinal))?.Capability
             ?? throw new Unavailable(null);
 }

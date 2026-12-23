@@ -164,7 +164,7 @@ public sealed class WorkspaceFilesFacts : IDisposable
                 new ConfinedDiskStorage([new LocalRoot("drive-root", driveRoot)], new InMemoryOperations(), coordinator: new ConfinedDiskCoordinator(), shape: ConfinedDiskShape.ThisComputer));
 
             using var person = os.Edge.Enter(os.Edge.Person("alice", "alice", brain));
-            var vfs = new BrainWorkspaceFiles(os.Services.GetRequiredService<IntoChat.Capabilities.ICapabilityBroker>(), brain);
+            var vfs = new BrainWorkspaceFiles(os.Services.GetRequiredService<IntoChat.Capabilities.Storage.IStorageMounts>(), brain);
 
             // Auto-creates nested parent folders under /work
             var written = await vfs.Write("/work/nested/deep/a.fig", "hello-fig"u8.ToArray(), ct: Ct);
@@ -179,7 +179,7 @@ public sealed class WorkspaceFilesFacts : IDisposable
             Assert.Equal("fig-data", Encoding.UTF8.GetString((await vfs.Read("/drive/shared/deck.fig", ct: Ct))!));
 
             // FilesQueryService emits canonical DisplayPath preserving subfolders and mount prefix
-            var query = new FilesQueryService(os.Services.GetRequiredService<IntoChat.Capabilities.ICapabilityBroker>());
+            var query = new FilesQueryService(os.Services.GetRequiredService<IntoChat.Capabilities.Storage.IStorageMounts>());
             var workRoot = await query.BrowseAsync(brain, BrainWorkspaceFiles.ConnectionKey(brain, BrainWorkspaceFiles.WorkMount), ct: Ct);
             var workFolder = Assert.Single(workRoot.Items);
             Assert.Equal("/work", workFolder.DisplayPath);

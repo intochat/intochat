@@ -56,9 +56,8 @@ internal sealed class IdentityBrainOwners(IServiceProvider services) : IBrainOwn
         {
             return await direct.OwnerOfBrain(brain.Value).WaitAsync(cancellationToken).ConfigureAwait(false);
         }
-        var broker = (ICapabilityBroker?)services.GetService(typeof(ICapabilityBroker));
-        if (broker is null) { return null; }
-        var identity = await broker.Identity(cancellationToken).ConfigureAwait(false);
+        var identity = (IIdentity?)services.GetService(typeof(IIdentity));
+        if (identity is null) { return null; }
         return await identity.OwnerOfBrain(brain.Value, cancellationToken).ConfigureAwait(false);
     }
 }

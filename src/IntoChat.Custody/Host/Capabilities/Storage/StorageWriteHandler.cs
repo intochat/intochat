@@ -53,7 +53,7 @@ public sealed class StorageWriteHandler(IStorageOwnerSource ownerSource, Storage
         try
         {
             var connection = await owner(item, ct).ConfigureAwait(false);
-            var stat = await connection.Capability.Stat(item, ct).ConfigureAwait(false);
+            var stat = await connection.Storage.Stat(item, ct).ConfigureAwait(false);
             return stat.Hash ?? stat.Modified?.UtcTicks.ToString(CultureInfo.InvariantCulture);
         }
         catch (StorageException)

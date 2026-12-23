@@ -44,8 +44,7 @@ public static class OAuthConnectionsHosting
     {
         services.AddEgressClient(resolved.ResolvedHttpClientName, EgressPolicy.LoopbackAllowed)
             .ConfigureHttpClient(client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout);
-        services.AddMeteredHttpClient(resolved.ResolvedMeteredHttpClientName)
-            .WithEgress(EgressPolicy.LoopbackAllowed)
+        services.AddEgressClient(resolved.ResolvedMeteredHttpClientName, EgressPolicy.LoopbackAllowed)
             .ConfigureHttpClient(client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout);
         services.AddEgressClient(resolved.ResolvedDeviceHttpClientName, EgressPolicy.LoopbackAllowed)
             .ConfigureHttpClient(client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout);

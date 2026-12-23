@@ -170,9 +170,8 @@ internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron
             return (await identity.OwnerOfBrain(Id.Brain.Value).ConfigureAwait(true))?.AccountId;
         }
 
-        if (services.GetService<ICapabilityBroker>() is { } broker)
+        if (services.GetService<IIdentity>() is { } id)
         {
-            var id = await broker.Identity().ConfigureAwait(true);
             return (await id.OwnerOfBrain(Id.Brain.Value).ConfigureAwait(true))?.AccountId;
         }
 

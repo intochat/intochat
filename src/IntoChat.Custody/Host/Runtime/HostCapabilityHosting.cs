@@ -136,12 +136,11 @@ internal static class HostCapabilityHosting
         services.TryAddEnumerable(ServiceDescriptor.Singleton<global::Orleans.IOutgoingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
         IntoChat.Brains.CallerAdmission.Register(OrleansCallerAmbient.Instance);
 
-        services.TryAddSingleton<HostCapabilityRegistry>();
-        AddKeyedFallback(services, typeof(IIdentity), Capability.Identity.V1Id, static (sp, _) =>
+        services.TryAddSingleton<IIdentity>(static sp =>
             new BoundIdentity(sp.GetService<IIdentityDirectoryPort>() ?? DeniedIdentityDirectoryPort.Instance, sp.GetRequiredService<ICallerAmbient>()));
-        AddKeyedFallback(services, typeof(IGrants), Capability.Identity.V1Id, static (sp, _) =>
+        services.TryAddSingleton<IGrants>(static sp =>
             new BoundIdentity(sp.GetService<IIdentityDirectoryPort>() ?? DeniedIdentityDirectoryPort.Instance, sp.GetRequiredService<ICallerAmbient>()));
-        AddKeyedFallback(services, typeof(ISecrets), Capability.Secrets.V1Id, static (sp, _) =>
+        services.TryAddSingleton<ISecrets>(static sp =>
             new HostSecretsCapability(
                 sp.GetService<ISecretVaultPort>() ?? DeniedSecretVaultPort.Instance,
                 sp.GetService<ILogger<HostSecretsCapability>>(),
@@ -150,17 +149,11 @@ internal static class HostCapabilityHosting
                 Declarations = ResolveDeclarations(sp),
             });
 
-        services.TryAddSingleton<IIdentity>(static sp => sp.GetRequiredKeyedService<IIdentity>(Capability.Identity.V1Id));
-        services.TryAddSingleton<IGrants>(static sp => sp.GetRequiredKeyedService<IGrants>(Capability.Identity.V1Id));
-        services.TryAddSingleton<ISecrets>(static sp => sp.GetRequiredKeyedService<ISecrets>(Capability.Secrets.V1Id));
-
-        services.TryAddSingleton(static sp => new HostCapabilityBroker(
-            sp.GetRequiredService<HostCapabilityRegistry>(),
+        services.TryAddSingleton(static sp => new HostStorageMounts(
             sp.GetService<ICapabilityConnections>() ?? DeniedCapabilityConnections.Instance,
-            sp,
             sp.GetServices<ICapabilityBindingInterceptor>()));
-        services.TryAddSingleton<ICapabilityBroker>(static sp => sp.GetRequiredService<HostCapabilityBroker>());
-        services.TryAddSingleton<IStorageOwnerSource>(static sp => new HostBrokerStorageOwners(sp.GetRequiredService<HostCapabilityBroker>()));
+        services.TryAddSingleton<IStorageMounts>(static sp => sp.GetRequiredService<HostStorageMounts>());
+        services.TryAddSingleton<IStorageOwnerSource>(static sp => new HostBrokerStorageOwners(sp.GetRequiredService<HostStorageMounts>()));
         services.TryAddSingleton<IResourceGrantStore, InMemoryResourceGrantStore>();
         services.TryAddSingleton(static sp => new AccessGate(
             sp.GetRequiredService<ICallerAmbient>(),

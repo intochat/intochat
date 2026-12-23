@@ -55,7 +55,6 @@ public static class PlatformHosting
         services.TryAddSingleton<ICodeBook, CodeBook>();
         services.TryAddSingleton<IBrainKeySigner, BrainKeySigner>();
         services.AddMasterKeyCustody().AddSecretVault();
-        services.TryAddSingleton<ModulePriceListRegistry>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddAppGrantStore();
         services.AddSingleton<IConnectionBindings, ConnectionBindings>();

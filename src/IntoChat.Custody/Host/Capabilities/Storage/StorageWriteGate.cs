@@ -24,7 +24,7 @@ public static class StorageWriteGate
         if (plan.DryRun) { return; }
         if (confirmations is null) { throw new Denied(plan.Source ?? plan.TargetFolder); }
         var descriptor = await storage.Describe(ct).ConfigureAwait(true);
-        var connection = new CapabilityConnection<IStorage>("storage", descriptor.Label, storage);
+        var connection = new StorageMount("storage", descriptor.Label, storage);
         var runner = new StorageWriteRunner((_, _) => Task.FromResult(connection), (_, _, _) => throw new InvalidOperationException("A confirmation does not execute writes."));
         var question = await runner.Confirmation(plan, ct).ConfigureAwait(true);
         var answer = await confirmations.Confirm(question, ct).ConfigureAwait(true);

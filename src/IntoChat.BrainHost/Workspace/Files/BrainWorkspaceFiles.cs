@@ -4,7 +4,7 @@ using IntoChat.Capabilities.Storage;
 
 namespace IntoChat.Modules.Apps;
 
-internal sealed class BrainWorkspaceFiles(ICapabilityBroker broker, BrainId brain)
+internal sealed class BrainWorkspaceFiles(IStorageMounts broker, BrainId brain)
 {
     public const long MaxReadBytes = 16 * 1024 * 1024;
     public const string WorkMount = "work";
@@ -60,18 +60,18 @@ internal sealed class BrainWorkspaceFiles(ICapabilityBroker broker, BrainId brai
     public async Task<(string ConnectionKey, IStorage Storage)> ResolveConnection(string mount, CancellationToken ct = default)
     {
         var preferredKey = ConnectionKey(brain, mount);
-        var connections = await broker.ResolveAll<IStorage>(brain, ct).ConfigureAwait(true);
+        var connections = await broker.ListAsync(brain, ct).ConfigureAwait(true);
         var exact = connections.FirstOrDefault(connection => string.Equals(connection.ConnectionKey, preferredKey, StringComparison.Ordinal));
-        if (exact is not null) { return (exact.ConnectionKey, exact.Capability); }
+        if (exact is not null) { return (exact.ConnectionKey, exact.Storage); }
 
         var neuronType = mount switch { LocalMount => LocalDiskNeuronType, DriveMount => DriveNeuronType, _ => WorkspaceNeuronType };
         var byType = connections.FirstOrDefault(c => c.ConnectionKey.StartsWith(brain.Value + "/" + neuronType + "/", StringComparison.Ordinal));
-        if (byType is not null) { return (byType.ConnectionKey, byType.Capability); }
+        if (byType is not null) { return (byType.ConnectionKey, byType.Storage); }
 
         if (mount == LocalMount)
         {
             var win = connections.FirstOrDefault(c => c.ConnectionKey.StartsWith(brain.Value + "/" + WindowsNeuronType + "/", StringComparison.Ordinal));
-            if (win is not null) { return (win.ConnectionKey, win.Capability); }
+            if (win is not null) { return (win.ConnectionKey, win.Storage); }
         }
 
         throw new InvalidOperationException($"This brain's {mount} storage is not available.");

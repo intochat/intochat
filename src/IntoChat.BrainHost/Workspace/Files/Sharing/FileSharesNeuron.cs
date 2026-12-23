@@ -165,7 +165,7 @@ internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogge
     private async Task<T> Files<T>(Func<BrainWorkspaceFiles, Task<T>> work)
     {
         using var module = PersonActs.AsFilesModule(services, Id.Brain);
-        return await work(new BrainWorkspaceFiles(services.GetRequiredService<IntoChat.Capabilities.ICapabilityBroker>(), Id.Brain));
+        return await work(new BrainWorkspaceFiles(services.GetRequiredService<IntoChat.Capabilities.Storage.IStorageMounts>(), Id.Brain));
     }
 
     private SharedEntry Entry(WorkspaceShare share, string path, Item item)

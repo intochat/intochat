@@ -17,7 +17,7 @@ namespace IntoChat.Kernel;
 internal sealed class OsWorkspaceRoot(
     INeuronProxies brain, IBrainObserver kernel, AppInstaller installer, ILogger<OsWorkspaceRoot> logger,
     IOptions<OsAppsOptions> options, FeatureCatalog catalog, FeatureLoader loader,
-    ICapabilityBroker capabilities, IDefaultBehaviorSeeder? behaviorSeeder = null) : IUiRootProvider
+    IIdentity identity, IDefaultBehaviorSeeder? behaviorSeeder = null) : IUiRootProvider
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _reconcileGates = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> _reconciledBrains = new(StringComparer.Ordinal);
@@ -53,7 +53,7 @@ internal sealed class OsWorkspaceRoot(
 
     private async Task ReconcileAppsAsync(string scope, BrainId brainId, CancellationToken ct)
     {
-        if (await (await capabilities.Identity(ct)).KindOf(scope, ct) != BrainKind.Circle)
+        if (await identity.KindOf(scope, ct) != BrainKind.Circle)
         {
             await ShippedInstall.Missing(catalog, loader, scope, async name => await Neuron<IApp>($"apps/{name}").Read(),
                 (error, app) => logger.LogWarning(error, "Default app {App} did not install in {Brain}.", app, scope), ct);

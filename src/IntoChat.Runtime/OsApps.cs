@@ -50,11 +50,11 @@ public static class OsAppsHosting
 
 internal sealed class OsDefaults(
     IIntoChatOSBrains brains, AppInstaller installer, IOptions<OsAppsOptions> options, ILogger<OsDefaults> logger,
-    ICapabilityBroker capabilities, FeatureCatalog catalog, FeatureLoader loader) : IntoChat.Brains.ICreationHandler
+    IIdentity identity, FeatureCatalog catalog, FeatureLoader loader) : IntoChat.Brains.ICreationHandler
 {
     public async Task Created(string brainId, Created created, CancellationToken cancellationToken)
     {
-        if (await (await capabilities.Identity(cancellationToken)).KindOf(brainId, cancellationToken) == BrainKind.Circle) { return; }
+        if (await identity.KindOf(brainId, cancellationToken) == BrainKind.Circle) { return; }
         await ShippedInstall.Missing(catalog, loader, brainId,
             async name => await brains.Get<IApp>(IntoChat.Host.Primitives.AppRef.Of(new BrainId(brainId), name).Key).Read().WaitAsync(cancellationToken),
             (error, app) => logger.LogWarning(error, "Default app {App} did not install in brain {Brain}.", app, brainId), cancellationToken);

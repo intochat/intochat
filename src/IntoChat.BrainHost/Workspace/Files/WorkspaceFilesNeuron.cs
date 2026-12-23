@@ -5,7 +5,7 @@ using IntoChat.Invocation;
 namespace IntoChat.Modules.Apps;
 
 [Neuron(WorkspaceFilesDefaults.TypeName)]
-internal sealed class WorkspaceFilesNeuron(ICapabilityBroker? broker = null, IServiceProvider? services = null) : Neuron, IWorkspaceFiles
+internal sealed class WorkspaceFilesNeuron(IStorageMounts? broker = null, IServiceProvider? services = null) : Neuron, IWorkspaceFiles
 {
     public Task<WorkspaceFile?> Find(string path) => Run(async files =>
     {
