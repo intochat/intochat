@@ -3,10 +3,8 @@ library;
 export 'src/chat/conversation_view.dart';
 export 'src/chat/model_picker.dart';
 export 'src/chat/ui_copyable_message.dart';
-export 'src/components/browser/ui_web_browser.dart';
 export 'src/nodes/core/window_status_scope.dart';
 export 'src/chat/patterns/patterns.dart';
-export 'src/components/browser/open_in_browser.dart';
 export 'src/theme/icons/ui_icon.dart'
     show uiIcon, uiIconSize, UiIconEntry, uiIconCatalog, uiIconCategories;
 export 'src/nodes/content/image_node_view.dart' show resolveImageUri;
@@ -42,7 +40,7 @@ export 'src/nodes/core/brain_view_scope.dart';
 export 'src/nodes/core/node_renderer.dart';
 
 
-export 'src/widgets/voice/voice.dart';
+export 'src/media/media.dart';
 export 'src/theme/tokens/ui_shadows.dart';
 export 'src/theme/tokens/ui_tokens.dart';
 export 'src/theme/icons/shell_icon.dart';
@@ -54,7 +52,6 @@ export 'package:lucide_icons_flutter/lucide_icons.dart';
 export 'src/primitives/app_icon/ic_app_icon.dart';
 export 'src/chat/widgets/prompt_dock.dart';
 export 'src/chat/widgets/split_stage_canvas.dart';
-export 'src/calls/voice_huddle_strip.dart';
 export 'src/core/artcraft_web_url.dart';
 export 'src/primitives/app_icon/smart_app_tile_spec.dart';
 

@@ -27,7 +27,6 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>,
     private ITasks? TasksStore => OptionalService<ITasks>(ITasks.DefaultKey);
     private IApprovals? Approvals => OptionalService<IApprovals>(ApprovalsKey);
     private IBehaviorHost? BehaviorHost => OptionalService<IBehaviorHost>(IBehaviorHost.DefaultKey);
-    private IFocus? Focus => OptionalService<IFocus>(IFocus.DefaultKey);
     private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
 
     private readonly ILogger _logger;
@@ -188,7 +187,6 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>,
         if (Blank(request.FlowId) is not { } flowId) { return; }
         var unit = await UnitOfAsync(flowId);
         var alias = unit?.ScriptId ?? FlowKey(flowId);
-        await PointFocusToInoAsync(alias);
         await Show(State.WithStatus($"Asked Ino to change {alias}"));
     }
 
