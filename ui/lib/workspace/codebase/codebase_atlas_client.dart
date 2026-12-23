@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../../src/brain_viz/brain_viz_models.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/generated/workspace_rpc.dart';
+import '../chat/chat_workspace_client.dart';
 import '../shared/json_map_reader.dart';
 
 part 'codebase_atlas_models.dart';
@@ -12,11 +12,11 @@ part 'codebase_atlas_models.dart';
 class CodebaseAtlasClient {
   CodebaseAtlasClient({required this.session})
     : _codebaseRpc = CodebaseSessionRpc(session.callNeuron),
-      _chatRpc = ChatWorkspaceRpc(session.callNeuron);
+      _chatClient = BrainChatWorkspaceClient(session: session);
 
   final BrainSessionController session;
   final CodebaseSessionRpc _codebaseRpc;
-  final ChatWorkspaceRpc _chatRpc;
+  final BrainChatWorkspaceClient _chatClient;
 
   Future<CodebaseAtlasSnapshotDto> loadAtlas({String? focusPath}) async {
     final json = await _codebaseRpc.buildAtlas(focusPath: focusPath);
@@ -71,16 +71,12 @@ class CodebaseAtlasClient {
       }
     }
 
-    final created = await _chatRpc.createInoSession(
+    final created = await _chatClient.createInoSession(
       title: 'Grill & Refactor: ${node.label}',
     );
-    final unwrapped = created != null && pickJson(created, 'value') is Map
-        ? Map<String, dynamic>.from(pickJson(created, 'value') as Map)
-        : (created ?? const <String, dynamic>{});
-    final threadId =
-        jsonStrOrNull(unwrapped, 'threadId') ??
-        jsonStrOrNull(unwrapped, 'id') ??
-        'conversations/main';
+    final threadId = created.threadId.isEmpty
+        ? 'conversations/main'
+        : created.threadId;
 
     final testsLine = node.relatedTests.isEmpty
         ? '0 direct test files matched by stem'
@@ -99,7 +95,7 @@ Grill & Refactor architectural audit on `${node.relativePath}` (**${node.label}*
 2. **Propose Minimal Cut**: State exact lines/types to delete, collapse, or refactor into idiomatic .NET 11 / Flutter patterns.
 3. **Verify via Compiler Oracle**: After applying approved edits, run `codebase_verify_build_oracle` so `DecisionGate` and Graph B record the real compiler verdict (`+1.0` / `-1.0`).''';
 
-    await _chatRpc.sendMessage(threadId, prompt);
+    await _chatClient.sendMessage(threadId, prompt);
     return threadId;
   }
 }

@@ -1,6 +1,6 @@
 part of 'neuron_ref.dart';
 
-class _LiveChildMountTracker extends StatefulWidget {
+class _LiveChildMountTracker extends StatelessWidget {
   const _LiveChildMountTracker({
     super.key,
     required this.root,
@@ -13,34 +13,7 @@ class _LiveChildMountTracker extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_LiveChildMountTracker> createState() => _LiveChildMountTrackerState();
-}
-
-class _LiveChildMountTrackerState extends State<_LiveChildMountTracker> {
-  @override
-  void initState() {
-    super.initState();
-    LiveChildNeurons.instance.mount(widget.root, widget.childPath);
-  }
-
-  @override
-  void didUpdateWidget(covariant _LiveChildMountTracker oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.root != widget.root ||
-        oldWidget.childPath != widget.childPath) {
-      LiveChildNeurons.instance.unmount(oldWidget.root, oldWidget.childPath);
-      LiveChildNeurons.instance.mount(widget.root, widget.childPath);
-    }
-  }
-
-  @override
-  void dispose() {
-    LiveChildNeurons.instance.unmount(widget.root, widget.childPath);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => child;
 }
 
 class _NeuronUriChip extends StatelessWidget {

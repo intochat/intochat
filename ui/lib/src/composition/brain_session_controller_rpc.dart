@@ -86,6 +86,40 @@ extension BrainSessionRpcExtension on BrainSessionController {
     return client.channel.call(targetBrain, contract, scopedKey, method, args);
   }
 
+  Future<String> sendSignal(
+    String signalName,
+    Map<String, Object?> payload,
+  ) {
+    if (_sendSignalOverride != null) {
+      return _sendSignalOverride(signalName, payload);
+    }
+    final client = _client;
+    if (client == null) return Future.value('');
+    return client.channel.sendSignal(_brainId, signalName, payload);
+  }
+
+  Future<Map<String, dynamic>?> askSignal(
+    String requestSignalName,
+    Map<String, Object?> payload,
+    String expectedReplySignalName,
+  ) {
+    if (_askSignalOverride != null) {
+      return _askSignalOverride(
+        requestSignalName,
+        payload,
+        expectedReplySignalName,
+      );
+    }
+    final client = _client;
+    if (client == null) return Future.value(null);
+    return client.channel.askSignal(
+      _brainId,
+      requestSignalName,
+      payload,
+      expectedReplySignalName,
+    );
+  }
+
   Future<Map<String, dynamic>?> readContract(
     String contract,
     String key,
@@ -119,31 +153,6 @@ extension BrainSessionRpcExtension on BrainSessionController {
 
   void activate(ShellActivation activation) =>
       _onActivateCallback?.call(activation);
-
-  BrainTelemetryDataSource? get brainTelemetry {
-    if (_brainTelemetryOverride != null) return _brainTelemetryOverride;
-    if (_client == null &&
-        _readContractOverride == null &&
-        _journalOverride == null) {
-      return null;
-    }
-    final activeBrain = _brainId.isEmpty ? 'local' : _brainId;
-    if (_brainTelemetry == null || _brainTelemetryBrainId != activeBrain) {
-      _brainTelemetryBrainId = activeBrain;
-      _brainTelemetry = GrpcBrainTelemetryDataSource(
-        brainId: activeBrain,
-        client: _client,
-        readContract: readContract,
-        watchJournal:
-            _journalOverride ??
-            (_client == null
-                ? null
-                : (String b, int since) =>
-                      _client.watchJournal(b, since: since)),
-      );
-    }
-    return _brainTelemetry;
-  }
 
   Stream<List<JournalTailSignal>> Function()? journalFor(String view) {
     final watchJournal =
