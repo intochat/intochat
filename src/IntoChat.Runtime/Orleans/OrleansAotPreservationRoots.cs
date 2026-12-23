@@ -7,7 +7,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
 
-namespace IntoChat.Kernel.AspireServer;
+namespace IntoChat.Runtime.Orleans;
 
 internal static partial class OrleansAotResponses
 {

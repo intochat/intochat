@@ -1,8 +1,9 @@
 using System.Reflection;
 using IntoChat.Apps.Settings;
 using IntoChat.Host.Configuration;
-using IntoChat.Kernel.AspireServer;
+using IntoChat.Kernel.Infra;
 using IntoChat.Kernel.Mcp;
+using IntoChat.Runtime.Hosting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 #if !INTOCHAT_OS_AOT
 using Microsoft.OpenApi;
@@ -15,7 +16,7 @@ public static class KernelHost
     public static WebApplicationBuilder AddIntoChatOSKernel(
         this WebApplicationBuilder builder,
         Assembly? rootAssembly = null,
-        Action<IntoChatOSServerBuilder, IConfiguration>? configureServer = null)
+        Action<IServiceCollection, IConfiguration>? configureServices = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
 #if !INTOCHAT_OS_AOT
@@ -25,7 +26,7 @@ public static class KernelHost
         var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
         var catalog = DiscoverCatalog(topology);
         var dashboardEnabled = ResolveDashboardEnabled(builder, topology);
-        ConfigureKernelServices(builder, catalog, dashboardEnabled, configureServer);
+        ConfigureKernelServices(builder, topology, catalog, dashboardEnabled, configureServices);
         return builder;
     }
 
@@ -35,7 +36,7 @@ public static class KernelHost
         Action<WebApplication>? configureApp = null)
     {
         ArgumentNullException.ThrowIfNull(app);
-        _ = app.MapIntoChatOSServer(beforeAccountSession);
+        _ = app.MapIntoChatRuntime(beforeAccountSession);
         app.MapIntoChatOSMcp();
         configureApp?.Invoke(app);
         return app;
@@ -57,14 +58,14 @@ public static class KernelHost
     public static async Task<int> RunAsync(
         string[] args,
         Assembly? rootAssembly = null,
-        Action<IntoChatOSServerBuilder, IConfiguration>? configureServer = null,
+        Action<IServiceCollection, IConfiguration>? configureServices = null,
         Action<WebApplication>? beforeAccountSession = null,
         Action<WebApplication>? configureApp = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(args);
         var builder = WebApplication.CreateBuilder(args);
-        _ = builder.AddIntoChatOSKernel(rootAssembly, configureServer);
+        _ = builder.AddIntoChatOSKernel(rootAssembly, configureServices);
         var app = builder.Build();
         _ = app.MapIntoChatOSKernel(beforeAccountSession, configureApp);
         return await app.RunIntoChatOSKernelAsync(args, rootAssembly, cancellationToken);
@@ -93,21 +94,26 @@ public static class KernelHost
 
     private static void ConfigureKernelServices(
         WebApplicationBuilder builder,
+        string? topology,
         Modules.ModuleDescriptor[] catalog,
         bool dashboardEnabled,
-        Action<IntoChatOSServerBuilder, IConfiguration>? configureServer)
+        Action<IServiceCollection, IConfiguration>? configureServices)
     {
-        _ = builder.AddIntoChatOSServer(server =>
-        {
-#if !INTOCHAT_OS_AOT
-            if (dashboardEnabled) { _ = server.UseOrleansDashboard(); }
-#else
-            _ = dashboardEnabled;
-#endif
-            _ = server.AddRuntimeModules(catalog);
-            configureServer?.Invoke(server, builder.Configuration);
-        });
+        _ = builder.AddIntoChatRuntime(
+            catalog,
+            new RuntimeHostOptions(EnableOrleansDashboard: dashboardEnabled),
+            services =>
+            {
+                _ = services.AddRuntimeApps();
+                configureServices?.Invoke(services, builder.Configuration);
+            });
+        _ = builder.Services.AddSingleton<EmbeddedPostgresInfraProvider>();
         builder.Services.TryAddSingleton<IMeshSettingsPort, KernelMeshSettingsPort>();
+        if (!IntoChatOSNames.IsSovereignTopology(topology))
+        {
+            _ = builder.Services.AddSingleton<DockerInfraProvider>();
+            _ = builder.Services.AddSingleton<AspireInfraProvider>();
+        }
         builder.Services.AddIntoChatOSMcp(builder.Configuration);
 #if !INTOCHAT_OS_AOT
         if (IsOpenApiDocumentGeneration()) { AddOpenApiContract(builder.Services); }

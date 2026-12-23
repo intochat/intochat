@@ -191,7 +191,7 @@ public static class RuntimeHostExtensions
 #if !INTOCHAT_OS_AOT
         if (options.EnableOrleansDashboard)
         {
-            _ = Orleans.Dashboard.ServiceCollectionExtensions.AddDashboard(silo);
+            _ = global::Orleans.Dashboard.ServiceCollectionExtensions.AddDashboard(silo);
         }
 #endif
         _ = silo.AddIntoChatOS(modules);
@@ -294,7 +294,7 @@ public static class RuntimeHostExtensions
     {
 #if !INTOCHAT_OS_AOT
         if (!app.Services.GetRequiredService<RuntimeHostOptions>().EnableOrleansDashboard) { return; }
-        _ = Orleans.Dashboard.ServiceCollectionExtensions.MapOrleansDashboard(app, routePrefix: "/orleans")
+        _ = global::Orleans.Dashboard.ServiceCollectionExtensions.MapOrleansDashboard(app, routePrefix: "/orleans")
             .AddEndpointFilter(static (context, next) =>
                 context.HttpContext.RequestServices.GetService<IntoChat.Access.ICallerAmbient>()?.Current is not null
                     ? next(context)

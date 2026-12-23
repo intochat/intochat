@@ -1,6 +1,6 @@
-using IntoChat.Kernel.AspireServer;
-using Microsoft.Extensions.Configuration;
 using IntoChat.Host.Configuration;
+using IntoChat.Runtime.Hosting;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;
 
@@ -17,10 +17,10 @@ public sealed class ConfigurationFileFacts
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             [IntoChatOSNames.HomeKey] = home.Path,
-            [ServerHostingExtensions.ConfigurationFileKey] = path,
+            [RuntimeHostExtensions.ConfigurationFileKey] = path,
         });
-        builder.AddIntoChatOSServer(server => { });
+        builder.AddIntoChatRuntime([]);
         Assert.Equal("from-file", builder.Configuration["IntoChatOS:Probe"]);
-        Assert.Equal("IntoChatOS__ConfigurationFile", ServerHostingExtensions.ConfigurationFileEnvironmentVariable);
+        Assert.Equal("IntoChatOS__ConfigurationFile", RuntimeHostExtensions.ConfigurationFileEnvironmentVariable);
     }
 }

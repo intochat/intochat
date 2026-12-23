@@ -1,11 +1,15 @@
+using System.Net;
 using IntoChat.Access;
-using IntoChat.Modules.Apps;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Capabilities.Identity;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Kernel.AspireServer;
+namespace IntoChat.Modules.Apps;
 
 internal static class MarketplaceSkillEndpoints
 {
@@ -57,17 +61,21 @@ internal static class MarketplaceSkillEndpoints
             return TryAuthorizeAmbientCaller(callerAmbient.Current, out denial);
         }
 
-        if (!RuntimeShutdownEndpoints.IsLoopbackRequest(http))
+        if (http.Connection.RemoteIpAddress is { } remote && !IPAddress.IsLoopback(remote))
         {
             denial = Results.StatusCode(StatusCodes.Status403Forbidden);
             return false;
         }
 
-        if (http.RequestServices.GetService<IPresenceProof>() is { } proof
-            && !RuntimeShutdownEndpoints.HasValidPresenceProof(http.Request, proof))
+        if (http.RequestServices.GetService<IPresenceProof>() is { } proof)
         {
-            denial = Results.Unauthorized();
-            return false;
+            var token = http.Request.Headers.Authorization.ToString();
+            var bearer = token.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? token["Bearer ".Length..].Trim() : string.Empty;
+            if (string.IsNullOrEmpty(bearer) || !proof.MatchesHeader(bearer))
+            {
+                denial = Results.Unauthorized();
+                return false;
+            }
         }
 
         denial = null;

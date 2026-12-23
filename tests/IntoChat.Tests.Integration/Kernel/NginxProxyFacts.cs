@@ -1,5 +1,5 @@
 using System.Net;
-using IntoChat.Kernel.AspireServer;
+using IntoChat.Runtime.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;

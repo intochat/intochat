@@ -12,7 +12,7 @@ using IntoChat.Testing;
 using IntoChat.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.Apps.Skills;
-using IntoChat.Kernel.AspireServer;
+using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

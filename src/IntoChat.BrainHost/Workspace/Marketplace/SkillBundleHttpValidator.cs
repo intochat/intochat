@@ -1,7 +1,8 @@
 using System.Text.Json;
 using IntoChat.Modules.Apps;
+using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Kernel.AspireServer;
+namespace IntoChat.Modules.Apps;
 
 internal static class SkillBundleHttpValidator
 {

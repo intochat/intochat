@@ -42,9 +42,6 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.Orleans.Dashboard" />
   </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="AspireServer/RelateStudio.html" LogicalName="IntoChat.Kernel.AspireServer.RelateStudio.html" />
-  </ItemGroup>
   <ItemGroup Condition="'$(IntoChatOSBundleAzureStorage)' == 'true'">
     <PackageReference Include="Aspire.Azure.Data.Tables" />
     <PackageReference Include="Aspire.Azure.Storage.Blobs" />

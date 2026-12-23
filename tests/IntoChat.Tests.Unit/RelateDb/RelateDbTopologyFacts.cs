@@ -1,5 +1,4 @@
 using IntoChat.Host.Configuration;
-using IntoChat.Kernel.AspireServer;
 using IntoChat.Modules.RelateDb;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,13 +33,5 @@ public sealed class RelateDbTopologyFacts
 
         Assert.Equal(registered, services.Any(d => d.ServiceType == typeof(IRelateGraphs)));
         Assert.DoesNotContain(services, d => d.ServiceType == typeof(IRelateGraph));
-    }
-
-    [Fact]
-    public void Relate_studio_dashboard_stays_strictly_local_only_on_cloud_topology()
-    {
-        Assert.False(RelateDashboard.MapsOn(dashboard: true, IntoChatOSNames.TopologyCloud));
-        Assert.True(RelateDashboard.MapsOn(dashboard: true, IntoChatOSNames.TopologyLocal));
-        Assert.True(RelateDashboard.MapsOn(dashboard: true, IntoChatOSNames.TopologyLocalCloud));
     }
 }

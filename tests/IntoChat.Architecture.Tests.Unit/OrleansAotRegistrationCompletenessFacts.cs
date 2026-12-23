@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using IntoChat.Host.Orleans;
-using IntoChat.Kernel.AspireServer;
+using IntoChat.Runtime.Orleans;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Serialization.Activators;
@@ -232,7 +232,7 @@ public sealed class OrleansAotRegistrationCompletenessFacts
 
     private static void AddRequiredValueType(Type type, HashSet<Type> into)
     {
-        if (!type.IsVisible && type.Assembly != typeof(IntoChat.Kernel.AspireServer.OrleansAotResponses).Assembly)
+        if (!type.IsVisible && type.Assembly != typeof(IntoChat.Runtime.Orleans.OrleansAotResponses).Assembly)
         {
             return;
         }

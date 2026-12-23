@@ -8,7 +8,7 @@ using Orleans.Serialization.Invocation;
 using Orleans.Serialization.Serializers;
 using Orleans.Serialization.WireProtocol;
 
-namespace IntoChat.Kernel.AspireServer;
+namespace IntoChat.Runtime.Orleans;
 
 internal static partial class OrleansAotResponses
 {

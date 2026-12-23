@@ -1,6 +1,5 @@
 using System.Reflection;
 using IntoChat.BrainHost;
-using IntoChat.Kernel.AspireServer;
 using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Modules;
 using IntoChat.Modules.Identity;
@@ -38,16 +37,6 @@ public static class RuntimeModules
             .Any(static entry => entry.Key == ModuleMetadataKey && string.Equals(entry.Value, "true", StringComparison.Ordinal));
     }
 
-    public static IntoChatOSServerBuilder AddRuntimeModules(this IntoChatOSServerBuilder server, IReadOnlyList<ModuleDescriptor>? modules = null)
-    {
-        ArgumentNullException.ThrowIfNull(server);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var module in modules ?? All)
-        {
-            if (seen.Add(module.Id.ToString())) { _ = server.AddModule(module); }
-        }
-
-        _ = server.ConfigureServices(static services => _ = services.AddOperatingSystemApps());
-        return server;
-    }
+    public static IServiceCollection AddRuntimeApps(this IServiceCollection services)
+        => services.AddOperatingSystemApps();
 }
