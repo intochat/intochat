@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Apps.Spaces;
 using IntoChat.Modules.Behaviors;
 using IntoChat.UI;
 using IntoChat.Units;
@@ -124,15 +123,4 @@ namespace IntoChat.Chat;
 [JsonSerializable(typeof(AgentRequestRouted))]
 [JsonSerializable(typeof(RichEmbedDto))]
 [JsonSerializable(typeof(RichEmbedDto[]))]
-[JsonSerializable(typeof(SpaceCategoryDto))]
-[JsonSerializable(typeof(SpaceCategoryDto[]))]
-[JsonSerializable(typeof(SpaceChannelDto))]
-[JsonSerializable(typeof(SpaceChannelDto[]))]
-[JsonSerializable(typeof(SpaceMemberDto))]
-[JsonSerializable(typeof(SpaceMemberDto[]))]
-[JsonSerializable(typeof(SpaceSummaryDto))]
-[JsonSerializable(typeof(SpaceSummaryDto[]))]
-[JsonSerializable(typeof(SpaceSnapshotDto))]
-[JsonSerializable(typeof(CrystallizedThreadSkillDto))]
-[JsonSerializable(typeof(SpaceChanged))]
 public sealed partial class ChatJsonContext : JsonSerializerContext;

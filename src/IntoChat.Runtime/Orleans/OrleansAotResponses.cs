@@ -115,9 +115,7 @@ internal static partial class OrleansAotResponses
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]
     private static void RegisterRemainingModuleEnums(IServiceCollection services)
     {
-        AddEnum<IntoChat.Modules.Apps.Spaces.SpaceChannelKind>(services);
-        AddEnum<IntoChat.Modules.Apps.Spaces.SpaceRole>(services);
-        AddEnum<IntoChat.Modules.Apps.Spaces.RichEmbedKind>(services);
+        AddEnum<IntoChat.Chat.RichEmbedKind>(services);
         AddEnum<IntoChat.Modules.Infrastructure.Cloud.IntoChatCloudMode>(services);
         AddEnum<IntoChat.Modules.Infrastructure.Cloud.DeviceReplicaPolicy>(services);
         AddEnum<IntoChat.CiRunners.CiRunnerSlotTier>(services);
@@ -126,10 +124,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Modules.Apps.Packages.PackageKind>(services);
         AddEnum<IntoChat.Modules.Apps.Packages.PackageSettingScope>(services);
         AddEnum<IntoChat.Modules.Apps.Packages.PackageSettingType>(services);
-        AddEnum<IntoChat.Modules.Apps.Installations.CapabilityKind>(services);
-        AddEnum<IntoChat.Modules.Apps.Session.CodebaseSelectionKind>(services);
-        AddNullableValue<IntoChat.Modules.Apps.Installations.CapabilityKind>(services);
-        AddNullableValue<IntoChat.Modules.Apps.Session.CodebaseSelectionKind>(services);
         AddEnum<IntoChat.Modules.Apps.SkillVisibility>(services);
         AddNullableValue<IntoChat.Modules.Apps.SkillVisibility>(services);
         AddEnum<IntoChat.Capabilities.Mesh.CapabilityGrantFailure>(services);
@@ -162,8 +156,8 @@ internal static partial class OrleansAotResponses
         AddNullableValue<IntoChat.Chat.EntryId>(services);
         AddValue<IntoChat.Host.Primitives.SafeRelativePath>(services);
         AddNullableValue<IntoChat.Host.Primitives.SafeRelativePath>(services);
-        AddValue<IntoChat.Modules.Apps.Installations.CapabilityRef>(services);
-        AddNullableValue<IntoChat.Modules.Apps.Installations.CapabilityRef>(services);
+        AddValue<IntoChat.Software.SoftwareId>(services);
+        AddNullableValue<IntoChat.Software.SoftwareId>(services);
         AddValue<IntoChat.Capabilities.Mesh.CapabilityGrantDecision>(services);
         AddNullableValue<IntoChat.Capabilities.Mesh.CapabilityGrantDecision>(services);
         AddValue<IntoChat.Capabilities.Mesh.ShardCid>(services);
@@ -184,12 +178,6 @@ internal static partial class OrleansAotResponses
         Add<IntoChat.Modules.AI.Resonance.GiTurnReceipt>(services);
         Add<IntoChat.Modules.AI.Resonance.GiTurnReceipt[]>(services);
         Add<IntoChat.Modules.AI.Decisions.DecisionOutcomeResult>(services);
-        Add<IntoChat.Modules.Apps.Session.CodebaseBuildOracleReport>(services);
-        Add<IntoChat.Modules.Apps.Session.CodebaseAtlasNode>(services);
-        Add<IntoChat.Modules.Apps.Session.CodebaseAtlasNode[]>(services);
-        Add<IntoChat.Modules.Apps.Session.CodebaseAtlasEdge>(services);
-        Add<IntoChat.Modules.Apps.Session.CodebaseAtlasEdge[]>(services);
-        Add<IntoChat.Modules.Apps.Session.CodebaseAtlasSnapshot>(services);
         Add<IntoChat.Jobs.Job>(services);
         Add<IntoChat.Jobs.Job[]>(services);
     }

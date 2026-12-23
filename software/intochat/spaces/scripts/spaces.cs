@@ -3,6 +3,12 @@ using DigitalBrain;
 
 namespace IntoChat.Software.IntoChat.Spaces;
 
+public sealed record SpaceChannel(string ChannelId, string Name, string Kind);
+
+public sealed record CreateSpaceChannel(string SpaceId, string ChannelId, string Name, string Kind) : Signal;
+
+public sealed record SpaceChannelCreated(string SpaceId, SpaceChannel Channel) : Signal;
+
 public sealed record SpacePresenceUpdated(string SpaceId, string MemberId, bool Online) : Signal;
 
 public sealed record SpaceThreadMessagePosted(string SpaceId, string ThreadId, string SenderId, string Body) : Signal;
@@ -11,6 +17,7 @@ public sealed record SpacePresenceBroadcast(string SpaceId, int OnlineCount) : S
 
 public sealed class SpacesNeuron(NeuronId id) : INeuron
 {
+    private readonly Dictionary<string, SpaceChannel> _channels = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _online = new(StringComparer.Ordinal);
 
     public NeuronId Id { get; } = id;
@@ -22,10 +29,16 @@ public sealed class SpacesNeuron(NeuronId id) : INeuron
         for (var i = 0; i < signals.Length; i++)
         {
             ct.ThrowIfCancellationRequested();
-            if (signals.Span[i] is SpacePresenceUpdated presence)
+            switch (signals.Span[i])
             {
-                _ = presence.Online ? _online.Add(presence.MemberId) : _online.Remove(presence.MemberId);
-                yield return new SpacePresenceBroadcast(presence.SpaceId, _online.Count);
+                case CreateSpaceChannel cmd when _channels.TryAdd(cmd.ChannelId, new(cmd.ChannelId, cmd.Name, cmd.Kind)):
+                    yield return new SpaceChannelCreated(cmd.SpaceId, _channels[cmd.ChannelId]);
+                    break;
+
+                case SpacePresenceUpdated presence:
+                    _ = presence.Online ? _online.Add(presence.MemberId) : _online.Remove(presence.MemberId);
+                    yield return new SpacePresenceBroadcast(presence.SpaceId, _online.Count);
+                    break;
             }
         }
 

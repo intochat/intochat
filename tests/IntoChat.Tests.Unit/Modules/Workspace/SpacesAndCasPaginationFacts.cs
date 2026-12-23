@@ -12,8 +12,6 @@ using IntoChat.Modules.AI.Resonance;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.Social;
-using IntoChat.Modules.Apps.Spaces;
 using IntoChat.Tests.Support.Chat;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -22,169 +20,8 @@ namespace IntoChat.Tests.Unit.Modules.Workspace;
 public sealed class SpacesAndCasPaginationFacts
 {
     private static readonly BrainId OwnerBrain = new("owner");
-    private static readonly BrainId PeerBrain = new("peer");
-    private static readonly BrainId OutsiderBrain = new("outsider");
     private static readonly DateTimeOffset T0 = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    [Fact]
-    public void SpaceAggregate_BootstrapChannelsBackingKeysAndRoleHierarchyHold()
-    {
-        var state = SpaceAggregate.EnsureBootstrapped(
-            new SpaceState(),
-            spaceId: "core-team",
-            hostBrainId: "owner",
-            ownerAccount: "owner",
-            ownerDisplayName: "Owner",
-            now: T0);
-
-        Assert.True(state.Bootstrapped);
-        Assert.Equal(["cat-general", "cat-engineering", "cat-voice"], state.Categories.Select(static c => c.CategoryId).ToArray());
-        Assert.Equal(6, state.Channels.Length);
-
-        var general = Assert.Single(state.Channels, static c => c.ChannelId == "general");
-        Assert.Equal((SpaceChannelKind.Text, "conversations/space-core-team-general"), (general.Kind, general.BackingNeuronKey));
-
-        var feed = Assert.Single(state.Channels, static c => c.ChannelId == "announcements");
-        Assert.Equal((SpaceChannelKind.Feed, "social.posts/space-core-team-announcements"), (feed.Kind, feed.BackingNeuronKey));
-
-        var agentOps = Assert.Single(state.Channels, static c => c.ChannelId == "agent-ops");
-        Assert.Equal((SpaceChannelKind.AgentOps, "conversations/space-core-team-agent-ops-ops"), (agentOps.Kind, agentOps.BackingNeuronKey));
-
-        var vault = Assert.Single(state.Channels, static c => c.ChannelId == "media-vault");
-        Assert.Equal((SpaceChannelKind.MediaVault, "conversations/space-core-team-media-vault-vault"), (vault.Kind, vault.BackingNeuronKey));
-
-        var lounge = Assert.Single(state.Channels, static c => c.ChannelId == "pairing-lounge");
-        Assert.Equal((SpaceChannelKind.VoiceStage, "calls/space-core-team-pairing-lounge"), (lounge.Kind, lounge.BackingNeuronKey));
-
-        Assert.Contains(state.Members, static m => m.Account.Value == "owner" && m.Role == SpaceRole.Owner && !m.IsAgent);
-        Assert.Contains(state.Members, static m => m.Account.Value == "agent:ino" && m.Role == SpaceRole.Builder && m.IsAgent);
-
-        // Role hierarchy: Owner > Admin > Builder > Member > Guest
-        var (withGuest, _) = SpaceAggregate.UpsertMember(state, new AccountId("guest-1"), "Guest One", SpaceRole.Guest, false, SpaceRole.Owner, T0);
-        var (withAdmin, _) = SpaceAggregate.UpsertMember(withGuest, new AccountId("admin-1"), "Admin One", SpaceRole.Admin, false, SpaceRole.Owner, T0);
-
-        SpaceAggregate.RequirePermission(withAdmin, "guest-1", isHostOwner: false, SpaceRole.Guest, "GetSnapshot");
-        Assert.Throws<UnauthorizedAccessException>(() =>
-            SpaceAggregate.RequirePermission(withAdmin, "guest-1", isHostOwner: false, SpaceRole.Builder, "CreateChannel"));
-        Assert.Throws<UnauthorizedAccessException>(() =>
-            SpaceAggregate.RequirePermission(withAdmin, "outsider", isHostOwner: false, SpaceRole.Guest, "GetSnapshot"));
-
-        // Admin cannot grant Owner or demote the sole Owner
-        Assert.Throws<UnauthorizedAccessException>(() =>
-            SpaceAggregate.UpsertMember(withAdmin, new AccountId("peer-2"), "Peer", SpaceRole.Owner, false, SpaceRole.Admin, T0));
-        Assert.Throws<InvalidOperationException>(() =>
-            SpaceAggregate.RemoveMember(withAdmin, new AccountId("owner"), SpaceRole.Owner));
-    }
-
-    [Fact]
-    public void SpaceInviteUri_GenerateParseVerifyExpiredTamperedAndOwnerGrantGuardHold()
-    {
-        var secret = new byte[32];
-        for (var i = 0; i < secret.Length; i++) { secret[i] = (byte)(i + 1); }
-
-        Assert.Throws<ArgumentException>(() =>
-            SpaceInviteUri.Generate("core-eng", OwnerBrain.Value, SpaceRole.Builder, T0, TimeSpan.FromHours(4)));
-
-        var uri = SpaceInviteUri.Generate("core-eng", OwnerBrain.Value, SpaceRole.Builder, T0, TimeSpan.FromHours(4), secret);
-        Assert.StartsWith("intochat://space/v1?", uri, StringComparison.Ordinal);
-
-        var parsed = SpaceInviteUri.Parse(uri);
-        Assert.Equal(("core-eng", "owner", SpaceRole.Builder), (parsed.SpaceId, parsed.HostBrainId, parsed.GrantedRole));
-        Assert.True(SpaceInviteUri.Verify(parsed, T0.AddHours(1), secret));
-        Assert.False(SpaceInviteUri.Verify(parsed, T0.AddHours(1))); // Empty secret fails closed
-        Assert.False(SpaceInviteUri.Verify(parsed, T0.AddHours(5), secret)); // Expired
-
-        var tampered = parsed with { Token = parsed.Token[..^2] + "ff" };
-        Assert.False(SpaceInviteUri.Verify(tampered, T0.AddMinutes(5), secret));
-
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            SpaceInviteUri.Generate("core-eng", OwnerBrain.Value, SpaceRole.Owner, T0, TimeSpan.FromHours(1), secret));
-    }
-
-    [Fact]
-    public async Task SpaceNeuronAndDirectory_BootstrapChannelsFeedsRoleChecksInviteAndCrystallizeSkillWork()
-    {
-        var cas = new InMemoryBrainCasStore();
-        await using var os = CreateSpacesTestOs(cas);
-
-        string inviteUri;
-        using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner)))
-        {
-            var directory = os.Brain.Get<ISpaceDirectory>(ISpaceDirectory.DefaultKey);
-            var initialList = await directory.ListSpaces(Ct);
-            Assert.Contains(initialList, static s => s.SpaceId == ISpace.DefaultKey);
-
-            var created = await directory.CreateSpace("Core Engineering", spaceId: "core-eng", icon: "rocket", accentHex: "#7C5CFF", ct: Ct);
-            Assert.Equal(("core-eng", "Core Engineering", 6), (created.SpaceId, created.Title, created.Channels.Length));
-
-            var space = os.Get<ISpace>(new NeuronId(OwnerBrain, ISpace.TypeName, "core-eng"));
-            var designCat = await space.UpsertCategory("Design Systems", ct: Ct);
-            var releaseFeed = await space.CreateChannel("release-notes", SpaceChannelKind.Feed, designCat.CategoryId, "Shipped updates", Ct);
-            Assert.Equal("social.posts/space-core-eng-release-notes", releaseFeed.BackingNeuronKey);
-
-            // Feed channel is backed directly by PostsNeuron (IPosts) with seeded welcome post + live publish/react/comment
-            var posts = os.Get<IPosts>(new NeuronId(OwnerBrain, "social.posts", "space-core-eng-release-notes"));
-            var seededFeed = await posts.Since(0, Ct);
-            Assert.NotEmpty(seededFeed.Posts);
-
-            var publishedId = await posts.Publish(new PostDraft("v1.0 Spaces shipped!", [], Title: "v1.0 Release"), Ct);
-            await posts.React(publishedId, "🚀", Ct);
-            await posts.Comment(publishedId, "Zero warnings!", Ct);
-            var updatedFeed = await posts.Since(0, Ct);
-            var releasePost = Assert.Single(updatedFeed.Posts, p => p.Id == publishedId);
-            Assert.Single(releasePost.Reactions, static r => r.Kind == "🚀");
-            Assert.Single(releasePost.Comments, static c => c.Text == "Zero warnings!");
-
-            // Seed messages in #general conversation and crystallize into a CAS-stored .intochatskill bundle
-            var generalConv = TestChatThread.For(os, ChatDefaults.ThreadId(OwnerBrain, "space-core-eng-general"));
-            await generalConv.Post("Step 1: Verify Merkle CAS log pages.", "step-1");
-            await generalConv.Post("Step 2: Crystallize reusable workflow card.", "step-2");
-
-            var skill = await space.CrystallizeThreadSkill("general", title: "CAS Pagination Playbook", summary: "Merkle CAS paging", ct: Ct);
-            Assert.NotEmpty(skill.CasSha256);
-            var storedBytes = await cas.GetContentAsync(OwnerBrain, skill.CasSha256, Ct);
-            Assert.NotNull(storedBytes);
-            Assert.Contains("CAS Pagination Playbook", System.Text.Encoding.UTF8.GetString(storedBytes!), StringComparison.Ordinal);
-
-            // Verify crystallization posted an inline [intochatskill:...] card into #general
-            var generalView = await generalConv.Read();
-            var projected = ChatWorkspaceDomain.ProjectMessages(generalView, "owner");
-            Assert.Contains(projected, m => m.Embeds is { Length: > 0 } e && e.Any(x => x.Kind == RichEmbedKind.SkillBundle && x.CasSha256 == skill.CasSha256));
-
-            // Grant PeerBrain Guest role via UpsertMember (syncs kernel Offer) and generate invite URI
-            await space.UpsertMember(new AccountId("peer"), "Peer Guest", SpaceRole.Guest, isAgent: false, Ct);
-            inviteUri = await space.CreateInviteUri(SpaceRole.Guest, ttl: TimeSpan.FromHours(12), ct: Ct);
-        }
-
-        // Cross-brain Guest member can read GetSnapshot via offered SpaceNeuron, and redeem valid invite into their own SpaceDirectory,
-        // while CreateChannel/ConfigureSpace mutations are blocked by the cross-brain wall & role gate!
-        using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("peer", "peer", PeerBrain), Standing.Owner)))
-        {
-            var offeredSpace = os.Get<ISpace>(new NeuronId(OwnerBrain, ISpace.TypeName, "core-eng"));
-            var guestSnap = await offeredSpace.GetSnapshot(Ct);
-            Assert.Equal("Core Engineering", guestSnap.Title);
-
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-                offeredSpace.CreateChannel("forbidden", SpaceChannelKind.Text, ct: Ct));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-                offeredSpace.ConfigureSpace("Hijacked", ct: Ct));
-
-            // Peer redeems valid invite URI into their own SpaceDirectory
-            var peerDir = os.ForBrain(PeerBrain).Get<ISpaceDirectory>(ISpaceDirectory.DefaultKey);
-            var joined = await peerDir.JoinByInvite(inviteUri, "Peer Member", Ct);
-            Assert.Equal("core-eng", joined.SpaceId);
-            var peerListed = await peerDir.ListSpaces(Ct);
-            Assert.Contains(peerListed, static s => s.SpaceId == "core-eng" && s.Title == "Core Engineering");
-        }
-
-        // Non-member outsider brain without offer/membership is strictly refused
-        using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("outsider", "outsider", OutsiderBrain), Standing.Owner)))
-        {
-            var foreignSpace = os.Get<ISpace>(new NeuronId(OwnerBrain, ISpace.TypeName, "core-eng"));
-            await Assert.ThrowsAnyAsync<Exception>(() => foreignSpace.GetSnapshot(Ct));
-        }
-    }
 
     [Fact]
     public async Task ConversationCasPageStore_SealsMerkleChainBeyond200HotWindowAndRehydratesTransparently()
@@ -228,10 +65,9 @@ public sealed class SpacesAndCasPaginationFacts
         var room = await chat.CreateRoom("Sub-thread & GI Lab", [], includeAssistant: true, ct: Ct);
 
         // 1. Mention & RichEmbed parser coverage
-        var mentions = ChatMentionAndEmbedParser.ParseMentions("Hey @ino @here @builder and @alice check @ino!");
+        var mentions = ChatMentionAndEmbedParser.ParseMentions("Hey @ino @here and @alice check @ino!");
         Assert.True(mentions.MentionsIno);
         Assert.True(mentions.MentionsHere);
-        Assert.Contains(SpaceRole.Builder, mentions.MentionedRoles);
         Assert.Contains("alice", mentions.UserOrAgentHandles);
 
         var (_, embeds) = ChatMentionAndEmbedParser.ExtractEmbeds(

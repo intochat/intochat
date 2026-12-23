@@ -12,8 +12,6 @@ public sealed class CatalogRouteTableFacts
     private static readonly string[] Expected =
     [
         "DELETE /brains/{brainId}/apps/{name}",
-        "DELETE /brains/{brainId}/spaces/{spaceId}/channels/{channelId}",
-        "DELETE /brains/{brainId}/spaces/{spaceId}/members/{account}",
         "GET /artcraft/catalog.json anonymous order=-100",
         "GET /artcraft/{appId} anonymous order=-100",
         "GET /artcraft/{appId}/index.html anonymous order=-100",
@@ -24,9 +22,6 @@ public sealed class CatalogRouteTableFacts
         "GET /brains/{brainId}/apps/{name}/export",
         "GET /brains/{brainId}/apps/{name}/icon",
         "GET /brains/{brainId}/apps/{name}/view",
-        "GET /brains/{brainId}/spaces/",
-        "GET /brains/{brainId}/spaces/{spaceId}",
-        "GET /brains/{brainId}/spaces/{spaceId}/feeds/{channelId}",
         "GET /brains/{brain}/studios/{studioId}/bridge-ready order=-100",
         "GET /brains/{brain}/studios/{studioId}/events anonymous order=-100",
         "GET /brains/{brain}/studios/{studioId}/recents anonymous order=-100",
@@ -40,20 +35,9 @@ public sealed class CatalogRouteTableFacts
         "POST /brains/{brainId}/apps/{name}/rollback",
         "POST /brains/{brainId}/apps/{name}/signal",
         "POST /brains/{brainId}/apps/{name}/update",
-        "POST /brains/{brainId}/spaces/",
-        "POST /brains/{brainId}/spaces/join",
-        "POST /brains/{brainId}/spaces/{spaceId}/categories",
-        "POST /brains/{brainId}/spaces/{spaceId}/channels",
-        "POST /brains/{brainId}/spaces/{spaceId}/crystallize",
-        "POST /brains/{brainId}/spaces/{spaceId}/feeds/{channelId}",
-        "POST /brains/{brainId}/spaces/{spaceId}/feeds/{channelId}/{postId}/comments",
-        "POST /brains/{brainId}/spaces/{spaceId}/feeds/{channelId}/{postId}/react",
-        "POST /brains/{brainId}/spaces/{spaceId}/invites",
-        "POST /brains/{brainId}/spaces/{spaceId}/members",
         "POST /brains/{brain}/studios/{studioId}/bridge-ready order=-100",
         "POST /brains/{brain}/studios/{studioId}/recents anonymous order=-100",
         "PUT /brains/{brainId}/apps/{name}/settings",
-        "PUT /brains/{brainId}/spaces/{spaceId}",
     ];
 
     [Fact]

@@ -2,9 +2,30 @@ using System.Text.Json.Serialization;
 using DigitalBrain;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.Spaces;
 
 namespace IntoChat.Chat;
+
+[JsonConverter(typeof(JsonStringEnumConverter<RichEmbedKind>))]
+public enum RichEmbedKind
+{
+    CodePatch = 0,
+    SkillBundle = 1,
+    CiRun = 2,
+    CasFile = 3,
+    PinnedScreen = 4,
+    Poll = 5,
+}
+
+[GenerateSerializer, Alias("chat.rich-embed")]
+public sealed record RichEmbedDto(
+    [property: Id(0), JsonConverter(typeof(JsonStringEnumConverter<RichEmbedKind>))] RichEmbedKind Kind,
+    [property: Id(1)] string Title,
+    [property: Id(2), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Subtitle = null,
+    [property: Id(3), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetId = null,
+    [property: Id(4), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CasSha256 = null,
+    [property: Id(5), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PayloadJson = null,
+    [property: Id(6), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LanguageOrMime = null,
+    [property: Id(7)] long? SizeBytes = null);
 
 public sealed record ConversationInvite(BrainId Brain, ConversationId Conversation, string Title, AccountId By);
 

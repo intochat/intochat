@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using IntoChat.Chat;
-using IntoChat.Modules.Apps.Spaces;
 
 namespace IntoChat.Modules.Apps;
 
@@ -10,7 +9,6 @@ internal static partial class ChatMentionAndEmbedParser
     public sealed record ParsedMentions(
         string[] AllHandles,
         string[] UserOrAgentHandles,
-        SpaceRole[] MentionedRoles,
         bool MentionsHere,
         bool MentionsIno);
 
@@ -26,10 +24,9 @@ internal static partial class ChatMentionAndEmbedParser
     public static ParsedMentions ParseMentions(string? text)
     {
         var handles = SharedRoomAgentPolicy.ExtractMentions(text);
-        if (handles.Length == 0) { return new ParsedMentions([], [], [], MentionsHere: false, MentionsIno: false); }
+        if (handles.Length == 0) { return new ParsedMentions([], [], MentionsHere: false, MentionsIno: false); }
 
         var users = new List<string>();
-        var roles = new List<SpaceRole>();
         var mentionsHere = false;
         var mentionsIno = false;
 
@@ -37,15 +34,10 @@ internal static partial class ChatMentionAndEmbedParser
         {
             if (IsHereToken(raw)) { mentionsHere = true; continue; }
             if (IsInoToken(raw)) { mentionsIno = true; users.Add(raw); continue; }
-            if (Enum.TryParse<SpaceRole>(raw, ignoreCase: true, out var parsedRole))
-            {
-                if (!roles.Contains(parsedRole)) { roles.Add(parsedRole); }
-                continue;
-            }
             users.Add(raw);
         }
 
-        return new ParsedMentions(handles, [.. users], [.. roles], mentionsHere, mentionsIno);
+        return new ParsedMentions(handles, [.. users], mentionsHere, mentionsIno);
     }
 
     public static (string CleanText, RichEmbedDto[]? Embeds) ExtractEmbeds(string? rawText, AttachmentRef[]? attachments = null)
