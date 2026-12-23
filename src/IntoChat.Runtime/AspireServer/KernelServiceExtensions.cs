@@ -10,7 +10,6 @@ using IntoChat.ComputeFabric.Domain.Backends;
 using IntoChat.Host.Client;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
-using IntoChat.Host.Custody.PinVault;
 using IntoChat.Host.Execution;
 using IntoChat.Host.Modules;
 using IntoChat.Host.Http;
@@ -105,7 +104,7 @@ public static partial class ServerHostingExtensions
         ISiloBuilder silo, IHostApplicationBuilder builder, IntoChatOSServerBuilder definition,
         IntoChat.Modules.ModuleDescriptor[] modules)
     {
-        HostCustodyHosting.AddHostMasterKeyCustody(silo.Services, silo.Configuration);
+        CustodyHosting.AddIntoChatCustody(silo.Services, silo.Configuration);
         SovereignStorageHosting.PreConfigureSiloJournaling(silo);
         _ = silo.AddIntoChatOrleansHost();
         RegisterSiloCustodyAndSerialization(silo);
@@ -118,7 +117,6 @@ public static partial class ServerHostingExtensions
         }
 #endif
         _ = silo.AddIntoChatOS(modules);
-        SecretsBackendHosting.RegisterPinVaultProvider(PinVaultHostingRegistration.RegisterServices);
         SecretsBackendHosting.AddSecretsBackend(silo.Services, silo.Configuration);
         SecretsBackendHosting.AddOnePasswordCredentialVault(silo.Services, silo.Configuration);
         SecretsBackendHosting.AddVaultwardenCredentialVault(silo.Services, silo.Configuration);

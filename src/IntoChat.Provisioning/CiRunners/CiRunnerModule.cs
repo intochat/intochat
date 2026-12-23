@@ -2,7 +2,6 @@ using IntoChat.Modules;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
 using IntoChat.ComputeFabric.Domain;
-using IntoChat.Host.Custody.PinVault;
 using IntoChat.Host.Execution;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -78,11 +77,6 @@ public sealed partial class CiRunnersModule
             return new CiRunnerSchedulePolicy(sp.GetService<LocalPriorityScheduler>(), opts.MemoryFloorMiB, opts.PauseDuringVoiceCall);
         });
         services.TryAddSingleton(sp => CreateControlClient(sp, configuration));
-        services.TryAddSingleton(sp => new PinVaultProvisioner(
-            sp.GetService<IConfiguration>() ?? configuration,
-            sp.GetService<IPinVaultOuterEnvStrategy>(),
-            sp.GetService<IntoChat.Modules.Infrastructure.Secrets.Contracts.IPinVaultStatusReader>() ?? sp.GetService<PinVaultStatusReader>()));
-        services.TryAddSingleton<IntoChat.Modules.Infrastructure.Secrets.Contracts.IPinVaultProvisioner>(static sp => sp.GetRequiredService<PinVaultProvisioner>());
     }
 
     private static CiRunnerControlClient CreateControlClient(IServiceProvider sp, IConfiguration fallbackConfig)

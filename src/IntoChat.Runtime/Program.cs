@@ -1,28 +1,6 @@
-using IntoChat.Host.Custody.PinVault;
 using IntoChat.Host.Strategies;
 using IntoChat.Kernel;
 using IntoChat.Kernel.Composition.Kernel;
-
-if (args.Length > 0 && string.Equals(args[0], PinVaultCliLauncher.CustodyWrapFlag, StringComparison.Ordinal))
-{
-    Environment.ExitCode = await PinVaultCliLauncher.RunCustodyWrapAsync(
-        args,
-        Console.OpenStandardInput(),
-        Console.OpenStandardOutput(),
-        config: null,
-        CancellationToken.None);
-    return;
-}
-
-if (args.Length > 0 && string.Equals(args[0], PinVaultCliLauncher.PinReceiverFlag, StringComparison.Ordinal))
-{
-    Environment.ExitCode = await PinVaultCliLauncher.RunPinReceiverAsync(
-        args,
-        Console.OpenStandardInput(),
-        config: null,
-        CancellationToken.None);
-    return;
-}
 
 var isPid1 = args.Any(static a => string.Equals(a, "--pid1", StringComparison.Ordinal));
 WebApplication? app = null;
