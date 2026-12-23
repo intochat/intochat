@@ -1,16 +1,21 @@
 using IntoChat.Capabilities.Http;
+using IntoChat.Host.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Host.ServiceDefaults;
+namespace IntoChat.Host.Http;
 
 public static class EgressHosting
 {
-    public static EgressHost HostOf(IConfiguration configuration)
+    public static bool IsLocalHost(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return BindPolicy.IsLocal(configuration) ? EgressHost.OwnMachine : EgressHost.Hosted;
+        return !string.Equals(configuration[IntoChatOSNames.TopologyKey], IntoChatOSNames.TopologyCloud, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(configuration["DOTNET_RUNNING_IN_CONTAINER"], "true", StringComparison.OrdinalIgnoreCase);
     }
+
+    public static EgressHost HostOf(IConfiguration configuration)
+        => IsLocalHost(configuration) ? EgressHost.OwnMachine : EgressHost.Hosted;
 
     public static IServiceCollection AddOsEgressHost(this IServiceCollection services, IConfiguration configuration)
     {

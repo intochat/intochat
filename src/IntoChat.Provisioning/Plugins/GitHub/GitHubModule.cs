@@ -1,6 +1,6 @@
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Http;
 using IntoChat.Host.Webhooks;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Infrastructure.Contracts.Http;

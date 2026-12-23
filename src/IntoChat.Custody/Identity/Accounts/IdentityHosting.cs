@@ -4,7 +4,6 @@ using IntoChat.Host.Boot;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Host.ServiceDefaults;
 using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Identity.Directory;
 using IntoChat.Modules.Identity.Edge;
@@ -71,8 +70,6 @@ public static class IdentityHosting
         services.TryAddSingleton<IServiceAssertionSigner, ServiceAssertionSigner>();
         services.TryAddSingleton<IRequestThrottle>(provider =>
             new SlidingWindowThrottle(30, TimeSpan.FromMinutes(1), provider.GetRequiredService<TimeProvider>()));
-        services.TryAddSingleton<OpenPostureLoopback.OpenPostureExit>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, NetworkSignInGuard>());
     }
 
     private static void RegisterIdentityAuthentication(IServiceCollection services)

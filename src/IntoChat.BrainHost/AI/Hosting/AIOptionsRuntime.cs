@@ -1,4 +1,4 @@
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Http;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
 using Microsoft.Extensions.Configuration;

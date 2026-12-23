@@ -3,7 +3,7 @@ using System.Net.Sockets;
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Http;
 using IntoChat.Modules.Identity.Accounts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -57,7 +57,7 @@ internal sealed class LoopbackAgentProof(
     {
         if (!edgeOptions.Value.TrustLoopbackAgents
             || auth.Value.Posture != IdentityPosture.Open
-            || !BindPolicy.IsLocal(configuration)
+            || !EgressHosting.IsLocalHost(configuration)
             || http.Connection.RemoteIpAddress is not { } ip
             || !IsLoopback(ip)
             || !IsLocalPeerOrLocalGateway(http.Request.Headers))

@@ -6,7 +6,7 @@ using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Host.Directory;
 using IntoChat.Host.Http.OAuth;
 using IntoChat.Host.Modules;
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Http;
 using IntoChat.Invocation;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;

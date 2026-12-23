@@ -33,7 +33,7 @@ public static partial class AccountSession
     {
         ArgumentNullException.ThrowIfNull(app);
         var options = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
-        var openRegistration = NetworkSignInGuard.Configured(app.Services).OpenRegistration;
+        var openRegistration = app.Services.GetService<IOptions<IdentityHostOptions>>()?.Value.BuiltInPasswordEndpoints ?? false;
         app.Use((context, next) => ProcessSessionAsync(context, next, options, openRegistration));
         return app;
     }

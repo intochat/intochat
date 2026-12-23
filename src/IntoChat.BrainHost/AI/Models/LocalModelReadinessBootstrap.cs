@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using IntoChat.Host.Configuration;
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Http;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 using Microsoft.Extensions.Configuration;

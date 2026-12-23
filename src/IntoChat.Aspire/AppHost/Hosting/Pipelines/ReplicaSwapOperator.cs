@@ -1,7 +1,6 @@
 using IntoChat.Capabilities.Http;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Boot.Contracts;
-using IntoChat.Host.ServiceDefaults;
 using IntoChat.Release.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -111,7 +110,7 @@ internal sealed class AspireRollingReplicaOperator(
         http.Timeout = TimeSpan.FromSeconds(5);
         try
         {
-            using var drainResp = await http.PostAsync($"{directBaseUrl.TrimEnd('/')}{HealthProbes.DrainPath}", null, ct).ConfigureAwait(false);
+            using var drainResp = await http.PostAsync($"{directBaseUrl.TrimEnd('/')}/drain", null, ct).ConfigureAwait(false);
             if (drainResp.IsSuccessStatusCode && !string.IsNullOrWhiteSpace(gatewayBaseUrl))
             {
                 await WaitUntilRemovedFromGatewayAsync(http, gatewayBaseUrl, instanceName, ct).ConfigureAwait(false);

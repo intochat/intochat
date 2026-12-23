@@ -1,6 +1,6 @@
 using IntoChat.Capabilities.Compute;
 using IntoChat.Host.Configuration;
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Http;
 using IntoChat.Modules.AI.Media;
 using IntoChat.Modules.AI.Metering;
 using IntoChat.Modules.AI.Models;

@@ -4,8 +4,7 @@ using IntoChat.Mesh.Presentation;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Http;
 using IntoChat.Host.Modules;
-using IntoChat.Host.ServiceDefaults;
-using IntoChat.Kernel.Auth;
+using IntoChat.Runtime.Hosting;
 using IntoChat.Kernel.Platform;
 using IntoChat.Kernel.Sandbox;
 using IntoChat.Modules.Identity;
@@ -43,7 +42,7 @@ public static partial class ServerHostingExtensions
         MapCoreEndpoints(app, meshOptions);
         _ = app.MapIntoChatOSModules();
         _ = app.MapIntoChatOSPlatform();
-        _ = app.MapGrpcService<NeuronsGrpcService>().WithMetadata(IntoChat.Host.Http.Surface.GuestSurface.Door.Instance);
+        _ = app.MapGrpcService<NeuronsGrpcService>().WithMetadata(IntoChat.Capabilities.Identity.GuestSurface.Door.Instance);
         return app;
     }
 
@@ -83,7 +82,7 @@ public static partial class ServerHostingExtensions
 
     private static void MapCoreEndpoints(WebApplication app, MeshOptions? meshOptions)
     {
-        _ = app.MapDefaultEndpoints();
+        _ = app.MapRuntimeProbes();
         _ = app.MapDownloadHub();
         RuntimeShutdownEndpoints.Map(app);
         SandboxEdgeEndpoints.Map(app);

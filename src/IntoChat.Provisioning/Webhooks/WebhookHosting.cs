@@ -1,7 +1,8 @@
 using IntoChat.Capabilities.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Http.Webhooks;
-using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,7 +22,7 @@ public static class WebhookHosting
 
         services.AddOptions<WebhookOptions>().Bind(configuration.GetSection(WebhookOptions.Section));
         var options = configuration.GetSection(WebhookOptions.Section).Get<WebhookOptions>() ?? new WebhookOptions();
-        var local = !string.IsNullOrWhiteSpace(configuration[BindPolicy.TopologyKey]) && BindPolicy.IsLocal(configuration);
+        var local = !string.IsNullOrWhiteSpace(configuration[IntoChatOSNames.TopologyKey]) && EgressHosting.IsLocalHost(configuration);
         var mode = CloudflaredTunnel.ModeOf(options, local);
         RegisterCoreIngress(services, options, mode);
         if (mode != TunnelMode.Off)
