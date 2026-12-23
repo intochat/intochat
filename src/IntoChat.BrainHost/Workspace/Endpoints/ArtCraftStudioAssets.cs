@@ -6,7 +6,6 @@ using IntoChat.Modules.ArtCraft;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;
 
@@ -148,28 +147,12 @@ internal static partial class ArtCraftStudioAssets
     public static string ResolveContentType(string path)
         => ContentTypes.TryGetContentType(path, out var contentType) ? contentType : "application/octet-stream";
 
-    public static async Task<string?> ResolveOrInstallWasmBundleDirectoryAsync(ArtCraftAppDescriptor descriptor, IWebHostEnvironment? env, CancellationToken ct, ILogger? logger = null)
-    {
-        if (ResolveWasmBundleDirectory(descriptor, env) is { } existing) { return existing; }
-        if (string.IsNullOrWhiteSpace(descriptor.WebReleaseZipUrl)) { return null; }
-        var installed = await ArtCraftWasmBundleManager.EnsureInstalledAsync(descriptor, ct: ct, logger: logger).ConfigureAwait(false);
-        return installed.Installed ? installed.DirectoryPath : null;
-    }
-
     public static string? ResolveWebRootBundleDirectory(ArtCraftAppDescriptor descriptor, IWebHostEnvironment? env)
     {
         var webRoot = ResolveWebRoot(env);
         if (webRoot is null) { return null; }
         var dir = Path.Combine(webRoot, "artcraft", descriptor.Id);
         return File.Exists(Path.Combine(dir, "index.html")) ? dir : null;
-    }
-
-    private static string? ResolveWasmBundleDirectory(ArtCraftAppDescriptor descriptor, IWebHostEnvironment? env)
-    {
-        if (ResolveWebRootBundleDirectory(descriptor, env) is { } webRootDir) { return webRootDir; }
-        if (string.IsNullOrWhiteSpace(descriptor.WebReleaseVersion)) { return null; }
-        var cacheDir = Path.Combine(ArtCraftWasmBundleManager.GetCacheRootDirectory(), $"{descriptor.Id}-{descriptor.WebReleaseVersion}");
-        return File.Exists(Path.Combine(cacheDir, "index.html")) ? cacheDir : null;
     }
 
     private static string? ResolveWebRoot(IWebHostEnvironment? env)
