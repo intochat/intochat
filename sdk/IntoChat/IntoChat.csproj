@@ -20,7 +20,6 @@
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
     <PackageReference Include="QRCoder" />
-    <AdditionalFiles Include="Models/models.json" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.UI" />
