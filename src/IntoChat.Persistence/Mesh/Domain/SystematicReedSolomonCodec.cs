@@ -5,7 +5,7 @@ namespace IntoChat.Mesh.Domain;
 
 public sealed record ErasureStripeResult(byte[][] Slices, byte[] ErasureMerkleRoot, int OriginalLength);
 
-public sealed class SystematicReedSolomonCodec : IProofOfStorageVerifier
+public sealed class SystematicReedSolomonCodec
 {
     public const int DataShards = Gf256MatrixOps.DataShards;
     public const int ParityShards = Gf256MatrixOps.ParityShards;
@@ -86,36 +86,6 @@ public sealed class SystematicReedSolomonCodec : IProofOfStorageVerifier
         return [.. path];
     }
 
-    public ValueTask<StorageProofVerificationResult> VerifyProofAsync(
-        StorageProofChallenge challenge,
-        StorageProofResponse response,
-        ReadOnlyMemory<byte> expectedMerkleRoot,
-        CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        var validationError = ValidateProofInputs(challenge, response, expectedMerkleRoot.Span);
-        if (validationError is not null)
-        {
-            return ValueTask.FromResult(new StorageProofVerificationResult(false, validationError));
-        }
-
-        var computed = HashLeaf(response.LeafBlockData);
-        var idx = response.LeafBlockIndex;
-        foreach (var sibling in response.MerkleAuditPath)
-        {
-            if (sibling.Length != 32)
-            {
-                return ValueTask.FromResult(new StorageProofVerificationResult(false, "Audit path node must be 32 bytes."));
-            }
-
-            computed = (idx & 1) == 0 ? HashNode(computed, sibling) : HashNode(sibling, computed);
-            idx >>= 1;
-        }
-
-        var valid = CryptographicOperations.FixedTimeEquals(computed, expectedMerkleRoot.Span);
-        return ValueTask.FromResult(new StorageProofVerificationResult(valid, valid ? null : "Merkle root mismatch."));
-    }
-
     private static byte[][] SplitDataSlices(ReadOnlySpan<byte> stripe, int sliceLength)
     {
         var slices = new byte[TotalShards][];
@@ -146,21 +116,6 @@ public sealed class SystematicReedSolomonCodec : IProofOfStorageVerifier
             slices[DataShards + p] = parity;
         }
     }
-
-    private static string? ValidateProofInputs(
-        StorageProofChallenge challenge,
-        StorageProofResponse response,
-        ReadOnlySpan<byte> expectedRoot)
-        => (challenge.ShardCid != response.ShardCid || challenge.LeafBlockIndex != response.LeafBlockIndex)
-            ? "Challenge and response identifiers do not match."
-            : (challenge.LeafBlockSizeBytes != ProofBlockBytes || challenge.Nonce32.Length != 32)
-                ? "Challenge must specify 4 KiB leaf blocks and a 32-byte nonce."
-                : (response.LeafBlockData.Length == 0 || response.LeafBlockData.Length > ProofBlockBytes)
-                    ? "Leaf block data size is out of bounds."
-                    : (expectedRoot.Length != 32 || response.MerkleRootHash.Length != 32 ||
-                        !CryptographicOperations.FixedTimeEquals(response.MerkleRootHash, expectedRoot))
-                        ? "Merkle root hash does not match expected root."
-                        : null;
 
     private static List<int> CollectPresentIndices(byte[]?[] slices)
         => [.. Enumerable.Range(0, TotalShards).Where(i => slices[i] is not null).Take(DataShards)];

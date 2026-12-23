@@ -98,9 +98,9 @@ public sealed class MeshZeroTrustSecurityFacts
         var stolenAttempt = verifier.Verify(grant, eveSpki, MeshScopes.ShardReadWrite, consumeRateBudget: false);
         Assert.Equal(CapabilityGrantFailure.PeerCertificateMismatch, stolenAttempt.Failure);
 
-        // 2. Scope escalation (compute on a shard.rw grant) is rejected!
-        var computeAttempt = verifier.Verify(grant, bobSpki, MeshScopes.ComputeLlm, consumeRateBudget: false);
-        Assert.Equal(CapabilityGrantFailure.ScopeDenied, computeAttempt.Failure);
+        // 2. Scope escalation (envelope.relay on a shard.rw grant) is rejected!
+        var relayAttempt = verifier.Verify(grant, bobSpki, MeshScopes.EnvelopeRelay, consumeRateBudget: false);
+        Assert.Equal(CapabilityGrantFailure.ScopeDenied, relayAttempt.Failure);
 
         // 3. Quota overrun is rejected!
         var quotaAttempt = verifier.Verify(grant, bobSpki, MeshScopes.ShardReadWrite, projectedStorageBytes: 8192, consumeRateBudget: false);

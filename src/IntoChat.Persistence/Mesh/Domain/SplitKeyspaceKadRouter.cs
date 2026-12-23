@@ -108,11 +108,11 @@ public sealed class SplitKeyspaceKadRouter
         return candidates.Count <= count ? candidates : candidates.GetRange(0, count);
     }
 
-    public void PublishPublicKnowledgePack(ShardCid cid, ShardProtectionMode protectionMode, string providerEndpoint)
+    public void PublishPublicKnowledgePack(ShardCid cid, bool isPublic, string providerEndpoint)
     {
-        if (protectionMode != ShardProtectionMode.PublicSignedV1)
+        if (!isPublic)
         {
-            throw new InvalidOperationException("Only PublicSignedV1 knowledge packs may be published to the Public DHT.");
+            throw new InvalidOperationException("Only public knowledge packs may be published to the Public DHT.");
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(providerEndpoint);
