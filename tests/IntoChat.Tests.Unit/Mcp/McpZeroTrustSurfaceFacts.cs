@@ -30,7 +30,7 @@ public sealed class McpZeroTrustSurfaceFacts
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [$"{EdgeOptions.SectionName}:TrustLoopbackAgents"] = "true",
+                [$"{CallerAuthOptions.SectionName}:TrustLoopbackAgents"] = "true",
             })
             .Build();
 
@@ -65,7 +65,7 @@ public sealed class McpZeroTrustSurfaceFacts
         var edge = CreateEdgeAuthority();
         var brainId = new BrainId("brain-zero-trust");
         var ownerCaller = edge.Person("p-1", "a-1", brainId, "main");
-        var session = new EdgeSession(ownerCaller, CallerProofKinds.Loopback);
+        var session = new CallerSession(ownerCaller, CallerProofKinds.Loopback);
         var http = new DefaultHttpContext();
 
         var acting = McpCaller.Acting(edge, http, session);
@@ -83,7 +83,7 @@ public sealed class McpZeroTrustSurfaceFacts
         var brainId = new BrainId("brain-screen-filter");
         var ownerCaller = edge.Person("p-1", "a-1", brainId, "main");
         var http = new DefaultHttpContext();
-        EdgeSession.Set(http, new EdgeSession(ownerCaller, CallerProofKinds.Loopback));
+        CallerSession.Set(http, new CallerSession(ownerCaller, CallerProofKinds.Loopback));
         var accessor = new HttpContextAccessor { HttpContext = http };
         var mcpCaller = new McpCaller(accessor, Options.Create(new AuthOptions()), null!, edge);
 
@@ -138,10 +138,10 @@ public sealed class McpZeroTrustSurfaceFacts
         }
     }
 
-    private static EdgeAuthority CreateEdgeAuthority()
+    private static CallerAuthority CreateEdgeAuthority()
     {
-        var factory = typeof(EdgeAuthority).GetMethod("CreateInternal", BindingFlags.Static | BindingFlags.NonPublic)!;
-        return (EdgeAuthority)factory.Invoke(null, [null])!;
+        var factory = typeof(CallerAuthority).GetMethod("CreateInternal", BindingFlags.Static | BindingFlags.NonPublic)!;
+        return (CallerAuthority)factory.Invoke(null, [null])!;
     }
 
     private sealed class AllowSetCapabilityPolicy(IEnumerable<string> allowedAppIds) : IBrainCapabilityPolicy

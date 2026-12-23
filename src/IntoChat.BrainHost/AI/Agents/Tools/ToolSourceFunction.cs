@@ -14,7 +14,7 @@ internal sealed class ToolSourceFunction(
     string functionName,
     string description,
     JsonElement jsonSchema,
-    EdgeAuthority? edge,
+    CallerAuthority? edge,
     string conversation,
     Func<string, string, string, string, CancellationToken, Task<JsonElement?>> call) : AIFunction
 {

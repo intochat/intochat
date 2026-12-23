@@ -10,7 +10,7 @@ namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static class CoreScreenToolFactory
 {
-    public static IReadOnlyList<AIFunction> CreateCoreScreenTools(NeuronSurface restrictedSurface, EdgeAuthority? edge, string conversation)
+    public static IReadOnlyList<AIFunction> CreateCoreScreenTools(NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation)
     {
         var brainId = BrainKey.BrainOf(conversation);
         var directoryKey = string.IsNullOrWhiteSpace(brainId) ? IScreenDirectory.DefaultKey : IScreenDirectory.Key(brainId);
@@ -54,7 +54,7 @@ internal static class CoreScreenToolFactory
                 SerializerOptions = AgentToolSetJsonContext.Default.Options,
             });
 
-    private static AIFunction CreateComposeTool(NeuronSurface restrictedSurface, EdgeAuthority? edge, string conversation, string brainId)
+    private static AIFunction CreateComposeTool(NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation, string brainId)
         => AIFunctionFactory.Create(
             async (
                 [Description("ComposedViewSpec JSON: {\"screenId\":\"calc\",\"title\":\"Calculator\",\"nodes\":[{\"key\":\"d\",\"component\":\"Display/Text\",\"label\":\"0\"},{\"key\":\"b1\",\"component\":\"Control/Button\",\"label\":\"1\",\"value\":\"1\",\"actionKey\":\"digit\"}],\"actions\":[{\"actionKey\":\"digit\",\"targetContract\":\"screen.dynamic\",\"operation\":\"calc.digit\",\"consented\":true}]}.")] string specJson,
@@ -70,7 +70,7 @@ internal static class CoreScreenToolFactory
             });
 
     private static Task<object> InvokeComposeAsync(
-        NeuronSurface restrictedSurface, EdgeAuthority? edge, string conversation, string brainId, string specJson, string? screenId, CancellationToken ct)
+        NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation, string brainId, string specJson, string? screenId, CancellationToken ct)
     {
         if (specJson.TrimStart().StartsWith("<a2ui", StringComparison.OrdinalIgnoreCase))
         {
@@ -100,7 +100,7 @@ internal static class CoreScreenToolFactory
         });
     }
 
-    private static AIFunction CreateListTool(NeuronSurface restrictedSurface, EdgeAuthority? edge, string conversation, string directoryKey)
+    private static AIFunction CreateListTool(NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation, string directoryKey)
         => AIFunctionFactory.Create(
             async (CancellationToken ct = default) => await AgentTools.Marked(edge, conversation, async () =>
             {
@@ -109,7 +109,7 @@ internal static class CoreScreenToolFactory
             }).ConfigureAwait(false),
             new AIFunctionFactoryOptions { Name = CanonicalScreenTools.ListName, Description = CanonicalScreenTools.ListDescription, SerializerOptions = AgentToolSetJsonContext.Default.Options });
 
-    private static AIFunction CreateReadTool(NeuronSurface restrictedSurface, EdgeAuthority? edge, string conversation, string directoryKey)
+    private static AIFunction CreateReadTool(NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation, string directoryKey)
         => AIFunctionFactory.Create(
             async ([Description("Screen or app id (e.g. 'screen.dynamic', 'calc', 'settings').")] string appId, [Description("Optional instance id (defaults to 'main').")] string instanceId = "main", CancellationToken ct = default) =>
                 await AgentTools.Marked(edge, conversation, async () =>
@@ -126,7 +126,7 @@ internal static class CoreScreenToolFactory
                 SerializerOptions = AgentToolSetJsonContext.Default.Options,
             });
 
-    private static AIFunction CreateActTool(NeuronSurface restrictedSurface, EdgeAuthority? edge, string conversation, string directoryKey)
+    private static AIFunction CreateActTool(NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation, string directoryKey)
         => AIFunctionFactory.Create(
             async ([Description("Screen or app id.")] string appId, [Description("Control key to activate.")] string key, [Description("Optional value or action argument.")] string? value = null, [Description("Optional instance id (defaults to 'main').")] string instanceId = "main", CancellationToken ct = default) =>
                 await AgentTools.Marked(edge, conversation, async () =>

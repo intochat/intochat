@@ -56,7 +56,7 @@ internal static class SkillScenarioServices
         services.RemoveAll<IModelInference>();
         services.RemoveAll<IChatClient>();
         services.AddSingleton<IChatClient>(DeterministicScenarioChatClient.Instance);
-        services.RemoveAll<EdgeAuthority>();
+        services.RemoveAll<CallerAuthority>();
         services.AddSingleton(_ => box.Os!.Edge);
         services.RemoveAll<INeuronProxies>();
         services.AddSingleton(_ => box.Os!.Proxies);

@@ -57,7 +57,7 @@ internal static partial class HostEdgeShellRunner
 
     public static async Task ExecuteBackgroundAsync(
         IOrchestrator? orchestrator,
-        EdgeAuthority? edgeAuthority,
+        CallerAuthority? edgeAuthority,
         Caller caller,
         string workId,
         string command,

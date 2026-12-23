@@ -39,7 +39,7 @@ public sealed class SecretRedactor(IServiceProvider services) : ISecretRedactor
     private IDisposable? EnterOwnerScopeIfAppCaller()
     {
         if (services.GetService<ICallerAmbient>()?.Current is not { Actor: Actor.App app } caller) { return null; }
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         return edge?.Enter(edge.RelayedPerson(app.For.Principal, app.For.Account, caller.Brain));
     }
 

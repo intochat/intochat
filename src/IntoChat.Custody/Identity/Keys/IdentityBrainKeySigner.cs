@@ -30,7 +30,7 @@ public sealed class IdentityBrainKeySigner : IBrainKeySigner
 
     public async ValueTask<BrainPublicKeys> GetPublicKeysAsync(BrainId brainId, CancellationToken ct = default)
     {
-        var edge = _services.GetRequiredService<EdgeAuthority>();
+        var edge = _services.GetRequiredService<CallerAuthority>();
         using (edge.Enter(edge.Module(IdentityModule.Id, brainId)))
         {
             return await _resolveCrypto(_services, brainId).EnsurePublicKeys(ct).ConfigureAwait(false);
@@ -39,7 +39,7 @@ public sealed class IdentityBrainKeySigner : IBrainKeySigner
 
     public async ValueTask<byte[]> SignDataAsync(BrainId brainId, ReadOnlyMemory<byte> data, CancellationToken ct = default)
     {
-        var edge = _services.GetRequiredService<EdgeAuthority>();
+        var edge = _services.GetRequiredService<CallerAuthority>();
         using (edge.Enter(edge.Module(IdentityModule.Id, brainId)))
         {
             return await _resolveCrypto(_services, brainId).SignData(data.ToArray(), ct).ConfigureAwait(false);
@@ -48,7 +48,7 @@ public sealed class IdentityBrainKeySigner : IBrainKeySigner
 
     public async ValueTask<byte[]> DeriveSharedSecretAsync(BrainId brainId, ReadOnlyMemory<byte> peerEphemeralPublicKeySpki, CancellationToken ct = default)
     {
-        var edge = _services.GetRequiredService<EdgeAuthority>();
+        var edge = _services.GetRequiredService<CallerAuthority>();
         using (edge.Enter(edge.Module(IdentityModule.Id, brainId)))
         {
             return await _resolveCrypto(_services, brainId).DeriveSharedSecret(peerEphemeralPublicKeySpki.ToArray(), ct).ConfigureAwait(false);

@@ -155,7 +155,7 @@ public sealed class JarvisEngineeringDojoAndMultiStepFacts
         public void Dispose() { }
     }
 
-    private sealed class AmbientCaller(EdgeAuthority edge) : ICallerAmbient
+    private sealed class AmbientCaller(CallerAuthority edge) : ICallerAmbient
     {
         public Caller? Current => edge.Current;
     }

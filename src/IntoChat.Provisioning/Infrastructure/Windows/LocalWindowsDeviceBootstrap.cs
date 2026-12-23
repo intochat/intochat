@@ -63,7 +63,7 @@ internal sealed partial class LocalWindowsDeviceBootstrap(
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         if (!OperatingSystem.IsWindows()) { return false; }
 
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         var hasHumanUser = edge?.Current is { Actor: Actor.Person person, Brain.Value: var currentBrain }
             && !IntoChat.Capabilities.AppPrincipal.IsApp(person.Principal)
             && string.Equals(currentBrain, brainId, StringComparison.Ordinal);
@@ -122,7 +122,7 @@ internal sealed partial class LocalWindowsDeviceBootstrap(
         try
         {
             string[] brainIds;
-            var edge = services.GetService<EdgeAuthority>();
+            var edge = services.GetService<CallerAuthority>();
             using (edge?.Enter(edge.RelayedPerson(IntoChatOSNames.DefaultOwnerBrainId, IntoChatOSNames.DefaultOwnerBrainId, new BrainId(IntoChatOSNames.DefaultOwnerBrainId))))
             {
                 brainIds = await observer.Brains(ct).ConfigureAwait(false);

@@ -74,7 +74,7 @@ public sealed partial class OAuthCallback : IHttpSurface
             var exchange = context.RequestServices.GetRequiredService<OAuthTokenExchange>();
             var flow = context.RequestServices.GetRequiredService<OAuthLoginFlow>();
             var directory = context.RequestServices.GetRequiredService<IIdentityDirectoryPort>();
-            var edge = context.RequestServices.GetRequiredService<EdgeAuthority>();
+            var edge = context.RequestServices.GetRequiredService<CallerAuthority>();
             if (HttpCaller.Current(context)?.For is { } present && present.Principal != login.OwnerPrincipal) { throw new UnauthorizedAccessException("The login was begun by another person."); }
             var member = await directory.Membership(login.OwnerBrain, login.OwnerPrincipal, context.RequestAborted).ConfigureAwait(false)
                 ?? throw new UnauthorizedAccessException("The login's person is no longer a member of its brain.");

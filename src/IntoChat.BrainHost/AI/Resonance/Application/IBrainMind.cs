@@ -99,7 +99,7 @@ internal sealed class BrainResonanceCoordinatorMindHost(BrainResonanceCoordinato
     public ValueTask<JarvisReadinessScorecard> GetReadinessScorecard(BrainId brain) => new(coordinator.GetReadinessScorecard(brain));
 }
 
-internal sealed class BrainMindHost(IBrainMind mind, BrainId brain, EdgeAuthority? edge = null) : IBrainMindHost
+internal sealed class BrainMindHost(IBrainMind mind, BrainId brain, CallerAuthority? edge = null) : IBrainMindHost
 {
     private IDisposable? EnterScope()
         => edge?.Enter(edge.Module(AIModule.ModuleName, string.IsNullOrWhiteSpace(brain.Value) ? new BrainId("owner") : brain));

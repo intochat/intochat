@@ -20,7 +20,7 @@ public sealed class BrainKeyAvailabilityFacts
     {
         await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
         var keys = host.Services.GetRequiredService<BrainKeyAvailability>();
-        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = host.Services.GetRequiredService<CallerAuthority>();
 
         // A worker with only the brain id: no caller is stamped.
         Orleans.Runtime.RequestContext.Clear();

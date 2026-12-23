@@ -38,12 +38,12 @@ internal sealed class AuthorityNeurons(
             : callerServices.GetNeuron<T>(services, key);
 
     public IDisposable? Own()
-        => services.GetService(typeof(EdgeAuthority)) is EdgeAuthority { Current: null } edge
+        => services.GetService(typeof(CallerAuthority)) is CallerAuthority { Current: null } edge
             ? edge.Enter(edge.Module(IdentityModule.Id, BrainId.Kernel))
             : null;
 
     public IDisposable? AsIdentityModule()
-        => services.GetService(typeof(EdgeAuthority)) is EdgeAuthority edge
+        => services.GetService(typeof(CallerAuthority)) is CallerAuthority edge
             ? edge.Enter(edge.Module(IdentityModule.Id, BrainId.Kernel))
             : null;
 

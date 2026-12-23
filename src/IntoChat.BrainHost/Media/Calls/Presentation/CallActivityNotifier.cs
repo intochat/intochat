@@ -40,7 +40,7 @@ internal static class CallActivityNotifier
 
     private static async Task<IDisposable?> EnterHostScopeAsync(BrainId hostBrain, IServiceProvider services)
     {
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         if (edge is null) { return null; }
 
         var callers = services.GetService<ICallerAmbient>();

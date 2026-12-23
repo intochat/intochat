@@ -62,7 +62,7 @@ internal sealed class FeatureReconciler(
         }
         try
         {
-            using var kernelScope = services.GetService<EdgeAuthority>()?.EnterKernel(Id.Brain);
+            using var kernelScope = services.GetService<CallerAuthority>()?.EnterKernel(Id.Brain);
             var host = Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey));
             Func<string, IntoChat.Modules.Behaviors.ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
                 ? skillId => Brain.Get<IntoChat.Modules.Behaviors.ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId)))
@@ -164,7 +164,7 @@ internal sealed class FeatureBoot(
     private async Task ReconcileAsync(string brainId, CancellationToken stopping)
     {
         if (stopping.IsCancellationRequested) { return; }
-        var edge = plain.GetService<EdgeAuthority>();
+        var edge = plain.GetService<CallerAuthority>();
         try
         {
             using var module = edge?.Enter(edge.Module("apps.feature-boot", new BrainId(brainId)));

@@ -14,7 +14,7 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
     private readonly Func<IDirectory> _directory;
     private readonly TimeProvider _time;
     private readonly ICallerAmbient? _callers;
-    private readonly EdgeAuthority? _edge;
+    private readonly CallerAuthority? _edge;
     private readonly EphemeralBrainRegistry? _ephemeral;
     private readonly IBrainBirths? _births;
     private readonly IOptions<AuthOptions>? _auth;
@@ -23,7 +23,7 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
         AuthorityNeurons neurons,
         TimeProvider? time = null,
         ICallerAmbient? callers = null,
-        EdgeAuthority? edge = null,
+        CallerAuthority? edge = null,
         EphemeralBrainRegistry? ephemeral = null,
         IBrainBirths? births = null,
         IOptions<AuthOptions>? auth = null)
@@ -36,7 +36,7 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
         Func<IDirectory> directory,
         TimeProvider? time = null,
         ICallerAmbient? callers = null,
-        EdgeAuthority? edge = null,
+        CallerAuthority? edge = null,
         EphemeralBrainRegistry? ephemeral = null,
         IBrainBirths? births = null,
         IOptions<AuthOptions>? auth = null)
@@ -194,7 +194,7 @@ public static class OsDirectoryHosting
             sp.GetRequiredService<AuthorityNeurons>(),
             sp.GetService<TimeProvider>(),
             sp.GetService<ICallerAmbient>(),
-            sp.GetService<EdgeAuthority>(),
+            sp.GetService<CallerAuthority>(),
             sp.GetService<EphemeralBrainRegistry>(),
             sp.GetService<IBrainBirths>(),
             sp.GetService<IOptions<AuthOptions>>()));

@@ -212,7 +212,7 @@ public sealed class UnixSocketEdgeFacts
             Assert.True(dispatch.Handled, dispatch.Error);
             Assert.Null(dispatch.Error);
 
-            var edge = harness.KernelServices.GetRequiredService<EdgeAuthority>();
+            var edge = harness.KernelServices.GetRequiredService<CallerAuthority>();
             MemorySnapshot snapshot;
             using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(harness.Scope))))
             {

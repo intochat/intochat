@@ -55,7 +55,7 @@ internal sealed partial class AppMenuHost(
     {
         if (!Host.Primitives.AppRef.TryParse(key, out var appRef)) { return; }
         var brain = appRef.Brain.Value;
-        var edge = plain.GetService<IntoChat.Access.EdgeAuthority>();
+        var edge = plain.GetService<IntoChat.Access.CallerAuthority>();
         using var module = edge?.Enter(edge.Module("ai.app-menu", appRef.Brain));
         if (!_scanned.Contains(brain)) { await Scan(brain, key, version, cancellationToken); return; }
         var name = appRef.Name;

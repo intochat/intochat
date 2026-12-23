@@ -14,14 +14,14 @@ public sealed class CallerProofs(IEnumerable<ICallerProof> proofs)
 {
     private readonly IReadOnlyList<ICallerProof> _proofs = [.. proofs];
 
-    public EdgeSession? Prove(HttpContext http)
+    public CallerSession? Prove(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);
         foreach (var proof in _proofs)
         {
             if (proof.Prove(http) is { } caller)
             {
-                return new EdgeSession(caller, proof.Kind);
+                return new CallerSession(caller, proof.Kind);
             }
         }
 
@@ -29,19 +29,19 @@ public sealed class CallerProofs(IEnumerable<ICallerProof> proofs)
     }
 }
 
-public sealed record EdgeSession(Caller Caller, string Proof)
+public sealed record CallerSession(Caller Caller, string Proof)
 {
     public const string ProofClaim = "intoChat.proof";
 
     internal const string ItemKey = "IntoChatOS.Edge.Session";
 
-    public static EdgeSession? Current(HttpContext http)
+    public static CallerSession? Current(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);
-        return http.Items.TryGetValue(ItemKey, out var value) ? value as EdgeSession : null;
+        return http.Items.TryGetValue(ItemKey, out var value) ? value as CallerSession : null;
     }
 
-    internal static void Set(HttpContext http, EdgeSession session)
+    internal static void Set(HttpContext http, CallerSession session)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(session);

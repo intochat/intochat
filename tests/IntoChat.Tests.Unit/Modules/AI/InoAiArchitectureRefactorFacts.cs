@@ -306,7 +306,7 @@ public sealed class InoAiArchitectureRefactorFacts
         public void Dispose() { }
     }
 
-    private sealed class EdgeCallerAmbient(EdgeAuthority edge) : ICallerAmbient
+    private sealed class EdgeCallerAmbient(CallerAuthority edge) : ICallerAmbient
     {
         public Caller? Current => edge.Current;
     }

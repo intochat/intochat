@@ -38,7 +38,7 @@ internal sealed partial class FilesHost(
     internal static async Task EnsureDefaultLocalRootsAsync(IServiceProvider services, string brain, ILogger? logger = null)
     {
         var log = logger ?? services.GetRequiredService<ILogger<FilesHost>>();
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         using var module = edge?.Enter(edge.Module("apps.files", new BrainId(brain)));
         try
         {

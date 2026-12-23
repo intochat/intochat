@@ -6,19 +6,19 @@ namespace IntoChat.Capabilities.Identity;
 
 public sealed record BrainOwnerStamp(string PrincipalId, string AccountId, BrainId Brain)
 {
-    public Caller ToPersonCaller(EdgeAuthority edge)
+    public Caller ToPersonCaller(CallerAuthority edge)
     {
         ArgumentNullException.ThrowIfNull(edge);
         return edge.Person(PrincipalId, AccountId, Brain);
     }
 
-    public Caller ToRelayedCaller(EdgeAuthority edge, NeuronId via, bool inside = true)
+    public Caller ToRelayedCaller(CallerAuthority edge, NeuronId via, bool inside = true)
     {
         ArgumentNullException.ThrowIfNull(edge);
         return edge.RelayedPerson(PrincipalId, AccountId, Brain, via: via, inside: inside);
     }
 
-    public Caller ToAppCaller(EdgeAuthority edge, string appKey)
+    public Caller ToAppCaller(CallerAuthority edge, string appKey)
     {
         ArgumentNullException.ThrowIfNull(edge);
         return edge.App(appKey, new Actor.Person(PrincipalId, AccountId), Brain);

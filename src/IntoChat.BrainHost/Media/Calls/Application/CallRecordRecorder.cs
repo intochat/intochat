@@ -8,7 +8,7 @@ internal sealed partial class CallRecordRecorder(
     CallMemoryIndexer memory,
     TimeProvider clock,
     ILogger<CallRecordRecorder> logger,
-    EdgeAuthority? edge = null)
+    CallerAuthority? edge = null)
 {
     public async Task<CallRecordDto?> RecordAsync(
         BrainId host, string callId, string conversationId, string media, DateTimeOffset startedAt, DateTimeOffset endedAt,

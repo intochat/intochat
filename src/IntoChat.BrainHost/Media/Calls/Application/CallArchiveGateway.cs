@@ -6,7 +6,7 @@ namespace IntoChat.Modules.AI.Calls.Application;
 internal sealed class CallArchiveGateway(
     INeuronProxies brains,
     ICallerAmbient? callers = null,
-    EdgeAuthority? edge = null)
+    CallerAuthority? edge = null)
 {
     public async Task SaveHostedAsync(
         BrainId host,

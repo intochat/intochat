@@ -16,7 +16,7 @@ internal sealed record PublicHandleProfileView(
     string Handle, string DisplayName, string Bio, string AvatarUrl, PublicHandleExperienceCard[] Experiences);
 
 internal sealed partial class MarketplaceHandleLandingRenderer(
-    IGrainFactory grains, EdgeAuthority? edge = null, ILogger<MarketplaceHandleLandingRenderer>? logger = null) : IHandleLandingRenderer
+    IGrainFactory grains, CallerAuthority? edge = null, ILogger<MarketplaceHandleLandingRenderer>? logger = null) : IHandleLandingRenderer
 {
     public const string DefaultCsp = "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:";
 

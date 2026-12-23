@@ -18,7 +18,7 @@ public sealed class OwnerGrantCallerFacts : IAsyncLifetime
     private TestHost _os = null!;
     private IDirectory _directory = null!;
 
-    private EdgeAuthority Edge => _os.Edge;
+    private CallerAuthority Edge => _os.Edge;
 
     public async ValueTask InitializeAsync()
     {

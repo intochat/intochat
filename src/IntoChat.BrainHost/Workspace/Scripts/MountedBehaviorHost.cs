@@ -109,7 +109,7 @@ internal sealed partial class MountedBehaviorInstance(
 }
 
 internal sealed class MountedBehaviorBrain(
-    MountedBehaviorContext host, MountedBehaviorInstance instance, EdgeAuthority? edge, Caller? caller) : IBrain
+    MountedBehaviorContext host, MountedBehaviorInstance instance, CallerAuthority? edge, Caller? caller) : IBrain
 {
     private const int ReadPageSize = 128;
     private static readonly TimeSpan ArrivalWait = TimeSpan.FromSeconds(5);

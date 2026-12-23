@@ -9,7 +9,7 @@ public sealed class ConnectionStorage(
     IStorageUpload? uploads = null,
     IStorageWriteAuthorizer? authorizer = null,
     string? sandboxBadge = null,
-    IntoChat.Access.EdgeAuthority? edge = null) : IStorage
+    IntoChat.Access.CallerAuthority? edge = null) : IStorage
 {
     private readonly IStorage _remote = remote ?? throw new ArgumentNullException(nameof(remote));
     private readonly string? _prefix = connectionKey is null ? null : Root(connectionKey);

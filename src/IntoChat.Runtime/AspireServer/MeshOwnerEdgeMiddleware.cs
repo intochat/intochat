@@ -95,7 +95,7 @@ public static class MeshOwnerEdgeMiddleware
     {
         var identity = context.RequestServices.GetService<IIdentityClient>();
         var ownerStamp = await BrainOwners.ResolveOrFallbackStampAsync(identity, new BrainId(grant.IssuerBrainId), context.RequestAborted);
-        context.User = context.RequestServices.GetService<EdgeAuthority>() is { } edgeAuthority
+        context.User = context.RequestServices.GetService<CallerAuthority>() is { } edgeAuthority
             ? AccountSession.SessionUser(ownerStamp.ToPersonCaller(edgeAuthority))
             : new ClaimsPrincipal(new ClaimsIdentity(
             [

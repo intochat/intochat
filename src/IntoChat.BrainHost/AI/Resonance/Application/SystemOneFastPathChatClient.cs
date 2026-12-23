@@ -9,7 +9,7 @@ internal sealed class SystemOneFastPathChatClient(
     IChatClient innerClient,
     ResonanceContextProvider resonanceProvider,
     IServiceProvider? scopedServices,
-    EdgeAuthority? edge,
+    CallerAuthority? edge,
     Caller? capturedCaller,
     string conversationKey,
     string replyId,

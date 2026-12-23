@@ -121,16 +121,16 @@ public static class McpHosting
             return denied;
         }
 
-        var edge = http.RequestServices.GetRequiredService<EdgeAuthority>();
+        var edge = http.RequestServices.GetRequiredService<CallerAuthority>();
         using (edge.Enter(McpCaller.Acting(edge, http, session)))
         {
             return await next(context).ConfigureAwait(false);
         }
     }
 
-    private static EdgeSession? ResolveSession(HttpContext http)
+    private static CallerSession? ResolveSession(HttpContext http)
     {
-        var session = EdgeSession.Current(http);
+        var session = CallerSession.Current(http);
         if (session is not null)
         {
             return session;
@@ -138,6 +138,6 @@ public static class McpHosting
 
         var options = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthOptions>>().Value;
         _ = AccountSession.ResolveCaller(http, options);
-        return EdgeSession.Current(http);
+        return CallerSession.Current(http);
     }
 }

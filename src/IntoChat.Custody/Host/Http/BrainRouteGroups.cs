@@ -78,7 +78,7 @@ public static class BrainRouteGroups
     {
         ArgumentNullException.ThrowIfNull(http);
         if (caller is null || !string.Equals(caller.Brain.Value, brainId, StringComparison.Ordinal)) { return null; }
-        return http.RequestServices.GetService<EdgeAuthority>()?.Stand(caller, StandingOf(caller, MemberOf(http)), presentEdgeApp);
+        return http.RequestServices.GetService<CallerAuthority>()?.Stand(caller, StandingOf(caller, MemberOf(http)), presentEdgeApp);
     }
 
     public static Standing StandingOf(Caller caller, Member? member)
@@ -142,7 +142,7 @@ public static class BrainRouteGroups
         var brainId = http.Request.RouteValues["brainId"] as string;
         if (string.IsNullOrWhiteSpace(brainId)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
         if (await Decide(http, brainId).ConfigureAwait(false) is { } denied) { return denied; }
-        using (Stood(http, brainId) is { } stood ? http.RequestServices.GetService<EdgeAuthority>()?.Enter(stood) : null)
+        using (Stood(http, brainId) is { } stood ? http.RequestServices.GetService<CallerAuthority>()?.Enter(stood) : null)
         {
             return await next(context).ConfigureAwait(false);
         }

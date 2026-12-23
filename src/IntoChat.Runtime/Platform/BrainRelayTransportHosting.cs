@@ -136,7 +136,7 @@ public static class BrainRelayTransportHosting
             brain => !brain.IsSystem && (localBrain is null || brain == localBrain.Value),
             sp.GetRequiredService<IBrainKeySigner>(),
             keyLookup,
-            sp.GetRequiredService<EdgeAuthority>(),
+            sp.GetRequiredService<CallerAuthority>(),
             (target, call, ct) => sp.GetRequiredService<IOrleansNeuronInvoker>().InvokeAsync(target, call, ct),
             (target, call) => sp.GetRequiredService<IOrleansNeuronInvoker>().InvokeAsync(target, call, CancellationToken.None),
             sp.GetService<TimeProvider>() ?? TimeProvider.System,

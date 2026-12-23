@@ -13,7 +13,7 @@ internal sealed class SkillRegistryNeuron(
     IServiceProvider? services = null,
     IBehaviorScriptCompiler? compiler = null,
     ISkillVerifier? verifier = null,
-    EdgeAuthority? edge = null,
+    CallerAuthority? edge = null,
     IInstallationStore? ledger = null) : Neuron<SkillRegistryState>, ISkill
 {
     private string SkillId => IScriptCursor.Name(Id.Key.Trim());

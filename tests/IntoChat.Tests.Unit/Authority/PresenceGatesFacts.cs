@@ -17,7 +17,7 @@ public sealed class PresenceGatesFacts
 {
     private static readonly BrainId Brain = new(AccountSession.DefaultLogin);
     private static readonly BrainId Foreign = new("mallory");
-    private static EdgeAuthority Edge => TestEdge.Authority;
+    private static CallerAuthority Edge => TestEdge.Authority;
 
     [Fact]
     public void TheIntegrationOperatorIsThePersonInPersonOnly()

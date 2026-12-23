@@ -14,7 +14,7 @@ internal static partial class ToolSourceTools
     public const string ToolSourceContract = "IntoChat.Modules.Tools.IToolSource";
 
     public static Task<IReadOnlyList<AIFunction>> For(
-        NeuronSurface surface, IReadOnlyList<Type> contracts, EdgeAuthority? edge, string conversation, CancellationToken ct, ILogger? logger = null)
+        NeuronSurface surface, IReadOnlyList<Type> contracts, CallerAuthority? edge, string conversation, CancellationToken ct, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(surface);
         ArgumentNullException.ThrowIfNull(contracts);
@@ -22,7 +22,7 @@ internal static partial class ToolSourceTools
     }
 
     public static async Task<IReadOnlyList<AIFunction>> ForKeys(
-        NeuronSurface surface, IReadOnlyList<string> sourceKeys, EdgeAuthority? edge, string conversation, CancellationToken ct, ILogger? logger = null)
+        NeuronSurface surface, IReadOnlyList<string> sourceKeys, CallerAuthority? edge, string conversation, CancellationToken ct, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(surface);
         ArgumentNullException.ThrowIfNull(sourceKeys);
@@ -37,7 +37,7 @@ internal static partial class ToolSourceTools
 
     internal static async Task<IReadOnlyList<AIFunction>> ForKeys(
         Func<string, string, string, string, CancellationToken, Task<JsonElement?>> call,
-        IReadOnlyList<(string ContractName, string Key)> sources, EdgeAuthority? edge, string conversation, CancellationToken ct, ILogger? logger = null)
+        IReadOnlyList<(string ContractName, string Key)> sources, CallerAuthority? edge, string conversation, CancellationToken ct, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(call);
         ArgumentNullException.ThrowIfNull(sources);
@@ -61,7 +61,7 @@ internal static partial class ToolSourceTools
     internal static async Task<IReadOnlyList<AIFunction>> For(
         Func<string, CancellationToken, Task<IReadOnlyList<NeuronInstance>>> list,
         Func<string, string, string, string, CancellationToken, Task<JsonElement?>> call,
-        IReadOnlyList<Type> contracts, EdgeAuthority? edge, string conversation, CancellationToken ct, ILogger? logger = null)
+        IReadOnlyList<Type> contracts, CallerAuthority? edge, string conversation, CancellationToken ct, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(call);
@@ -94,7 +94,7 @@ internal static partial class ToolSourceTools
     private static async Task AppendContractInstancesAsync(
         Func<string, CancellationToken, Task<IReadOnlyList<NeuronInstance>>> list,
         Func<string, string, string, string, CancellationToken, Task<JsonElement?>> call,
-        string contractName, EdgeAuthority? edge, string conversation, HashSet<string> seenNames, List<AIFunction> tools, CancellationToken ct, ILogger log)
+        string contractName, CallerAuthority? edge, string conversation, HashSet<string> seenNames, List<AIFunction> tools, CancellationToken ct, ILogger log)
     {
         IReadOnlyList<NeuronInstance> instances;
         try { instances = await list(contractName, ct).ConfigureAwait(false); }

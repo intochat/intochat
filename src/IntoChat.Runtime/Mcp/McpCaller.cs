@@ -13,7 +13,7 @@ using ModelContextProtocol.Server;
 namespace IntoChat.Kernel.Mcp;
 
 [McpServerToolType]
-internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions> auth, IBrainObserver kernel, EdgeAuthority edge)
+internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions> auth, IBrainObserver kernel, CallerAuthority edge)
 {
     [McpServerTool(Name = NeuronSurfaceTools.ContextName), Description(NeuronSurfaceTools.ContextDescription)]
     public async Task<JsonObject> Context(CancellationToken cancellationToken)
@@ -26,7 +26,7 @@ internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions>
     internal Caller Stamp(string tool)
     {
         var context = http.HttpContext ?? throw new UnauthorizedAccessException("MCP requires an HTTP caller.");
-        var session = EdgeSession.Current(context);
+        var session = CallerSession.Current(context);
         var caller = session?.Caller
             ?? context.RequestServices.GetService<ICallerAmbient>()?.Current
             ?? AccountSession.ResolveCaller(context, auth.Value)
@@ -41,7 +41,7 @@ internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions>
         return acting;
     }
 
-    internal static Caller Acting(EdgeAuthority edge, HttpContext http, EdgeSession session)
+    internal static Caller Acting(CallerAuthority edge, HttpContext http, CallerSession session)
     {
         ArgumentNullException.ThrowIfNull(edge);
         ArgumentNullException.ThrowIfNull(http);
@@ -49,7 +49,7 @@ internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions>
         return AsAgent(edge, session.Caller);
     }
 
-    internal static Caller AsAgent(EdgeAuthority edge, Caller caller)
+    internal static Caller AsAgent(CallerAuthority edge, Caller caller)
     {
         ArgumentNullException.ThrowIfNull(edge);
         ArgumentNullException.ThrowIfNull(caller);

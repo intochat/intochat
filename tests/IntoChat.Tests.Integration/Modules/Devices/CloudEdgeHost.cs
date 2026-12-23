@@ -52,7 +52,7 @@ public sealed class CloudEdgeHost : IAsyncLifetime
     // The brain's owner mints a device code, as the shell does for a person the edge stood as the owner.
     public async Task<Code> MintAsync()
     {
-        var edge = Host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = Host.Services.GetRequiredService<CallerAuthority>();
         using (edge.Enter(IntoChat.Testing.TestCallers.Stand(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(Brain)), Standing.Owner)))
         {
             return await Host.Services.GetRequiredService<INeuronProxies>().Get<IDeviceEnrollment>(IDeviceEnrollment.Key(Brain)).Mint();

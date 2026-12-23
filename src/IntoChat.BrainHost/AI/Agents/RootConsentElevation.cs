@@ -81,7 +81,7 @@ internal static partial class RootConsentElevation
     }
 
     public static async Task<(object? Result, string Serialized, System.Runtime.ExceptionServices.ExceptionDispatchInfo? Fault)> ExecuteWithRootConsentAsync(
-        FunctionInvocationContext context, FunctionCallContent call, TurnPlan effectivePlan, EdgeAuthority? edge,
+        FunctionInvocationContext context, FunctionCallContent call, TurnPlan effectivePlan, CallerAuthority? edge,
         bool sensitiveTelemetry, IServiceProvider? services, Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, CancellationToken invCt)
     {
         var (result, serialized, fault) = await AgentToolCallMiddleware.ExecuteToolCallAsync(context, call, sensitiveTelemetry, invCt).ConfigureAwait(false);
@@ -109,7 +109,7 @@ internal static partial class RootConsentElevation
     }
 
     public static async Task<(object? Result, string Serialized, System.Runtime.ExceptionServices.ExceptionDispatchInfo? Fault)> ResumeWithGrantedRootAsync(
-        IServiceProvider? services, EdgeAuthority? edge, string brainId, string conversation, RootConsentDecision decision,
+        IServiceProvider? services, CallerAuthority? edge, string brainId, string conversation, RootConsentDecision decision,
         FunctionInvocationContext context, FunctionCallContent call, bool sensitiveTelemetry, CancellationToken invCt)
     {
         var brain = new BrainId(brainId);
@@ -119,7 +119,7 @@ internal static partial class RootConsentElevation
     }
 
     private static async Task ApplyGrantedRootLeaseAsync(
-        IServiceProvider? services, EdgeAuthority? edge, BrainId brain, string conversation, RootConsentDecision decision, CancellationToken ct)
+        IServiceProvider? services, CallerAuthority? edge, BrainId brain, string conversation, RootConsentDecision decision, CancellationToken ct)
     {
         var lease = services?.GetService<ISessionRootLease>();
         using var kernelScope = edge?.EnterKernel(brain);

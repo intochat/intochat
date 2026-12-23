@@ -19,7 +19,7 @@ internal sealed class ConnectionBindings(
     AuthorityNeurons neurons,
     IIdentityClient identity,
     ICallerAmbient callers,
-    EdgeAuthority edge,
+    CallerAuthority edge,
     IServiceProvider? services = null) : IConnectionBindings
 {
     public async ValueTask<bool> IsBound(string connectionKey, CancellationToken cancellationToken = default)

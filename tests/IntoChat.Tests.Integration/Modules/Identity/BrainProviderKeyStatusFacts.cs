@@ -20,7 +20,7 @@ public sealed class BrainProviderKeyStatusFacts
     {
         await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
         var status = host.Services.GetRequiredService<IBrainProviderKeyStatus>();
-        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = host.Services.GetRequiredService<CallerAuthority>();
         var entries = host.Services.GetRequiredService<IGrainFactory>().GetGrain<IBrainEntries>(host.Scope);
 
         using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(host.Scope))))
@@ -45,7 +45,7 @@ public sealed class BrainProviderKeyStatusFacts
     {
         await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
         var status = host.Services.GetRequiredService<IBrainProviderKeyStatus>();
-        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = host.Services.GetRequiredService<CallerAuthority>();
         var brain = new BrainId(host.Scope);
 
         // A person of this brain names another brain: the stamped caller's brain decides, not the argument.

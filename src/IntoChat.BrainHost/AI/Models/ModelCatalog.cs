@@ -237,7 +237,7 @@ public sealed class ModelCatalog
         if (brainId is null || !BrainScope.IsValidId(brainId) || _services.GetService<INeuronProxies>() is not { } proxies) { return null; }
         try
         {
-            var edge = _services.GetService<EdgeAuthority>();
+            var edge = _services.GetService<CallerAuthority>();
             using var own = edge?.Enter(edge.Module(AIModule.ModuleName, new BrainId(brainId)));
             return await proxies.Get<IUserSettings>(IUserSettings.Key(new BrainId(brainId))).Read().ConfigureAwait(false);
         }

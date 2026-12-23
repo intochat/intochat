@@ -67,7 +67,7 @@ public sealed class TestHost : IAsyncDisposable
         Options = options;
         _host = TestBrainHost.Create(options.DefaultBrain.Value);
         _brains.Add(options.DefaultBrain.Value);
-        Edge = EdgeAuthority.CreateInternal(new HarnessCallerCarrier());
+        Edge = CallerAuthority.CreateInternal(new HarnessCallerCarrier());
         Services = options.Services ?? new EmptyServiceProvider();
         Proxies = new NoopNeuronProxies();
     }
@@ -75,7 +75,7 @@ public sealed class TestHost : IAsyncDisposable
     public TestHostOptions Options { get; }
     public IBrain Brain => _host.Brain;
     public TestClock Clock => Options.Clock;
-    public EdgeAuthority Edge { get; }
+    public CallerAuthority Edge { get; }
     public IServiceProvider Services { get; }
     public INeuronProxies Proxies { get; }
 

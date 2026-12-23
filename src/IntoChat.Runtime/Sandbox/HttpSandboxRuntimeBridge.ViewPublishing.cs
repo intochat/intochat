@@ -36,7 +36,7 @@ internal sealed partial class HttpSandboxRuntimeBridge
         var identityClient = _services.GetService<IntoChat.Capabilities.Identity.IIdentityClient>();
         var stamp = await IntoChat.Capabilities.Identity.BrainOwners
             .ResolveOrFallbackStampAsync(identityClient, brainId, cancellationToken).ConfigureAwait(false);
-        var edge = _services.GetService<IntoChat.Access.EdgeAuthority>();
+        var edge = _services.GetService<IntoChat.Access.CallerAuthority>();
         using var inProc = edge?.EnterInProcess();
         using var callerScope = edge?.Enter(stamp.ToAppCaller(edge, appRef.Key));
         var viewId = new NeuronId(brainId, IntoChat.Modules.Flutter.UIVocabulary.ViewType, appRef.ViewPath);

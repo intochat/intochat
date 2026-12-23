@@ -22,7 +22,7 @@ internal sealed class InoLiveKitSessionHost(
     IVoiceClients voiceClients,
     INeuronProxies neuronProxies,
     IIntoChatOSBrains brains,
-    EdgeAuthority edge,
+    CallerAuthority edge,
     TimeProvider clock,
     ILogger<InoLiveKitSessionHost> logger,
     ConversationDefaults? defaults = null,

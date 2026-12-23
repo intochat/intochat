@@ -6,7 +6,7 @@ using IntoChat.Capabilities.Secrets;
 
 namespace IntoChat.Modules.AI;
 
-internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFactory? grains = null, EdgeAuthority? edge = null)
+internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFactory? grains = null, CallerAuthority? edge = null)
 {
     internal const string ModuleId = "ai";
 

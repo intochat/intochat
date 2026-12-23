@@ -182,7 +182,7 @@ internal static partial class ResonanceQueryService
 
     internal static Task<ResonanceSkillSynthesisOutcome> SynthesizeAndMountReactiveSkillAsync(
         IBrainMindHost mindHost, IBrain brain, INeuronContext context, BrainId brainId,
-        EdgeAuthority? edge, IServiceProvider? services, ILogger logger, string skillId, string goalSpecification, CancellationToken ct)
+        CallerAuthority? edge, IServiceProvider? services, ILogger logger, string skillId, string goalSpecification, CancellationToken ct)
         => ResonanceSkillSynthesisService.SynthesizeAndMountAsync(mindHost, brain, context, brainId, edge, services, logger, skillId, goalSpecification, ct);
 
     internal static Task<int> SyncMountedSkillsCoreAsync(IBrainMindHost mindHost, IBrain brain, INeuronContext context, BrainId brainId, ILogger logger, CancellationToken ct)

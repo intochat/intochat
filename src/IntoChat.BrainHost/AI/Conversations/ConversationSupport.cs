@@ -74,7 +74,7 @@ internal sealed class ConversationSupport(
     public IDisposable? ModuleOf(BrainId targetBrain)
     {
         if (targetBrain == id.Brain) { return null; }
-        var edge = services?.GetService<EdgeAuthority>();
+        var edge = services?.GetService<CallerAuthority>();
         return edge?.Enter(edge.Module(AIModule.ModuleName, targetBrain));
     }
 
@@ -228,13 +228,13 @@ internal sealed class ConversationSupport(
         return isOwner ? view : view with { Active = null, Runs = [], Blocked = false, Contexts = [] };
     }
 
-    internal static Caller HostCaller(EdgeAuthority edge, string principal, string account, NeuronId thread)
+    internal static Caller HostCaller(CallerAuthority edge, string principal, string account, NeuronId thread)
         => edge.RelayedPerson(principal, account, thread.Brain, via: thread, inside: true);
 
     private static IDisposable? OwnModuleIfForeignCore(IServiceProvider? services, INeuronContext context, NeuronId id)
     {
         if (context.Caller is { Brain: var b } && b == id.Brain) { return null; }
-        var edge = services?.GetService<EdgeAuthority>();
+        var edge = services?.GetService<CallerAuthority>();
         return edge?.Enter(edge.Module(IConversation.Type, id.Brain));
     }
 }

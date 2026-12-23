@@ -15,7 +15,7 @@ internal static partial class ResonanceSkillSynthesisService
 {
     public static async Task<ResonanceSkillSynthesisOutcome> SynthesizeAndMountAsync(
         IBrainMindHost mindHost, IBrain brain, INeuronContext context, BrainId brainId,
-        EdgeAuthority? edge, IServiceProvider? services, ILogger logger,
+        CallerAuthority? edge, IServiceProvider? services, ILogger logger,
         string skillId, string goalSpecification, CancellationToken ct)
     {
         var incomingCaller = context.Caller;
@@ -110,7 +110,7 @@ internal static partial class ResonanceSkillSynthesisService
     }
 
     private static async Task<SkillEvolutionOutcome> EvolveSkillAsync(
-        IBrain brain, BrainId brainId, EdgeAuthority? edge, IServiceProvider? services, Caller? incomingCaller,
+        IBrain brain, BrainId brainId, CallerAuthority? edge, IServiceProvider? services, Caller? incomingCaller,
         string normalizedId, SkillDraft draft, CancellationToken ct)
     {
         var skillKey = IScriptCursor.Name(normalizedId);

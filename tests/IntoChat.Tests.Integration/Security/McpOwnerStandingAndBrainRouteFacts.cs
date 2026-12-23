@@ -223,7 +223,7 @@ public sealed class McpOwnerStandingAndBrainRouteFacts(McpOwnerStandingAndBrainR
         return outcome is { Outcome: ConfirmationOutcome.Approved };
     }
 
-    private EdgeAuthority Edge() => Host.Services.GetRequiredService<EdgeAuthority>();
+    private CallerAuthority Edge() => Host.Services.GetRequiredService<CallerAuthority>();
 
     private Task<McpClient> McpClientAsync(string path, string? presenceToken)
     {
@@ -285,7 +285,7 @@ public sealed class McpOwnerStandingAndBrainRouteFacts(McpOwnerStandingAndBrainR
         public async ValueTask InitializeAsync()
             => Host = await EdgeKernelHarness.StartAsync(CancellationToken.None, settings: new Dictionary<string, string?>
             {
-                [EdgeOptions.SectionName + ":TrustLoopbackAgents"] = "true",
+                [CallerAuthOptions.SectionName + ":TrustLoopbackAgents"] = "true",
             });
 
         public async ValueTask DisposeAsync()

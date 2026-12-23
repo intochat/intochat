@@ -48,7 +48,7 @@ internal static class AuthPosture
         {
             builder.WithEnvironment(ModuleConfiguration.EnvironmentName(Key), posture);
             builder.WithEnvironment(context => context.EnvironmentVariables.TryAdd(
-                ModuleConfiguration.EnvironmentName(EdgeOptions.SectionName + ":TrustLoopbackAgents"),
+                ModuleConfiguration.EnvironmentName(CallerAuthOptions.SectionName + ":TrustLoopbackAgents"),
                 runMode ? "true" : "false"));
             if (runMode)
             {

@@ -53,7 +53,7 @@ internal static partial class McpServerSeeder
         McpConnectionSeed seed,
         CancellationToken cancellationToken)
     {
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         using var edgeScope = edge?.Enter(edge.RelayedPerson(ownerBrain.Value, ownerBrain.Value, ownerBrain));
         var id = IMcpToolConnection.NeuronIdOf(ownerBrain, seed.Name);
         var toolConnection = resolveToolConnection(id);

@@ -21,14 +21,14 @@ internal sealed class ThreadDirectoryRelayAuth(
     public IDisposable? OwnModuleIfForeign()
     {
         if (getCaller() is { Brain: var brain } && brain == ownBrain) { return null; }
-        var edge = services?.GetService(typeof(EdgeAuthority)) as EdgeAuthority;
+        var edge = services?.GetService(typeof(CallerAuthority)) as CallerAuthority;
         return edge?.Enter(edge.Module(Threads.Type, ownBrain));
     }
 
     public async Task<bool> IsFriendAsync(AccountId account)
     {
         if (services?.GetService(typeof(IFriendCheck)) is not IFriendCheck roster) { return false; }
-        var edge = services.GetService(typeof(EdgeAuthority)) as EdgeAuthority;
+        var edge = services.GetService(typeof(CallerAuthority)) as CallerAuthority;
         using var module = edge?.Enter(edge.Module(Threads.Type, ownBrain));
         return await roster.IsFriend(ownBrain, account.Value);
     }

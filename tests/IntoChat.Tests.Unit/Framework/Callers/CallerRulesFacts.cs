@@ -7,7 +7,7 @@ public sealed class CallerRulesFacts
 {
     private static readonly BrainId Brain = new("b1");
     private static readonly Actor.Person Alice = new("alice", "acc-1");
-    private static EdgeAuthority Edge => TestEdge.Authority;
+    private static CallerAuthority Edge => TestEdge.Authority;
 
     public static TheoryData<string> Kinds => ["person", "relayed", "agent", "app", "module", "scheduler", "kernel", "bob", "none"];
 

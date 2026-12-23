@@ -40,7 +40,7 @@ internal static class LiveKitSessionSetup
         string convKey, IConversation convSlot, TalkVoice talk, CallVoicePreferences? voicePreferences,
         VoiceLocalePolicy locale, ConversationFloor floor, CallRecord callRecord, LiveKitRoomParticipantTracker tracker,
         LiveKitTranscriptWriter transcripts, RoomDataChannelEventSink eventSink, IVoiceClients voiceClients,
-        INeuronProxies neuronProxies, IIntoChatOSBrains brains, EdgeAuthority edge, TimeProvider clock,
+        INeuronProxies neuronProxies, IIntoChatOSBrains brains, CallerAuthority edge, TimeProvider clock,
         ILogger logger, NeuronSurface? surface, Func<string?> lastUtterance, CancellationToken ct)
     {
         tracker.Session.Assistant = AssistantPresence.Answering;
@@ -93,7 +93,7 @@ internal static class LiveKitSessionSetup
         InoLiveKitSessionHost host, BrainId hostBrain, CallId roomId, string convKey, IConversation convSlot,
         TalkVoice talk, string? rawVoice, VoiceLocalePolicy locale, ConversationFloor floor, CallRecord callRecord,
         LiveKitRoomParticipantTracker tracker, LiveKitTranscriptWriter transcripts, RoomDataChannelEventSink eventSink,
-        LiveKitAudioEgressPipeline egress, INeuronProxies neuronProxies, IIntoChatOSBrains brains, EdgeAuthority edge,
+        LiveKitAudioEgressPipeline egress, INeuronProxies neuronProxies, IIntoChatOSBrains brains, CallerAuthority edge,
         TimeProvider clock, ILogger logger, NeuronSurface? surface, Func<string?> lastUtterance, CancellationToken ct)
     {
         var client = talk.Client!;

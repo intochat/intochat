@@ -127,7 +127,7 @@ internal static class StorageContentHosting
         var http = context.HttpContext;
         if (http.Request.RouteValues["brainId"] is not string brainId || !BrainId.IsValid(brainId)
             || HttpCaller.Current(http) is not { Actor: Actor.Person } current
-            || http.RequestServices.GetService<EdgeAuthority>() is not { } edge)
+            || http.RequestServices.GetService<CallerAuthority>() is not { } edge)
         {
             return await next(context).ConfigureAwait(false);
         }

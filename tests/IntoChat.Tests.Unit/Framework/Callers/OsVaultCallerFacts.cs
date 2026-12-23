@@ -19,7 +19,7 @@ public sealed class OsVaultCallerFacts : IAsyncLifetime
     private static readonly NeuronId Relay = new(Brain, "identity.secrets", "alice");
     private TestHost _os = null!;
 
-    private EdgeAuthority Edge => _os.Edge;
+    private CallerAuthority Edge => _os.Edge;
 
     private IVault Vault => _os.Get<IVault>(new NeuronId(Brain, IVault.Type, "alice"));
 

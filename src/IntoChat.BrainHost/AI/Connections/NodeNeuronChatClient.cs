@@ -9,7 +9,7 @@ internal sealed class NodeNeuronChatClient(
     IInferenceConnection connection,
     BrainId brain,
     string modelId,
-    EdgeAuthority? edge) : IChatClient
+    CallerAuthority? edge) : IChatClient
 {
     public async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,

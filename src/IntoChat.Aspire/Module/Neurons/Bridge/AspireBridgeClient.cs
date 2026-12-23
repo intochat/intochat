@@ -107,7 +107,7 @@ internal sealed partial class AspireBridgeClient(
     {
         var proxies = services.GetService<INeuronProxies>();
         if (proxies is null) { return; }
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         foreach (var brain in store.Brains)
         {
             try

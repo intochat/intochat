@@ -15,7 +15,7 @@ internal sealed partial class NeuronsGrpcService
     public override async Task<SynapsesReply> GetSynapses(BrainScopeRequest request, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         var brain = await OpenEngineBrainAsync(request.BrainId, context.CancellationToken);
         var synapses = await brain.GetSynapsesAsync(context.CancellationToken);
         var reply = new SynapsesReply();
@@ -26,7 +26,7 @@ internal sealed partial class NeuronsGrpcService
     public override async Task<SynapseProto> ConnectSynapse(ConnectSynapseRequest request, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         if (request.Synapse is null)
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, "synapse is required."));
@@ -41,7 +41,7 @@ internal sealed partial class NeuronsGrpcService
     public override async Task<DisconnectSynapseReply> DisconnectSynapse(DisconnectSynapseRequest request, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         var brain = await OpenEngineBrainAsync(request.BrainId, context.CancellationToken);
         await brain.DisconnectAsync(new SynapseId(request.SynapseId), context.CancellationToken);
         return new DisconnectSynapseReply { Disconnected = true };
@@ -50,7 +50,7 @@ internal sealed partial class NeuronsGrpcService
     public override async Task<SendSignalReply> SendSignal(SendSignalRequest request, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         if (!SandboxEdgeEndpoints.TryDecodeSignal(request.SignalName, request.PayloadJson, out var signal))
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, $"Unknown signal '{request.SignalName}'."));
@@ -64,7 +64,7 @@ internal sealed partial class NeuronsGrpcService
     public override async Task<BrainImpulseProto> AskSignal(AskSignalRequest request, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         if (!SandboxEdgeEndpoints.TryDecodeSignal(request.RequestSignalName, request.RequestPayloadJson, out var signal))
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, $"Unknown signal '{request.RequestSignalName}'."));
@@ -87,7 +87,7 @@ internal sealed partial class NeuronsGrpcService
     public override async Task PropagateSignal(SendSignalRequest request, IServerStreamWriter<BrainImpulseProto> responseStream, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         if (!SandboxEdgeEndpoints.TryDecodeSignal(request.SignalName, request.PayloadJson, out var signal))
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, $"Unknown signal '{request.SignalName}'."));
@@ -103,7 +103,7 @@ internal sealed partial class NeuronsGrpcService
     public override async Task<LearnOutcomeReply> LearnOutcome(LearnOutcomeRequest request, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         var brain = await OpenEngineBrainAsync(request.BrainId, context.CancellationToken);
         var cause = CauseId.Parse(request.CauseId, CultureInfo.InvariantCulture);
         await brain.LearnAsync(cause, new Outcome(request.Valence), context.CancellationToken);

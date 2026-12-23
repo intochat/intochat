@@ -124,7 +124,7 @@ internal static class IntegrationCatalogEndpoints
     }
 }
 
-internal sealed class OsOAuthIntegrationResolver(AuthorityNeurons neurons, IReadOnlyList<IntegrationSchema> schemas, EdgeAuthority edge) : IOAuthIntegrationResolver
+internal sealed class OsOAuthIntegrationResolver(AuthorityNeurons neurons, IReadOnlyList<IntegrationSchema> schemas, CallerAuthority edge) : IOAuthIntegrationResolver
 {
     public IIntegrationHandle Get(string integrationId) => new IntegrationHandle(integrationId, neurons, schemas, edge);
 }
@@ -142,11 +142,11 @@ internal sealed class ModuleIntegrations<
             throw new UnauthorizedAccessException($"Module '{typeof(TModule).Name}' has not declared Integration '{integrationId}'.");
         }
 
-        return new IntegrationHandle(integrationId, services.GetRequiredService<AuthorityNeurons>(), services.GetRequiredService<IReadOnlyList<IntegrationSchema>>(), services.GetRequiredService<EdgeAuthority>());
+        return new IntegrationHandle(integrationId, services.GetRequiredService<AuthorityNeurons>(), services.GetRequiredService<IReadOnlyList<IntegrationSchema>>(), services.GetRequiredService<CallerAuthority>());
     }
 }
 
-internal sealed class IntegrationHandle(string integrationId, AuthorityNeurons neurons, IReadOnlyList<IntegrationSchema> schemas, EdgeAuthority edge) : IIntegrationHandle
+internal sealed class IntegrationHandle(string integrationId, AuthorityNeurons neurons, IReadOnlyList<IntegrationSchema> schemas, CallerAuthority edge) : IIntegrationHandle
 {
     public string IntegrationId => integrationId;
     private IIntegration Integration => neurons.Integration(integrationId);

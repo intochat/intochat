@@ -18,7 +18,7 @@ public sealed class RouteRemintFacts
 {
     private static readonly BrainId Brain = new("ada");
     private static readonly BrainId Elsewhere = new("ada-elsewhere");
-    private static EdgeAuthority Edge => TestEdge.Authority;
+    private static CallerAuthority Edge => TestEdge.Authority;
     private static readonly string Storage = Convert.ToBase64String(Encoding.UTF8.GetBytes("local-disk/main")).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     public static TheoryData<string> NotInPerson => ["remote", "relayed", "delegated", "remote-moved", "relayed-moved", "delegated-moved"];

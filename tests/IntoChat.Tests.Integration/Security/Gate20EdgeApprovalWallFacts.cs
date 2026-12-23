@@ -362,7 +362,7 @@ public sealed class Gate20EdgeApprovalWallFacts(Gate20EdgeApprovalWallFacts.Edge
         }
     }
 
-    private static EdgeAuthority Edge(IServiceProvider services) => services.GetRequiredService<EdgeAuthority>();
+    private static CallerAuthority Edge(IServiceProvider services) => services.GetRequiredService<CallerAuthority>();
 
     private static async Task RaisePendingPlanAsync(
         IServiceProvider services,

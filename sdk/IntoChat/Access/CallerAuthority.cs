@@ -4,17 +4,17 @@ using System.Reflection;
 namespace IntoChat.Access;
 
 [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Instance authority fluent API.")]
-public sealed class EdgeAuthority
+public sealed class CallerAuthority
 {
     private readonly ICallerCarrier _carrier;
 
-    internal EdgeAuthority(ICallerCarrier carrier)
+    internal CallerAuthority(ICallerCarrier carrier)
     {
         ArgumentNullException.ThrowIfNull(carrier);
         _carrier = carrier;
     }
 
-    internal static EdgeAuthority CreateInternal(ICallerCarrier? carrier = null) =>
+    internal static CallerAuthority CreateInternal(ICallerCarrier? carrier = null) =>
         new(carrier ?? NullCarrier.Instance);
 
     private sealed class NullCarrier : ICallerCarrier

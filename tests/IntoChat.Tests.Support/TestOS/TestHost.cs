@@ -32,7 +32,7 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
         Clock = new TestClock(options.Start);
         Signals = new InMemorySignalStream();
         _journaledSignals = new JournalingSignalStream(Signals, RecordJournalImpulse);
-        Edge = new EdgeAuthority(TestCallerAmbient.Instance);
+        Edge = new CallerAuthority(TestCallerAmbient.Instance);
         IntoChat.Brains.CallerAdmission.Register(TestCallerAmbient.Instance);
         _ = _serviceCollection.AddLogging()
             .AddSingleton<TimeProvider>(Clock)
@@ -54,7 +54,7 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
     public TestClock Clock { get; }
     public InMemorySignalStream Signals { get; }
     public ICallerAmbient Callers { get; } = TestCallerAmbient.Instance;
-    public EdgeAuthority Edge { get; }
+    public CallerAuthority Edge { get; }
     public ServiceProvider OwnedServices { get { _ = EnsureProvider(); return _ownedProvider!; } }
     public IServiceProvider Services => EnsureProvider();
     public INeuronProxies Proxies => OwnedServices.GetRequiredService<INeuronProxies>();

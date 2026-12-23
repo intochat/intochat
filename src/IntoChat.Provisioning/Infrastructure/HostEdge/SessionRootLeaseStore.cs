@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 namespace IntoChat.Modules.Infrastructure.HostEdge;
 
 public sealed class SessionRootLeaseStore(
-    EdgeAuthority? edge = null,
+    CallerAuthority? edge = null,
     TimeProvider? timeProvider = null,
     IConfiguration? configuration = null) : ISessionRootLease
 {

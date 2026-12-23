@@ -26,7 +26,7 @@ namespace IntoChat.Modules.AI.Resonance.Application;
 [Reacts(typeof(IConversation), typeof(TurnSettled))]
 internal sealed partial class ResonanceFieldNeuron(
     BrainResonanceCoordinator? coordinator = null,
-    EdgeAuthority? edge = null,
+    CallerAuthority? edge = null,
     IServiceProvider? services = null,
     TimeProvider? clock = null,
     ILogger<ResonanceFieldNeuron>? logger = null,
@@ -125,7 +125,7 @@ internal sealed partial class ResonanceFieldNeuron(
     { RequireTrustedBrainCaller(); return PortableKnowledgeGraphService.ExportAsync(MindHost(), Brain, Context, Id.Brain, packId, domainPrefix, minQualityScore, _clock, ct); }
 
     public Task<int> ImportKnowledgeGraph(PortableKnowledgeGraph graph, bool mountScripts = true, CancellationToken ct = default)
-    { RequireTrustedBrainCaller(); return PortableKnowledgeGraphService.ImportAsync(MindHost(), Brain, Context, Id.Brain, graph, mountScripts, edge ?? services?.GetService<EdgeAuthority>(), services, ct); }
+    { RequireTrustedBrainCaller(); return PortableKnowledgeGraphService.ImportAsync(MindHost(), Brain, Context, Id.Brain, graph, mountScripts, edge ?? services?.GetService<CallerAuthority>(), services, ct); }
 
     [Interleaves]
     public Task<GiSourceIngestionOutcome> IngestSource(string rootPath, string? focusTopic = null, int maxFiles = 256, bool useTeacherModel = true, CancellationToken ct = default)
@@ -164,7 +164,7 @@ internal sealed partial class ResonanceFieldNeuron(
         if (host is not null) { return _resolvedHost = host; }
         if (IsAttached && Context.ClassOf(BrainMindNeuron.NeuronType) is not null)
         {
-            var authority = edge ?? services?.GetService<EdgeAuthority>();
+            var authority = edge ?? services?.GetService<CallerAuthority>();
             var mindProxy = Context.Get<IBrainMind>(new NeuronId(Id.Brain, BrainMindNeuron.NeuronType, BrainMindNeuron.DefaultKey));
             return _resolvedHost = new BrainMindHost(mindProxy, Id.Brain, authority);
         }

@@ -43,7 +43,7 @@ internal static class LocalBrainToolAuth
             return false;
         }
 
-        if (EdgeSession.Current(http) is not { Proof: var proof }
+        if (CallerSession.Current(http) is not { Proof: var proof }
             || (!string.Equals(proof, CallerProofKinds.Presence, StringComparison.Ordinal)
                 && !string.Equals(proof, CallerProofKinds.Loopback, StringComparison.Ordinal))) { return false; }
 

@@ -14,7 +14,7 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Identity.Accounts;
 
-internal sealed class BrainBirths(AuthorityNeurons neurons, EdgeAuthority edge) : IBrainBirths
+internal sealed class BrainBirths(AuthorityNeurons neurons, CallerAuthority edge) : IBrainBirths
 {
     public async Task<Member> Born(BrainProvision provision)
     {
@@ -42,7 +42,7 @@ internal sealed class BrainBirths(AuthorityNeurons neurons, EdgeAuthority edge) 
     }
 }
 
-internal sealed class BrainOwnerDispatch(IIdentityClient identity, EdgeAuthority edge) : IBrainOwnerDispatch
+internal sealed class BrainOwnerDispatch(IIdentityClient identity, CallerAuthority edge) : IBrainOwnerDispatch
 {
     public Task<bool> RunAsync(string brainId, string originKey, Func<Task> work, object? trace = null, CancellationToken cancellationToken = default)
         => RunAsync(brainId, originKey, work, trace as Trace, cancellationToken);
@@ -163,7 +163,7 @@ internal abstract class IntoChatSchemeHandlerBase(
     }
 }
 
-internal sealed class LocalEdgeAuthHandler(
+internal sealed class LocalCallerAuthHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, Edge.CallerProofs proofs)
     : IntoChatSchemeHandlerBase(options, logger, encoder)
 {
@@ -179,7 +179,7 @@ internal sealed class LocalEdgeAuthHandler(
         var ticket = CreateTicket(person.Principal, person.Account, session.Caller.Brain.Value, Scheme.Name);
         if (ticket.Principal.Identity is ClaimsIdentity identity)
         {
-            identity.AddClaim(new Claim(Edge.EdgeSession.ProofClaim, session.Proof));
+            identity.AddClaim(new Claim(Edge.CallerSession.ProofClaim, session.Proof));
         }
 
         return AuthenticateResult.Success(ticket);

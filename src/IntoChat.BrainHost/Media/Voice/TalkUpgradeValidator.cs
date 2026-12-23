@@ -109,7 +109,7 @@ internal static class TalkUpgradeValidator
             return false;
         }
         caller = redeemed;
-        if (stampedCaller is null) { ticketCallerScope = http.RequestServices.GetRequiredService<EdgeAuthority>().Enter(caller); }
+        if (stampedCaller is null) { ticketCallerScope = http.RequestServices.GetRequiredService<CallerAuthority>().Enter(caller); }
         return true;
     }
 

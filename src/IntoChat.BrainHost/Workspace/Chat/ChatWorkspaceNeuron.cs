@@ -115,7 +115,7 @@ internal sealed partial class ChatWorkspaceNeuron(ILogger<ChatWorkspaceNeuron> l
         var capturedPerson = Context.Caller is { Actor: Actor.Person } pc ? pc : null;
         var ownerFor = Context.Caller?.For;
         var proxies = services.GetService<INeuronProxies>();
-        var authority = services.GetService<EdgeAuthority>();
+        var authority = services.GetService<CallerAuthority>();
         var hasSkills = Context.ClassOf("workspace.skill") is not null;
         if (proxies is null || authority is null) { Interlocked.Exchange(ref _defaultBehaviorsMountState, 0); return; }
 

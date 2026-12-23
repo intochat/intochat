@@ -78,7 +78,7 @@ public sealed class RoomChecklistApp : AggregateScreen<RoomChecklistState>
             return null;
         }
 
-        var edge = _services?.GetService(typeof(EdgeAuthority)) as EdgeAuthority;
+        var edge = _services?.GetService(typeof(CallerAuthority)) as CallerAuthority;
         return edge?.Enter(edge.Module(Alias, Id.Brain));
     }
 

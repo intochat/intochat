@@ -12,7 +12,7 @@ namespace IntoChat.Modules.Infrastructure.HostEdge;
 internal sealed class HostEdgeShellNeuron(
     HostEdgeRootResolver rootResolver,
     IToolEnvironmentProbe? environmentProbe = null,
-    EdgeAuthority? edge = null,
+    CallerAuthority? edge = null,
     ILogger<HostEdgeShellNeuron>? logger = null) : Neuron, IShell
 {
     [Interleaves, CallTimeout(300_000)]

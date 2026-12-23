@@ -7,7 +7,7 @@ namespace IntoChat.Modules.Apps;
 
 internal sealed class AppPublicationCollaborator(
     TimeProvider clock,
-    EdgeAuthority? edge,
+    CallerAuthority? edge,
     Func<IMarketplace> marketplace,
     Func<AppState> readState,
     Func<string> appName,

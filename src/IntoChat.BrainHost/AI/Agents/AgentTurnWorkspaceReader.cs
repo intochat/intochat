@@ -16,7 +16,7 @@ namespace IntoChat.Modules.AI.Agents;
 internal static partial class AgentTurnWorkspaceReader
 {
     public static async Task<bool> IsNativeWebSearchEnabledAsync(
-        NeuronSurface restricted, EdgeAuthority? edge, string conversation, ILogger logger, CancellationToken ct)
+        NeuronSurface restricted, CallerAuthority? edge, string conversation, ILogger logger, CancellationToken ct)
     {
         var brain = edge?.Current?.Brain.Value ?? BrainKey.BrainOf(conversation);
         var key = string.IsNullOrWhiteSpace(brain) ? "{brain}/" + IWebSearch.DefaultKey : brain + "/" + IWebSearch.DefaultKey;

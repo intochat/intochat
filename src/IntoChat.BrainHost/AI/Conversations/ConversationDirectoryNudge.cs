@@ -86,7 +86,7 @@ internal sealed partial class ConversationDirectoryNudge(
 
     private async ValueTask<Caller?> ResolveHostRelayCallerAsync()
     {
-        if (services?.GetService<EdgeAuthority>() is not { } edge) { return null; }
+        if (services?.GetService<CallerAuthority>() is not { } edge) { return null; }
         if (context.Caller is { Brain: var sameBrain } && sameBrain == id.Brain && context.Caller.For is { } samePerson
             && !string.IsNullOrWhiteSpace(samePerson.Principal) && !string.IsNullOrWhiteSpace(samePerson.Account))
         {
@@ -102,7 +102,7 @@ internal sealed partial class ConversationDirectoryNudge(
     }
 
     private IDisposable? EnterHostRelayScope(Caller? caller)
-        => caller is not null && services?.GetService<EdgeAuthority>() is { } edge ? edge.Enter(caller) : null;
+        => caller is not null && services?.GetService<CallerAuthority>() is { } edge ? edge.Enter(caller) : null;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "reading host profile display name for DM invite")]
     private static partial void WarnReadingHostProfile(ILogger logger, Exception exception);

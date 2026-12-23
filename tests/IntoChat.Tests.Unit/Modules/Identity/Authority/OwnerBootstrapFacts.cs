@@ -117,7 +117,7 @@ public sealed class OwnerBootstrapFacts
         public Task<Member> Born(BrainProvision provision) => Task.FromResult(provision.Member);
     }
 
-    internal sealed class TestIdentityClient(IDirectory directory, EdgeAuthority edge) : IIdentityClient
+    internal sealed class TestIdentityClient(IDirectory directory, CallerAuthority edge) : IIdentityClient
     {
         // As LocalIdentityClient: platform calls run as the kernel; owner methods keep the stamped owner.
         private async Task<T> AsDirectory<T>(Func<Task<T>> call)

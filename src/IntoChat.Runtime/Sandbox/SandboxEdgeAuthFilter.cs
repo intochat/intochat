@@ -79,7 +79,7 @@ internal static partial class SandboxEdgeEndpoints
 
     private static async Task<IntoChat.Access.Caller?> CreateEdgeCallerAsync(VerifiedAppToken identity, IServiceProvider services)
     {
-        var edge = services.GetService<IntoChat.Access.EdgeAuthority>();
+        var edge = services.GetService<IntoChat.Access.CallerAuthority>();
         if (edge is null)
         {
             return null;

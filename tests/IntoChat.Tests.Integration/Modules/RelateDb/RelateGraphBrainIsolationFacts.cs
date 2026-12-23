@@ -22,7 +22,7 @@ public sealed class RelateGraphBrainIsolationFacts
     public async Task A_write_by_brain_A_never_reaches_brain_B()
     {
         await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct, dashboard: true);
-        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = host.Services.GetRequiredService<CallerAuthority>();
         var graphs = host.Services.GetRequiredService<IRelateGraphs>();
         var alice = new BrainId("alice-relate");
         // Brain B is the brain this host serves and the kernel owner's: the one brain the studio opens.

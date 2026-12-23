@@ -13,7 +13,7 @@ public sealed class KernelInvocationSink(
     IServiceProvider services,
     string caller,
     Func<NeuronId, RuntimeInvocation, Task>? streamAccess = null,
-    EdgeAuthority? edge = null) : IInvocationSink
+    CallerAuthority? edge = null) : IInvocationSink
 {
     public const string CallerKey = "db.caller";
 
@@ -25,7 +25,7 @@ public sealed class KernelInvocationSink(
         return new(
             services,
             caller,
-            edge: services.GetService<EdgeAuthority>());
+            edge: services.GetService<CallerAuthority>());
     }
 
     internal static void Register(Type contract) => Contracts.TryAdd(NeuronProxy.ContractName(contract), contract);

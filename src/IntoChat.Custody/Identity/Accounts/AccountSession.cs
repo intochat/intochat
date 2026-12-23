@@ -126,20 +126,20 @@ public static partial class AccountSession
 
         if (FromUser(context) is { } userCaller)
         {
-            EdgeSession.Set(context, new EdgeSession(userCaller, ProofOf(context)));
+            CallerSession.Set(context, new CallerSession(userCaller, ProofOf(context)));
             return userCaller;
         }
 
         var services = context.RequestServices;
-        if (services?.GetService<EdgeAuthority>() is not null && services.GetService<CallerProofs>() is { } proofs)
+        if (services?.GetService<CallerAuthority>() is not null && services.GetService<CallerProofs>() is { } proofs)
         {
             if (proofs.Prove(context) is not { } proved) { return null; }
-            EdgeSession.Set(context, proved);
+            CallerSession.Set(context, proved);
             return proved.Caller;
         }
 
         var resolved = ResolvePrincipal(context, options.Posture, BasicCredential.FromOptions(options));
-        if (resolved is not null) { EdgeSession.Set(context, new EdgeSession(resolved, CallerProofKinds.Declared)); }
+        if (resolved is not null) { CallerSession.Set(context, new CallerSession(resolved, CallerProofKinds.Declared)); }
         return resolved;
     }
 
@@ -160,7 +160,7 @@ public static partial class AccountSession
     }
 
     private static string ProofOf(HttpContext context)
-        => context.User.FindFirst(EdgeSession.ProofClaim)?.Value ?? CallerProofKinds.Cookie;
+        => context.User.FindFirst(CallerSession.ProofClaim)?.Value ?? CallerProofKinds.Cookie;
 
     internal static string DefaultBrain(string accountId, string? claimBrain)
     {
@@ -171,14 +171,14 @@ public static partial class AccountSession
     internal static IdentityHostOptions IdentityOf(HttpContext context)
         => context.RequestServices?.GetService<IOptions<IdentityHostOptions>>()?.Value ?? DefaultIdentity;
 
-    internal static Caller ForMember(EdgeAuthority edge, Member member)
+    internal static Caller ForMember(CallerAuthority edge, Member member)
     {
         ArgumentNullException.ThrowIfNull(edge);
         ArgumentNullException.ThrowIfNull(member);
         return edge.Person(member.PrincipalId, member.AccountId, new BrainId(member.BrainId));
     }
 
-    private static EdgeAuthority Edge(HttpContext context) => context.RequestServices.GetRequiredService<EdgeAuthority>();
+    private static CallerAuthority Edge(HttpContext context) => context.RequestServices.GetRequiredService<CallerAuthority>();
 
     private static Caller? ResolvePrincipal(HttpContext context, IdentityPosture? posture, BasicCredential? credential)
     {

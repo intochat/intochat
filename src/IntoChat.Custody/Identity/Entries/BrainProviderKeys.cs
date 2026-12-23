@@ -5,7 +5,7 @@ using IntoChat.Capabilities.Secrets;
 
 namespace IntoChat.Modules.Identity.Entries;
 
-internal sealed class BrainProviderKeys(IGrainFactory grains, EdgeAuthority edge) : IBrainProviderKeys
+internal sealed class BrainProviderKeys(IGrainFactory grains, CallerAuthority edge) : IBrainProviderKeys
 {
     public async Task<string?> Release(string brainId, string providerId, CancellationToken cancellationToken = default)
     {
@@ -22,7 +22,7 @@ internal sealed class BrainProviderKeys(IGrainFactory grains, EdgeAuthority edge
     }
 }
 
-internal sealed class BrainProviderKeyStatus(IGrainFactory grains, EdgeAuthority edge) : IBrainProviderKeyStatus
+internal sealed class BrainProviderKeyStatus(IGrainFactory grains, CallerAuthority edge) : IBrainProviderKeyStatus
 {
     public async Task<string[]> Configured(string brainId, CancellationToken cancellationToken = default)
     {

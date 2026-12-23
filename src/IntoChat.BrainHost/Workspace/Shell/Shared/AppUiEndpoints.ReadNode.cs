@@ -22,7 +22,7 @@ internal static partial class AppUiEndpoints
     internal static async Task<IResult> ReadNode(
         string kind, string name, INeuronProxies brain, string scope, CancellationToken ct,
         ILogger? logger = null, IHostedAppTypes? hosted = null, Caller? caller = null,
-        IScreenTargetResolver? resolver = null, IHostedNeuronTypes? hostedNeurons = null, EdgeAuthority? edge = null)
+        IScreenTargetResolver? resolver = null, IHostedNeuronTypes? hostedNeurons = null, CallerAuthority? edge = null)
     {
         if (kind == UIVocabulary.ConfirmationType)
         {
@@ -165,7 +165,7 @@ internal static partial class AppUiEndpoints
 
     private static async Task<IResult> ReadForeignShareableNodeAsync(
         string kind, string name, INeuronProxies brain, string scope, Caller? caller,
-        IHostedNeuronTypes? hostedNeurons, EdgeAuthority? edge, CancellationToken ct)
+        IHostedNeuronTypes? hostedNeurons, CallerAuthority? edge, CancellationToken ct)
     {
         if (!string.Equals(kind, UIVocabulary.ViewType, StringComparison.Ordinal)
             || !TryParseForeignScreenAddress(scope, name, out var foreignBrain, out var foreignType, out var foreignKey))

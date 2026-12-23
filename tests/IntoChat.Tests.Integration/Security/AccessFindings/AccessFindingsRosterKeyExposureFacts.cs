@@ -26,7 +26,7 @@ public sealed class AccessFindingsRosterKeyExposureFacts
     public async Task InspectingTheFriendsRoster_DoesNotRevealPrivateSigningOrExchangeKeys()
     {
         await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
-        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = host.Services.GetRequiredService<CallerAuthority>();
         var brain = new BrainId(host.Scope);
 
         // Generate the roster key pair exactly as the product does, as the brain's own owner person.

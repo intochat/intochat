@@ -111,7 +111,7 @@ internal sealed partial class InstallationActivationProjection(
         }
     }
 
-    private IDisposable? Enter() => services.GetService<EdgeAuthority>() is { } edge ? edge.Enter(edge.Kernel(Id.Brain)) : null;
+    private IDisposable? Enter() => services.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Kernel(Id.Brain)) : null;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Activation failed for '{Capability}'; the installation stays recorded and the fault is observable.")]
     private static partial void WarnActivationFailed(ILogger logger, Exception error, string capability);

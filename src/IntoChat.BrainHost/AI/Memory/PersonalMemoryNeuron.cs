@@ -16,12 +16,12 @@ internal sealed partial class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalo
     private readonly IVectorMemoryIndex _index;
     private readonly IBrainGraphStore? _graphStore;
     private readonly EpisodeMemoryPipeline _pipeline;
-    private readonly EdgeAuthority? _edgeAuthority;
+    private readonly CallerAuthority? _edgeAuthority;
     private readonly ILogger _logger;
 
     public PersonalMemoryNeuron(
         IVectorMemoryIndex? index = null,
-        EdgeAuthority? edgeAuthority = null,
+        CallerAuthority? edgeAuthority = null,
         IBrainGraphStore? graphStore = null,
         IOsKnowledgeIngestor? ingestor = null,
         ILogger<PersonalMemoryNeuron>? logger = null,

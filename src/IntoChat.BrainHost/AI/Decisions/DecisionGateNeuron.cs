@@ -11,7 +11,7 @@ namespace IntoChat.Modules.AI.Decisions;
 internal sealed partial class DecisionGateNeuron(
     HttpSystemOne? httpSystemOne = null,
     IServiceProvider? services = null,
-    EdgeAuthority? edgeAuthority = null,
+    CallerAuthority? edgeAuthority = null,
     TimeProvider? clock = null,
     ILogger<DecisionGateNeuron>? logger = null) : Neuron<DecisionGateState>, IDecisionGate
 {

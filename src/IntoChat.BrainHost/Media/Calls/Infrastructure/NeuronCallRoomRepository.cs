@@ -10,7 +10,7 @@ internal sealed class NeuronCallRoomRepository(
     INeuronProxies brains,
     CallAuthority authority,
     ICallerAmbient? callers = null,
-    EdgeAuthority? edge = null) : ICallRoomRepository
+    CallerAuthority? edge = null) : ICallRoomRepository
 {
     private BrainId ResolveDefaultBrain() => callers?.Current?.Brain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
 

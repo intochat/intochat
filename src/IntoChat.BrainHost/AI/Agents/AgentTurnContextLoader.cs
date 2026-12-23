@@ -40,7 +40,7 @@ internal static class AgentTurnContextLoader
         INeuronContext context,
         BrainId brainId,
         bool isSharedRoom,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         IServiceProvider? scopedServices,
         string? originPersonAccount,
         string replyId,
@@ -186,7 +186,7 @@ internal static class AgentTurnContextLoader
     }
 
     private static async Task<(Caller? CapturedCaller, string? Refusal)> ResolvePersonFromIdentityAsync(
-        EdgeAuthority edge, IServiceProvider? scopedServices, BrainId brainId, string? originPersonAccount, string conversationKey, ILogger logger, CancellationToken turnCt)
+        CallerAuthority edge, IServiceProvider? scopedServices, BrainId brainId, string? originPersonAccount, string conversationKey, ILogger logger, CancellationToken turnCt)
     {
         var stampedAuthor = string.IsNullOrWhiteSpace(originPersonAccount) ? null : originPersonAccount.Trim();
         BrainOwnerStamp? ownerStamp = null;

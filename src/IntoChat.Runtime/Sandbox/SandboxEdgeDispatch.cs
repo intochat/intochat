@@ -24,7 +24,7 @@ internal static partial class SandboxEdgeEndpoints
         try
         {
             EnforceTokenScope(identity, request.Contract);
-            var edge = services.GetService<IntoChat.Access.EdgeAuthority>();
+            var edge = services.GetService<IntoChat.Access.CallerAuthority>();
             var caller = await CreateEdgeCallerAsync(identity, services).ConfigureAwait(false);
             using var scope = edge is not null && caller is not null ? edge.Enter(caller) : null;
             var resultJson = await DispatchContractAsync(identity, request, services, ct).ConfigureAwait(false);

@@ -39,7 +39,7 @@ internal static class AgentToolSet
     public static void CapForLocalModel(List<AITool> activeTools, SystemOneHint? fastPath, int maxTools = LocalModelMaxActiveTools)
         => ToolCatalogFilter.CapForLocalModel(activeTools, fastPath, maxTools);
 
-    public static IReadOnlyList<AIFunction> CreateCoreScreenTools(NeuronSurface restrictedSurface, EdgeAuthority? edge, string conversation)
+    public static IReadOnlyList<AIFunction> CreateCoreScreenTools(NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation)
         => CoreScreenToolFactory.CreateCoreScreenTools(restrictedSurface, edge, conversation);
 
     public static AIFunction CreateToolsSearchFunction(List<AIFunction> routableTools, List<AITool> activeTools, ChatOptions turnOptions)
@@ -47,7 +47,7 @@ internal static class AgentToolSet
 
     public static AIFunction CreateActivateArtCraftStudioFunction(
         NeuronSurface restrictedSurface,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         string conversation,
         List<AIFunction> routableTools,
         List<AIFunction> allTools,
@@ -60,7 +60,7 @@ internal static class AgentToolSet
 
     public static AIFunction CreateActivatePassengerIdeFunction(
         NeuronSurface restrictedSurface,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         string conversation,
         List<AIFunction> routableTools,
         List<AIFunction> allTools,
@@ -85,7 +85,7 @@ internal static class AgentToolSet
         => ToolSurfaceRouter.WidenFromNeuronsSearch(result, serialized, routableTools, activeTools, turnOptions, contextOptions, logger);
 
     public static void WidenOperationsForLaunchedApp(
-        string launchedAppId, EdgeAuthority? edge, INeuronProxies proxies, string conversation,
+        string launchedAppId, CallerAuthority? edge, INeuronProxies proxies, string conversation,
         List<AIFunction> routableTools, List<AIFunction> allTools, List<AITool> activeTools, List<AITool> additionalTools,
         ChatOptions turnOptions, ChatOptions? contextOptions = null, ILogger? logger = null)
         => ToolSurfaceRouter.WidenOperationsForLaunchedApp(launchedAppId, edge, proxies, conversation, routableTools, allTools, activeTools, additionalTools, turnOptions, contextOptions, logger);

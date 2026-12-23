@@ -183,7 +183,7 @@ public sealed class KernelCapabilityConnections(IServiceProvider plain, IService
         return true;
     }
 
-    private IntoChat.Access.EdgeAuthority Edge => services.GetRequiredService<IntoChat.Access.EdgeAuthority>();
+    private IntoChat.Access.CallerAuthority Edge => services.GetRequiredService<IntoChat.Access.CallerAuthority>();
     private IConnectionRequests Requests(BrainId brain) => SiloNeurons.Get<IConnectionRequests>(plain, IConnectionRequests.Key(brain.Value));
 
     private StorageV1 BindStorage(string key, string connector, string? sandboxBadge = null)

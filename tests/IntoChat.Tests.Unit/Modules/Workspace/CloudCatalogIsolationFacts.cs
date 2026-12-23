@@ -15,7 +15,7 @@ public sealed class CloudCatalogIsolationFacts
 {
     private const string Guest = "try-0123456789abcdef0123456789abcdef";
     private static readonly string[] Hidden = ["creator", "orleans", "aspire", "devui", "widgetbook", "gallery", "calculator"];
-    private static EdgeAuthority Edge => IntoChat.Tests.TestEdge.Authority;
+    private static CallerAuthority Edge => IntoChat.Tests.TestEdge.Authority;
 
     [Fact]
     public async Task AGuestSeesNoDeveloperToolsEvenOnALocalInstall()

@@ -56,7 +56,7 @@ internal static class ScopedAgentStepRunner
         IServiceProvider services, ILoggerFactory? loggerFactory, Caller? caller, string? model, TurnPlan plan, CancellationToken ct)
     {
         var runner = new AgentTurnLoop(services, logger: loggerFactory?.CreateLogger<AgentTurnLoop>(), loggerFactory: loggerFactory);
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         var text = new StringBuilder();
         var calledTools = new List<string>();
         string? selectedModel = model;
@@ -92,7 +92,7 @@ internal static class ScopedAgentStepRunner
         }
     }
 
-    private static async ValueTask<bool> MoveNextScopedAsync(IAsyncEnumerator<AgentTurnEvent> enumerator, EdgeAuthority? edge, Caller? caller)
+    private static async ValueTask<bool> MoveNextScopedAsync(IAsyncEnumerator<AgentTurnEvent> enumerator, CallerAuthority? edge, Caller? caller)
     {
         using var scope = edge is not null && caller is not null ? edge.Enter(caller) : null;
         return await enumerator.MoveNextAsync().ConfigureAwait(false);

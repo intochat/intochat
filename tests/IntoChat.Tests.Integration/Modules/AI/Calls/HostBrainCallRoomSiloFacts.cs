@@ -37,7 +37,7 @@ public sealed class HostBrainCallRoomSiloFacts
 
         var proxies = new RuntimeNeuronProxies(os.Runtime);
         var callers = os.Runtime.Services.GetRequiredService<ICallerAmbient>();
-        var edge = os.Runtime.Services.GetRequiredService<EdgeAuthority>();
+        var edge = os.Runtime.Services.GetRequiredService<CallerAuthority>();
         var friendCheck = os.Runtime.Services.GetRequiredService<IFriendCheck>();
         var rooms = new NeuronCallRoomRepository(proxies, new CallAuthority(friendCheck, TimeProvider.System), callers, edge);
         var transport = new RecordingCallTransport();

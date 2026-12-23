@@ -47,13 +47,13 @@ internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<Ac
 
     private async Task<T> AsKernel<T>(Func<Task<T>> call)
     {
-        using var _ = services.GetService<EdgeAuthority>() is { } edge ? edge.Enter(edge.Kernel(BrainId.Kernel)) : null;
+        using var _ = services.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Kernel(BrainId.Kernel)) : null;
         return await call().ConfigureAwait(false);
     }
 
     private async Task AsKernel(Func<Task> call)
     {
-        using var _ = services.GetService<EdgeAuthority>() is { } edge ? edge.Enter(edge.Kernel(BrainId.Kernel)) : null;
+        using var _ = services.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Kernel(BrainId.Kernel)) : null;
         await call().ConfigureAwait(false);
     }
 
@@ -64,8 +64,8 @@ internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<Ac
     {
         var handlers = http.RequestServices.GetServices<ISignInHandler>().ToArray();
         if (handlers.Length == 0) { return; }
-        using var signedIn = http.RequestServices.GetRequiredService<EdgeAuthority>().Enter(
-            AccountSession.ForMember(http.RequestServices.GetRequiredService<EdgeAuthority>(), member));
+        using var signedIn = http.RequestServices.GetRequiredService<CallerAuthority>().Enter(
+            AccountSession.ForMember(http.RequestServices.GetRequiredService<CallerAuthority>(), member));
         var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ISignInHandler));
         foreach (var handler in handlers)
         {

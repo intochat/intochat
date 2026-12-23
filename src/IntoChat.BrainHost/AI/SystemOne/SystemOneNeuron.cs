@@ -15,7 +15,7 @@ internal sealed partial class SystemOneNeuron(
     HttpSystemOne? client = null,
     IServiceProvider? services = null,
     IntoChat.Host.Conversations.ConversationDefaults? defaults = null,
-    EdgeAuthority? edgeAuthority = null,
+    CallerAuthority? edgeAuthority = null,
     Resonance.BrainResonanceCoordinator? resonance = null,
     IMemoryEmbedder? embedder = null) : Neuron, ISystemOne
 {

@@ -37,7 +37,7 @@ internal sealed class CodeBook : ICodeBook
 
     public async Task<string> Bind(Code code, CodePurpose purpose, BrainId brain, string reference, DateTimeOffset expiresAt)
     {
-        var edge = _services.GetService<EdgeAuthority>();
+        var edge = _services.GetService<CallerAuthority>();
         using (edge?.Enter(edge.Module(IdentityModule.Id, SystemBrain)))
         {
             var key = await _key(_services).Get().ConfigureAwait(false);
@@ -49,7 +49,7 @@ internal sealed class CodeBook : ICodeBook
 
     public async Task<string> HashOf(Code code)
     {
-        var edge = _services.GetService<EdgeAuthority>();
+        var edge = _services.GetService<CallerAuthority>();
         using (edge?.Enter(edge.Module(IdentityModule.Id, SystemBrain)))
         {
             var key = await _key(_services).Get().ConfigureAwait(false);
@@ -60,7 +60,7 @@ internal sealed class CodeBook : ICodeBook
     public async Task<CodeTarget?> Find(CodePurpose purpose, string hash)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hash);
-        var edge = _services.GetService<EdgeAuthority>();
+        var edge = _services.GetService<CallerAuthority>();
         using (edge?.Enter(edge.Module(IdentityModule.Id, SystemBrain)))
         {
             return await _index(_services, hash).Resolve(purpose).ConfigureAwait(false);
@@ -70,7 +70,7 @@ internal sealed class CodeBook : ICodeBook
     public async Task<CodeTarget?> Lookup(CodePurpose purpose, string hash)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hash);
-        var edge = _services.GetService<EdgeAuthority>();
+        var edge = _services.GetService<CallerAuthority>();
         using (edge?.Enter(edge.Module(IdentityModule.Id, SystemBrain)))
         {
             return await _index(_services, hash).Lookup(purpose).ConfigureAwait(false);
@@ -80,7 +80,7 @@ internal sealed class CodeBook : ICodeBook
     public async Task Spend(string hash)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hash);
-        var edge = _services.GetService<EdgeAuthority>();
+        var edge = _services.GetService<CallerAuthority>();
         using (edge?.Enter(edge.Module(IdentityModule.Id, SystemBrain)))
         {
             await _index(_services, hash).Spend().ConfigureAwait(false);

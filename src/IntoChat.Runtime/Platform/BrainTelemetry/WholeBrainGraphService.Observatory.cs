@@ -123,7 +123,7 @@ public sealed partial class WholeBrainGraphService
             return null;
         }
 
-        var edge = _services.GetService<EdgeAuthority>();
+        var edge = _services.GetService<CallerAuthority>();
         return edge?.Enter(edge.Module("kernel.brain-telemetry", brain));
     }
 
