@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Text.Json;
 using IntoChat.Contracts;
 
 namespace IntoChat.Invocation;
@@ -112,6 +113,27 @@ public partial class NeuronProxy : DispatchProxy
         var (bound, call) = Prepare(method, args);
         return Items<TItem>(call, bound.TokenOf(args));
     }
+
+    public Task CallOneWay(string method, JsonElement[] args, bool interleaved = false)
+        => _sink.Post(Target, BuildCall(method, args, interleaved));
+
+    public Task CallNone(string method, JsonElement[] args, bool interleaved = false, int timeoutMs = 0, CancellationToken ct = default)
+        => InvokeNone(BuildCall(method, args, interleaved), new CallShape(timeoutMs > 0 ? TimeSpan.FromMilliseconds(timeoutMs) : null, method), ct);
+
+    public Task<TResult> CallTask<TResult>(string method, JsonElement[] args, bool interleaved = false, int timeoutMs = 0, CancellationToken ct = default)
+        => Typed<TResult>(BuildCall(method, args, interleaved), new CallShape(timeoutMs > 0 ? TimeSpan.FromMilliseconds(timeoutMs) : null, method), ct);
+
+    public ValueTask<TResult> CallValueTask<TResult>(string method, JsonElement[] args, bool interleaved = false, int timeoutMs = 0, CancellationToken ct = default)
+        => new(CallTask<TResult>(method, args, interleaved, timeoutMs, ct));
+
+    public IAsyncEnumerable<TItem> CallStream<TItem>(string method, JsonElement[] args, bool interleaved = false, CancellationToken ct = default)
+        => Items<TItem>(BuildCall(method, args, interleaved), ct);
+
+    private RuntimeInvocation BuildCall(string method, JsonElement[] args, bool interleaved)
+        => new(string.Empty, _contract, _key, method, args)
+        {
+            DeclaredInterleaved = interleaved ? true : null,
+        };
 
     private (ProxyMethod Bound, RuntimeInvocation Call) Prepare(MethodInfo method, object?[]? args)
     {

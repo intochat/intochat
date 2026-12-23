@@ -10,42 +10,59 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace IntoChat.Generators.Neurons;
 
 [Generator(LanguageNames.CSharp)]
-public sealed class ContractCatalogGenerator : IIncrementalGenerator
+public sealed class NeuronContractGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var interfaces = context.SyntaxProvider.CreateSyntaxProvider(
+        var contracts = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is InterfaceDeclarationSyntax,
                 static (ctx, ct) => Inspect(ctx, ct))
             .Where(static item => item is not null)
             .Select(static (item, _) => item!)
             .Collect();
 
-        var hasCatalog = context.CompilationProvider.Select(static (comp, _) =>
-            comp.GetTypeByMetadataName("IntoChat.Contracts.ContractCatalog") is not null
-            && !string.Equals(comp.AssemblyName, "IntoChat.Generators", StringComparison.Ordinal));
+        var flags = context.CompilationProvider.Select(static (comp, _) => BuildFlags(comp));
 
         context.RegisterSourceOutput(
-            interfaces.Combine(hasCatalog),
+            contracts.Combine(flags),
             static (spc, pair) => Emit(spc, pair.Left, pair.Right));
+    }
+
+    private static GeneratorFlags BuildFlags(Compilation compilation)
+    {
+        var hasCatalog = compilation.GetTypeByMetadataName("IntoChat.Contracts.ContractCatalog") is not null
+            && !string.Equals(compilation.AssemblyName, "IntoChat.Generators", StringComparison.Ordinal);
+        var decl = compilation.GetTypeByMetadataName("IntoChat.Invocation.NeuronProxy");
+        var init = decl?.GetMembers("Initialize").OfType<IMethodSymbol>().FirstOrDefault();
+        var hasProxy = init is not null && compilation.IsSymbolAccessibleWithin(init, compilation.Assembly);
+        return new GeneratorFlags(hasCatalog, hasProxy, compilation.AssemblyName ?? "");
     }
 
     private static ContractEntry? Inspect(GeneratorSyntaxContext context, CancellationToken ct)
     {
+        var compilation = context.SemanticModel.Compilation;
         if (context.SemanticModel.GetDeclaredSymbol((InterfaceDeclarationSyntax)context.Node, ct) is not INamedTypeSymbol symbol
-            || symbol.DeclaredAccessibility != Accessibility.Public
             || symbol.IsGenericType
-            || !SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, context.SemanticModel.Compilation.Assembly))
+            || !SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, compilation.Assembly)
+            || !IsAccessible(symbol))
         {
             return null;
         }
 
+        var isDiscoverable = IsDiscoverableContract(symbol);
+        var isPublic = symbol.DeclaredAccessibility == Accessibility.Public;
         var ns = symbol.ContainingNamespace?.IsGlobalNamespace == true ? null : symbol.ContainingNamespace?.ToDisplayString();
-        var isAuthority = IsAuthority(symbol, ns);
-        var isContract = isAuthority || IsDiscoverableContract(symbol);
-        if (!isContract)
+        var isAuthority = isPublic && IsAuthority(symbol, ns);
+        if (!isDiscoverable && !isAuthority)
         {
             return null;
+        }
+
+        var display = symbol.ToDisplayString(OsSymbolHelpers.BareTypeFormat);
+        var proxy = isDiscoverable ? NeuronProxyEmitter.TryBuildProxySpec(symbol, display, compilation.Assembly) : null;
+        if (!isPublic)
+        {
+            return proxy is null ? null : new ContractEntry(null, display, null, null, null, false, [], [], proxy);
         }
 
         var fullName = ns is null ? symbol.Name : $"{ns}.{symbol.Name}";
@@ -88,12 +105,24 @@ public sealed class ContractCatalogGenerator : IIncrementalGenerator
             defaultType,
             isAuthority,
             aliases.OrderBy(static s => s, StringComparer.OrdinalIgnoreCase).ToArray(),
-            methods.OrderBy(static m => m.Name, StringComparer.Ordinal).ToArray());
+            methods.OrderBy(static m => m.Name, StringComparer.Ordinal).ToArray(),
+            proxy);
     }
 
-    private static void Emit(SourceProductionContext context, ImmutableArray<ContractEntry> entries, bool hasCatalog)
+    private static void Emit(SourceProductionContext context, ImmutableArray<ContractEntry> entries, GeneratorFlags flags)
     {
-        if (!hasCatalog || entries.IsDefaultOrEmpty)
+        if (entries.IsDefaultOrEmpty || (!flags.HasCatalog && !flags.HasProxy))
+        {
+            return;
+        }
+
+        var catalogEntries = flags.HasCatalog
+            ? entries.Where(static e => e.Alias is not null).OrderBy(static e => e.FullName, StringComparer.Ordinal).ToArray()
+            : Array.Empty<ContractEntry>();
+        var proxyEntries = flags.HasProxy
+            ? entries.Where(static e => e.Proxy is not null).OrderBy(static e => e.FullName, StringComparer.Ordinal).ToArray()
+            : Array.Empty<ContractEntry>();
+        if (catalogEntries.Length == 0 && proxyEntries.Length == 0)
         {
             return;
         }
@@ -104,41 +133,74 @@ public sealed class ContractCatalogGenerator : IIncrementalGenerator
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
         sb.AppendLine("using System.Runtime.CompilerServices;");
-        sb.AppendLine("using IntoChat.Contracts;");
+        if (catalogEntries.Length > 0) { sb.AppendLine("using IntoChat.Contracts;"); }
         sb.AppendLine();
         sb.AppendLine("namespace IntoChat.Generated;");
         sb.AppendLine();
-        sb.AppendLine("internal static class GeneratedContractCatalogRegistrar");
+
+        foreach (var e in proxyEntries)
+        {
+            sb.AppendLine("[global::System.Runtime.CompilerServices.CompilerGenerated]");
+            sb.AppendLine(e.Proxy!.Source);
+        }
+
+        var registrarName = "NeuronContracts_" + OsSymbolHelpers.SanitizeIdentifier(flags.AssemblyName);
+        sb.AppendLine("[global::System.Runtime.CompilerServices.CompilerGenerated]");
+        sb.Append("internal static class ").AppendLine(registrarName);
         sb.AppendLine("{");
         sb.AppendLine("    [ModuleInitializer]");
         sb.AppendLine("    internal static void Register()");
         sb.AppendLine("    {");
-        sb.AppendLine("        ContractCatalog.Register(");
+        if (catalogEntries.Length > 0) { AppendCatalogRegistration(sb, catalogEntries); }
+        foreach (var e in proxyEntries)
+        {
+            var p = e.Proxy!;
+            sb.Append("        global::IntoChat.Invocation.NeuronProxy.Register<")
+                .Append(p.ContractTypeDisplay)
+                .Append(">(static (id, sink) => global::IntoChat.Invocation.NeuronProxy.Initialize<")
+                .Append(p.ContractTypeDisplay)
+                .Append(">(new ").Append(p.ClassName).AppendLine("(), id, sink));");
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
 
+        context.AddSource("IntoChat.NeuronContracts.g.cs", sb.ToString());
+    }
+
+    private static void AppendCatalogRegistration(StringBuilder sb, ContractEntry[] entries)
+    {
+        sb.AppendLine("        ContractCatalog.Register(");
         for (var i = 0; i < entries.Length; i++)
         {
             var e = entries[i];
             var comma = i < entries.Length - 1 ? "," : "";
-            sb.Append("            new ContractDescriptor(");
-            sb.Append(Lit(e.Alias)).Append(", ");
-            sb.Append(Lit(e.FullName)).Append(", ");
-            sb.Append(Lit(e.ShortName)).Append(", ");
-            sb.Append(Lit(e.Namespace)).Append(", ");
-            sb.Append(Lit(e.DefaultNeuronType)).Append(", ");
-            sb.Append(e.IsAuthority ? "true" : "false").Append(", ");
-            sb.Append("new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ");
-            sb.Append(string.Join(", ", e.Aliases.Select(Lit)));
-            sb.Append(" }, new ContractMethod[] { ");
-            sb.Append(string.Join(", ", e.Methods.Select(static m =>
-                $"new ContractMethod({Lit(m.Name)}, {Lit(m.Signature)}, {(m.RequiresPersonApproval ? "true" : "false")}, {Lit(m.ApprovalReason)})")));
-            sb.Append(" })").AppendLine(comma);
+            sb.Append("            new ContractDescriptor(")
+                .Append(Lit(e.Alias)).Append(", ")
+                .Append(Lit(e.FullName)).Append(", ")
+                .Append(Lit(e.ShortName)).Append(", ")
+                .Append(Lit(e.Namespace)).Append(", ")
+                .Append(Lit(e.DefaultNeuronType)).Append(", ")
+                .Append(e.IsAuthority ? "true" : "false").Append(", ")
+                .Append("new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ")
+                .Append(string.Join(", ", e.Aliases.Select(Lit)))
+                .Append(" }, new ContractMethod[] { ")
+                .Append(string.Join(", ", e.Methods.Select(static m =>
+                    $"new ContractMethod({Lit(m.Name)}, {Lit(m.Signature)}, {(m.RequiresPersonApproval ? "true" : "false")}, {Lit(m.ApprovalReason)})")))
+                .Append(" })").AppendLine(comma);
         }
-
         sb.AppendLine("        );");
-        sb.AppendLine("    }");
-        sb.AppendLine("}");
+    }
 
-        context.AddSource("IntoChat.ContractCatalog.g.cs", sb.ToString());
+    private static bool IsAccessible(INamedTypeSymbol symbol)
+    {
+        for (var cur = symbol; cur is not null; cur = cur.ContainingType)
+        {
+            if ((cur.DeclaredAccessibility != Accessibility.Public && cur.DeclaredAccessibility != Accessibility.Internal) || cur.IsGenericType)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static bool IsAuthority(INamedTypeSymbol symbol, string? ns)
@@ -158,18 +220,9 @@ public sealed class ContractCatalogGenerator : IIncrementalGenerator
             || OsSymbolHelpers.HasAttribute(symbol, "IntoChat.CapabilityAttribute");
 
     private static bool HasRestrictedAccess(ISymbol symbol)
-    {
-        foreach (var attr in symbol.GetAttributes())
-        {
-            var full = attr.AttributeClass?.ToDisplayString();
-            if (full == "IntoChat.Access.PersonOnlyAttribute") { return true; }
-            if (IsAccessAttribute(attr.AttributeClass) && full is not ("IntoChat.Access.PublicAttribute" or "IntoChat.Access.SharedAttribute"))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
+        => symbol.GetAttributes().Any(static attr =>
+            attr.AttributeClass?.ToDisplayString() == "IntoChat.Access.PersonOnlyAttribute"
+            || (IsAccessAttribute(attr.AttributeClass) && attr.AttributeClass?.ToDisplayString() is not ("IntoChat.Access.PublicAttribute" or "IntoChat.Access.SharedAttribute")));
 
     private static bool HasExplicitNonPublicAccess(IMethodSymbol method)
         => method.GetAttributes().Any(static a => IsAccessAttribute(a.AttributeClass) && a.AttributeClass?.ToDisplayString() != "IntoChat.Access.PublicAttribute");
@@ -192,8 +245,7 @@ public sealed class ContractCatalogGenerator : IIncrementalGenerator
         {
             if (attr.AttributeClass?.ToDisplayString() == "IntoChat.Access.PersonOnlyAttribute")
             {
-                var reason = attr.ConstructorArguments.Length > 0 ? attr.ConstructorArguments[0].Value as string : null;
-                return (true, reason);
+                return (true, attr.ConstructorArguments.Length > 0 ? attr.ConstructorArguments[0].Value as string : null);
             }
         }
         return (false, null);
@@ -203,29 +255,18 @@ public sealed class ContractCatalogGenerator : IIncrementalGenerator
         => IsConfirmationType(method.ReturnType) || method.Parameters.Any(static p => IsConfirmationType(p.Type));
 
     private static bool IsConfirmationType(ITypeSymbol type)
-    {
-        var full = type.ToDisplayString();
-        if (full is "IntoChat.Confirmation.ConfirmationPlan" or "IntoChat.Confirmation.ConfirmationResult") { return true; }
-        return type is INamedTypeSymbol named && named.IsGenericType && named.TypeArguments.Any(IsConfirmationType);
-    }
+        => type.ToDisplayString() is "IntoChat.Confirmation.ConfirmationPlan" or "IntoChat.Confirmation.ConfirmationResult"
+            || (type is INamedTypeSymbol named && named.IsGenericType && named.TypeArguments.Any(IsConfirmationType));
 
     private static string? GetAttributeStringArg(INamedTypeSymbol symbol, string attrName)
-    {
-        foreach (var attr in symbol.GetAttributes())
-        {
-            if (attr.AttributeClass?.ToDisplayString() == attrName && attr.ConstructorArguments.Length > 0)
-            {
-                return attr.ConstructorArguments[0].Value as string;
-            }
-        }
-        return null;
-    }
+        => symbol.GetAttributes()
+            .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attrName && a.ConstructorArguments.Length > 0)?
+            .ConstructorArguments[0].Value as string;
 
     private static IEnumerable<string> GetNeuronAliasStrings(INamedTypeSymbol symbol)
     {
-        foreach (var attr in symbol.GetAttributes())
+        foreach (var attr in symbol.GetAttributes().Where(static a => a.AttributeClass?.ToDisplayString() == "IntoChat.Contracts.NeuronAliasAttribute"))
         {
-            if (attr.AttributeClass?.ToDisplayString() != "IntoChat.Contracts.NeuronAliasAttribute") { continue; }
             if (attr.ConstructorArguments.Length > 0 && attr.ConstructorArguments[0].Value is string alias && !string.IsNullOrWhiteSpace(alias))
             {
                 yield return alias.Trim();
@@ -246,15 +287,16 @@ public sealed class ContractCatalogGenerator : IIncrementalGenerator
     private static string Lit(string? value)
         => value is null ? "null" : "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
+    private sealed record GeneratorFlags(bool HasCatalog, bool HasProxy, string AssemblyName);
     private sealed record MethodEntry(string Name, string Signature, bool RequiresPersonApproval, string? ApprovalReason);
-
     private sealed record ContractEntry(
-        string Alias,
+        string? Alias,
         string FullName,
-        string ShortName,
+        string? ShortName,
         string? Namespace,
         string? DefaultNeuronType,
         bool IsAuthority,
         string[] Aliases,
-        MethodEntry[] Methods);
+        MethodEntry[] Methods,
+        ContractProxySpec? Proxy);
 }
