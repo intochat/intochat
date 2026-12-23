@@ -51,19 +51,19 @@ extension _WorkspaceAppOverlays on WorkspaceAppState {
             if (_departureRefusal case final String refusalMessage)
               _buildDepartureRefusalBanner(refusalMessage),
             if (_paletteOpen) _buildCommandPalette(activeSeeds),
-            Positioned.fill(
-              child: DesktopChromeOverlayHost(
-                guestChrome: DesktopGuestChromeConfig(
-                  showPill:
-                      _isGuestSession &&
-                      !_isDesktopRoot &&
-                      widget.programmingClient?.chromeless != true,
-                  remaining: _guestRemaining,
-                  onSaveBrain: _triggerSaveGuestBrain,
-                  useSafeArea: true,
+            if (_isGuestSession &&
+                !_isDesktopRoot &&
+                widget.programmingClient?.chromeless != true)
+              Positioned(
+                top: 12,
+                right: 16,
+                child: SafeArea(
+                  child: GuestStatusPill(
+                    remaining: _guestRemaining,
+                    onSaveBrain: _triggerSaveGuestBrain,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

@@ -85,43 +85,6 @@ extension _WorkspaceAppTheme on WorkspaceAppState {
     }
   }
 
-  Widget _menu() {
-    final session = _session;
-    if (session == null) return _buildProfileMenuButton();
-    return ListenableBuilder(
-      listenable: session,
-      builder: (_, _) => _buildProfileMenuButton(),
-    );
-  }
-
-  Widget _buildProfileMenuButton() {
-    final client = widget.programmingClient;
-    final session = _session;
-    return AccountProfileButton(
-      displayName: session?.profileDisplayName ?? client?.displayName,
-      email: client?.email,
-      avatarUrl: session?.profileAvatarUrl ?? client?.avatarUrl,
-      principalId: client?.principalId,
-      activeBrainId: _brain ?? client?.defaultBrainId,
-      isGuest: _isGuestSession,
-      loadBrains: client?.listBrains,
-      onSelectBrain: client != null
-          ? (targetBrain) => _selectWorkspaceBrain(client, targetBrain)
-          : null,
-      onOpenProfile: client != null ? () => unawaited(_tool('profile')) : null,
-      onOpenSettings: () => unawaited(_tool('preferences')),
-      onOpenApiKeys: () => unawaited(_tool('api-keys')),
-      onOpenPalette: () => unawaited(_tool('palette')),
-      onDownloadApps: client != null
-          ? () => unawaited(_tool('downloads'))
-          : null,
-      onSaveBrain: _isGuestSession ? _triggerSaveGuestBrain : null,
-      onSignOut: !_isGuestSession && widget.onSwitchAccount != null
-          ? () => unawaited(_tool('switch'))
-          : null,
-    );
-  }
-
   Widget _buildActiveShellSurface() {
     final standaloneApp =
         widget.standaloneWindowApp ?? IntoChatOSHostEnv.cliWindowApp;
@@ -138,12 +101,7 @@ extension _WorkspaceAppTheme on WorkspaceAppState {
         ),
       );
     }
-    final shellMode =
-        widget.shellModeOverride ?? IntoChatOSHostEnv.resolveShellMode();
-    if (shellMode == ShellMode.hostOs) {
-      return _buildHostChatFirstShell();
-    }
-    return _buildLiveDesktopShell();
+    return _buildHostChatFirstShell();
   }
 
   Widget _buildStandaloneSurface(String appId) => AppSurfaceFactory.build(
@@ -163,12 +121,10 @@ extension _WorkspaceAppTheme on WorkspaceAppState {
 
   Widget _buildHostChatFirstShell() {
     final client = widget.programmingClient;
-    return HostChatFirstShell(
+    return ChatFirstShell(
       key: ValueKey('host-shell:$_rootName'),
       activationRouter: _activationRouter,
       onTogglePalette: () => _update(() => _paletteOpen = !_paletteOpen),
-      restorePreviousWindowsOnStartup:
-          store.settings.restorePreviousWindowsOnStartup,
       isGuest: _isGuestSession,
       onSelectBrain: client != null
           ? (targetBrain) => _selectWorkspaceBrain(client, targetBrain)
@@ -183,30 +139,4 @@ extension _WorkspaceAppTheme on WorkspaceAppState {
           : null,
     );
   }
-
-  Widget _buildLiveDesktopShell() => LiveDesktopShell(
-    key: ValueKey('desktop-shell:$_rootName'),
-    barLayout: _barLayout,
-    desktopTone: _desktopTone,
-    showBarNotifications: _showBarNotifications,
-    showBarCompute: _showBarCompute,
-    showBarClock: _showBarClock,
-    paletteOpen: _paletteOpen,
-    onTogglePalette: () => _update(() => _paletteOpen = !_paletteOpen),
-    onCycleBarLayout: () {
-      final next =
-          BarLayout.values[(_barLayout.index + 1) % BarLayout.values.length];
-      _update(() => _barLayout = next);
-      if (_session case final session?) {
-        unawaited(_persistBarLayout(session, next));
-      }
-    },
-    onOpenCompute: () => unawaited(_tool('compute')),
-    profileMenu: _menu(),
-    isGuest: _isGuestSession,
-    guestRemaining: _guestRemaining,
-    onSaveBrain: _triggerSaveGuestBrain,
-    activationRouter: _activationRouter,
-    navigationCoordinator: _navigationCoordinator,
-  );
 }

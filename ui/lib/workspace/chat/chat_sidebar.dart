@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../desktop/bar/account_profile_button.dart';
+import '../profile/account_profile_button.dart';
 import '../../intochat_os_flutter.dart' hide Focus;
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/design/patterns/session_patterns.dart';
