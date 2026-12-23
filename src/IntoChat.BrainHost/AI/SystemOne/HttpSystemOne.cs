@@ -1,9 +1,11 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.SystemOne;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.AI;
@@ -11,36 +13,27 @@ namespace IntoChat.Modules.AI;
 internal sealed class HttpSystemOne(
     IOptions<AIOptions> options,
     IHttpClientFactory clients,
-    IModuleIntegrations<IntoChat.BrainHost.BrainHostModule>? integrations = null)
+    IConfiguration? configuration = null)
 {
     internal const string IntegrationId = "typesafe";
     internal const string HttpClientName = nameof(HttpSystemOne);
 
-    public async Task<bool> IsReadyAsync(CancellationToken cancellationToken)
+    public Task<bool> IsReadyAsync(CancellationToken cancellationToken)
     {
-        if (integrations is null) { return false; }
-        var snapshot = await integrations.Get(IntegrationId).ReadAsync(cancellationToken).ConfigureAwait(false);
-        return snapshot.Status == IntegrationStatus.Ready;
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(!string.IsNullOrWhiteSpace(configuration?.IntegrationValue(IntegrationId, AiIntegrations.ApiKeyField)));
     }
 
     public async Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken cancellationToken)
     {
-        if (integrations is null)
+        var apiKey = configuration?.IntegrationValue(IntegrationId, AiIntegrations.ApiKeyField);
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
-            throw new ProviderUnavailableException(IntegrationId, IntegrationStatus.Unconfigured.ToString(), []);
+            throw new ProviderUnavailableException(IntegrationId, IntegrationStatus.Unconfigured.ToString(), [AiIntegrations.ApiKeyField]);
         }
 
-        var handle = integrations.Get(IntegrationId);
-        var snapshot = await handle.ReadAsync(cancellationToken).ConfigureAwait(false);
-        if (snapshot.Status != IntegrationStatus.Ready)
-        {
-            throw new ProviderUnavailableException(IntegrationId, snapshot.Status.ToString(), snapshot.MissingFields);
-        }
-
-        var released = await handle.ReleaseAsync(cancellationToken).ConfigureAwait(false);
-        var endpoint = snapshot.Settings.TryGetValue(AiIntegrations.EndpointField, out var configured) && configured.Length > 0
-            ? configured
-            : options.Value.SystemOne.Endpoint;
+        var endpoint = configuration?.IntegrationValue(IntegrationId, AiIntegrations.EndpointField)
+            ?? options.Value.SystemOne.Endpoint;
         var model = request.Model is { Length: > 0 } ? request.Model : ResolveFastSystemOneModel(options.Value) ?? options.Value.SystemOne.Model;
         var questions = request.Questions.ToDictionary(static kv => kv.Key, static kv => Body(kv.Value), StringComparer.Ordinal);
         var payload = new RequestDto(request.State, model, questions);
@@ -51,7 +44,7 @@ internal sealed class HttpSystemOne(
         {
             Content = JsonContent.Create(payload, SystemOneJsonContext.Default.RequestDto),
         };
-        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", released.Values[AiIntegrations.ApiKeyField]);
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         using var response = await http.SendAsync(message, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 

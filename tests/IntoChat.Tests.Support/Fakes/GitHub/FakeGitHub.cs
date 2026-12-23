@@ -30,7 +30,7 @@ public enum WebhookDeliveryResult
 /// plus real HMAC-SHA256 webhook delivery through the hooks route's <see cref="GitHubHookReceiver"/> on both TestOS and Silo:
 /// the App's own webhook (/hooks/github/app), and the repository webhooks connections create through <see cref="IGitHubHookApi"/>.
 /// </summary>
-public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGitHubInstallationVerifier, IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>, IGitHubHookApi
+public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGitHubInstallationVerifier, IGitHubHookApi
 {
     private readonly Dictionary<long, (string Repository, Uri Url, string Secret)> _repositoryHooks = [];
     private readonly List<(long HookId, DateTimeOffset Since)> _redeliveries = [];
@@ -843,9 +843,6 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
     {
     }
 
-    IIntegrationHandle IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>.Get(string integrationId)
-        => new FakeIntegrationHandle(this, integrationId);
-
     private SeededRepository EnsureRepositoryLocked(string slug)
     {
         var (owner, name) = ParseSlug(slug);
@@ -891,59 +888,4 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
     }
 
     private sealed record RecordedIssueComment(string Repository, int IssueNumber, string Body, string[] Labels, string RequestId);
-
-    private sealed class FakeIntegrationHandle(FakeGitHub owner, string integrationId) : IIntegrationHandle
-    {
-        public string IntegrationId { get; } = integrationId;
-
-        public Task<IntegrationSnapshot> ReadAsync(CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            long appId;
-            lock (owner._gate)
-            {
-                appId = owner._appId;
-            }
-            return Task.FromResult(new IntegrationSnapshot
-            {
-                IntegrationId = IntegrationId,
-                Status = IntegrationStatus.Ready,
-                Settings = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["AppId"] = appId.ToString(CultureInfo.InvariantCulture),
-                },
-            });
-        }
-
-        public Task<string> ReadSecretAsync(string field, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            lock (owner._gate)
-            {
-                if (string.Equals(field, "WebhookSecret", StringComparison.Ordinal))
-                {
-                    return Task.FromResult(owner._webhookSecret);
-                }
-            }
-            throw new KeyNotFoundException($"Secret field '{field}' is not configured in FakeGitHub.");
-        }
-
-        public async Task<ReleasedIntegration> ReleaseAsync(CancellationToken cancellationToken = default)
-        {
-            var snapshot = await ReadAsync(cancellationToken).ConfigureAwait(false);
-            string secret;
-            lock (owner._gate)
-            {
-                secret = owner._webhookSecret;
-            }
-            return new ReleasedIntegration
-            {
-                Snapshot = snapshot,
-                Values = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["WebhookSecret"] = secret,
-                },
-            };
-        }
-    }
 }

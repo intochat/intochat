@@ -6,7 +6,6 @@ using IntoChat.Testing;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Integrations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,19 +17,6 @@ public sealed class PresenceGatesFacts
     private static readonly BrainId Brain = new(AccountSession.DefaultLogin);
     private static readonly BrainId Foreign = new("mallory");
     private static CallerAuthority Edge => TestEdge.Authority;
-
-    [Fact]
-    public void TheIntegrationOperatorIsThePersonInPersonOnly()
-    {
-        var open = new AuthOptions { Posture = IdentityPosture.Open };
-        Assert.True(IntegrationOperatorGate.Allows(Edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, Brain), open));
-        // Used to be admitted: the operator's person inside a model conversation, or carrying a delegated stamp.
-        Assert.False(IntegrationOperatorGate.Allows(Edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, Brain, "chat-1"), open));
-        Assert.False(IntegrationOperatorGate.Allows(
-            TestCallers.With(Edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, Brain), Standing.Owner, Agency.Delegated.Undeclared("flow")), open));
-        // #690 review N1: a foreign brain naming the operator's principal over the cross-cloud relay.
-        Assert.False(IntegrationOperatorGate.Allows(Edge.VerifiedRemotePerson(AccountSession.DefaultLogin, AccountSession.DefaultLogin, Foreign), open));
-    }
 
     [Fact]
     public async Task TheDeviceEndpointsRefuseARelayedPerson()

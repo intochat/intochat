@@ -355,7 +355,17 @@ public sealed class WebSearchFacts
         {
             services.AddSingleton<Func<Type, string, object>>((_, _) => new StubBrainVault(brainKey));
         }
-        services.AddSingleton<IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>>(new StubWebIntegrations(deploymentKey));
+        if (deploymentKey is not null)
+        {
+            services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(
+                new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                    .AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        [IntoChat.Capabilities.Connections.Connectors.IntegrationSchema.Key("brave", WebIntegrations.ApiKeyField)] = deploymentKey,
+                        [IntoChat.Capabilities.Connections.Connectors.IntegrationSchema.Key("tavily", WebIntegrations.ApiKeyField)] = deploymentKey,
+                    })
+                    .Build());
+        }
         var settingsState = new UserSettingsState() with { Variables = variables ?? [] };
         services.AddSingleton(settingsState);
 
@@ -407,30 +417,6 @@ public sealed class WebSearchFacts
         public Task<string> Resolve(SecretRef secret) => Task.FromResult(key);
         public Task<string[]> Values() => Task.FromResult<string[]>([key]);
         public Task<long> Version() => Task.FromResult(1L);
-    }
-
-    private sealed class StubWebIntegrations(string? apiKey) : IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>, IIntegrationHandle
-    {
-        public string IntegrationId => "web";
-
-        public IIntegrationHandle Get(string integrationId) => this;
-
-        public Task<IntegrationSnapshot> ReadAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(new IntegrationSnapshot
-            {
-                IntegrationId = IntegrationId,
-                Status = string.IsNullOrWhiteSpace(apiKey) ? IntegrationStatus.Unconfigured : IntegrationStatus.Ready,
-            });
-
-        public Task<ReleasedIntegration> ReleaseAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(new ReleasedIntegration
-            {
-                Snapshot = new IntegrationSnapshot { IntegrationId = IntegrationId, Status = IntegrationStatus.Ready },
-                Values = string.IsNullOrWhiteSpace(apiKey) ? [] : new Dictionary<string, string>(StringComparer.Ordinal) { [WebIntegrations.ApiKeyField] = apiKey },
-            });
-
-        public Task<string> ReadSecretAsync(string field, CancellationToken cancellationToken = default)
-            => Task.FromResult(field == WebIntegrations.ApiKeyField ? apiKey ?? string.Empty : string.Empty);
     }
 
     [Neuron("os.settings"), StatelessNeuron]

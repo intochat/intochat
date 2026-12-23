@@ -3,6 +3,7 @@ using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Client;
+using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Plugins.ConnectorKit;
@@ -112,7 +113,7 @@ internal sealed partial class WebSearchNeuron(
     private async Task<string?> ResolveKeyAsync(string integrationId, CancellationToken ct)
     {
         if (await TryReleaseBrainKeyAsync(integrationId, ct).ConfigureAwait(true) is { } brainKey) { return brainKey; }
-        return await TryReleaseDeploymentKeyAsync(integrationId, ct).ConfigureAwait(true);
+        return TryReleaseDeploymentKey(integrationId);
     }
 
     private async Task<string?> TryReleaseBrainKeyAsync(string integrationId, CancellationToken ct)
@@ -132,8 +133,8 @@ internal sealed partial class WebSearchNeuron(
         }
     }
 
-    private Task<string?> TryReleaseDeploymentKeyAsync(string integrationId, CancellationToken ct)
-        => Task.FromResult(configuration?.IntegrationValue(integrationId, WebIntegrations.ApiKeyField));
+    private string? TryReleaseDeploymentKey(string integrationId)
+        => configuration?.IntegrationValue(integrationId, WebIntegrations.ApiKeyField);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: releasing brain key for web search integration '{IntegrationId}'")]
     private static partial void LogBrainKeyReleaseFailed(ILogger logger, Exception error, string integrationId);

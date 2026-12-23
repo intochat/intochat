@@ -1,6 +1,7 @@
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Capabilities.Connections.Requests;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Capabilities.Connections.Catalog;
 
@@ -19,16 +20,29 @@ internal static class ConnectionCatalogProjection
             [.. offers.ProvidesOf(row.ConnectorId).Select(c => c.ToString())], row.LastProbedAt);
     }
 
-    public static async Task<ConnectorOfferRow[]> OffersAsync(
-        ConnectionCatalog state, IConnectorOffers offers, IDeploymentCredentials? credentials)
+    public static ConnectorOfferRow[] Offers(
+        ConnectionCatalog state, IConnectorOffers offers, IConfiguration? configuration)
     {
         var snapshots = new Dictionary<string, IntegrationSnapshot>(StringComparer.Ordinal);
-        if (credentials is not null)
+        if (configuration is not null)
         {
-            foreach (var integration in offers.Offered.Where(static c => c.AuthMethods.Length > 0).SelectMany(Dependencies).Distinct(StringComparer.Ordinal))
+            foreach (var connector in offers.Offered.Where(static c => c.AuthMethods.Length > 0))
             {
-                try { snapshots[integration] = await credentials.ReadAsync(integration).ConfigureAwait(true); }
-                catch (Exception error) when (error is not OperationCanceledException) { snapshots.Remove(integration); }
+                foreach (var method in connector.OAuthMethods)
+                {
+                    var id = configuration.IntegrationValue(method.IntegrationId, method.ClientIdField);
+                    var secret = configuration.IntegrationValue(method.IntegrationId, method.ClientSecretField);
+                    var ready = !string.IsNullOrWhiteSpace(id) && (method.PublicClient || !string.IsNullOrWhiteSpace(secret));
+                    var settings = string.IsNullOrWhiteSpace(id) ? new Dictionary<string, string>(StringComparer.Ordinal) : new Dictionary<string, string>(StringComparer.Ordinal) { [method.ClientIdField] = id };
+                    snapshots[method.IntegrationId] = new IntegrationSnapshot { IntegrationId = method.IntegrationId, Status = ready ? IntegrationStatus.Ready : IntegrationStatus.Unconfigured, Settings = settings };
+                }
+                foreach (var method in connector.DeviceMethods)
+                {
+                    if (string.IsNullOrWhiteSpace(method.IntegrationId)) { continue; }
+                    var id = configuration.IntegrationValue(method.IntegrationId, method.ClientIdField);
+                    var settings = string.IsNullOrWhiteSpace(id) ? new Dictionary<string, string>(StringComparer.Ordinal) : new Dictionary<string, string>(StringComparer.Ordinal) { [method.ClientIdField] = id };
+                    snapshots[method.IntegrationId] = new IntegrationSnapshot { IntegrationId = method.IntegrationId, Status = string.IsNullOrWhiteSpace(id) ? IntegrationStatus.Unconfigured : IntegrationStatus.Ready, Settings = settings };
+                }
             }
         }
         return [.. offers.Offered.Where(static c => c.AuthMethods.Length > 0).Select(c => OfferOf(state, c, snapshots))];

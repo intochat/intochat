@@ -97,7 +97,6 @@ public static class OsFakes
             .Add<IGitHubRepositorySource, FakeGitHub>(github)
             .Add<IGitHubUserAccess, FakeGitHub>(github)
             .Add<IGitHubInstallationVerifier, FakeGitHub>(github)
-            .Add<IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>, FakeGitHub>(github)
             .Add<IGitHubHookApi, FakeGitHub>(github)
             .Configure(services =>
             {

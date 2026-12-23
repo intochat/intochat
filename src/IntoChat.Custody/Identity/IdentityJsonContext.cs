@@ -9,7 +9,6 @@ using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Connections;
 using IntoChat.Modules.Identity.Directory;
-using IntoChat.Modules.Identity.Integrations;
 using IntoChat.Host.Vault;
 
 namespace IntoChat.Modules.Identity;

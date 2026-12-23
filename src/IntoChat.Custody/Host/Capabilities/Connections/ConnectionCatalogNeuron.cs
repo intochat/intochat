@@ -1,6 +1,7 @@
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Neurons;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Capabilities.Connections.Catalog;
 
@@ -9,11 +10,11 @@ public sealed class ConnectionCatalogNeuron(IConnectorOffers? offers = null)
     : Neuron<ConnectionCatalog>, IConnectionCatalog, IConnectionRequests
 {
     private IConnectorOffers? _offers = offers;
-    private IDeploymentCredentials? _credentials;
+    private IConfiguration? _configuration;
 
     private string BrainId => Id.Brain.Value;
     private IConnectorOffers Offers => _offers ??= ResolveOffers();
-    private IDeploymentCredentials? Credentials => _credentials ??= Seat.Services.GetService(typeof(IDeploymentCredentials)) as IDeploymentCredentials;
+    private IConfiguration? Configuration => _configuration ??= Seat.Services.GetService(typeof(IConfiguration)) as IConfiguration;
 
     private IConnectorOffers ResolveOffers()
         => Seat.Services.GetService(typeof(IConnectorOffers)) as IConnectorOffers
@@ -79,10 +80,10 @@ public sealed class ConnectionCatalogNeuron(IConnectorOffers? offers = null)
     public Task Subscribed() => Task.CompletedTask;
     public Task<ConnectionCatalog> Read() => Task.FromResult(State);
 
-    public async Task<ConnectionsView> Project()
+    public Task<ConnectionsView> Project()
     {
         var rows = ConnectionCatalogProjection.Ordered(State, State.Rows).Select(row => ConnectionCatalogProjection.ToRow(Offers, row)).ToArray();
-        return new ConnectionsView(rows, await ConnectionCatalogProjection.OffersAsync(State, Offers, Credentials).ConfigureAwait(true));
+        return Task.FromResult(new ConnectionsView(rows, ConnectionCatalogProjection.Offers(State, Offers, Configuration)));
     }
 
     public Task<ConnectorKind[]> ListKinds()

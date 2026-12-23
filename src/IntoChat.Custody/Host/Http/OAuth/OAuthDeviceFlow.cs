@@ -2,8 +2,8 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Neurons;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -27,7 +27,7 @@ internal sealed class NeuronProxiesOAuthDeviceGrantAcceptor(INeuronProxies proxi
 
 public sealed partial class OAuthDeviceFlow(
     IReadOnlyList<ConnectorDefinition> connectors,
-    IOAuthIntegrationResolver integrations,
+    IConfiguration configuration,
     OAuthDeviceRequests requests,
     IOptions<OAuthConnectionsOptions> options,
     TimeProvider clock,
@@ -52,7 +52,7 @@ public sealed partial class OAuthDeviceFlow(
         if (authorizationGate is not null) { await authorizationGate.AuthorizeAsync(brainId, connectorId, ct).ConfigureAwait(false); }
 
         var method = ResolveMethod(connectorId, authMethodId);
-        var clientId = await ResolveClientIdAsync(connectorId, method, ct).ConfigureAwait(false);
+        var clientId = ResolveClientId(connectorId, method);
         var deviceAuthEndpoint = ValidateEndpoint(ResolveDeviceAuthorizationEndpoint(connectorId, method));
         var tokenEndpoint = ValidateEndpoint(ResolveTokenEndpoint(connectorId, method));
         var form = BuildStartForm(method, clientId);
@@ -172,18 +172,12 @@ public sealed partial class OAuthDeviceFlow(
     private string ResolveTokenEndpoint(string connectorId, OAuthDeviceMethod method)
         => options.Value.TokenEndpoints.TryGetValue(connectorId, out var endpoint) && !string.IsNullOrWhiteSpace(endpoint) ? endpoint : method.TokenEndpoint;
 
-    private async Task<string> ResolveClientIdAsync(string connectorId, OAuthDeviceMethod method, CancellationToken ct)
+    private string ResolveClientId(string connectorId, OAuthDeviceMethod method)
     {
-        if (!string.IsNullOrWhiteSpace(method.IntegrationId))
+        if (!string.IsNullOrWhiteSpace(method.IntegrationId)
+            && configuration.IntegrationValue(method.IntegrationId, method.ClientIdField) is { Length: > 0 } configuredId)
         {
-            var integration = integrations.Get(method.IntegrationId);
-            var snapshot = await integration.ReadAsync(ct).ConfigureAwait(false);
-            if (snapshot.Settings.TryGetValue(method.ClientIdField, out var settingId) && !string.IsNullOrWhiteSpace(settingId)) { return settingId.Trim(); }
-            if (snapshot.Status == IntegrationStatus.Ready)
-            {
-                var released = await integration.ReleaseAsync(ct).ConfigureAwait(false);
-                if (released.Values.TryGetValue(method.ClientIdField, out var overrideId) && !string.IsNullOrWhiteSpace(overrideId)) { return overrideId.Trim(); }
-            }
+            return configuredId.Trim();
         }
         if (!string.IsNullOrWhiteSpace(method.DefaultClientId)) { return method.DefaultClientId.Trim(); }
         throw new InvalidOperationException($"OAuth device method '{method.Id}' on connector '{connectorId}' has no client_id configured.");
