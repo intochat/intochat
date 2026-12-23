@@ -11,7 +11,7 @@ public sealed class SearXngPackage : ISoftware
         Description = "Privacy-respecting self-hosted metasearch engine for IntoChat Web Search.",
         Isolation = SoftwareIsolation.DevContainer,
         AllowOsNativeFallback = false,
-        OciImage = "searxng/searxng:latest",
+        OciImage = "docker.io/searxng/searxng:2026.11.14-6ae7c6cb8",
         Hosting = new SoftwareHosting(
             ResourceName: "searxng",
             Endpoints: [new("http", TargetPort: 8080)],

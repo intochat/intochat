@@ -13,10 +13,6 @@ internal static class AppHostProfiles
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(profile);
-        if (string.IsNullOrWhiteSpace(builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"]))
-        {
-            builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"] = "true";
-        }
 
         return OperatingSystemHosting.AddIntoChatOS(builder, name, hosting).UseProfile(profile);
     }
@@ -29,7 +25,7 @@ internal static class AppHostProfiles
     public static IResourceBuilder<IntoChatOSResource> UseProfile(this IResourceBuilder<IntoChatOSResource> os, AIProfile profile)
     {
         ArgumentNullException.ThrowIfNull(os);
-        var artcraftBacking = IsArtCraftOptedOut(os) ? ResourceBacking.Off : ResourceBacking.LocalContainer;
+        var artcraftBacking = IsArtCraftOptedIn(os) ? ResourceBacking.LocalContainer : ResourceBacking.Off;
         return os
             .WithAI(ai => ai
                 .Profile(profile)
@@ -42,6 +38,6 @@ internal static class AppHostProfiles
                 .Sandbox(ResourceBacking.Off));
     }
 
-    private static bool IsArtCraftOptedOut(IResourceBuilder<IntoChatOSResource> os)
-        => string.Equals(os.ApplicationBuilder.Configuration["IntoChatOS:Modules:artcraft:Enabled"], "false", StringComparison.OrdinalIgnoreCase);
+    private static bool IsArtCraftOptedIn(IResourceBuilder<IntoChatOSResource> os)
+        => string.Equals(os.ApplicationBuilder.Configuration["IntoChatOS:Modules:artcraft:Enabled"], "true", StringComparison.OrdinalIgnoreCase);
 }
