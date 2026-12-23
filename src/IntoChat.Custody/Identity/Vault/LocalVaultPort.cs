@@ -4,6 +4,7 @@ using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Custody;
 using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Host.Vault;
@@ -14,17 +15,16 @@ public sealed class LocalVaultPort(
     IConfiguration? configuration = null,
     CallerAuthority? edge = null,
     ICallerAmbient? callers = null,
-    IBrainSecretSealer? brainSealer = null,
+    ISecretSealer? sealer = null,
     CachingSecretValueSource? redactionCache = null,
-    IEnumerable<ExternalSecretResolver>? externalResolvers = null) : ISecretVaultPort
+    IEnumerable<ICredentialVault>? credentialVaults = null) : ISecretVaultPort
 {
     private const string SecretScheme = "secret://";
     private readonly Func<Type, string, object> _neuronResolver = neuronResolver ?? throw new ArgumentNullException(nameof(neuronResolver));
-    private readonly SecretEnvelope? _envelope = brainSealer as SecretEnvelope ?? (brainSealer is null ? new SecretEnvelope(custody ?? throw new ArgumentNullException(nameof(custody))) : null);
-    private readonly IBrainSecretSealer? _customSealer = brainSealer is SecretEnvelope ? null : brainSealer;
+    private readonly ISecretSealer _sealer = sealer ?? new SecretEnvelope(custody ?? throw new ArgumentNullException(nameof(custody)));
     private readonly IConfiguration? _configuration = configuration;
     private readonly CachingSecretValueSource? _redactionCache = redactionCache;
-    private readonly ExternalSecretResolver[] _externalResolvers = externalResolvers?.ToArray() ?? [];
+    private readonly ICredentialVault[] _credentialVaults = credentialVaults?.ToArray() ?? [];
 
     public async Task<SecretVaultResult> Set(string name, string label, string value, CancellationToken cancellationToken)
     {
@@ -79,28 +79,25 @@ public sealed class LocalVaultPort(
         return await ResolveOwnedSecretAsync(caller, secret, reference).ConfigureAwait(false);
     }
 
-    public async Task<SealedSecret?> Seal(string context, ReadOnlyMemory<byte> plaintext, CancellationToken cancellationToken)
+    public Task<SealedSecret?> Seal(string context, ReadOnlyMemory<byte> plaintext, CancellationToken cancellationToken)
     {
         var caller = Stamped();
         cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(context) || string.IsNullOrWhiteSpace(caller.Brain.Value)) { return null; }
-        if (_envelope is not null) { return _envelope.SealContext(caller.Brain.Value, context, plaintext.Span); }
-        return await _customSealer!.Seal(caller.Brain.Value, context, Convert.ToBase64String(plaintext.Span)).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(context) || string.IsNullOrWhiteSpace(caller.Brain.Value)) { return Task.FromResult<SealedSecret?>(null); }
+        return Task.FromResult<SealedSecret?>(_sealer.SealContext(caller.Brain.Value, context, plaintext.Span));
     }
 
-    public async Task<byte[]?> Open(string context, SealedSecret sealedSecret, CancellationToken cancellationToken)
+    public Task<byte[]?> Open(string context, SealedSecret sealedSecret, CancellationToken cancellationToken)
     {
         var caller = Stamped();
         ArgumentNullException.ThrowIfNull(sealedSecret);
         cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(context) || string.IsNullOrWhiteSpace(caller.Brain.Value)) { return null; }
+        if (string.IsNullOrWhiteSpace(context) || string.IsNullOrWhiteSpace(caller.Brain.Value)) { return Task.FromResult<byte[]?>(null); }
         try
         {
-            if (_envelope is not null) { return _envelope.OpenContext(caller.Brain.Value, context, sealedSecret); }
-            var decoded = await _customSealer!.Open(caller.Brain.Value, sealedSecret).ConfigureAwait(false);
-            return Convert.FromBase64String(decoded);
+            return Task.FromResult<byte[]?>(_sealer.OpenContext(caller.Brain.Value, context, sealedSecret));
         }
-        catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException) { return null; }
+        catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException) { return Task.FromResult<byte[]?>(null); }
     }
 
     public Task<SecretVaultResult> Named(string name, CancellationToken cancellationToken)
@@ -125,9 +122,10 @@ public sealed class LocalVaultPort(
     {
         var extOwner = VaultPolicy.VaultOwner(caller);
         if (extOwner is null) { return SecretVaultResult.Denied; }
-        foreach (var resolver in _externalResolvers)
+        var vaultRef = new VaultSecretRef(reference);
+        foreach (var vault in _credentialVaults)
         {
-            if (await resolver(reference, cancellationToken).ConfigureAwait(false) is { Length: > 0 } extVal)
+            if (await vault.ResolveAsync(vaultRef, cancellationToken).ConfigureAwait(false) is { Length: > 0 } extVal)
             {
                 _redactionCache?.Invalidate(extOwner);
                 return SecretVaultResult.Resolved(extVal);

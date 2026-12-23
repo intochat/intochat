@@ -87,7 +87,7 @@ public sealed class BrainRelayTransportKernelFacts
         services.AddSingleton(_ => osRef!.Edge);
         services.AddSingleton<ICallerAmbient>(new DelegatingCallerAmbient(() => osRef!.Callers));
         services.AddSingleton(_ => osRef!.Proxies);
-        services.AddSingleton<IBrainSecretSealer, InMemoryBrainSecretSealer>();
+        services.AddSingleton<ISecretSealer, InMemoryBrainSecretSealer>();
         services.AddSingleton<IntoChat.State.IBrainStateStore, IntoChat.Modules.Infrastructure.Storage.InMemoryBrainStateStore>();
         services.AddSingleton<IntoChat.Host.Custody.IMasterKeyCustody, IntoChat.Host.Custody.EphemeralRamMasterKeyCustody>();
         services.AddSingleton<IBrainKeySigner, BrainKeySigner>();

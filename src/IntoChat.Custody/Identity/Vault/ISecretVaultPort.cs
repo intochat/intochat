@@ -5,9 +5,7 @@ namespace IntoChat.Capabilities.Secrets;
 public enum SecretVaultStatus
 {
     Ok = 0,
-
     NotFound = 1,
-
     Denied = 2,
 }
 
@@ -48,5 +46,3 @@ public interface ISecretVaultPort
     Task<SecretVaultResult> Named(string name, CancellationToken cancellationToken)
         => Task.FromResult(SecretVaultResult.Denied);
 }
-
-public delegate ValueTask<string?> ExternalSecretResolver(string referenceUri, CancellationToken cancellationToken = default);

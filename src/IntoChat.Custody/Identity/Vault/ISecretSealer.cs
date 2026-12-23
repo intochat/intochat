@@ -4,10 +4,19 @@ using IntoChat.Capabilities.Secrets;
 namespace IntoChat.Capabilities.Connections.Sealing;
 
 [Internal]
-public interface IBrainSecretSealer
+public interface ISecretSealer
 {
+    SealedSecret Seal(string name, string plaintext);
+
+    string Open(SealedSecret secret);
+
     Task<SealedSecret> Seal(string brainId, string name, string plaintext);
+
     Task<string> Open(string brainId, SealedSecret secret);
+
+    SealedSecret SealContext(string account, string context, ReadOnlySpan<byte> plaintext);
+
+    byte[] OpenContext(string account, string context, SealedSecret secret);
 }
 
 public static class BrainSeal

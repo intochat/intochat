@@ -64,7 +64,7 @@ public static class OsFakes
             .Configure(services =>
             {
                 services.TryAddSingleton<IFriendCheck>(sp => new FriendsFriendCheck(sp.GetRequiredService<INeuronProxies>()));
-                services.TryAddSingleton<IntoChat.Capabilities.Connections.Sealing.IBrainSecretSealer, InMemoryBrainSecretSealer>();
+                services.TryAddSingleton<IntoChat.Capabilities.Connections.Sealing.ISecretSealer, InMemoryBrainSecretSealer>();
             });
     }
 
