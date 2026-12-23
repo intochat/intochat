@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 
 namespace IntoChat.Modules.AI.Agents.Tools;
 
-internal sealed class EdgeScopedAIFunction(AIFunction innerFunction, EdgeAuthority? edge, string conversation)
+internal sealed class EdgeScopedAIFunction(AIFunction innerFunction, CallerAuthority? edge, string conversation)
     : DelegatingAIFunction(innerFunction)
 {
     protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)

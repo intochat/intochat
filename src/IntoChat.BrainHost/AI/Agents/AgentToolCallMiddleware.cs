@@ -16,7 +16,7 @@ internal static class AgentToolCallMiddleware
     public static async ValueTask<object?> InvokeToolWithConcurrencyPolicyAsync(
         FunctionInvocationContext context, SemaphoreSlim writeToolGate, TurnPlan effectivePlan, ResolvedModel activeResolved,
         ModelDescriptor activeDescriptor, ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages,
-        ActiveToolSurface toolSurface, List<AITool> additionalTools, EdgeAuthority? edge, bool sensitiveTelemetry,
+        ActiveToolSurface toolSurface, List<AITool> additionalTools, CallerAuthority? edge, bool sensitiveTelemetry,
         Func<TurnCompactionBudget> getBudget, Action<TurnCompactionBudget> setBudget,
         Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, Action<AgentTurnEvent> tryEmit,
         ILogger logger, CancellationToken invCt, IServiceProvider? services = null)
@@ -107,7 +107,7 @@ internal static class AgentToolCallMiddleware
     public static void WidenAfterToolCall(
         FunctionInvocationContext context, FunctionCallContent call, object? result, string serialized, TurnPlan effectivePlan,
         ResolvedModel activeResolved, ModelDescriptor activeDescriptor, ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages,
-        ActiveToolSurface toolSurface, List<AITool> additionalTools, EdgeAuthority? edge, Action<TurnCompactionBudget> setBudget, ILogger logger)
+        ActiveToolSurface toolSurface, List<AITool> additionalTools, CallerAuthority? edge, Action<TurnCompactionBudget> setBudget, ILogger logger)
     {
         var shouldRecompute = false;
         if (string.Equals(context.Function.Name, AgentTools.SearchName, StringComparison.Ordinal))

@@ -84,7 +84,7 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
 
     public IDisposable EnterBrainOwner(string name, string account, BrainId brainId)
     {
-        var edge = Services.GetRequiredService<EdgeAuthority>();
+        var edge = Services.GetRequiredService<CallerAuthority>();
         return edge.Enter(edge.Person(name, account, brainId));
     }
 
@@ -98,7 +98,7 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
 
     public TNeuron GetOwnerNeuron<TNeuron>(BrainId brainId, string key, string? accountName = null) where TNeuron : class
     {
-        var edge = Services.GetRequiredService<EdgeAuthority>();
+        var edge = Services.GetRequiredService<CallerAuthority>();
         using var _ = edge.Enter(edge.Person(accountName ?? AccountSession.DefaultLogin, "Owner", brainId));
         return GetNeuron<TNeuron>(brainId, key);
     }

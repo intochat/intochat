@@ -23,7 +23,7 @@ public sealed class AccessFindingsCrossBrainRoomsFacts(Gate20EdgeApprovalWallFac
     public async Task AForeignBrain_CannotWriteIntoAnotherBrainsRoomIndex_ViaInvited()
     {
         var host = fixture.Host;
-        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = host.Services.GetRequiredService<CallerAuthority>();
 
         var victim = new BrainId(host.Scope);
         var attacker = new BrainId("mallory" + Guid.NewGuid().ToString("N")[..8]);
@@ -42,7 +42,7 @@ public sealed class AccessFindingsCrossBrainRoomsFacts(Gate20EdgeApprovalWallFac
     public async Task ARegisteredStranger_CannotWriteIntoAnotherBrainsRoomIndex()
     {
         var host = fixture.Host;
-        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = host.Services.GetRequiredService<CallerAuthority>();
         var victim = new BrainId(host.Scope);
         var name = "mallory-" + Guid.NewGuid().ToString("N")[..8];
         using var registered = await host.Client.PostAsync(
@@ -105,7 +105,7 @@ public sealed class AccessFindingsCrossBrainRoomsFacts(Gate20EdgeApprovalWallFac
     public async Task AForeignBrain_CannotWriteIntoAnotherBrainsRoomIndex_ViaChanged()
     {
         var host = fixture.Host;
-        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = host.Services.GetRequiredService<CallerAuthority>();
 
         var victim = new BrainId(host.Scope);
         var attacker = new BrainId("mallory" + Guid.NewGuid().ToString("N")[..8]);

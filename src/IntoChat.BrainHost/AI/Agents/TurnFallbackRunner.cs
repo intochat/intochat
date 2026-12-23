@@ -14,7 +14,7 @@ internal static class TurnFallbackRunner
     public static async Task<TurnDispatchResult> RunAsync(
         IBrain brain, ILoggerFactory? loggerFactory, string handle, ModelSelection? resolvedModel, string instructions,
         AiMessage[] transcript, string? windowSummary, AiMessage inputMessage, IConversation conversation, string replyId,
-        AgentDefinition? seated, IServiceProvider? scoped, EdgeAuthority? edge, Caller? capturedCaller,
+        AgentDefinition? seated, IServiceProvider? scoped, CallerAuthority? edge, Caller? capturedCaller,
         string conversationKey, ResonanceContextProvider provider, string? actualModelId, CancellationToken turnCt)
     {
         using var llmAdapter = new LlmContractChatClient(brain.Get<ILLM>(), resolvedModel);

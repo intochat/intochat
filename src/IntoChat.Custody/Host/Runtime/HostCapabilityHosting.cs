@@ -130,7 +130,7 @@ internal static class HostCapabilityHosting
     {
         services.TryAddSingleton<ICallerAmbient>(OrleansCallerAmbient.Instance);
         services.TryAddSingleton<ICallerCarrier>(OrleansCallerAmbient.Instance);
-        services.TryAddSingleton(new EdgeAuthority(OrleansCallerAmbient.Instance));
+        services.TryAddSingleton(new CallerAuthority(OrleansCallerAmbient.Instance));
         services.TryAddSingleton<HostCallerEdgeFilter>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<global::Orleans.IIncomingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<global::Orleans.IOutgoingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));

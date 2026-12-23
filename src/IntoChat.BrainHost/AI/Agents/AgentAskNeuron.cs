@@ -100,7 +100,7 @@ internal sealed partial class AgentAskNeuron(
     {
         if (requested is not { Length: > 0 }) { return []; }
         var surface = services?.GetService<NeuronSurface>();
-        var edge = services?.GetService<EdgeAuthority>();
+        var edge = services?.GetService<CallerAuthority>();
         var stamp = Context.Caller;
         var agentCaller = edge is not null && stamp?.For is { } person ? edge.Agent(person, stamp.Brain, Id.FullKey()) : null;
         if (surface is null || agentCaller is null)
@@ -181,7 +181,7 @@ internal sealed partial class AgentAskNeuron(
     private async Task<IReadOnlyList<AIFunction>> ResolveToolsAsync(string[] normalizedSources, CancellationToken ct)
     {
         if (normalizedSources.Length == 0 || services?.GetService<NeuronSurface>() is not { } surface) { return []; }
-        try { return await ToolSourceTools.ForKeys(surface, normalizedSources, services.GetService<EdgeAuthority>(), Id.FullKey(), ct, _logger); }
+        try { return await ToolSourceTools.ForKeys(surface, normalizedSources, services.GetService<CallerAuthority>(), Id.FullKey(), ct, _logger); }
         catch (Exception error) when (error is not OperationCanceledException) { WarnResolvingToolSources(_logger, error); return []; }
     }
 

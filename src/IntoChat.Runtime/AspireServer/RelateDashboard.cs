@@ -89,7 +89,7 @@ public static class RelateDashboard
             return OwnerPresenceRequired();
         }
 
-        using (http.RequestServices.GetRequiredService<EdgeAuthority>().Enter(stood!))
+        using (http.RequestServices.GetRequiredService<CallerAuthority>().Enter(stood!))
         {
             return await next(context).ConfigureAwait(false);
         }

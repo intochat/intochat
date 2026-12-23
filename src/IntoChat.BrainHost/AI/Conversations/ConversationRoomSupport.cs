@@ -115,7 +115,7 @@ internal sealed partial class ConversationRoomSupport(
     private async Task<bool> IsFriendAsync(string account)
     {
         if (services?.GetService<IFriendCheck>() is not { } roster) { return false; }
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         using var module = edge?.Enter(edge.Module(IConversation.Type, id.Brain));
         return await roster.IsFriend(id.Brain, account);
     }

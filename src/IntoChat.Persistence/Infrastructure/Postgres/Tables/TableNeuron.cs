@@ -34,7 +34,7 @@ internal sealed partial class TableNeuron(
     ITableStore provider,
     ITablePlacements placements,
     ILogger<TableNeuron>? logger = null,
-    EdgeAuthority? edge = null,
+    CallerAuthority? edge = null,
     GuestTables? guests = null)
     : Neuron<TableState>, ITable, ITableLifetime, ITableDescriptor
 {

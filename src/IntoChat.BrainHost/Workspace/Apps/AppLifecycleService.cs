@@ -23,7 +23,7 @@ internal sealed class AppLifecycleService(
     Func<bool> isOwnerInPerson,
     Func<AppPublisher?> capturePublisher,
     Func<IMarketplace> marketplace,
-    Func<EdgeAuthority?> edge,
+    Func<CallerAuthority?> edge,
     Func<IConfirmationRequests?> confirmations,
     Func<string, Rule[], Task> checkRules,
     Func<AppState, Task> persist,

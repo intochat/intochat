@@ -19,7 +19,7 @@ internal sealed record ResonanceTurnContext(
     Said? CurrentSaid = null,
     AgentDefinition? Seated = null,
     IServiceProvider? ScopedServices = null,
-    EdgeAuthority? Edge = null,
+    CallerAuthority? Edge = null,
     Caller? CapturedCaller = null,
     IResonanceField? ResonanceField = null,
     IDecisionGate? DecisionGate = null,

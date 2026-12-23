@@ -118,7 +118,7 @@ internal sealed class TurnExecutionPipeline(
     {
         using var serviceScope = services?.CreateScope();
         var scoped = serviceScope?.ServiceProvider ?? services;
-        var edge = scoped?.GetService<EdgeAuthority>();
+        var edge = scoped?.GetService<CallerAuthority>();
         var (capturedCaller, callerRefusal) = await AgentTurnContextLoader.ResolveCallerAsync(
             context, brainId, isSharedRoom, edge, scoped, request.OriginPersonAccount, slice.Reply.ReplyId, conversationKey, logger, turnCt).ConfigureAwait(false);
         if (callerRefusal is not null)
@@ -181,7 +181,7 @@ internal sealed class TurnExecutionPipeline(
     private static string ResolveRecallQuery(AgentTurnRequest request, Said? currentSaid)
         => !string.IsNullOrWhiteSpace(request.UserMessage) ? request.UserMessage : currentSaid is not null ? ConversationSupport.SummarizePrompt(currentSaid.Text, currentSaid.Attachments) : string.Empty;
 
-    private ResonanceContextProvider CreateResonanceProvider(string conversationKey, string replyId, string recallQuery, Said? currentSaid, AgentDefinition? seated, IServiceProvider? scoped, EdgeAuthority? edge, Caller? capturedCaller, bool isSharedRoom)
+    private ResonanceContextProvider CreateResonanceProvider(string conversationKey, string replyId, string recallQuery, Said? currentSaid, AgentDefinition? seated, IServiceProvider? scoped, CallerAuthority? edge, Caller? capturedCaller, bool isSharedRoom)
         => new(new ResonanceTurnContext(
             Brain: brainId, ReplyId: replyId, ConversationKey: conversationKey, RecallQuery: recallQuery,
             CurrentSaid: currentSaid, Seated: seated, ScopedServices: scoped, Edge: edge, CapturedCaller: capturedCaller,

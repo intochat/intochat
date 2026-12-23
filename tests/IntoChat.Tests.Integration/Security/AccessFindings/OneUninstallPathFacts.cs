@@ -18,7 +18,7 @@ public sealed class OneUninstallPathFacts(OneUninstallPathFacts.Kernel kernel) :
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private Gate20EdgeApprovalWallFacts.EdgeKernelHarness Host => kernel.Host;
-    private EdgeAuthority Edge => Host.Services.GetRequiredService<EdgeAuthority>();
+    private CallerAuthority Edge => Host.Services.GetRequiredService<CallerAuthority>();
     private AppInstaller Installer => Host.Services.GetRequiredService<AppInstaller>();
     private BrainId Brain => new(Host.Scope);
     private Actor.Person Owner => new(AccountSession.DefaultLogin, AccountSession.DefaultLogin);

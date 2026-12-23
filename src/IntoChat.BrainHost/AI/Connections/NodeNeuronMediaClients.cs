@@ -8,7 +8,7 @@ internal sealed class NodeNeuronEmbeddingGenerator(
     IInferenceConnection connection,
     BrainId brain,
     string modelId,
-    EdgeAuthority? edge) : IEmbeddingGenerator<string, Embedding<float>>
+    CallerAuthority? edge) : IEmbeddingGenerator<string, Embedding<float>>
 {
     public async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
         IEnumerable<string> values,
@@ -32,7 +32,7 @@ internal sealed class NodeNeuronSpeechToTextClient(
     IInferenceConnection connection,
     BrainId brain,
     string modelId,
-    EdgeAuthority? edge) : ISpeechToTextClient
+    CallerAuthority? edge) : ISpeechToTextClient
 {
     public async Task<SpeechToTextResponse> GetTextAsync(
         Stream audioSpeechStream,
@@ -66,7 +66,7 @@ internal sealed class NodeNeuronTextToSpeechClient(
     IInferenceConnection connection,
     BrainId brain,
     string modelId,
-    EdgeAuthority? edge) : ITextToSpeechClient
+    CallerAuthority? edge) : ITextToSpeechClient
 {
     public async Task<TextToSpeechResponse> GetAudioAsync(
         string text,

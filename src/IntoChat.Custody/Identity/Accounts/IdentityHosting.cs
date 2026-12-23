@@ -50,7 +50,7 @@ public static class IdentityHosting
             .Validate(options => string.IsNullOrEmpty(options.Username) == string.IsNullOrEmpty(options.Password),
                 "A Basic bootstrap credential needs both IntoChatOS:Auth:Username and IntoChatOS:Auth:Password, or neither.")
             .ValidateOnStart();
-        services.AddOptions<EdgeOptions>().BindConfiguration(EdgeOptions.SectionName);
+        services.AddOptions<CallerAuthOptions>().BindConfiguration(CallerAuthOptions.SectionName);
         services.AddOptions<IdentityHostOptions>().BindConfiguration(IdentityHostOptions.SectionName)
             .Validate(options => options.Validate(), "Identity host names must not be empty.")
             .ValidateOnStart();
@@ -83,10 +83,10 @@ public static class IdentityHosting
                 options.DefaultSignOutScheme = CookieAuthenticationDefaults.AuthenticationScheme;
             })
             .AddCookie()
-            .AddScheme<AuthenticationSchemeOptions, LocalEdgeAuthHandler>(IntoChatAuthSchemes.LocalEdge, _ => { });
+            .AddScheme<AuthenticationSchemeOptions, LocalCallerAuthHandler>(IntoChatAuthSchemes.LocalCaller, _ => { });
         services.AddAuthorizationBuilder().AddPolicy(IntoChatAuthSchemes.Policy, policy =>
         {
-            policy.AddAuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme, IntoChatAuthSchemes.LocalEdge);
+            policy.AddAuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme, IntoChatAuthSchemes.LocalCaller);
             policy.RequireAuthenticatedUser();
         });
         ConfigureSessionCookie(services);

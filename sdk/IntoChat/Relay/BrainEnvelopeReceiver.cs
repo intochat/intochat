@@ -9,7 +9,7 @@ public sealed class BrainEnvelopeReceiver : IBrainEnvelopeReceiver
     private readonly Func<BrainId, bool> _isLocalBrain;
     private readonly IBrainKeySigner _signer;
     private readonly Func<BrainId, BrainId, CancellationToken, ValueTask<BrainPublicKeys?>> _keyLookup;
-    private readonly EdgeAuthority _edge;
+    private readonly CallerAuthority _edge;
     private readonly Func<NeuronId, RuntimeInvocation, CancellationToken, Task<JsonElement?>> _invoke;
     private readonly Func<NeuronId, RuntimeInvocation, Task>? _post;
     private readonly TimeProvider _clock;
@@ -20,7 +20,7 @@ public sealed class BrainEnvelopeReceiver : IBrainEnvelopeReceiver
     private readonly Func<BrainEnvelope, RemoteInvocationRequest, BrainPublicKeys, bool>? _allowUnpinnedHandshake;
 
     public BrainEnvelopeReceiver(
-        BrainId localBrain, BrainKeyPair localKeys, Func<BrainId, BrainPublicKeys?> keyLookup, EdgeAuthority edge,
+        BrainId localBrain, BrainKeyPair localKeys, Func<BrainId, BrainPublicKeys?> keyLookup, CallerAuthority edge,
         Func<NeuronId, RuntimeInvocation, CancellationToken, Task<JsonElement?>> invoke,
         Func<NeuronId, RuntimeInvocation, Task>? post = null, TimeProvider? clock = null, TimeSpan? maxClockSkew = null,
         Func<BrainId, string, CancellationToken, ValueTask<bool>>? verifyCallerAccount = null, BrainEnvelopeReplayCache? replayCache = null,
@@ -35,7 +35,7 @@ public sealed class BrainEnvelopeReceiver : IBrainEnvelopeReceiver
     }
 
     public BrainEnvelopeReceiver(
-        Func<BrainId, bool> isLocalBrain, IBrainKeySigner signer, Func<BrainId, CancellationToken, ValueTask<BrainPublicKeys?>> keyLookup, EdgeAuthority edge,
+        Func<BrainId, bool> isLocalBrain, IBrainKeySigner signer, Func<BrainId, CancellationToken, ValueTask<BrainPublicKeys?>> keyLookup, CallerAuthority edge,
         Func<NeuronId, RuntimeInvocation, CancellationToken, Task<JsonElement?>> invoke,
         Func<NeuronId, RuntimeInvocation, Task>? post = null, TimeProvider? timeProvider = null, TimeSpan? maxClockSkew = null,
         Func<BrainId, string, CancellationToken, ValueTask<bool>>? verifyCallerAccount = null, BrainEnvelopeReplayCache? replayCache = null,
@@ -49,7 +49,7 @@ public sealed class BrainEnvelopeReceiver : IBrainEnvelopeReceiver
     }
 
     public BrainEnvelopeReceiver(
-        Func<BrainId, bool> isLocalBrain, IBrainKeySigner signer, Func<BrainId, BrainId, CancellationToken, ValueTask<BrainPublicKeys?>> scopedKeyLookup, EdgeAuthority edge,
+        Func<BrainId, bool> isLocalBrain, IBrainKeySigner signer, Func<BrainId, BrainId, CancellationToken, ValueTask<BrainPublicKeys?>> scopedKeyLookup, CallerAuthority edge,
         Func<NeuronId, RuntimeInvocation, CancellationToken, Task<JsonElement?>> invoke,
         Func<NeuronId, RuntimeInvocation, Task>? post = null, TimeProvider? timeProvider = null, TimeSpan? maxClockSkew = null,
         Func<BrainId, BrainId, string, CancellationToken, ValueTask<bool>>? scopedVerifyCallerAccount = null, BrainEnvelopeReplayCache? replayCache = null,

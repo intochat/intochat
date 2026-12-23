@@ -24,11 +24,11 @@ public static class IdentityAuthenticationHosting
                 options.DefaultSignOutScheme = CookieAuthenticationDefaults.AuthenticationScheme;
             })
             .AddCookie()
-            .AddScheme<AuthenticationSchemeOptions, LocalEdgeAuthHandler>(IntoChatAuthSchemes.LocalEdge, _ => { });
+            .AddScheme<AuthenticationSchemeOptions, LocalCallerAuthHandler>(IntoChatAuthSchemes.LocalCaller, _ => { });
 
         services.AddAuthorizationBuilder().AddPolicy(IntoChatAuthSchemes.Policy, policy =>
         {
-            policy.AddAuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme, IntoChatAuthSchemes.LocalEdge);
+            policy.AddAuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme, IntoChatAuthSchemes.LocalCaller);
             policy.RequireAuthenticatedUser();
         });
 
@@ -61,6 +61,6 @@ public static class IdentityAuthenticationHosting
             cookie.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
         }
 
-        public void Configure(CookieAuthenticationOptions options) => Configure(Options.DefaultName, options);
+        public void Configure(CookieAuthenticationOptions options) => Configure(global::Microsoft.Extensions.Options.Options.DefaultName, options);
     }
 }

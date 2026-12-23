@@ -161,7 +161,7 @@ public sealed class KernelBrainKeyDirectory(
     private async Task<Friend?> TryFindFriendInRosterAsync(BrainId localBrain, BrainId remoteBrain)
     {
         if (services.GetService<INeuronProxies>() is not { } proxies) { return null; }
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         try
         {
             using var scope = edge?.Enter(edge.Module(IdentityModule.Id, localBrain));

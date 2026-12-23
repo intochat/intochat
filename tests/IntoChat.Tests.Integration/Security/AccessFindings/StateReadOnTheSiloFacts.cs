@@ -68,7 +68,7 @@ public sealed class StateReadOnTheSiloFacts
     {
         await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
         await MintRoster(host);
-        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = host.Services.GetRequiredService<CallerAuthority>();
         var observer = host.Services.GetRequiredService<IBrainObserver>();
         var roster = FriendsDefaults.Id(host.Scope);
         Orleans.Runtime.RequestContext.Clear();
@@ -92,7 +92,7 @@ public sealed class StateReadOnTheSiloFacts
 
     private static async Task MintRoster(Gate20EdgeApprovalWallFacts.EdgeKernelHarness host)
     {
-        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = host.Services.GetRequiredService<CallerAuthority>();
         using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(host.Scope))))
         {
             await IntoChat.Host.Orleans.SiloNeurons.Get<IFriends>(host.Services, FriendsDefaults.Id(host.Scope)).Mint();

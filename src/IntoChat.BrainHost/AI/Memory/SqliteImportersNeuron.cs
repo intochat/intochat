@@ -18,14 +18,14 @@ internal sealed partial class SqliteImportersNeuron : Neuron, ISqliteImporters
     internal static readonly IMemoryArchiveSource[] DefaultSources = [new CalendarArchiveSource(), new PlaudArchiveSource()];
     private readonly ISqliteArchiveFactory _archives;
     private readonly IMemoryArchiveSource[] _sources;
-    private readonly EdgeAuthority? _edgeAuthority;
+    private readonly CallerAuthority? _edgeAuthority;
     private readonly ILogger _logger;
 
-    public SqliteImportersNeuron(FileAttachmentStore? files = null, EdgeAuthority? edgeAuthority = null, ILogger<SqliteImportersNeuron>? logger = null, ILoggerFactory? loggerFactory = null)
+    public SqliteImportersNeuron(FileAttachmentStore? files = null, CallerAuthority? edgeAuthority = null, ILogger<SqliteImportersNeuron>? logger = null, ILoggerFactory? loggerFactory = null)
         : this(files, edgeAuthority, null, null, logger, loggerFactory) { }
 
     internal SqliteImportersNeuron(
-        FileAttachmentStore? files, EdgeAuthority? edgeAuthority, ISqliteArchiveFactory? archiveFactory,
+        FileAttachmentStore? files, CallerAuthority? edgeAuthority, ISqliteArchiveFactory? archiveFactory,
         IEnumerable<IMemoryArchiveSource>? archiveSources, ILogger<SqliteImportersNeuron>? logger = null, ILoggerFactory? loggerFactory = null)
     {
         _edgeAuthority = edgeAuthority;

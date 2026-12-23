@@ -18,7 +18,7 @@ internal sealed partial class AppSandboxDeployer(
     Func<string> fullKey,
     Func<bool> isOwnerInPerson)
 {
-    private EdgeAuthority? Edge => services?.GetService<EdgeAuthority>();
+    private CallerAuthority? Edge => services?.GetService<CallerAuthority>();
 
     internal AppPackage? TryExtractPackage(AppState state)
         => AppPackageExtensions.TryFromFiles(

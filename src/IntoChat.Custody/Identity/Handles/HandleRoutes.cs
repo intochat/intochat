@@ -107,7 +107,7 @@ public static class HandleRoutes
     private static async Task<string?> ResolveBrainIdAsync(IServiceProvider services, string normalizedHandle)
     {
         var handleDirectory = ResolveDirectory(services, normalizedHandle);
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         using (edge?.Enter(edge.Module("identity.handles", new BrainId(IHandleDirectory.BrainOf(normalizedHandle)))))
         {
             return await handleDirectory.Resolve().ConfigureAwait(false);

@@ -15,7 +15,7 @@ public sealed class OAuthTokenExchange(
     TimeProvider clock,
     IHttpClientFactory clients,
     ModulePriceListRegistry operations,
-    EdgeAuthority edge) : IOAuthTokenExchange
+    CallerAuthority edge) : IOAuthTokenExchange
 {
     public Task<OAuthGrant> ExchangeCodeAsync(string connectionKey, string authMethodId, string code, string codeVerifier, string redirectUri, string? target, CancellationToken ct)
         => PostAsync(connectionKey, authMethodId, target, false, new Dictionary<string, string>

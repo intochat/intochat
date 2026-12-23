@@ -1,6 +1,9 @@
 using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Boot;
 using IntoChat.Host.Configuration;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Identity.Edge;
 using Microsoft.Extensions.Configuration;

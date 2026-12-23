@@ -154,7 +154,7 @@ internal static partial class TalkEndpoint
     {
         using var realtimeClient = talk.Client!;
         var surface = http.RequestServices.GetService<NeuronSurface>();
-        var edge = http.RequestServices.GetService<EdgeAuthority>();
+        var edge = http.RequestServices.GetService<CallerAuthority>();
         var instructions = talk.RecordsItself ? null : await VoiceContextAssembler.BuildInstructionsAsync(brain, caller.Brain, conversation, "Assistant", true, logger!, ct, locale, edge).ConfigureAwait(false);
         var curatedTools = talk.RecordsItself ? null : await VoiceContextAssembler.BuildVoiceToolsAsync(brain, caller.Brain, convKey, surface, edge, logger, ct).ConfigureAwait(false);
         var options = BuildSessionOptions(talk, voicePersona, instructions, curatedTools, !talk.RecordsItself, locale.IsoCode);
@@ -194,7 +194,7 @@ internal static partial class TalkEndpoint
         TimeProvider clock, CallRecordRecorder? recorder, ILoggerFactory? loggerFactory, ILogger? logger, CancellationToken limitCt, CancellationToken ct)
     {
         var surface = http.RequestServices.GetService<NeuronSurface>();
-        var edge = http.RequestServices.GetService<EdgeAuthority>();
+        var edge = http.RequestServices.GetService<CallerAuthority>();
         var instructions = await VoiceContextAssembler.BuildInstructionsAsync(brain, caller.Brain, conversation, "Assistant", true, logger!, ct, locale, edge).ConfigureAwait(false);
         var curatedTools = await VoiceContextAssembler.BuildVoiceToolsAsync(brain, caller.Brain, convKey, surface, edge, logger, ct).ConfigureAwait(false);
         var setupJson = TalkSessionBridge.BuildCloudSetupFrameJson(instructions, curatedTools);

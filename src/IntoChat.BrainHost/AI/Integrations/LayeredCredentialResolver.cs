@@ -11,7 +11,7 @@ namespace IntoChat.Modules.AI;
 internal sealed partial class LayeredCredentialResolver(
     IModuleIntegrations<IntoChat.BrainHost.BrainHostModule>? integrations = null,
     IBrainProviderKeys? brainKeys = null,
-    EdgeAuthority? edge = null,
+    CallerAuthority? edge = null,
     ILogger<LayeredCredentialResolver>? logger = null) : ICredentialResolver
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LayeredCredentialResolver>.Instance;

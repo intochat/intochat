@@ -26,7 +26,7 @@ internal static class VoiceContextAssembler
 
     public static async Task<string> BuildInstructionsAsync(
         INeuronProxies neurons, BrainId hostBrain, IConversation conversation, string agentDisplayName,
-        bool isSoloOwnerCall, ILogger logger, CancellationToken ct, VoiceLocalePolicy? localeOverride = null, EdgeAuthority? edge = null)
+        bool isSoloOwnerCall, ILogger logger, CancellationToken ct, VoiceLocalePolicy? localeOverride = null, CallerAuthority? edge = null)
     {
         var locale = localeOverride ?? await VoiceLocalePolicy.ResolveForBrainAsync(neurons, hostBrain, logger, ct).ConfigureAwait(false);
         var sb = new StringBuilder(TalkEndpoint.DefaultPersona);
@@ -74,7 +74,7 @@ internal static class VoiceContextAssembler
     }
 
     private static async Task<bool> TryAppendUnifiedTurnPackAsync(
-        StringBuilder sb, INeuronProxies neurons, BrainId hostBrain, EdgeAuthority? edge, ILogger logger, CancellationToken ct)
+        StringBuilder sb, INeuronProxies neurons, BrainId hostBrain, CallerAuthority? edge, ILogger logger, CancellationToken ct)
     {
         try
         {
@@ -160,7 +160,7 @@ internal static class VoiceContextAssembler
 
     public static async Task<IReadOnlyList<AITool>> BuildVoiceToolsAsync(
         INeuronProxies neurons, BrainId hostBrain, string conversationKey,
-        NeuronSurface? surface = null, EdgeAuthority? edge = null, ILogger? logger = null, CancellationToken ct = default)
+        NeuronSurface? surface = null, CallerAuthority? edge = null, ILogger? logger = null, CancellationToken ct = default)
     {
         var tools = new List<AITool>(TalkToolDispatcher.CreateCuratedVoiceTools(neurons, hostBrain));
         if (surface is not { CanObserve: true }) { return tools; }

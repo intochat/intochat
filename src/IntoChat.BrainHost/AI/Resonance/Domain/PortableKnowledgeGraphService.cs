@@ -58,7 +58,7 @@ internal static class PortableKnowledgeGraphService
         BrainId brainId,
         PortableKnowledgeGraph graph,
         bool mountScripts,
-        EdgeAuthority? edge = null,
+        CallerAuthority? edge = null,
         IServiceProvider? services = null,
         CancellationToken ct = default)
     {
@@ -139,7 +139,7 @@ internal static class PortableKnowledgeGraphService
     }
 
     private static async Task<int> ImportScriptsAsync(
-        IBrain brain, INeuronContext context, BrainId brainId, PortableKnowledgeGraph graph, EdgeAuthority? edge, IServiceProvider? services, CancellationToken ct)
+        IBrain brain, INeuronContext context, BrainId brainId, PortableKnowledgeGraph graph, CallerAuthority? edge, IServiceProvider? services, CancellationToken ct)
     {
         if ((graph.Scripts?.Length ?? 0) == 0 || context.ClassOf("behavior.host") is null) { return 0; }
         var incomingCaller = context.Caller;

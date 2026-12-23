@@ -1,5 +1,10 @@
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.ServiceDefaults;
 using IntoChat.Modules.Identity.Edge;
 using IntoChat.Modules.Identity.Edge.Proofs;
+using IntoChat.Modules.Identity.External;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;

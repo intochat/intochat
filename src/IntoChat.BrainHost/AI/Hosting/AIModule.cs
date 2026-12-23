@@ -147,7 +147,7 @@ public sealed partial class AIModule
         services.TryAddSingleton<ICredentialResolver, LayeredCredentialResolver>();
         services.TryAddSingleton<IAiCredentials>(sp =>
             sp.GetService<IModuleIntegrations<IntoChat.BrainHost.BrainHostModule>>() is { } integrations
-                ? new RegistrationCredentials(integrations, sp.GetRequiredService<TimeProvider>(), sp.GetService<IBrainProviderKeys>(), sp.GetService<EdgeAuthority>(), sp.GetService<ICredentialResolver>())
+                ? new RegistrationCredentials(integrations, sp.GetRequiredService<TimeProvider>(), sp.GetService<IBrainProviderKeys>(), sp.GetService<CallerAuthority>(), sp.GetService<ICredentialResolver>())
                 : new FixedAiCredentials());
         services.TryAddSingleton<BrainKeyAvailability>();
         services.TryAddSingleton<ProviderPublicEndpoints>();
@@ -190,7 +190,7 @@ public sealed partial class AIModule
         {
             HostResolver = brain =>
             {
-                if (sp.GetService<global::Orleans.IGrainFactory>() is null || sp.GetService<EdgeAuthority>() is not { } authority)
+                if (sp.GetService<global::Orleans.IGrainFactory>() is null || sp.GetService<CallerAuthority>() is not { } authority)
                 {
                     return null;
                 }

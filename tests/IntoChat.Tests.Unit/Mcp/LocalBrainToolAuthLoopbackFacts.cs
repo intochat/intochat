@@ -96,7 +96,7 @@ public sealed class LocalBrainToolAuthLoopbackFacts
             ctx.Request.Headers["X-Forwarded-For"] = forwardedFor;
         }
 
-        EdgeSession.Set(ctx, new EdgeSession(sessionCaller, CallerProofKinds.Loopback));
+        CallerSession.Set(ctx, new CallerSession(sessionCaller, CallerProofKinds.Loopback));
         var accessor = new HttpContextAccessor { HttpContext = ctx };
         var caller = new McpCaller(accessor, Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), os, os.Edge);
         return (caller, accessor);

@@ -9,7 +9,7 @@ internal static class FriendsModuleAuthority
 
     public static IDisposable? AsFriendsModule(IServiceProvider services, BrainId brain)
     {
-        var edge = (EdgeAuthority?)services.GetService(typeof(EdgeAuthority));
+        var edge = (CallerAuthority?)services.GetService(typeof(CallerAuthority));
         return edge?.Enter(edge.Module(FriendsModule, brain));
     }
 }

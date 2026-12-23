@@ -20,7 +20,7 @@ internal sealed class RegistrationCredentials(
     IModuleIntegrations<IntoChat.BrainHost.BrainHostModule> integrations,
     TimeProvider time,
     IBrainProviderKeys? brainKeys = null,
-    EdgeAuthority? edge = null,
+    CallerAuthority? edge = null,
     ICredentialResolver? credentialResolver = null) : IAiCredentials
 {
     private static readonly TimeSpan StatusLifetime = TimeSpan.FromSeconds(5);

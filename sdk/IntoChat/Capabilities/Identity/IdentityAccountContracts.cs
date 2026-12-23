@@ -25,7 +25,7 @@ public static class AuthKeys
     public const string ServiceSigner = SectionName + ":ServiceSigner";
 }
 
-public sealed class EdgeOptions
+public sealed class CallerAuthOptions
 {
     public const string SectionName = "IntoChatOS:Edge";
 
@@ -75,7 +75,7 @@ public sealed class IdentityHostOptions
 public static class IntoChatAuthSchemes
 {
     public const string Policy = "IntoChatOS.Policy";
-    public const string LocalEdge = "IntoChatOS.LocalEdge";
+    public const string LocalCaller = "IntoChatOS.LocalEdge";
 }
 
 public static class OwnerActs

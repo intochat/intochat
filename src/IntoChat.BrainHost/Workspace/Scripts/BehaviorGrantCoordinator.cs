@@ -21,7 +21,7 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
     }
 
     public static Caller? CaptureScriptCaller(
-        BrainId brainId, Caller? caller, EdgeAuthority? edge, string scriptId, string? ownerPrincipalId, string? ownerAccountId)
+        BrainId brainId, Caller? caller, CallerAuthority? edge, string scriptId, string? ownerPrincipalId, string? ownerAccountId)
     {
         if (edge is null) { return null; }
         var appId = $"script.{scriptId}";
@@ -42,7 +42,7 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
         var assemblies = Resolve<IContractAssemblySource>()?.ContractAssemblies();
         var effectiveContracts = ExpandCompanionContracts(scopedContracts, assemblies);
         var grantee = $"app:script.{scriptId}";
-        if (Resolve<EdgeAuthority>() is null)
+        if (Resolve<CallerAuthority>() is null)
         {
             if (caller?.Actor is Actor.Person) { await GrantMissingTargetsAsync(identityClient, brain.Value, grantee, effectiveContracts).ConfigureAwait(false); }
             return;
@@ -53,7 +53,7 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
             {
                 var ownerCaller = await ResolveDirectOwnerCallerAsync(identityClient, brain, caller, ownerPrincipalId, ownerAccountId, ct).ConfigureAwait(false);
                 if (ownerCaller is null) { return; }
-                await GrantMissingTargetsAsync(identityClient, Resolve<EdgeAuthority>(), ownerCaller, brain.Value, grantee, effectiveContracts).ConfigureAwait(false);
+                await GrantMissingTargetsAsync(identityClient, Resolve<CallerAuthority>(), ownerCaller, brain.Value, grantee, effectiveContracts).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
         catch (UnauthorizedAccessException ex) { LogGrantSkipped(logger, ex, scriptId, brain.Value); }
@@ -66,7 +66,7 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
         if (identityClient is null) { return; }
         var appId = $"script.{scriptId}";
         var grantee = $"app:{appId}";
-        if (Resolve<EdgeAuthority>() is null)
+        if (Resolve<CallerAuthority>() is null)
         {
             if (caller?.Actor is not Actor.Person) { return; }
             var directActive = await identityClient.ListGrants(brain.Value).ConfigureAwait(false);
@@ -80,7 +80,7 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
         {
             await RunCleanEdgeAsync(async () =>
             {
-                var edge = Resolve<EdgeAuthority>();
+                var edge = Resolve<CallerAuthority>();
                 var ownerCaller = await ResolveDirectOwnerCallerAsync(identityClient, brain, caller, null, null, ct).ConfigureAwait(false);
                 if (edge is null || ownerCaller is null) { return; }
                 var active = await identityClient.ListGrants(brain.Value).ConfigureAwait(false);
@@ -99,7 +99,7 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
     private async Task<Caller?> ResolveDirectOwnerCallerAsync(
         IIdentityClient identityClient, BrainId brain, Caller? caller, string? ownerPrincipalId, string? ownerAccountId, CancellationToken ct)
     {
-        var edge = Resolve<EdgeAuthority>();
+        var edge = Resolve<CallerAuthority>();
         if (edge is null) { return null; }
         if (caller is { Actor: Actor.Person p } && !AppPrincipal.IsApp(p.Principal))
         {
@@ -116,7 +116,7 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
         => await GrantMissingTargetsAsync(identityClient, null, null, brainId, grantee, effectiveContracts).ConfigureAwait(false);
 
     private static async Task GrantMissingTargetsAsync(
-        IIdentityClient identityClient, EdgeAuthority? edge, Caller? ownerCaller, string brainId, string grantee, string[] effectiveContracts)
+        IIdentityClient identityClient, CallerAuthority? edge, Caller? ownerCaller, string brainId, string grantee, string[] effectiveContracts)
     {
         var existing = await identityClient.ListGrants(brainId).ConfigureAwait(false);
         var granted = new HashSet<string>(

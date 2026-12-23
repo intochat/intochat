@@ -208,7 +208,7 @@ internal sealed partial class WindowsFolderWatcher : IHostedService, IDisposable
     {
         if (_publisher is not null) { await _publisher(brainId, signal, cancellationToken).ConfigureAwait(false); return; }
         if (_services is null) { return; }
-        var edge = _services.GetService<EdgeAuthority>();
+        var edge = _services.GetService<CallerAuthority>();
         using var edgeScope = edge?.Enter(edge.Module(WindowsHosting.ManifestName, new BrainId(brainId)));
         var gateway = SiloNeurons.Get<IWindowsFolderSignals>(_services, IWindowsFolderGateway.Key(brainId));
         await gateway.PublishFileChangedAsync(signal, cancellationToken).ConfigureAwait(false);

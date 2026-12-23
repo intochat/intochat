@@ -203,7 +203,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
     private bool IsHostBrainCaller() => Context.Caller is null || Context.Caller.Brain == Id.Brain;
 
     private IDisposable? OwnModule()
-        => _services?.GetService<EdgeAuthority>() is { } edge ? edge.Enter(edge.Module(ICallRoom.Type, Id.Brain)) : null;
+        => _services?.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Module(ICallRoom.Type, Id.Brain)) : null;
 
     private void RequireSameBrain()
     {

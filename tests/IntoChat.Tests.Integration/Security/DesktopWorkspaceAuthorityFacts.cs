@@ -32,7 +32,7 @@ public sealed class DesktopWorkspaceAuthorityFacts(Gate20EdgeApprovalWallFacts.E
             ct: Ct);
 
         var brainId = new BrainId(harness.Scope);
-        var edge = harness.Services.GetRequiredService<EdgeAuthority>();
+        var edge = harness.Services.GetRequiredService<CallerAuthority>();
         var workspace = SiloNeurons.Get<IWorkspace>(harness.Services, IWorkspace.Key(harness.Scope));
         WorkspaceState current;
         using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brainId)))

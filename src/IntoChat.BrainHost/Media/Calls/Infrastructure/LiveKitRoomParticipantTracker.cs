@@ -82,7 +82,7 @@ internal sealed class LiveKitRoomParticipantTracker
         => room.RemoteParticipants.Values.Count(static p => !IsAgentIdentity(p.Identity));
 
     public static async Task<Caller> ResolveHostOwnerCallerAsync(
-        BrainId hostBrain, EdgeAuthority edge, IIdentityClient? identity, ILogger logger, CancellationToken ct)
+        BrainId hostBrain, CallerAuthority edge, IIdentityClient? identity, ILogger logger, CancellationToken ct)
     {
         if (identity is null) { return edge.Person(hostBrain.Value, hostBrain.Value, hostBrain); }
         try

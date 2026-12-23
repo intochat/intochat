@@ -89,7 +89,7 @@ internal static class AgentTurnOptionsBuilder
         ResolvedModel resolved,
         ChatOptions options,
         List<AITool> additionalTools,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         ILogger logger)
     {
         var isLocal = IsLocalProvider(resolved.Provider);
@@ -127,7 +127,7 @@ internal static class AgentTurnOptionsBuilder
     }
 
     private static bool TryMountArtCraftActivation(
-        ActiveToolSurface toolSurface, TurnPlan effectivePlan, ChatOptions options, List<AITool> additionalTools, EdgeAuthority? edge, ILogger logger)
+        ActiveToolSurface toolSurface, TurnPlan effectivePlan, ChatOptions options, List<AITool> additionalTools, CallerAuthority? edge, ILogger logger)
     {
         if (toolSurface.Restricted is null
             || !Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IArtCraftStudio))
@@ -145,7 +145,7 @@ internal static class AgentTurnOptionsBuilder
     }
 
     private static bool TryMountPassengerIdeActivation(
-        ActiveToolSurface toolSurface, TurnPlan effectivePlan, ChatOptions options, List<AITool> additionalTools, EdgeAuthority? edge, ILogger logger)
+        ActiveToolSurface toolSurface, TurnPlan effectivePlan, ChatOptions options, List<AITool> additionalTools, CallerAuthority? edge, ILogger logger)
     {
         if (toolSurface.Restricted is null
             || !Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IPassengerIde))

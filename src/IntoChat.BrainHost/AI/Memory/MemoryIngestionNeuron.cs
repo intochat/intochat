@@ -18,7 +18,7 @@ internal interface IMemoryIngestionPump
 [Reacts(typeof(IPersonalMemory), typeof(AttachmentStored))]
 [Reacts(typeof(IAttachments), typeof(AttachmentStored))]
 internal sealed partial class MemoryIngestionNeuron(
-    EdgeAuthority? edgeAuthority = null,
+    CallerAuthority? edgeAuthority = null,
     ILogger<MemoryIngestionNeuron>? logger = null) : Neuron<MemoryIngestionState>, IMemoryIngestionPump
 {
     internal const string NeuronType = "ai.memory.ingestion";

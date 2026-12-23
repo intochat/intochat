@@ -72,7 +72,7 @@ public sealed class RelateStudioEdgeFacts(RelateStudioEdgeFacts.StudioKernelFixt
     {
         using var bob = await SignedInAsync("bob-relate");
         var identity = Host.Services.GetRequiredService<IIdentityClient>();
-        var edge = Host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = Host.Services.GetRequiredService<CallerAuthority>();
         using (edge.Enter(TestCallers.Stand(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(Host.Scope)), Standing.Owner)))
         {
             Assert.NotNull(await identity.EnsureMember(new Member

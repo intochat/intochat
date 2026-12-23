@@ -11,7 +11,7 @@ namespace IntoChat.Modules.AI.Connections;
 
 internal sealed partial class InferenceConnectionClients(
     INeuronProxies? neurons = null,
-    EdgeAuthority? edge = null,
+    CallerAuthority? edge = null,
     ILogger<InferenceConnectionClients>? logger = null)
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<InferenceConnectionClients>.Instance;

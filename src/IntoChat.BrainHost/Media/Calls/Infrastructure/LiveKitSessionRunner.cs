@@ -30,7 +30,7 @@ internal sealed class LiveKitSessionRunner(
     IVoiceClients voiceClients,
     INeuronProxies neuronProxies,
     IIntoChatOSBrains brains,
-    EdgeAuthority edge,
+    CallerAuthority edge,
     TimeProvider clock,
     ILogger logger,
     IIdentityClient? identity,

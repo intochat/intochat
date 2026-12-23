@@ -126,7 +126,7 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
     private IDisposable? AmbientScope()
     {
         var ambient = services.GetService<ICallerAmbient>();
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         return ambient?.Current is null && edge is not null ? edge.Enter(edge.Module("apps", new BrainId("system"))) : null;
     }
 }

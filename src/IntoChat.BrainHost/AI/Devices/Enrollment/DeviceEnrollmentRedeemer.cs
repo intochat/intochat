@@ -44,7 +44,7 @@ internal sealed class DeviceEnrollmentRedeemer : IDeviceEnrollmentRedeemer
         }
 
         EnrollmentOutcome outcome;
-        var edge = _services.GetService<EdgeAuthority>();
+        var edge = _services.GetService<CallerAuthority>();
         using (edge?.Enter(edge.Module(DevicesHosting.ManifestName, target.Brain)))
         {
             outcome = await _enrollment(_services, target.Brain.Value)

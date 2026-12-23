@@ -42,7 +42,7 @@ internal static partial class BrainCall
 
     private static Caller ResolveEnterCaller(HttpContext http, BrainId brain, string? asApp)
     {
-        var edge = http.RequestServices.GetRequiredService<EdgeAuthority>();
+        var edge = http.RequestServices.GetRequiredService<CallerAuthority>();
         return HttpCaller.Current(http) switch
         {
             { Actor: Actor.Person person } current when asApp is not null => edge.App(asApp, person, brain, current.Conversation),

@@ -43,7 +43,7 @@ internal abstract class HookOwners(string module)
     }
 
     public IDisposable? AsModule(IServiceProvider? services, string brain)
-        => services?.GetService(typeof(EdgeAuthority)) is EdgeAuthority edge ? edge.Enter(edge.Module(module, new BrainId(brain))) : null;
+        => services?.GetService(typeof(CallerAuthority)) is CallerAuthority edge ? edge.Enter(edge.Module(module, new BrainId(brain))) : null;
 
     public static T? Neuron<T>(IServiceProvider? services, NeuronId id) where T : class
     {

@@ -15,7 +15,7 @@ internal static class PassengerIdeTools
 
     public static AIFunction CreateActivatePassengerIdeFunction(
         NeuronSurface restrictedSurface,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         string conversation,
         List<AIFunction> routableTools,
         List<AIFunction> allTools,
@@ -39,7 +39,7 @@ internal static class PassengerIdeTools
 
     private static async Task<PassengerActivateIdeResult> ActivateIdeAsync(
         NeuronSurface restrictedSurface,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         string conversation,
         string? workspacePath,
         string? filter,

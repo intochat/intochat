@@ -21,7 +21,7 @@ internal static class ReflexExecutionPipeline
         IReadOnlyList<PlannedRuleCapabilityWire> plannedCalls,
         string? groundedReplyText,
         IServiceProvider? scopedServices,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         Caller? capturedCaller,
         string conversationKey,
         string replyId,
@@ -45,7 +45,7 @@ internal static class ReflexExecutionPipeline
     }
 
     private static async Task<Dictionary<string, ContractTool>?> ResolveAvailableToolsAsync(
-        IServiceProvider? scopedServices, EdgeAuthority? edge, Caller? capturedCaller, string conversationKey, AgentDefinition? seated, CancellationToken ct)
+        IServiceProvider? scopedServices, CallerAuthority? edge, Caller? capturedCaller, string conversationKey, AgentDefinition? seated, CancellationToken ct)
     {
         var surface = scopedServices?.GetService<NeuronSurface>();
         using var callerScope = edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null;
@@ -69,7 +69,7 @@ internal static class ReflexExecutionPipeline
         Dictionary<string, ContractTool> availableTools,
         List<Dictionary<string, string>> stepOutputs,
         List<(string ToolName, string ArgumentsJson, string ResultJson)> traces,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         Caller? capturedCaller,
         string replyId,
         Func<AgentTurnEvent, CancellationToken, Task>? onEventAsync,
@@ -91,7 +91,7 @@ internal static class ReflexExecutionPipeline
 
     private static async Task<bool> ExecuteSinglePlannedCallAsync(
         PlannedRuleCapabilityWire planned, ContractTool tool, string callId, List<Dictionary<string, string>> stepOutputs,
-        List<(string ToolName, string ArgumentsJson, string ResultJson)> traces, EdgeAuthority? edge, Caller? capturedCaller,
+        List<(string ToolName, string ArgumentsJson, string ResultJson)> traces, CallerAuthority? edge, Caller? capturedCaller,
         Func<AgentTurnEvent, CancellationToken, Task>? onEventAsync, CancellationToken ct)
     {
         var argsJson = BrainResonanceCoordinator.ResolveStepDataflowPlaceholders(planned.ArgumentsJson, stepOutputs, escapeForJson: true);

@@ -130,7 +130,7 @@ public sealed class StorageContentRouteFacts(StorageContentRouteFacts.Kernel ker
     {
         var path = NewPath();
         var brain = new DigitalBrain.BrainId(Host.Scope);
-        var edge = Host.Services.GetRequiredService<IntoChat.Access.EdgeAuthority>();
+        var edge = Host.Services.GetRequiredService<IntoChat.Access.CallerAuthority>();
         var files = Host.Services.GetRequiredService<IntoChat.Neurons.INeuronProxies>().Get<IntoChat.Modules.Apps.IWorkspaceFiles>(IntoChat.Modules.Apps.WorkspaceFilesDefaults.Id(brain));
         IntoChat.Modules.Apps.WorkspaceFile written;
         // Grant the studio app access to workspace.files explicitly (least-privilege AccessGate).

@@ -50,7 +50,7 @@ internal static partial class ToolSurfaceRouter
 
     public static void WidenOperationsForLaunchedApp(
         string launchedAppId,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         INeuronProxies proxies,
         string conversation,
         List<AIFunction> routableTools,

@@ -1,4 +1,5 @@
 using IntoChat.Host.Boot;
+using IntoChat.Host.Configuration;
 using IntoChat.Host.ServiceDefaults;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;

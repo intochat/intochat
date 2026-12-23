@@ -43,7 +43,7 @@ internal sealed partial class AgentTurnLoop(
         var contexts = await AgentTurnWorkspaceReader.ReadContextsAsync(services, plan.Contexts, brain, readContext, _logger, ct).ConfigureAwait(false);
         if (contexts.FirstOrDefault(IsTrustedInterrupt) is { } held) { yield return new AgentTurnEvent.TurnFailed(held.Text, Cancelled: true); yield break; }
 
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         var overrides = contexts.Where(static e => e.EffectiveTags.Contains(ContextTags.Inference)).Select(static e => InferenceOverride.Parse(e.Text)).OfType<InferenceOverride>().ToArray();
         var toolSurface = await AgentTurnToolInvoker.BuildSurfaceAsync(
             services, plan, edge, (b, token) => AgentTurnWorkspaceReader.ReadOpenAppsAsync(services.GetRequiredService<IntoChat.Neurons.INeuronProxies>(), b, readOpenApps, _logger, token), _logger, ct).ConfigureAwait(false);
@@ -63,7 +63,7 @@ internal sealed partial class AgentTurnLoop(
     }
 
     private async Task<(ResolvedModel Resolved, IChatClient? Client, ChatOptions Options, ModelDescriptor Descriptor, TurnPlan EffectivePlan, ModelCatalog Catalog, ModelSelection? Selection, InferenceOptions? Settings)> PrepareTurnSetupAsync(
-        TurnPlan plan, string brain, InferenceOverride[] overrides, ActiveToolSurface toolSurface, EdgeAuthority? edge, CancellationToken ct)
+        TurnPlan plan, string brain, InferenceOverride[] overrides, ActiveToolSurface toolSurface, CallerAuthority? edge, CancellationToken ct)
     {
         var catalog = services.GetRequiredService<ModelCatalog>();
         var (selection, settings) = MergeSelection(plan, overrides);
@@ -143,7 +143,7 @@ internal sealed partial class AgentTurnLoop(
         IChatClient primaryClient, ModelCatalog catalog, TurnPlan effectivePlan, ModelSelection? selection, InferenceOptions? settings,
         ResolvedModel activeResolved, ModelDescriptor activeDescriptor, TurnCompactionBudget activeBudget, ChatOptions initialOptions,
         IReadOnlyList<ChatMessage> historyMessages, IReadOnlyList<ChatMessage> knowledgeMessages, ChatMessage inputMessage,
-        ActiveToolSurface toolSurface, List<AITool> additionalTools, EdgeAuthority? edge, Activity? turn,
+        ActiveToolSurface toolSurface, List<AITool> additionalTools, CallerAuthority? edge, Activity? turn,
         IChatClient? summarizerClient, ResonanceContextProvider? resonanceProvider, [EnumeratorCancellation] CancellationToken ct)
     {
         var channel = AgentTurnChannelPump.CreateChannel();
@@ -184,7 +184,7 @@ internal sealed partial class AgentTurnLoop(
 
     private IChatClient BuildPipelineClient(
         IChatClient failoverClient, TurnPlan effectivePlan, ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages,
-        ActiveToolSurface toolSurface, List<AITool> additionalTools, EdgeAuthority? edge, ResonanceContextProvider provider,
+        ActiveToolSurface toolSurface, List<AITool> additionalTools, CallerAuthority? edge, ResonanceContextProvider provider,
         Func<ResolvedModel> getResolved, Func<ModelDescriptor> getDescriptor, Func<TurnCompactionBudget> getBudget, Action<TurnCompactionBudget> setBudget,
         Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, Func<AgentTurnEvent, CancellationToken, ValueTask> emitBufferedAsync, Action<AgentTurnEvent> tryEmit)
     {

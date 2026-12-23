@@ -13,7 +13,7 @@ public sealed class LocalVaultPort(
     Func<Type, string, object> neuronResolver,
     IMasterKeyCustody custody,
     IConfiguration? configuration = null,
-    EdgeAuthority? edge = null,
+    CallerAuthority? edge = null,
     ICallerAmbient? callers = null,
     IBrainSecretSealer? brainSealer = null,
     IBrainCapabilityPolicy? capabilityPolicy = null,

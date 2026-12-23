@@ -18,7 +18,7 @@ internal sealed partial class DeviceNeuron(
     IHardwareProbe hardware,
     IEnumerable<ILocalRuntime> runtimes,
     DeviceInstaller installer,
-    EdgeAuthority? edge = null,
+    CallerAuthority? edge = null,
     DeviceWorker? worker = null,
     ILogger<DeviceNeuron>? logger = null,
     IOptionsMonitor<DevicesOptions>? devicesOptions = null,

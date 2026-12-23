@@ -67,7 +67,7 @@ internal static class AgentTools
         new(typeof(IShell).FullName!, nameof(IShell.Which)),
     }.ToFrozenSet();
 
-    public static IReadOnlyList<AIFunction> Meta(EdgeAuthority? edge, NeuronSurface surface, string conversation) =>
+    public static IReadOnlyList<AIFunction> Meta(CallerAuthority? edge, NeuronSurface surface, string conversation) =>
     [
         AIFunctionFactory.Create(
             ([Description("What you want to do.")] string query, CancellationToken ct) =>
@@ -85,13 +85,13 @@ internal static class AgentTools
             NeuronSurfaceTools.ContextDescription),
     ];
 
-    internal static Caller? AgentCaller(EdgeAuthority? edge, string conversation)
+    internal static Caller? AgentCaller(CallerAuthority? edge, string conversation)
     {
         var stamped = edge?.Current;
         return stamped?.For is { } person ? edge!.Agent(person, stamped.Brain, conversation) : null;
     }
 
-    public static IReadOnlyList<ContractTool> For(EdgeAuthority? edge, NeuronSurface surface, IReadOnlyList<Type> contracts, string conversation, string? memoryScopeKey = null)
+    public static IReadOnlyList<ContractTool> For(CallerAuthority? edge, NeuronSurface surface, IReadOnlyList<Type> contracts, string conversation, string? memoryScopeKey = null)
     {
         var caller = AgentCaller(edge, conversation);
         if (caller is null)
@@ -134,11 +134,11 @@ internal static class AgentTools
                 ? schema with { DefaultKey = memoryScopeKey }
                 : schema;
 
-    public static IReadOnlyList<OperationTool> AllInstalledOperations(EdgeAuthority? edge, INeuronProxies proxies, string conversation, ILogger? logger = null)
+    public static IReadOnlyList<OperationTool> AllInstalledOperations(CallerAuthority? edge, INeuronProxies proxies, string conversation, ILogger? logger = null)
         => AllInstalledOperations(edge, proxies, conversation, ScreenOperationsCatalog.All, logger);
 
     internal static IReadOnlyList<OperationTool> AllInstalledOperations(
-        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IEnumerable<AppOperationsEntry> entries, ILogger? logger = null)
+        CallerAuthority? edge, INeuronProxies proxies, string conversation, IEnumerable<AppOperationsEntry> entries, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(proxies);
         ArgumentNullException.ThrowIfNull(entries);
@@ -146,18 +146,18 @@ internal static class AgentTools
     }
 
     public static IReadOnlyList<OperationTool> Operations(
-        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IReadOnlyList<string> appIds, ILogger? logger = null)
+        CallerAuthority? edge, INeuronProxies proxies, string conversation, IReadOnlyList<string> appIds, ILogger? logger = null)
         => Operations(edge, proxies, conversation, appIds, ScreenOperationsCatalog.All, logger);
 
     internal static IReadOnlyList<OperationTool> Operations(
-        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IReadOnlyList<string> appIds, IEnumerable<AppOperationsEntry> entries, ILogger? logger = null)
+        CallerAuthority? edge, INeuronProxies proxies, string conversation, IReadOnlyList<string> appIds, IEnumerable<AppOperationsEntry> entries, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(proxies); ArgumentNullException.ThrowIfNull(appIds); ArgumentNullException.ThrowIfNull(entries);
         var allowed = BuildAllowedAppSet(appIds);
         return allowed.Count == 0 ? [] : CollectOperationTools(edge, proxies, conversation, entries, allowed, logger);
     }
 
-    internal static async Task<object> Marked(EdgeAuthority? edge, string conversation, Func<Task<object>> action)
+    internal static async Task<object> Marked(CallerAuthority? edge, string conversation, Func<Task<object>> action)
     {
         var caller = edge?.Current ?? throw new UnauthorizedAccessException("An agent tool call needs the stamped caller of its turn.");
         var person = caller.For ?? throw new UnauthorizedAccessException("An agent acts only for a person.");
@@ -183,7 +183,7 @@ internal static class AgentTools
     }
 
     private static IReadOnlyList<OperationTool> CollectOperationTools(
-        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IEnumerable<AppOperationsEntry> entries, HashSet<string>? allowedApps, ILogger? logger)
+        CallerAuthority? edge, INeuronProxies proxies, string conversation, IEnumerable<AppOperationsEntry> entries, HashSet<string>? allowedApps, ILogger? logger)
     {
         var tools = new List<OperationTool>();
         var seenNames = new HashSet<string>(StringComparer.Ordinal);

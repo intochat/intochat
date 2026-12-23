@@ -70,7 +70,7 @@ internal static partial class ToolSourceDiscovery
         return resolved;
     }
 
-    public static string ResolveOwnerBrain(EdgeAuthority? edge, string? conversation)
+    public static string ResolveOwnerBrain(CallerAuthority? edge, string? conversation)
     {
         if (!string.IsNullOrWhiteSpace(conversation) && conversation.Contains('/', StringComparison.Ordinal))
         {

@@ -16,7 +16,7 @@ internal static partial class ArtCraftStudioTools
 
     public static AIFunction CreateActivateArtCraftStudioFunction(
         NeuronSurface restrictedSurface,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         string conversation,
         List<AIFunction> routableTools,
         List<AIFunction> allTools,
@@ -40,7 +40,7 @@ internal static partial class ArtCraftStudioTools
 
     private static async Task<ArtCraftActivateStudioResult> ActivateStudioAsync(
         NeuronSurface restrictedSurface,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         string conversation,
         string studio,
         string? filter,
@@ -81,7 +81,7 @@ internal static partial class ArtCraftStudioTools
 
     private static async Task<IReadOnlyList<AIFunction>> LoadDirectStudioToolsAsync(
         NeuronSurface restrictedSurface,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         string conversation,
         string studioKey,
         string studioApp,
@@ -115,7 +115,7 @@ internal static partial class ArtCraftStudioTools
     }
 
     private static DirectArtCraftStudioFunction? BuildDirectStudioFunction(
-        JsonElement entry, NeuronSurface surface, EdgeAuthority? edge, string conversation, string studioKey, string studioApp)
+        JsonElement entry, NeuronSurface surface, CallerAuthority? edge, string conversation, string studioKey, string studioApp)
     {
         var rawName = ToolSourceSchemaHelper.GetString(entry, "name", "Name");
         if (string.IsNullOrWhiteSpace(rawName))
@@ -150,7 +150,7 @@ internal static partial class ArtCraftStudioTools
     }
 
     private sealed class DirectArtCraftStudioFunction(
-        NeuronSurface restrictedSurface, EdgeAuthority? edge, string conversation, string studioKey, string studioApp,
+        NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation, string studioKey, string studioApp,
         string rawToolName, string functionName, string description, JsonElement jsonSchema) : AIFunction
     {
         public override string Name => functionName;

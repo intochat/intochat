@@ -16,7 +16,7 @@ public interface INeuronRuntime : IAsyncDisposable
     BrainId Brain { get; }
     IServiceProvider Services { get; }
     TimeProvider Clock { get; }
-    EdgeAuthority Edge { get; }
+    CallerAuthority Edge { get; }
     IBrain ForBrain(BrainId brain);
     NeuronId Id(string type, string key) => new(Brain, type, key);
     NeuronId Id<T>(string key) => IntoChat.Contracts.PlainNeuronContracts.IdOf(typeof(T), key);
@@ -64,7 +64,7 @@ public sealed class TestOSRuntimeAdapter : INeuronRuntime
     public BrainId Brain => _os.Options.DefaultBrain;
     public IServiceProvider Services => _os.Services;
     public TimeProvider Clock => _os.Clock;
-    public EdgeAuthority Edge => _os.Edge;
+    public CallerAuthority Edge => _os.Edge;
     public IBrain ForBrain(BrainId brain) => _os.ForBrain(brain);
     public T Get<T>(NeuronId id) where T : class => _os.Get<T>(id);
     public IDisposable As(Caller? caller) => _os.As(caller);

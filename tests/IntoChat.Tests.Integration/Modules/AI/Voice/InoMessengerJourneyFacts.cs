@@ -25,7 +25,7 @@ public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
 
         var host = fixture.Host;
         var brain = new BrainId("ino-journey-" + Guid.NewGuid().ToString("N")[..8]);
-        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        var edge = host.Services.GetRequiredService<CallerAuthority>();
         using var owner = edge.Enter(edge.Person("owner", "owner", brain));
 
         var id = ConversationId.New();

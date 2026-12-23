@@ -197,7 +197,7 @@ public sealed class EdgePresenceSecurityFacts
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             [AuthKeys.Posture] = nameof(IdentityPosture.Open),
-            [EdgeOptions.SectionName + ":TrustLoopbackAgents"] = trustLoopback ? "true" : "false",
+            [CallerAuthOptions.SectionName + ":TrustLoopbackAgents"] = trustLoopback ? "true" : "false",
         });
         builder.Services.AddSingleton<IIdentityClient>(new AllowIdentityClient());
         builder.Services.AddIntoChatOSConnections();

@@ -9,7 +9,7 @@ internal sealed class BrainClaimService(
     EphemeralBrainRegistry ephemeral,
     IIdentityClient identity,
     AuthorityNeurons neurons,
-    EdgeAuthority edge,
+    CallerAuthority edge,
     Secrets.EphemeralSecretStore? guestSecrets = null)
 {
     public string? ActiveEphemeralBrainId(HttpContext http)

@@ -40,7 +40,7 @@ internal sealed partial class AppNeuron(
     private AppLifecycleService? _lifecycle;
 
     private IMarketplace Marketplace => marketplace ?? services?.GetService<IGrainFactory>()?.GetGrain<IMarketplace>(IMarketplace.Key) ?? throw new InvalidOperationException("No IGrainFactory");
-    private EdgeAuthority? Edge => services?.GetService<EdgeAuthority>();
+    private CallerAuthority? Edge => services?.GetService<CallerAuthority>();
     private IInstalls Installs => Get<IInstalls>(new DigitalBrain.NeuronId(Id.Brain, "synapse.installs", "default"));
     private IConfirmationRequests? Confirmations => Context.ClassOf(IConfirmationRequests.Of(Id.Brain).Type) is not null ? Brain.Get<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey) : null;
     private IConnectionRequests? ConnectionCatalog => Context.ClassOf("integrations.accounts") is not null ? Brain.Get<IConnectionRequests>("main") : null;

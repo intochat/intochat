@@ -43,7 +43,7 @@ internal static class AgentTurnToolInvoker
     public static async Task<ActiveToolSurface> BuildSurfaceAsync(
         IServiceProvider services,
         TurnPlan plan,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         Func<string, CancellationToken, Task<IReadOnlyList<string>>> readOpenApps,
         ILogger logger,
         CancellationToken ct)
@@ -66,7 +66,7 @@ internal static class AgentTurnToolInvoker
     }
 
     public static async Task FinalizeActiveToolsAsync(
-        ActiveToolSurface toolSurface, TurnPlan plan, ResolvedModel resolved, EdgeAuthority? edge, ILogger logger, CancellationToken ct)
+        ActiveToolSurface toolSurface, TurnPlan plan, ResolvedModel resolved, CallerAuthority? edge, ILogger logger, CancellationToken ct)
     {
         if (toolSurface.Restricted is null && toolSurface.RoutableTools.Count == 0 && toolSurface.DeferredAppOperationTools.Count == 0) { return; }
         var useNativeWebSearch = await TryRemoveNativeWebSearchToolsAsync(toolSurface, plan, resolved, edge, logger, ct).ConfigureAwait(false);
@@ -85,7 +85,7 @@ internal static class AgentTurnToolInvoker
     }
 
     private static async Task<bool> TryRemoveNativeWebSearchToolsAsync(
-        ActiveToolSurface toolSurface, TurnPlan plan, ResolvedModel resolved, EdgeAuthority? edge, ILogger logger, CancellationToken ct)
+        ActiveToolSurface toolSurface, TurnPlan plan, ResolvedModel resolved, CallerAuthority? edge, ILogger logger, CancellationToken ct)
     {
         var enabled = toolSurface.Restricted is not null
             && resolved.Provider == AiProvider.Anthropic
@@ -114,7 +114,7 @@ internal static class AgentTurnToolInvoker
     public static async ValueTask<object?> InvokeToolAsync(
         FunctionInvocationContext context, TurnPlan effectivePlan, ResolvedModel activeResolved, ModelDescriptor activeDescriptor,
         ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages, ActiveToolSurface toolSurface, List<AITool> additionalTools,
-        EdgeAuthority? edge, bool sensitiveTelemetry, Func<TurnCompactionBudget> getBudget, Action<TurnCompactionBudget> setBudget,
+        CallerAuthority? edge, bool sensitiveTelemetry, Func<TurnCompactionBudget> getBudget, Action<TurnCompactionBudget> setBudget,
         Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, Action<AgentTurnEvent> tryEmit, ILogger logger, CancellationToken invCt, IServiceProvider? services = null)
     {
         var call = context.CallContent;
@@ -154,7 +154,7 @@ internal static class AgentTurnToolInvoker
     }
 
     private static async Task<(NeuronSurface? Restricted, IReadOnlyList<AIFunction> Meta, Type[] ContractTypes)> PopulateContractToolsAsync(
-        NeuronSurface surface, Caller agentCaller, TurnPlan plan, EdgeAuthority? edge,
+        NeuronSurface surface, Caller agentCaller, TurnPlan plan, CallerAuthority? edge,
         List<AIFunction> routable, List<AIFunction> all, ILogger logger, CancellationToken ct)
     {
         Func<Type, bool> roomFilter = plan.TrustPosture == ThreadTrustPosture.CrossBrainShared
@@ -180,7 +180,7 @@ internal static class AgentTurnToolInvoker
     }
 
     private static async Task AppendExplicitAndOnlyToolsAsync(
-        NeuronSurface? surface, TurnPlan plan, EdgeAuthority? edge,
+        NeuronSurface? surface, TurnPlan plan, CallerAuthority? edge,
         List<AIFunction> routable, List<AIFunction> all, ILogger logger, CancellationToken ct)
     {
         if (plan.ToolSources is { Length: > 0 } scopedKeys && surface is not null)
@@ -197,7 +197,7 @@ internal static class AgentTurnToolInvoker
     }
 
     private static async Task<(INeuronProxies? Proxies, IReadOnlyList<string> OpenApps)> AppendOperationToolsAsync(
-        IServiceProvider services, TurnPlan plan, EdgeAuthority? edge, Func<string, CancellationToken, Task<IReadOnlyList<string>>> readOpenApps,
+        IServiceProvider services, TurnPlan plan, CallerAuthority? edge, Func<string, CancellationToken, Task<IReadOnlyList<string>>> readOpenApps,
         List<AIFunction> routable, List<AIFunction> all, List<AIFunction> deferredOps, ILogger logger, CancellationToken ct)
     {
         if (!plan.IncludeComponentOperations || services.GetService<INeuronProxies>() is not { } proxies) { return (null, []); }
@@ -211,7 +211,7 @@ internal static class AgentTurnToolInvoker
         return (proxies, openApps);
     }
 
-    private static void AddDynamicScreenTools(ActiveToolSurface toolSurface, EdgeAuthority? edge, string conversation)
+    private static void AddDynamicScreenTools(ActiveToolSurface toolSurface, CallerAuthority? edge, string conversation)
     {
         if (toolSurface.Restricted is null || !Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IDynamicScreen))) { return; }
         var existing = toolSurface.RoutableTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);

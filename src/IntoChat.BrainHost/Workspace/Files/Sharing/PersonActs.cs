@@ -30,7 +30,7 @@ internal static class PersonActs
 
     public static IDisposable? AsFilesModule(IServiceProvider services, BrainId brain)
     {
-        var edge = (EdgeAuthority?)services.GetService(typeof(EdgeAuthority));
+        var edge = (CallerAuthority?)services.GetService(typeof(CallerAuthority));
         return edge?.Enter(edge.Module(FilesModule, brain));
     }
 

@@ -25,7 +25,7 @@ internal sealed partial class OperationTool : AIFunction
 
     private readonly ComponentId _componentId;
     private readonly OperationSpec _operation;
-    private readonly EdgeAuthority? _edge;
+    private readonly CallerAuthority? _edge;
     private readonly INeuronProxies _proxies;
     private readonly string _conversation;
     private readonly string _name;
@@ -37,7 +37,7 @@ internal sealed partial class OperationTool : AIFunction
         ComponentId componentId,
         OperationSpec operation,
         string? componentTitle,
-        EdgeAuthority? edge,
+        CallerAuthority? edge,
         INeuronProxies proxies,
         string conversation,
         ILogger? logger = null)

@@ -190,7 +190,7 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
     }
 
     private IDisposable? EnterOwnModuleIfForeign()
-        => !IsSameBrainCaller() && services?.GetService(typeof(EdgeAuthority)) is EdgeAuthority auth
+        => !IsSameBrainCaller() && services?.GetService(typeof(CallerAuthority)) is CallerAuthority auth
             ? auth.Enter(auth.Module(ISpace.TypeName, Id.Brain))
             : null;
 }

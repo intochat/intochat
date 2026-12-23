@@ -29,7 +29,7 @@ internal sealed partial class BehaviorAuthoringNeuron(
     ILogger<BehaviorAuthoringNeuron> logger,
     IServiceProvider? services = null,
     IBehaviorScriptCompiler? compiler = null,
-    EdgeAuthority? edge = null) : Neuron<BehaviorAuthoringState>, IBehaviorAuthoring
+    CallerAuthority? edge = null) : Neuron<BehaviorAuthoringState>, IBehaviorAuthoring
 {
     public async Task<BehaviorProposalOutcome> ProposeScript(BehaviorScriptProposal proposal, CancellationToken ct = default)
     {

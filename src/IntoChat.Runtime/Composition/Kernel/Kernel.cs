@@ -43,7 +43,7 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
             return await grains.GetGrain<ITypeTable>(BrainScope.CurrentId()).List().WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        using var asKernel = (services?.GetService(typeof(IntoChat.Access.EdgeAuthority)) as IntoChat.Access.EdgeAuthority)?.EnterKernel(BrainId.Kernel);
+        using var asKernel = (services?.GetService(typeof(IntoChat.Access.CallerAuthority)) as IntoChat.Access.CallerAuthority)?.EnterKernel(BrainId.Kernel);
         return await grains.GetGrain<ICompiledTypeTable>("_").List().WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -103,7 +103,7 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
     public async Task CancelFlow(BrainId brain, NeuronId flowId, string? operationId, string reason, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        var edge = services?.GetService(typeof(IntoChat.Access.EdgeAuthority)) as IntoChat.Access.EdgeAuthority;
+        var edge = services?.GetService(typeof(IntoChat.Access.CallerAuthority)) as IntoChat.Access.CallerAuthority;
         using var _ = edge?.EnterKernel(brain);
         if (operationId is { Length: > 0 } id && services is not null)
         {

@@ -65,7 +65,7 @@ internal sealed partial class BehaviorCompilationService(
         string? ownerAccountId,
         CancellationToken ct)
     {
-        var caller = BehaviorGrantCoordinator.CaptureScriptCaller(host.BrainId, host.Caller, ResolveService<EdgeAuthority>(), scriptId, ownerPrincipalId, ownerAccountId);
+        var caller = BehaviorGrantCoordinator.CaptureScriptCaller(host.BrainId, host.Caller, ResolveService<CallerAuthority>(), scriptId, ownerPrincipalId, ownerAccountId);
         var remoteExecutor = sandboxExecutor ?? sandboxBridge as IBehaviorSandboxExecutor ?? ResolveService<IBehaviorSandboxExecutor>();
         if (remoteExecutor is not null)
         {
@@ -103,7 +103,7 @@ internal sealed partial class BehaviorCompilationService(
         var instance = new MountedBehaviorInstance(
             scriptId, source, compilation.Capabilities, cursors, experienceId, mountedAt,
             processedCount, ownerPrincipalId, ownerAccountId, isRemote: false, remoteExecutor: null);
-        var scopedBrain = new MountedBehaviorBrain(host, instance, ResolveService<EdgeAuthority>(), caller);
+        var scopedBrain = new MountedBehaviorBrain(host, instance, ResolveService<CallerAuthority>(), caller);
         var readyTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         scopedBrain.SetReadySignal(readyTcs);
         instance.Status = BehaviorMountStatus.Running;

@@ -92,7 +92,7 @@ public static class MasterKeyServiceCollectionExtensions
             (contract, key) => SiloNeurons.Get(sp, contract, PlainNeuronContracts.IdOf(contract, key)),
             sp.GetRequiredService<IMasterKeyCustody>(),
             sp.GetService<IConfiguration>(),
-            sp.GetService<EdgeAuthority>(),
+            sp.GetService<CallerAuthority>(),
             sp.GetService<ICallerAmbient>(),
             sp.GetService<IBrainSecretSealer>(),
             new LazyBrainCapabilityPolicy(sp),
@@ -122,13 +122,13 @@ public static class MasterKeyServiceCollectionExtensions
 
     private static ICallerAmbient Callers(IServiceProvider sp)
         => sp.GetService<ICallerAmbient>()
-            ?? (sp.GetService<EdgeAuthority>() is { } edge ? new EdgeCallerAmbient(edge) : EmptyCallerAmbient.Instance);
+            ?? (sp.GetService<CallerAuthority>() is { } edge ? new EdgeCallerAmbient(edge) : EmptyCallerAmbient.Instance);
 
     private static async ValueTask<IReadOnlyList<string>> LoadVaultValuesAsync(
         IServiceProvider services, string owner, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var edge = services.GetService<EdgeAuthority>();
+        var edge = services.GetService<CallerAuthority>();
         if (edge is null || string.IsNullOrWhiteSpace(owner)) { return []; }
 
         if (services.GetService<EphemeralSecretStore>() is { } guests && guests.Holds(owner))
@@ -146,7 +146,7 @@ public static class MasterKeyServiceCollectionExtensions
         public Caller? Current => null;
     }
 
-    private sealed class EdgeCallerAmbient(EdgeAuthority edge) : ICallerAmbient
+    private sealed class EdgeCallerAmbient(CallerAuthority edge) : ICallerAmbient
     {
         public Caller? Current => edge.Current;
     }

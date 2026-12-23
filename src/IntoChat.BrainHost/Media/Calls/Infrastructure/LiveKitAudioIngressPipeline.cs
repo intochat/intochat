@@ -22,7 +22,7 @@ internal sealed class LiveKitAudioIngressPipeline(
     ICallTranscriptWriter transcripts,
     ICallEventSink eventSink,
     IVoiceClients voiceClients,
-    EdgeAuthority edge,
+    CallerAuthority edge,
     TimeProvider clock,
     ILogger logger,
     Action<string> setLastUtterance,

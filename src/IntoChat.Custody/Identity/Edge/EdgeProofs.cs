@@ -12,7 +12,7 @@ using Microsoft.Extensions.Primitives;
 
 namespace IntoChat.Modules.Identity.Edge.Proofs;
 
-internal sealed class BasicBootstrapProof(IOptions<AuthOptions> auth, EdgeAuthority edge) : ICallerProof
+internal sealed class BasicBootstrapProof(IOptions<AuthOptions> auth, CallerAuthority edge) : ICallerProof
 {
     public string Kind => CallerProofKinds.Basic;
 
@@ -29,7 +29,7 @@ internal sealed class BasicBootstrapProof(IOptions<AuthOptions> auth, EdgeAuthor
     }
 }
 
-internal sealed class PresenceProofSource(IOptions<AuthOptions> auth, IPresenceProof presenceProof, EdgeAuthority edge) : ICallerProof
+internal sealed class PresenceProofSource(IOptions<AuthOptions> auth, IPresenceProof presenceProof, CallerAuthority edge) : ICallerProof
 {
     public string Kind => CallerProofKinds.Presence;
 
@@ -47,9 +47,9 @@ internal sealed class PresenceProofSource(IOptions<AuthOptions> auth, IPresenceP
 
 internal sealed class LoopbackAgentProof(
     IOptions<AuthOptions> auth,
-    IOptions<EdgeOptions> edgeOptions,
+    IOptions<CallerAuthOptions> edgeOptions,
     IConfiguration configuration,
-    EdgeAuthority edge) : ICallerProof
+    CallerAuthority edge) : ICallerProof
 {
     public string Kind => CallerProofKinds.Loopback;
 

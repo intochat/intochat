@@ -64,7 +64,7 @@ internal static partial class SandboxEdgeEndpoints
         }
 
         var caller = await CreateEdgeCallerAsync(identity, services).ConfigureAwait(false);
-        var edge = services.GetService<IntoChat.Access.EdgeAuthority>();
+        var edge = services.GetService<IntoChat.Access.CallerAuthority>();
         using var scope = edge is not null && caller is not null ? edge.Enter(caller) : null;
         var rawStream = InvokePreparedContract(identity, request, contract, arranged, services, ct);
         if (rawStream is null)

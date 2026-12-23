@@ -38,7 +38,7 @@ internal static class TurnCommitter
         return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
     }
 
-    public static async Task<TurnDispatchResult> ConsumeStreamAsync(IAsyncEnumerable<AgentTurnEvent> stream, IBrain brain, INeuronContext context, IConversation conversation, string replyId, string? turnWorkId, EdgeAuthority? edge, Caller? capturedCaller, ResonanceContextProvider provider, string? actualModelId, ILogger logger, CancellationToken turnCt)
+    public static async Task<TurnDispatchResult> ConsumeStreamAsync(IAsyncEnumerable<AgentTurnEvent> stream, IBrain brain, INeuronContext context, IConversation conversation, string replyId, string? turnWorkId, CallerAuthority? edge, Caller? capturedCaller, ResonanceContextProvider provider, string? actualModelId, ILogger logger, CancellationToken turnCt)
     {
         var completedTools = new List<string>();
         var deltaBuffer = new StringBuilder();
@@ -56,7 +56,7 @@ internal static class TurnCommitter
         return new TurnDispatchResult(completedTools.Count == 1 ? completedTools[0] : null, actualModelId, failureError, giReceipt, cancelledByStop);
     }
 
-    private static async Task<bool> MoveNextScopedAsync(IAsyncEnumerator<AgentTurnEvent> enumerator, EdgeAuthority? edge, Caller? capturedCaller)
+    private static async Task<bool> MoveNextScopedAsync(IAsyncEnumerator<AgentTurnEvent> enumerator, CallerAuthority? edge, Caller? capturedCaller)
     {
         using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null) { return await enumerator.MoveNextAsync().ConfigureAwait(false); }
     }

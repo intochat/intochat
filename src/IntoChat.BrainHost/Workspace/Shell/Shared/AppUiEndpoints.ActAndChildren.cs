@@ -35,7 +35,7 @@ internal static partial class AppUiEndpoints
     internal static async Task<IResult> Act(
         ActRequest input, INeuronProxies brain, string scope, CancellationToken ct, Caller? caller,
         IHostedAppTypes? hosted = null, ILogger? logger = null, IScreenTargetResolver? resolver = null,
-        IHostedNeuronTypes? hostedNeurons = null, EdgeAuthority? edge = null)
+        IHostedNeuronTypes? hostedNeurons = null, CallerAuthority? edge = null)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (caller?.For?.Principal is not { Length: > 0 }) { throw new UnauthorizedAccessException("Only a signed-in person acts on a screen."); }
@@ -55,7 +55,7 @@ internal static partial class AppUiEndpoints
     internal static async Task<IResult> ReadChild(
         string name, string path, INeuronProxies brain, string scope, CancellationToken ct, Caller? caller,
         IHostedAppTypes? hosted = null, ILogger? logger = null, IScreenTargetResolver? resolver = null,
-        IHostedNeuronTypes? hostedNeurons = null, EdgeAuthority? edge = null)
+        IHostedNeuronTypes? hostedNeurons = null, CallerAuthority? edge = null)
     {
         if (caller?.For?.Principal is not { Length: > 0 }) { throw new UnauthorizedAccessException("Only a signed-in person reads a screen."); }
         if (!BrainId.IsValid(scope)) { throw new UnauthorizedAccessException("The screen belongs to another brain."); }
@@ -91,7 +91,7 @@ internal static partial class AppUiEndpoints
 
     private static async Task<(NeuronId ScreenId, bool IsAgentApp, IResult? Error)> ResolveActTargetAsync(
         ActRequest input, INeuronProxies brain, string scope, Caller caller, IHostedAppTypes? hosted,
-        IScreenTargetResolver? resolver, IHostedNeuronTypes? hostedNeurons, EdgeAuthority? edge, CancellationToken ct)
+        IScreenTargetResolver? resolver, IHostedNeuronTypes? hostedNeurons, CallerAuthority? edge, CancellationToken ct)
     {
         var isOwnScreen = ScreenViewResolver.UnitAlias(scope, input.Neuron!) is not null
             || ScreenViewResolver.ScreenAlias(scope, input.Neuron!) is not null;
@@ -137,7 +137,7 @@ internal static partial class AppUiEndpoints
 
     private static async Task<(NeuronId ScreenId, string Neuron, IResult? Error)> ResolveReadChildTargetAsync(
         string name, INeuronProxies brain, BrainId brainId, string scope, Caller caller, IHostedAppTypes? hosted,
-        IScreenTargetResolver? resolver, IHostedNeuronTypes? hostedNeurons, EdgeAuthority? edge, CancellationToken ct)
+        IScreenTargetResolver? resolver, IHostedNeuronTypes? hostedNeurons, CallerAuthority? edge, CancellationToken ct)
     {
         if (caller.Brain != brainId)
         {

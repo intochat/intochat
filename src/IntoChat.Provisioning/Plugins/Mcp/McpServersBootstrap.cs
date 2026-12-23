@@ -174,7 +174,7 @@ internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
 
     private async Task<string[]> ListBrainsAsync(CancellationToken cancellationToken)
     {
-        var edge = _services.GetService<EdgeAuthority>();
+        var edge = _services.GetService<CallerAuthority>();
         using (edge?.Enter(edge.RelayedPerson(IntoChatOSNames.DefaultOwnerBrainId, IntoChatOSNames.DefaultOwnerBrainId, new BrainId(IntoChatOSNames.DefaultOwnerBrainId))))
         {
             return await _brains!.Brains(cancellationToken).ConfigureAwait(false);
@@ -200,7 +200,7 @@ internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
 
     private async Task ReconcileServerAsync(BrainId brain, string name, McpServerOptions serverOptions, CancellationToken cancellationToken)
     {
-        var edge = _services.GetService<EdgeAuthority>();
+        var edge = _services.GetService<CallerAuthority>();
         using var edgeScope = edge?.Enter(edge.Module(McpHosting.ManifestName, brain));
         var server = _resolveToolConnection(IMcpToolConnection.NeuronIdOf(brain, name));
         var state = await server.ReadState(cancellationToken).ConfigureAwait(false);

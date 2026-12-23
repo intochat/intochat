@@ -16,7 +16,7 @@ public enum Who
 
 internal static class Stamp
 {
-    public static Caller Of(EdgeAuthority edge, Who who, BrainId brain, string principal = "person", string? account = null, string? app = null, string? conversation = null)
+    public static Caller Of(CallerAuthority edge, Who who, BrainId brain, string principal = "person", string? account = null, string? app = null, string? conversation = null)
     {
         ArgumentNullException.ThrowIfNull(edge);
         var person = new Actor.Person(principal, account ?? principal);

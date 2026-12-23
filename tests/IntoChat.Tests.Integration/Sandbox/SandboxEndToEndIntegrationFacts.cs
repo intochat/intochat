@@ -91,7 +91,7 @@ public sealed class SandboxEndToEndIntegrationFacts
             Assert.True(dispatch.Handled, dispatch.Error);
             Assert.Null(dispatch.Error);
 
-            var edge = harness.KernelServices.GetRequiredService<EdgeAuthority>();
+            var edge = harness.KernelServices.GetRequiredService<CallerAuthority>();
             MemorySnapshot snapshot;
             using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(harness.Scope))))
             {
@@ -271,7 +271,7 @@ public sealed class SandboxEndToEndIntegrationFacts
             Assert.True(granted.Handled, granted.Error);
             Assert.Null(granted.Error);
 
-            var edge = harness.KernelServices.GetRequiredService<EdgeAuthority>();
+            var edge = harness.KernelServices.GetRequiredService<CallerAuthority>();
             MemorySnapshot snapshot;
             using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(harness.Scope))))
             {

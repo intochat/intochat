@@ -29,7 +29,7 @@ internal sealed partial class NeuronsGrpcService(
     public override async Task<CallReply> Call(CallRequest request, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         try
         {
             await EnsureNotInternalContractAsync(request.Contract, context.CancellationToken);
@@ -47,7 +47,7 @@ internal sealed partial class NeuronsGrpcService(
     public override async Task<NeuronStateReply> ReadState(NeuronStateRequest request, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         try
         {
             await EnsureNotInternalContractAsync(request.Contract, context.CancellationToken);
@@ -66,7 +66,7 @@ internal sealed partial class NeuronsGrpcService(
     public override async Task Watch(WatchRequest request, IServerStreamWriter<ProtoSignalEnvelope> responseStream, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         ValidateWatchRequest(request);
         var ct = context.CancellationToken;
         var channel = Channel.CreateBounded<ProtoSignalEnvelope>(new BoundedChannelOptions(BufferedEnvelopes) { FullMode = BoundedChannelFullMode.DropOldest });
@@ -79,7 +79,7 @@ internal sealed partial class NeuronsGrpcService(
     public override async Task Follow(FollowRequest request, IServerStreamWriter<ProtoSignalEnvelope> responseStream, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         if (string.IsNullOrWhiteSpace(request.Script) || request.SignalAliases.Count == 0)
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Name the script and at least one signal alias."));
@@ -98,7 +98,7 @@ internal sealed partial class NeuronsGrpcService(
     public override async Task StreamBrainActivity(StreamBrainActivityRequest request, IServerStreamWriter<BrainActivityFrameProto> responseStream, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         try
         {
             await ResolveGraphService().StreamAsync(request, responseStream, context.CancellationToken);
@@ -112,7 +112,7 @@ internal sealed partial class NeuronsGrpcService(
     public override async Task<InspectBrainElementReply> InspectBrainElement(InspectBrainElementRequest request, ServerCallContext context)
     {
         var caller = await BrainCall.Enter(context, request.BrainId);
-        using var entered = services.GetRequiredService<EdgeAuthority>().Enter(caller);
+        using var entered = services.GetRequiredService<CallerAuthority>().Enter(caller);
         if (string.IsNullOrWhiteSpace(request.ElementId))
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, "element_id is required."));

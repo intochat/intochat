@@ -235,7 +235,7 @@ public sealed class DevContainerAndCodebaseToolsHardeningFacts
         {
             ctx.Request.Headers[PresenceProof.HeaderName] = proof.Token;
             auth = new AuthOptions { Posture = IdentityPosture.Open };
-            EdgeSession.Set(ctx, new EdgeSession(os.Edge.Person("owner", "owner", OwnerBrain), CallerProofKinds.Presence));
+            CallerSession.Set(ctx, new CallerSession(os.Edge.Person("owner", "owner", OwnerBrain), CallerProofKinds.Presence));
         }
 
         var accessor = new HttpContextAccessor { HttpContext = ctx };

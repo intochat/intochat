@@ -31,7 +31,7 @@ internal sealed class ContractTool : AIFunction
             (object?)await call(contract, key, method, arguments, ct).ConfigureAwait(false) ?? new { ok = true };
     }
 
-    internal ContractTool(ToolSchema schema, EdgeAuthority? edge, NeuronSurface surface, string conversation, bool coreTool = false)
+    internal ContractTool(ToolSchema schema, CallerAuthority? edge, NeuronSurface surface, string conversation, bool coreTool = false)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(surface);

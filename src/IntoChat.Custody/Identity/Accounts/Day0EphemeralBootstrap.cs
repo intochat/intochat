@@ -153,7 +153,7 @@ public static class Day0EphemeralBootstrap
         context.Response.OnStarting(static state => { ((HttpContext)state).Response.Headers.CacheControl = "no-store"; return Task.CompletedTask; }, context);
         await issuer.IssueAsync(context, request, context.RequestAborted).ConfigureAwait(false);
 
-        var mintedUser = AccountSession.SessionUser(services.GetRequiredService<EdgeAuthority>()
+        var mintedUser = AccountSession.SessionUser(services.GetRequiredService<CallerAuthority>()
             .Guest(record.Owner.PrincipalId, record.Owner.AccountId, new BrainId(record.BrainId)));
         context.User = mintedUser;
         context.Items[MintedPrincipalItemKey] = mintedUser;

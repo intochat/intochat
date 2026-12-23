@@ -135,7 +135,7 @@ internal static partial class AttachmentEndpoints
         var reference = BuildSharedBlobReference(http.Request.Query, blobId);
         try
         {
-            using var callerScope = http.RequestServices.GetService<EdgeAuthority>()?.Enter(caller);
+            using var callerScope = http.RequestServices.GetService<CallerAuthority>()?.Enter(caller);
             var (materialized, plaintext) = await sharedRelay.DownloadAndUnsealAsync(caller.Brain, reference, persistToLocalStore: false, ct: ct).ConfigureAwait(false);
             return AttachmentUploadHelper.FileResultWithSecurityHeaders(http, plaintext, materialized.Kind, materialized.FileName, materialized.MediaType);
         }

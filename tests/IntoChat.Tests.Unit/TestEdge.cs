@@ -7,7 +7,7 @@ internal static class TestEdge
 {
     private static readonly TestHost Host = TestHost.Local();
 
-    public static EdgeAuthority Authority => Host.Edge;
+    public static CallerAuthority Authority => Host.Edge;
 
     public static ICallerAmbient Callers => Host.Callers;
 
@@ -16,6 +16,6 @@ internal static class TestEdge
 
     private sealed class EdgeServices(IServiceProvider inner) : IServiceProvider
     {
-        public object? GetService(Type serviceType) => serviceType == typeof(EdgeAuthority) ? Authority : inner.GetService(serviceType);
+        public object? GetService(Type serviceType) => serviceType == typeof(CallerAuthority) ? Authority : inner.GetService(serviceType);
     }
 }
