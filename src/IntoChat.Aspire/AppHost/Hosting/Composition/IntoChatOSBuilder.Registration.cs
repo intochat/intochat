@@ -26,7 +26,7 @@ public sealed partial class IntoChatOSBuilder
         var hosting = new THosting();
         var options = new TOptions();
         configure?.Invoke(options);
-        ModuleOptionsSerialization.Validate(options, hosting.Module.ToString());
+        options.Validate();
         return WithHosting(hosting, HostingModuleOptions.Flatten(options, hosting.Module.ToString()));
     }
 
@@ -36,7 +36,7 @@ public sealed partial class IntoChatOSBuilder
     {
         ArgumentNullException.ThrowIfNull(options);
         var hosting = new THosting();
-        ModuleOptionsSerialization.Validate(options, hosting.Module.ToString());
+        options.Validate();
         return WithHosting(hosting, HostingModuleOptions.Flatten(options, hosting.Module.ToString()));
     }
 
@@ -48,7 +48,7 @@ public sealed partial class IntoChatOSBuilder
         var id = TModule.Descriptor.Id;
         var options = new TOptions();
         configure(options);
-        ModuleOptionsSerialization.Validate(options, id.ToString());
+        options.Validate();
         return Register(id, TModule.Descriptor, null, HostingModuleOptions.Flatten(options, id.ToString()));
     }
 
@@ -58,7 +58,7 @@ public sealed partial class IntoChatOSBuilder
     {
         ArgumentNullException.ThrowIfNull(options);
         var id = TModule.Descriptor.Id;
-        ModuleOptionsSerialization.Validate(options, id.ToString());
+        options.Validate();
         return Register(id, TModule.Descriptor, null, HostingModuleOptions.Flatten(options, id.ToString()));
     }
 
@@ -80,7 +80,7 @@ public sealed partial class IntoChatOSBuilder
         ArgumentException.ThrowIfNullOrWhiteSpace(subModuleId);
         ArgumentNullException.ThrowIfNull(options);
         var id = new ModuleId(subModuleId);
-        ModuleOptionsSerialization.Validate(options, subModuleId);
+        options.Validate();
         return Register(id, TModule.Descriptor, null, HostingModuleOptions.Flatten(options, subModuleId), subModuleId);
     }
 

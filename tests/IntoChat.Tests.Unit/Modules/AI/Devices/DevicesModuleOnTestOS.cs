@@ -35,7 +35,6 @@ public sealed class DevicesOptionsFacts
     [Fact]
     public void RetiredLegacyAiOllamaEndpointKeyIsIgnoredInFavorOfCanonicalDevicesSection()
     {
-        ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -53,7 +52,6 @@ public sealed class DevicesOptionsFacts
     [Fact]
     public void ExplicitDevicesEndpointOverridesLegacyAiKey()
     {
-        ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
         var devicesKey = ModuleConfiguration.ModuleOptionsSection(DevicesHosting.ManifestName) + ":Ollama:Endpoint";
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>

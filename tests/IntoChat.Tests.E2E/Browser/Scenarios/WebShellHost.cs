@@ -65,8 +65,7 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
         try
         {
             var bundle = await WebBundle.Ensure(TestHome.RepoRoot(), "apps/gallery/view");
-            IntoChat.Modules.ModuleDescriptorBinding.InitializeConfigurationRoot();
-            var originPort = WebShellOrigin.FreePort();
+                var originPort = WebShellOrigin.FreePort();
             Origin = $"http://127.0.0.1:{originPort}";
             var aspireDashboardUrl = $"{Origin}/aspire-dashboard-stub";
             List<string> args =

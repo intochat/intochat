@@ -55,7 +55,7 @@ public sealed class OsAppHostFixture : IAsyncLifetime
     public TimeSpan StartupDuration { get; private set; }
 
     [System.Runtime.CompilerServices.ModuleInitializer]
-    internal static void InitializeConfigurationRoot() => IntoChat.Modules.ModuleDescriptorBinding.InitializeConfigurationRoot();
+    internal static void InitializeConfigurationRoot() { }
 
     public async ValueTask InitializeAsync()
     {
