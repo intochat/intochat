@@ -1,12 +1,16 @@
 using System.Globalization;
 using IntoChat.Modules.Configuration;
 using IntoChat.Aspire.Hosting;
+using IntoChat.Software;
+using IntoChat.Software.IntoChat.Mesh;
 
 namespace IntoChat.Mesh.Hosting;
 
 public static class SovereignMeshHosting
 {
     public const int DefaultMeshPort = 7443;
+
+    public static SoftwareDescriptor DefaultDescriptor => MeshPackage.Descriptor;
 
     public static IResourceBuilder<TResource> WithSovereignMesh<TResource>(
         this IResourceBuilder<TResource> target,

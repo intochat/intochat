@@ -93,8 +93,13 @@ public static class RuntimeProtocol
         }
         if (RuntimeFeature.IsDynamicCodeSupported)
         {
-            options.TypeInfoResolverChain.Add(new DefaultJsonTypeInfoResolver());
+            AddDynamicResolver(options);
         }
         return options;
     }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Only invoked when RuntimeFeature.IsDynamicCodeSupported is true.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only invoked when RuntimeFeature.IsDynamicCodeSupported is true.")]
+    private static void AddDynamicResolver(JsonSerializerOptions options)
+        => options.TypeInfoResolverChain.Add(new DefaultJsonTypeInfoResolver());
 }

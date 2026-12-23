@@ -1,4 +1,5 @@
 using IntoChat.Aspire.Hosting;
+using IntoChat.Software.Vaultwarden.Server;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.AppHost.Hosting.Modules.Secrets;
@@ -28,14 +29,17 @@ public static class SecretsHostingExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        var descriptor = new IntoChat.Software.SoftwareDescriptor(new IntoChat.Software.SoftwareId("vaultwarden", "server"), imageTag)
+        var baseDescriptor = VaultwardenPackage.Descriptor;
+        var descriptor = baseDescriptor with
         {
             OciImage = $"{VaultwardenImage}:{imageTag}",
-            Hosting = new IntoChat.Software.SoftwareHosting(
-                ResourceName: name,
-                Endpoints: [new(HttpEndpointName, TargetPort: 80, HostPort: port)],
-                Volumes: [new($"{name}-data", "/data")],
-                Environment: new Dictionary<string, string> { ["SIGNUPS_ALLOWED"] = "true" }),
+            Hosting = (baseDescriptor.Hosting ?? new IntoChat.Software.SoftwareHosting()) with
+            {
+                ResourceName = name,
+                Endpoints = [new(HttpEndpointName, TargetPort: 80, HostPort: port)],
+                Volumes = [new($"{name}-data", "/data")],
+                ExplicitStart = false,
+            },
         };
         return builder.AddSoftwareContainer(descriptor, resourceName: name);
     }

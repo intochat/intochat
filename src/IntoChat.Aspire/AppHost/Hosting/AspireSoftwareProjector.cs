@@ -28,6 +28,17 @@ public static class AspireSoftwareProjector
         return container;
     }
 
+    public static IResourceBuilder<ContainerResource> AddSoftwareFromPackage<TSoftware>(
+        this IDistributedApplicationBuilder builder,
+        string? resourceName = null,
+        IReadOnlyDictionary<string, string>? extraEnvironment = null)
+        where TSoftware : ISoftware
+    {
+        var descriptor = TSoftware.Descriptor;
+        return builder.TryAddSoftwareContainerFromCatalog(descriptor.Id, resourceName: resourceName, extraEnvironment: extraEnvironment)
+            ?? builder.AddSoftwareContainer(descriptor, resourceName, extraEnvironment);
+    }
+
     public static IResourceBuilder<ContainerResource>? TryAddSoftwareContainerFromCatalog(
         this IDistributedApplicationBuilder builder,
         SoftwareId id,

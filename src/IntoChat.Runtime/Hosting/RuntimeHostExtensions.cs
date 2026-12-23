@@ -162,6 +162,11 @@ public static class RuntimeHostExtensions
     private static void ConfigureClusterAndCapabilities(IHostApplicationBuilder builder, ModuleDescriptor[] modules)
     {
         _ = builder.Services.AddSingleton(new ConnectionNeuronTypes(modules));
+        IntoChat.Capabilities.Http.Egress.AddEgressClient(
+            builder.Services,
+            IntoChat.Provisioning.Software.LocalSoftwareWebBundleHost.EgressClientName,
+            IntoChat.Capabilities.Http.EgressPolicy.Public);
+        builder.Services.TryAddSingleton<IntoChat.Software.ISoftwareWebBundleHost, IntoChat.Provisioning.Software.LocalSoftwareWebBundleHost>();
         builder.Services.TryAddSingleton<IArtCraftWebBundleStore, RemoteArtCraftWebBundleStore>();
         _ = builder.AddKernelCapabilities();
     }

@@ -85,6 +85,26 @@ public sealed record SoftwareMount(
     string TargetPath,
     bool ReadOnly = false);
 
+public sealed record SoftwareWebBundle(
+    string ReleaseZipUrl,
+    string? Sha256 = null,
+    string? StaticPathPrefix = null);
+
+public sealed record SoftwareWebAsset(
+    Stream Content,
+    string? ContentEncoding = null);
+
+public interface ISoftwareWebBundleHost
+{
+    Task<string?> ReadIndexHtmlAsync(SoftwareDescriptor software, CancellationToken ct = default);
+
+    Task<SoftwareWebAsset?> OpenAssetAsync(
+        SoftwareDescriptor software,
+        string assetPath,
+        string? acceptEncoding,
+        CancellationToken ct = default);
+}
+
 public sealed record SoftwareHosting(
     string? ResourceName = null,
     string? IconName = null,
@@ -95,7 +115,9 @@ public sealed record SoftwareHosting(
     IReadOnlyDictionary<string, string>? Environment = null,
     IReadOnlyList<string>? ContainerRuntimeArgs = null,
     bool ExplicitStart = false,
-    bool MountLinuxCgroup = false);
+    bool MountLinuxCgroup = false,
+    SoftwareWebBundle? WebBundle = null,
+    string? OptionsSection = null);
 
 public sealed record SoftwareDescriptor(
     SoftwareId Id,
@@ -157,6 +179,7 @@ public sealed class SoftwarePackageAttribute(string owner, string name, string v
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(SoftwareDescriptor))]
 [JsonSerializable(typeof(SoftwareHosting))]
+[JsonSerializable(typeof(SoftwareWebBundle))]
 [JsonSerializable(typeof(SoftwareEndpoint))]
 [JsonSerializable(typeof(SoftwareVolume))]
 [JsonSerializable(typeof(SoftwareMount))]

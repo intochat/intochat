@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.LiveKit.LiveKit;
 
 [SoftwarePackage("livekit", "livekit", "1.8.0")]

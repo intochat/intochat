@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Ollama.Ollama;
 
 [SoftwarePackage("ollama", "ollama", "0.6.0")]

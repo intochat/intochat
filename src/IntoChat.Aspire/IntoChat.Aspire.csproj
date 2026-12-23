@@ -33,6 +33,7 @@
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../software/IntoChat.Software.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.Custody/IntoChat.Custody.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.Persistence/IntoChat.Persistence.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.Provisioning/IntoChat.Provisioning.csproj" IsAspireProjectResource="false" />

@@ -149,6 +149,12 @@ internal static partial class ArtCraftWebEndpoints
         {
             return InjectBaseAndBridge(await File.ReadAllTextAsync(Path.Combine(dir, "index.html"), Encoding.UTF8, ct).ConfigureAwait(false), baseHref, descriptor, activeDoc, brain);
         }
+        if (context.RequestServices.GetService(typeof(IntoChat.Software.ISoftwareWebBundleHost)) is IntoChat.Software.ISoftwareWebBundleHost softwareHost
+            && !string.IsNullOrWhiteSpace(descriptor.WebReleaseZipUrl)
+            && await softwareHost.ReadIndexHtmlAsync(ToSoftwareDescriptor(descriptor), ct).ConfigureAwait(false) is { } softwareHtml)
+        {
+            return InjectBaseAndBridge(softwareHtml, baseHref, descriptor, activeDoc, brain);
+        }
         if (context.RequestServices.GetService(typeof(IArtCraftWebBundleStore)) is IArtCraftWebBundleStore store
             && await store.ReadIndexHtmlAsync(descriptor, ct).ConfigureAwait(false) is { } remoteHtml)
         {
@@ -190,6 +196,17 @@ internal static partial class ArtCraftWebEndpoints
         if (!string.IsNullOrWhiteSpace(asset.ContentEncoding)) { headers.ContentEncoding = asset.ContentEncoding; }
         return Results.Stream(asset.Content, ArtCraftStudioAssets.ResolveContentType(assetPath));
     }
+
+    private static IntoChat.Software.SoftwareDescriptor ToSoftwareDescriptor(ArtCraftAppDescriptor descriptor)
+        => new(new IntoChat.Software.SoftwareId("artcraft", descriptor.Id), string.IsNullOrWhiteSpace(descriptor.WebReleaseVersion) ? "latest" : descriptor.WebReleaseVersion)
+        {
+            Title = descriptor.Title,
+            Hosting = new IntoChat.Software.SoftwareHosting(
+                ResourceName: descriptor.Id,
+                WebBundle: string.IsNullOrWhiteSpace(descriptor.WebReleaseZipUrl)
+                    ? null
+                    : new IntoChat.Software.SoftwareWebBundle(descriptor.WebReleaseZipUrl, StaticPathPrefix: descriptor.StaticWebPath)),
+        };
 
     internal static string IntoHead(string html, string markup) => ArtCraftWebAssets.IntoHead(html, markup);
 
