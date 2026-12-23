@@ -133,17 +133,6 @@ public sealed partial class TasksApp
         }
     }
 
-    private async Task PointFocusToInoAsync(string alias)
-    {
-        if (Focus is not { } focus)
-        {
-            return;
-        }
-
-        try { await focus.Point("window:ino", FocusTone.Info, $"Change unit {alias}", new FocusAction("open", "ino")); }
-        catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Focus pointer is optional."); }
-    }
-
     private async Task CreateTaskAsync(string title, string description, string? stage)
     {
         if (TasksStore is not { } store)

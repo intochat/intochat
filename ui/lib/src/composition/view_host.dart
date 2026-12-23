@@ -6,7 +6,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import '../primitives/core/transition_primitives.dart';
 import '../core/friendly_error_formatter.dart';
 import '../core/neuron_method_caller.dart';
-import '../focus_registry.dart';
 import '../nodes/core/neuron_ref.dart';
 import '../nodes/core/node_renderer.dart';
 import '../nodes/data/brain_scene.dart';
@@ -126,8 +125,6 @@ class _ViewHostState extends State<ViewHost> {
   bool _loading = false, _reloadAgain = false;
   int _generation = 0;
   late final NeuronEventQueue _events = widget.events ?? NeuronEventQueue();
-  final GlobalKey _focusKey = GlobalKey();
-  late String _focusTarget = '${widget.kind}:${widget.name}';
   Stream<List<JournalTailSignal>>? _signals;
 
   BrainSessionController? get _session => BrainSessionScope.readOf(context);
@@ -185,7 +182,6 @@ class _ViewHostState extends State<ViewHost> {
   @override
   void initState() {
     super.initState();
-    FocusRegistry.instance.register(_focusTarget, _focusKey);
     _events.addListener(_reload);
     _reload();
     final watch = _effectiveWatch;
@@ -205,9 +201,6 @@ class _ViewHostState extends State<ViewHost> {
       _generation++;
       _payload = null;
       _error = null;
-      FocusRegistry.instance.unregister(_focusTarget, _focusKey);
-      _focusTarget = '${widget.kind}:${widget.name}';
-      FocusRegistry.instance.register(_focusTarget, _focusKey);
     }
     if (moved || old.revision != widget.revision) _reload();
     final watchChanged =
@@ -235,7 +228,7 @@ class _ViewHostState extends State<ViewHost> {
 
   @override
   Widget build(BuildContext context) {
-    final content = KeyedSubtree(key: _focusKey, child: _content(context));
+    final content = _content(context);
     return widget.childPath.isEmpty
         ? content
         : Semantics(
@@ -248,7 +241,6 @@ class _ViewHostState extends State<ViewHost> {
 
   @override
   void dispose() {
-    FocusRegistry.instance.unregister(_focusTarget, _focusKey);
     _timer?.cancel();
     _resubscribe?.cancel();
     _childReloadDelay?.cancel();
