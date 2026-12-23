@@ -13,13 +13,10 @@ public static class TimeHosting
 
 public sealed class TimeModuleOptions : IModuleOptions
 {
-    [Setting]
     public TimeSpan? MinimumReminderPeriod { get; set; }
 
-    [Setting]
     public TimeSpan? MinimumTimerPeriod { get; set; }
 
-    [Setting]
     public bool PauseTimers { get; set; }
 
     public void Validate() { }

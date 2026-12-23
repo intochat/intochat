@@ -92,7 +92,7 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, IServiceProv
         if (source is not { } id) { return null; }
         var type = id.Type.ToString()!;
         var key = id.Key.ToString()!;
-        if (type.StartsWith("neuron.host", StringComparison.Ordinal))
+        if (type is "neuronactivation" || type.StartsWith("neuron.host", StringComparison.Ordinal))
         {
             return DigitalBrain.NeuronId.TryParse(key, null, out var neuron) ? (neuron.Type, neuron.FullKey()) : null;
         }

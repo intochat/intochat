@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import 'package:intochat_os_flutter_shell/src/theme/icons/ui_icon.dart' show uiIcon;
+import 'package:intochat_os_flutter_shell/src/theme/icons/ui_icon.dart'
+    show uiIcon;
+
 import 'ic_app_icon.dart';
 
 class SmartAppTileSpec {

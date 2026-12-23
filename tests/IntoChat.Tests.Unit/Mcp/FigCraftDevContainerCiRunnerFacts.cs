@@ -1,9 +1,6 @@
-using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using IntoChat.Testing;
@@ -25,118 +22,6 @@ public sealed class FigCraftDevContainerCiRunnerFacts
 {
     private static readonly BrainId OwnerBrain = new("owner");
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    [Fact]
-    public void NativeFigCraftEngine_Supports_FrameClone_LayoutSet_StyleSet_And_ComponentInstantiate()
-    {
-        var tempDir = Path.Combine(Path.GetTempPath(), "figcraft-test-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempDir);
-        try
-        {
-            var docPath = Path.Combine(tempDir, "sample.figcraft");
-            CreateSampleFigCraftArchive(docPath);
-
-            var engine = new NativeFigCraftEngine();
-            var openRes = engine.ExecuteTool(OwnerBrain, tempDir, "open_file", JsonSerializer.Serialize(new { path = docPath }));
-            Assert.False(openRes.IsError, openRes.Text);
-
-            // 1. frame.clone
-            var cloneRes = engine.ExecuteTool(OwnerBrain, tempDir, "run_command", JsonSerializer.Serialize(new
-            {
-                command = "frame.clone",
-                path = docPath,
-                @params = new { nodeId = 2, name = "Settings Variant B", offsetX = 64.0, offsetY = 12.0 },
-            }));
-            Assert.False(cloneRes.IsError, cloneRes.Text);
-            using var cloneDoc = JsonDocument.Parse(cloneRes.Text);
-            var clonedId = cloneDoc.RootElement.GetProperty("nodeId").GetInt32();
-            Assert.True(clonedId > 4);
-
-            var readClone = engine.ExecuteTool(OwnerBrain, tempDir, "read_node", JsonSerializer.Serialize(new { nodeId = clonedId, path = docPath }));
-            Assert.False(readClone.IsError, readClone.Text);
-            using var readCloneDoc = JsonDocument.Parse(readClone.Text);
-            var clonedNode = readCloneDoc.RootElement.GetProperty("node");
-            Assert.Equal("Settings Variant B", clonedNode.GetProperty("name").GetString());
-            Assert.Equal(64.0, clonedNode.GetProperty("x").GetDouble());
-            Assert.Equal(1, readCloneDoc.RootElement.GetProperty("resolvedChildren").GetArrayLength());
-
-            // 2. layout.set
-            var layoutRes = engine.ExecuteTool(OwnerBrain, tempDir, "run_command", JsonSerializer.Serialize(new
-            {
-                command = "layout.set",
-                path = docPath,
-                @params = new { nodeId = clonedId, direction = "vertical", gap = 16.0, padding = 24.0, mainAlign = "center", crossAlign = "min", wrap = true },
-            }));
-            Assert.False(layoutRes.IsError, layoutRes.Text);
-
-            var afterLayout = engine.ExecuteTool(OwnerBrain, tempDir, "read_node", JsonSerializer.Serialize(new { nodeId = clonedId, path = docPath }));
-            using var afterLayoutDoc = JsonDocument.Parse(afterLayout.Text);
-            var ln = afterLayoutDoc.RootElement.GetProperty("node");
-            Assert.Equal("VERTICAL", ln.GetProperty("layoutMode").GetString());
-            Assert.Equal(16.0, ln.GetProperty("itemSpacing").GetDouble());
-            Assert.Equal(24.0, ln.GetProperty("paddingTop").GetDouble());
-            Assert.Equal("WRAP", ln.GetProperty("layoutWrap").GetString());
-
-            // 3. style.set
-            var styleRes = engine.ExecuteTool(OwnerBrain, tempDir, "run_command", JsonSerializer.Serialize(new
-            {
-                command = "style.set",
-                path = docPath,
-                @params = new
-                {
-                    nodeId = clonedId,
-                    fill = "#112233",
-                    fillToken = "surface.elevated",
-                    stroke = "#334455",
-                    strokeWeight = 1.5,
-                    cornerRadius = 12.0,
-                    opacity = 0.95,
-                    fontFamily = "Inter",
-                    fontSize = 14.0,
-                },
-            }));
-            Assert.False(styleRes.IsError, styleRes.Text);
-
-            var afterStyle = engine.ExecuteTool(OwnerBrain, tempDir, "read_node", JsonSerializer.Serialize(new { nodeId = clonedId, path = docPath }));
-            using var afterStyleDoc = JsonDocument.Parse(afterStyle.Text);
-            var sn = afterStyleDoc.RootElement.GetProperty("node");
-            Assert.Equal(12.0, sn.GetProperty("cornerRadius").GetDouble());
-            Assert.Equal("surface.elevated", sn.GetProperty("fillStyleId").GetString());
-            Assert.Equal("surface.elevated", sn.GetProperty("boundVariables").GetProperty("fills").GetString());
-            Assert.Equal("Inter", sn.GetProperty("fontFamily").GetString());
-
-            // 4. component.instantiate
-            var instRes = engine.ExecuteTool(OwnerBrain, tempDir, "run_command", JsonSerializer.Serialize(new
-            {
-                command = "component.instantiate",
-                path = docPath,
-                @params = new
-                {
-                    componentName = "StatusChip",
-                    parentId = clonedId,
-                    name = "OnlineChip",
-                    overrides = new { label = "Connected" },
-                },
-            }));
-            Assert.False(instRes.IsError, instRes.Text);
-            using var instDoc = JsonDocument.Parse(instRes.Text);
-            var instId = instDoc.RootElement.GetProperty("nodeId").GetInt32();
-
-            var readInst = engine.ExecuteTool(OwnerBrain, tempDir, "read_node", JsonSerializer.Serialize(new { nodeId = instId, path = docPath }));
-            using var readInstDoc = JsonDocument.Parse(readInst.Text);
-            var inNode = readInstDoc.RootElement.GetProperty("node");
-            Assert.Equal("instance", inNode.GetProperty("type").GetString());
-            Assert.Equal(4, inNode.GetProperty("componentId").GetInt32());
-            Assert.Equal("Connected", inNode.GetProperty("overrides").GetProperty("label").GetString());
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir))
-            {
-                Directory.Delete(tempDir, recursive: true);
-            }
-        }
-    }
 
     [Fact]
     public async Task CiRunnerTools_Supports_Status_Logs_Dispatch_And_AuthGate()
@@ -232,31 +117,6 @@ public sealed class FigCraftDevContainerCiRunnerFacts
         var accessor = new HttpContextAccessor { HttpContext = ctx };
         var caller = new McpCaller(accessor, Options.Create(auth), os, os.Edge);
         return (caller, accessor);
-    }
-
-    private static void CreateSampleFigCraftArchive(string path)
-    {
-        var doc = new JsonObject
-        {
-            ["name"] = "Test Kit",
-            ["format"] = "figcraft",
-            ["version"] = 1,
-            ["next_id"] = 5,
-            ["pages"] = new JsonArray(1),
-            ["nodes"] = new JsonObject
-            {
-                ["1"] = new JsonObject { ["id"] = 1, ["type"] = "page", ["name"] = "Page 1", ["children"] = new JsonArray(2, 4) },
-                ["2"] = new JsonObject { ["id"] = 2, ["type"] = "frame", ["name"] = "Settings", ["parent"] = 1, ["x"] = 0.0, ["y"] = 0.0, ["width"] = 600.0, ["height"] = 400.0, ["children"] = new JsonArray(3) },
-                ["3"] = new JsonObject { ["id"] = 3, ["type"] = "text", ["name"] = "Title", ["parent"] = 2, ["characters"] = "Settings" },
-                ["4"] = new JsonObject { ["id"] = 4, ["type"] = "component", ["name"] = "StatusChip", ["parent"] = 1, ["width"] = 120.0, ["height"] = 28.0, ["children"] = new JsonArray() },
-            },
-        };
-
-        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write);
-        using var zip = new ZipArchive(fs, ZipArchiveMode.Create);
-        var entry = zip.CreateEntry("document.json");
-        using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
-        writer.Write(doc.ToJsonString());
     }
 
     [Neuron(ICiRunnerPool.ModuleId)]

@@ -66,6 +66,7 @@ public sealed class PostgresMemoryStore(NpgsqlDataSource dataSource) : IMemorySt
 
     public async Task<MemoryItem?> GetAsync(string brainId, string memoryId, string[] allowedScopes, CancellationToken ct = default)
     {
+        if (allowedScopes is null) { return null; }
         await EnsureSchemaAsync(ct).ConfigureAwait(false);
         await using var conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using var cmd = new NpgsqlCommand("""
@@ -84,6 +85,7 @@ public sealed class PostgresMemoryStore(NpgsqlDataSource dataSource) : IMemorySt
     public async Task<MemorySearchResult[]> SearchAsync(MemorySearchQuery query, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (query.AllowedScopes is null) { return []; }
         await EnsureSchemaAsync(ct).ConfigureAwait(false);
         var limit = Math.Clamp(query.Limit, 1, 64);
         var candidateLimit = Math.Max(limit * 4, 32);
@@ -111,6 +113,7 @@ public sealed class PostgresMemoryStore(NpgsqlDataSource dataSource) : IMemorySt
 
     public async Task<MemoryItem[]> ListByKindAsync(string brainId, string[] allowedScopes, MemoryKind kind, int limit = 32, CancellationToken ct = default)
     {
+        if (allowedScopes is null) { return []; }
         await EnsureSchemaAsync(ct).ConfigureAwait(false);
         await using var conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using var cmd = new NpgsqlCommand("""
@@ -161,6 +164,7 @@ public sealed class PostgresMemoryStore(NpgsqlDataSource dataSource) : IMemorySt
 
     private static NpgsqlCommand BuildSearchCommand(NpgsqlConnection conn, MemorySearchQuery query, int candidateLimit)
     {
+        var hasEmbedding = query.QueryEmbedding is { Length: > 0 };
         var cmd = new NpgsqlCommand("""
             SELECT id, brain_id, scope_id, kind, title, content, info_cid, importance, occurred_at, embedding, redacted,
                    CASE WHEN $6 = '' THEN 0.1 ELSE ts_rank_cd(tsv, plainto_tsquery('simple', $6)) END AS lex_score
@@ -170,6 +174,7 @@ public sealed class PostgresMemoryStore(NpgsqlDataSource dataSource) : IMemorySt
               AND ($3::timestamptz IS NULL OR occurred_at >= $3)
               AND ($4::timestamptz IS NULL OR occurred_at <= $4)
               AND ($5::text IS NULL OR title ILIKE '%' || $5 || '%' OR content ILIKE '%' || $5 || '%')
+              AND ($6 = '' OR $8 OR tsv @@ plainto_tsquery('simple', $6))
             ORDER BY lex_score DESC, importance DESC, occurred_at DESC
             LIMIT $7
             """, conn);
@@ -180,6 +185,7 @@ public sealed class PostgresMemoryStore(NpgsqlDataSource dataSource) : IMemorySt
         _ = cmd.Parameters.Add(new NpgsqlParameter { Value = string.IsNullOrWhiteSpace(query.Person) ? DBNull.Value : query.Person.Trim(), NpgsqlDbType = NpgsqlDbType.Text });
         _ = cmd.Parameters.AddWithValue(query.Text?.Trim() ?? string.Empty);
         _ = cmd.Parameters.AddWithValue(candidateLimit);
+        _ = cmd.Parameters.AddWithValue(hasEmbedding);
         return cmd;
     }
 

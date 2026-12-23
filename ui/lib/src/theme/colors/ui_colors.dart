@@ -125,10 +125,8 @@ final class UiColors extends ThemeExtension<UiColors> {
     return theme.brightness == Brightness.dark ? intochatDark : intochatLight;
   }
 
-  static UiColors forPreset(
-    IcStylePreset preset, {
-    bool dark = true,
-  }) => dark ? warmPaperDark : warmPaperLight;
+  static UiColors forPreset(IcStylePreset preset, {bool dark = true}) =>
+      dark ? warmPaperDark : warmPaperLight;
 
   static UiColors forStoredTheme(
     String? stored, {

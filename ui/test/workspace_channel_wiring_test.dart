@@ -56,18 +56,19 @@ class _ViewportProjectionServer extends ApplicationServer {
 
 void main() {
   testWidgets(
-    'the desktop shell and viewports watch their own neuron change signals',
+    'opened split-pane app views watch their own neuron change signals',
     (tester) async {
       final f = await ApplicationFixture.start(
         tester,
         server: _ViewportProjectionServer(),
       );
-      expect(
-        f.link.watches.any(
-          (w) => w.$2.any((s) => s.types.contains('FlutterViewChanged')),
-        ),
-        isTrue,
-      );
+      await f.appState.activateAction({
+        'kind': 'workspace',
+        'brainId': f.brainId,
+        'application': 'assistant',
+        'operation': 'open',
+      });
+      await tester.pumpAndSettle();
       expect(
         f.link.watches.any(
           (w) => w.$2.any(

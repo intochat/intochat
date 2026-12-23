@@ -1,8 +1,7 @@
-#:project ../../src/IntoChat.Client/IntoChat.Client.csproj
-#:project ../../src/Modules/Plugins/Contracts/IntoChat.Modules.Plugins.Contracts.csproj
-#:project ../../src/Modules/Infrastructure/Contracts/IntoChat.Modules.Infrastructure.Contracts.csproj
+#:project ../../sdk/IntoChat.Client/IntoChat.Client.csproj
 #:property PublishAot=false
 using System.Text;
+using DigitalBrain;
 using IntoChat.Chat;
 using IntoChat.Client;
 using IntoChat.Modules.AI.Agents;
@@ -32,7 +31,7 @@ await foreach (var e in brain.On(typeof(LinearIssueCreated), typeof(LinearIssueU
 
         case AgentRequestRouted msg when string.Equals(msg.TargetHandle, "scrum-master", StringComparison.OrdinalIgnoreCase):
             var context = await BuildGraphContextAsync(graph);
-            var reply = await brain.Get<IAgentAsk>($"scrum-{msg.ConversationId.Value}-{msg.EntryId}")
+            var reply = await brain.Get<IAgentAsk>($"scrum-{msg.ConversationId}-{msg.EntryId}")
                 .Ask(
                     "You are a concise, practical Scrum Master. Answer sprint and blocker questions using the Linear issue graph below. Use Linear MCP tools if additional live details or updates are needed.",
                     $"User message:\n{msg.Text}\n\nLinear issue graph:\n{context}",
@@ -40,8 +39,8 @@ await foreach (var e in brain.On(typeof(LinearIssueCreated), typeof(LinearIssueU
                     toolSources: ["connection/mcp/linear"]);
 
             var threadKey = ChatDefaults.KeyOf(msg.ConversationId);
-            await brain.SendAsync(new PostChatNote(threadKey, reply, $"scrum-{msg.EntryId}"));
-            Console.WriteLine($"replied to {msg.ConversationId.Value}/{msg.EntryId}");
+            await ((IBrain)brain).SendAsync(new PostChatNote(threadKey, reply, $"scrum-{msg.EntryId}"));
+            Console.WriteLine($"replied to {msg.ConversationId}/{msg.EntryId}");
             break;
     }
 }

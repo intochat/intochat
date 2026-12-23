@@ -1,7 +1,13 @@
 using System.Collections.Concurrent;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain.Engine;
+using IntoChat.Contracts;
+using IntoChat.Host.Runtime;
+using IntoChat.Invocation;
 using IntoChat.Kernel;
+using IntoChat.Neurons;
 
 namespace IntoChat.Testing;
 
@@ -9,8 +15,9 @@ public sealed partial class TestHost
 {
     private readonly ConcurrentDictionary<BrainId, TestJournal> _journals = new();
     private readonly ConcurrentDictionary<NeuronId, string> _seededState = new();
+    private TestConfirmations? _confirmations;
 
-    public TestConfirmations Confirmations { get; } = new();
+    public TestConfirmations Confirmations => _confirmations ??= new(this);
 
     public TestClusterListeners ClusterListeners { get; } = new();
 
@@ -39,12 +46,14 @@ public sealed partial class TestHost
             ?? throw new InvalidOperationException($"Neuron type '{id.Type}' is not registered in TestOS.");
         var hosted = Catalog.CreateHostedNeuron(Services, id, clrType);
         await Runtime.MountAsync(hosted, CancellationToken.None);
+        _trackedNeurons[id] = 0;
     }
 
     public async Task Deactivate(NeuronId id)
     {
         if (!Runtime.TryGetMountedNeuron(id, out _)) { return; }
         await Runtime.UnmountAsync(id, CancellationToken.None);
+        _trackedNeurons.TryRemove(id, out _);
     }
 
     public async Task Restart(NeuronId id)
@@ -72,10 +81,56 @@ public sealed partial class TestHost
         => _journals.GetOrAdd(brainId, static id => new TestJournal(id)).Record(impulse.Signal, impulse.Source);
 
     IAsyncEnumerable<BrainInstance> IBrainObserver.Instances<T>(CancellationToken ct)
-        => AsyncEnumerable.Empty<BrainInstance>();
+    {
+        var contract = typeof(T);
+        var type = PlainNeuronContracts.TypeOf(contract)
+            ?? DefaultNeuronTypeAttribute.Of(contract)
+            ?? contract.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type
+            ?? contract.Name;
+        return ((IBrainObserver)this).Instances(type, ct);
+    }
 
-    IAsyncEnumerable<BrainInstance> IBrainObserver.Instances(string? type, CancellationToken ct)
-        => AsyncEnumerable.Empty<BrainInstance>();
+    async IAsyncEnumerable<BrainInstance> IBrainObserver.Instances(
+        string? type,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await Task.CompletedTask;
+        var seen = new HashSet<NeuronId>();
+        var created = Clock.GetUtcNow();
+        foreach (var id in _trackedNeurons.Keys.Concat(_seededState.Keys))
+        {
+            if (!seen.Add(id)) { continue; }
+            if (type is not null && !string.Equals(id.Type, type, StringComparison.Ordinal)) { continue; }
+            if (!Runtime.TryGetMountedNeuron(id, out _) && !_seededState.ContainsKey(id)) { continue; }
+            yield return new BrainInstance(id.Type, id.FullKey(), created, id.Brain.Value);
+        }
+    }
+
+    private sealed class TrackingOrleansNeuronInvoker(
+        IOrleansNeuronStreamInvoker inner,
+        ConcurrentDictionary<NeuronId, byte> tracked) : IOrleansNeuronStreamInvoker
+    {
+        public async Task<JsonElement?> InvokeAsync(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
+        {
+            tracked[target] = 0;
+            using var scope = TestCallerAmbient.EnterNeuronInvocation();
+            return await inner.InvokeAsync(target, call, cancellationToken).ConfigureAwait(false);
+        }
+
+        public async IAsyncEnumerable<JsonElement> StreamAsync(
+            NeuronId target,
+            RuntimeInvocation call,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            tracked[target] = 0;
+            using var scope = TestCallerAmbient.EnterNeuronInvocation();
+            await foreach (var item in inner.StreamAsync(target, call, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                yield return item;
+            }
+        }
+    }
 
     Task<BrainType[]> IBrainObserver.Types(CancellationToken ct)
         => Task.FromResult(Array.Empty<BrainType>());
@@ -160,27 +215,60 @@ public sealed record TestJournalPage(IReadOnlyList<TestJournalEntry> Signals);
 
 public sealed record PendingConfirmation(string PlanId, string Action = "", string Reason = "");
 
-public sealed class TestConfirmations
+public sealed class TestConfirmations(TestHost host)
 {
+    private bool? _autoDecision;
+
     public IReadOnlyList<PendingConfirmation> Waiting { get; } = [];
 
     public IReadOnlyList<PendingConfirmation> Requested => Waiting;
 
-    public void ApproveAll() { }
+    public void ApproveAll() => _autoDecision = true;
 
-    public void DenyAll() { }
+    public void DenyAll() => _autoDecision = false;
 
-    public Task Approve(string id)
+    public async Task Approve(string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        return Task.CompletedTask;
+        await AnswerAllBrainsAsync(id, approved: true).ConfigureAwait(false);
     }
 
-    public Task Deny(string id, string? reason = null)
+    public async Task Deny(string id, string? reason = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         _ = reason;
-        return Task.CompletedTask;
+        await AnswerAllBrainsAsync(id, approved: false).ConfigureAwait(false);
+    }
+
+    internal async ValueTask DrainAutoDecisionsAsync(CancellationToken ct)
+    {
+        if (_autoDecision is not { } approved || !host.HasServices) { return; }
+        if (host.Catalog.ResolveClass(IntoChat.Confirmation.IConfirmations.NeuronType) is null) { return; }
+
+        foreach (var brain in host.KnownBrains())
+        {
+            ct.ThrowIfCancellationRequested();
+            using var _ = host.AsOwner(brain.Value);
+            var inbox = host.ForBrain(brain).Get<IntoChat.Confirmation.IConfirmations>(IntoChat.Confirmation.IConfirmations.Of(brain));
+            var pending = await inbox.Pending().ConfigureAwait(false);
+            for (var i = 0; i < pending.Length; i++)
+            {
+                await inbox.Answer(pending[i].Request.Id, approved).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task AnswerAllBrainsAsync(string id, bool approved)
+    {
+        if (!host.HasServices) { return; }
+        if (host.Catalog.ResolveClass(IntoChat.Confirmation.IConfirmations.NeuronType) is null) { return; }
+
+        foreach (var brain in host.KnownBrains())
+        {
+            using var _ = host.AsOwner(brain.Value);
+            await host.ForBrain(brain).Get<IntoChat.Confirmation.IConfirmations>(IntoChat.Confirmation.IConfirmations.Of(brain))
+                .Answer(id, approved).ConfigureAwait(false);
+        }
     }
 }
 

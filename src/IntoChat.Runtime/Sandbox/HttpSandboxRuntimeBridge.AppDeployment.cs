@@ -64,7 +64,8 @@ internal sealed partial class HttpSandboxRuntimeBridge
 
     public async Task UnloadAsync(string brainId, string appKey, CancellationToken cancellationToken = default)
     {
-        _deployments.TryRemove(DeploymentKey(brainId, appKey), out _);
+        var canonicalAppKey = CanonicalBridgeAppKey(ParseBrain(brainId), appKey);
+        _deployments.TryRemove(DeploymentKey(brainId, canonicalAppKey), out _);
         if (!TryGetActiveUnloadTarget(out var workerUrl, out var enrollKey))
         {
             return;
@@ -72,11 +73,11 @@ internal sealed partial class HttpSandboxRuntimeBridge
 
         try
         {
-            _ = await _workerClient.UnloadAsync(workerUrl, new UnloadAppRequest(brainId, appKey), cancellationToken, enrollKey).ConfigureAwait(false);
+            _ = await _workerClient.UnloadAsync(workerUrl, new UnloadAppRequest(brainId, canonicalAppKey), cancellationToken, enrollKey).ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Warn_Sandbox_unload_failed_for(_logger, error, brainId, appKey);
+            Warn_Sandbox_unload_failed_for(_logger, error, brainId, canonicalAppKey);
         }
     }
 
@@ -134,19 +135,21 @@ internal sealed partial class HttpSandboxRuntimeBridge
         ArgumentNullException.ThrowIfNull(assemblyBytes);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var canonicalAppKey = CanonicalBridgeAppKey(brainId, package.Key);
         var normalizedScope = allowedContracts is null ? null : IntoChat.Contracts.ContractCatalog.NormalizeScopeList(allowedContracts);
-        var token = normalizedScope is null ? _tokens.Issue(brainId.Value, package.Key) : _tokens.IssueScoped(brainId, package.Key, normalizedScope);
+        var token = normalizedScope is null ? _tokens.Issue(brainId.Value, canonicalAppKey) : _tokens.IssueScoped(brainId, canonicalAppKey, normalizedScope);
         var kernelUrl = _workerClient.ResolveKernelCallbackUrl();
         var worker = await ResolveWorkerAsync(kernelUrl, cancellationToken).ConfigureAwait(false);
         var request = new DeployAppRequest(
-            brainId.Value, package.Key, package.Version, package.Digest,
+            brainId.Value, canonicalAppKey, package.Version, package.Digest,
             Convert.ToBase64String(assemblyBytes), stateJson, settingsJson, kernelUrl, token);
         var response = await _workerClient.DeployAsync(worker.WorkerUrl, request, cancellationToken, worker.EnrollKey).ConfigureAwait(false);
-        return await RecordDeploymentAsync(brainId.Value, package, stateJson, settingsJson, normalizedScope, response, cancellationToken).ConfigureAwait(false);
+        return await RecordDeploymentAsync(brainId.Value, canonicalAppKey, package, stateJson, settingsJson, normalizedScope, response, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<SandboxDeploymentResult> RecordDeploymentAsync(
         string brainValue,
+        string canonicalAppKey,
         AppPackage package,
         string? stateJson,
         string? settingsJson,
@@ -156,12 +159,17 @@ internal sealed partial class HttpSandboxRuntimeBridge
     {
         var parsedView = DeserializeView(response.InitialViewJson);
         var commands = response.Commands.Select(static c => c.Name).ToArray();
+        var signals = response.Signals
+            .Concat(package.Needs.Signals)
+            .Where(static s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         var entry = new DeployedAppEntry(
-            brainValue, package.Key, package, response.Signals, response.Schedules,
+            brainValue, canonicalAppKey, package, signals, response.Schedules,
             commands, response.StateJson ?? stateJson, settingsJson, normalizedScope);
-        _deployments[DeploymentKey(brainValue, package.Key)] = entry;
+        _deployments[DeploymentKey(brainValue, canonicalAppKey)] = entry;
         await PublishViewAsync(entry, parsedView, cancellationToken).ConfigureAwait(false);
-        return new SandboxDeploymentResult(true, null, response.Signals, response.Schedules, commands, parsedView);
+        return new SandboxDeploymentResult(true, null, signals, response.Schedules, commands, parsedView);
     }
 
     private async Task<SandboxDispatchResult> DispatchAsync(
@@ -176,14 +184,33 @@ internal sealed partial class HttpSandboxRuntimeBridge
         ArgumentException.ThrowIfNullOrWhiteSpace(appKey);
         cancellationToken.ThrowIfCancellationRequested();
 
-        _deployments.TryGetValue(DeploymentKey(brainId, appKey), out var existing);
-        var token = existing?.AllowedContracts is { } scoped ? _tokens.IssueScoped(ParseBrain(brainId), appKey, scoped) : _tokens.Issue(brainId, appKey);
+        var canonicalAppKey = CanonicalBridgeAppKey(ParseBrain(brainId), appKey);
+        _deployments.TryGetValue(DeploymentKey(brainId, canonicalAppKey), out var existing);
+        var token = existing?.AllowedContracts is { } scoped ? _tokens.IssueScoped(ParseBrain(brainId), canonicalAppKey, scoped) : _tokens.Issue(brainId, canonicalAppKey);
         var kernelUrl = _workerClient.ResolveKernelCallbackUrl();
         var worker = await ResolveWorkerAsync(kernelUrl, cancellationToken).ConfigureAwait(false);
         var request = new DispatchAppRequest(
-            brainId, appKey, kind, name, payloadJson, existing?.StateJson, existing?.SettingsJson, kernelUrl, token);
+            brainId, canonicalAppKey, kind, name, payloadJson, existing?.StateJson, existing?.SettingsJson, kernelUrl, token);
         var response = await _workerClient.DispatchAsync(worker.WorkerUrl, request, cancellationToken, worker.EnrollKey).ConfigureAwait(false);
         return await ApplyDispatchResponseAsync(existing, response, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string CanonicalBridgeAppKey(BrainId brainId, string appKey)
+    {
+        if (string.IsNullOrWhiteSpace(appKey)
+            || appKey.StartsWith("script.", StringComparison.Ordinal))
+        {
+            return appKey;
+        }
+
+        if (IntoChat.Host.Primitives.AppRef.TryParse(brainId, appKey, out var parsed))
+        {
+            return parsed.Key;
+        }
+
+        return IntoChat.Host.Primitives.AppRef.IsValidName(appKey)
+            ? IntoChat.Host.Primitives.AppRef.Of(brainId, appKey).Key
+            : appKey;
     }
 
     private async Task<SandboxDispatchResult> ApplyDispatchResponseAsync(

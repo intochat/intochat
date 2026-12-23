@@ -22,7 +22,6 @@ public sealed partial class WorkspaceModule
 
         services.TryAddSingleton<ArtCraftStudioDocumentNotifier>();
         services.TryAddSingleton<IStudioDocumentNotifier>(static sp => sp.GetRequiredService<ArtCraftStudioDocumentNotifier>());
-        services.TryAddSingleton<IStudio3dDocumentSink>(static sp => sp.GetRequiredService<ArtCraftStudioDocumentNotifier>());
     }
 
     static partial void MapShellEndpoints(IEndpointRouteBuilder endpoints)
@@ -30,4 +29,10 @@ public sealed partial class WorkspaceModule
         AppsEndpoints.Map(endpoints);
         ArtCraftWebEndpoints.Map(endpoints);
     }
+}
+
+internal sealed class IdentityBrainOwners(IntoChat.Capabilities.Identity.IIdentity identity) : IBrainOwners
+{
+    public async Task<string?> OwnerAccount(BrainId brain, CancellationToken cancellationToken = default)
+        => (await identity.OwnerOfBrain(brain.Value, cancellationToken).ConfigureAwait(true))?.AccountId;
 }

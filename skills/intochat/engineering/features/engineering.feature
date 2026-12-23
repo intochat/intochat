@@ -9,10 +9,10 @@ Feature: Universal Engineering Skill Package
     Then script is valid
     And script subscribes to "ExperienceRequestRouted"
 
-  Scenario: Planning script compiles and subscribes to routed requests and steering
+  Scenario: Planning script compiles and subscribes to routed requests and job input
     Then script is valid
     And script subscribes to "ExperienceRequestRouted"
-    And script subscribes to "OrchestrationSteered"
+    And script subscribes to "JobInputProvided"
 
   Scenario: Spawn-agent script compiles and subscribes to routed requests
     Then script is valid

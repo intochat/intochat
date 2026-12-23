@@ -123,40 +123,37 @@ public sealed class OnboardingScreen : WorkbenchScreenBase<OnboardingState>
     protected override Node RenderNode(OnboardingState state)
     {
         var body = state.Step == 0 ? RenderIntelligenceStep(state) : RenderSyncStep(state);
-        return AppShell(
+        return new AppShellNode(
             "onboarding-shell",
-            sidebar: null,
-            body: body,
-            toolbar: null,
-            inspector: null,
-            automationName: "IntoChat Setup",
-            paneToggles: false);
+            Sidebar: null,
+            Body: body,
+            Toolbar: null,
+            Inspector: null,
+            AutomationName: "IntoChat Setup",
+            PaneToggles: false);
     }
 
-    private static Node RenderIntelligenceStep(OnboardingState state) => WorkbenchPage(
-        key: "onboarding-step-intelligence",
-        title: "Choose your Intelligence",
-        subtitle: "Pick how Ino thinks. You can change or combine providers anytime in Settings.",
-        stage: VStack(
-            Space.Md,
-            ChoiceCard(
-                "onboarding-intel-byo",
-                "Subscriptions & API Keys (BYO)",
-                $"Detected: {state.DetectedClisSummary}",
-                state.Intelligence == IntelligenceMode.ByoCliOrKey,
-                new OnboardingSelectIntelligence(IntelligenceMode.ByoCliOrKey, state.SelectedProvider)),
-            ChoiceCard(
-                "onboarding-intel-local",
-                "Local Models (On-Device)",
-                $"Run privately on your hardware ({state.HardwareSummary}).",
-                state.Intelligence == IntelligenceMode.LocalModel,
-                new OnboardingSelectIntelligence(IntelligenceMode.LocalModel, AiProvider.Ollama, state.LocalModelId)),
-            ChoiceCard(
-                "onboarding-intel-cloud",
-                "IntoChat Cloud",
-                "Managed high-speed compute with zero local setup.",
-                state.Intelligence == IntelligenceMode.IntoChatCloud,
-                new OnboardingSelectIntelligence(IntelligenceMode.IntoChatCloud))).ToNode());
+    private static Node RenderIntelligenceStep(OnboardingState state) => VStack(
+        Space.Md,
+        new Heading("Choose your Intelligence", 1, "Pick how Ino thinks. You can change or combine providers anytime in Settings."),
+        ChoiceCard(
+            "onboarding-intel-byo",
+            "Subscriptions & API Keys (BYO)",
+            $"Detected: {state.DetectedClisSummary}",
+            state.Intelligence == IntelligenceMode.ByoCliOrKey,
+            new OnboardingSelectIntelligence(IntelligenceMode.ByoCliOrKey, state.SelectedProvider)),
+        ChoiceCard(
+            "onboarding-intel-local",
+            "Local Models (On-Device)",
+            $"Run privately on your hardware ({state.HardwareSummary}).",
+            state.Intelligence == IntelligenceMode.LocalModel,
+            new OnboardingSelectIntelligence(IntelligenceMode.LocalModel, AiProvider.Ollama, state.LocalModelId)),
+        ChoiceCard(
+            "onboarding-intel-cloud",
+            "IntoChat Cloud",
+            "Managed high-speed compute with zero local setup.",
+            state.Intelligence == IntelligenceMode.IntoChatCloud,
+            new OnboardingSelectIntelligence(IntelligenceMode.IntoChatCloud)));
 
     private static Node RenderSyncStep(OnboardingState state)
     {
@@ -190,37 +187,32 @@ public sealed class OnboardingScreen : WorkbenchScreenBase<OnboardingState>
 
         if (state.Sync == SyncTopologyMode.PrivateInfra)
         {
-            items.Add(TextField("Server URL")
-                .Key("onboarding-private-url")
-                .Value(state.PrivateServerUrl)
-                .SendsOnChange(new OnboardingSetPrivateServer())
-                .ToNode());
+            items.Add((Field("Server URL", FieldKind.Text, key: "onboarding-private-url") with { Value = state.PrivateServerUrl })
+                .SendsOnChange(new OnboardingSetPrivateServer()));
         }
 
         items.Add(HStack(
             Space.Sm,
-            GhostButton("Back").Key("onboarding-back").Sends(new OnboardingStepBack()).ToNode(),
-            PrimaryButton("Open Workspace").Key("onboarding-finish").Sends(new OnboardingComplete()).ToNode()).ToNode());
+            Kit.Button("Back", new OnboardingStepBack(), ButtonVariant.Ghost, key: "onboarding-back"),
+            Kit.Button("Open Workspace", new OnboardingComplete(), ButtonVariant.Primary, key: "onboarding-finish")));
 
-        return WorkbenchPage(
-            key: "onboarding-step-sync",
-            title: "Where your Brain lives",
-            subtitle: "Keep everything on this device, pair your own hardware over Mesh, or sync with IntoChat Cloud.",
-            stage: VStack(Space.Md, [.. items]).ToNode());
+        return VStack(
+            Space.Md,
+            new Heading("Where your Brain lives", 1, "Keep everything on this device, pair your own hardware over Mesh, or sync with IntoChat Cloud."),
+            VStack(Space.Md, [.. items]));
     }
 
     private static Node ChoiceCard(string key, string title, string description, bool selected, DigitalBrain.Signal action) =>
         new Card(
             title,
             description,
-            new List<Node>(),
-            Footer: (selected ? PrimaryButton("Selected") : GhostButton("Select"))
-                .Key(key)
-                .Small()
-                .Sends(action)
-                .ToNode())
-        {
-        };
+            [],
+            Footer: Kit.Button(
+                selected ? "Selected" : "Select",
+                action,
+                selected ? ButtonVariant.Primary : ButtonVariant.Ghost,
+                key: key,
+                small: true));
 
     private static AiProvider ParseProvider(string providerId) => providerId.ToLowerInvariant() switch
     {

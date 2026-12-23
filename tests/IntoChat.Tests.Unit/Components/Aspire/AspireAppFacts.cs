@@ -23,11 +23,7 @@ public sealed class AspireAppFacts
     // The shipped app names a brain gets in the default composition (IntoChat.Core compiled apps).
     private static readonly string[] PreMoveShippedApps =
     [
-        "aspire", "blender", "cadcraft", "codebase", "creator", "data",
-        "deckcraft", "designcraft", "devui", "effectcraft", "engineer", "figcraft", "files", "filmcraft",
-        "gallery", "gridcraft", "ino", "installer", "lightcraft", "linear", "markdraw", "marketplace",
-        "materialcraft", "media", "muncly", "pdfcraft", "photocraft", "settings", "solidcraft",
-        "soundcraft", "swarm", "tasks", "texturecraft", "usage", "vectorcraft", "wordcraft",
+        "aspire", "devui", "gallery", "ino", "linear", "marketplace", "media", "settings", "tasks", "usage",
     ];
 
     private static readonly BrainId TestBrain = new("infra-test");

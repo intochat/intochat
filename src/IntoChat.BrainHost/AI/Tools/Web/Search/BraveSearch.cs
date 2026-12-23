@@ -15,8 +15,8 @@ internal sealed class BraveSearch(HttpClient client, Func<CancellationToken, Tas
             throw new InvalidOperationException("Brave Search needs an API key: Settings → API keys → Brave.");
         }
         var endpoint = new Uri($"https://api.search.brave.com/res/v1/web/search?q={Uri.EscapeDataString(query)}&count={count}");
-        using var request = ConnectorHttp.Request(HttpMethod.Get, endpoint, headers: headers => headers.Add("X-Subscription-Token", key.Trim()));
-        var payload = await ConnectorHttp.SendJsonAsync(client, request, WebAotJsonContext.Default.BraveResponse, ct).ConfigureAwait(false);
+        using var request = WebSearchHttp.Request(HttpMethod.Get, endpoint, headers: headers => headers.Add("X-Subscription-Token", key.Trim()));
+        var payload = await WebSearchHttp.SendJsonAsync(client, request, WebAotJsonContext.Default.BraveResponse, ct).ConfigureAwait(false);
         return payload?.Web?.Results is { Length: > 0 } items
             ? SearchResults.Normalize(items.Select(static r => (r.Title, r.Url, r.Description)), count)
             : [];

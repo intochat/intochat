@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/src/components/browser/embedded_browser_windows.dart';
 
 void main() {
   group('DESIGN.md §2 Colour Tokens — Light (Warm Paper)', () {
@@ -366,7 +364,6 @@ void main() {
         UiMixField,
         UiMixIconButton,
         UiMixInfoBar,
-        UiMixRadio,
         UiMixSelect,
         UiMixSurface,
         UiMixTabs,
@@ -377,7 +374,6 @@ void main() {
         UiSheet,
         UiStatusChip,
         UiLottie,
-        UiAdaptiveToolbar,
         UiOverflowSafeActionRow,
         UiErrorBoundaryCard,
         UiCodeFeatureBlock,
@@ -392,7 +388,7 @@ void main() {
         UiFadeThroughTransition,
         UiHeroShellWrapper,
       ];
-      expect(exportedV2Symbols, hasLength(37));
+      expect(exportedV2Symbols, hasLength(35));
     });
 
     testWidgets(
@@ -491,43 +487,6 @@ void main() {
         expect(await stale, isFalse);
         expect(nav2.currentIndex, -1);
         expect(nav2.entries, isEmpty);
-      },
-    );
-
-    testWidgets(
-      'EmbeddedBrowser blocks file://, javascript:, data:, unix://, and empty-host URIs',
-      (tester) async {
-        debugBrowserPlatformSupported = true;
-        addTearDown(() => debugBrowserPlatformSupported = null);
-        for (final badUri in const [
-          'file:///C:/Windows/System32/drivers/etc/hosts',
-          'javascript:alert(1)',
-          'data:text/html,<script>alert(1)</script>',
-          'unix:///tmp/intochat.sock',
-          'http://',
-          '',
-        ]) {
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: UiTheme.light('intochat'),
-              home: Scaffold(
-                body: EmbeddedBrowser(
-                  key: ValueKey(badUri),
-                  uri: badUri,
-                  onConnect: null,
-                  onDisconnect: null,
-                ),
-              ),
-            ),
-          );
-          await tester.pumpAndSettle();
-          expect(
-            find.text('Choose an HTTP or HTTPS page to display.'),
-            findsOneWidget,
-            reason: 'Expected blocked state for $badUri',
-          );
-          expect(tester.takeException(), isNull);
-        }
       },
     );
 

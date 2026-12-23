@@ -34,7 +34,7 @@ public sealed class SovereignHomeStrategyFacts
 
         Assert.Equal(SovereignPersistenceMode.PortableStateful, home.Mode);
         Assert.False(home.IsInMemory);
-        Assert.Equal(MasterKeyCustodyKind.PortableFido2, home.DefaultCustodyKind);
+        Assert.Equal(MasterKeyCustodyKind.File, home.DefaultCustodyKind);
         Assert.Equal(@"F:\IntoChat\state\custody.icp2", home.PortableCustodyHeaderPath);
         Assert.Equal(@"F:\IntoChat\state\brains\main\brain.vault.db", home.BrainVaultDbPath("main"));
     }

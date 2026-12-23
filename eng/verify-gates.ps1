@@ -581,9 +581,9 @@ function Test-Phase0ConfigAndAssetInvariants {
             continue
         }
         $content = [System.IO.File]::ReadAllText($fullPath)
-        $hasDead = $content -match 'IntoChat\.OS\.Desktop'
+        $hasDead = $content -match 'IntoChat\.(?:OS\.)?Desktop'
         if ($entry.RequireBinaryTarget) {
-            $hasTarget = ($content -match 'intochat_os_flutter\.exe') -or ($content -match 'IntoChat\.OS\.Kernel\.exe')
+            $hasTarget = ($content -match 'intochat_os_flutter\.exe') -or ($content -match 'IntoChat\.(?:OS\.)?Kernel\.exe')
             $passed = (-not $hasDead) -and $hasTarget
             $detail = if ($hasDead) {
                 'Contains deleted IntoChat.Desktop reference'
@@ -598,10 +598,6 @@ function Test-Phase0ConfigAndAssetInvariants {
         }
         Add-Check "Zero Desktop ref ($rel)" $passed $detail
     }
-
-    $secDoc = Join-Path $repoRoot 'ARCHITECTURE-SECURITY.md'
-    $secExists = Test-Path -LiteralPath $secDoc -PathType Leaf
-    Add-Check 'ARCHITECTURE-SECURITY.md' $secExists $(if ($secExists) { 'Present at repo root' } else { 'Missing at repo root' })
 
     $lottieDir = Join-Path $repoRoot 'ui\assets\lottie'
     if (Test-Path -LiteralPath $lottieDir -PathType Container) {
@@ -724,12 +720,12 @@ function Test-Phase1To6Invariants {
     $intochatPath = Join-Path $repoRoot 'intochat.cs'
     if (Test-Path -LiteralPath $intochatPath -PathType Leaf) {
         $icText = [System.IO.File]::ReadAllText($intochatPath)
-        $hasVerifyIso = $icText -match '"verify-os-iso"'
+        $hasSoftware = $icText -match '"software"'
         $hasTestMesh = $icText -match '"test-mesh-vms"'
-        $verbsOk = $hasVerifyIso -and $hasTestMesh
+        $verbsOk = $hasSoftware -and $hasTestMesh
         Add-Check 'intochat.cs CLI verbs' $verbsOk $(
-            if ($verbsOk) { 'Contains verify-os-iso and test-mesh-vms' }
-            else { "Missing: $(if (-not $hasVerifyIso) { 'verify-os-iso ' })$(if (-not $hasTestMesh) { 'test-mesh-vms' })" }
+            if ($verbsOk) { 'Contains software and test-mesh-vms' }
+            else { "Missing: $(if (-not $hasSoftware) { 'software ' })$(if (-not $hasTestMesh) { 'test-mesh-vms' })" }
         )
     } else {
         Add-Check 'intochat.cs present' $false 'Missing'

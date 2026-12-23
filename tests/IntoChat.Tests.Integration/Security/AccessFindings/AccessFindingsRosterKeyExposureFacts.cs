@@ -24,7 +24,7 @@ public sealed class AccessFindingsRosterKeyExposureFacts
     [Fact]
     public async Task InspectingTheFriendsRoster_DoesNotRevealPrivateSigningOrExchangeKeys()
     {
-        await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
+        await using var host = await EdgeKernelHarness.StartAsync(Ct);
         var edge = host.Services.GetRequiredService<CallerAuthority>();
         var brain = new BrainId(host.Scope);
 

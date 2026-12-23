@@ -36,18 +36,18 @@ public sealed class GrantAdmissionBothRuntimesFacts
         {
             var table = ada.Get<ITable>(tableId);
             var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => table.Define(Schema));
-            Assert.Contains("requires a valid grant", denied.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("denied by grant policy", denied.Message, StringComparison.OrdinalIgnoreCase);
         }
 
         // Adding a Run grant admits the exact same call on both TestOS and Silo.
         var tableGrant = Grant.Tuple(
             owner: "brain:ada",
-            grantee: "app:ada/apps/bookmarks",
+            grantee: "app:bookmarks",
             target: target,
             relation: GrantRelations.Run);
         var indexGrant = Grant.Tuple(
             owner: "brain:ada",
-            grantee: "app:ada/apps/bookmarks",
+            grantee: "app:bookmarks",
             target: "postgres.tables/ada/*",
             relation: GrantRelations.Run);
         var store = os.Fake<InMemoryGrantStore>();

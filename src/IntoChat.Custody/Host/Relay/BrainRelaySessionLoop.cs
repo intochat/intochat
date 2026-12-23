@@ -130,7 +130,14 @@ internal static class BrainRelaySessionLoop
         if (socket.State != WebSocketState.Open) { socket.Abort(); return; }
         using var timeoutCts = new CancellationTokenSource(OversizedFrameCloseTimeout, timeProvider);
         using var closeCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-        try { await socket.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, "Inbound frame exceeded client limit.", closeCts.Token).ConfigureAwait(false); }
+        try
+        {
+            await socket.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, "Inbound frame exceeded client limit.", closeCts.Token).ConfigureAwait(false);
+            if (timeoutCts.IsCancellationRequested && socket.State != WebSocketState.Aborted)
+            {
+                socket.Abort();
+            }
+        }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { socket.Abort(); throw; }
         catch (Exception error) { Trace.TraceWarning($"WebSocket oversized frame close failed ({error.GetType().Name}); aborting socket."); socket.Abort(); }
     }

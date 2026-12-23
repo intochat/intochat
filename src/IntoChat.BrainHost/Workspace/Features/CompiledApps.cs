@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using IntoChat.Modules.AI.Agents.Tools;
 
 namespace IntoChat.Modules.Apps;
@@ -15,7 +16,6 @@ internal static class CompiledApps
     static CompiledApps()
     {
         RegisterModule(IntoChat.BrainHost.BrainHostModule.Descriptor);
-        RegisterBuiltIn(typeof(FilesBrowserNeuron), FilesBrowserNeuron.Bundle);
         RegisterBuiltIn(typeof(ChatShelfNeuron), ChatShelfNeuron.Bundle);
     }
 
@@ -46,6 +46,7 @@ internal static class CompiledApps
     internal static IEnumerable<Compiled> Of(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
+        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
         var emitted = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var (type, factory) in RegisteredBundles.OrderBy(static kv => kv.Key.FullName, StringComparer.Ordinal))

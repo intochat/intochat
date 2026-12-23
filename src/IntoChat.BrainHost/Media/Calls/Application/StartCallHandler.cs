@@ -157,7 +157,8 @@ internal sealed partial class StartCallHandler(
     {
         if (credentials is not null)
         {
-            return await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.AzureFoundry, credentials, ct).ConfigureAwait(false)
+            var parsedBrain = BrainId.IsValid(brainId) ? new BrainId(brainId) : (BrainId?)null;
+            return await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.AzureFoundry, parsedBrain, credentials, ct).ConfigureAwait(false)
                 || await HasProviderKeyAsync(credentials, brainId, AiProvider.OpenAI, ct).ConfigureAwait(false)
                 || await HasProviderKeyAsync(credentials, brainId, AiProvider.Google, ct).ConfigureAwait(false);
         }

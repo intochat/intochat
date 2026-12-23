@@ -350,6 +350,9 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
                     TryKillProcess(_process);
                 }
             }
+
+            TryKillProcess(_process);
+            TryCleanupPostgresChild(Home.Path);
         }
         finally
         {
@@ -578,27 +581,32 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         var candidateDirs = new List<string> { AppContext.BaseDirectory };
         if (!string.IsNullOrWhiteSpace(baseDir.Name))
         {
+            candidateDirs.Add(Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Runtime", baseDir.Name));
             candidateDirs.Add(Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel", baseDir.Name));
         }
 
-        var exeName = OperatingSystem.IsWindows() ? "IntoChat.Kernel.exe" : "IntoChat.Kernel";
-        foreach (var dir in candidateDirs)
+        string[] binaryPrefixes = ["IntoChat.Runtime", "IntoChat.Kernel"];
+        foreach (var prefix in binaryPrefixes)
         {
-            var exePath = Path.Combine(dir, exeName);
-            if (File.Exists(exePath))
+            var exeName = OperatingSystem.IsWindows() ? $"{prefix}.exe" : prefix;
+            foreach (var dir in candidateDirs)
             {
-                return (exePath, [], dir);
-            }
+                var exePath = Path.Combine(dir, exeName);
+                if (File.Exists(exePath))
+                {
+                    return (exePath, [], dir);
+                }
 
-            var dllPath = Path.Combine(dir, "IntoChat.Kernel.dll");
-            if (File.Exists(dllPath))
-            {
-                return ("dotnet", [dllPath], dir);
+                var dllPath = Path.Combine(dir, $"{prefix}.dll");
+                if (File.Exists(dllPath))
+                {
+                    return ("dotnet", [dllPath], dir);
+                }
             }
         }
 
         throw new FileNotFoundException(
-            $"Unable to locate built IntoChat.Kernel binary in any of: {string.Join(", ", candidateDirs)}.");
+            $"Unable to locate built IntoChat.Runtime or IntoChat.Kernel binary in any of: {string.Join(", ", candidateDirs)}.");
     }
 
     private static int TryGetExitCode(Process process)
@@ -633,6 +641,29 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
             {
                 process.Kill(entireProcessTree: true);
                 process.WaitForExit(TimeSpan.FromSeconds(5));
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private static void TryCleanupPostgresChild(string homePath)
+    {
+        var pidFile = Path.Combine(homePath, "postgres", "data", "postmaster.pid");
+        if (!File.Exists(pidFile)) { return; }
+
+        try
+        {
+            var firstLine = File.ReadLines(pidFile).FirstOrDefault()?.Trim();
+            if (int.TryParse(firstLine, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid) && pid > 0)
+            {
+                using var child = Process.GetProcessById(pid);
+                if (!child.HasExited && string.Equals(child.ProcessName, "postgres", StringComparison.OrdinalIgnoreCase))
+                {
+                    child.Kill(entireProcessTree: true);
+                    child.WaitForExit(TimeSpan.FromSeconds(5));
+                }
             }
         }
         catch

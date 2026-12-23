@@ -121,6 +121,13 @@ internal static partial class AppUiEndpoints
                 await screen.Dispatch(new Command(".", "ino.open-specialist", openArgs)).WaitAsync(ct);
             }
             await screen.Dispatch(new Command(input.Target!, input.Signal!, args)).WaitAsync(ct);
+            if (string.Equals(screenId.Type, UIVocabulary.ViewType, StringComparison.Ordinal)
+                && (string.IsNullOrWhiteSpace(input.Target) || string.Equals(input.Target, ".", StringComparison.Ordinal))
+                && screenId.Key.Split('/') is ["apps", var appSlug, ..]
+                && HostAppRef.TryOf(new BrainId(scope), appSlug, out var appRef))
+            {
+                await IntoChat.Modules.Apps.AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key).WaitAsync(ct);
+            }
             return OkJson(new ActDeliveredResponse(true), WorkspaceJsonContext.Default.ActDeliveredResponse);
         }
         catch (ActivationRefusedException refused) { return ErrorJson(StatusCodes.Status409Conflict, $"{input.Target} of {input.Neuron} refused the command.", refused.Reason); }

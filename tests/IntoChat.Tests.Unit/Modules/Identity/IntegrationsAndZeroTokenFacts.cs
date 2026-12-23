@@ -22,11 +22,10 @@ public sealed class IntegrationsAndZeroTokenFacts
         var requests = new OAuthLoginRequests(options, TimeProvider.System);
         var exchange = new OAuthTokenExchange(
             [],
-            new EmptyIntegrationResolver(),
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
             options,
             TimeProvider.System,
             new FakeHttpClientFactory(),
-            new ModulePriceListRegistry([]),
             IntoChat.Tests.TestEdge.Authority);
         var flow = new OAuthLoginFlow(requests, exchange, options);
 
@@ -107,24 +106,35 @@ public sealed class IntegrationsAndZeroTokenFacts
         var appCaller = IntoChat.Tests.TestEdge.Authority.App("local/apps/sandbox", new Actor.Person("ada", "ada"), new BrainId("local"));
         var gate = new AccessGate(new FixedCallerAmbient(appCaller));
 
+        var vaultMethod = typeof(IntoChat.Capabilities.Secrets.ISecretVaultPort).GetMethods()[0];
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             gate.Admit(
                 new NeuronId(new BrainId("system"), "identity.vault", "ada"),
-                new IntoChat.Invocation.CallDescriptor(typeof(IntoChat.Capabilities.Secrets.ISecretVaultPort), typeof(IntoChat.Capabilities.Secrets.ISecretVaultPort).GetMethods()[0], OperationAccess.Owner, ReadOnly: false, PersonOnly: false),
+                new IntoChat.Kernel.CallDescriptor(vaultMethod.Name, vaultMethod.GetParameters().Length, vaultMethod.ReturnType, (_, _) => Task.FromResult<object?>(null))
+                {
+                    Contract = typeof(IntoChat.Capabilities.Secrets.ISecretVaultPort),
+                    Method = vaultMethod,
+                    Access = OperationAccess.Owner,
+                },
                 TestContext.Current.CancellationToken).AsTask());
 
+        var exportMethod = typeof(IConnection).GetMethod(nameof(IConnection.ExportFor))!;
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             gate.Admit(
                 new NeuronId(new BrainId("local"), "connection", "github/personal"),
-                new IntoChat.Invocation.CallDescriptor(typeof(IConnection), typeof(IConnection).GetMethod(nameof(IConnection.ExportFor))!, OperationAccess.Internal, ReadOnly: false, PersonOnly: false),
+                new IntoChat.Kernel.CallDescriptor(exportMethod.Name, exportMethod.GetParameters().Length, exportMethod.ReturnType, (_, _) => Task.FromResult<object?>(null))
+                {
+                    Contract = typeof(IConnection),
+                    Method = exportMethod,
+                    Access = OperationAccess.Internal,
+                },
                 TestContext.Current.CancellationToken).AsTask());
 
         using (IntoChat.Tests.TestEdge.Authority.Enter(appCaller))
         {
             var source = new IntoChat.Host.Vault.CachingSecretValueSource(
                 (_, _) => ValueTask.FromResult<IReadOnlyList<string>>([]),
-                IntoChat.Tests.TestEdge.Callers,
-                extraAppCheck: static c => c?.IsApp == true);
+                IntoChat.Tests.TestEdge.Callers);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(
                 async () => await source.CurrentValues(TestContext.Current.CancellationToken));
         }

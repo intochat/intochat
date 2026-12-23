@@ -60,22 +60,22 @@ public sealed class QdrantAndLiveKitAppHostReferenceFacts
     }
 
     [Fact]
-    public void UseProfile_DefaultsArtCraftToLocalContainer_WhenUnconfigured()
+    public void UseProfile_OmitsArtCraftContainer_WhenUnconfigured()
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
-        _ = IntoChat.AppHost.AppHostProfiles.AddIntoChatOS(builder, "os", IntoChat.Modules.AI.Models.AIProfile.Local);
-
-        Assert.Contains(builder.Resources.OfType<ContainerResource>(), static r => r.Name.EndsWith("artcraft-mcp", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void UseProfile_WithExplicitArtCraftOptOut_OmitsArtCraftContainer()
-    {
-        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
-        builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"] = "false";
         _ = IntoChat.AppHost.AppHostProfiles.AddIntoChatOS(builder, "os", IntoChat.Modules.AI.Models.AIProfile.Local);
 
         Assert.Empty(builder.Resources.OfType<ContainerResource>());
+    }
+
+    [Fact]
+    public void UseProfile_WithExplicitArtCraftOptIn_AddsArtCraftContainer()
+    {
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
+        builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"] = "true";
+        _ = IntoChat.AppHost.AppHostProfiles.AddIntoChatOS(builder, "os", IntoChat.Modules.AI.Models.AIProfile.Local);
+
+        Assert.Contains(builder.Resources.OfType<ContainerResource>(), static r => r.Name.EndsWith("artcraft-mcp", StringComparison.Ordinal));
     }
 
     [Fact]

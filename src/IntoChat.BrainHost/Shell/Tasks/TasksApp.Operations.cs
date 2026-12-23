@@ -1,8 +1,5 @@
 using System.Globalization;
 using IntoChat.Modules.Apps.Tasks;
-using CardMoved = IntoChat.UI.Commands.CardMoved;
-using RowSelected = IntoChat.UI.Commands.RowSelected;
-using SelectionChanged = IntoChat.UI.Commands.SelectionChanged;
 using TaskStatus = IntoChat.Modules.Apps.Tasks.TaskStatus;
 
 namespace IntoChat.Apps.Tasks;
@@ -73,44 +70,10 @@ public sealed partial class TasksApp
     }
 
     [On]
-    public Task OnCardMoved(CardMoved moved)
-    {
-        ArgumentNullException.ThrowIfNull(moved);
-        return SignalChild == KanbanKey ? MoveTaskAsync("move-task", moved.CardId, moved.ColumnId) : Task.CompletedTask;
-    }
-
-    [On]
-    public Task OnSelectionChanged(SelectionChanged changed)
-    {
-        ArgumentNullException.ThrowIfNull(changed);
-        return SignalChild switch
-        {
-            KanbanKey => Show(State.SelectTaskOrFlow(changed.Id)),
-            StepperKey => MoveSelectedTaskAsync(changed.Id),
-            TabsKey => Show(State.SelectTab(changed.Id)),
-            _ => Task.CompletedTask,
-        };
-    }
-
-    [On]
-    public Task OnRowSelected(RowSelected selected)
-    {
-        ArgumentNullException.ThrowIfNull(selected);
-        return SignalChild == TableKey ? Show(State.SelectTaskOrFlow(selected.RowId)) : Task.CompletedTask;
-    }
-
-    [On]
     public Task OnTasksChanged(TasksChanged? changed) => changed is null ? Task.CompletedTask : RefreshTasksAndSyncAsync();
 
     [On]
     public Task OnTaskAsked(TaskAsked? asked) => asked is null ? Task.CompletedTask : RefreshTasksAndSyncAsync();
-
-    private Task MoveSelectedTaskAsync(string stepId)
-        => TasksWorkspaceState.TryNormalizeStage(stepId) is { } stage
-            && SelectedTask is { } selected
-            && !string.Equals(selected.Stage, stage, StringComparison.Ordinal)
-            ? MoveTaskAsync("move-task", selected.Id, stage)
-            : Task.CompletedTask;
 
     private async Task CancelTaskAsync(string taskId)
     {

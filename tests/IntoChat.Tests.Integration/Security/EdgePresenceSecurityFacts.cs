@@ -39,7 +39,15 @@ public sealed class EdgePresenceSecurityFacts
         var personCaller = IntoChat.Tests.TestEdge.Authority.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(AccountSession.DefaultLogin));
         var ambient = new FixedCallerAmbient(personCaller);
         var target = new NeuronId(new BrainId(AccountSession.DefaultLogin), "app.view", "main");
-        var descriptor = new IntoChat.Invocation.CallDescriptor(typeof(IProbe), typeof(IProbe).GetMethod(nameof(IProbe.Read))!, OperationAccess.Owner, ReadOnly: true, PersonOnly: false);
+        var method = typeof(IProbe).GetMethod(nameof(IProbe.Read))!;
+        var descriptor = new IntoChat.Kernel.CallDescriptor(nameof(IProbe.Read), 0, method.ReturnType, (_, _) => Task.FromResult<object?>(null))
+        {
+            Contract = typeof(IProbe),
+            Method = method,
+            Access = OperationAccess.Owner,
+            ReadOnly = true,
+            PersonOnly = false,
+        };
 
         var gate = new AccessGate(ambient, new DenyGrantStore());
         var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => gate.Admit(target, descriptor, Ct).AsTask());

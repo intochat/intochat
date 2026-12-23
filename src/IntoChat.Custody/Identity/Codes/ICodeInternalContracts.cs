@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Contracts;
 using IntoChat.Modules.Invites.Contracts;
@@ -25,4 +26,15 @@ internal interface ICodeIndex
     Task Spend();
 
     static string Key(string codeHash) => $"system/{codeHash}";
+}
+
+internal static class CodeContractCatalogInitializer
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+    internal static void Register()
+        => ContractCatalog.Register(
+            ContractCatalog.Describe(typeof(ICodeKey)),
+            ContractCatalog.Describe(typeof(ICodeIndex)));
+#pragma warning restore CA2255
 }

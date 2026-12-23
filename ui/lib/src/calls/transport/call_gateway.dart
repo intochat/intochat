@@ -123,10 +123,7 @@ final class CallGateway {
     required String inviteCode,
     String? displayName,
   }) async => RoomJoinTicket.fromJson(
-    await _ui.joinByInvite(
-      inviteCode: inviteCode,
-      displayName: displayName,
-    ),
+    await _ui.joinByInvite(inviteCode: inviteCode, displayName: displayName),
   );
 
   Future<void> leaveCall({

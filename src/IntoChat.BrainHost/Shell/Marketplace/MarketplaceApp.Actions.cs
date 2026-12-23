@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using IntoChat.Access;
 using IntoChat.Mesh;
+using IntoChat.Modules.Apps.Scripts;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Marketplace;
@@ -24,11 +25,41 @@ public sealed partial class MarketplaceApp
         return ExecuteCatalogActionAsync(async () =>
         {
             if (string.IsNullOrWhiteSpace(expId) || string.IsNullOrWhiteSpace(sha)) { return State with { Error = "Experience ID and SHA-256 digest are required to approve installation." }; }
-            if (ExperienceStore is not { } store) { return State with { Error = "Experience store is unavailable in this brain." }; }
-            var outcome = State.SelectedExperience is { Manifest: { } m } sel && string.Equals(m.ExperienceId, expId, StringComparison.OrdinalIgnoreCase)
-                ? await store.InstallBundle(sel, sha) : await store.InstallExperience(expId, sha);
+            if (_appInstaller is not { } installer) { return State with { Error = "Experience installer is unavailable in this brain." }; }
+            var selectedExp = State.SelectedExperience is { Manifest: { } m } sel && string.Equals(m.ExperienceId, expId, StringComparison.OrdinalIgnoreCase)
+                ? sel
+                : null;
+            var outcome = selectedExp is not null
+                ? await installer.InstallExperience(selectedExp, sha, explicitCaller: Context.Caller)
+                : await installer.InstallExperience(expId, sha);
             if (!outcome.Ok) { return State with { Error = outcome.Message ?? "Experience installation was refused." }; }
-            var refreshed = await LoadCatalogAsync(State with { ConsentSheet = null, Error = null, Status = $"Installed '{State.SelectedExperience?.Manifest.Title ?? expId}' — ready to use." });
+
+            if (selectedExp is not null)
+            {
+                if (selectedExp.Scripts is { Length: > 0 } && BehaviorHost is { } host)
+                {
+                    var mountError = await MountBundleScriptsAsync(host, selectedExp.Scripts, expId);
+                    if (mountError is not null) { return State with { Error = mountError }; }
+                }
+
+                if (selectedExp.Expertise is { } expPack && (expPack.Zettels is { Length: > 0 } || expPack.Rules is { Length: > 0 }) && ResonanceField is { } field)
+                {
+                    _ = await field.ImportExperienceExpertise(expPack, $"exp:{expId}");
+                }
+            }
+
+            var record = new InstalledExperienceRecord(
+                expId,
+                selectedExp?.Manifest.Publisher ?? string.Empty,
+                selectedExp?.Manifest.Version ?? "1.0.0",
+                selectedExp?.Manifest.Title ?? expId,
+                sha,
+                outcome.MountedScripts ?? [],
+                outcome.ActivatedScreens ?? [],
+                outcome.SeededRuleIds ?? [],
+                _clock.GetUtcNow());
+            var installed = (State.InstalledExperiences ?? []).Where(e => !string.Equals(e.ExperienceId, expId, StringComparison.OrdinalIgnoreCase)).Append(record).ToArray();
+            var refreshed = await LoadCatalogAsync(State with { ConsentSheet = null, Error = null, InstalledExperiences = installed, Status = $"Installed '{State.SelectedExperience?.Manifest.Title ?? expId}' — ready to use." });
             return await SelectExperienceCoreAsync(refreshed, expId, openConsentSha256: null);
         }, err => _logger.LogWarning(err, "Experience installation failed for '{ExperienceId}'.", expId));
     }
@@ -42,9 +73,16 @@ public sealed partial class MarketplaceApp
         return ExecuteCatalogActionAsync(async () =>
         {
             if (string.IsNullOrWhiteSpace(expId)) { return null; }
-            if (ExperienceStore is not { } store) { return State with { Error = "Experience store is unavailable in this brain." }; }
-            var removed = await store.UninstallExperience(expId);
-            return await LoadCatalogAsync(State with { ConsentSheet = null, Error = null, Status = removed ? $"Uninstalled '{expId}'." : $"'{expId}' was not installed." });
+            if (_appInstaller is not { } installer) { return State with { Error = "Experience installer is unavailable in this brain." }; }
+            var existing = (State.InstalledExperiences ?? []).FirstOrDefault(e => string.Equals(e.ExperienceId, expId, StringComparison.OrdinalIgnoreCase));
+            var removed = await installer.UninstallExperience(expId, existing, explicitCaller: Context.Caller);
+            if (BehaviorHost is { } host)
+            {
+                removed = await UnmountExperienceScriptsAsync(host, expId, existing?.MountedScripts) || removed;
+            }
+
+            var remaining = (State.InstalledExperiences ?? []).Where(e => !string.Equals(e.ExperienceId, expId, StringComparison.OrdinalIgnoreCase)).ToArray();
+            return await LoadCatalogAsync(State with { ConsentSheet = null, Error = null, InstalledExperiences = remaining, Status = removed ? $"Uninstalled '{expId}'." : $"'{expId}' was not installed." });
         }, err => _logger.LogWarning(err, "Experience uninstall failed for '{ExperienceId}'.", expId));
     }
 
@@ -64,15 +102,38 @@ public sealed partial class MarketplaceApp
             {
                 return State with { Error = $"SHA-256 mismatch for '{skillId}': expected '{bundle.Sha256}', got '{sha}'." };
             }
-            if (SkillMastery is not { } mastery) { return State with { Error = "SkillMastery neuron is unavailable in this brain." }; }
 
-            var report = await mastery.MasterAsync(bundle, sha);
-            if (!report.Succeeded)
+            if (bundle.Scripts is { Length: > 0 })
             {
-                return State with { Error = report.Error ?? $"Could not install micro-model '{skillId}'.", BoundEntities = report.BoundEntities, MissingEntities = report.MissingEntities };
+                if (BehaviorHost is not { } host) { return State with { Error = "Behavior host is unavailable in this brain." }; }
+                var mountError = await MountBundleScriptsAsync(host, bundle.Scripts, $"skill:{skillId}");
+                if (mountError is not null)
+                {
+                    return State with { Error = mountError, MissingEntities = bundle.Manifest.RequiredEntityContracts ?? [] };
+                }
+            }
+            else if (BehaviorHost is null && _appInstaller is null)
+            {
+                return State with { Error = "Skill installation host is unavailable in this brain." };
             }
 
-            var refreshed = await LoadCatalogAsync(State with { ConsentSheet = null, Error = null, BoundEntities = report.BoundEntities, MissingEntities = report.MissingEntities, Status = $"Installed '{bundle.Manifest.Title}' — ready to use." });
+            if (bundle.Expertise is { } expPack && (expPack.Zettels is { Length: > 0 } || expPack.Rules is { Length: > 0 }) && ResonanceField is { } field)
+            {
+                _ = await field.ImportExperienceExpertise(expPack, $"skill:{skillId}");
+            }
+
+            var nextInstalled = (State.InstalledSkillIds ?? []).Where(id => !string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase)).Append(skillId).ToArray();
+            var nextInhibited = (State.InhibitedSkillIds ?? []).Where(id => !string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var refreshed = await LoadCatalogAsync(State with
+            {
+                ConsentSheet = null,
+                Error = null,
+                InstalledSkillIds = nextInstalled,
+                InhibitedSkillIds = nextInhibited,
+                BoundEntities = bundle.Manifest.RequiredEntityContracts ?? [],
+                MissingEntities = [],
+                Status = $"Installed '{bundle.Manifest.Title}' — ready to use.",
+            });
             return await SelectSkillCoreAsync(refreshed, skillId);
         }, err => LogSkillInstallFailed(_logger, err, skillId));
     }
@@ -86,10 +147,14 @@ public sealed partial class MarketplaceApp
         return ExecuteCatalogActionAsync(async () =>
         {
             if (string.IsNullOrWhiteSpace(skillId)) { return null; }
-            if (SkillMastery is not { } mastery) { return State with { Error = "SkillMastery neuron is unavailable in this brain." }; }
-            var inhibited = await mastery.InhibitAsync(skillId);
+            var inhibited = await UnmountSkillScriptsAsync(skillId);
+            inhibited = inhibited || (State.InstalledSkillIds ?? []).Any(id => string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase));
+            var nextInstalled = (State.InstalledSkillIds ?? []).Where(id => !string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var nextInhibited = inhibited
+                ? (State.InhibitedSkillIds ?? []).Where(id => !string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase)).Append(skillId).ToArray()
+                : State.InhibitedSkillIds ?? [];
             var title = State.SelectedSkill?.Manifest.Title ?? skillId;
-            var refreshed = await LoadCatalogAsync(State with { Error = null, Status = inhibited ? $"Paused '{title}'." : $"'{title}' was not active." });
+            var refreshed = await LoadCatalogAsync(State with { Error = null, InstalledSkillIds = nextInstalled, InhibitedSkillIds = nextInhibited, Status = inhibited ? $"Paused '{title}'." : $"'{title}' was not active." });
             return await SelectSkillCoreAsync(refreshed, skillId);
         }, err => LogSkillInhibitFailed(_logger, err, skillId));
     }
@@ -103,12 +168,70 @@ public sealed partial class MarketplaceApp
         return ExecuteCatalogActionAsync(async () =>
         {
             if (string.IsNullOrWhiteSpace(skillId)) { return null; }
-            if (SkillMastery is { } mastery) { _ = await mastery.InhibitAsync(skillId); }
-            var removed = Installations is { } store && await store.Remove(CapabilityRef.Parse(skillId));
+            var removed = await UnmountSkillScriptsAsync(skillId);
+            removed = removed
+                || (State.InstalledSkillIds ?? []).Any(id => string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase))
+                || (State.InhibitedSkillIds ?? []).Any(id => string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase));
+            var nextInstalled = (State.InstalledSkillIds ?? []).Where(id => !string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var nextInhibited = (State.InhibitedSkillIds ?? []).Where(id => !string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase)).ToArray();
             var title = State.SelectedSkill?.Manifest.Title ?? skillId;
-            var refreshed = await LoadCatalogAsync(State with { ConsentSheet = null, Error = null, Status = removed ? $"Uninstalled '{title}'." : $"'{title}' was not installed." });
+            var refreshed = await LoadCatalogAsync(State with { ConsentSheet = null, Error = null, InstalledSkillIds = nextInstalled, InhibitedSkillIds = nextInhibited, Status = removed ? $"Uninstalled '{title}'." : $"'{title}' was not installed." });
             return await SelectSkillCoreAsync(refreshed, skillId);
         }, err => LogSkillUninstallFailed(_logger, err, skillId));
+    }
+
+    private async Task<string?> MountBundleScriptsAsync(IBehaviorHost host, ExperienceBehaviorScript[] scripts, string experienceId)
+    {
+        RequirePersonCaller();
+        foreach (var script in scripts)
+        {
+            if (string.IsNullOrWhiteSpace(script.ScriptId)) { continue; }
+            var normalizedId = IScriptCursor.Name(script.ScriptId.Trim());
+            var source = script.Source ?? string.Empty;
+            var sha = CanonicalSha256.Hex(source);
+            var mount = await host.Mount(normalizedId, source, sha, experienceId: experienceId);
+            if (!mount.Succeeded)
+            {
+                return string.Join("; ", mount.Errors);
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<bool> UnmountSkillScriptsAsync(string skillId)
+    {
+        if (BehaviorHost is not { } host) { return false; }
+        var bundle = await ResolveSkillBundleAsync(skillId);
+        var scriptIds = bundle?.Scripts?.Where(static s => !string.IsNullOrWhiteSpace(s.ScriptId)).Select(static s => IScriptCursor.Name(s.ScriptId.Trim())).ToArray();
+        return await UnmountExperienceScriptsAsync(host, $"skill:{skillId}", scriptIds);
+    }
+
+    private async Task<bool> UnmountExperienceScriptsAsync(IBehaviorHost host, string experienceId, IEnumerable<string>? fallbackScriptIds)
+    {
+        RequirePersonCaller();
+        var any = false;
+        var mounted = await host.ListMounted();
+        foreach (var item in mounted)
+        {
+            if (string.Equals(item.ExperienceId, experienceId, StringComparison.OrdinalIgnoreCase))
+            {
+                any = await host.Unmount(item.ScriptId) || any;
+            }
+        }
+
+        if (!any && fallbackScriptIds is not null)
+        {
+            foreach (var scriptId in fallbackScriptIds)
+            {
+                if (!string.IsNullOrWhiteSpace(scriptId))
+                {
+                    any = await host.Unmount(scriptId.Trim()) || any;
+                }
+            }
+        }
+
+        return any;
     }
 
     [PersonOnly("Publishing a micro-model skill requires a signed-in person.")]
@@ -230,7 +353,7 @@ public sealed partial class MarketplaceApp
 
     private void RequirePersonCaller()
     {
-        if (Context.Caller is { Actor: not Actor.Person })
+        if (Context.Caller is { } caller && (caller.Actor is not Actor.Person || caller.IsApp || !caller.CanInvokePersonOnly(Id.Brain)))
         {
             throw new UnauthorizedAccessException("Marketplace install and uninstall actions require a signed-in person.");
         }

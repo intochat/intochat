@@ -82,7 +82,7 @@ internal static class AppsMemoryDomain
     {
         if (turn.OptionalNeuron<IBrainMemory>(IBrainMemory.DefaultKey) is not { } memory) { return AppsMemoryLoader.MemoryUnavailable(state); }
         var hits = await memory.SearchMemory(string.Empty, limit: 24);
-        var json = JsonSerializer.Serialize(hits);
+        var json = JsonSerializer.Serialize(hits, SettingsMemoryJson.Default.BrainMemoryHitArray);
         var notice = $"Exported {hits.Length} memory item(s).";
         return (state with { Apps = state.Apps with { MemoryExportJson = json, MemoryNotice = notice, Error = null } }, new SettingsActionResult(notice));
     }

@@ -20,7 +20,6 @@ public static class Journey
         typeof(AIModule),
         typeof(WorkspaceModule),
         typeof(InfrastructureModule),
-        typeof(PluginsModule),
         typeof(IdentityModule),
         typeof(ShellModule),
         typeof(IntoChat.Tests.Integration.Social.TestRoomChecklistModule),

@@ -21,6 +21,11 @@ public sealed class PostgresConversationStore(NpgsqlDataSource dataSource) : ICo
             ON intochat_conversation_entries (brain_id, conversation_id, revision);
         """;
 
+    private static readonly ChatJsonContext JsonContext = new(new JsonSerializerOptions(ChatJsonContext.Default.Options)
+    {
+        AllowOutOfOrderMetadataProperties = true,
+    });
+
     private volatile bool _initialized;
 
     public async ValueTask<LoggedEntry> AppendAsync(
@@ -28,7 +33,7 @@ public sealed class PostgresConversationStore(NpgsqlDataSource dataSource) : ICo
     {
         ArgumentNullException.ThrowIfNull(entry);
         await EnsureSchemaAsync(ct).ConfigureAwait(false);
-        var json = JsonSerializer.Serialize(entry, ChatJsonContext.Default.ConversationEntry);
+        var json = JsonSerializer.Serialize(entry, JsonContext.ConversationEntry);
         await using var cmd = dataSource.CreateCommand("""
             INSERT INTO intochat_conversation_entries (brain_id, conversation_id, entry_id, revision, payload)
             VALUES ($1, $2, $3, $4, $5)
@@ -49,8 +54,8 @@ public sealed class PostgresConversationStore(NpgsqlDataSource dataSource) : ICo
     {
         await EnsureSchemaAsync(ct).ConfigureAwait(false);
         var sql = sinceRevision is not null
-            ? "SELECT revision, payload::text FROM intochat_conversation_entries WHERE brain_id = $1 AND conversation_id = $2 AND revision > $3 ORDER BY revision ASC"
-            : "SELECT revision, payload::text FROM intochat_conversation_entries WHERE brain_id = $1 AND conversation_id = $2 ORDER BY revision ASC";
+            ? "SELECT revision, payload::text FROM intochat_conversation_entries WHERE brain_id = $1 AND conversation_id = $2 AND revision > $3 ORDER BY revision ASC, ctid ASC"
+            : "SELECT revision, payload::text FROM intochat_conversation_entries WHERE brain_id = $1 AND conversation_id = $2 ORDER BY revision ASC, ctid ASC";
         if (limit is > 0)
         {
             sql += $" LIMIT {limit.Value}";
@@ -70,7 +75,7 @@ public sealed class PostgresConversationStore(NpgsqlDataSource dataSource) : ICo
         {
             var revVal = reader.GetInt64(0);
             var payload = reader.GetString(1);
-            if (JsonSerializer.Deserialize(payload, ChatJsonContext.Default.ConversationEntry) is { } entry)
+            if (JsonSerializer.Deserialize(payload, JsonContext.ConversationEntry) is { } entry)
             {
                 list.Add(new LoggedEntry(revVal, entry));
             }
@@ -97,14 +102,14 @@ public sealed class PostgresConversationStore(NpgsqlDataSource dataSource) : ICo
             return null;
         }
 
-        var existing = JsonSerializer.Deserialize(raw, ChatJsonContext.Default.ConversationEntry);
+        var existing = JsonSerializer.Deserialize(raw, JsonContext.ConversationEntry);
         if (existing is not Said said)
         {
             return null;
         }
 
         var updated = mutate(said);
-        var json = JsonSerializer.Serialize<ConversationEntry>(updated, ChatJsonContext.Default.ConversationEntry);
+        var json = JsonSerializer.Serialize<ConversationEntry>(updated, JsonContext.ConversationEntry);
         await using var update = dataSource.CreateCommand("""
             UPDATE intochat_conversation_entries
             SET revision = $4, payload = $5

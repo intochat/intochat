@@ -27,11 +27,11 @@ internal static class AiProvidersSubpage
                 _ => (StatusKind.Idle, "Disconnected"),
             };
             rows.Add(new SettingsRowModel($"models:node:{node.ConnectionId}", node.Title, $"{node.Endpoint} · {node.Capabilities}",
-                Control: _ => OverflowSafeActionRow([
+                Control: _ => new ActionRowNode([
                     StatusPill(kind, badge),
-                    SoftButton("Probe", Icons.RefreshCw).Key($"models:node-probe:{node.ConnectionId}").Small().Sends(new SettingsProbeConnection(IInferenceConnection.ConnectorId, node.ConnectionId)).ToNode(),
-                    DangerButton("Disconnect", Icons.Trash2).Key($"models:node-disconnect:{node.ConnectionId}").Small().Sends(new SettingsDisconnectConnection(IInferenceConnection.ConnectorId, node.ConnectionId)).ToNode(),
-                ], maxVisible: 3, automationName: $"{node.Title} node actions")));
+                    Kit.Button("Probe", new SettingsProbeConnection(IInferenceConnection.ConnectorId, node.ConnectionId), ButtonVariant.Soft, Icons.RefreshCw, $"models:node-probe:{node.ConnectionId}", small: true),
+                    Kit.Button("Disconnect", new SettingsDisconnectConnection(IInferenceConnection.ConnectorId, node.ConnectionId), ButtonVariant.DangerSecondary, Icons.Trash2, $"models:node-disconnect:{node.ConnectionId}", small: true),
+                ], MaxVisible: 3, AutomationName: $"{node.Title} node actions")));
         }
 
         rows.Add(new SettingsRowModel("models:node:add", "Connect NVIDIA DGX Spark or OpenAI-compatible server",
@@ -96,10 +96,10 @@ internal static class AiProvidersSubpage
         return new SettingsGroupModel("search-keys", "Search API keys", [
             new("web:brave", "Brave Search", "BRAVE_API_KEY · ≈ $5 / 1k", Control: _ => StatusPill(brave ? StatusKind.Done : StatusKind.Idle, brave ? "Configured" : "Not set")),
             new("web:tavily", "Tavily", "TAVILY_API_KEY · 1k free / month", Control: _ => StatusPill(tavily ? StatusKind.Done : StatusKind.Idle, tavily ? "Configured" : "Not set")),
-            new("web:manage", "Keys & MCP", Below: _ => OverflowSafeActionRow([
-                SoftButton("API keys & vault", Icons.KeyRound).Key("models:open-keys").Small().Sends(new SettingsNavigate("keys")).ToNode(),
-                SoftButton("Manage MCP servers", "plug").Key("models:open-connections").Small().Sends(new SettingsNavigate("connections")).ToNode(),
-            ], maxVisible: 2, automationName: "Keys and MCP actions")),
+            new("web:manage", "Keys & MCP", Below: _ => new ActionRowNode([
+                Kit.Button("API keys & vault", new SettingsNavigate("keys"), ButtonVariant.Soft, Icons.KeyRound, "models:open-keys", small: true),
+                Kit.Button("Manage MCP servers", new SettingsNavigate("connections"), ButtonVariant.Soft, "plug", "models:open-connections", small: true),
+            ], MaxVisible: 2, AutomationName: "Keys and MCP actions")),
         ]);
     }
 
@@ -139,16 +139,17 @@ internal static class AiProvidersSubpage
         var pinEntries = context.App.PinVaultSnapshot?.Entries ?? [];
         var unlockedPinCount = pinEntries.Count(static e => e.UnlockedInRam);
         var pinUnlocked = pinEntries.Length > 0 && unlockedPinCount == pinEntries.Length;
-        return new SettingsCustomField(_ => VStack(Space.Md)[
-            Grid(3, Space.Sm)[
-                MetricTile("keys-configured", "settings", "Configured Keys", $"{configuredCount}/{ProviderCredentialCatalog.All.Length}", delta: "7 supported providers", deltaTone: configuredCount > 0 ? "done" : "neutral", statusLabel: configuredCount > 0 ? "Ready" : "Unset", statusTone: configuredCount > 0 ? "done" : "neutral"),
-                MetricTile("keys-pin-custody", "settings", "PIN Vault Custody", pinEntries.Length > 0 ? $"{unlockedPinCount}/{pinEntries.Length} RAM" : "Sealed", delta: "secret:// isolation", deltaTone: pinUnlocked ? "done" : "accent", statusLabel: pinUnlocked ? "Unlocked" : "Protected", statusTone: pinUnlocked ? "done" : "accent"),
-                MetricTile("keys-external-vaults", "settings", "External Vaults", $"{connectedVaults}", delta: "1Password · Vaultwarden", deltaTone: connectedVaults > 0 ? "done" : "neutral", statusLabel: connectedVaults > 0 ? "Linked" : "Optional", statusTone: connectedVaults > 0 ? "done" : "neutral")
-            ],
+        return new SettingsCustomField(_ => VStack(
+            Space.Md,
+            Grid(
+                3,
+                Space.Sm,
+                new MetricTileNode("keys-configured", "settings", "Configured Keys", $"{configuredCount}/{ProviderCredentialCatalog.All.Length}", Delta: "7 supported providers", DeltaTone: configuredCount > 0 ? "done" : "neutral", StatusLabel: configuredCount > 0 ? "Ready" : "Unset", StatusTone: configuredCount > 0 ? "done" : "neutral"),
+                new MetricTileNode("keys-pin-custody", "settings", "PIN Vault Custody", pinEntries.Length > 0 ? $"{unlockedPinCount}/{pinEntries.Length} RAM" : "Sealed", Delta: "secret:// isolation", DeltaTone: pinUnlocked ? "done" : "accent", StatusLabel: pinUnlocked ? "Unlocked" : "Protected", StatusTone: pinUnlocked ? "done" : "accent"),
+                new MetricTileNode("keys-external-vaults", "settings", "External Vaults", $"{connectedVaults}", Delta: "1Password · Vaultwarden", DeltaTone: connectedVaults > 0 ? "done" : "neutral", StatusLabel: connectedVaults > 0 ? "Linked" : "Optional", StatusTone: connectedVaults > 0 ? "done" : "neutral")),
             VaultCustodyPromptView.Build("Personal encrypted PIN vault",
                 "All 7 provider credentials seal directly into your encrypted brain vault via control.form; secret values never return to the UI.",
-                secretName: "PROVIDER_API_KEYS", isUnlocked: pinUnlocked, keyPrefix: "keys-pin-custody")
-        ]);
+                secretName: "PROVIDER_API_KEYS", isUnlocked: pinUnlocked, keyPrefix: "keys-pin-custody")));
     }
 
     private static List<SettingsRowModel> BuildSecretVaultRows(IReadOnlyList<CredentialVaultStatus> vaultItems)
@@ -157,15 +158,15 @@ internal static class AiProvidersSubpage
         var rows = new List<SettingsRowModel>
         {
             new("keys:seal-custom-secret", "Personal encrypted vault", "Seal any custom secret or token directly into your brain vault; apps only ever receive its secret:// reference.",
-                Control: _ => SoftButton("Seal custom secret", Icons.KeyRound).Key("keys:open-secret-vault").Small().WithIntent(IntentKind.OpenWindow, "os://window/secure")),
+                Control: _ => Kit.Button("Seal custom secret", new Intent(IntentKind.OpenWindow, "os://window/secure"), ButtonVariant.Soft, Icons.KeyRound, "keys:open-secret-vault", small: true)),
             new("keys:external-vault", "External credential vault", connected > 0 ? $"{connected} provider(s) linked; item references resolve at use." : "Link 1Password Connect or Vaultwarden on the Vault page.",
-                Control: _ => SoftButton("Open vault", Icons.KeyRound).Key("keys:open-vault").Small().Sends(new SettingsNavigate(VaultSection.SectionId))),
+                Control: _ => Kit.Button("Open vault", new SettingsNavigate(VaultSection.SectionId), ButtonVariant.Soft, Icons.KeyRound, "keys:open-vault", small: true)),
         };
         foreach (var vault in vaultItems.Where(static v => v.Items.Count > 0))
         {
             IReadOnlyList<string>[] itemTable = [.. vault.Items.Select(static i => (IReadOnlyList<string>)[i.Title, i.VaultName, i.Category])];
             rows.Add(new SettingsRowModel($"keys:vault-table:{vault.Provider}", $"{vault.Title} items",
-                Custom: new SettingsCustomField(_ => Table($"{vault.Title} items", ["Item", "Vault", "Category"], itemTable))));
+                Custom: new SettingsCustomField(_ => new DataTable($"{vault.Title} items", ["Item", "Vault", "Category"], itemTable))));
         }
 
         return rows;

@@ -139,9 +139,9 @@ public sealed class CapabilityGrantVerifier(
                 || CryptographicOperations.FixedTimeEquals(authenticatedPeerSpki, grant.IssuerPublicKeySpki));
 
     private static bool ScopeSatisfied(string[] allowedScopes, string requiredScope)
-        => allowedScopes.Contains(requiredScope, StringComparer.Ordinal)
+        => Array.IndexOf(allowedScopes, requiredScope) >= 0
             || (string.Equals(requiredScope, MeshScopes.ShardRead, StringComparison.Ordinal)
-                && allowedScopes.Contains(MeshScopes.ShardReadWrite, StringComparison.Ordinal));
+                && Array.IndexOf(allowedScopes, MeshScopes.ShardReadWrite) >= 0);
 
     private void PruneRateWindows(long currentBucket)
     {

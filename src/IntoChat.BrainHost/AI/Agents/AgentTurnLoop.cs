@@ -39,7 +39,7 @@ internal sealed partial class AgentTurnLoop(
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(sink);
         using var turn = AgentTelemetry.Turn(plan.AgentName ?? AgentName(plan.Conversation), plan.Conversation, plan.RunId);
-        var brain = BrainExtensions.BrainOf(plan.Conversation);
+        var brain = ResolveBrainScope(plan);
         var contexts = await AgentTurnWorkspaceReader.ReadContextsAsync(services, plan.Contexts, brain, readContext, _logger, ct).ConfigureAwait(false);
         if (contexts.FirstOrDefault(IsTrustedInterrupt) is { } held)
         {
@@ -53,7 +53,7 @@ internal sealed partial class AgentTurnLoop(
             services, plan, edge, (b, token) => AgentTurnWorkspaceReader.ReadOpenAppsAsync(services.GetRequiredService<IntoChat.Neurons.INeuronProxies>(), b, readOpenApps, _logger, token), _logger, ct).ConfigureAwait(false);
         var (resolved, client, options, selectedDescriptor, effectivePlan, catalog, selection, settings) = await PrepareTurnSetupAsync(plan, brain, overrides, toolSurface, edge, ct).ConfigureAwait(false);
         var additionalTools = new List<AITool>(toolSurface.AllTools);
-        AgentTurnOptionsBuilder.AttachDynamicTools(toolSurface, effectivePlan, resolved, options, additionalTools, edge, _logger);
+        AgentTurnOptionsBuilder.AttachDynamicTools(toolSurface, effectivePlan, resolved, options, additionalTools);
         await sink.EmitAsync(new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor), ct).ConfigureAwait(false);
         client ??= await catalog.CreateClient(effectivePlan.ScopeId, resolved, ct).ConfigureAwait(false);
         var (historyMessages, knowledgeMessages, inputMessage) = BuildTurnMessages(contexts, effectivePlan, toolSurface.ActiveTools, turn);
@@ -83,7 +83,10 @@ internal sealed partial class AgentTurnLoop(
         var (selection, settings) = MergeSelection(plan, overrides);
         var (resolved, client) = await ResolvePrimaryModelAndClientAsync(catalog, plan.ScopeId, selection, toolSurface.AllTools.Count > 0 || toolSurface.DeferredAppOperationTools.Count > 0, ct).ConfigureAwait(false);
         await AgentTurnToolInvoker.FinalizeActiveToolsAsync(toolSurface, plan, resolved, edge, _logger, ct).ConfigureAwait(false);
-        var roots = services.GetService<IntoChat.Modules.Devices.IConsentedFolderRootProvider>() is { } rp ? await rp.GetConsentedRootsAsync(brain, ct).ConfigureAwait(false) : null;
+        var roots = plan.TrustPosture != IntoChat.Chat.ThreadTrustPosture.CrossBrainShared
+            && services.GetService<IntoChat.Modules.Devices.IConsentedFolderRootProvider>() is { } rp
+            ? await rp.GetConsentedRootsAsync(brain, ct).ConfigureAwait(false)
+            : null;
         var (options, selectedDescriptor, effectivePlan) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, plan, selection, settings, resolved, toolSurface.ActiveTools, toolSurface.OpenApps, roots);
         return (resolved, client, options, selectedDescriptor, effectivePlan, catalog, selection, settings);
     }
@@ -211,8 +214,9 @@ internal sealed partial class AgentTurnLoop(
             if (session.Resolved.Provider != AiProvider.Device) { throw new DeviceUnavailableException(reason); }
             session.Resolved = await catalog.ResolveCloudFallbackAsync(
                 session.EffectivePlan.ScopeId, ModelRole.Chat, selection, session.ToolSurface.AllTools.Count > 0, session.Resolved.Model, reason, fallbackCt).ConfigureAwait(false);
-            var roots = services.GetService<IntoChat.Modules.Devices.IConsentedFolderRootProvider>() is { } rp
-                ? await rp.GetConsentedRootsAsync(BrainExtensions.BrainOf(session.EffectivePlan.Conversation), fallbackCt).ConfigureAwait(false) : null;
+            var roots = session.EffectivePlan.TrustPosture != IntoChat.Chat.ThreadTrustPosture.CrossBrainShared
+                && services.GetService<IntoChat.Modules.Devices.IConsentedFolderRootProvider>() is { } rp
+                ? await rp.GetConsentedRootsAsync(ResolveBrainScope(session.EffectivePlan), fallbackCt).ConfigureAwait(false) : null;
             var (rebuilt, descriptor, _) = AgentTurnOptionsBuilder.BuildTurnOptions(
                 catalog, session.EffectivePlan, selection, settings, session.Resolved, session.ToolSurface.ActiveTools, session.ToolSurface.OpenApps, roots);
             session.Descriptor = descriptor;
@@ -221,6 +225,11 @@ internal sealed partial class AgentTurnLoop(
             await session.EmitAckAsync(new AgentTurnEvent.ModelSelected(session.Resolved, descriptor), fallbackCt).ConfigureAwait(false);
             return (await catalog.CreateClient(session.EffectivePlan.ScopeId, session.Resolved, fallbackCt).ConfigureAwait(false), currentOptions ?? rebuilt);
         });
+
+    private static string ResolveBrainScope(TurnPlan plan)
+        => !string.IsNullOrWhiteSpace(plan.ScopeId)
+            ? plan.ScopeId
+            : Tools.ToolSourceDiscovery.ResolveOwnerBrain(edge: null, plan.Conversation);
 
     private IChatClient BuildPipelineClient(
         IChatClient failoverClient, TurnSession session, ResonanceContextProvider provider,

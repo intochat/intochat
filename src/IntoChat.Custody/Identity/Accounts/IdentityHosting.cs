@@ -31,7 +31,6 @@ public static class IdentityHosting
         RegisterIdentityOptions(services);
         RegisterEdgeProofsAndIssuers(services);
         RegisterIdentityAuthentication(services);
-        RegisterEphemeralServices(services);
         services.AddProblemDetails();
         services.AddKernelCors();
         services.TryAddSingleton(LocalBrainAccess);
@@ -90,10 +89,6 @@ public static class IdentityHosting
                 cookie.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
                 cookie.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
             });
-    }
-
-    private static void RegisterEphemeralServices(IServiceCollection services)
-    {
     }
 
     public static IBrainAccess LocalBrainAccess(IServiceProvider provider)

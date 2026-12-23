@@ -112,7 +112,6 @@ public sealed class InfrastructureBackingBuilder
         if (_policies.TryGetValue("playwright", out var pw) && pw.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, "playwright", pw.Backing))
         {
             ProjectLocalEnablement(os, profile, "playwright", pw.Backing);
-            os = os.WithSubModule<IntoChat.Provisioning.ProvisioningModule, PlaywrightModuleOptions>("playwright", playwright => playwright.AppOrigins = ArtCraftModuleOptions.HostedOrigins);
         }
 
         if (_policies.TryGetValue(SandboxModuleHosting.ModuleName, out var sb) && sb.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, SandboxModuleHosting.ModuleName, sb.Backing))
@@ -144,12 +143,14 @@ public sealed class InfrastructureBackingBuilder
 
         ProjectLocalEnablement(os, profile, "artcraft", ac.Backing);
         var explicitStart = ac.Backing == ResourceBacking.ExplicitStart;
-        return os.WithHosting<ArtCraftModuleHosting, ArtCraftModuleOptions>(artcraft =>
+        var artcraftPrefix = ModuleConfiguration.ModuleOptionsSection(ArtCraftModuleHosting.ModuleName);
+        var settings = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
-            artcraft.WithHostedApps();
-            artcraft.ImageRegistry ??= ArtCraftModuleHosting.PrebuiltRegistry;
-            artcraft.ExplicitStartAll = explicitStart;
-        });
+            [$"{artcraftPrefix}:Host"] = "true",
+            [$"{artcraftPrefix}:ImageRegistry"] = ArtCraftModuleHosting.PrebuiltRegistry,
+            [$"{artcraftPrefix}:ExplicitStartAll"] = explicitStart ? "true" : "false",
+        };
+        return os.WithHosting(new ArtCraftModuleHosting(), settings);
     }
 
     private void ApplyAzurite(IntoChatOSBuilder os, DeploymentProfile profile)

@@ -9,11 +9,7 @@ public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>
 {
     public const string AppName = "gallery";
 
-    private static readonly string[] ThreadSlots =
-        ["chatThread", GalleryPages.Message, GalleryPages.FailedReply, GalleryPages.CardInChat, GalleryPages.ActivityRow, GalleryPages.Composer, GalleryPages.Empty, GalleryPages.Waiting];
-
     private readonly ILogger _logger;
-    private string _brain = "preview";
 
     [ActivatorUtilitiesConstructor]
     public GalleryApp(ILogger<GalleryApp> logger) => _logger = logger;
@@ -37,46 +33,8 @@ public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        _brain = Id.Brain.Value;
         await base.OnActivate(cancellationToken);
         await SyncDensityFromSettingsAsync(cancellationToken);
-        await FollowControlSlotsAsync();
-        await FollowThreadSlotsAsync();
-    }
-
-    private async Task FollowControlSlotsAsync()
-    {
-        await FollowChildrenAsync<IListBoxControl, SelectionChanged>(GalleryPages.Nav, "listBox");
-        await FollowChildrenAsync<IButtonControl, Clicked>("control.button");
-        await FollowChildrenAsync<ICheckBoxControl, Toggled>("checkBox");
-        await FollowChildrenAsync<IToggleSwitchControl, Toggled>("toggleSwitch", GalleryPages.ControlledSwitch);
-        await FollowChildrenAsync<IExpanderControl, Expanded>("expander");
-        await FollowChildrenAsync<ITabStripControl, SelectionChanged>("tabStrip");
-        await FollowChildrenAsync<IComboBoxControl, SelectionChanged>("comboBox", GalleryPages.ModelPicker);
-        await FollowChildrenAsync<IFormControl, Submitted>("form");
-        await FollowChildrenAsync<ILiveChartControl, ChartChanged>("liveChart", GalleryPages.LiveChart);
-        await FollowChildrenAsync<IQueryTableControl, TableChanged>("queryTable", GalleryPages.TableQuery, GalleryPages.InlineTable);
-        await FollowChildrenAsync<IQueryTableControl, RowSelected>(GalleryPages.InlineTable);
-        await FollowChildrenAsync<IKanbanControl, SelectionChanged>("kanban");
-        await FollowChildrenAsync<IKanbanControl, CardMoved>("kanban");
-        await FollowChildrenAsync<IStepperControl, SelectionChanged>("stepper");
-        await FollowChildrenAsync<ITreeControl, SelectionChanged>("tree");
-        await FollowChildrenAsync<ITreeControl, NodeExpanded>("tree");
-        await FollowChildrenAsync<ISliderControl, ValueChanged>("slider");
-        await FollowChildrenAsync<ISearchBoxControl, Searched>("searchBox");
-        await FollowChildrenAsync<IMarkdrawCanvas, SelectionChanged>("canvas");
-    }
-
-    private async Task FollowThreadSlotsAsync()
-    {
-        foreach (var thread in ThreadSlots)
-        {
-            await FollowChild<IChatThreadControl, MessageAppended>(thread);
-            await FollowChild<IChatThreadControl, MessageUpdated>(thread);
-            await FollowChild<IChatThreadControl, RetryRequested>(thread);
-            await FollowChild<IChatThreadControl, Submitted>(thread);
-            await FollowChild<IChatThreadControl, StopRequested>(thread);
-        }
     }
 
     [On]
@@ -87,39 +45,42 @@ public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>
     }
 
     [On]
-    public async Task Append(GalleryAppend request)
+    public Task Append(GalleryAppend request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var chart = State.Page switch { "liveChart" => "liveChart", GalleryPages.LiveChart => GalleryPages.LiveChart, _ => null };
         if (chart is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         var number = State.Appended + 1;
-        await Show(State with { Appended = number });
-        await SendTo(chart, new Append(GalleryPages.Point(number)));
+        return Show(Log(request) with { Appended = number });
     }
 
     [On]
-    public Task OnSelectionChanged(SelectionChanged changed)
+    public Task Toggle(GalleryToggle toggle)
     {
-        ArgumentNullException.ThrowIfNull(changed);
-        var logged = Log(changed);
-        return SignalChild switch
-        {
-            GalleryPages.Nav when GalleryPages.Find(changed.Id) is { } page => ShowPage(page.Id, logged),
-            GalleryPages.ModelPicker when GalleryPages.Models.Any(model => model.Id == changed.Id) => Show(logged with { Model = changed.Id }),
-            _ => Show(logged),
-        };
+        ArgumentNullException.ThrowIfNull(toggle);
+        var logged = Log(toggle);
+        return Show(logged with { ControlledOn = toggle.IsOn ?? !logged.ControlledOn });
     }
 
     [On]
-    public Task OnToggled(Toggled toggled)
+    public Task SelectModel(GallerySelectModel selection)
     {
-        ArgumentNullException.ThrowIfNull(toggled);
-        var logged = Log(toggled);
-        return Show(SignalChild == GalleryPages.ControlledSwitch ? logged with { ControlledOn = toggled.IsOn } : logged);
+        ArgumentNullException.ThrowIfNull(selection);
+        var logged = Log(selection);
+        return selection.Id is { } id && GalleryPages.Models.Any(model => model.Id == id)
+            ? Show(logged with { Model = id })
+            : Show(logged);
+    }
+
+    [On]
+    public Task MoveCard(GalleryMoveCard moved)
+    {
+        ArgumentNullException.ThrowIfNull(moved);
+        return Show(Log(moved) with { Cards = GalleryPages.Move(State.Cards, moved.CardId, moved.ColumnId, moved.Index) });
     }
 
     [On]
@@ -151,25 +112,4 @@ public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>
         ArgumentNullException.ThrowIfNull(command);
         return Show(State.Logged(new GalleryEvent(command.Kind ?? "(example)", command.OriginalSignal ?? "", command.ArgsJson ?? "null", Context.Time.GetUtcNow())));
     }
-
-    [On]
-    public Task OnCardMoved(CardMoved moved)
-    {
-        ArgumentNullException.ThrowIfNull(moved);
-        return Show(Log(moved) with { Cards = GalleryPages.Move(State.Cards, moved.CardId, moved.ColumnId, moved.Index) });
-    }
-
-    [On] public Task OnExpanded(Expanded expanded) => Show(Log(expanded));
-    [On] public Task OnNodeExpanded(NodeExpanded expanded) => Show(Log(expanded));
-    [On] public Task OnValueChanged(ValueChanged changed) => Show(Log(changed));
-    [On] public Task OnSubmitted(Submitted submitted) => Show(Log(submitted));
-    [On] public Task OnChartChanged(ChartChanged changed) => Show(Log(changed));
-    [On] public Task OnTableChanged(TableChanged changed) => Show(Log(changed));
-    [On] public Task OnRowSelected(RowSelected selected) => Show(Log(selected));
-    [On] public Task OnMessageAppended(MessageAppended appended) => Show(Log(appended));
-    [On] public Task OnMessageUpdated(MessageUpdated updated) => Show(Log(updated));
-    [On] public Task OnRetryRequested(RetryRequested requested) => Show(Log(requested));
-    [On] public Task OnStopRequested(StopRequested requested) => Show(Log(requested));
-    [On] public Task OnClicked(Clicked clicked) => Show(Log(clicked));
-    [On] public Task OnSearched(Searched searched) => Show(Log(searched));
 }

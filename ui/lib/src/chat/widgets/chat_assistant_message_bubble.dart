@@ -6,6 +6,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
+
 import '../../nodes/actions/button_nodes.dart';
 import '../../nodes/core/node_common.dart';
 import '../../nodes/core/node_renderer.dart';

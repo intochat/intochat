@@ -11,7 +11,6 @@ public sealed partial class OsIdentityDirectory
     public Task<Member?> EnsureMember(Member member, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(member);
-        if (_ephemeral is not null && _ephemeral.Contains(member.BrainId)) { return Task.FromResult<Member?>(null); }
         var caller = Stamped();
         if (_grains is not null) { return _grains.GetGrain<IBrainAccessGrain>(member.BrainId).EnsureMemberAsync(caller, member).WaitAsync(cancellationToken); }
         return MutateAsync<Member?>(state =>
@@ -29,7 +28,6 @@ public sealed partial class OsIdentityDirectory
     public async Task RemoveMember(string brainScopeId, string accountId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
-        if (_ephemeral is not null && _ephemeral.Contains(brainScopeId)) { return; }
         var caller = Stamped();
         await MutateAsync(state =>
         {
@@ -49,7 +47,6 @@ public sealed partial class OsIdentityDirectory
     public async Task RemovePrincipalMember(string brainScopeId, string principalId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(principalId);
-        if (_ephemeral is not null && _ephemeral.Contains(brainScopeId)) { return; }
         var caller = Stamped();
         await MutateAsync(state =>
         {
@@ -68,9 +65,6 @@ public sealed partial class OsIdentityDirectory
     {
         ArgumentNullException.ThrowIfNull(request);
         var caller = Stamped();
-        if (_ephemeral is not null && _ephemeral.TryGetAuthorityRow(caller.Brain.Value, out var row))
-        { return Task.FromResult(BrainAuthorityDecisions.Decide(row, caller, request)); }
-
         if (_grains is not null) { return _grains.GetGrain<IBrainAccessGrain>(caller.Brain.Value).AuthorizeAsync(caller, request).WaitAsync(cancellationToken); }
 
         return MutateAsync<CallDecision?>(state =>
@@ -83,12 +77,7 @@ public sealed partial class OsIdentityDirectory
     }
 
     public Task<CallDecision?> Authorize(Caller? caller, CallRequest request)
-    {
-        if (caller is not null && _ephemeral is not null && _ephemeral.TryGetAuthorityRow(caller.Brain.Value, out var row))
-        { return Task.FromResult(BrainAuthorityDecisions.Decide(row, caller, request)); }
-
-        return BrainAuthorityDecisions.Authorize(caller, request, ReadAuthorizationSnapshotAsync);
-    }
+        => BrainAuthorityDecisions.Authorize(caller, request, ReadAuthorizationSnapshotAsync);
 
     private async Task<DirectoryBrainSnapshot> ReadAuthorizationSnapshotAsync(string brain, string grantsBrain)
     {
@@ -105,7 +94,6 @@ public sealed partial class OsIdentityDirectory
 
     private async Task<Grant[]> ListGrantsArrayAsync(string brainScopeId, CancellationToken ct)
     {
-        if (_ephemeral is not null && _ephemeral.TryGet(brainScopeId, out var rec)) { return rec.ToAuthorityRow().Grants; }
         var state = await ReadStateAsync(ct).ConfigureAwait(false);
         var now = _time.GetUtcNow();
         return [.. state.Grants.Where(g => g.WorkspaceId == brainScopeId && !g.Revoked && (g.Expires is null || g.Expires.Value > now))];

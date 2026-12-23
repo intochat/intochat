@@ -138,51 +138,52 @@ public sealed class ChatWorkspaceFacts
 
         using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner)))
         {
-            var chat = TestChatShelf.For(os, OwnerBrain);
-
             // 1. Initial shelf seeds main pinned & never duplicates in Today.
-            var shelf = await chat.GetShelf();
+            var shelf = await UnitChatTestHelpers.GetShelfAsync(os, OwnerBrain, ct: Ct);
             Assert.Equal("main", shelf.ActiveThreadId);
             Assert.Contains(shelf.Pinned, static t => t.Id == "main" && t.IsMain);
             Assert.DoesNotContain(shelf.Today, static t => t.Id == "main");
 
             // 2. Create Ino session, select model with makeDefault, send message with explicit model.
-            var session = await chat.CreateInoSession("Design review", new ModelId("openai/gpt-5"));
+            var session = await UnitChatTestHelpers.CreateSessionAsync(os, OwnerBrain, "Design review", new ModelId("openai/gpt-5"), Ct);
             Assert.Equal("Design review", session.Title);
             Assert.Equal(ThreadKind.DirectAssistant, session.Kind);
 
-            await chat.SelectModel(session.Id, new ModelId("anthropic/claude-sonnet-4"), makeDefault: true);
+            await UnitChatTestHelpers.SelectModelAsync(os, OwnerBrain, session.Id, new ModelId("anthropic/claude-sonnet-4"), makeDefault: true, ct: Ct);
             var settings = await os.Brain.Get<IUserSettings>().Read();
             Assert.Contains(settings.Roles ?? [], static r => r.Role == ModelRole.Chat && r.Model.Value == "anthropic/claude-sonnet-4");
 
-            var sent = await chat.SendMessage(
+            var sent = await UnitChatTestHelpers.SendShelfMessageAsync(
+                os,
+                OwnerBrain,
                 session.Id,
                 "Review the P2 architecture",
                 model: new ModelId("anthropic/claude-sonnet-4"),
-                attachments: null);
+                attachments: null,
+                ct: Ct);
             Assert.Equal(session.Id, sent.ThreadId);
             Assert.Equal("anthropic/claude-sonnet-4", sent.ModelId);
             Assert.True(sent.Revision > 0);
 
-            var page = await chat.GetThread(session.Id);
+            var page = await UnitChatTestHelpers.GetShelfThreadAsync(os, OwnerBrain, session.Id, ct: Ct);
             Assert.Equal("anthropic/claude-sonnet-4", page.ActiveModelId);
             Assert.Contains(page.Messages, static m => m.Role == "user" && m.Text == "Review the P2 architecture");
             Assert.Contains(page.SeatedAgents, static a => a.AgentId == "ino" && a.Model?.Value == "anthropic/claude-sonnet-4");
 
             // 3. Typing & presence heartbeat.
-            await chat.SetTyping(session.Id, true);
-            await chat.HeartbeatPresence(session.Id);
-            var presence = await chat.GetPresence(session.Id);
+            await UnitChatTestHelpers.SetShelfTypingAsync(os, OwnerBrain, session.Id, true, Ct);
+            await UnitChatTestHelpers.HeartbeatPresenceAsync(os, OwnerBrain, session.Id, Ct);
+            var presence = await UnitChatTestHelpers.GetShelfPresenceAsync(os, OwnerBrain, session.Id, Ct);
             Assert.Contains(presence, static p => p.Account == "owner" && p.IsTyping && p.IsOnline);
 
             // 4. ClearTodaySessions archives ephemeral session while preserving main & pinned.
-            var pinnedSession = await chat.CreateInoSession("Keep me");
-            await chat.SetPinned(pinnedSession.Id, true);
+            var pinnedSession = await UnitChatTestHelpers.CreateSessionAsync(os, OwnerBrain, "Keep me", ct: Ct);
+            await UnitChatTestHelpers.ManageShelfAsync(os, OwnerBrain, pinnedSession.Id, ChatThreadAction.SetPinned, flag: true, ct: Ct);
 
-            var cleared = await chat.ClearTodaySessions();
+            var cleared = await UnitChatTestHelpers.ClearTodaySessionsAsync(os, OwnerBrain, Ct);
             Assert.True(cleared >= 1);
 
-            var afterClear = await chat.GetShelf(includeArchived: true);
+            var afterClear = await UnitChatTestHelpers.GetShelfAsync(os, OwnerBrain, includeArchived: true, ct: Ct);
             Assert.Contains(afterClear.Pinned, static t => t.Id == "main");
             Assert.Contains(afterClear.Pinned, t => t.Id == pinnedSession.Id);
             Assert.Contains(afterClear.Archived, t => t.Id == session.Id);
@@ -190,22 +191,21 @@ public sealed class ChatWorkspaceFacts
             Assert.Contains(afterClear.Contacts!, static c => c.ContactId == "agent:ino" && c.IsAgent);
 
             // 4b. Unpinning "main" (e.g. after it is renamed or touched) moves it to Direct & Rooms (FriendsAndRooms), NEVER into disposable Today!
-            await chat.SetPinned("main", false);
-            var afterUnpinMain = await chat.GetShelf();
+            await UnitChatTestHelpers.ManageShelfAsync(os, OwnerBrain, "main", ChatThreadAction.SetPinned, flag: false, ct: Ct);
+            var afterUnpinMain = await UnitChatTestHelpers.GetShelfAsync(os, OwnerBrain, ct: Ct);
             Assert.DoesNotContain(afterUnpinMain.Pinned, static t => t.Id == "main");
             Assert.DoesNotContain(afterUnpinMain.Today, static t => t.Id == "main");
             Assert.Contains(afterUnpinMain.FriendsAndRooms, static t => t.Id == "main" && !t.IsPinned);
 
-            await chat.SetPinned("main", true);
-            var afterRepinMain = await chat.GetShelf();
+            await UnitChatTestHelpers.ManageShelfAsync(os, OwnerBrain, "main", ChatThreadAction.SetPinned, flag: true, ct: Ct);
+            var afterRepinMain = await UnitChatTestHelpers.GetShelfAsync(os, OwnerBrain, ct: Ct);
             Assert.Contains(afterRepinMain.Pinned, static t => t.Id == "main" && t.IsPinned);
         }
 
         // 5. Cross-brain caller is strictly refused.
         using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("peer", "peer", PeerBrain), Standing.Owner)))
         {
-            var foreignChat = TestChatShelf.For(os, OwnerBrain);
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => foreignChat.GetShelf());
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => UnitChatTestHelpers.GetShelfAsync(os, OwnerBrain, ct: Ct));
         }
     }
 
@@ -216,7 +216,6 @@ public sealed class ChatWorkspaceFacts
 
         using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner));
         var convId = ChatDefaults.ThreadId(OwnerBrain, ConversationId.Parse("call-hardening"));
-        var conversation = TestChatThread.For(os, convId);
 
         // 1. PostCallSummary stores structured CallSummaryDto + plain fallback text with zero phone emoji.
         var summary = new CallSummaryDto(
@@ -233,9 +232,9 @@ public sealed class ChatWorkspaceFacts
             StartedAt: T0,
             EndedAt: T0.AddSeconds(7));
 
-        await conversation.PostCallSummary(summary, "call-room-77");
+        await UnitChatTestHelpers.PostCallSummaryAsync(os, convId, summary, "call-room-77", Ct);
 
-        var view = await conversation.Read();
+        var view = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         var posted = Assert.Single(view.Entries.OfType<Said>(), static s => s.Id == EntryIds.Post("call-room-77"));
         Assert.Equal("Video call · 7 s", posted.Text);
         Assert.DoesNotContain("📞", posted.Text, StringComparison.Ordinal);
@@ -245,18 +244,18 @@ public sealed class ChatWorkspaceFacts
 
         // 2. SetTyping emits ephemeral signal without bumping conversation revision.
         var revBeforeTyping = view.Revision;
-        await conversation.SetTyping(true);
-        await conversation.SetTyping(false);
-        var viewAfterTyping = await conversation.Read();
+        await UnitChatTestHelpers.SetThreadTypingAsync(os, convId, true, Ct);
+        await UnitChatTestHelpers.SetThreadTypingAsync(os, convId, false, Ct);
+        var viewAfterTyping = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         Assert.Equal(revBeforeTyping, viewAfterTyping.Revision);
 
         // 3. Concurrent interleaved writes serialized by _writeGate without corruption.
         var writes = Enumerable.Range(0, 8)
-            .Select(i => conversation.Post($"Concurrent note {i}", $"note-{i}"))
+            .Select(i => UnitChatTestHelpers.PostNoteAsync(os, convId, $"Concurrent note {i}", $"note-{i}", Ct))
             .ToArray();
         await Task.WhenAll(writes);
 
-        var finalView = await conversation.Read();
+        var finalView = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         Assert.Equal(9, finalView.Entries.OfType<Said>().Count());
     }
 
@@ -265,20 +264,18 @@ public sealed class ChatWorkspaceFacts
     {
         await using var os = CreateChatTestOs();
         using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner));
-        var directory = TestChatShelf.For(os, OwnerBrain);
 
-        var created = await directory.Create("arch-notes", "Architecture Notes");
-        Assert.Equal("Architecture Notes", (await directory.Get(created.Id))!.Title);
+        var created = await UnitChatTestHelpers.CreateDirectoryThreadAsync(os, OwnerBrain, "arch-notes", "Architecture Notes", ct: Ct);
+        Assert.Equal("Architecture Notes", (await UnitChatTestHelpers.GetShelfEntryAsync(os, OwnerBrain, created.Id, Ct))!.Title);
         var url = ThreadDirectoryNotifications.OpenThreadActionUrl(created.Id);
         Assert.StartsWith("os://window/open?app=ino&args=", url, StringComparison.Ordinal);
         Assert.DoesNotContain("os://app/ino", url, StringComparison.Ordinal);
 
-        var chat = TestChatShelf.For(os, OwnerBrain);
-        var withIno = await chat.CreateRoom("Design Room", [], includeAssistant: true);
-        var withoutIno = await chat.CreateRoom("Human Room", [], includeAssistant: false);
+        var withIno = await UnitChatTestHelpers.CreateRoomAsync(os, OwnerBrain, "Design Room", [], includeAssistant: true, Ct);
+        var withoutIno = await UnitChatTestHelpers.CreateRoomAsync(os, OwnerBrain, "Human Room", [], includeAssistant: false, Ct);
         Assert.Equal((true, false), (withIno.IncludeIno, withoutIno.IncludeIno));
 
-        var shelf = await chat.GetShelf();
+        var shelf = await UnitChatTestHelpers.GetShelfAsync(os, OwnerBrain, ct: Ct);
         Assert.Contains(shelf.FriendsAndRooms, r => r.Id == withIno.Id && r.IncludeIno);
         Assert.Contains(shelf.FriendsAndRooms, r => r.Id == withoutIno.Id && !r.IncludeIno);
     }
@@ -289,21 +286,19 @@ public sealed class ChatWorkspaceFacts
         await using var os = CreateChatTestOs();
         using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner));
 
-        var chat = TestChatShelf.For(os, OwnerBrain);
-        var session = await chat.CreateInoSession("Legacy Thread", new ModelId("llamacpp/qwen2.5-coder-14b-uncensored"));
+        var session = await UnitChatTestHelpers.CreateSessionAsync(os, OwnerBrain, "Legacy Thread", new ModelId("llamacpp/qwen2.5-coder-14b-uncensored"), Ct);
 
         var convId = ChatDefaults.ThreadId(OwnerBrain, ConversationId.Parse(session.Id));
-        var conv = TestChatThread.For(os, convId);
         var staleDef = InoAssistantDefinition.For(settings: null, new ModelId("llamacpp/qwen2.5-coder-14b-uncensored")) with
         {
             Instructions = "You are Knot-GI Jarvis and Principal Software Engineer/Designer.",
         };
-        await conv.Seat(InoAssistantDefinition.DefaultAgentId, staleDef);
+        await UnitChatTestHelpers.SeatAgentAsync(os, convId, InoAssistantDefinition.DefaultAgentId, staleDef, Ct);
 
         // Sending a message with explicitModel == null should auto-refresh Instructions while preserving the seated Model.
-        await chat.SendMessage(session.Id, "vibe me a calculator", model: null, attachments: null);
+        await UnitChatTestHelpers.SendShelfMessageAsync(os, OwnerBrain, session.Id, "vibe me a calculator", model: null, attachments: null, ct: Ct);
 
-        var refreshed = await conv.ReadSeatedAgent(InoAssistantDefinition.DefaultAgentId);
+        var refreshed = await UnitChatTestHelpers.ReadSeatedAgentAsync(os, convId, InoAssistantDefinition.DefaultAgentId, Ct);
         Assert.NotNull(refreshed);
         Assert.Equal("llamacpp/qwen2.5-coder-14b-uncensored", refreshed!.Model?.Model);
         Assert.DoesNotContain("Principal Software Engineer", refreshed.Instructions, StringComparison.Ordinal);

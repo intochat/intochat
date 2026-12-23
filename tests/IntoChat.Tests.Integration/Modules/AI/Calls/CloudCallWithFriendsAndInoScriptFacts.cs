@@ -40,15 +40,11 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
             Ct);
 
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
-        await alice.Befriend(bob, Ct);
+        await alice.BefriendAsync(bob, Ct);
 
-        var aliceIndex = TestChatShelf.For(alice);
-        var conversationId = await aliceIndex.CreateShared("Weekend Trip Call", ThreadKind.SharedRoom, "weekend-trip-call");
-        await TestChatThread.For(alice, conversationId).Configure(
-            ThreadTrustPosture.CrossBrainShared,
-            ThreadKind.SharedRoom,
-            "Weekend Trip Call");
-        await TestChatThread.For(alice, conversationId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
+        var conversationId = await IntegrationTestHelpers.CreateSharedRoomAsync(alice.Services, alice.Brain, "Weekend Trip Call", ThreadKind.SharedRoom, "weekend-trip-call", caller: alice.Caller, ct: Ct);
+        await IntegrationTestHelpers.ConfigureThreadAsync(alice.Services, conversationId, ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Weekend Trip Call", alice.Caller, Ct);
+        await IntegrationTestHelpers.InviteMembersAsync(alice.Services, conversationId, new AccountId(bob.Account), bob.Brain, Role.Editor, alice.Caller, Ct);
 
         // 2. Plan and join a cloud LiveKit video call through the call transport boundary.
         var config = new ConfigurationBuilder()

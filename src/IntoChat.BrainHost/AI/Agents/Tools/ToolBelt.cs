@@ -27,13 +27,10 @@ internal static class ToolBelt
         "ino_workbench_commit_and_push_worktree",
         "ino_workbench_merge_and_cleanup_worktree",
     ];
-    public static string[] ReadSticky(string? conversationKey) => [];
-
-    public static void RecordUsed(string? conversationKey, string? toolName) { }
+    public static string[] ReadSticky() => [];
 
     public static void EnforceCap(
         List<AITool> activeTools,
-        string? conversationKey,
         SystemOneHint? fastPath,
         string[]? preferredToolNames,
         int maxTools = DefaultMaxActiveTools,
@@ -56,7 +53,7 @@ internal static class ToolBelt
 
         KeepByScores(vennScores, byName, kept, maxTools);
         KeepByNames(preferredToolNames, byName, kept, maxTools);
-        KeepByNames(ReadSticky(conversationKey), byName, kept, maxTools);
+        KeepByNames(ReadSticky(), byName, kept, maxTools);
         KeepCoreTools(activeTools, kept, maxTools);
         KeepRemainingTools(activeTools, kept, maxTools);
 

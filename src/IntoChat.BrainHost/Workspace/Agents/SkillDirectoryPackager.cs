@@ -142,7 +142,7 @@ public static class SkillDirectoryPackager
 
     private static EvalCertificate BuildEvalCert(SkillDirectoryMetadata? meta, CompiledHeadBlobRef[] heads, ExperienceFeatureFile[] features, DateTimeOffset now)
     {
-        var bddCount = features.Sum(static f => SkillActivationPipeline.CountGherkinScenarios(f.Content));
+        var bddCount = features.Sum(static f => IntoChat.Apps.Skills.SkillSigningAndWeightCodec.CountGherkinScenarios(f.Content));
         var pass = meta?.HeldOutPassAt1 ?? (heads.Length > 0 ? 0.95 : 1.0);
         var baseline = meta?.BaselinePassAt1 ?? (heads.Length > 0 ? 0.45 : 0.50);
         var offload = meta?.OffloadRatio ?? (heads.Length > 0 ? 0.94 : 0.90);

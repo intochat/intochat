@@ -23,31 +23,30 @@ public static class ShowcaseScenarios
         [
             Open(page.Id),
             new Expect(".", page.Title),
-            new ExpectShown(page.Id),
+            new ExpectShown($"preview:{page.Id}"),
             new Expect(page.Id, "Summarise my week"),
             new Expect(page.Id, "The model did not answer."),
-            new Expect(page.Id, "Try again"),
-            new Act(page.Id, "control.retry", Args(new { id = "f2" })),
-            new Expect(".", "control.retry"),
+            new Act(".", "gallery.showcaseCommand", Args(new { kind = "chat", originalSignal = "retry", argsJson = "{\"id\":\"f2\"}" })),
+            new Expect(".", "retry"),
         ]),
         GalleryPages.LiveChart => new(page.Id, GalleryApp.AppName,
         [
             Open(page.Id),
             new Expect(".", page.Title),
-            new ExpectShown(page.Id),
-            new Expect(page.Id, "Live points"),
-            new Expect(page.Id, GalleryPages.ChartSeed[^1].Label),
+            new ExpectShown($"preview:{page.Id}"),
+            new Expect(".", "Live points"),
+            new Expect(".", GalleryPages.ChartSeed[^1].Label),
             new Act(".", "gallery.append", null),
-            new Expect(page.Id, GalleryPages.Point(1).Label),
+            new Expect(".", GalleryPages.Point(1).Label),
         ]),
         // The nav lists every title, so a title alone does not prove the page opened: a control or scenario page is also expected to
-        // show its own slot (only the open page draws it), a data node page a text of its own example that the nav does not show.
+        // show its own preview section (only the open page draws it), a data node page a text of its own example that the nav does not show.
         _ when page.Group == GalleryPages.DataNode => new(page.Id, GalleryApp.AppName, [Open(page.Id), new Expect(".", page.Title), new Expect(".", ExampleText(page))]),
-        _ => new(page.Id, GalleryApp.AppName, [Open(page.Id), new Expect(".", page.Title), new ExpectShown(page.Id)]),
+        _ => new(page.Id, GalleryApp.AppName, [Open(page.Id), new Expect(".", page.Title), new ExpectShown($"preview:{page.Id}")]),
     };
 
-    // Opening a page is what a user does: select it in the nav.
-    private static Act Open(string page) => new(GalleryPages.Nav, "control.select", Args(new { id = page }));
+    // Opening a page is what a user does: dispatch gallery.open on the Gallery screen.
+    private static Act Open(string page) => new(".", "gallery.open", Args(new { page }));
 
     private static string[] Shown => ["value", "text", "title", "label", "body", "content", "subtitle", "placeholder", "caption", "description", "message", "name"];
 

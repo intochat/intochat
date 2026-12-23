@@ -5,7 +5,6 @@ using IntoChat.Host.Machine;
 using IntoChat.Rules;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Apps.Settings.Sections;
-using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
@@ -58,6 +57,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
         IPinVaultStatusReader? pinVaultStatusReader = null,
         IPinVaultProvisioner? pinVaultProvisioner = null)
     {
+        _ = brainOwners;
         var effectiveHostPort = hostHardwarePort ?? PinVaultHardwareStatusPort.TryCreate(pinVaultStatusReader, pinVaultProvisioner);
         Router = new SettingsCommandRouter(
             new AppearanceDomain(preferenceStore),
@@ -100,37 +100,17 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
     public Rejected? LastRejection => State.LastRejection;
     public View Render() => PreviewView(State);
     private SettingsHost Sections { get; } = SettingsHost.Default;
-    private SettingsTurn Turn => new(Context, Brain, ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable in SettingsApp.")), Log);
-    private SettingsChildren ChildBuilders => new(Child<IToggleSwitchControl, ToggleSwitchProps>, Child<IComboBoxControl, ComboBoxProps>, Child<IFormControl, FormProps>, Child<ICheckBoxControl, CheckBoxProps>);
+    private SettingsTurn Turn => new(Context, Brain, ResolveBrainId(), Log);
+    private SettingsChildren ChildBuilders => new(
+        static (key, label, isOn, cmd, enabled) => new Toggle(key, label, isOn, cmd ?? Sends(new SettingsSetToggle(key, isOn)), enabled),
+        static (key, label, selectedId, options, cmd, enabled) => new Select(key, label, selectedId, options, cmd ?? Sends(new SettingsSelect(key)), enabled),
+        SettingsControls.RenderForm,
+        static (key, label, isOn, cmd, enabled) => new CheckBox(key, label, isOn, cmd ?? Sends(new SettingsSetToggle(key, isOn)), enabled));
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        await FollowChildrenAsync<IComboBoxControl, IntoChat.UI.Commands.SelectionChanged>(
-            SettingsControls.ThemeMode, SettingsControls.Language, SettingsControls.TimeZoneChoice, SettingsControls.DateFormatChoice,
-            SettingsControls.StylePreset, SettingsControls.BarLayout, SettingsControls.AiStackPreset, SettingsControls.WebSearchProvider,
-            SettingsControls.ReasoningEffort, SettingsControls.VoicePersona, SettingsControls.MemoryScope);
-        await FollowChildrenAsync<IComboBoxControl, IntoChat.UI.Commands.SelectionChanged>([.. Enum.GetValues<ModelRole>().Select(SettingsControls.RoleKey)]);
-        await FollowChild<ICheckBoxControl, IntoChat.UI.Commands.Toggled>(DangerSection.CancelInoFlowsKey);
-        await FollowChildrenAsync<IFormControl, IntoChat.UI.Commands.Submitted>(SettingsControls.SubmittedFormKeys);
-        await FollowChildrenAsync<IFormControl, IntoChat.UI.Commands.Submitted>([.. ProviderCredentialCatalog.All.Select(p => SettingsControls.ProviderKeyFormKey(p.Id))]);
         if (Router.Models.MachineId is { Value.Length: > 0 } m) { await FollowOptionalAsync<IDevice, InstallChanged>($"devices/{m.Value}", Log); }
-        await FollowChildrenAsync<IToggleSwitchControl, IntoChat.UI.Commands.Toggled>(SettingsControls.NotificationToggleKeys);
-    }
-
-    async Task<IntoChat.Units.PublishedView?> IScreen.ReadChild(string path)
-    {
-        try { return await base.ReadChild(path); }
-        catch (IntoChat.Units.ActivationRefusedException r) when (r.Reason == IntoChat.Units.ActivationRefusedException.UnknownChild)
-        {
-            var trimmed = path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path;
-            if (!trimmed.Contains('/', StringComparison.Ordinal) && SettingsControls.IsKnownFormChildKey(trimmed) && IsAttached && Context.ClassOf("control.form") is not null)
-            {
-                return await Get<IScreen>(new NeuronId(Id.Brain, "control.form", ScreenExtensions.ChildAddress(Id, trimmed))).Read();
-            }
-
-            throw;
-        }
     }
 
     protected override Node RenderNode(SettingsAppState state)

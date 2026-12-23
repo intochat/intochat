@@ -1,6 +1,7 @@
 using System.Reflection;
 using IntoChat.BrainHost;
 using IntoChat.Kernel.Composition.Capabilities;
+using IntoChat.Mesh;
 using IntoChat.Modules;
 using IntoChat.Modules.Identity;
 using IntoChat.Modules.Infrastructure;
@@ -18,6 +19,7 @@ public static class RuntimeModules
         {
             IdentityModule.Descriptor,
             InfrastructureModule.Descriptor,
+            MeshModule.Descriptor,
             ProvisioningModule.Descriptor,
             BrainHostModule.Descriptor,
             HttpConnectionHosting.Descriptor,

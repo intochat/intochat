@@ -7,14 +7,13 @@ using IntoChat.Modules.Flutter;
 using IntoChat.Modules.Flutter.Viewport;
 using IntoChat.Modules.Flutter.Workspace;
 using Microsoft.Extensions.DependencyInjection;
-using EdgeKernelHarness = IntoChat.Tests.Integration.Security.Gate20EdgeApprovalWallFacts.EdgeKernelHarness;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Boot.Contracts;
 
 namespace IntoChat.Tests.Integration.Security;
 
-public sealed class DesktopWorkspaceAuthorityFacts(Gate20EdgeApprovalWallFacts.EdgeKernelFixture fixture)
-    : IClassFixture<Gate20EdgeApprovalWallFacts.EdgeKernelFixture>
+public sealed class DesktopWorkspaceAuthorityFacts(EdgeKernelFixture fixture)
+    : IClassFixture<EdgeKernelFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

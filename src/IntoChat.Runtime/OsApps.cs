@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
+using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http;
 using IntoChat.Signals;
 using IntoChat.Host.Brains;
 using IntoChat.Modules.Apps;
@@ -40,8 +43,46 @@ public static class OsAppsHosting
         if (configure is not null) { _ = services.Configure(configure); }
         _ = services.AddOptions<OsAppsOptions>();
         services.TryAddSingleton<OsDefaults>();
+        services.Replace(ServiceDescriptor.Singleton<IBrainRouteInitializer, OsBootBrainRouteInitializer>());
         return services;
     }
+}
+
+internal sealed partial class OsBootBrainRouteInitializer(
+    IIntoChatOSBrains brains,
+    OsDefaults defaults,
+    CallerAuthority edge,
+    ICallerAmbient callers,
+    ILogger<OsBootBrainRouteInitializer> logger) : IBrainRouteInitializer
+{
+    private readonly ConcurrentDictionary<string, Lazy<Task>> _initialized = new(StringComparer.Ordinal);
+
+    public async ValueTask InitializeAsync(string accountId, string brainId, CancellationToken cancellationToken = default)
+    {
+        var scope = new BrainId(brainId).Value;
+        var current = callers.Current;
+        var initializing = _initialized.GetOrAdd(scope, _ => new Lazy<Task>(() => InitializeCoreAsync(accountId, scope, current)));
+        try { await initializing.Value.WaitAsync(cancellationToken).ConfigureAwait(false); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            WarnBestEffortBrainInit(logger, error);
+            _ = _initialized.TryRemove(new KeyValuePair<string, Lazy<Task>>(scope, initializing));
+        }
+    }
+
+    private async Task InitializeCoreAsync(string accountId, string scope, Caller? capturedCaller)
+    {
+        var scopedCaller = capturedCaller is { Brain.Value: var callerBrain, Actor: Actor.Person } && string.Equals(callerBrain, scope, StringComparison.Ordinal)
+            ? capturedCaller
+            : edge.Person(accountId, accountId, new BrainId(scope));
+        using var _ = edge.Enter(scopedCaller);
+        var brain = brains.Get<IBrainLifecycle>(IBrainLifecycle.Key(scope));
+        await brain.Create(new Owner(accountId)).ConfigureAwait(false);
+        await defaults.Created(scope, new Created(new Owner(accountId)), CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "best-effort brain initialization failed")]
+    private static partial void WarnBestEffortBrainInit(ILogger logger, Exception exception);
 }
 
 internal sealed class OsDefaults(
@@ -50,6 +91,7 @@ internal sealed class OsDefaults(
 {
     public async Task Created(string brainId, Created created, CancellationToken cancellationToken)
     {
+        _ = created;
         if (await identity.KindOf(brainId, cancellationToken) == BrainKind.Circle) { return; }
         await ShippedInstall.Missing(catalog, loader, brainId,
             async name => await brains.Get<IApp>(IntoChat.Host.Primitives.AppRef.Of(new BrainId(brainId), name).Key).Read().WaitAsync(cancellationToken),

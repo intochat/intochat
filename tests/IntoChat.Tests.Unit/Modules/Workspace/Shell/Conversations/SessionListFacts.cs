@@ -20,11 +20,11 @@ public sealed class SessionListFacts
     {
         await using var os = CreateOs();
         using var person = AsPerson(os);
-        var directory = TestChatShelf.For(os, Brain);
+        var ct = TestContext.Current.CancellationToken;
         var id = "c-" + new string('a', 32);
 
-        Assert.Equal(id, (await directory.Open(id)).Id);
-        Assert.Equal(id, await directory.Current());
+        Assert.Equal(id, (await UnitChatTestHelpers.OpenShelfAsync(os, Brain, id, ct)).Id);
+        Assert.Equal(id, await UnitChatTestHelpers.CurrentShelfAsync(os, Brain, ct));
     }
 
     [Fact]
@@ -32,12 +32,12 @@ public sealed class SessionListFacts
     {
         await using var os = CreateOs();
         using var person = AsPerson(os);
-        var directory = TestChatShelf.For(os, Brain);
+        var ct = TestContext.Current.CancellationToken;
         var id = "c-" + new string('b', 32);
-        await directory.Open(id);
-        await directory.Touch(id, "Plan a trip to Bergen");
+        await UnitChatTestHelpers.OpenShelfAsync(os, Brain, id, ct);
+        await UnitChatTestHelpers.TouchShelfAsync(os, Brain, id, "Plan a trip to Bergen", ct);
 
-        var entry = await directory.Get(id);
+        var entry = await UnitChatTestHelpers.GetShelfEntryAsync(os, Brain, id, ct);
         Assert.NotNull(entry);
         Assert.Equal("Plan a trip to Bergen", entry!.Title);
     }
@@ -47,19 +47,19 @@ public sealed class SessionListFacts
     {
         await using var os = CreateOs();
         using var person = AsPerson(os);
-        var directory = TestChatShelf.For(os, Brain);
+        var ct = TestContext.Current.CancellationToken;
         var id = "c-" + new string('p', 32);
-        await directory.Create(id, "Marcus Reid", ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant);
+        await UnitChatTestHelpers.CreateDirectoryThreadAsync(os, Brain, id, "Marcus Reid", ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant, ct);
         var thread = ChatDefaults.ThreadId(Brain, id);
 
-        await directory.Changed(thread, 1, "sounds good,\n  send the deck");
-        Assert.Equal("sounds good, send the deck", (await directory.Get(id))!.Preview);
+        await UnitChatTestHelpers.ChangedShelfAsync(os, Brain, thread, 1, "sounds good,\n  send the deck", ct);
+        Assert.Equal("sounds good, send the deck", (await UnitChatTestHelpers.GetShelfEntryAsync(os, Brain, id, ct))!.Preview);
 
-        await directory.Changed(thread, 2);
-        Assert.Equal("sounds good, send the deck", (await directory.Get(id))!.Preview);
+        await UnitChatTestHelpers.ChangedShelfAsync(os, Brain, thread, 2, ct: ct);
+        Assert.Equal("sounds good, send the deck", (await UnitChatTestHelpers.GetShelfEntryAsync(os, Brain, id, ct))!.Preview);
 
-        await directory.Changed(thread, 3, "");
-        Assert.Null((await directory.Get(id))!.Preview);
+        await UnitChatTestHelpers.ChangedShelfAsync(os, Brain, thread, 3, "", ct);
+        Assert.Null((await UnitChatTestHelpers.GetShelfEntryAsync(os, Brain, id, ct))!.Preview);
     }
 
     [Theory]
@@ -78,35 +78,35 @@ public sealed class SessionListFacts
     {
         await using var os = CreateOs();
         using var person = AsPerson(os);
-        var directory = TestChatShelf.For(os, Brain);
+        var ct = TestContext.Current.CancellationToken;
 
         var id1 = "c-" + new string('1', 32);
         var id2 = "c-" + new string('2', 32);
-        await directory.Create(id1, "Squad Room", ThreadTrustPosture.OwnerTrusted, ThreadKind.Squad);
-        await directory.Create(id2, "Design Notes", ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant);
+        await UnitChatTestHelpers.CreateDirectoryThreadAsync(os, Brain, id1, "Squad Room", ThreadTrustPosture.OwnerTrusted, ThreadKind.Squad, ct);
+        await UnitChatTestHelpers.CreateDirectoryThreadAsync(os, Brain, id2, "Design Notes", ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant, ct);
 
-        await directory.SetFavourite(id1, true);
-        await directory.SetPinned(id2, true);
-        await directory.SetFolder(id1, "Projects");
-        await directory.SetFolder(id2, "Work");
+        await UnitChatTestHelpers.ManageShelfAsync(os, Brain, id1, ChatThreadAction.SetFavourite, flag: true, ct: ct);
+        await UnitChatTestHelpers.ManageShelfAsync(os, Brain, id2, ChatThreadAction.SetPinned, flag: true, ct: ct);
+        await UnitChatTestHelpers.ManageShelfAsync(os, Brain, id1, ChatThreadAction.SetFolder, value: "Projects", ct: ct);
+        await UnitChatTestHelpers.ManageShelfAsync(os, Brain, id2, ChatThreadAction.SetFolder, value: "Work", ct: ct);
 
         var thread1 = ChatDefaults.ThreadId(Brain, id1);
-        await directory.Changed(thread1, 5);
+        await UnitChatTestHelpers.ChangedShelfAsync(os, Brain, thread1, 5, ct: ct);
 
-        var shelf = await directory.GetShelf();
+        var shelf = await UnitChatTestHelpers.GetShelfAsync(os, Brain, ct: ct);
         Assert.Single(shelf.Favourites, e => e.Id == id1);
         Assert.Contains(shelf.Pinned, e => e.Id == id2);
         Assert.Equal(["Projects", "Work"], shelf.Folders);
         Assert.Equal(5, shelf.TotalUnread);
 
-        await directory.MarkRead(id1, 3);
-        var updated = await directory.Get(id1);
+        await UnitChatTestHelpers.ManageShelfAsync(os, Brain, id1, ChatThreadAction.MarkRead, revision: 3, ct: ct);
+        var updated = await UnitChatTestHelpers.GetShelfEntryAsync(os, Brain, id1, ct);
         Assert.NotNull(updated);
         Assert.Equal(3, updated!.LastReadRevision);
         Assert.Equal(2, updated.UnreadCount);
 
-        await directory.MarkRead(id1, 5);
-        Assert.Equal(0, (await directory.GetShelf()).TotalUnread);
+        await UnitChatTestHelpers.ManageShelfAsync(os, Brain, id1, ChatThreadAction.MarkRead, revision: 5, ct: ct);
+        Assert.Equal(0, (await UnitChatTestHelpers.GetShelfAsync(os, Brain, ct: ct)).TotalUnread);
     }
 
     [Fact]
@@ -114,15 +114,15 @@ public sealed class SessionListFacts
     {
         await using var os = CreateOs();
         using var person = AsPerson(os);
-        var directory = TestChatShelf.For(os, Brain);
+        var ct = TestContext.Current.CancellationToken;
 
         var id = "c-" + new string('9', 32);
-        await directory.Create(id, "Private Squad", ThreadTrustPosture.OwnerTrusted, ThreadKind.Squad);
+        await UnitChatTestHelpers.CreateDirectoryThreadAsync(os, Brain, id, "Private Squad", ThreadTrustPosture.OwnerTrusted, ThreadKind.Squad, ct);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => directory.CreateShared("Attempted Downgrade", ThreadKind.SharedRoom, threadKey: id));
+            () => UnitChatTestHelpers.CreateDirectoryThreadAsync(os, Brain, id, "Attempted Downgrade", ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, ct));
 
-        var entry = await directory.Get(id);
+        var entry = await UnitChatTestHelpers.GetShelfEntryAsync(os, Brain, id, ct);
         Assert.NotNull(entry);
         Assert.Equal(ThreadTrustPosture.OwnerTrusted, entry!.TrustPosture);
         Assert.Equal("Private Squad", entry.Title);
@@ -136,6 +136,6 @@ public sealed class SessionListFacts
             JsonSerializerOptions.Web)!;
         Assert.Equal(3, loaded.Revision);
         Assert.Equal("Trip", Assert.Single(loaded.Entries).Title);
-        Assert.Null(loaded.ActiveThreadId);
+        Assert.Equal("main", loaded.ActiveThreadId);
     }
 }

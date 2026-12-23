@@ -14,14 +14,15 @@ internal sealed class ConversationMessagePrep(
 {
     public async Task<(ConversationState? NextState, ConversationEntry Entry, UserMessagePosted? Signal, string? Activity)> PrepareUserMessageAsync(
         ConversationState state, ConversationId convId, string author, bool isSameBrain, BrainId callerBrain,
-        string text, AttachmentRef[]? attachmentsList, string? clientMessageId, EntryId? replyTo, int maxSayChars, ModelId? model = null)
+        string text, AttachmentRef[]? attachmentsList, string? clientMessageId, EntryId? replyTo, int maxSayChars, ModelId? model = null, LoggedEntry[]? dedupLog = null)
     {
         var isShared = state.TrustPosture == ThreadTrustPosture.CrossBrainShared;
         var normalized = isShared ? (text?.Trim() ?? string.Empty) : (text ?? string.Empty);
         ValidateUserMessageInput(normalized, attachmentsList, maxSayChars);
         var speaker = new Participant.Human(new AccountId(author));
         var cleanMsgId = string.IsNullOrWhiteSpace(clientMessageId) ? null : clientMessageId.Trim();
-        if (cleanMsgId is not null && ConversationLog.SaidWithMessageId(state.Log, cleanMsgId, speaker) is { } existing)
+        var searchLog = dedupLog is { Length: > 0 } ? dedupLog : state.Log;
+        if (cleanMsgId is not null && ConversationLog.SaidWithMessageId(searchLog, cleanMsgId, speaker) is { } existing)
         {
             return (null, existing, null, null);
         }
@@ -42,8 +43,10 @@ internal sealed class ConversationMessagePrep(
         string maskedText, ModelId? model, Visibility visibility, UiCardPayload[]? cards, EntryId? replaces)
     {
         var now = clock.GetUtcNow();
-        var displayName = state.Agents.FirstOrDefault(a => string.Equals(a.AgentId, agentHandle, StringComparison.OrdinalIgnoreCase))?.Definition.DisplayName
-            ?? (state.TrustPosture == ThreadTrustPosture.CrossBrainShared ? SharedRoomAgentPolicy.DefaultRoomDisplayName : agentHandle);
+        var displayName = state.TrustPosture == ThreadTrustPosture.CrossBrainShared
+            ? SharedRoomAgentPolicy.DefaultRoomDisplayName
+            : state.Agents.FirstOrDefault(a => string.Equals(a.AgentId, agentHandle, StringComparison.OrdinalIgnoreCase))?.Definition.DisplayName
+                ?? agentHandle;
         var assistant = new Participant.Assistant(agentHandle);
         var entry = new Said(entryId, assistant, now, maskedText, model, replaces, new SenderIdentity(agentHandle, displayName, SenderKind.Agent, state.TrustPosture == ThreadTrustPosture.CrossBrainShared), Visible: visibility);
         var run = (state.ActiveRun is { RunId: var activeId } && activeId == replyId ? state.ActiveRun : new AgentRun(replyId, AgentRunStatus.Completed, "", now)) with

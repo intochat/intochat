@@ -57,6 +57,11 @@ internal static class OllamaCards
 
     internal static Abilities MapCapabilities(string[]? capabilities, string? tagName, string? family, string? template)
     {
+        if (IsEmbeddingTag(tagName, family))
+        {
+            return Abilities.Embed;
+        }
+
         var abilities = Abilities.None;
         if (capabilities is not null)
         {
@@ -74,7 +79,7 @@ internal static class OllamaCards
             }
         }
 
-        if ((abilities & Abilities.Embed) == 0 && !IsEmbeddingTag(tagName, family))
+        if ((abilities & Abilities.Embed) == 0)
         {
             if ((abilities & Abilities.Tools) == 0 && SupportsToolsByTagOrTemplate(tagName, family, template)) { abilities |= Abilities.Tools; }
             if ((abilities & Abilities.Reasoning) == 0 && SupportsReasoningByTagOrFamily(tagName, family)) { abilities |= Abilities.Reasoning; }
@@ -84,7 +89,7 @@ internal static class OllamaCards
     }
 
     private static bool IsEmbeddingTag(string? tagName, string? family)
-        => ContainsAny(tagName, "embed", "bge-") || ContainsAny(family, "embed", "bert");
+        => ContainsAny(tagName, "embed", "bge-", "minilm", "paraphrase-multilingual") || ContainsAny(family, "embed", "bert");
 
     private static bool SupportsToolsByTagOrTemplate(string? tagName, string? family, string? template)
     {

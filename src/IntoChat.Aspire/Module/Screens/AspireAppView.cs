@@ -14,12 +14,12 @@ internal static class AspireAppView
         var (osAState, osBState) = AspireObservatorySnapshot.ParseReplicaPair(obs.ReplicaStatus, obs.ActiveReplica);
         var toolbarStack = BuildToolbarStack(state, obs, osAState, osBState, lastRejection);
         var body = state.IsConfiguredEndpoint
-            ? WebBrowser(state.CurrentUrl, "Aspire Dashboard", key: "aspire-browser", height: 920, automationName: "Aspire Dashboard", chrome: "frameless")
+            ? new WebBrowser("aspire-browser", state.CurrentUrl, "Aspire Dashboard", Height: 920, AutomationName: "Aspire Dashboard", Chrome: "frameless")
             : RenderUnconfiguredObservatory(state, obs, osAState, osBState);
 
-        return AppShell("aspire-shell", sidebar: null, body: body, toolbar: toolbarStack, inspector: null,
-            automationName: "Aspire Dashboard", edgeToEdge: state.IsConfiguredEndpoint,
-            externalUrl: state.IsConfiguredEndpoint ? state.CurrentUrl : "");
+        return new AppShellNode("aspire-shell", Sidebar: null, Body: body, Toolbar: toolbarStack, Inspector: null,
+            AutomationName: "Aspire Dashboard", EdgeToEdge: state.IsConfiguredEndpoint,
+            ExternalUrl: state.IsConfiguredEndpoint ? state.CurrentUrl : "");
     }
 
     private static Node BuildToolbarStack(AspireAppState state, AspireObservatorySnapshot obs, string osA, string osB, Rejected? lastRejection)
@@ -29,8 +29,8 @@ internal static class AspireAppView
         var obsBar = BuildObservatoryBar(state, obs, osA, osB);
         if (!(state.ShowConnectBar && state.IsConfiguredEndpoint)) { return VStack(Space.Xs, toolbar, navRow, obsBar); }
         var connectBar = HStack(Space.Sm,
-            TextField("Aspire Dashboard URL", AspireAppState.DefaultBaseUrl).Key("aspire:url-input").Value(state.BaseUrl).Sends(new AspireConnect()),
-            GhostButton("Close").Key("aspire:close-connect").Small().Sends(new AspireToggleConnect()));
+            Field("Aspire Dashboard URL", FieldKind.Text, AspireAppState.DefaultBaseUrl, "aspire:url-input") with { Value = state.BaseUrl, OnSubmit = Sends(new AspireConnect()) },
+            Button("Close", new AspireToggleConnect(), ButtonVariant.Ghost, key: "aspire:close-connect", small: true));
         return VStack(Space.Xs, toolbar, navRow, obsBar, connectBar);
     }
 
@@ -39,31 +39,35 @@ internal static class AspireAppView
         var status = lastRejection is not null
             ? StatusPill(StatusKind.Error, string.Join(", ", lastRejection.Rules))
             : StatusPill(state.IsConfiguredEndpoint ? StatusKind.Done : StatusKind.Idle, state.EndpointBadge);
-        return AdaptiveToolbar("Aspire Observatory", subtitle: state.Status, actions:
-        [
-            status,
-            GhostButton("Open in Browser").Key("aspire:open-external").Small().Sends(new AspireOpenExternal()).ToNode(),
-            GhostButton("Endpoint", Icons.Sliders).Key("aspire:toggle-connect").Small().Sends(new AspireToggleConnect()).ToNode(),
-            Button("Reload", Icons.RefreshCw).Key("aspire:reload").Small().Sends(new AspireReload()).ToNode(),
-        ], maxVisibleActions: 4, automationName: "Aspire toolbar actions");
+        return HStack(
+            Space.Sm,
+            new Heading("Aspire Observatory", 2, state.Status),
+            new Spacer(0),
+            new ActionRowNode(
+            [
+                status,
+                Button("Open in Browser", new AspireOpenExternal(), ButtonVariant.Ghost, key: "aspire:open-external", small: true),
+                Button("Endpoint", new AspireToggleConnect(), ButtonVariant.Ghost, icon: Icons.Sliders, key: "aspire:toggle-connect", small: true),
+                Button("Reload", new AspireReload(), ButtonVariant.Secondary, icon: Icons.RefreshCw, key: "aspire:reload", small: true),
+            ], MaxVisible: 4, AutomationName: "Aspire toolbar actions"));
     }
 
     private static Node BuildNavRow(AspireAppState state)
     {
-        Node?[] crumbs =
-        [
-            GhostButton("Aspire", "activity").Key("aspire:crumb-root").Small()
-                .Sends(new AspireSelectSection("resources")).ToNode(),
-            GhostButton(AspireAppState.FormatSectionLabel(state.Section)).Key("aspire:crumb-section").Small().Sends(new AspireSelectSection(state.Section)).ToNode(),
-            state.TraceId is { Length: > 0 } tid ? new TagPill($"Trace {AspireAppState.ShortTrace(tid)}", "accent", "git-branch") : null,
-        ];
+        var crumbs = VStack(
+            0,
+            HStack(
+                Space.Xs,
+                Button("Aspire", new AspireSelectSection("resources"), ButtonVariant.Ghost, icon: "activity", key: "aspire:crumb-root", small: true),
+                Button(AspireAppState.FormatSectionLabel(state.Section), new AspireSelectSection(state.Section), ButtonVariant.Ghost, key: "aspire:crumb-section", small: true),
+                state.TraceId is { Length: > 0 } tid ? new TagPill($"Trace {AspireAppState.ShortTrace(tid)}", "accent", "git-branch") : null));
         Node[] sectionPills =
         [
             BuildSectionPill("resources", "Resources", state.Section), BuildSectionPill("traces", "Traces", state.Section),
             BuildSectionPill("structuredlogs", "Structured Logs", state.Section), BuildSectionPill("consolelogs", "Console", state.Section),
             BuildSectionPill("metrics", "Metrics", state.Section),
         ];
-        return HStack(Space.Sm, Breadcrumb([.. crumbs]), FlexSpacer(), OverflowSafeActionRow(sectionPills, maxVisible: 5, automationName: "Aspire sections"));
+        return HStack(Space.Sm, crumbs, new Spacer(0), new ActionRowNode(sectionPills, MaxVisible: 5, AutomationName: "Aspire sections"));
     }
 
     private static Node BuildObservatoryBar(AspireAppState state, AspireObservatorySnapshot obs, string osAState, string osBState)
@@ -77,9 +81,9 @@ internal static class AspireAppView
             StatusPill(obs.PoolConnected ? (obs.ActiveCompartments > 0 ? StatusKind.Working : StatusKind.Done) : StatusKind.Idle, obs.PoolLimitFormatted()),
             StatusPill(obs.CiRunnersReachable ? (obs.CiRunnersPaused ? StatusKind.NeedsYou : (obs.CiRunnersActivePods > 0 ? StatusKind.Working : StatusKind.Done)) : StatusKind.Idle, obs.CiRunnersFormatted()),
             StatusPill(obs.CompiledVennHeadCount > 0 ? StatusKind.Done : StatusKind.Idle, string.Create(CultureInfo.InvariantCulture, $"Venn · {obs.CompiledVennHeadCount} heads · v{obs.LatestAutoCompileVersion} · {(obs.RecentGiReceipts ?? []).Length} receipts")),
-            FlexSpacer(),
+            new Spacer(0),
             BuildRollStatusPill(state.LastRollKernelStatus),
-            OverflowSafeActionRow(BuildObservatoryActions(obs), maxVisible: 4, automationName: "Observatory actions"));
+            new ActionRowNode(BuildObservatoryActions(obs), MaxVisible: 4, AutomationName: "Observatory actions"));
     }
 
     private static Node? BuildRollStatusPill(string? rollStatus)
@@ -89,12 +93,12 @@ internal static class AspireAppView
 
     private static Node[] BuildObservatoryActions(AspireObservatorySnapshot obs) =>
     [
-        GhostButton("Refresh Stats", Icons.Sparkles).Key("aspire:refresh-observatory").Small().Sends(new AspireRefreshObservatory()).ToNode(),
+        Button("Refresh Stats", new AspireRefreshObservatory(), ButtonVariant.Ghost, icon: Icons.Sparkles, key: "aspire:refresh-observatory", small: true),
         obs.CiRunnersPaused
-            ? GhostButton("Resume CI", "play").Key("aspire:ci-resume").Small().Sends(new AspireResumeCiRunners()).ToNode()
-            : GhostButton("Pause CI", "pause").Key("aspire:ci-pause").Small().Sends(new AspirePauseCiRunners("operator_pause")).ToNode(),
-        GhostButton("Unlock CI (pin-vault)", Icons.KeyRound).Key("aspire:ci-unlock").Small().Sends(new AspireUnlockCiRunners()).ToNode(),
-        Button("roll-kernel", Icons.RefreshCw).Key("aspire:roll-kernel").Small().Sends(new AspireRollKernel(AspireApp.ResolveDefaultRollKernelTarget(obs))).ToNode(),
+            ? Button("Resume CI", new AspireResumeCiRunners(), ButtonVariant.Ghost, icon: "play", key: "aspire:ci-resume", small: true)
+            : Button("Pause CI", new AspirePauseCiRunners("operator_pause"), ButtonVariant.Ghost, icon: "pause", key: "aspire:ci-pause", small: true),
+        Button("Unlock CI (pin-vault)", new AspireUnlockCiRunners(), ButtonVariant.Ghost, icon: Icons.KeyRound, key: "aspire:ci-unlock", small: true),
+        Button("roll-kernel", new AspireRollKernel(AspireApp.ResolveDefaultRollKernelTarget(obs)), ButtonVariant.Secondary, icon: Icons.RefreshCw, key: "aspire:roll-kernel", small: true),
     ];
 
     private static Node RenderUnconfiguredObservatory(AspireAppState state, AspireObservatorySnapshot obs, string osAState, string osBState)
@@ -102,48 +106,69 @@ internal static class AspireAppView
         var giSummary = string.Create(CultureInfo.InvariantCulture, $"S1 {obs.System1OffloadPercent:0.#}% · D_B {obs.FractalDimension:0.##} · {obs.PromotedRuleCount} rule(s) · {obs.KnotCount} knot(s) · {obs.MeanGateLatencyMs:0.##} ms");
         var pinSummary = obs.PinVaultTotalCount > 0 ? string.Create(CultureInfo.InvariantCulture, $"{obs.PinVaultStatus} ({obs.PinVaultUnlockedCount}/{obs.PinVaultTotalCount})") : obs.PinVaultStatus;
         var targetSummary = state.TraceId is { Length: > 0 } tid ? $"{AspireAppState.FormatSectionLabel(state.Section)} · Trace {AspireAppState.ShortTrace(tid)}" : AspireAppState.FormatSectionLabel(state.Section);
-        var setupCard = Card("Connect .NET Aspire Dashboard", "No external Aspire Dashboard URL is configured. Enter your http:// or https:// Aspire endpoint below, or monitor live Sovereign Kernel Observatory telemetry.")
+        var setupCard = new Card(
+            "Connect .NET Aspire Dashboard",
+            "No external Aspire Dashboard URL is configured. Enter your http:// or https:// Aspire endpoint below, or monitor live Sovereign Kernel Observatory telemetry.",
             [
-            VStack(Space.Md,
-                ErrorBoundaryCard("Aspire Dashboard endpoint not connected", "The embedded .NET Aspire Dashboard is not configured or reachable yet. Connect an http:// or https:// endpoint below, or inspect live Sovereign Kernel telemetry.",
-                    detail: $"Candidate URL: {state.BaseUrl}\nTarget section: {targetSummary}", retryLabel: "Refresh Stats", retryCommand: Sends(new AspireRefreshObservatory())),
-                BuildUnconfiguredMetricGrid(obs, osAState, osBState, pinSummary),
-                HStack(Space.Sm, TextField("Aspire Dashboard URL", AspireAppState.DefaultBaseUrl).Key("aspire:url-input").Value(state.BaseUrl).Sends(new AspireConnect()),
-                    PrimaryButton("Connect Aspire", "plug").Key("aspire:connect-submit").Small().Sends(new AspireConnect(state.BaseUrl))),
-                RecordCard("Sovereign Kernel Observatory", "Live Kernel & GI Resonance Metrics",
-                    [new("GI Resonance", giSummary), new("Kernel Replicas", $"os-a: {osAState} · os-b: {osBState}"), new("Pin Vault", pinSummary), new("Operator Pool", obs.PoolLimitFormatted()), new("CI Runner Pool", obs.CiRunnersFormatted()), new("Target View", targetSummary)]),
-                RecordCard("Brain / GI Observatory", "Venn Heads, Auto-Recompile & Live Turn Receipts", [.. BuildBrainObservatoryRows(obs)]))];
-        return new Column([new Row([FlexSpacer(), setupCard, FlexSpacer()]) { Extents = [0, 760, 0] }]) { Padding = 32 };
+                VStack(
+                    Space.Md,
+                    new ErrorBoundaryNode(
+                        "Aspire Dashboard endpoint not connected",
+                        "The embedded .NET Aspire Dashboard is not configured or reachable yet. Connect an http:// or https:// endpoint below, or inspect live Sovereign Kernel telemetry.",
+                        Detail: $"Candidate URL: {state.BaseUrl}\nTarget section: {targetSummary}",
+                        Retry: Button("Refresh Stats", new AspireRefreshObservatory(), ButtonVariant.Secondary, key: "aspire:retry")),
+                    BuildUnconfiguredMetricGrid(obs, osAState, osBState, pinSummary),
+                    HStack(
+                        Space.Sm,
+                        Field("Aspire Dashboard URL", FieldKind.Text, AspireAppState.DefaultBaseUrl, "aspire:url-input") with { Value = state.BaseUrl, OnSubmit = Sends(new AspireConnect()) },
+                        Button("Connect Aspire", new AspireConnect(state.BaseUrl), ButtonVariant.Primary, icon: "plug", key: "aspire:connect-submit", small: true)),
+                    new DataTable(
+                        "Sovereign Kernel Observatory",
+                        ["Metric", "Value"],
+                        [
+                            ["GI Resonance", giSummary],
+                            ["Kernel Replicas", $"os-a: {osAState} · os-b: {osBState}"],
+                            ["Pin Vault", pinSummary],
+                            ["Operator Pool", obs.PoolLimitFormatted()],
+                            ["CI Runner Pool", obs.CiRunnersFormatted()],
+                            ["Target View", targetSummary],
+                        ]),
+                    new DataTable(
+                        "Brain / GI Observatory",
+                        ["Item", "Detail"],
+                        BuildBrainObservatoryRows(obs)))
+            ]);
+        return new Column([new Row([new Spacer(0), setupCard, new Spacer(0)]) { Extents = [0, 760, 0] }]) { Padding = 32 };
     }
 
     private static Node BuildUnconfiguredMetricGrid(AspireObservatorySnapshot obs, string osAState, string osBState, string pinSummary)
-        => Grid(4, Space.Sm)[
-            MetricTile("aspire-s1", "aspire", "System 1 Offload", string.Create(CultureInfo.InvariantCulture, $"{obs.System1OffloadPercent:0.#}%"), delta: $"D_B {obs.FractalDimension:0.##}", deltaTone: "accent", statusLabel: $"{obs.PromotedRuleCount} rules", statusTone: obs.PromotedRuleCount > 0 ? "done" : "neutral"),
-            MetricTile("aspire-replicas", "aspire", "Kernel Replicas", $"{osAState} / {osBState}", statusLabel: obs.ActiveReplica, statusTone: ReplicaStatusKind(osAState) == StatusKind.Done ? "done" : "neutral"),
-            MetricTile("aspire-pinvault", "aspire", "Pin Vault", pinSummary, statusLabel: obs.PinVaultStatus, statusTone: obs.PinVaultUnlockedCount > 0 ? "done" : "neutral"),
-            MetricTile("aspire-pool", "aspire", "Operator Pool", obs.PoolConnected ? $"{obs.ActiveCompartments} active" : "Offline", delta: $"{obs.ParkedCompartments} parked", statusLabel: obs.PoolConnected ? "Connected" : "Idle", statusTone: obs.PoolConnected ? "done" : "neutral")
-        ];
+        => Grid(
+            4,
+            Space.Sm,
+            new MetricTileNode("aspire-s1", "aspire", "System 1 Offload", string.Create(CultureInfo.InvariantCulture, $"{obs.System1OffloadPercent:0.#}%"), Delta: $"D_B {obs.FractalDimension:0.##}", DeltaTone: "accent", StatusLabel: $"{obs.PromotedRuleCount} rules", StatusTone: obs.PromotedRuleCount > 0 ? "done" : "neutral"),
+            new MetricTileNode("aspire-replicas", "aspire", "Kernel Replicas", $"{osAState} / {osBState}", StatusLabel: obs.ActiveReplica, StatusTone: ReplicaStatusKind(osAState) == StatusKind.Done ? "done" : "neutral"),
+            new MetricTileNode("aspire-pinvault", "aspire", "Pin Vault", pinSummary, StatusLabel: obs.PinVaultStatus, StatusTone: obs.PinVaultUnlockedCount > 0 ? "done" : "neutral"),
+            new MetricTileNode("aspire-pool", "aspire", "Operator Pool", obs.PoolConnected ? $"{obs.ActiveCompartments} active" : "Offline", Delta: $"{obs.ParkedCompartments} parked", StatusLabel: obs.PoolConnected ? "Connected" : "Idle", StatusTone: obs.PoolConnected ? "done" : "neutral"));
 
-    private static List<RecordFieldNode> BuildBrainObservatoryRows(AspireObservatorySnapshot obs)
+    private static List<IReadOnlyList<string>> BuildBrainObservatoryRows(AspireObservatorySnapshot obs)
     {
         var recent = obs.RecentGiReceipts ?? [];
-        var rows = new List<RecordFieldNode>(4 + recent.Length)
+        var rows = new List<IReadOnlyList<string>>(4 + recent.Length)
         {
-            new("Venn Heads", string.Create(CultureInfo.InvariantCulture, $"{obs.CompiledVennHeadCount} compiled · auto-compile v{obs.LatestAutoCompileVersion}")),
-            new("Auto-Recompile", string.Create(CultureInfo.InvariantCulture, $"{obs.AutoRecompileCount} recompile trigger(s) · {recent.Length} recent receipt(s)")),
+            new[] { "Venn Heads", string.Create(CultureInfo.InvariantCulture, $"{obs.CompiledVennHeadCount} compiled · auto-compile v{obs.LatestAutoCompileVersion}") },
+            new[] { "Auto-Recompile", string.Create(CultureInfo.InvariantCulture, $"{obs.AutoRecompileCount} recompile trigger(s) · {recent.Length} recent receipt(s)") },
         };
         foreach (var r in recent.TakeLast(4).Reverse())
         {
             var shortId = r.TurnId.Length > 8 ? r.TurnId[..8] : r.TurnId;
-            rows.Add(new($"Turn {shortId}", string.Create(CultureInfo.InvariantCulture, $"{r.ExecutionPath} · {r.DecisionGateMode} · {r.ActiveVennHeadId ?? "base"} -> {r.SelectedRoute} · {r.WokenZettelCount} Zettels · {r.GateLatencyMs:0.##}ms · {r.EstimatedTokensOffloaded} tok · {r.OutcomeStatus}")));
+            rows.Add([$"Turn {shortId}", string.Create(CultureInfo.InvariantCulture, $"{r.ExecutionPath} · {r.DecisionGateMode} · {r.ActiveVennHeadId ?? "base"} -> {r.SelectedRoute} · {r.WokenZettelCount} Zettels · {r.GateLatencyMs:0.##}ms · {r.EstimatedTokensOffloaded} tok · {r.OutcomeStatus}")]);
         }
 
         return rows;
     }
 
     private static Node BuildSectionPill(string sectionId, string label, string activeSection)
-        => (string.Equals(sectionId, activeSection, StringComparison.Ordinal) ? PrimaryButton(label) : GhostButton(label))
-            .Key($"aspire:section:{sectionId}").Small().Sends(new AspireSelectSection(sectionId));
+        => Button(label, new AspireSelectSection(sectionId), string.Equals(sectionId, activeSection, StringComparison.Ordinal) ? ButtonVariant.Primary : ButtonVariant.Ghost, key: $"aspire:section:{sectionId}", small: true);
 
     private static StatusKind ReplicaStatusKind(string state) => state.Trim().ToLowerInvariant() switch
     {

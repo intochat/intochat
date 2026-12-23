@@ -227,12 +227,12 @@ extension _ChartCardPlots on _ChartCardState {
                                           Text(d.full(v), style: labelStyle),
                                         ],
                                       ),
-                                    if (d.change(hi) case final ch?) ...[
+                                    if (d.changeDelta(hi) case final ch?) ...[
                                       const SizedBox(height: 3),
                                       Text(
-                                        ch == 'same'
+                                        ch.isSame
                                             ? 'Same as ${d.compareName}'
-                                            : '$ch on ${d.compareName}',
+                                            : '${ch.text} on ${d.compareName}',
                                         style: UiType.textStyle(
                                           11.5,
                                           color: c.textMuted,

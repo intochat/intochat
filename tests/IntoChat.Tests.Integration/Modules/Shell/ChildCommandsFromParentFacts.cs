@@ -94,7 +94,7 @@ public sealed class ChildCommandsFromParentFacts(GuardProbeFixture fixture) : IC
         var refused = await Assert.ThrowsAnyAsync<Exception>(() => runtime.Get<IScreen>(child).Dispatch(new Command(".", "guard-probe.ping")));
         await runtime.Idle();
 
-        Assert.Contains(ControlProps.NotFromParent, refused.ToString(), StringComparison.Ordinal);
+        Assert.Contains("control.notFromParent", refused.ToString(), StringComparison.Ordinal);
         Assert.Contains("pings=0", (await runtime.Get<IScreen>(child).Read())!.View.GetRawText(), StringComparison.Ordinal);
     }
 
@@ -109,7 +109,7 @@ public sealed class ChildCommandsFromParentFacts(GuardProbeFixture fixture) : IC
         await meddler.Dispatch(new Command(".", "guard-probe.meddle", JsonSerializer.SerializeToElement(new GuardProbeMeddle(child.ToString()), JsonSerializerOptions.Web)));
         await runtime.Idle();
 
-        Assert.Contains($"refusal={ControlProps.NotFromParent}", (await meddler.Read())!.View.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("refusal=control.notFromParent", (await meddler.Read())!.View.GetRawText(), StringComparison.Ordinal);
         Assert.Contains("pings=0", (await runtime.Get<IScreen>(child).Read())!.View.GetRawText(), StringComparison.Ordinal);
     }
 

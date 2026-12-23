@@ -111,8 +111,11 @@ internal static class PatternConsolidator
             var component = CollectConnectedComponent(arena, seed, activeSet, visited);
             if (component.Count < 2) { continue; }
             var ids = component.Select(i => arena._meta[i].Id).OrderBy(static s => s, StringComparer.Ordinal).ToArray();
+            var level = component.Any(i => arena._meta[i].HierarchyLevel == 0)
+                ? 0
+                : component.Max(i => (int)arena._meta[i].HierarchyLevel);
             discovered.Add(MergeOrRegisterPattern(arena, ids, component.Average(i => arena._nodes[i].Activation),
-                ComputeComponentCohesion(arena, component), component.Max(i => (int)arena._meta[i].HierarchyLevel)));
+                ComputeComponentCohesion(arena, component), level));
         }
         return discovered;
     }

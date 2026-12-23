@@ -1,6 +1,7 @@
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
+
 import '../chat_helpers.dart';
 
 bool isChatStallOrTimeoutError(ErrorLineNode error) {

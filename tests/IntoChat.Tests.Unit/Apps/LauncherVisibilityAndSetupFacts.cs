@@ -66,7 +66,6 @@ public sealed class LauncherVisibilityAndSetupFacts
         using var person = IntoChat.Tests.TestEdge.Authority.Enter(
             IntoChat.Tests.TestEdge.Authority.Person("local", "local", OwnerBrain));
         RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
-        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Apps.Data.DataStudioApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly.ManifestModule.ModuleHandle);
         CompiledApps.Register(typeof(DependentProbeScreen), static () => DependentProbeScreen.Bundle);
         CompiledApps.Register(typeof(ConcreteDependentProbeScreen), static () => ConcreteDependentProbeScreen.Bundle);
@@ -191,7 +190,7 @@ public sealed class LauncherVisibilityAndSetupFacts
             Assert.Contains("devui:switch-enabled-section", disabledJson, StringComparison.Ordinal);
             Assert.DoesNotContain("\"kind\":\"webBrowser\"", disabledJson, StringComparison.Ordinal);
 
-            await screen.Click("devui:section:overview");
+            await screen.Request(new DevUiSelectSection("overview"));
             await os.Idle();
             var orleansView = await screen.Open();
             Assert.Contains("\"kind\":\"webBrowser\"", orleansView!.View.GetRawText(), StringComparison.Ordinal);
@@ -201,7 +200,6 @@ public sealed class LauncherVisibilityAndSetupFacts
         await using (var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain))
         {
             os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
-            os.Register<FormNeuron>();
             os.Register<LinearApp>();
 
             var linearView = await os.Get<IScreen>(new NeuronId(OwnerBrain, "app.linear", "default")).Open();
@@ -231,7 +229,7 @@ public sealed class LauncherVisibilityAndSetupFacts
             string.Empty,
             new Dictionary<string, string>(StringComparer.Ordinal));
 
-        protected override View Render(ProbeState state) => new("Dependent Probe", Kit.Text("probe").ToNode());
+        protected override View Render(ProbeState state) => new("Dependent Probe", new IntoChat.UI.Text("probe"));
     }
 
     [Neuron("app.concrete-dependent-probe")]
@@ -246,7 +244,7 @@ public sealed class LauncherVisibilityAndSetupFacts
             string.Empty,
             new Dictionary<string, string>(StringComparer.Ordinal));
 
-        protected override View Render(ProbeState state) => new("Concrete Dependent Probe", Kit.Text("probe").ToNode());
+        protected override View Render(ProbeState state) => new("Concrete Dependent Probe", new IntoChat.UI.Text("probe"));
     }
 
     [Neuron("app.bare-contract-probe")]
@@ -261,7 +259,7 @@ public sealed class LauncherVisibilityAndSetupFacts
             string.Empty,
             new Dictionary<string, string>(StringComparer.Ordinal));
 
-        protected override View Render(ProbeState state) => new("Bare Contract Probe", Kit.Text("probe").ToNode());
+        protected override View Render(ProbeState state) => new("Bare Contract Probe", new IntoChat.UI.Text("probe"));
     }
 
     private sealed record ProbeState;

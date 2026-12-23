@@ -48,7 +48,7 @@ internal sealed partial class ProviderClientBuilder
 
     private async Task<IChatClient> CreateDeviceChatClientAsync(ResolvedModel resolved, CancellationToken ct)
     {
-        if (HasProfileEndpoint(resolved) && resolved.Endpoint is { Length: > 0 } profileEndpoint)
+        if (HasProfileEndpoint() && resolved.Endpoint is { Length: > 0 } profileEndpoint)
         {
             var uri = new Uri(profileEndpoint, UriKind.Absolute);
             return new OpenAIClient(new ApiKeyCredential("local"), new OpenAIClientOptions { Endpoint = uri })
@@ -68,7 +68,7 @@ internal sealed partial class ProviderClientBuilder
             resolved.Provider, resolved.Model, egressHost, Credentials, brain, resolved.Endpoint, ct).ConfigureAwait(false);
     }
 
-    private static bool HasProfileEndpoint(ResolvedModel resolved) => false;
+    private static bool HasProfileEndpoint() => false;
 
     private sealed class NonDisposingChatClient(IChatClient inner) : DelegatingChatClient(inner)
     {

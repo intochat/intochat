@@ -4,7 +4,8 @@ using IntoChat.Neurons;
 using IntoChat.Operations;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.ArtCraft;
-using Microsoft.Extensions.Options;
+using IntoChat.Modules.Configuration;
+using IntoChat.Capabilities.Storage;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -17,7 +18,7 @@ internal sealed partial class ArtCraftTools(
     ILogger<ArtCraftTools> logger,
     IStorageMounts? broker = null,
     IOperationsQuery? operations = null,
-    IOptions<ArtCraftModuleOptions>? artCraftOptions = null,
+    IConfiguration? configuration = null,
     IStudioDocumentNotifier? notifier = null,
     TimeProvider? timeProvider = null) : KernelToolBase(caller, logger)
 {
@@ -30,11 +31,19 @@ internal sealed partial class ArtCraftTools(
 
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
-    private ArtCraftModuleOptions Options => artCraftOptions?.Value ?? new ArtCraftModuleOptions();
+    private IConfigurationSection? ArtCraftOptionsSection
+        => configuration?.GetSection(ModuleConfiguration.ModuleOptionsSection("artcraft"));
 
-    private string MountRoot => string.IsNullOrWhiteSpace(Options.WorkspaceMountRoot)
-        ? ArtCraftWorkspaceMount.DefaultMountRoot
-        : Options.WorkspaceMountRoot.Trim().Replace('\\', '/').TrimEnd('/');
+    private string MountRoot
+    {
+        get
+        {
+            var raw = ArtCraftOptionsSection?["WorkspaceMountRoot"];
+            return string.IsNullOrWhiteSpace(raw)
+                ? ArtCraftWorkspaceMount.DefaultMountRoot
+                : raw.Trim().Replace('\\', '/').TrimEnd('/');
+        }
+    }
 
     private IArtCraftStudio Studio(BrainId brainId)
         => brain.Get<IArtCraftStudio>(new NeuronId(brainId, "artcraft.studio", IArtCraftStudio.StudioKey));
@@ -45,11 +54,13 @@ internal sealed partial class ArtCraftTools(
         {
             cancellationToken.ThrowIfCancellationRequested();
             var stamped = StampNonGuest(StudiosListName);
-            var opts = Options;
+            var section = ArtCraftOptionsSection;
+            var hostEnabled = !bool.TryParse(section?["Host"], out var h) || h;
+            var hasBaseUrl = !string.IsNullOrWhiteSpace(section?["BaseUrl"]);
             var items = ArtCraftCatalog.All
                 .Select(d => new ArtCraftStudioSummary(
                     d.Id, d.Title, d.Subtitle, d.Category, d.WebReleaseVersion ?? string.Empty,
-                    d.HasUpstreamMcp, opts.Host && d.HasUpstreamMcp && opts.ResolveMcpUrl(d.Studio) is not null,
+                    d.HasUpstreamMcp, hostEnabled && d.HasUpstreamMcp && (hasBaseUrl || !string.IsNullOrWhiteSpace(section?[$"Studios:{d.Studio}"])),
                     d.StaticWebPath, d.DefaultDocument, d.SupportedExtensions))
                 .ToArray();
             return Task.FromResult(McpToolResults.Json(

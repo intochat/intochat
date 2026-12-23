@@ -50,8 +50,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Modules.AI.Models.Abilities>(services);
         AddEnum<IntoChat.Modules.AI.Models.Tier>(services);
         AddEnum<IntoChat.Modules.AI.Models.ModelRole>(services);
-        AddEnum<IntoChat.Modules.AI.Resonance.CurriculumSplit>(services);
-        AddNullableValue<IntoChat.Modules.AI.Resonance.CurriculumSplit>(services);
         AddEnum<IntoChat.Modules.AI.Voice.TranscriptionFormats>(services);
         AddEnum<IntoChat.Jobs.JobStatus>(services);
         AddNullableValue<IntoChat.Jobs.JobStatus>(services);
@@ -89,7 +87,6 @@ internal static partial class OrleansAotResponses
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]
     private static void RegisterInfraAndModuleEnums(IServiceCollection services)
     {
-        AddEnum<IntoChat.Host.Webhooks.WebhookOutcome>(services);
         AddEnum<IntoChat.Modules.AI.Connections.InferenceNodeKind>(services);
         AddEnum<IntoChat.Modules.AI.Connections.NodeCapabilities>(services);
         AddEnum<IntoChat.Modules.AI.Memory.SessionBlockStatus>(services);
@@ -99,7 +96,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Modules.Apps.DevBox.DevBoxLifecycleState>(services);
         AddEnum<IntoChat.Modules.Apps.DevBox.DevBoxPlacementKind>(services);
         AddEnum<IntoChat.Modules.Apps.Flows.EngineeringHarnessKind>(services);
-        AddEnum<IntoChat.Modules.Apps.FriendRequestStatus>(services);
         AddEnum<IntoChat.Modules.Apps.Scripts.BehaviorMountStatus>(services);
         AddEnum<IntoChat.Modules.Apps.Tasks.TaskStatus>(services);
         AddEnum<IntoChat.Modules.Devices.ComputeConsentMode>(services);
@@ -120,9 +116,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.CiRunners.CiRunnerSlotTier>(services);
         AddEnum<IntoChat.CiRunners.CiRunnerPodState>(services);
         AddEnum<IntoChat.Modules.AI.Memory.KnowledgeIngestStatus>(services);
-        AddEnum<IntoChat.Modules.Apps.Packages.PackageKind>(services);
-        AddEnum<IntoChat.Modules.Apps.Packages.PackageSettingScope>(services);
-        AddEnum<IntoChat.Modules.Apps.Packages.PackageSettingType>(services);
         AddEnum<IntoChat.Modules.Apps.SkillVisibility>(services);
         AddNullableValue<IntoChat.Modules.Apps.SkillVisibility>(services);
         AddEnum<IntoChat.Capabilities.Mesh.CapabilityGrantFailure>(services);
@@ -134,6 +127,8 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Capabilities.Identity.GrantMode>(services);
         AddEnum<IntoChat.Capabilities.Identity.MemberRole>(services);
         AddEnum<IntoChat.Capabilities.Secrets.SecretStatus>(services);
+        AddEnum<IntoChat.Software.SoftwareIsolation>(services);
+        AddNullableValue<IntoChat.Software.SoftwareIsolation>(services);
         AddEnum<IntoChat.UI.AppLaunch>(services);
     }
 
@@ -161,8 +156,6 @@ internal static partial class OrleansAotResponses
         AddNullableValue<IntoChat.Capabilities.Mesh.CapabilityGrantDecision>(services);
         AddValue<IntoChat.Capabilities.Mesh.ShardCid>(services);
         AddNullableValue<IntoChat.Capabilities.Mesh.ShardCid>(services);
-        AddValue<IntoChat.Modules.AI.OrchestrationId>(services);
-        AddNullableValue<IntoChat.Modules.AI.OrchestrationId>(services);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]

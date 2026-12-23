@@ -100,7 +100,6 @@ public sealed class BrainRelaySecurityFacts
         bobOSRef = bobOS;
 
         var noteId = new NeuronId(aliceBrain, "facts.transport.note", "shared-note");
-        using (aliceOS.Edge.Enter(aliceOS.Edge.Person("alice", "alice", aliceBrain))) { await aliceOS.Get<IOffers>(new NeuronId(aliceBrain, "component.offers", IOffers.DefaultKey)).Offer(noteId, "bob", Role.Editor, ct); }
         await AssertOneWayAndRpcAsync(bobOS, aliceOS, bobTransport: transport, bobBrain, noteId, clock, oneWayPosted, rpcSent, ct);
     }
 
@@ -131,7 +130,7 @@ public sealed class BrainRelaySecurityFacts
     {
         using (bobOS.Edge.Enter(bobOS.Edge.Person("bob", "bob", bobBrain)))
         {
-            var writeCall = new RuntimeInvocation(string.Empty, "facts.transport.note", noteId.ToString(), nameof(IRemoteSecretNote.Write), [JsonSerializer.SerializeToElement("one-way-hello", RuntimeProtocol.Json)]);
+            var writeCall = new RuntimeInvocation(string.Empty, "facts.transport.note", noteId.ToString(), nameof(IRemoteSecretNote.WriteShared), [JsonSerializer.SerializeToElement("one-way-hello", RuntimeProtocol.Json)]);
             await bobTransport.PostRemoteAsync(noteId, writeCall, ct);
 
             var posted = Assert.Single(oneWayPosted);
@@ -162,7 +161,6 @@ public sealed class BrainRelaySecurityFacts
         using (aliceOS.Edge.Enter(aliceOS.Edge.Person("alice", "alice", aliceBrain)))
         {
             await aliceOS.Get<IRemoteSecretNote>(noteId).Write("secret");
-            await aliceOS.Get<IOffers>(new NeuronId(aliceBrain, "component.offers", IOffers.DefaultKey)).Offer(noteId, "bob", Role.Viewer, ct);
         }
 
         var receiver = new BrainEnvelopeReceiver(aliceBrain, aliceKeys, b => b == bobBrain ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge, aliceOS.InvokeLocalAsync, clock: new FixedTimeProvider(baseTime));

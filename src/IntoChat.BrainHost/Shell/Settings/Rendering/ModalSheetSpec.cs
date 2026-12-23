@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
 using static IntoChat.UI.Kit;
 
@@ -25,7 +26,9 @@ internal sealed record ModalSheetSpec(
             "Apply",
             $"Configure {sheet}");
 
-    internal FormProps ToFormProps() => new(Inputs, SubmitLabel, AutomationName: AutomationName, OnSubmit: Sends(new SettingsSubmitSheet(Id)));
+    internal Node BuildForm(string formKey, Func<string, FormInput[], string, string, Command?, bool, Node>? form)
+        => form?.Invoke(formKey, Inputs, SubmitLabel, AutomationName, Sends(new SettingsSubmitSheet(Id)), true)
+           ?? SettingsControls.RenderForm(formKey, Inputs, SubmitLabel, AutomationName, Sends(new SettingsSubmitSheet(Id)));
 
     private static FrozenDictionary<string, ModalSheetSpec> BuildSpecs() => new Dictionary<string, ModalSheetSpec>(StringComparer.Ordinal)
     {
@@ -55,14 +58,13 @@ internal sealed record ModalSheetSpec(
             "Export a portable JSON archive of this brain's settings, profile, and deployed Synapse units, or restore from JSON.",
             [new FormInput("archiveJson", "Restore archive JSON (optional)", FormFieldKind.Multiline, Placeholder: "Paste portable brain archive JSON…", MaxLength: 262_144)],
             "Restore archive", "Restore brain archive",
-            static () => [PrimaryButton("Export fresh archive", "download").Key("settings:sheet:export-now").Small().Sends(new SettingsExportBrain()).ToNode()]),
+            static () => [Kit.Button("Export fresh archive", new SettingsExportBrain(), ButtonVariant.Primary, "download", "settings:sheet:export-now", small: true)]),
         ["confirm-delete"] = new(
             "confirm-delete", "Reset this brain",
             "Two-step confirmation required: type RESET to confirm resetting this brain and revoking active sessions.",
             [new FormInput("confirmation", "Type RESET to confirm", Placeholder: "RESET", MaxLength: 16)],
             "Confirm reset", "Confirm brain reset",
-            static () => [DangerPrimaryButton("Reset brain now", Icons.Trash2).Key("settings:sheet:confirm-delete-cta").Small()
-                .Sends(new SettingsSubmitSheet("confirm-delete", new Dictionary<string, string> { ["confirmation"] = "RESET" })).ToNode()]),
+            static () => [Kit.Button("Reset brain now", new SettingsSubmitSheet("confirm-delete", new Dictionary<string, string> { ["confirmation"] = "RESET" }), ButtonVariant.DangerPrimary, Icons.Trash2, "settings:sheet:confirm-delete-cta", small: true)]),
         ["conflict"] = new(
             "conflict", "File name conflicts",
             "Choose how Files resolves conflicting names during uploads and moves.",
@@ -70,9 +72,9 @@ internal sealed record ModalSheetSpec(
             "Save conflict policy", "File conflict policy",
             static () =>
             [
-                SoftButton("Fail on conflict", "shield-alert").Key("settings:sheet:conflict-fail").Small().Sends(new SettingsSetConflictPolicy("fail")).ToNode(),
-                SoftButton("Keep both (rename)", "copy").Key("settings:sheet:conflict-rename").Small().Sends(new SettingsSetConflictPolicy("rename")).ToNode(),
-                SoftButton("Replace existing", "refresh-cw").Key("settings:sheet:conflict-overwrite").Small().Sends(new SettingsSetConflictPolicy("overwrite")).ToNode(),
+                Kit.Button("Fail on conflict", new SettingsSetConflictPolicy("fail"), ButtonVariant.Soft, "shield-alert", "settings:sheet:conflict-fail", small: true),
+                Kit.Button("Keep both (rename)", new SettingsSetConflictPolicy("rename"), ButtonVariant.Soft, "copy", "settings:sheet:conflict-rename", small: true),
+                Kit.Button("Replace existing", new SettingsSetConflictPolicy("overwrite"), ButtonVariant.Soft, "refresh-cw", "settings:sheet:conflict-overwrite", small: true),
             ]),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 }

@@ -105,15 +105,15 @@ class BrainSessionController extends ChangeNotifier {
     }
   }
 
-  static const _settingsContract = 'IntoChat.OS.Modules.Apps.IUserSettings';
+  static const _settingsContract = 'IntoChat.Modules.Apps.IUserSettings';
   static const _profileContract = 'os.profile';
-  static const _presenceContract = 'IntoChat.OS.Modules.Apps.IPresence';
+  static const _presenceContract = 'IntoChat.Modules.Apps.IPresence';
   static const _approvalsContract =
-      'IntoChat.OS.Modules.Apps.Approvals.IApprovals';
+      'IntoChat.Modules.Apps.Approvals.IApprovals';
   static const _notificationsContract =
-      'IntoChat.OS.Modules.Notifications.INotificationsInbox';
+      'IntoChat.Modules.Notifications.INotificationsInbox';
   static const _debuggerContract =
-      'IntoChat.OS.Modules.Apps.Debugger.IDebuggerReads';
+      'IntoChat.Modules.Apps.Debugger.IDebuggerReads';
 
   final UiAppearanceProjection preferences = UiAppearanceProjection();
 

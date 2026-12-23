@@ -24,10 +24,11 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     private readonly string? _self;
     private readonly AspireOptions _options;
     private readonly CandidateReportSelfUpgradeLeaseVerifier? _leaseVerifier;
+    private readonly CallerAuthority? _edge;
 
     public AspireNeuron(
         AspireHostStore? store = null, IAspireRuntimeBridge? bridge = null, AspireInstance? self = null,
-        IOptions<AspireOptions>? options = null, CandidateReportSelfUpgradeLeaseVerifier? leaseVerifier = null, ILogger<AspireNeuron>? logger = null)
+        IOptions<AspireOptions>? options = null, CandidateReportSelfUpgradeLeaseVerifier? leaseVerifier = null, ILogger<AspireNeuron>? logger = null, CallerAuthority? edge = null)
     {
         _store = store;
         _bridge = bridge;
@@ -35,6 +36,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         _options = options?.Value ?? new AspireOptions();
         _leaseVerifier = leaseVerifier;
         _logger = (ILogger?)logger ?? NullLogger<AspireNeuron>.Instance;
+        _edge = edge;
         AspireLiveTelemetry.EnsureListener();
     }
 
@@ -100,7 +102,11 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
 
     private async Task<AspireCommandResult> SubmitConfirmationPlanAsync(RequireCommandApproval approval, ConfirmationRequest plan)
     {
-        try { await Confirmations.Request(plan); }
+        try
+        {
+            using var module = _edge?.Enter(_edge.Module("aspire", Id.Brain));
+            await Confirmations.Request(plan);
+        }
         catch (Exception error) when (error is InvalidOperationException or TimeoutException or IntoChat.Invocation.BindingException or ArgumentException)
         {
             LogConfirmationRequestFailed(_logger, error, approval.Instance.Id, approval.Command.Name);

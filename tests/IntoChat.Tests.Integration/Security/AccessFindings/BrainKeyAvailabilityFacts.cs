@@ -16,7 +16,7 @@ public sealed class BrainKeyAvailabilityFacts
     [Fact]
     public async Task TheKeyCheck_ReadsTheVault_WithNoCallerAndUnderAPerson()
     {
-        await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
+        await using var host = await EdgeKernelHarness.StartAsync(Ct);
         var credentials = host.Services.GetRequiredService<ICredentialResolver>();
         var edge = host.Services.GetRequiredService<CallerAuthority>();
         var brainId = new BrainId(host.Scope);

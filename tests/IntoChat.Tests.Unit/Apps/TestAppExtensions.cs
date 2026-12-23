@@ -99,12 +99,6 @@ public static class TestOsAppExtensions
     public static async Task<InstalledApp<TApp>> Install<TApp>(this TestHost os) where TApp : Neuron, IScreen
     {
         os.Register<TApp>();
-        // An app's views slot the shipped control neurons (the product registers them with the app assembly).
-        os.Register<IntoChat.Modules.UI.Controls.ToggleSwitchNeuron>().Register<IntoChat.Modules.UI.Controls.ComboBoxNeuron>().Register<IntoChat.Modules.UI.Controls.FormNeuron>()
-            .Register<IntoChat.Modules.UI.Controls.ChatThreadNeuron>().Register<IntoChat.Modules.UI.Controls.TabStripNeuron>()
-            .Register<IntoChat.Modules.UI.Controls.SliderNeuron>().Register<IntoChat.Modules.UI.Controls.QueryTableNeuron>()
-            .Register<IntoChat.Modules.UI.Controls.CheckBoxNeuron>().Register<IntoChat.Modules.UI.Controls.ButtonNeuron>()
-            .Register<IntoChat.Modules.UI.Controls.ListBoxNeuron>().Register<IntoChat.Modules.UI.Controls.SearchBoxNeuron>();
         var alias = PlainNeuronContracts.TypeOf(typeof(TApp))
             ?? typeof(TApp).GetCustomAttribute<NeuronAttribute>()?.Type
             ?? typeof(TApp).Name;

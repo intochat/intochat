@@ -21,69 +21,68 @@ internal static partial class TasksApprovalViews
         List<Node?> sections = [];
         if (lastRejection is not null)
         {
-            sections.Add(ErrorBoundaryCard(
+            sections.Add(new ErrorBoundaryNode(
                 "That change was not allowed",
                 string.Join(" ", lastRejection.Messages),
-                detail: $"Operation: {lastRejection.Operation} · Rule(s): {string.Join(", ", lastRejection.Rules)}",
-                automationName: "Approval rule rejection"));
+                $"Operation: {lastRejection.Operation} · Rule(s): {string.Join(", ", lastRejection.Rules)}",
+                AutomationName: "Approval rule rejection"));
         }
 
         sections.Add(RenderApprovalMetrics(board.Items, approvals.Length + confirmations.Length));
-        sections.Add(Banner(
+        sections.Add(new InfoBar(
             "Only you can confirm these",
             "Pull request approvals and new capabilities wait here until you, signed in, say yes.",
-            tone: "neutral"));
+            "neutral"));
 
         if (confirmations.Length > 0 || approvals.Length > 0)
         {
             var gateCards = BuildApprovalGateCards("tab", approvals, confirmations, focusedConfirmationId: null, includeBadges: false);
-            sections.Add(Surface(SurfaceKind.Elevated, "Pending Confirmations", string.Create(CultureInfo.InvariantCulture, $"{gateCards.Count} item(s)"))
-                [
-                VStack(Space.Sm, [.. gateCards])
-            ]);
+            sections.Add(new Surface(
+                [VStack(Space.Sm, [.. gateCards])],
+                SurfaceKind.Elevated,
+                "Pending Confirmations",
+                string.Create(CultureInfo.InvariantCulture, $"{gateCards.Count} item(s)")));
         }
 
         sections.Add(RenderSelectedTaskSurface(state, board));
         return VStack(Space.Md, [.. sections]);
     }
 
-    private static Node RenderApprovalMetrics(TaskWorkItem[] items, int waitingCount) => Grid(3, Space.Sm)[
-        MetricTile("tasks-tab-total", "tasks", "Total Tasks", $"{items.Length}", delta: $"{items.Count(static t => t.Stage == "in-progress")} in progress", deltaTone: "accent"),
-        MetricTile("tasks-tab-gates", "tasks", "Waiting Approvals", $"{waitingCount}", delta: "Person-only sign-off", deltaTone: waitingCount > 0 ? "working" : "done"),
-        MetricTile("tasks-tab-done", "tasks", "Completed", $"{items.Count(static t => t.Stage == "done")}", delta: "Ready to archive", deltaTone: "done")
-    ];
+    private static Node RenderApprovalMetrics(TaskWorkItem[] items, int waitingCount) => Grid(
+        3,
+        Space.Sm,
+        new MetricTileNode("tasks-tab-total", "tasks", "Total Tasks", $"{items.Length}", Delta: $"{items.Count(static t => t.Stage == "in-progress")} in progress", DeltaTone: "accent"),
+        new MetricTileNode("tasks-tab-gates", "tasks", "Waiting Approvals", $"{waitingCount}", Delta: "Person-only sign-off", DeltaTone: waitingCount > 0 ? "working" : "done"),
+        new MetricTileNode("tasks-tab-done", "tasks", "Completed", $"{items.Count(static t => t.Stage == "done")}", Delta: "Ready to archive", DeltaTone: "done"));
 
     private static Node RenderSelectedTaskSurface(TasksWorkspaceState state, TaskBoard board)
     {
         if (board.Find(state.SelectedTaskId) is not { } selected)
         {
-            return VStack(Space.Sm)[
-                Lottie(MotionAssets.EmptyBrain, width: 48, height: 48, fallbackIcon: Icons.LayoutGrid, automationName: "No task selected"),
-                Empty("No task selected.", "Select any card on the Kanban board or row in the list to inspect its details.")
-            ];
+            return VStack(
+                Space.Sm,
+                new LottieNode(MotionAssets.EmptyBrain, Width: 48, Height: 48, FallbackIcon: Icons.LayoutGrid, AutomationName: "No task selected"),
+                new EmptyStateNode("No task selected.", "Select any card on the Kanban board or row in the list to inspect its details."));
         }
 
         List<Node?> detailNodes =
         [
-            HStack(Space.Sm)[
+            HStack(
+                Space.Sm,
                 StatusPill(CardStatusKind(selected), TaskBoard.StatusTitle(selected)),
                 StatusPill(StatusKind.Idle, $"Owner: {selected.Owner}"),
-                StatusPill(StatusKind.Idle, $"Kind: {selected.Tag}")
-            ],
+                StatusPill(StatusKind.Idle, $"Kind: {selected.Tag}")),
             !string.IsNullOrWhiteSpace(selected.Description)
-                ? Text(selected.Description)
-                : MutedText("No additional task description recorded."),
+                ? new Text(selected.Description)
+                : new Text("No additional task description recorded.") { Tone = "muted" },
         ];
 
         if (state.Source is { Length: > 0 } src)
         {
-            detailNodes.Add(CodeFeatureBlock("Deployed / Staged Unit Source", src, language: "csharp", maxHeight: 260));
+            detailNodes.Add(new CodeBlockNode(src, "csharp", "Deployed / Staged Unit Source", MaxHeight: 260));
         }
 
-        return Surface(SurfaceKind.Elevated, $"Task Details · {selected.Title}", $"ID: {selected.Id}")
-            [
-            VStack(Space.Sm, [.. detailNodes])
-        ];
+        return new Surface([VStack(Space.Sm, [.. detailNodes])], SurfaceKind.Elevated, $"Task Details · {selected.Title}", $"ID: {selected.Id}");
     }
 
     internal static List<Node?> BuildApprovalGateCards(
@@ -97,19 +96,19 @@ internal static partial class TasksApprovalViews
         var coveredPlans = new HashSet<string>(StringComparer.Ordinal);
         foreach (var conf in confirmations)
         {
-            coveredPlans.Add(conf.PlanId);
-            var sha = ExtractBoundSha(conf.PlanId, conf.Plan.TargetLabel, conf.Plan.Body);
+            coveredPlans.Add(conf.Request.Id);
+            var sha = ExtractBoundSha(conf.Request.Id, conf.Request.Subject, conf.Request.Body);
             if (includeBadges)
             {
                 var shaBadge = sha is not null ? $"SHA {sha[..Math.Min(8, sha.Length)]}" : "Person Gate";
-                var isFocused = string.Equals(focusedConfirmationId, conf.PlanId, StringComparison.Ordinal);
-                cards.Add(HStack(Space.Xs)[
+                var isFocused = string.Equals(focusedConfirmationId, conf.Request.Id, StringComparison.Ordinal);
+                cards.Add(HStack(
+                    Space.Xs,
                     StatusPill(isFocused ? StatusKind.Working : StatusKind.NeedsYou, shaBadge),
-                    MutedText(conf.Plan.RequiresPerson ? "Only you can confirm this" : conf.Plan.Title)
-                ]);
+                    new Text(conf.Request.Title) { Tone = "muted" }));
             }
 
-            cards.Add(MakeApprovalCard($"{prefix}:confirm:{conf.PlanId}", conf.PlanId, conf.Plan.TargetLabel, conf.Plan.Title, conf.Plan.Body, sha));
+            cards.Add(MakeApprovalCard($"{prefix}:confirm:{conf.Request.Id}", conf.Request.Id, conf.Request.Subject, conf.Request.Title, conf.Request.Body, sha));
         }
 
         foreach (var apprv in approvals.Where(a => !coveredPlans.Contains(a.PlanId)))

@@ -9,13 +9,6 @@ public sealed class VennCandidateSelectorAndToolBeltFacts
     [Fact]
     public void ToolBelt_RecordUsedReadSticky_AndEnforceCapPreservesMetaHintVennAndPreferred()
     {
-        var convKey = $"conv/venn-{Guid.NewGuid():N}";
-        ToolBelt.RecordUsed(convKey, "tool_sticky_shared");
-        ToolBelt.RecordUsed(convKey, AgentToolSet.ToolsSearchName);
-
-        var sticky = ToolBelt.ReadSticky(convKey);
-        Assert.Equal(["tool_sticky_shared"], sticky);
-
         var tools = new List<AITool>
         {
             CreateTool(AgentToolSet.ToolsSearchName),
@@ -30,7 +23,6 @@ public sealed class VennCandidateSelectorAndToolBeltFacts
 
         ToolBelt.EnforceCap(
             tools,
-            convKey,
             fastPath: new SystemOneHint("tool_sticky_shared", 0.92),
             preferredToolNames: ["tool_filler_19", "tool_sticky_shared"],
             maxTools: ToolBelt.DefaultMaxActiveTools,

@@ -174,7 +174,7 @@ public sealed partial class IntoChatClient
         string? from)
     {
         ArgumentNullException.ThrowIfNull(signalTypes);
-        var typesByAlias = BuildAliasMap(signalTypes);
+        var typesByAlias = BuildAliasMap(signalTypes, ScriptAssembly);
         var channel = Channel.CreateUnbounded<QueuedSignalEvent>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
         var subscription = new SignalSubscription(typesByAlias, from, channel.Writer);
         lock (_signalLock)

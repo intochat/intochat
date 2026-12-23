@@ -9,7 +9,7 @@ public interface IVault
 {
     const string Type = "identity.vault";
     static string Key(string principal) => "system/" + principal;
-    static string ForBrain(string brainId) => "brain/" + brainId;
+    static string ForBrain(string brainId) => brainId + "/" + brainId;
     static string ProviderSecret(string providerId) => "provider:" + providerId;
     Task<SecretRef> Set(string name, string label, string value);
     Task Remove(string name);

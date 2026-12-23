@@ -28,7 +28,7 @@ internal sealed class CompanionSection : ISettingsSection
         [
             new("companion-persona", "Companion Mascot", [
                 new("companion:persona", "Active mascot", "Choose the floating desktop companion persona shown on your desktop.",
-                    Control: _ => OverflowSafeActionRow([
+                    Control: _ => new ActionRowNode([
                         PersonaButton("ino", "Ino", persona),
                         PersonaButton("sizzy", "Sizzy", persona),
                         PersonaButton("yasya", "Yasya", persona),
@@ -39,7 +39,7 @@ internal sealed class CompanionSection : ISettingsSection
                         PersonaButton("pip", "Pip", persona),
                         PersonaButton("bramble", "Bramble", persona),
                         PersonaButton("kumo", "Kumo", persona),
-                    ], maxVisible: 10, automationName: "Companion mascot persona")),
+                    ], MaxVisible: 10, AutomationName: "Companion mascot persona")),
                 new("companion:floating-orb", "Floating Companion Orb", "Keep the floating companion orb available above desktop windows.", Control: _ => ToggleButton("companion:floating-orb-btn", FloatingOrbVariable, floatingOrb)),
                 new("companion:match-flavor", "Match desktop theme flavor", "Adapt the companion orb palette to your active desktop theme.", Control: _ => ToggleButton("companion:match-flavor-btn", MatchFlavorVariable, matchFlavor)),
             ]),
@@ -48,8 +48,8 @@ internal sealed class CompanionSection : ISettingsSection
                 new("companion:restore-windows", "Restore previous windows on startup", "Reopen your last workspace windows when IntoChat starts.", Control: _ => ToggleButton("companion:restore-windows-btn", RestoreWindowsVariable, restoreWindows)),
             ]),
             new("companion-hotkeys", "Global Hotkeys", [
-                new("companion:global-console", "Global IntoChat Console", "Summon the floating console and Companion Mascot from any application.", Control: _ => HStack(Space.Xs)[KeyCap("Ctrl+/"), KeyCap("⌘/")]),
-                new("companion:all-shortcuts", "All keyboard shortcuts", "Inspect every in-app and global shortcut in Keyboard settings.", Control: _ => SoftButton("Open Keyboard", "keyboard").Key("companion:open-keyboard").Small().Sends(new SettingsNavigate("keyboard")).ToNode()),
+                new("companion:global-console", "Global IntoChat Console", "Summon the floating console and Companion Mascot from any application.", Control: _ => HStack(Space.Xs, new KeyCap("Ctrl+/"), new KeyCap("⌘/"))),
+                new("companion:all-shortcuts", "All keyboard shortcuts", "Inspect every in-app and global shortcut in Keyboard settings.", Control: _ => Kit.Button("Open Keyboard", new SettingsNavigate("keyboard"), ButtonVariant.Soft, "keyboard", "companion:open-keyboard", small: true)),
             ]),
         ];
 
@@ -65,9 +65,9 @@ internal sealed class CompanionSection : ISettingsSection
     private static Node PersonaButton(string id, string label, string current)
     {
         var selected = string.Equals(id, current, StringComparison.OrdinalIgnoreCase);
-        return (selected ? PrimaryButton(label) : SoftButton(label)).Key($"companion:persona:{id}").Small().Sends(new SettingsSetVariable(MascotPersonaVariable, id)).ToNode();
+        return Kit.Button(label, new SettingsSetVariable(MascotPersonaVariable, id), selected ? ButtonVariant.Primary : ButtonVariant.Soft, key: $"companion:persona:{id}", small: true);
     }
 
     private static Node ToggleButton(string key, string variableKey, bool enabled)
-        => (enabled ? PrimaryButton("On") : SoftButton("Off")).Key(key).Small().Sends(new SettingsSetVariable(variableKey, enabled ? "false" : "true")).ToNode();
+        => Kit.Button(enabled ? "On" : "Off", new SettingsSetVariable(variableKey, enabled ? "false" : "true"), enabled ? ButtonVariant.Primary : ButtonVariant.Soft, key: key, small: true);
 }

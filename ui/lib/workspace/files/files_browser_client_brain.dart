@@ -9,8 +9,10 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
   final BrainSessionController session;
   final http.Client? httpClient;
 
-  Future<Map<String, dynamic>?> _call(String method, [List<Object?> args = const []]) =>
-      session.callNeuron(neuronContract, neuronKey, method, args);
+  Future<Map<String, dynamic>?> _call(
+    String method, [
+    List<Object?> args = const [],
+  ]) => session.callNeuron(neuronContract, neuronKey, method, args);
 
   Future<void> _callVoid(String method, [List<Object?> args = const []]) =>
       _call(method, args).then((_) {});
@@ -54,7 +56,12 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     String? withinFolderId,
     bool everywhere = false,
   }) async {
-    final res = await _call('Search', [query, connection, withinFolderId, everywhere]);
+    final res = await _call('Search', [
+      query,
+      connection,
+      withinFolderId,
+      everywhere,
+    ]);
     return res == null
         ? SearchResultsDto(query: query)
         : SearchResultsDto.fromJson(res);
@@ -264,9 +271,6 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
   }
 
   @override
-  Stream<Map<String, dynamic>> watchChanges() => session.watchSignal(
-    FilesBrowserRpc.contract,
-    FilesBrowserRpc.key,
-    'files.changed',
-  );
+  Stream<Map<String, dynamic>> watchChanges() =>
+      session.watchSignal(neuronContract, neuronKey, 'files.changed');
 }

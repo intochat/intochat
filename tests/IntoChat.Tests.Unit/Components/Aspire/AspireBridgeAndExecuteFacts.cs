@@ -239,7 +239,7 @@ public sealed class AspireBridgeAndExecuteFacts
         store.SetConnected(false);
         using (IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Testing.TestCallers.Stand(IntoChat.Tests.TestEdge.Authority.Person("p", "p", brain), IntoChat.Access.Standing.Owner)))
         {
-            await inbox.Resolve(pending.Confirmation!, approve: true);
+            await inbox.Answer(pending.Confirmation!, approved: true);
         }
         await os.Idle();
 

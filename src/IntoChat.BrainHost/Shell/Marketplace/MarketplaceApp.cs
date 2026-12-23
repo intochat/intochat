@@ -1,6 +1,8 @@
 using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Mesh;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.Scripts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -24,6 +26,7 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
     private readonly ICapabilitySatisfaction? _satisfaction;
     private readonly IEnumerable<ShippedSkillRegistration>? _shippedSkills;
     private readonly TimeProvider _clock;
+    private readonly AppInstaller? _appInstaller;
 
     [ActivatorUtilitiesConstructor]
     public MarketplaceApp(
@@ -31,13 +34,15 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
         IGrainFactory? grains = null,
         ICapabilitySatisfaction? satisfaction = null,
         IEnumerable<ShippedSkillRegistration>? shippedSkills = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        AppInstaller? appInstaller = null)
     {
         _logger = logger;
         _grains = grains;
         _satisfaction = satisfaction;
         _shippedSkills = shippedSkills;
         _clock = clock ?? TimeProvider.System;
+        _appInstaller = appInstaller;
     }
 
     public static AppBundle Bundle => AppBundle.FromScreen<MarketplaceApp>(
@@ -55,12 +60,9 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
 
     private IMarketplace? MarketplaceDirectory => _grains?.GetGrain<IMarketplace>(IMarketplace.Key) ?? TrySystemNeuron<IMarketplace>("apps.marketplace", "main");
     private IAppStore? AppStore => TryNeuron<IAppStore>(IAppStore.Relative);
-    private IExperienceStore? ExperienceStore => TryNeuron<IExperienceStore>(IExperienceStore.DefaultKey);
-    private ISkillMastery? SkillMastery => TryNeuron<ISkillMastery>(ISkillMastery.DefaultKey);
+    private IBehaviorHost? BehaviorHost => TryNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey);
+    private IResonanceField? ResonanceField => TryNeuron<IResonanceField>(IResonanceField.DefaultKey);
     private ISkillPackager? SkillPackager => TryNeuron<ISkillPackager>(ISkillPackager.DefaultKey);
-    private IInstallationStore? Installations => Context.ClassOf("apps.installations") is not null
-        ? Brain.Get<IInstallationStore>(new NeuronId(Id.Brain, "apps.installations", "main"))
-        : null;
     private IMesh? MeshDirectory => TryNeuron<IMesh>(IMesh.DefaultKey);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
@@ -69,7 +71,7 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
         await Show(await LoadCatalogAsync(State));
     }
 
-    protected override Node RenderNode(MarketplaceAppState state) => MarketplaceViewRenderer.Render(state, this.Controls());
+    protected override Node RenderNode(MarketplaceAppState state) => MarketplaceViewRenderer.Render(state);
 
     [On]
     public async Task Open(MarketplaceOpen request)

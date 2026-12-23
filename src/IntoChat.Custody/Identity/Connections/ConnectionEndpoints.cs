@@ -26,14 +26,14 @@ internal static class ConnectionEndpoints
         group.MapPost("/{connectionId}/login", LoginAsync);
         group.MapPost("/{connectionId}/device/start", DeviceStartAsync);
         group.MapPost("/{connectionId}/device/poll", DevicePollAsync);
-        group.MapPost("/{connectionId}/probe", (string connectionId, HttpContext context, AuthorityNeurons neurons, CancellationToken ct) =>
-            ProbeAsync(connectionId, context.Request.Query["connectorId"].FirstOrDefault(), context.Request.Query["connectionKey"].FirstOrDefault(), context, neurons, ct));
-        group.MapPost("/{connectorId}/{connectionId}/probe", (string connectorId, string connectionId, HttpContext context, AuthorityNeurons neurons, CancellationToken ct) =>
-            ProbeAsync(connectionId, connectorId, connectionKey: null, context, neurons, ct));
-        group.MapPost("/{connectionId}/disconnect", (string connectionId, HttpContext context, AuthorityNeurons neurons, CancellationToken ct) =>
-            DisconnectAsync(connectionId, context.Request.Query["connectorId"].FirstOrDefault(), context.Request.Query["connectionKey"].FirstOrDefault(), context, neurons, ct));
-        group.MapPost("/{connectorId}/{connectionId}/disconnect", (string connectorId, string connectionId, HttpContext context, AuthorityNeurons neurons, CancellationToken ct) =>
-            DisconnectAsync(connectionId, connectorId, connectionKey: null, context, neurons, ct));
+        group.MapPost("/{connectionId}/probe", (string connectionId, HttpContext context, AuthorityNeurons neurons) =>
+            ProbeAsync(connectionId, context.Request.Query["connectorId"].FirstOrDefault(), context.Request.Query["connectionKey"].FirstOrDefault(), neurons));
+        group.MapPost("/{connectorId}/{connectionId}/probe", (string connectorId, string connectionId, AuthorityNeurons neurons) =>
+            ProbeAsync(connectionId, connectorId, connectionKey: null, neurons));
+        group.MapPost("/{connectionId}/disconnect", (string connectionId, HttpContext context, AuthorityNeurons neurons) =>
+            DisconnectAsync(connectionId, context.Request.Query["connectorId"].FirstOrDefault(), context.Request.Query["connectionKey"].FirstOrDefault(), neurons));
+        group.MapPost("/{connectorId}/{connectionId}/disconnect", (string connectorId, string connectionId, AuthorityNeurons neurons) =>
+            DisconnectAsync(connectionId, connectorId, connectionKey: null, neurons));
     }
 
     private static async Task<IResult> ListConnectionsAsync(AuthorityNeurons neurons, [FromServices] IReadOnlyList<ConnectorDefinition> connectors)
@@ -55,7 +55,6 @@ internal static class ConnectionEndpoints
         [FromServices] IReadOnlyList<ConnectorDefinition> connectors, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(input.ConnectorId) || string.IsNullOrWhiteSpace(input.AuthMethodId) || string.IsNullOrWhiteSpace(input.Value)) { return Results.BadRequest(); }
-        if (await RequireConnectorAllowedAsync(context, input.ConnectorId, ct) is { } claimPrompt) { return claimPrompt; }
         if (!connectors.Any(connector => connector.Id == input.ConnectorId)) { return BadRequestError($"No composed module declares connector '{input.ConnectorId}'."); }
         if (await ConnectionLogin.UnavailableError(context.RequestServices, input.ConnectorId, input.AuthMethodId, ct) is { } unavailable) { return Conflict(unavailable); }
 
@@ -67,7 +66,6 @@ internal static class ConnectionEndpoints
     private static async Task<IResult> LoginAsync(string connectionId, LoginInput input, HttpContext context, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(input.ConnectorId) || string.IsNullOrWhiteSpace(input.AuthMethodId)) { return Results.BadRequest(); }
-        if (await RequireConnectorAllowedAsync(context, input.ConnectorId, ct) is { } claimPrompt) { return claimPrompt; }
 
         var start = await ConnectionLogin.StartAsync(context.RequestServices, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), connectionId, input.ConnectorId, input.AuthMethodId, input.Target, context.Request, ct);
         return start.Url is { } url
@@ -80,7 +78,6 @@ internal static class ConnectionEndpoints
         [FromServices] IReadOnlyList<ConnectorDefinition> connectors, [FromServices] IOAuthDeviceFlow deviceFlow, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(input.ConnectorId) || string.IsNullOrWhiteSpace(input.AuthMethodId)) { return Results.BadRequest(); }
-        if (await RequireConnectorAllowedAsync(context, input.ConnectorId, ct) is { } claimPrompt) { return claimPrompt; }
         if (!connectors.Any(connector => connector.Id == input.ConnectorId)) { return BadRequestError($"No composed module declares connector '{input.ConnectorId}'."); }
         if (await ConnectionLogin.UnavailableError(context.RequestServices, input.ConnectorId, input.AuthMethodId, ct) is { } unavailable) { return Conflict(unavailable); }
 
@@ -97,10 +94,9 @@ internal static class ConnectionEndpoints
     }
 
     private static async Task<IResult> DevicePollAsync(
-        string connectionId, DevicePollInput input, HttpContext context, [FromServices] IOAuthDeviceFlow deviceFlow, CancellationToken ct)
+        string connectionId, DevicePollInput input, [FromServices] IOAuthDeviceFlow deviceFlow, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(connectionId) || string.IsNullOrWhiteSpace(input.FlowId)) { return Results.BadRequest(); }
-        if (await RequireConnectorAllowedAsync(context, connectorId: null, ct) is { } claimPrompt) { return claimPrompt; }
 
         try
         {
@@ -114,9 +110,8 @@ internal static class ConnectionEndpoints
     }
 
     private static async Task<IResult> ProbeAsync(
-        string connectionId, string? connectorId, string? connectionKey, HttpContext context, AuthorityNeurons neurons, CancellationToken ct)
+        string connectionId, string? connectorId, string? connectionKey, AuthorityNeurons neurons)
     {
-        if (await RequireConnectorAllowedAsync(context, connectorId, ct) is { } claimPrompt) { return claimPrompt; }
         var keys = await ConnectionKeyMatcher.TrackedAsync(neurons, connectionId, connectorId, connectionKey);
         return keys.Length switch
         {
@@ -127,17 +122,13 @@ internal static class ConnectionEndpoints
     }
 
     private static async Task<IResult> DisconnectAsync(
-        string connectionId, string? connectorId, string? connectionKey, HttpContext context, AuthorityNeurons neurons, CancellationToken ct)
+        string connectionId, string? connectorId, string? connectionKey, AuthorityNeurons neurons)
     {
-        if (await RequireConnectorAllowedAsync(context, connectorId, ct) is { } claimPrompt) { return claimPrompt; }
         var keys = await ConnectionKeyMatcher.TrackedAsync(neurons, connectionId, connectorId, connectionKey);
         if (keys.Length != 1) { return keys.Length == 0 ? Results.NotFound() : Ambiguous(connectionId); }
         await neurons.Connection(keys[0]).Disconnect();
         return Results.Ok();
     }
-
-    private static Task<IResult?> RequireConnectorAllowedAsync(HttpContext context, string? connectorId, CancellationToken ct)
-        => Task.FromResult<IResult?>(null);
 
     private static IResult BadRequestError(string error)
         => Results.Json(new IdentityErrorPayload(error), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status400BadRequest);

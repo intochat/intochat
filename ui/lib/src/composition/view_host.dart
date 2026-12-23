@@ -8,7 +8,6 @@ import '../core/friendly_error_formatter.dart';
 import '../core/neuron_method_caller.dart';
 import '../nodes/core/neuron_ref.dart';
 import '../nodes/core/node_renderer.dart';
-import '../nodes/data/brain_scene.dart';
 import '../nodes/feedback/empty_and_error_nodes.dart';
 import '../nodes/node_context.dart';
 import '../primitives/feedback/error_boundary_card.dart';
@@ -125,7 +124,6 @@ class _ViewHostState extends State<ViewHost> {
   bool _loading = false, _reloadAgain = false;
   int _generation = 0;
   late final NeuronEventQueue _events = widget.events ?? NeuronEventQueue();
-  Stream<List<JournalTailSignal>>? _signals;
 
   BrainSessionController? get _session => BrainSessionScope.readOf(context);
   ViewHostOverrides? get _overrides => widget.overrides;
@@ -166,14 +164,6 @@ class _ViewHostState extends State<ViewHost> {
   VoiceSpeaker? get _effectiveSpeak => _overrides?.speak ?? _session?.speak;
   SecretStore? get _effectiveStoreSecret =>
       _overrides?.storeSecret ?? _session?.storeSecret;
-
-  Stream<List<JournalTailSignal>>? get _brainSignals {
-    final open = widget.signals;
-    if (open == null) return null;
-    return _signals ??= open().asBroadcastStream(
-      onCancel: (subscription) => subscription.cancel(),
-    );
-  }
 
   void _applyState(VoidCallback fn) {
     if (mounted) setState(fn);

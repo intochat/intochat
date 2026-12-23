@@ -6,7 +6,7 @@ public sealed record ComputeOptions
 {
     public static ComputeOptions Default { get; } = new();
 
-    [Setting] public long MonthlyBudgetMicros { get; set; } = ComputeLimits.DefaultMonthlyBudgetMicros;
+    public long MonthlyBudgetMicros { get; set; } = ComputeLimits.DefaultMonthlyBudgetMicros;
 
     public void Validate()
     {

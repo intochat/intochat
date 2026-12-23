@@ -159,7 +159,11 @@ internal sealed partial class ChatShelfNeuron
         if (!forceReseat && existing is not null && explicitModel is null)
         {
             if (string.Equals(existing.Instructions, def.Instructions, StringComparison.Ordinal)) { return; }
-            def = def with { Model = existing.Model ?? def.Model };
+            def = def with
+            {
+                Model = existing.Model ?? def.Model,
+                Contexts = existing.Contexts is { Length: > 0 } ? existing.Contexts : def.Contexts,
+            };
         }
 
         await SendThreadAsync(convId, new SeatChatAgent(convId.Key, InoAssistantDefinition.DefaultAgentId, def), ct);

@@ -11,8 +11,8 @@ internal sealed class SearxngSearch(HttpClient client, Uri baseUrl) : ISearchAda
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
         var endpoint = new Uri(baseUrl.AbsoluteUri.TrimEnd('/') + $"/search?q={Uri.EscapeDataString(query)}&format=json&safesearch=1");
-        using var request = ConnectorHttp.Request(HttpMethod.Get, endpoint);
-        var payload = await ConnectorHttp.SendJsonAsync(client, request, WebAotJsonContext.Default.SearxngResponse, ct).ConfigureAwait(false);
+        using var request = WebSearchHttp.Request(HttpMethod.Get, endpoint);
+        var payload = await WebSearchHttp.SendJsonAsync(client, request, WebAotJsonContext.Default.SearxngResponse, ct).ConfigureAwait(false);
         return payload?.Results is { Length: > 0 } items
             ? SearchResults.Normalize(items.Select(static r => (r.Title, r.Url, r.Content)), count)
             : [];

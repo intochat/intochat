@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Chat;
@@ -13,7 +12,15 @@ public sealed class DefaultBrainTopologyInitializer(
     OsNeuronTypeCatalog catalog,
     IServiceProvider services)
 {
-    private readonly ConcurrentDictionary<BrainId, byte> _wiredOrleansBrains = new();
+    private sealed class WiringNode(BrainId brainId, WiringNode? parent)
+    {
+        public BrainId BrainId { get; } = brainId;
+        public WiringNode? Parent { get; } = parent;
+    }
+
+    private static readonly AsyncLocal<WiringNode?> s_wiringBrains = new();
+    private readonly Lock _wiringLock = new();
+    private readonly Dictionary<BrainId, Task> _orleansWireTasks = new();
 
     static DefaultBrainTopologyInitializer()
     {
@@ -34,25 +41,94 @@ public sealed class DefaultBrainTopologyInitializer(
     public async ValueTask EnsureOrleansWiredAsync(IBrain brain, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        if (_wiredOrleansBrains.ContainsKey(brain.Id)) { return; }
+        ct.ThrowIfCancellationRequested();
 
+        if (IsWiringOnCurrentFlow(brain.Id))
+        {
+            return;
+        }
+
+        Task wiringTask;
+        TaskCompletionSource? ownerTcs = null;
+        lock (_wiringLock)
+        {
+            if (_orleansWireTasks.TryGetValue(brain.Id, out var existing))
+            {
+                wiringTask = existing;
+            }
+            else
+            {
+                ownerTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _orleansWireTasks[brain.Id] = wiringTask = ownerTcs.Task;
+                _ = wiringTask.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+        }
+
+        if (ownerTcs is not null)
+        {
+            var prev = s_wiringBrains.Value;
+            s_wiringBrains.Value = new WiringNode(brain.Id, prev);
+            try
+            {
+                _ = RunOrleansWiringAsync(brain, ownerTcs);
+            }
+            finally
+            {
+                s_wiringBrains.Value = prev;
+            }
+        }
+
+        await wiringTask.WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task RunOrleansWiringAsync(IBrain brain, TaskCompletionSource ownerTcs)
+    {
+        try
+        {
+            await EnsureOrleansWiredCoreAsync(brain).ConfigureAwait(false);
+            ownerTcs.TrySetResult();
+        }
+        catch (Exception ex)
+        {
+            lock (_wiringLock)
+            {
+                if (_orleansWireTasks.TryGetValue(brain.Id, out var current) && ReferenceEquals(current, ownerTcs.Task))
+                {
+                    _orleansWireTasks.Remove(brain.Id);
+                }
+            }
+
+            ownerTcs.TrySetException(ex);
+        }
+    }
+
+    private static bool IsWiringOnCurrentFlow(BrainId brainId)
+    {
+        for (var node = s_wiringBrains.Value; node is not null; node = node.Parent)
+        {
+            if (node.BrainId == brainId) { return true; }
+        }
+
+        return false;
+    }
+
+    private async Task EnsureOrleansWiredCoreAsync(IBrain brain)
+    {
         var shelfId = ChatDefaults.ShelfId(brain.Id);
         if (catalog.ResolveClass(ChatDefaults.ShelfNeuronType) is { } shelfClrType)
         {
-            var existing = await brain.GetSynapsesAsync(ct);
+            var existing = await brain.GetSynapsesAsync(CancellationToken.None).ConfigureAwait(false);
             var expected = ChatDefaults.SystemSynapses(brain.Id);
             if (!HasAllSystemSynapses(existing, expected))
             {
                 var hosted = catalog.CreateHostedNeuron(services, shelfId, shelfClrType);
-                await brain.MountAsync(hosted, ct);
+                await brain.MountAsync(hosted, CancellationToken.None).ConfigureAwait(false);
                 for (var i = 0; i < expected.Length; i++)
                 {
-                    await brain.ConnectAsync(expected[i], ct);
+                    await brain.ConnectAsync(expected[i], CancellationToken.None).ConfigureAwait(false);
                 }
             }
         }
-
-        _wiredOrleansBrains.TryAdd(brain.Id, 0);
     }
 
     public void EnsureInMemoryWired(Brain engineBrain, InMemoryNeuronRuntime runtime)
@@ -66,20 +142,36 @@ public sealed class DefaultBrainTopologyInitializer(
             return;
         }
 
-        if (!runtime.TryGetMountedNeuron(shelfId, out _))
+        var previousSyncContext = SynchronizationContext.Current;
+        if (previousSyncContext is not null)
         {
-            var hosted = catalog.CreateHostedNeuron(services, shelfId, shelfClrType);
-            engineBrain.MountAsync(hosted, CancellationToken.None).AsTask().GetAwaiter().GetResult();
-        }
-        else
-        {
-            engineBrain.RestoreNeuron(shelfId);
+            SynchronizationContext.SetSynchronizationContext(null);
         }
 
-        var synapses = ChatDefaults.SystemSynapses(engineBrain.Id);
-        for (var i = 0; i < synapses.Length; i++)
+        try
         {
-            engineBrain.ConnectAsync(synapses[i], CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            if (!runtime.TryGetMountedNeuron(shelfId, out _))
+            {
+                var hosted = catalog.CreateHostedNeuron(services, shelfId, shelfClrType);
+                engineBrain.MountAsync(hosted, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            }
+            else
+            {
+                engineBrain.RestoreNeuron(shelfId);
+            }
+
+            var synapses = ChatDefaults.SystemSynapses(engineBrain.Id);
+            for (var i = 0; i < synapses.Length; i++)
+            {
+                engineBrain.ConnectAsync(synapses[i], CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            }
+        }
+        finally
+        {
+            if (previousSyncContext is not null)
+            {
+                SynchronizationContext.SetSynchronizationContext(previousSyncContext);
+            }
         }
     }
 

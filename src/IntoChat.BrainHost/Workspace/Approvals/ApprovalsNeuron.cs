@@ -1,17 +1,22 @@
+using IntoChat.Access;
 using IntoChat.Confirmation;
 using IntoChat.Units;
 
 namespace IntoChat.Modules.Apps.Approvals;
 
 [Neuron("approvals"), StatelessNeuron]
-public sealed class ApprovalsNeuron(ISynapseHost? synapseHost = null) : Neuron, IApprovals
+public sealed class ApprovalsNeuron(ISynapseHost? synapseHost = null, CallerAuthority? edge = null) : Neuron, IApprovals
 {
     private const string InstallPlanPrefix = "install:";
 
     public async Task<IReadOnlyList<Approval>> Pending(CancellationToken ct = default)
     {
-        RequireSameBrain(() => new UnauthorizedAccessException("Only signed-in callers within the same brain can read pending approvals."));
-        var pending = await Context.Get<IConfirmations>(IConfirmations.Of(Id.Brain)).Pending().WaitAsync(ct);
+        var caller = RequireSameBrain(() => new UnauthorizedAccessException("Only signed-in callers within the same brain can read pending approvals."));
+        ConfirmationRequested[] pending;
+        using (caller.Actor is Actor.Scheduler ? edge?.Enter(edge.Kernel(Id.Brain)) : null)
+        {
+            pending = await Context.Get<IConfirmations>(IConfirmations.Of(Id.Brain)).Pending().WaitAsync(ct);
+        }
         if (pending.Length == 0) { return []; }
         var staged = synapseHost is null
             ? []

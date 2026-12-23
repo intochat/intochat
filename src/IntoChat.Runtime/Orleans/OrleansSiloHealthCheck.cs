@@ -21,7 +21,7 @@ internal sealed class OrleansSiloHealthCheck(IGrainFactory grains, CallerAuthori
     {
         try
         {
-            using var scope = edge?.EnterKernel(BrainId.System);
+            using var scope = edge?.EnterKernel(BrainId.Kernel);
             await grains.GetGrain<ISiloPingGrain>(0).PingAsync().AsTask().WaitAsync(cancellationToken);
             return HealthCheckResult.Healthy("Orleans silo grain dispatcher is responsive.");
         }

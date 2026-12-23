@@ -32,13 +32,13 @@ internal sealed class AppearanceSection : ISettingsSection
                 new SettingsRowModel("general:theme-mode", "Appearance", "Light, dark, or follow your computer.",
                     Control: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.ThemeMode, "Appearance mode", state.ThemeMode,
                         [.. SettingChoices.ThemeModes.Select(static c => new ComboBoxOption(c.Id, c.Label))]),
-                    Below: _ => OverflowSafeActionRow([
+                    Below: _ => new ActionRowNode([
                         PrefButton(state, "mode-auto", "Auto", state.ThemeMode == "auto", themeMode: "auto"),
                         PrefButton(state, "mode-light", "Light", state.ThemeMode == "light", themeMode: "light"),
                         PrefButton(state, "mode-dark", "Dark", state.ThemeMode == "dark", themeMode: "dark"),
-                    ], maxVisible: 3, automationName: "Theme mode choices")),
+                    ], MaxVisible: 3, AutomationName: "Theme mode choices")),
                 new SettingsRowModel("general:preview", "Today", $"Dates, times and the clock use {state.TimeZoneLabel}.",
-                    Control: _ => MutedText($"{state.DatePreview}  {state.TimePreview}  ·  {state.Language}").Tabular().ToNode()),
+                    Control: _ => new Text($"{state.DatePreview}  {state.TimePreview}  ·  {state.Language}") { Tone = "muted", Tabular = true }),
                 new SettingsRowModel("general:language", "Language", state.LanguageNote,
                     Control: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.Language, "Language", state.Language, ComboOptions(SettingChoices.Languages, state.Language))),
                 new SettingsRowModel("general:time-zone", "Time zone", "Used for dates, schedules and usage reports.",
@@ -54,14 +54,15 @@ internal sealed class AppearanceSection : ISettingsSection
         var hasError = context.App.LastRejection?.Operation == "apply-preferences"
             && context.App.LastRejection.Rules.Any(r => r.Contains("display_name", StringComparison.OrdinalIgnoreCase));
         var saved = !hasError && (context.App.Status ?? string.Empty).StartsWith($"Saved: {state.DisplayName}", StringComparison.Ordinal);
-        var field = InlineSaveField("Display name", "Your name in this workspace", state: hasError ? "invalid" : saved ? "saved" : "idle", saveLabel: "Save")
-            .Key("general:display-name-input").NoLabel().Value(state.DisplayName).AutomationName("Display name").Sends(new SettingsInlineSave("display-name"));
+        var field = (Field("Display name", FieldKind.Text, "Your name in this workspace", "general:display-name-input") with { Value = state.DisplayName, AutomationName = "Display name" })
+            .InlineSave(hasError ? "invalid" : saved ? "saved" : "idle", "Save")
+            .Sends(new SettingsInlineSave("display-name"));
         if (hasError && context.App.LastRejection is { Messages.Length: > 0 })
         {
-            field = field.Error(string.Join(" ", context.App.LastRejection.Messages));
+            field = field with { Error = string.Join(" ", context.App.LastRejection.Messages) };
         }
 
-        return field.ToNode();
+        return field;
     }
 
     private static SettingsPageModel DesktopPage(SettingsContext context)
@@ -83,21 +84,22 @@ internal sealed class AppearanceSection : ISettingsSection
     private static SettingsGroupModel BuildDesktopSurfaceGroup(GeneralAppearanceState state) => new("desktop", "Desktop",
     [
         new SettingsRowModel("desktop:preview", "Preview", "Live desktop tone and bar widget layout.",
-            Below: _ => Card("OS Bar Preview", $"{state.DesktopTone} tone · {state.StylePreset} · {state.BarLayout}")[
-                HStack(Space.Sm)[
+            Below: _ => new Card("OS Bar Preview", $"{state.DesktopTone} tone · {state.StylePreset} · {state.BarLayout}",
+            [
+                HStack(
+                    Space.Sm,
                     StatusPill(StatusKind.Done, $"Tone: {state.DesktopTone}"),
                     state.ShowOsBarComputeMeter ? StatusPill(StatusKind.Idle, "Tokens & compute") : null,
                     state.ShowOsBarNotifications ? StatusPill(StatusKind.Idle, "Notifications") : null,
-                    state.ShowOsBarClock ? StatusPill(StatusKind.Idle, state.TimePreview) : null
-                ]
-            ].ToNode()),
+                    state.ShowOsBarClock ? StatusPill(StatusKind.Idle, state.TimePreview) : null)
+            ])),
         new SettingsRowModel("desktop:tone", "Desktop colour", "The plain colour behind your windows.",
-            Below: _ => OverflowSafeActionRow([
+            Below: _ => new ActionRowNode([
                 PrefButton(state, "tone-cream", "Cream", state.DesktopTone == "cream", themeMode: state.ThemeMode, desktopTone: "cream"),
                 PrefButton(state, "tone-sand", "Sand", state.DesktopTone == "sand", themeMode: state.ThemeMode, desktopTone: "sand"),
                 PrefButton(state, "tone-peat", "Peat", state.DesktopTone == "peat", themeMode: state.ThemeMode, desktopTone: "peat"),
                 PrefButton(state, "tone-ink", "Ink", state.DesktopTone == "ink", themeMode: state.ThemeMode, desktopTone: "ink"),
-            ], maxVisible: 4, automationName: "Desktop colour choices")),
+            ], MaxVisible: 4, AutomationName: "Desktop colour choices")),
         new SettingsRowModel("desktop:style-preset", "Style", "Choose how IntoChat looks.",
             Control: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.StylePreset, "Style preset", state.StylePreset,
                 [.. SettingChoices.StylePresets.Select(static c => new ComboBoxOption(c.Id, c.Label))])),
@@ -116,11 +118,10 @@ internal sealed class AppearanceSection : ISettingsSection
             Control: ctx => SettingsControls.InlineToggle(ctx.Children, state.Variables, "bar-clock", "Show clock and schedule in the bar", state.ShowOsBarClock, Sends(new SettingsSetToggle("bar-clock", state.ShowOsBarClock)))),
     ]);
 
-    private static Node Pills(string key, (string Id, string Label)[] choices, string selected, string appearanceKey) => OverflowSafeActionRow(
+    private static Node Pills(string key, (string Id, string Label)[] choices, string selected, string appearanceKey) => new ActionRowNode(
     [
-        .. choices.Select(c => (selected == c.Id ? PrimaryButton(c.Label) : Button(c.Label))
-            .Key($"appearance:{key}:{c.Id}").Small().Sends(new SettingsSetAppearance(appearanceKey, c.Id)).ToNode())
-    ], maxVisible: Math.Max(4, choices.Length), automationName: $"{key} options");
+        .. choices.Select(c => (Node)Kit.Button(c.Label, new SettingsSetAppearance(appearanceKey, c.Id), selected == c.Id ? ButtonVariant.Primary : ButtonVariant.Secondary, key: $"appearance:{key}:{c.Id}", small: true))
+    ], MaxVisible: Math.Max(4, choices.Length), AutomationName: $"{key} options");
 
     private static IReadOnlyList<ComboBoxOption> ComboOptions(IReadOnlyList<SettingChoice> choices, string? current)
     {
@@ -141,5 +142,5 @@ internal sealed class AppearanceSection : ISettingsSection
     }
 
     private static Node PrefButton(GeneralAppearanceState state, string id, string label, bool selected, string? model = null, string? preset = null, string? barLayout = null, string? themeMode = null, string? desktopTone = null, string? icon = null)
-        => (selected ? PrimaryButton(label, icon) : Button(label, icon)).Key(id).Small().Sends(PrefSave(state, model, preset, barLayout, themeMode, desktopTone)).ToNode();
+        => Kit.Button(label, PrefSave(state, model, preset, barLayout, themeMode, desktopTone), selected ? ButtonVariant.Primary : ButtonVariant.Secondary, icon, id, small: true);
 }

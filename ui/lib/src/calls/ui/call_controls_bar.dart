@@ -43,7 +43,9 @@ class CallControlsBar extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           _ControlButton(
-            icon: state.speakerMuted ? LucideIcons.volumeX : LucideIcons.volume2,
+            icon: state.speakerMuted
+                ? LucideIcons.volumeX
+                : LucideIcons.volume2,
             tooltip: state.speakerMuted ? 'Unmute speaker' : 'Mute speaker',
             danger: state.speakerMuted,
             onPressed: () => unawaited(session.toggleSpeakerMute()),
@@ -51,8 +53,12 @@ class CallControlsBar extends StatelessWidget {
           if (state.canToggleVideo) ...[
             const SizedBox(width: 8),
             _ControlButton(
-              icon: state.cameraEnabled ? LucideIcons.video : LucideIcons.videoOff,
-              tooltip: state.cameraEnabled ? 'Turn camera off' : 'Turn camera on',
+              icon: state.cameraEnabled
+                  ? LucideIcons.video
+                  : LucideIcons.videoOff,
+              tooltip: state.cameraEnabled
+                  ? 'Turn camera off'
+                  : 'Turn camera on',
               active: state.cameraEnabled,
               onPressed: () => unawaited(session.toggleCamera()),
             ),
@@ -78,7 +84,8 @@ class CallControlsBar extends StatelessWidget {
               },
             ),
           ],
-          if (state.agentPhase == CallAgentPhase.speaking && state.canInterrupt) ...[
+          if (state.agentPhase == CallAgentPhase.speaking &&
+              state.canInterrupt) ...[
             const SizedBox(width: 8),
             _ControlButton(
               icon: LucideIcons.hand,
@@ -146,15 +153,15 @@ class _ControlButton extends StatelessWidget {
     final bg = solidDanger
         ? c.error
         : active
-            ? c.accent.withValues(alpha: 0.2)
-            : c.surface;
+        ? c.accent.withValues(alpha: 0.2)
+        : c.surface;
     final fg = solidDanger
         ? Colors.white
         : danger
-            ? c.error
-            : active
-                ? c.accent
-                : c.strong;
+        ? c.error
+        : active
+        ? c.accent
+        : c.strong;
     return Tooltip(
       message: tooltip,
       child: InkWell(

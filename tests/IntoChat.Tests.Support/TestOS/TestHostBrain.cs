@@ -2,11 +2,12 @@ using System.Reflection;
 using DigitalBrain.Engine;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Testing;
 
-public sealed class TestHostBrain : IBrain
+public sealed class TestHostBrain : IBrain, IBrainContractBridge
 {
     private readonly TestHost _os;
     private readonly Brain _engine;
@@ -57,6 +58,7 @@ public sealed class TestHostBrain : IBrain
             throw new ArgumentException($"Neuron '{id}' belongs to brain '{id.Brain}', not '{Id}'.", nameof(id));
         }
 
+        EnsureWired();
         return _os.Proxies.Get<T>(id);
     }
 
@@ -93,7 +95,7 @@ public sealed class TestHostBrain : IBrain
         return _engine.PropagateAsync(signal, ct);
     }
 
-    private void EnsureWired()
+    internal void EnsureWired()
         => _os.Services.GetService<IntoChat.Host.Runtime.DefaultBrainTopologyInitializer>()?.EnsureInMemoryWired(_engine, _os.Runtime);
 
     public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(CancellationToken ct = default) where TSignal : Signal

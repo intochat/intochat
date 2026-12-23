@@ -151,7 +151,15 @@ internal sealed partial class ScreenDirectoryNeuron(
         {
             var command = view.CommandAt(nodeKey);
             var args = value is null ? command.Args : ViewArgs.WithValue(command.Args, value);
-            await ResolveNeuron<IScreen>(screen.Id).Dispatch(command with { Target = ScreenTreeNavigator.Through(path, command), Args = args });
+            var through = ScreenTreeNavigator.Through(path, command);
+            await ResolveNeuron<IScreen>(screen.Id).Dispatch(command with { Target = through, Args = args });
+            if (string.Equals(screen.Id.Type, UIVocabulary.ViewType, StringComparison.Ordinal)
+                && (string.IsNullOrEmpty(through) || string.Equals(through, ".", StringComparison.Ordinal))
+                && screen.Id.Key.Split('/') is ["apps", var appSlug, ..]
+                && IntoChat.Host.Primitives.AppRef.TryOf(new BrainId(brainId), appSlug, out var appRef))
+            {
+                await IntoChat.Modules.Apps.AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key);
+            }
         }
     }
 

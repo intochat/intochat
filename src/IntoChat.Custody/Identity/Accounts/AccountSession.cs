@@ -56,8 +56,6 @@ public static partial class AccountSession
             return;
         }
 
-        if (GuestSurface.Is(principal)) { return; }
-
         using var entered = Edge(context).Enter(principal);
         if (context.User.Identity?.IsAuthenticated != true && currentEndpoint?.Metadata.GetMetadata<FrameworkSurface>() is not null)
         {

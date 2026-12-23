@@ -1,9 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Text.Json;
 using IntoChat.Access;
+using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Invocation;
 using IntoChat.Kernel;
 using IntoChat.Neurons;
+using IntoChat.Rules;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Host.Runtime;
@@ -179,11 +182,13 @@ internal static class OsNeuronMethodInvoker
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "IAsyncEnumerable<T> is instantiated by the caller contract.")]
     private static async Task<byte[][]> CollectAsyncStreamAsync(object stream, Type itemType, CancellationToken ct)
     {
+        var enumerableInterface = typeof(IAsyncEnumerable<>).MakeGenericType(itemType);
+        var enumeratorInterface = typeof(IAsyncEnumerator<>).MakeGenericType(itemType);
         var getEnumerator = stream.GetType().GetMethod("GetAsyncEnumerator", [typeof(CancellationToken)])
-            ?? typeof(IAsyncEnumerable<>).MakeGenericType(itemType).GetMethod("GetAsyncEnumerator", [typeof(CancellationToken)])!;
+            ?? enumerableInterface.GetMethod("GetAsyncEnumerator", [typeof(CancellationToken)])!;
         var enumerator = getEnumerator.Invoke(stream, [ct])!;
-        var moveNextMethod = enumerator.GetType().GetMethod("MoveNextAsync")!;
-        var currentProp = enumerator.GetType().GetProperty("Current")!;
+        var moveNextMethod = enumeratorInterface.GetMethod(nameof(IAsyncEnumerator<object>.MoveNextAsync))!;
+        var currentProp = enumeratorInterface.GetProperty(nameof(IAsyncEnumerator<object>.Current))!;
         var items = new List<byte[]>();
 
         try
@@ -212,5 +217,14 @@ internal static class OsNeuronMethodInvoker
         => new(correlationId, true, resultUtf8, streamItemsUtf8, null, null);
 
     private static OsNeuronRpcReplySignal Failure(string correlationId, Exception ex)
-        => new(correlationId, false, null, null, ex.GetType().FullName ?? ex.GetType().Name, ex.Message);
+    {
+        var detail = ex switch
+        {
+            IntoChat.Units.ActivationRefusedException refused => refused.Reason,
+            ConfinementDenied denied => denied.Reason.ToString(),
+            RuleViolationException rule => JsonSerializer.Serialize(rule.Rejected, OsRuntimeBridgeJsonContext.Default.Rejected),
+            _ => null,
+        };
+        return new(correlationId, false, null, null, ex.GetType().FullName ?? ex.GetType().Name, ex.Message, detail);
+    }
 }

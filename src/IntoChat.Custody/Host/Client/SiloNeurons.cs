@@ -60,6 +60,13 @@ internal sealed class OrleansNeuronInvocationSink(
         ArgumentNullException.ThrowIfNull(call);
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (services.GetService<IntoChat.Access.ICallerAmbient>()?.Current is not { RemoteVerified: true }
+            && services.GetService<IBrainTransport>() is { } transport
+            && transport.IsRemote(target.Brain))
+        {
+            return await transport.InvokeRemoteAsync(target, call, cancellationToken).ConfigureAwait(false);
+        }
+
         if (grainFactory is not null)
         {
             var grain = grainFactory.GetGrain<INeuronActivationGrain>(target.ToString());
@@ -79,7 +86,15 @@ internal sealed class OrleansNeuronInvocationSink(
     }
 
     public Task Post(NeuronId target, RuntimeInvocation call)
-        => Invoke(target, call, CancellationToken.None);
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        if (services.GetService<IBrainTransport>() is { } transport && transport.IsRemote(target.Brain))
+        {
+            return transport.PostRemoteAsync(target, call);
+        }
+
+        return Invoke(target, call, CancellationToken.None);
+    }
 
     public async IAsyncEnumerable<JsonElement> Stream(
         NeuronId target,

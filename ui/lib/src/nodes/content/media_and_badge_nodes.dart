@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../components/browser/ui_web_browser.dart';
+import '../../../workspace/codebase/mastery_badge.dart';
+import '../../components/code/code_feature_block.dart';
 import 'image_node_view.dart';
 import 'json_tree_node_view.dart';
-import 'package:intochat_os_flutter_shell/src/chat/patterns/conversation_patterns.dart' show UiStatusWord;
+
+import 'package:intochat_os_flutter_shell/src/chat/patterns/conversation_patterns.dart'
+    show UiStatusWord;
+
 import '../../primitives/primitives.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/mix/ui_theme.dart';
 import '../core/node_parsers.dart';
 import '../node_context.dart';
 
@@ -40,30 +46,46 @@ Widget renderImage(ImageNode node, NodeContext ctx) => ImageNodeView(
 Widget renderJsonTree(JsonTreeNode node, NodeContext ctx) =>
     JsonTreeNodeView(title: node.title, json: node.json);
 
-Widget renderWebBrowser(WebBrowserNode node, NodeContext ctx) => Semantics(
-  container: true,
-  explicitChildNodes: true,
-  label: controlNameOf(node.automationName, node.title ?? node.key, node.key),
-  child: LayoutBuilder(
-    builder: (context, constraints) {
-      final effectiveHeight =
-          constraints.hasBoundedHeight && constraints.maxHeight.isFinite
-          ? constraints.maxHeight
-          : node.height.clamp(160.0, 1600.0);
-      return UiWebBrowser(
-        key: ValueKey('browser:${node.key}:${node.url}'),
-        part: UiWebBrowserPart(
-          name: '${ctx.view}#${node.key}',
-          uri: node.url,
-          title: node.title ?? node.url,
-        ),
-        height: effectiveHeight,
-        chrome: node.chrome,
-        embedBlocked: node.embedBlocked,
-      );
-    },
-  ),
-);
+Widget renderWebBrowser(WebBrowserNode node, NodeContext ctx) {
+  final title = (node.title != null && node.title!.trim().isNotEmpty)
+      ? node.title!.trim()
+      : node.url;
+  return Semantics(
+    container: true,
+    explicitChildNodes: true,
+    label: controlNameOf(node.automationName, node.title ?? node.key, node.key),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final effectiveHeight =
+            constraints.hasBoundedHeight && constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : node.height.clamp(160.0, 1600.0);
+        final c = UiColors.of(context);
+        return SizedBox(
+          key: ValueKey('browser:${node.key}:${node.url}'),
+          width: constraints.hasBoundedWidth && constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : null,
+          height: effectiveHeight,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: UiType.textStyle(
+                  14,
+                  weight: FontWeight.w600,
+                  color: c.textStrong,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
 
 Widget renderLottie(LottieNode node, NodeContext ctx) => UiLottie(
   asset: node.asset,

@@ -20,7 +20,7 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
     final contract = NodeContracts.of(kind);
     final source = !name.startsWith('$brainId/') ? '$brainId/$name' : name;
     final signals = kind == 'confirmation'
-        ? ['ConfirmationRequested', 'ConfirmationResolved']
+        ? ['ConfirmationRequested', 'ConfirmationAnswered']
         : [contract.changed];
     return watches(brainId)
         .watch(WatchSourceSpec(contract.contract, source, signals))

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'package:intochat_os_flutter_shell/src/core/ui_text_helpers.dart';
 import 'package:intochat_os_flutter_shell/src/primitives/primitives.dart';
 import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
 import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
+
 import 'card_shell.dart';
 
 part 'table_card_models.dart';
@@ -109,13 +111,11 @@ class _TablePreviewCardState extends State<TablePreviewCard> {
     final showQuickFilter =
         widget.state == TableState.ready &&
         totalCount >= kQuickFilterRowThreshold;
-    final query = _filterController.text.trim().toLowerCase();
+    final query = normalizeSearchQuery(_filterController.text);
 
     final indexedRows = <(int, List<String>)>[
       for (final (origIdx, r) in d.rows.indexed)
-        if (query.isEmpty ||
-            r.any((cell) => cell.toLowerCase().contains(query)))
-          (origIdx, r),
+        if (matchesSearchQuery(r, query)) (origIdx, r),
     ];
 
     final sc = _sortCol;
@@ -124,7 +124,11 @@ class _TablePreviewCardState extends State<TablePreviewCard> {
       indexedRows.sort((a, b) {
         final av = sc < a.$2.length ? a.$2[sc] : '';
         final bv = sc < b.$2.length ? b.$2[sc] : '';
-        final x = _sortValue(av, col).compareTo(_sortValue(bv, col));
+        final x = tableCellSortKey(
+          av,
+          numeric: col.numeric,
+          date: col.date,
+        ).compareTo(tableCellSortKey(bv, numeric: col.numeric, date: col.date));
         return _desc ? -x : x;
       });
     }
@@ -143,8 +147,7 @@ class _TablePreviewCardState extends State<TablePreviewCard> {
       query,
     );
 
-    final isGenericAppSource =
-        d.from.trim().isEmpty || d.from.trim() == 'DigitalBrain';
+    final isGenericAppSource = isGenericBrainSource(d.from);
     final countLabel = query.isNotEmpty
         ? '$filteredCount of $totalCount rows'
         : isGenericAppSource

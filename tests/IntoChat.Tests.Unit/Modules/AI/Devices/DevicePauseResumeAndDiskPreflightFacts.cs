@@ -109,7 +109,7 @@ public sealed class DevicePauseResumeAndDiskPreflightFacts : IDisposable
 
         var group = AiLocalRuntimeSubpage.InstallsGroup(state);
         var json = JsonSerializer.Serialize(SettingsPageRenderer.Render(new SettingsPageModel("models", "Models", null, [group]),
-            new SettingsContext(new SettingsAppState(), new(), new((_, _) => new Text("t"), (_, _) => new Text("c"), (_, _) => new Text("f"), (_, _) => new Text("b")))),
+            new SettingsContext(new SettingsAppState(), new(), new((_, _, _, _, _) => new Text("t"), (_, _, _, _, _, _) => new Text("c"), (_, _, _, _, _, _) => new Text("f"), (_, _, _, _, _) => new Text("b")))),
             RuntimeProtocol.OptionsFor(typeof(Node)));
 
         Assert.Contains("Hardware readiness", json, StringComparison.Ordinal);

@@ -6,6 +6,7 @@ using IntoChat.Testing;
 using IntoChat.Modules.Apps;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Web.Search;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Web;
@@ -349,14 +350,10 @@ public sealed class WebSearchFacts
             o.SearxngUrl = searxngUrl;
         });
         services.AddSingleton(IntoChat.Tests.TestEdge.Authority);
-        if (brainKey is not null)
-        {
-            services.AddSingleton<Func<Type, string, object>>((_, _) => new StubBrainVault(brainKey));
-        }
         if (deploymentKey is not null)
         {
-            services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(
-                new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            services.AddSingleton<IConfiguration>(
+                new ConfigurationBuilder()
                     .AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         [IntoChat.Capabilities.Connections.Connectors.IntegrationSchema.Key("brave", WebIntegrations.ApiKeyField)] = deploymentKey,
@@ -371,6 +368,11 @@ public sealed class WebSearchFacts
         var os = TestHost.Local(o => o.Services = provider);
         os.Register<WebSearchNeuron>();
         os.Register<StubUserSettingsNeuron>();
+        if (brainKey is not null)
+        {
+            StubBrainVaultNeuron.ActiveKey = brainKey;
+            os.Register<StubBrainVaultNeuron>();
+        }
 
         var search = os.Get<IWebSearch>(new NeuronId(new BrainId("facts"), "web.search", IWebSearch.DefaultKey));
         var scope = IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Tests.TestEdge.Authority.Person("facts", "facts", new BrainId("facts")));
@@ -407,13 +409,15 @@ public sealed class WebSearchFacts
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
-    private sealed class StubBrainVault(string key) : IntoChat.Host.Vault.IVault
+    [Neuron(IntoChat.Host.Vault.IVault.Type), StatelessNeuron]
+    private sealed class StubBrainVaultNeuron : Neuron, IntoChat.Host.Vault.IVault
     {
+        public static string ActiveKey { get; set; } = "";
         public Task<SecretRef> Set(string name, string label, string value) => throw new NotSupportedException();
         public Task Remove(string name) => throw new NotSupportedException();
         public Task<IntoChat.Host.Vault.SecretMetadata[]> List() => Task.FromResult<IntoChat.Host.Vault.SecretMetadata[]>([]);
-        public Task<string> Resolve(SecretRef secret) => Task.FromResult(key);
-        public Task<string[]> Values() => Task.FromResult<string[]>([key]);
+        public Task<string> Resolve(SecretRef secret) => Task.FromResult(ActiveKey);
+        public Task<string[]> Values() => Task.FromResult<string[]>([ActiveKey]);
         public Task<long> Version() => Task.FromResult(1L);
     }
 

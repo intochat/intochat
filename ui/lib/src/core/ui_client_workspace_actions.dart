@@ -68,7 +68,6 @@ extension IntoChatOSUiClientWorkspaceActions on IntoChatOSUiClient {
     );
     return _bodyMap(response.body);
   }
-
 }
 
 bool _isExplicitScreenAddress(String name) {

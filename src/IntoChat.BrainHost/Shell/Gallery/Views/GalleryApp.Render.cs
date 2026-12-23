@@ -8,15 +8,14 @@ public sealed partial class GalleryApp
     protected override Node RenderNode(GalleryState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var ui = this.Controls();
         var page = GalleryPages.Find(state.Page) ?? GalleryPages.All[0];
-        var sidebar = BuildSidebar(ui, state, page);
-        var densityToolbar = BuildDensityToolbar(ui, state.Density);
-        var body = BuildBody(ui, state, page);
-        return AppShell(key: "gallery-shell", toolbar: densityToolbar, sidebar: sidebar, body: body, paneToggles: false);
+        var sidebar = BuildSidebar(state, page);
+        var densityToolbar = BuildDensityToolbar(state.Density);
+        var body = BuildBody(state, page);
+        return new AppShellNode("gallery-shell", sidebar, body, densityToolbar, PaneToggles: false);
     }
 
-    private Node BuildSidebar(ScreenControlKit ui, GalleryState state, GalleryPage page)
+    private static Node BuildSidebar(GalleryState state, GalleryPage page)
     {
         var query = state.SearchQuery.Trim();
         var browsable = GalleryPages.All.Where(p => !GalleryDocCatalog.IsInternalControlWireView(p.Id) || p.Id == page.Id).ToArray();
@@ -26,15 +25,16 @@ public sealed partial class GalleryApp
             visible = browsable;
         }
 
-        return VStack(Space.Sm)[
-            ui.SearchBox("nav-filter", "Filter controls & patterns…", value: state.SearchQuery, automationName: "Filter gallery pages", onSearch: Sends(new GalleryFilter())),
-            Child<IListBoxControl, ListBoxProps>(
-                GalleryPages.Nav,
-                new ListBoxProps(
-                    [.. visible.Select(item => new ListBoxItem(item.Id, GalleryDocCatalog.DisplayTitleOf(item), Group: item.Group, Icon: GalleryDocCatalog.IconOf(item)))],
-                    AutomationName: "Gallery pages",
-                    SelectedId: page.Id))
-        ];
+        return VStack(Space.Sm, [
+            (Field("Filter", FieldKind.Search, "Filter controls & patterns…", "nav-filter") with { Value = state.SearchQuery }).SendsOnChange(new GalleryFilter()),
+            .. visible.Select(item => (Node)new NavItemNode(
+                $"nav:{item.Id}",
+                GalleryDocCatalog.DisplayTitleOf(item),
+                GalleryDocCatalog.IconOf(item),
+                item.Id,
+                Selected: item.Id == page.Id,
+                Command: Sends(new GalleryOpen(item.Id))))
+        ]);
     }
 
     private static bool MatchesQuery(GalleryPage p, string activeId, string query)
@@ -45,67 +45,64 @@ public sealed partial class GalleryApp
             || GalleryDocCatalog.NavGroupOf(p).Contains(query, StringComparison.OrdinalIgnoreCase)
             || p.Id == activeId;
 
-    private Node BuildDensityToolbar(ScreenControlKit ui, string rawDensity)
+    private static Node BuildDensityToolbar(string rawDensity)
     {
         var active = NormalizeDensity(rawDensity);
         (string Id, string Label, string Meta)[] choices = [("compact", "Compact", "28px"), ("comfortable", "Comfortable", "32px"), ("spacious", "Spacious", "36px")];
         var summary = $"Row {(active == "compact" ? "28" : active == "spacious" ? "36" : "32")}px · Card {(active == "compact" ? "14" : active == "spacious" ? "22" : "18")}px";
-        var buttons = choices.Select(c => ui.Button(
-            $"gallery-density-{c.Id}", $"{c.Label} · {c.Meta}", compact: true,
-            variant: active == c.Id ? ButtonVariant.Soft : ButtonVariant.Ghost, size: ControlSize.Sm, onClick: Sends(new GallerySetDensity(c.Id)))).ToArray();
-        return HStack(Space.Sm, [MutedText("OS Density").ToNode(), OverflowSafeActionRow(buttons, maxVisible: 3, automationName: "OS density selector"), FlexSpacer(), new Badge(summary)]).ToNode();
+        var buttons = choices.Select(c => (Node)Kit.Button(
+            $"{c.Label} · {c.Meta}",
+            new GallerySetDensity(c.Id),
+            active == c.Id ? ButtonVariant.Soft : ButtonVariant.Ghost,
+            key: $"gallery-density-{c.Id}",
+            small: true)).ToArray();
+        return HStack(Space.Sm, new Text("OS Density") { Tone = "muted" }, new ActionRowNode(buttons, MaxVisible: 3, AutomationName: "OS density selector"), new Spacer(0), new Badge(summary));
     }
 
-    private Node BuildBody(ScreenControlKit ui, GalleryState state, GalleryPage page)
+    private static Node BuildBody(GalleryState state, GalleryPage page)
     {
-        var figCraftAction = GhostButton("Open in FigCraft", "pen-tool").Key("open-figcraft-kit").Small().Shortcut("⌘O")
-            .Tooltip($"Open {GalleryDocCatalog.FigCraftWorkspacePath} in FigCraft Studio")
-            .WithIntent(IntentKind.OpenWindow, "os://window/open?app=figcraft&input=%2Fwork%2Fdesign%2Fintochat-ui-kit.figcraft").ToNode();
+        var figCraftAction = Kit.Button("Open in FigCraft", new Intent(IntentKind.OpenWindow, "os://window/open?app=figcraft&input=%2Fwork%2Fdesign%2Fintochat-ui-kit.figcraft"), ButtonVariant.Ghost, "pen-tool", "open-figcraft-kit", small: true)
+            .Shortcut("⌘O") with { Tooltip = $"Open {GalleryDocCatalog.FigCraftWorkspacePath} in FigCraft Studio" };
         var badge = new TagPill(GalleryDocCatalog.NavGroupOf(page), page.Group == GalleryPages.ControlNeuron ? "accent" : "neutral", GalleryDocCatalog.IconOf(page));
         Node clearNode = state.Log.Length > 0
-            ? ui.Button("clear-log", "Clear", icon: "trash-2", tone: "ghost", compact: true, onClick: Sends(new GalleryClearLog()))
+            ? Kit.Button("Clear", new GalleryClearLog(), ButtonVariant.Ghost, icon: "trash-2", key: "clear-log", small: true)
             : new TagPill("0 events", "neutral");
         var sections = new List<Node>
         {
-            SettingsSection($"preview:{page.Id}", page.Group == GalleryPages.ControlNeuron ? "INTERACTIVE CONTROL NEURON" : "LIVE PREVIEW STAGE", [Card("", "", [.. RenderPage(page, state)]).ToNode()], trailing: badge, flat: true),
-            SettingsSection($"sdk:{page.Id}", "C# INTOCHAT.OS.UI.KIT SDK", [GalleryDocCatalog.RenderCodeCard(GalleryDocSnippets.CSharpSnippetOf(page))], flat: true),
-            SettingsSection("event-log", "Published Neuron Signals", [Card("", "", [.. EventLog(state)]).ToNode()], trailing: clearNode, flat: true),
+            new SettingsSectionNode($"preview:{page.Id}", page.Group == GalleryPages.ControlNeuron ? "INTERACTIVE CONTROL NEURON" : "LIVE PREVIEW STAGE", [new Card("", "", [.. RenderPage(page, state)])], badge, Flat: true),
+            new SettingsSectionNode($"sdk:{page.Id}", "C# INTOCHAT.OS.UI.KIT SDK", [GalleryDocCatalog.RenderCodeCard(GalleryDocSnippets.CSharpSnippetOf(page))], Flat: true),
+            new SettingsSectionNode("event-log", "Published Neuron Signals", [new Card("", "", [.. EventLog(state)])], clearNode, Flat: true),
         };
         var title = page.Group == GalleryPages.DataNode ? $"{GalleryDocCatalog.DisplayTitleOf(page)} ({page.Id})" : GalleryDocCatalog.DisplayTitleOf(page);
-        return SettingsPage(key: $"gallery-page:{page.Id}", title: title, line: GalleryDocCatalog.SubtitleOf(page), trailing: figCraftAction, sections: sections);
+        return new SettingsPageNode($"gallery-page:{page.Id}", title, sections, Line: GalleryDocCatalog.SubtitleOf(page), Trailing: figCraftAction);
     }
 
-    private IEnumerable<Node> RenderPage(GalleryPage page, GalleryState state)
+    private static IEnumerable<Node> RenderPage(GalleryPage page, GalleryState state)
     {
         if (page.Group == GalleryPages.DataNode)
         {
             if (GalleryDocCatalog.IsInternalControlWireView(page.Id))
             {
                 var hostControl = page.Id.EndsWith("ControlView", StringComparison.Ordinal) ? "control." + page.Id[..^"ControlView".Length] : page.Id[..^"View".Length];
-                return [Banner($"Internal Wire View (`{page.Id}`)", $"Rendered automatically by its stateful `{hostControl}` ControlNeuron slot; inspect `{hostControl}` under Controls for live interaction.", "neutral")];
+                return [new InfoBar($"Internal Wire View (`{page.Id}`)", $"Rendered automatically by its stateful `{hostControl}` ControlNeuron slot; inspect `{hostControl}` under Controls for live interaction.", "neutral")];
             }
 
             var examples = GalleryPages.Examples(page.Id);
             return examples.Count > 0 ? examples : GalleryDocFallbackB.PreviewOf(page.Id);
         }
 
-        return GalleryControlPages.RenderControlPage(this, this.Controls(), page, state, _brain);
+        return GalleryControlPages.RenderControlPage(page, state);
     }
-
-    internal Node ChildControl<TControl, TProps>(string key, TProps props)
-        where TControl : class, IControl<TProps>
-        where TProps : ControlProps
-        => Child<TControl, TProps>(key, props);
 
     internal Command SendSignal<TSignal>(TSignal signal) where TSignal : Signal => Sends(signal);
 
     private static IEnumerable<Node> EventLog(GalleryState state)
         => state.Log.Length == 0
-            ? [MutedText("No signals published yet — interact with the control above to inspect live Neuron telemetry.").ToNode()]
-            : state.Log.Reverse().Select(entry => HStack(Space.Sm)[
+            ? [new Text("No signals published yet — interact with the control above to inspect live Neuron telemetry.") { Tone = "muted" }]
+            : state.Log.Reverse().Select(entry => HStack(
+                Space.Sm,
                 new Badge(entry.At.ToString("HH:mm:ss", CultureInfo.InvariantCulture)),
                 new Badge(entry.Control, "accent"),
-                Text(entry.Signal),
-                MutedText(entry.ArgsJson)
-            ].ToNode());
+                new Text(entry.Signal),
+                new Text(entry.ArgsJson) { Tone = "muted" }));
 }

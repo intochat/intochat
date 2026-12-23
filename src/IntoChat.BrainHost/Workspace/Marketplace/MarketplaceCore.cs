@@ -1,4 +1,5 @@
 using IntoChat.Access;
+using IntoChat.Apps.Marketplace;
 using IntoChat.State;
 
 namespace IntoChat.Modules.Apps;
@@ -123,55 +124,6 @@ internal sealed class MarketplaceCore(
         await SaveState(State with { Skills = nextSkills, Experiences = nextExp }).ConfigureAwait(true);
     }
 
-    public async Task<CapabilityArtifact?> Resolve(string publisher, string slug, string? version, string? digest, CancellationToken ct = default)
-    {
-        var id = new CapabilityRef(publisher, slug);
-        if (await TryResolveListingAsync(id, version, digest, ct).ConfigureAwait(true) is { } appArtifact) { return appArtifact; }
-        var exp = AllExperienceEntries().FirstOrDefault(i => string.Equals(i.Manifest.ExperienceId, id.Key, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(CapabilityRef.Parse(i.Manifest.ExperienceId).Key, id.Key, StringComparison.OrdinalIgnoreCase));
-        if (exp is not null && (version is null || string.Equals(exp.Manifest.Version, version, StringComparison.Ordinal)) && (digest is null || string.Equals(exp.Digest, digest, StringComparison.OrdinalIgnoreCase)))
-        { return CapabilityArtifact.OfExperience(new ExperienceBundle(exp.Manifest, [], [], []), exp.CasHash, exp.Digest); }
-        var skill = AllSkillEntries().FirstOrDefault(i => string.Equals(i.Manifest.SkillId, id.Key, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(CapabilityRef.Parse(i.Manifest.SkillId).Key, id.Key, StringComparison.OrdinalIgnoreCase));
-        return skill is not null && (version is null || string.Equals(skill.Manifest.Version, version, StringComparison.Ordinal)) && (digest is null || string.Equals(skill.Digest, digest, StringComparison.OrdinalIgnoreCase))
-            ? CapabilityArtifact.OfSkill(new SkillBundle(skill.Manifest, [], [], null, [], [], new EvalCertificate(), string.Empty, skill.Digest), skill.CasHash, skill.Digest) : null;
-    }
-
-    public Task<bool> IsPublished(string publisher, string slug, CancellationToken ct = default)
-    {
-        _ = ct;
-        var key = $"{publisher}/{slug}";
-        return Task.FromResult((State.Listings ?? []).Any(i => string.Equals(i.Publisher, publisher, StringComparison.OrdinalIgnoreCase) && string.Equals(i.Name, slug, StringComparison.OrdinalIgnoreCase))
-            || AllExperienceEntries().Any(i => string.Equals(i.Manifest.ExperienceId, key, StringComparison.OrdinalIgnoreCase))
-            || AllSkillEntries().Any(i => string.Equals(i.Manifest.SkillId, key, StringComparison.OrdinalIgnoreCase)));
-    }
-
-    public async Task<CapabilityArtifact> Publish(CapabilityArtifact artifact, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(artifact);
-        var casHash = string.IsNullOrWhiteSpace(artifact.CasHash) && artifact.AppManifest is not null
-            ? await Blobs.PutJsonAsync(artifact.AppManifest, MarketplaceContractsJson.Default.AppManifest, ct).ConfigureAwait(true) : artifact.CasHash;
-        if (artifact.Kind == CapabilityKind.Experience && artifact.ExperienceManifest is not null)
-        {
-            var entry = new ExperienceIndexEntry(artifact.ExperienceManifest, string.IsNullOrWhiteSpace(casHash) ? artifact.Digest : casHash, artifact.Digest);
-            var next = (State.Experiences ?? []).Where(i => !string.Equals(i.Manifest.ExperienceId, entry.Manifest.ExperienceId, StringComparison.OrdinalIgnoreCase))
-                .Append(entry).OrderBy(static i => i.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase).ToArray();
-            await SaveState(State with { Experiences = next }).ConfigureAwait(true);
-            return artifact with { CasHash = entry.CasHash };
-        }
-        if (artifact.Kind == CapabilityKind.Skill && artifact.SkillManifest is not null)
-        {
-            var entry = new SkillIndexEntry(artifact.SkillManifest, string.IsNullOrWhiteSpace(casHash) ? artifact.Digest : casHash, artifact.Digest);
-            var next = (State.Skills ?? []).Where(i => !string.Equals(i.Manifest.SkillId, entry.Manifest.SkillId, StringComparison.OrdinalIgnoreCase))
-                .Append(entry).OrderBy(static i => i.Manifest.SkillId, StringComparer.OrdinalIgnoreCase).ToArray();
-            await SaveState(State with { Skills = next }).ConfigureAwait(true);
-            return artifact with { CasHash = entry.CasHash };
-        }
-        await Upsert(new(artifact.Id.Publisher, artifact.Source ?? new AppSource.Shipped(), artifact.Id.Slug, artifact.Title,
-            artifact.Description, artifact.Version, artifact.Icon, artifact.Requirements.ToAppRequirements(), artifact.Package)).ConfigureAwait(true);
-        return artifact with { CasHash = casHash ?? string.Empty };
-    }
-
     public Task<PublicProfileMetadata?> ReadPublicProfile(string handle)
     {
         if (string.IsNullOrWhiteSpace(handle)) { return Task.FromResult<PublicProfileMetadata?>(null); }
@@ -226,15 +178,5 @@ internal sealed class MarketplaceCore(
         if (bytes.Length > SkillBundle.MaxBundleBytes) { throw new InvalidDataException($"SkillBundle '{updatedManifest.SkillId}' exceeds the {SkillBundle.MaxBundleBytes}-byte (20 MiB) limit."); }
         var withSize = norm with { Manifest = updatedManifest with { TotalSizeBytes = bytes.LongLength }, Sha256 = digest };
         return new(withSize.Manifest, await Blobs.PutJsonAsync(withSize, MarketplaceContractsJson.Default.SkillBundle).ConfigureAwait(true), digest);
-    }
-
-    private async Task<CapabilityArtifact?> TryResolveListingAsync(CapabilityRef id, string? version, string? digest, CancellationToken ct)
-    {
-        var listed = (State.Listings ?? []).FirstOrDefault(i => string.Equals(i.Publisher, id.Publisher, StringComparison.OrdinalIgnoreCase) && string.Equals(i.Name, id.Slug, StringComparison.OrdinalIgnoreCase));
-        if (listed is null || (version is not null && !string.Equals(listed.Version, version, StringComparison.Ordinal))) { return null; }
-        var listingDigest = listed.Package?.Digest ?? AppPublicationDigest.Of(new AppBundle(listed.Name, listed.Version, new AppManifest(listed.Title, listed.Description, [], [], [], Requires: listed.Requires), string.Empty, new()));
-        if (digest is not null && !string.Equals(listingDigest, digest, StringComparison.OrdinalIgnoreCase)) { return null; }
-        var casHash = await Blobs.PutJsonAsync(listed, MarketplaceContractsJson.Default.MarketplaceListing, ct).ConfigureAwait(true);
-        return new(id, CapabilityKind.App, listed.Version, listingDigest, casHash, listed.Title, listed.Description ?? string.Empty, listed.Icon, string.Empty, CapabilityRequirements.Of(listed.Requires), listed.Source, Package: listed.Package);
     }
 }

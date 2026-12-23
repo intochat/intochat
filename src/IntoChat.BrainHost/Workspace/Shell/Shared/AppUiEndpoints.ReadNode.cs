@@ -37,6 +37,7 @@ internal static partial class AppUiEndpoints
         return kind switch
         {
             UIVocabulary.ViewType => await ReadViewNodeAsync(name, unit, brain, brainId, scope, logger, hosted, resolver, hostedNeurons, ct),
+            "viewport" => await ReadViewportNodeAsync(name, unit, brain, brainId, scope, logger, hosted, resolver, hostedNeurons, ct),
             UIVocabulary.WebBrowserType => OkJson(await brain.Get<IWebBrowser>(PlainNeuronContracts.IdOf(typeof(IWebBrowser), name)).Read().WaitAsync(ct), WorkspaceJsonContext.Default.WebBrowserView),
             _ => throw new ArgumentException("Unknown app UI kind."),
         };

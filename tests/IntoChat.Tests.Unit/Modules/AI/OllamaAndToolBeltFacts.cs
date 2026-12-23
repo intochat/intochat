@@ -1,3 +1,4 @@
+using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Devices.Runtimes.Ollama;
 using Microsoft.Extensions.AI;
@@ -53,10 +54,8 @@ public sealed class OllamaAndToolBeltFacts
     }
 
     [Fact]
-    public void ToolBelt_Caps70ToolsTo12AndPreservesStickyLruTools()
+    public void ToolBelt_Caps70ToolsTo12AndPreservesHintedAndPreferredTools()
     {
-        var conv = "owner/conversation/conversations/toolbelt-test";
-        ToolBelt.RecordUsed(conv, "mcp_tool_42");
         var tools = new List<AITool>();
         tools.Add(AIFunctionFactory.Create(() => "ok", AgentToolSet.ToolsSearchName));
         for (var i = 0; i < 70; i++)
@@ -65,7 +64,7 @@ public sealed class OllamaAndToolBeltFacts
             tools.Add(AIFunctionFactory.Create(() => "ok", name));
         }
 
-        ToolBelt.EnforceCap(tools, conv, fastPath: null, preferredToolNames: ["mcp_tool_55"], maxTools: 12);
+        ToolBelt.EnforceCap(tools, fastPath: new SystemOneHint("mcp_tool_42", 0.9), preferredToolNames: ["mcp_tool_55"], maxTools: 12);
         Assert.Equal(12, tools.Count);
         var names = tools.OfType<AIFunction>().Select(static f => f.Name).ToHashSet(StringComparer.Ordinal);
         Assert.Contains(AgentToolSet.ToolsSearchName, names);

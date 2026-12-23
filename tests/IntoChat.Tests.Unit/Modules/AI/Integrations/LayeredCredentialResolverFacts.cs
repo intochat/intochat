@@ -3,6 +3,7 @@ using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Models;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -77,7 +78,7 @@ public sealed class LayeredCredentialResolverFacts
         return new ConfigurationBuilder().AddInMemoryCollection(data).Build();
     }
 
-    private sealed class FakeBrainVaultServices
+    private sealed class FakeBrainVaultServices : INeuronProxies
     {
         private readonly Dictionary<(string BrainId, string IntegrationId), string> _keys = new();
 
@@ -86,9 +87,12 @@ public sealed class LayeredCredentialResolverFacts
         public FakeBrainVaultServices()
         {
             Services = new ServiceCollection()
-                .AddSingleton<Func<Type, string, object>>((_, key) => new VaultStub(this, key["brain/".Length..]))
+                .AddSingleton<INeuronProxies>(this)
                 .BuildServiceProvider();
         }
+
+        public T Get<T>(NeuronId id) where T : class
+            => (T)(object)new VaultStub(this, id.Key);
 
         public FakeBrainVaultServices WithKey(string brainId, string integrationId, string key)
         {

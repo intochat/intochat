@@ -46,7 +46,7 @@ public sealed class AppSandboxHost
         }
 
         _scripts[key] = loaded;
-        await loaded.Client.WaitForSubscriptionOrExitAsync(loaded.RunTask, TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+        await loaded.Client.WaitForSubscriptionOrExitAsync(loaded.RunTask, TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
         if (loaded.Signals.Length > 0 && loaded.Fault is { } startupFault)
         {
             await CleanupFailedDeployAsync(key, startupFault, cancellationToken).ConfigureAwait(false);

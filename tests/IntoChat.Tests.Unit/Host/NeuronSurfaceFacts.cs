@@ -58,16 +58,11 @@ public sealed class NeuronSurfaceFacts
     {
         var ct = TestContext.Current.CancellationToken;
         var compiled = new CompiledTypes(
-            [typeof(IScreen).Assembly, typeof(IListBoxControl).Assembly],
+            [typeof(IScreen).Assembly],
             screenAssemblies: [typeof(GalleryApp).Assembly]);
 
         Assert.Same(typeof(IScreen), compiled.Contract("app.gallery"));
-        Assert.Same(typeof(IListBoxControl), compiled.Contract(typeof(IListBoxControl).FullName!));
         Assert.Contains(compiled.Entries, entry => entry.Name == "app.gallery" && entry.Implements.Contains(typeof(IScreen).FullName));
-        Assert.Contains(compiled.Entries, entry =>
-            entry.Name == typeof(IListBoxControl).FullName
-            && entry.Implements.Contains(typeof(IScreen).FullName)
-            && entry.Shape.Any(m => m.Contains(" Read(", StringComparison.Ordinal)));
 
         var proxies = new CapturingScreenProxies();
         var surface = new NeuronSurface(
@@ -85,17 +80,6 @@ public sealed class NeuronSurfaceFacts
         var screenRead = await surface.Call(typeof(IScreen).FullName!, "owner/app.gallery/default", nameof(IScreen.Read), "{}", ct);
         Assert.NotNull(screenRead);
         Assert.Equal(new NeuronId(new BrainId("owner"), "app.gallery", "default"), proxies.LastId);
-
-        // 3. Control neuron contract (IListBoxControl : IScreen, IControl<ListBoxProps>) addressed by alias ("control.listBox") or full contract name.
-        Assert.Equal("owner/control.listBox/panel-1", await surface.Get("control.listBox", "owner/panel-1", ct));
-        Assert.Equal(new NeuronId(new BrainId("owner"), "control.listBox", "panel-1"), await surface.PlainId("control.listBox", "owner/panel-1", ct));
-        var controlRead = await surface.Call("control.listBox", "owner/panel-1", nameof(IScreen.Read), "{}", ct);
-        Assert.NotNull(controlRead);
-        Assert.Equal(new NeuronId(new BrainId("owner"), "control.listBox", "panel-1"), proxies.LastId);
-
-        var controlByFullName = await surface.Call(typeof(IListBoxControl).FullName!, "owner/panel-2", nameof(IScreen.Read), "{}", ct);
-        Assert.NotNull(controlByFullName);
-        Assert.Equal(new NeuronId(new BrainId("owner"), "control.listBox", "panel-2"), proxies.LastId);
     }
 
     [Fact]
@@ -124,7 +108,7 @@ public sealed class NeuronSurfaceFacts
         Assert.Contains(logger.Levels, static level => level == LogLevel.Warning);
     }
 
-    private sealed class CapturingScreenProxies : INeuronProxies, IListBoxControl
+    private sealed class CapturingScreenProxies : INeuronProxies, IScreen
     {
         private static readonly JsonElement EmptyView = JsonDocument.Parse("{}").RootElement.Clone();
 

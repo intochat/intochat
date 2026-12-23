@@ -5,7 +5,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:intochat_os_flutter_shell/src/theme/icons/brand_visuals.dart';
 import 'package:intochat_os_flutter_shell/src/theme/icons/scene_palette.dart';
-import 'package:intochat_os_flutter_shell/src/theme/icons/ui_icon.dart' show uiIcon;
+import 'package:intochat_os_flutter_shell/src/theme/icons/ui_icon.dart'
+    show uiIcon;
+
 import 'brand_glyph_painters.dart';
 
 part 'ic_app_icon_artcraft_specs.dart';
@@ -38,9 +40,10 @@ class IcAppIcon extends StatelessWidget {
 
   static String normalizeAppId(String raw) {
     final lower = raw.trim().toLowerCase();
-    return lower.startsWith('artcraft:')
+    final stripped = lower.startsWith('artcraft:')
         ? lower.substring('artcraft:'.length)
         : lower;
+    return stripped == 'friend' ? 'friends' : stripped;
   }
 
   static Widget? maybeLeadingForListItem({

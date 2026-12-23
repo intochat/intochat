@@ -62,11 +62,11 @@ namespace IntoChat.Testing.Conformance.Storage
 
     public abstract class StorageConformance<TStorage> : ConformanceHarness<StorageSubject>
     {
-        protected abstract Task<StorageSubject> Connect(StorageSeed seed, CancellationToken ct);
+        protected abstract Task<StorageSubject> Connect(CancellationToken ct);
 
         protected virtual ItemId MissingId() => new("missing-item-id");
 
         protected sealed override Task<StorageSubject> ConnectSubject(CancellationToken ct)
-            => Connect(StorageSeed.Canonical, ct);
+            => Connect(ct);
     }
 }

@@ -61,6 +61,7 @@ namespace IntoChat.Apps.Settings;
 [JsonSerializable(typeof(SettingsSubmitSheet))]
 [JsonSerializable(typeof(SettingsSetConflictPolicy))]
 [JsonSerializable(typeof(SettingsSetToggle))]
+[JsonSerializable(typeof(SettingsSelect))]
 [JsonSerializable(typeof(SettingsSetAppearance))]
 [JsonSerializable(typeof(SettingsInlineSave))]
 [JsonSerializable(typeof(SettingsSubmitForm))]
@@ -89,4 +90,5 @@ internal sealed record FullMemoryExportBundle(
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true)]
 [JsonSerializable(typeof(MemorySnapshot))]
 [JsonSerializable(typeof(FullMemoryExportBundle))]
+[JsonSerializable(typeof(BrainMemoryHit[]))]
 internal sealed partial class SettingsMemoryJson : JsonSerializerContext;

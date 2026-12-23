@@ -10,6 +10,9 @@ public sealed class OsNeuronTurnDispatcher : INeuronTurnDispatcher
     internal static void RegisterContext(Neuron neuron, OrleansHostNeuronContext context)
         => Contexts.AddOrUpdate(neuron, context);
 
+    internal static OrleansHostNeuronContext? TryGetContext(Neuron neuron)
+        => Contexts.TryGetValue(neuron, out var context) ? context : null;
+
     public async IAsyncEnumerable<Signal> ProcessAsync(
         Neuron neuron,
         ReadOnlyMemory<Signal> signals,
@@ -29,18 +32,25 @@ public sealed class OsNeuronTurnDispatcher : INeuronTurnDispatcher
 
             try
             {
-                if (incoming is OsNeuronRpcInvokeSignal rpc)
+                using (HostWireRegistry.EnterTurn())
                 {
-                    reply = await OsNeuronMethodInvoker.InvokeRpcAsync(neuron, rpc, context?.Services, ct);
-                }
-                else
-                {
-                    await OsNeuronMethodInvoker.InvokeReactionsAsync(neuron, incoming, ct);
-                }
+                    if (incoming is OsNeuronRpcInvokeSignal rpc)
+                    {
+                        reply = await OsNeuronMethodInvoker.InvokeRpcAsync(neuron, rpc, context?.Services, ct);
+                    }
+                    else if (incoming is OsNeuronReminderSignal reminder)
+                    {
+                        await NeuronAttachment.Remind(neuron, reminder.Name, ct);
+                    }
+                    else
+                    {
+                        await OsNeuronMethodInvoker.InvokeReactionsAsync(neuron, incoming, ct);
+                    }
 
-                if (context is not null)
-                {
-                    await context.FlushDeferredAsync();
+                    if (context is not null)
+                    {
+                        await context.FlushDeferredAsync();
+                    }
                 }
             }
             finally
@@ -70,8 +80,11 @@ internal sealed class OsHostedNeuron(
     public async ValueTask OnActivatedAsync(CancellationToken ct = default)
         => await NeuronAttachment.Activate(inner, ct);
 
-    public ValueTask OnDeactivatedAsync(CancellationToken ct = default)
-        => new(NeuronAttachment.Deactivate(inner, DeactivationCause.Shutdown, ct));
+    public async ValueTask OnDeactivatedAsync(CancellationToken ct = default)
+    {
+        OsNeuronTurnDispatcher.TryGetContext(inner)?.Dispose();
+        await NeuronAttachment.Deactivate(inner, DeactivationCause.Shutdown, ct);
+    }
 
     public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
         => dispatcher.ProcessAsync(inner, signals, ct);

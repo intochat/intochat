@@ -50,7 +50,7 @@ internal static class OsBundleLaunchers
             SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
             APP_CONTENTS="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)"
             if [ "${1:-}" = "--kernel-only" ] || [ "${1:-}" = "--custody-wrap" ] || [ "${1:-}" = "--pin-receiver" ]; then
-                exec "$APP_CONTENTS/Resources/runtime/os/IntoChat.Kernel" "$@"
+                exec "$APP_CONTENTS/Resources/runtime/os/IntoChat.Runtime" "$@"
             fi
             exec "$APP_CONTENTS/MacOS/intochat_os_flutter" "$@"
             """;
@@ -69,13 +69,13 @@ internal static class OsBundleLaunchers
         => layout.Platform.IsWindowsDesktop()
             ? WriteShimAsync(
                 Path.Combine(layout.RootDir, "intochat.cmd"),
-                "@echo off\r\nif exist \"%~dp0intochat_os_flutter.exe\" (\r\n  \"%~dp0intochat_os_flutter.exe\" %*\r\n) else (\r\n  \"%~dp0IntoChat.Kernel.exe\" %*\r\n)\r\n",
+                "@echo off\r\nif exist \"%~dp0intochat_os_flutter.exe\" (\r\n  \"%~dp0intochat_os_flutter.exe\" %*\r\n) else (\r\n  \"%~dp0IntoChat.Runtime.exe\" %*\r\n)\r\n",
                 Encoding.ASCII,
                 isWindows: true,
                 ct)
             : WriteShimAsync(
                 Path.Combine(layout.RootDir, "intochat"),
-                "#!/bin/sh\nset -eu\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nif [ -x \"$SCRIPT_DIR/intochat_os_flutter\" ] && [ \"${1:-}\" != \"--kernel-only\" ]; then\n  exec \"$SCRIPT_DIR/intochat_os_flutter\" \"$@\"\nfi\nexec \"$SCRIPT_DIR/IntoChat.Kernel\" \"$@\"\n",
+                "#!/bin/sh\nset -eu\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nif [ -x \"$SCRIPT_DIR/intochat_os_flutter\" ] && [ \"${1:-}\" != \"--kernel-only\" ]; then\n  exec \"$SCRIPT_DIR/intochat_os_flutter\" \"$@\"\nfi\nexec \"$SCRIPT_DIR/IntoChat.Runtime\" \"$@\"\n",
                 Utf8NoBom,
                 isWindows: false,
                 ct);

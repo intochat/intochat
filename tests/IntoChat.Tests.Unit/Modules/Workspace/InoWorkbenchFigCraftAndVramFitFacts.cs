@@ -1,94 +1,16 @@
-using IntoChat.Testing;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Prompts;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.ArtCraft;
 using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Modules.Workspace;
 
 /// <summary>
-/// Focused bounded-context unit tests for <see cref="InoWorkbenchNeuron"/>, zero-Docker <see cref="NativeFigCraftEngine"/>,
-/// and <see cref="LlamaCppVramFitCalculator"/> / owner seat least-privilege contracts.
+/// Focused bounded-context unit tests for <see cref="LlamaCppVramFitCalculator"/> and owner seat least-privilege contracts.
 /// </summary>
 public sealed class InoWorkbenchFigCraftAndVramFitFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    [Fact]
-    public async Task NativeFigCraftAndWindowsSync_OperatesZeroDockerOnRealIntoChatUiKitAndMutatesCopy()
-    {
-        var realUiKit = Path.GetFullPath(Path.Combine(FindRepoRoot(), "..", "design", "intochat-ui-kit.figcraft"));
-        if (!File.Exists(realUiKit))
-        {
-            return;
-        }
-
-        var tempDir = Path.Combine(Path.GetTempPath(), "ic-figcraft-native-" + Guid.NewGuid().ToString("N"));
-        var workspacesDir = Path.Combine(tempDir, "workspaces");
-        Directory.CreateDirectory(workspacesDir);
-        try
-        {
-            var copyPath = Path.Combine(workspacesDir, "settings-redesign.figcraft");
-            File.Copy(realUiKit, copyPath, overwrite: true);
-
-            await using var os = TestHost.Local(o =>
-            {
-                o.DefaultBrain = new BrainId("designer-brain");
-                var services = new ServiceCollection();
-                services.Configure<ArtCraftModuleOptions>(opts =>
-                {
-                    opts.BaseUrl = null;
-                    opts.WorkspaceMountRoot = Path.Combine(tempDir, "workspaces");
-                });
-                o.Services = services.BuildServiceProvider();
-            });
-            os.Register<ArtCraftStudioNeuron>();
-
-            using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", new BrainId("designer-brain")));
-            var studio = os.Brain.Get<IArtCraftStudio>(IArtCraftStudio.StudioKey);
-
-            var session = await studio.Open("figcraft", Ct);
-            Assert.Equal("figcraft", session.App);
-            Assert.Equal("/artcraft/figcraft/index.html", session.WebUrl);
-
-            var tools = await studio.ListTools("figcraft", ct: Ct);
-            Assert.Contains(tools, static t => t.Name == "doc_inspect");
-            Assert.Contains(tools, static t => t.Name == "read_code_connect");
-            Assert.Contains(tools, static t => t.Name == "sync_windows_design");
-
-            var openRes = await studio.RunTool("figcraft", "open_file", $"{{\"path\":{System.Text.Json.JsonSerializer.Serialize(copyPath)}}}", Ct);
-            Assert.False(openRes.IsError, openRes.Text);
-            Assert.Contains("Foundations", openRes.Text, StringComparison.Ordinal);
-
-            var searchRes = await studio.RunTool("figcraft", "search_nodes", "{\"query\":\"InlineSave\"}", Ct);
-            Assert.False(searchRes.IsError, searchRes.Text);
-            Assert.Contains("InlineSave", searchRes.Text, StringComparison.OrdinalIgnoreCase);
-
-            var connectRes = await studio.RunTool("figcraft", "read_code_connect", "{\"componentFilter\":\"InlineSave\"}", Ct);
-            Assert.False(connectRes.IsError, connectRes.Text);
-            Assert.Contains("UiInlineSave", connectRes.Text, StringComparison.Ordinal);
-            Assert.Contains("InlineSaveField", connectRes.Text, StringComparison.Ordinal);
-
-            var editRes = await studio.EditDocument(
-                "figcraft",
-                copyPath,
-                "frame.create",
-                "{\"name\":\"Settings · Jarvis GI Dojo\",\"width\":960,\"height\":640}",
-                outputPath: copyPath,
-                ct: Ct);
-            Assert.StartsWith("data:image/", editRes.PreviewDataUrl, StringComparison.Ordinal);
-
-            var verifySearch = await studio.RunTool("figcraft", "search_nodes", $"{{\"path\":{System.Text.Json.JsonSerializer.Serialize(copyPath)},\"query\":\"Jarvis GI Dojo\"}}", Ct);
-            Assert.False(verifySearch.IsError, verifySearch.Text);
-            Assert.Contains("Settings · Jarvis GI Dojo", verifySearch.Text, StringComparison.Ordinal);
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir)) { Directory.Delete(tempDir, recursive: true); }
-        }
-    }
 
     [Fact]
     public async Task VramFitCalculator_AndOwnerSeatPolicy_Guarantee100PercentPureVramOn16GbRtx5080AndLeastPrivilegeBaseline()

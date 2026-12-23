@@ -9,6 +9,7 @@ using IntoChat.Access;
 using IntoChat.Testing.Orleans;
 using IntoChat.Testing;
 using IntoChat.Host.Configuration;
+using IntoChat.Host.Machine;
 using IntoChat.Kernel;
 using IntoChat.Runtime.Hosting;
 using IntoChat.Modules.AI.Voice;

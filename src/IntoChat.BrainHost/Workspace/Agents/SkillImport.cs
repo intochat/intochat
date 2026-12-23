@@ -20,7 +20,7 @@ public static class SkillImport
         if (string.IsNullOrWhiteSpace(parsed.Instructions)) { throw new InvalidDataException("Skill file must contain non-empty Markdown instructions."); }
         var title = ResolveTitle(parsed, file.Name);
         if (string.IsNullOrWhiteSpace(title)) { throw new InvalidDataException("Skill file must declare a title, name, or top-level heading."); }
-        var resolvedHandle = !string.IsNullOrWhiteSpace(handle) ? handle : !string.IsNullOrWhiteSpace(parsed.Handle) ? parsed.Handle : ToSlug(!string.IsNullOrWhiteSpace(parsed.Name) ? parsed.Name : StripSkillSuffix(file.Name));
+        var resolvedHandle = !string.IsNullOrWhiteSpace(handle) ? handle : !string.IsNullOrWhiteSpace(parsed.Handle) ? parsed.Handle : null;
         var manifest = new AppManifest(title, ResolveDescription(parsed, title), [], [],
             includeTregSlot ? [TregPreset.Slot(required: true)] : [], Icon: parsed.Icon, Category: parsed.Category ?? "Skills", Launch: parsed.Launch,
             Agent: new AppAgent(parsed.Instructions, model, string.IsNullOrWhiteSpace(resolvedHandle) ? null : resolvedHandle,

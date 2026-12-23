@@ -5,9 +5,9 @@ namespace IntoChat.Release.Hosting;
 
 public static class StagedKernelArtifacts
 {
-    public const string KernelAssemblyName = "IntoChat.Kernel.dll";
-    public const string KernelExecutableName = "IntoChat.Kernel.exe";
-    public const string KernelUnixExecutableName = "IntoChat.Kernel";
+    public const string KernelAssemblyName = "IntoChat.Runtime.dll";
+    public const string KernelExecutableName = "IntoChat.Runtime.exe";
+    public const string KernelUnixExecutableName = "IntoChat.Runtime";
 
     public static Dictionary<string, string> StageRevision(
         string repoRoot,
@@ -56,7 +56,7 @@ public static class StagedKernelArtifacts
     public static string ComputeBuildFingerprint(string entryBinaryPath)
     {
         var info = new FileInfo(entryBinaryPath);
-        var hostInfo = info.DirectoryName is { Length: > 0 } dir ? new FileInfo(Path.Combine(dir, "IntoChat.Host.dll")) : null;
+        var hostInfo = info.DirectoryName is { Length: > 0 } dir ? new FileInfo(Path.Combine(dir, "IntoChat.BrainHost.dll")) : null;
         var hostStamp = hostInfo is { Exists: true } ? $"|{hostInfo.Length}|{hostInfo.LastWriteTimeUtc.Ticks}" : string.Empty;
         var input = $"{info.Name}|{info.Length}|{info.LastWriteTimeUtc.Ticks}{hostStamp}";
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(input));
@@ -120,19 +120,19 @@ public static class StagedKernelArtifacts
         var fallbackLower = fallbackConfig.ToLowerInvariant();
         return
         [
-            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel", configLower),
+            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Runtime", configLower),
             .. EnumerateMatchingPublishDirectories(repoRoot, configLower),
-            Path.Combine(repoRoot, "src", "IntoChat.Kernel", "bin", configuration.Trim()),
-            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel", fallbackLower),
+            Path.Combine(repoRoot, "src", "IntoChat.Runtime", "bin", configuration.Trim()),
+            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Runtime", fallbackLower),
             .. EnumerateMatchingPublishDirectories(repoRoot, fallbackLower),
-            Path.Combine(repoRoot, "src", "IntoChat.Kernel", "bin", fallbackConfig),
-            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel"),
+            Path.Combine(repoRoot, "src", "IntoChat.Runtime", "bin", fallbackConfig),
+            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Runtime"),
         ];
     }
 
     private static IEnumerable<string> EnumerateMatchingPublishDirectories(string repoRoot, string configLower)
     {
-        var publishRoot = Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Kernel");
+        var publishRoot = Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Runtime");
         if (!Directory.Exists(publishRoot))
         {
             yield break;

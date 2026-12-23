@@ -12,7 +12,6 @@ namespace IntoChat.Kernel.Platform;
 internal sealed partial class NeuronsGrpcService(
     NeuronSurface surface,
     IBrainObserver kernel,
-    ICallerAmbient ambient,
     ILogger<NeuronsGrpcService> logger,
     IServiceProvider services,
     TimeProvider? clock = null)

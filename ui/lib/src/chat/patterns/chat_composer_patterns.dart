@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'package:intochat_os_flutter_shell/src/core/chat_helpers.dart';
 import 'package:intochat_os_flutter_shell/src/primitives/primitives.dart';
 import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
 import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
@@ -22,9 +23,9 @@ class UiAttachmentChip extends StatelessWidget {
     VoidCallback? onRemove,
     bool compact = false,
   }) {
-    final normalized = kind.trim().toLowerCase();
-    final isVoice = normalized == 'voice-note' || normalized == 'voicenote';
-    final isImage = normalized == 'image';
+    final parsedKind = parseAttachmentKind(kind);
+    final isVoice = parsedKind == WireAttachmentKind.voiceNote;
+    final isImage = parsedKind == WireAttachmentKind.image;
     final icon = isVoice
         ? LucideIcons.mic
         : (isImage ? LucideIcons.image : LucideIcons.fileText);

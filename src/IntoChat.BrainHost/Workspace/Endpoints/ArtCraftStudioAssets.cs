@@ -3,6 +3,7 @@ using IntoChat.Modules.ArtCraft;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;
 

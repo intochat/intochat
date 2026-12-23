@@ -14,11 +14,7 @@ typedef AuthenticatedShellBuilder = Widget Function(
 );
 
 final class AuthGate extends StatefulWidget {
-  const AuthGate({
-    super.key,
-    required this.shellBuilder,
-    this.controller,
-  });
+  const AuthGate({super.key, required this.shellBuilder, this.controller});
 
   final AuthenticatedShellBuilder shellBuilder;
   final AuthController? controller;
@@ -47,8 +43,10 @@ final class _AuthGateState extends State<AuthGate> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _controller,
     builder: (context, _) => switch (_controller.state) {
-      AuthAuthenticated(:final client) =>
-        widget.shellBuilder(client, _controller.signOut),
+      AuthAuthenticated(:final client) => widget.shellBuilder(
+        client,
+        _controller.signOut,
+      ),
       AuthLoading() => const _AuthFrame(child: _ConnectingView()),
       AuthUnavailable(:final message) => _AuthFrame(
         child: _UnavailableView(

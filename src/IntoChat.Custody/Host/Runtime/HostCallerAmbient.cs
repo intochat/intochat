@@ -34,6 +34,7 @@ public sealed class HostCallerWire
     [Id(11)] public string? AgencyName;
     [Id(12)] public bool AgencyOwnerPresentOrigin;
     [Id(13)] public string[]? AgencyActs;
+    [Id(14)] public bool RemoteVerified;
 }
 
 internal static class HostInProcessCallerScope
@@ -126,6 +127,9 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
     }
 
     internal static Caller? Read(HostCallerWire? wire)
+        => wire is null ? null : Read(wire, wire.RemoteVerified);
+
+    internal static Caller? Read(HostCallerWire? wire, bool remoteVerified)
     {
         if (wire is null) { return null; }
         var brain = BrainId.TryParseUserOrSystem(wire.Brain, out var parsed) ? parsed : new BrainId(wire.Brain);
@@ -133,7 +137,7 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
         NeuronId? via = string.IsNullOrEmpty(wire.Via) ? null : NeuronId.Parse(wire.Via);
         SoftwareId? software = !string.IsNullOrEmpty(wire.Component) && TryParseSoftwareId(wire.Component, out var sw) ? sw : null;
         var standing = Enum.IsDefined(typeof(Standing), (int)wire.Standing) ? (Standing)wire.Standing : Standing.None;
-        return new Caller(actor, brain, wire.Conversation, via, wire.Inside, software, standing: standing, agency: ReadAgency(wire));
+        return new Caller(actor, brain, wire.Conversation, via, wire.Inside, software, wire.RemoteVerified || remoteVerified, standing, ReadAgency(wire));
     }
 
     private static bool TryParseSoftwareId(string value, out SoftwareId id)
@@ -182,6 +186,7 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
         wire.AgencyName = person ? "cluster-client" : null;
         wire.AgencyOwnerPresentOrigin = false;
         wire.AgencyActs = null;
+        wire.RemoteVerified = false;
     }
 
     internal static void DelegateTo(HostCallerWire wire, string @delegate)
@@ -204,6 +209,7 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
             Inside = caller.Inside,
             Component = caller.Software?.FullName,
             Standing = (byte)caller.Standing,
+            RemoteVerified = caller.RemoteVerified,
         };
         WriteAgency(wire, caller.Agency);
         WriteActor(wire, caller.Actor);

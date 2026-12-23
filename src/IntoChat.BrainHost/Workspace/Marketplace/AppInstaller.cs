@@ -42,7 +42,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         await PrecompileAsync(bundle, ct).ConfigureAwait(true);
         await AppIn(scope, bundle.Name).Import(bundle).WaitAsync(ct).ConfigureAwait(true);
         var acc = Caller?.For?.Account ?? scope;
-        await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, bundle.Name, bundle, new(acc, new AppSource.Brain(acc, scope), bundle.Name, bundle.Version), [], ct).ConfigureAwait(true);
+        await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, bundle, new(acc, new AppSource.Brain(acc, scope), bundle.Name, bundle.Version), [], ct).ConfigureAwait(true);
         return AppInstallOutcome.Installed(bundle.Name);
     }
 
@@ -55,8 +55,6 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         var snapshot = await app.Read().WaitAsync(ct).ConfigureAwait(true);
         if (snapshot.Manifest.Title.Length == 0) { return false; }
         await app.Delete().WaitAsync(ct).ConfigureAwait(true);
-        if (plain.GetService(typeof(IInstallationStore)) is IInstallationStore ledger && snapshot.Origin is { } origin)
-        { _ = await ledger.Remove(new CapabilityRef(origin.Publisher, origin.Name), ct).ConfigureAwait(true); }
         return true;
     }
 
@@ -68,7 +66,6 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         var current = await AppIn(scope, name).Read().WaitAsync(ct).ConfigureAwait(true);
         if (current.Origin is not { } origin) { throw new InvalidOperationException($"{name} was not installed from the Marketplace."); }
         if (current.Edited) { throw new InvalidOperationException($"{name} has your own edits; it no longer takes updates from {origin.Publisher}."); }
-        if (origin.Source is AppSource.Shipped) { await catalog.Reload(origin.Publisher, origin.Name).WaitAsync(ct).ConfigureAwait(true); }
         var listing = await marketplace.Read(origin.Publisher, origin.Name, ct).ConfigureAwait(true) ?? throw Gone(origin.Source, origin.Publisher, origin.Name);
         if (AppVersions.Compare(listing.Version, origin.Version) <= 0 && !Unconfirmed(current.Status)) { return AppInstallOutcome.Installed(name); }
         var bundle = await Bundle(origin.Source, origin.Publisher, origin.Name, ct).ConfigureAwait(true);
@@ -110,13 +107,12 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     }
 
     [PersonOnly("Uninstalling an Experience requires a signed-in person.")]
-    public async Task<bool> UninstallExperience(string experienceId, InstalledExperienceRecord? record = null, CancellationToken ct = default, Caller? explicitCaller = null)
+    public Task<bool> UninstallExperience(string experienceId, InstalledExperienceRecord? record = null, CancellationToken ct = default, Caller? explicitCaller = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
+        ct.ThrowIfCancellationRequested();
         _ = RequirePerson("Only you can uninstall Experiences.", explicitCaller ?? Caller);
-        var removed = plain.GetService(typeof(IInstallationStore)) is IInstallationStore ledger
-            && await ledger.Remove(CapabilityRef.Parse(experienceId.Trim()), ct).ConfigureAwait(true);
-        return removed || record is not null;
+        return Task.FromResult(record is not null);
     }
 
     internal async Task CheckCapabilities(string scope, AppManifest manifest, CancellationToken ct)
@@ -137,7 +133,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     internal Task<bool> IsOwner(string scope, Caller? caller) => AppInstallerHelpers.IsOwnerAsync(directory, scope, caller);
 
     internal Task Grant(string appKey, string[]? types, Caller? caller, CancellationToken ct)
-        => AppInstallerHelpers.GrantAsync(plain, directory, appKey, types, caller, OwnerOnly, ct);
+        => AppInstallerHelpers.GrantAsync(plain, appKey, types, caller, OwnerOnly, ct);
 
     internal static bool Unconfirmed(AppStatus status) => status is AppStatus.Deploying or AppStatus.Failed;
 
@@ -161,8 +157,8 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
             await Grant(key, requires.SemanticTypes, caller, ct).ConfigureAwait(true);
             if (resolvedBindings is { Count: > 0 }) { _ = await app.Configure([], resolvedBindings).WaitAsync(ct).ConfigureAwait(true); }
         }
-        catch { if (!existed) { await AppInstallerHelpers.RollBackAsync(plain, directory, scope, name, key, requires.SemanticTypes, caller).ConfigureAwait(true); } throw; }
-        await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, name, bundle, origin, resolvedBindings, ct).ConfigureAwait(true);
+        catch { if (!existed) { await AppInstallerHelpers.RollBackAsync(plain, scope, name, key, requires.SemanticTypes, caller).ConfigureAwait(true); } throw; }
+        await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, bundle, origin, resolvedBindings, ct).ConfigureAwait(true);
         return AppInstallOutcome.Installed(name);
     }
 
@@ -180,7 +176,6 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
 
     private async Task<(AppBundle, AppOrigin, AppInstallReceipt?)> PrepareLatestInstallAsync(AppRef r, string name, string scope, CancellationToken ct)
     {
-        await catalog.Reload(r.Publisher, r.App).WaitAsync(ct).ConfigureAwait(true);
         var listing = await marketplace.Read(r.Publisher, r.App, ct).ConfigureAwait(true) ?? throw new KeyNotFoundException($"{r.Publisher}/{r.App} is not in the Marketplace.");
         if (listing.Source.Scope() == scope) { throw new InvalidOperationException($"{name} is already yours: you published it."); }
         if ((await AppIn(scope, name).Read().WaitAsync(ct).ConfigureAwait(true)).Manifest.Title.Length > 0) { throw new InvalidOperationException($"You already have an app named {name}."); }
@@ -198,7 +193,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         if (AppConsent.IsEmpty(added))
         {
             await loader.Load(scope, name, bundle, next with { Consented = origin.Consented is null || AppConsent.IsEmpty(requires) ? null : requires }, ct).ConfigureAwait(true);
-            await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, name, bundle, next, current.Connections, ct).ConfigureAwait(true);
+            await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, bundle, next, current.Connections, ct).ConfigureAwait(true);
             return AppInstallOutcome.Installed(name);
         }
         if (consent != AppConsent.Of(requires)) { return AppInstallOutcome.NeedsConsent(added, requires); }
@@ -206,7 +201,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         if (added.SemanticTypes is { Length: > 0 } && !await IsOwner(scope, caller).ConfigureAwait(true)) { return AppInstallOutcome.Refused(OwnerOnly); }
         await loader.Load(scope, name, bundle, next with { Consented = AppConsent.IsEmpty(requires) ? null : requires }, ct).ConfigureAwait(true);
         await Grant(key, added.SemanticTypes, caller, ct).ConfigureAwait(true);
-        await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, name, bundle, next, current.Connections, ct).ConfigureAwait(true);
+        await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, bundle, next, current.Connections, ct).ConfigureAwait(true);
         return AppInstallOutcome.Installed(name);
     }
 

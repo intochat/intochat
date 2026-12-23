@@ -13,7 +13,7 @@ namespace IntoChat.Modules.Time.Tests.Integration;
 [Trait("host", "own")]
 public sealed class ReminderFacts(TimeFixture fixture)
 {
-    private static GrainId HostOf(DB.NeuronId id) => GrainId.Create("neuron.host", id.ToString());
+    private static GrainId HostOf(DB.NeuronId id) => GrainId.Create("host.neuron-reminder", id.ToString());
 
     private static Task Remind(IServiceProvider services, GrainId host, string reminder, CancellationToken ct)
         => services.GetRequiredService<IGrainFactory>().GetGrain<IRemindable>(host).ReceiveReminder(reminder, default, ct);
@@ -61,15 +61,18 @@ public sealed class ReminderFacts(TimeFixture fixture)
         var (runtime, reminder, host) = await Start("failures", control, ct);
         await using var _ = runtime;
         using var person = runtime.As(Who.Person);
-        await Assert.ThrowsAsync<IOException>(() => reminder.Start(TimeSpan.FromDays(1), TimeSpan.FromMinutes(1)));
+        var initialEx = await Assert.ThrowsAsync<InvalidOperationException>(() => reminder.Start(TimeSpan.FromDays(1), TimeSpan.FromMinutes(1)));
+        Assert.Contains("IOException", initialEx.Message, StringComparison.Ordinal);
         Assert.Empty((await control.Table.ReadRows(host, ct)).Reminders);
         await reminder.Start(TimeSpan.FromDays(1), TimeSpan.FromMinutes(1));
         control.FailUnregister = true;
         var committed = Assert.Single((await control.Table.ReadRows(host, ct)).Reminders).ETag;
         control.FailRegister = true;
-        await Assert.ThrowsAsync<IOException>(() => reminder.Start(TimeSpan.Zero, TimeSpan.FromMinutes(2)));
+        var registerEx = await Assert.ThrowsAsync<InvalidOperationException>(() => reminder.Start(TimeSpan.Zero, TimeSpan.FromMinutes(2)));
+        Assert.Contains("IOException", registerEx.Message, StringComparison.Ordinal);
         Assert.Equal(committed, Assert.Single((await control.Table.ReadRows(host, ct)).Reminders).ETag);
-        await Assert.ThrowsAsync<IOException>(reminder.Stop);
+        var stopEx = await Assert.ThrowsAsync<InvalidOperationException>(reminder.Stop);
+        Assert.Contains("IOException", stopEx.Message, StringComparison.Ordinal);
         Assert.Single((await control.Table.ReadRows(host, ct)).Reminders);
         await reminder.Stop();
         Assert.Empty((await control.Table.ReadRows(host, ct)).Reminders);
@@ -83,15 +86,18 @@ public sealed class ReminderFacts(TimeFixture fixture)
         var (runtime, reminder, host) = await Start("ambiguous", control, ct);
         await using var _ = runtime;
         using var person = runtime.As(Who.Person);
-        await Assert.ThrowsAsync<IOException>(() => reminder.Start(TimeSpan.FromDays(1), TimeSpan.FromMinutes(1)));
+        var ambigRegisterEx = await Assert.ThrowsAsync<InvalidOperationException>(() => reminder.Start(TimeSpan.FromDays(1), TimeSpan.FromMinutes(1)));
+        Assert.Contains("IOException", ambigRegisterEx.Message, StringComparison.Ordinal);
         Assert.Single((await control.Table.ReadRows(host, ct)).Reminders);
         await reminder.Start(TimeSpan.FromDays(1), TimeSpan.FromMinutes(2));
         Assert.Equal(TimeSpan.FromMinutes(2), Assert.Single((await control.Table.ReadRows(host, ct)).Reminders).Period);
         control.FailRead = true;
-        await Assert.ThrowsAsync<IOException>(reminder.Stop);
+        var ambigStopReadEx = await Assert.ThrowsAsync<InvalidOperationException>(reminder.Stop);
+        Assert.Contains("IOException", ambigStopReadEx.Message, StringComparison.Ordinal);
         Assert.Single((await control.Table.ReadRows(host, ct)).Reminders);
         control.FailAfterUnregister = true;
-        await Assert.ThrowsAsync<IOException>(reminder.Stop);
+        var ambigStopAfterEx = await Assert.ThrowsAsync<InvalidOperationException>(reminder.Stop);
+        Assert.Contains("IOException", ambigStopAfterEx.Message, StringComparison.Ordinal);
         Assert.Empty((await control.Table.ReadRows(host, ct)).Reminders);
         await reminder.Stop();
     }

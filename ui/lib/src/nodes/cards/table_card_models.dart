@@ -18,35 +18,7 @@ class TableColumn {
   final int flex;
 }
 
-const _months = [
-  'jan',
-  'feb',
-  'mar',
-  'apr',
-  'may',
-  'jun',
-  'jul',
-  'aug',
-  'sep',
-  'oct',
-  'nov',
-  'dec',
-];
-
 const int kQuickFilterRowThreshold = 8;
-
-Comparable<Object> _sortValue(String text, TableColumn col) {
-  if (col.numeric) {
-    return double.tryParse(text.replaceAll(RegExp(r'[^0-9.\-]'), '')) ?? 0;
-  }
-  if (col.date) {
-    final m = RegExp(r'(\d+)\s+([A-Za-z]{3})').firstMatch(text);
-    if (m == null) return 0;
-    return _months.indexOf(m.group(2)!.toLowerCase()) * 40 +
-        int.parse(m.group(1)!);
-  }
-  return text.toLowerCase();
-}
 
 class TableData {
   const TableData({

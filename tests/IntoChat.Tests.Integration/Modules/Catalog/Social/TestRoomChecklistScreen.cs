@@ -7,10 +7,10 @@ using static IntoChat.UI.Kit;
 
 namespace IntoChat.Tests.Integration.Social;
 
-[Module("test.room-checklist")]
+[Module("test-room-checklist")]
 internal sealed class TestRoomChecklistModule : IModule
 {
-    public static ModuleDescriptor Descriptor { get; } = new(new("test.room-checklist"), typeof(TestRoomChecklistModule));
+    public static ModuleDescriptor Descriptor { get; } = new(new("test-room-checklist"), typeof(TestRoomChecklistModule));
 }
 
 public sealed record ChecklistItem(string Id, string Label, bool Checked, string UpdatedBy = "");
@@ -58,14 +58,8 @@ public sealed class RoomChecklistApp : Screen<RoomChecklistState>
         _services = services;
     }
 
-    protected override async Task OnActivate(CancellationToken cancellationToken)
-    {
-        await base.OnActivate(cancellationToken);
-        foreach (var item in State.Items)
-        {
-            await FollowChild<ICheckBoxControl, Toggled>(CheckKey(item.Id));
-        }
-    }
+    protected override Task OnActivate(CancellationToken cancellationToken)
+        => base.OnActivate(cancellationToken);
 
     public static string CheckKey(string itemId) => $"chk-{itemId}";
 
@@ -103,10 +97,6 @@ public sealed class RoomChecklistApp : Screen<RoomChecklistState>
         var id = $"i{nextNumber}";
         var actor = CallerAccount();
         var item = new ChecklistItem(id, label, Checked: false, UpdatedBy: actor);
-        using (OwnModuleIfForeign())
-        {
-            await FollowChild<ICheckBoxControl, Toggled>(CheckKey(id));
-        }
         await Show(State with
         {
             Items = [.. State.Items, item],
@@ -130,38 +120,11 @@ public sealed class RoomChecklistApp : Screen<RoomChecklistState>
     }
 
     [On]
-    public Task OnChildToggled(Toggled toggled)
-    {
-        ArgumentNullException.ThrowIfNull(toggled);
-        if (SignalChild is not { } childKey || !childKey.StartsWith("chk-", StringComparison.Ordinal))
-        {
-            return Task.CompletedTask;
-        }
-
-        var itemId = childKey["chk-".Length..];
-        var actor = CallerAccount();
-        var updated = State.Items
-            .Select(item => string.Equals(item.Id, itemId, StringComparison.Ordinal)
-                ? item with { Checked = toggled.IsOn, UpdatedBy = actor }
-                : item)
-            .ToArray();
-        return Show(State with { Items = updated, LastUpdatedBy = actor });
-    }
-
-    [On]
     public async Task ClearCompleted(ClearCompletedChecklistItems request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var actor = CallerAccount();
-        var removed = State.Items.Where(static item => item.Checked).ToArray();
         var remaining = State.Items.Where(static item => !item.Checked).ToArray();
-        using (OwnModuleIfForeign())
-        {
-            foreach (var item in removed)
-            {
-                await UnfollowChild<ICheckBoxControl>(CheckKey(item.Id));
-            }
-        }
         await Show(State with { Items = remaining, LastUpdatedBy = actor });
     }
 
@@ -172,31 +135,30 @@ public sealed class RoomChecklistApp : Screen<RoomChecklistState>
             ? $"{completed}/{state.Items.Length} done"
             : $"{completed}/{state.Items.Length} done · last updated by {state.LastUpdatedBy}";
 
-        var rows = state.Items.Select(item => (Node)HStack(Space.Sm)[
-            Child<ICheckBoxControl, CheckBoxProps>(CheckKey(item.Id), new CheckBoxProps(item.Label, IsOn: item.Checked)),
-            !string.IsNullOrWhiteSpace(item.UpdatedBy) ? (Node)MutedText($"by {item.UpdatedBy}") : null
-        ]).ToArray();
+        var rows = state.Items.Select(item => (Node)HStack(
+            Space.Sm,
+            new CheckBox(CheckKey(item.Id), item.Label, item.Checked, Sends(new ToggleChecklistItem(item.Id))),
+            !string.IsNullOrWhiteSpace(item.UpdatedBy) ? new Text(item.UpdatedBy) { Tone = "muted" } : null)).ToArray();
 
-        return new View("Shared Checklist", Card(state.Title, subtitle)[
-            VStack(Space.Sm,
+        return new View("Shared Checklist", new Card(
+            state.Title,
+            subtitle,
             [
-                HStack(Space.Sm)[
-                    TextField("New item", "Add checklist item")
-                        .Key("input:checklist-item")
-                        .Value(state.DraftLabel)
-                        .SendsOnChange(new EditChecklistDraft()),
-                    PrimaryButton("Add", Icons.Plus)
-                        .Key("btn:add-item")
-                        .Small()
-                        .Sends(Sends(new AddChecklistItem(state.DraftLabel)))
-                ],
-                .. rows.Length == 0
-                    ? [Empty("No items yet", "Add an item to collaborate in this room.")]
-                    : rows,
-                HStack(Space.Sm)[
-                    Button("Clear done", Icons.Trash2).Key("btn:clear-done").Small().Sends(Sends(new ClearCompletedChecklistItems()))
-                ],
-            ])
-        ]);
+                VStack(
+                    Space.Sm,
+                    [
+                        HStack(
+                            Space.Sm,
+                            (Field("New item", FieldKind.Text, "Add checklist item", "input:checklist-item") with { Value = state.DraftLabel })
+                                .SendsOnChange(new EditChecklistDraft()),
+                            Kit.Button("Add", new AddChecklistItem(state.DraftLabel), ButtonVariant.Primary, Icons.Plus, "btn:add-item", small: true)),
+                        .. rows.Length == 0
+                            ? [new EmptyStateNode("No items yet", "Add an item to collaborate in this room.")]
+                            : rows,
+                        HStack(
+                            Space.Sm,
+                            Kit.Button("Clear done", new ClearCompletedChecklistItems(), ButtonVariant.Secondary, Icons.Trash2, "btn:clear-done", small: true)),
+                    ]),
+            ]));
     }
 }

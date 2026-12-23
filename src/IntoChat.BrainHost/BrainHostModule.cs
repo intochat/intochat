@@ -22,7 +22,7 @@ public sealed class BrainHostModule : IModule
 
     public static ModuleDescriptor Descriptor { get; } = new(new ModuleId(ManifestName), typeof(BrainHostModule), ConfigureServices)
     {
-        ContractsAssembly = AIModule.Contracts,
+        ContractsAssembly = typeof(BrainHostModule).Assembly,
         Needs = [Need.HttpClient(WebHosting.ManifestName, requestsPerMinute: 60)],
         Integrations = [.. AIModule.Integrations, .. WebHosting.Integrations],
         Connectors = [.. AIModule.Connectors, .. WebHosting.Connectors],
@@ -52,7 +52,6 @@ public sealed class BrainHostModule : IModule
             Setting.Of<AiRuntimeOptions>(AiRuntimeOptions.Section),
             Setting.Of<DevicesOptions>(ModuleConfiguration.ModuleOptionsSection(DevicesHosting.ManifestName)),
             Setting.Of<AppsOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("apps"))),
-            Setting.Of<FlutterModuleOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("flutter"))),
             Setting.Of<WebModuleOptions>(ModuleConfiguration.ModuleOptionsSection(WebHosting.ManifestName)),
         ],
     };

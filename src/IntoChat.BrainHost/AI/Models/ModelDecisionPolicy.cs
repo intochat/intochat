@@ -108,7 +108,7 @@ internal static partial class ModelDecisionPolicy
         var reasoning = Clean(selection?.Reasoning);
         var maxTokens = selection?.MaxOutputTokens;
 
-        var decision = TryResolveCloudChoice(KnownModels.Defaults.Cloud, role, fallbackTurn, local, readiness, reasoning, maxTokens, requiresTools)
+        var decision = TryResolveCloudChoice(KnownModels.Defaults.Cloud, role, local, readiness, reasoning, maxTokens, requiresTools)
             ?? Decide(role, fallbackTurn, null, topology, local, readiness, requiresTools);
 
         return decision with { FallbackFromDeviceModelId = deviceModelId, FallbackReason = reason };

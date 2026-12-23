@@ -31,7 +31,10 @@ internal static class ScriptEntryPointInvoker
         ILogger logger)
     {
         var (runMethod, usesScriptGlobals) = ResolveEntryPoint(assembly);
-        var client = new IntoChatClient(request.BrainId, request.AppKey, kernelUri, request.AppToken ?? string.Empty, httpClient, logger);
+        var client = new IntoChatClient(request.BrainId, request.AppKey, kernelUri, request.AppToken ?? string.Empty, httpClient, logger)
+        {
+            ScriptAssembly = assembly,
+        };
         var cts = new CancellationTokenSource();
         var loaded = new LoadedScript(loadContext, client, cts, ParseBehaviorSignals(request.SettingsJson));
         loaded.RunTask = Task.Run(() => ExecuteEntryPointAsync(request, loaded, runMethod, usesScriptGlobals, logger));

@@ -1,7 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
+using IntoChat.Access;
 using IntoChat.Confirmation;
 using IntoChat.Neurons;
 using IntoChat.Rules;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Operations;
@@ -61,8 +63,22 @@ public sealed partial class OperationNeuron(ILogger<OperationNeuron> logger, IOp
         if (await Apply("operation.await-approval", State.AwaitApproval(approval.Question.Id, approval.Guard, Context.Time.GetUtcNow())).ConfigureAwait(true))
         {
             await Context.Wires.Ensure<ConfirmationAnswered>(IConfirmations.Of(Id.Brain)).ConfigureAwait(true);
-            await Context.Get<IConfirmations>(IConfirmations.Of(Id.Brain)).Request(approval.Question).ConfigureAwait(true);
+            using (EnterConfirmationScope())
+            {
+                await Context.Get<IConfirmations>(IConfirmations.Of(Id.Brain)).Request(approval.Question).ConfigureAwait(true);
+            }
         }
+    }
+
+    private IDisposable? EnterConfirmationScope()
+    {
+        if (Context.Caller is not { Actor: Actor.Agent } && Context.Caller?.IsApp != true)
+        {
+            return null;
+        }
+
+        var edge = (Context as INeuronSeat)?.Services.GetService<CallerAuthority>();
+        return edge?.EnterKernel(Id.Brain);
     }
 
     [On]

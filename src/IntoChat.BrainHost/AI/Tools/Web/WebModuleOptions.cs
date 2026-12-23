@@ -5,13 +5,10 @@ namespace IntoChat.Modules.Web;
 
 public sealed class WebModuleOptions : IModuleOptions
 {
-    [Setting]
     public SearchProvider Provider { get; set; } = SearchProvider.Free;
 
-    [Setting]
     public Uri? SearxngUrl { get; set; }
 
-    [Setting]
     public int MaxMarkdownChars { get; set; } = 32_000;
 
     public void Validate()

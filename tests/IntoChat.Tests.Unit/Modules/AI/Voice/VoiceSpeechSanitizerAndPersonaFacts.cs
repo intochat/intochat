@@ -32,8 +32,8 @@ public sealed class VoiceSpeechSanitizerAndPersonaFacts
     {
         var seated = InoAssistantDefinition.For(new UserSettingsState { DisplayName = "Alex" });
 
-        var textInstructions = AgentTurnEngineNeuron.BuildInstructions("ino", seated, string.Empty, string.Empty, AiResponseModality.Text);
-        var voiceInstructions = AgentTurnEngineNeuron.BuildInstructions("ino", seated, string.Empty, string.Empty, AiResponseModality.Voice);
+        var textInstructions = AgentTurnHelpers.BuildInstructions("ino", seated, string.Empty, string.Empty, AiResponseModality.Text);
+        var voiceInstructions = AgentTurnHelpers.BuildInstructions("ino", seated, string.Empty, string.Empty, AiResponseModality.Voice);
 
         Assert.DoesNotContain(VoiceSpeechSanitizer.AsdSte100VoiceDirective, textInstructions, StringComparison.Ordinal);
         Assert.Contains(VoiceSpeechSanitizer.AsdSte100VoiceDirective, voiceInstructions, StringComparison.Ordinal);
@@ -93,12 +93,10 @@ public sealed class VoiceSpeechSanitizerAndPersonaFacts
     }
 
     [Fact]
-    public void SeniorCSharpDddArchitectSkill_HasNotEngineeringClassAndHigherAbstentionThreshold()
+    public void SeniorCSharpDddArchitectSkill_DefinesArchitectureGateDecisionScript()
     {
-        var headRef = Assert.Single(SeniorCSharpDddArchitectSkill.Bundle.CompiledHeads);
-
-        Assert.Equal(SeniorCSharpDddArchitectSkill.ArchitectureDomain, headRef.Domain);
-        Assert.Equal(0.62f, headRef.AbstentionThreshold, precision: 2);
-        Assert.Contains("not-engineering", headRef.Actions);
+        var manifest = SeniorCSharpDddArchitectSkill.Bundle.Manifest;
+        Assert.Equal(SeniorCSharpDddArchitectSkill.SkillId, manifest.SkillId);
+        Assert.Contains(SeniorCSharpDddArchitectSkill.Bundle.Scripts, s => s.ScriptId == "architect/plan-gate");
     }
 }

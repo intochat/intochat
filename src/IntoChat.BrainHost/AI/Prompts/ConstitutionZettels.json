@@ -41,7 +41,7 @@
       "ref:src/Modules/Workspace/Contracts/Catalog/System/IUserSettings.cs"
     ],
     "outcomeScore": 1.15,
-    "summary": "Every application UI screen is a C# Neuron ([Neuron(\"app.<id>\")] : AggregateScreen<TState>) emitting declarative IntoChat.OS.UI.Kit View trees rendered by Flutter. Compose dynamic user screens with screen_compose and inspect or act on them via screen_read and screen_act."
+    "summary": "Every application UI screen is backed by AppNeuron (IApp) and ViewNeuron (IView/IScreen) with reactive INeuron/Signal/WeightedSynapse scripts compiled by IntoChat.Worker, emitting declarative IntoChat.UI.Kit View trees rendered by Flutter ViewHost. Author or update apps with screen_compose and inspect or act on them via screen_read and screen_act."
   },
   {
     "primaryKnotId": "zettel:arch-skills-and-sandbox",
@@ -64,7 +64,7 @@
       "ref:docs/sandbox-and-live-behaviors.md"
     ],
     "outcomeScore": 1.15,
-    "summary": "Reactive C# skills (ISkill) absorb Signals via Brain.On<TSignal>() and actuate Neurons via Brain.Get<TNeuron>(). IntoChat.OS.Sandbox compiles skills out-of-process, PeMetadataSafetyVerifier checks the 1 MiB PE allow-list, and TestOS verifies Gherkin .feature BDD specs before hot-mount."
+    "summary": "Reactive C# skills (ISkill) absorb Signals via Brain.On<TSignal>() and actuate Neurons via Brain.Get<TNeuron>(). IntoChat.Worker compiles apps and skills out-of-process via AppPackageCompiler, PeAssemblyVerifier checks the 1 MiB PE allow-list, and TestOS verifies Gherkin .feature BDD specs before hot-mount."
   },
   {
     "primaryKnotId": "zettel:arch-native-aot-boundary",

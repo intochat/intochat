@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:intochat_os_flutter_shell/desktop/shell/empty_home.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
+import 'package:intochat_os_flutter_shell/src/chat/widgets/chat_empty_hero.dart';
 
 /// Visual harness for the empty home. It is a preview entrypoint, not a
 /// product route: `flutter run -t tool/home_preview.dart`.
@@ -27,9 +27,17 @@ final class _PreviewPage extends StatelessWidget {
     final frame = Uri.base.queryParameters['frame'];
     if (frame != null) {
       return switch (frame) {
-        'home-desktop' => const _ExactFrame(
-          size: Size(1440, 1000),
-          child: EmptyHome(onAsk: _noopAsk, onOpenApps: _noop),
+        'home-desktop' => _ExactFrame(
+          size: const Size(1440, 1000),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: const ChatInoEmptyHero(
+                singleColumn: false,
+                onPickPrompt: _noopAsk,
+              ),
+            ),
+          ),
         ),
         'home-mobile' => const _ExactFrame(
           size: Size(390, 844),
@@ -46,10 +54,10 @@ final class _PreviewPage extends StatelessWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1180),
-              child: const Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'IntoChat OS · Home preview',
                     style: TextStyle(
                       color: Color(0xFFFBFAF7),
@@ -59,8 +67,8 @@ final class _PreviewPage extends StatelessWidget {
                       fontFamily: 'Inter',
                     ),
                   ),
-                  SizedBox(height: 4),
-                  Text(
+                  const SizedBox(height: 4),
+                  const Text(
                     'The desktop home: wallpaper, dock and one line to Ino.',
                     style: TextStyle(
                       color: Color(0xFF9C9182),
@@ -68,14 +76,22 @@ final class _PreviewPage extends StatelessWidget {
                       fontFamily: 'Inter',
                     ),
                   ),
-                  SizedBox(height: 22),
+                  const SizedBox(height: 22),
                   _Frame(
                     label: 'Home · 1280 × 800',
-                    size: Size(1280, 800),
-                    child: EmptyHome(onAsk: _noopAsk, onOpenApps: _noop),
+                    size: const Size(1280, 800),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 620),
+                        child: const ChatInoEmptyHero(
+                          singleColumn: false,
+                          onPickPrompt: _noopAsk,
+                        ),
+                      ),
+                    ),
                   ),
-                  SizedBox(height: 22),
-                  _Frame(
+                  const SizedBox(height: 22),
+                  const _Frame(
                     label: 'Home · 390 × 844',
                     size: Size(390, 844),
                     child: _HomeMobileShell(),
@@ -90,8 +106,6 @@ final class _PreviewPage extends StatelessWidget {
   }
 }
 
-void _noop() {}
-
 void _noopAsk(String _) {}
 
 final class _HomeMobileShell extends StatelessWidget {
@@ -102,7 +116,10 @@ final class _HomeMobileShell extends StatelessWidget {
     return Column(
       children: [
         const Expanded(
-          child: EmptyHome(onAsk: _noopAsk, onOpenApps: _noop),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(24),
+            child: ChatInoEmptyHero(singleColumn: true, onPickPrompt: _noopAsk),
+          ),
         ),
         UiAdaptiveNavBar(
           compactBreakpoint: 600,

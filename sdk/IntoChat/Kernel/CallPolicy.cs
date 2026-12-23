@@ -80,7 +80,8 @@ internal static class CallPolicy
 
     internal static bool IsPersonOnly(Type contract, MethodInfo method, MethodInfo? implementation)
         => Marked<PersonOnlyAttribute>(method, implementation)
-        || contract.IsDefined(typeof(PersonOnlyAttribute), inherit: false);
+        || (contract.IsDefined(typeof(PersonOnlyAttribute), inherit: false)
+            && !Marked<InternalAttribute>(method, implementation));
 
     public static OperationAccess AccessOf(Type contract, MethodInfo method)
         => AccessOf(contract, method, implementation: null);

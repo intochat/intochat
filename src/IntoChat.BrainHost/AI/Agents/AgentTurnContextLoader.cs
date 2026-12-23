@@ -80,7 +80,7 @@ internal static class AgentTurnContextLoader
         var minConfidence = options?.FastPathConfidence ?? 0.92;
         try
         {
-            var choice = await brain.Get<IVennSystemOne>(MemoryConsolidationNeuron.ToolPrecedentsKey).ChooseForText(userMessage).ConfigureAwait(false);
+            var choice = await brain.Get<IVennSystemOne>("tool-precedents").ChooseForText(userMessage).ConfigureAwait(false);
             return !choice.Abstained && !string.IsNullOrWhiteSpace(choice.ChosenAction) && choice.Confidence >= minConfidence
                 ? new SystemOneHint(choice.ChosenAction, choice.Confidence)
                 : null;

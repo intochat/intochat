@@ -15,20 +15,21 @@ public sealed class NeuronAliasBootSmokeTests
     [Fact]
     public void IMemoryScoped_RoutesToHostedMemoryNeuron()
     {
-        var defaultType = typeof(IMemoryScoped).GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type;
-        var defaultKey = typeof(IMemoryScoped).GetCustomAttribute<DefaultNeuronKeyAttribute>(inherit: false)?.Key;
+        var defaultType = typeof(IBrainMemory).GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type;
+        var defaultKey = typeof(IBrainMemory).GetCustomAttribute<DefaultNeuronKeyAttribute>(inherit: false)?.Key;
 
-        Assert.Equal("ai.memory", defaultType);
-        Assert.Equal(IMemory.DefaultKey, defaultKey);
+        Assert.Equal(IBrainMemory.NeuronType, defaultType);
+        Assert.Equal(IBrainMemory.DefaultKey, defaultKey);
 
-        var hostedTypes = typeof(MemoryNeuron).Assembly
+        var hostedTypes = typeof(BrainMemoryNeuron).Assembly
             .GetTypes()
             .Select(t => (Type: t, Attr: t.GetCustomAttribute<NeuronAttribute>(inherit: false)))
             .Where(x => x.Attr is not null)
             .ToDictionary(x => x.Attr!.Type, x => x.Type, StringComparer.Ordinal);
 
         Assert.True(hostedTypes.TryGetValue(defaultType!, out var hostClass), $"No neuron class is hosted for type '{defaultType}'.");
-        Assert.True(typeof(IMemoryScoped).IsAssignableFrom(hostClass), $"{hostClass.Name} must implement {nameof(IMemoryScoped)}.");
+        Assert.True(typeof(IBrainMemory).IsAssignableFrom(hostClass), $"{hostClass.Name} must implement {nameof(IBrainMemory)}.");
+        Assert.True(typeof(IBrainMemory).IsDefined(typeof(MemoryScopedAttribute), inherit: false), $"{nameof(IBrainMemory)} must carry [MemoryScoped].");
     }
 
     [Fact]

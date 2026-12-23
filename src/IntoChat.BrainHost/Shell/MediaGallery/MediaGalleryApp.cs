@@ -83,40 +83,42 @@ public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>
             .ToArray();
 
         var filterButtons = MediaGalleryCategories.Ordered
-            .Select(cat => (state.ActiveCategory == cat ? PrimaryButton(cat) : GhostButton(cat))
-                .Key($"media-cat-{SlugKey(cat)}")
-                .Small()
-                .Sends(new MediaGalleryFilter(cat))
-                .ToNode())
+            .Select(cat => (Node)Kit.Button(
+                cat,
+                new MediaGalleryFilter(cat),
+                state.ActiveCategory == cat ? ButtonVariant.Primary : ButtonVariant.Ghost,
+                key: $"media-cat-{SlugKey(cat)}",
+                small: true))
             .ToArray();
 
         Node stage = visible.Length == 0
-            ? Empty("No media creations yet", "Save or import photos, SVGs, videos, or 3D .glb scenes into your workspace to browse them here.")
+            ? new EmptyStateNode("No media creations yet", "Save or import photos, SVGs, videos, or 3D .glb scenes into your workspace to browse them here.")
             : Grid(3, Space.Sm, [
                 .. visible.Select(item => (Node)new Card(
                     item.Name,
                     $"{item.Category} · {item.Provenance}",
-                    new List<Node>(),
-                    Footer: PrimaryButton($"Edit in {item.StudioTitle}", "external-link")
-                        .Key($"edit-{SlugKey(item.Path)}")
-                        .Small()
-                        .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp(item.StudioId, item.Path).Arg)
-                        .ToNode())
-                {
-                }),
+                    [],
+                    Footer: Kit.Button(
+                        $"Edit in {item.StudioTitle}",
+                        new Intent(IntentKind.OpenWindow, AppSignals.OpenApp(item.StudioId, item.Path).Arg),
+                        ButtonVariant.Primary,
+                        "external-link",
+                        $"edit-{SlugKey(item.Path)}",
+                        small: true))),
             ]);
 
-        var page = WorkbenchPage(
-            key: "media-gallery-page",
-            title: "Gallery",
-            subtitle: "Photos, vectors, videos, 3D models, and Space creations across your Brain.",
-            toolbar: VStack(
-                Space.Sm,
-                OverflowSafeActionRow(filterButtons, maxVisible: 6, automationName: "Gallery category filters"),
-                SearchField("Search media, formats, or studios…").Key("media-search").NoLabel().Value(state.SearchQuery).SendsOnChange(new MediaGallerySearch()).ToNode()).ToNode(),
-            stage: stage);
+        var toolbar = VStack(
+            Space.Sm,
+            new ActionRowNode(filterButtons, MaxVisible: 6, AutomationName: "Gallery category filters"),
+            (Field("Search", FieldKind.Search, "Search media, formats, or studios…", "media-search") with { Value = state.SearchQuery }).SendsOnChange(new MediaGallerySearch()));
 
-        return AppShell("media-gallery-shell", sidebar: null, body: page, toolbar: null, inspector: null, automationName: "Gallery", paneToggles: false);
+        var page = VStack(
+            Space.Md,
+            new Heading("Gallery", 1, "Photos, vectors, videos, 3D models, and Space creations across your Brain."),
+            toolbar,
+            stage);
+
+        return new AppShellNode("media-gallery-shell", Sidebar: null, Body: page, Toolbar: null, Inspector: null, AutomationName: "Gallery", PaneToggles: false);
     }
 
     private Task ApplyTokenAsync(string? rawToken)

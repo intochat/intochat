@@ -5,6 +5,7 @@ using IntoChat.Host.Directory;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Identity.Directory;
+using IntoChat.Testing;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Authority.Identity;
@@ -24,7 +25,8 @@ public sealed class OwnerBootstrapFacts
             """, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
 
         var store = new InMemoryIdentityDirectoryStore(initial);
-        var edge = new CallerAuthority();
+        await using var os = TestHost.Local();
+        var edge = os.Edge;
         var identity = new OsIdentityDirectory(store, TimeProvider.System, edge: edge, auth: Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), observer: new AuthorityMirror());
         IIdentityClient client = identity;
 
@@ -49,7 +51,8 @@ public sealed class OwnerBootstrapFacts
     public async Task OpenOwnerManagesGrantsThroughMembershipOnly()
     {
         var store = new InMemoryIdentityDirectoryStore();
-        var edge = new CallerAuthority();
+        await using var os = TestHost.Local();
+        var edge = os.Edge;
         var identity = new OsIdentityDirectory(store, TimeProvider.System, edge: edge, auth: Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), observer: new AuthorityMirror());
         IIdentityClient client = identity;
         var bootstrap = new OwnerBootstrap(client, new NoOpBrainBirths(), Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), TimeProvider.System);

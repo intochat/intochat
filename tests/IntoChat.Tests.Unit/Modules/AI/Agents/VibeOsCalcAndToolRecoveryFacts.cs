@@ -103,50 +103,6 @@ public sealed class VibeOsCalcAndToolRecoveryFacts
         Assert.Contains(selected, static t => t.Name == AgentToolSet.ScreenComposeName);
     }
 
-    [Fact]
-    public void DynamicScreenNeuron_CalcReducerAndRowGridRenderWorkLiveOnTurnOne()
-    {
-        var displayComponent = IntoChat.Modules.Flutter.Screens.DynamicScreenGate.RuntimeAllowedComponents
-            .First(static c => c.StartsWith("Display/", StringComparison.Ordinal));
-
-        var spec = new ComposedViewSpec(
-            ScreenId: "calc",
-            Title: "Calculator",
-            Nodes:
-            [
-                new ComposedNodeSpec("display", displayComponent, "Display", Value: "0"),
-                new ComposedNodeSpec("b7", "Control/Button", "7", Value: "7", ActionKey: "digit", RowGroup: "r1"),
-                new ComposedNodeSpec("b5", "Control/Button", "5", Value: "5", ActionKey: "digit", RowGroup: "r1"),
-                new ComposedNodeSpec("bplus", "Control/Button", "+", Value: "+", ActionKey: "op", RowGroup: "r2"),
-                new ComposedNodeSpec("beq", "Control/Button", "=", Value: "=", ActionKey: "eq", RowGroup: "r2"),
-                new ComposedNodeSpec("bclr", "Control/Button", "C", Value: "C", ActionKey: "clr", RowGroup: "r2"),
-            ],
-            Actions:
-            [
-                new ActionBinding("digit", "screen.dynamic", "calc.digit", Consented: true),
-                new ActionBinding("op", "screen.dynamic", "calc.op", Consented: true),
-                new ActionBinding("eq", "screen.dynamic", "calc.equals", Consented: true),
-                new ActionBinding("clr", "screen.dynamic", "calc.clear", Consented: true),
-            ]);
-
-        Assert.Empty(DynamicScreenGate.Validate(spec));
-
-        var state = new DynamicScreenState(spec, Generation: 1, Values: new Dictionary<string, string> { ["display"] = "0" });
-        state = DynamicScreenNeuron.ApplyReducer(state, spec.Actions[0], "7");
-        state = DynamicScreenNeuron.ApplyReducer(state, spec.Actions[1], "+");
-        state = DynamicScreenNeuron.ApplyReducer(state, spec.Actions[0], "5");
-        state = DynamicScreenNeuron.ApplyReducer(state, spec.Actions[2], "=");
-        Assert.Equal("12", state.Values!["display"]);
-
-        var view = DynamicScreenNeuron.RenderView(state);
-        var rootCol = Assert.IsType<Column>(view.Root);
-        Assert.Contains(rootCol.Children, static n => n is Row);
-        Assert.Contains(rootCol.Children.OfType<Text>(), static t => t.Value.Contains("12", StringComparison.Ordinal));
-
-        state = DynamicScreenNeuron.ApplyReducer(state, spec.Actions[3], "C");
-        Assert.Equal("0", state.Values!["display"]);
-    }
-
     private sealed class StubChatClient(string replyText) : IChatClient
     {
         public Task<ChatResponse> GetResponseAsync(

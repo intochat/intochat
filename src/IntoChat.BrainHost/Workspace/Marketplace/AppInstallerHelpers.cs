@@ -42,7 +42,7 @@ internal static class AppInstallerHelpers
     }
 
     public static async Task GrantAsync(
-        IServiceProvider plain, Idn.IIdentity? directory, string appKey, string[]? types, Caller? caller, string ownerOnlyMsg, CancellationToken ct)
+        IServiceProvider plain, string appKey, string[]? types, Caller? caller, string ownerOnlyMsg, CancellationToken ct)
     {
         if (types is not { Length: > 0 }) { return; }
         if (caller is null) { throw new UnauthorizedAccessException(ownerOnlyMsg); }
@@ -63,7 +63,7 @@ internal static class AppInstallerHelpers
     }
 
     public static async Task RollBackAsync(
-        IServiceProvider plain, Idn.IIdentity? directory, string scope, string name, string appKey, string[]? types, Caller? caller)
+        IServiceProvider plain, string scope, string name, string appKey, string[]? types, Caller? caller)
     {
         if (plain?.GetService(typeof(Idn.IGrants)) is Idn.IGrants grants && caller is not null)
         {
@@ -73,20 +73,18 @@ internal static class AppInstallerHelpers
                 catch (UnauthorizedAccessException) { break; }
             }
         }
-        await AppIn(plain, scope, name).Delete().ConfigureAwait(true);
+        await AppIn(plain!, scope, name).Delete().ConfigureAwait(true);
     }
 
     public static async Task RecordAppInstallationAsync(
-        IServiceProvider plain, string scope, string name, AppBundle bundle, AppOrigin origin, Dictionary<string, string>? bindings, CancellationToken ct)
+        IServiceProvider plain, string scope, AppBundle bundle, AppOrigin origin, Dictionary<string, string>? bindings, CancellationToken ct)
     {
-        if (plain.GetService(typeof(IInstallationStore)) is not IInstallationStore ledger) { return; }
-        var cas = plain.GetService(typeof(ICapabilityCas)) as ICapabilityCas ?? new BrainCasStoreAdapter(plain.GetService(typeof(IBrainCasStore)) as IBrainCasStore);
-        var casHash = await cas.PutAsync(scope, JsonSerializer.SerializeToUtf8Bytes(bundle, WorkspaceJsonContext.Default.AppBundle), ct).ConfigureAwait(true);
-        var req = CapabilityRequirements.Of(bundle.Manifest);
-        var hasReq = req.SemanticTypes.Length + req.Connectors.Length + req.Secrets.Length + req.Capabilities.Length > 0;
-        _ = await ledger.Write(new Installation(new CapabilityRef(origin.Publisher, origin.Name), CapabilityKind.App, bundle.Version,
-            AppPublicationDigest.Of(bundle), casHash, req, bindings is { Count: > 0 } ? StringEntry.From(bindings) : [], true,
-            DateTimeOffset.UtcNow, name, bundle.Manifest.Title, hasReq ? AppConsent.Of(req.ToAppRequirements()) : null, origin.Source), ct).ConfigureAwait(true);
+        _ = origin;
+        _ = bindings;
+        if (plain.GetService(typeof(IBrainCasStore)) is IBrainCasStore cas)
+        {
+            _ = await cas.PutContentAsync(new BrainId(scope), JsonSerializer.SerializeToUtf8Bytes(bundle, WorkspaceJsonContext.Default.AppBundle), ct).ConfigureAwait(true);
+        }
     }
 
     public static async Task<ExperienceInstallOutcome> WriteExperienceInstallationAsync(
@@ -102,14 +100,10 @@ internal static class AppInstallerHelpers
         { return ExperienceInstallOutcome.Refused(experienceId, $"SHA-256 digest mismatch for '{experienceId}': approved '{approvedSha256}', expected '{computedSha}'."); }
         if (directory is not null && !await IsOwnerAsync(directory, scope, activeCaller).ConfigureAwait(true))
         { return ExperienceInstallOutcome.Refused(experienceId, ownerOnlyMsg); }
-        if (plain.GetService(typeof(IInstallationStore)) is not IInstallationStore ledger)
-        { return ExperienceInstallOutcome.Refused(experienceId, "The installation ledger is unavailable in this host."); }
-        var id = CapabilityRef.Parse(SkillIdentityMigration.NormalizeId(experienceId));
-        var cas = plain.GetService(typeof(ICapabilityCas)) as ICapabilityCas ?? new BrainCasStoreAdapter(plain.GetService(typeof(IBrainCasStore)) as IBrainCasStore);
-        var casHash = await cas.PutAsync(scope, JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.ExperienceBundle), ct).ConfigureAwait(true);
-        _ = await ledger.Write(new Installation(id, SkillIdentityMigration.TryMigrateLegacyId(experienceId, out _) ? CapabilityKind.Skill : CapabilityKind.Experience,
-            bundle.Manifest.Version, computedSha, casHash, CapabilityRequirements.Of(null, bundle.RequiredContracts ?? [], bundle.ScreenAppKeys ?? []),
-            [], true, DateTimeOffset.UtcNow, id.Slug, bundle.Manifest.Title, computedSha), ct).ConfigureAwait(true);
+        if (plain.GetService(typeof(IBrainCasStore)) is IBrainCasStore cas)
+        {
+            _ = await cas.PutContentAsync(new BrainId(scope), JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.ExperienceBundle), ct).ConfigureAwait(true);
+        }
         return ExperienceInstallOutcome.Installed(experienceId, computedSha,
             [.. (bundle.Scripts ?? []).Where(static s => !string.IsNullOrWhiteSpace(s.ScriptId)).Select(static s => s.ScriptId)],
             [.. bundle.ScreenAppKeys ?? []], []);

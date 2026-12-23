@@ -24,7 +24,6 @@ internal sealed class AppLifecycleService(
     Func<AppPublisher?> capturePublisher,
     Func<IMarketplace> marketplace,
     Func<CallerAuthority?> edge,
-    Func<IConfirmations?> confirmations,
     Func<string, Rule[], Task> checkRules,
     Func<AppState, Task> persist,
     Func<AppState, Task> store,

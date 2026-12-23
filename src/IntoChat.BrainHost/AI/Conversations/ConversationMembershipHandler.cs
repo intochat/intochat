@@ -42,30 +42,53 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
             contextsToWire = next.Agents.SelectMany(static a => a.Definition.Contexts).Distinct(StringComparer.Ordinal).ToArray();
         }
 
-        if (grain.NeuronContextValue.ClassOf("agent-context") is not null)
+        if (contextsToWire.Length > 0 && grain.NeuronContextValue.ClassOf("agent-context") is not null)
         {
-            foreach (var key in contextsToWire)
-            {
-                await grain.NeuronContextValue.Wires.Ensure<ContextUpdated>(ConversationSupport.NormalizeContextNeuronId(grain.NeuronIdValue.Brain, key));
-            }
+            await grain.NeuronContextValue.Wires.EnsureBrainWide([DigitalBrain.Engine.SignalName.Of<ContextUpdated>()]);
         }
     }
 
     public async Task InviteAsync(AccountId friend, BrainId? friendBrain, Role role)
     {
         grain.RequireSameBrainAccess();
-        var (next, _) = await Sup.Room.InviteAsync(State, friend, friendBrain, role);
+        var (next, targetBrain) = await Sup.Room.InviteAsync(State, friend, friendBrain, role);
         await grain.CommitStateAsync(next, announce: false);
+        if (targetBrain != grain.NeuronIdValue.Brain)
+        {
+            var title = next.Kind == ThreadKind.DirectPerson
+                ? await ResolveHostAccountTitleAsync()
+                : next.Title;
+            await grain.RelayToMemberShelfAsync(
+                targetBrain,
+                new RelayChatInvite(grain.NeuronIdValue, title, next.Kind));
+        }
     }
 
     public async Task RemoveMemberAsync(AccountId account)
     {
         grain.RequireSameBrainAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(account.Value);
+        var cleanAccount = account.Value.Trim();
+        var removed = State.Members.FirstOrDefault(m => string.Equals(m.Account, cleanAccount, StringComparison.Ordinal));
         if (await Sup.Room.RevokeMemberAsync(State, account.Value) is { } next)
         {
             await grain.CommitStateAsync(next, announce: true);
+            if (removed is { Brain: var removedBrain } && removedBrain != grain.NeuronIdValue.Brain)
+            {
+                await grain.RelayToMemberShelfAsync(removedBrain, new RelayChatRemoved(grain.NeuronIdValue));
+            }
         }
+    }
+
+    private async Task<string> ResolveHostAccountTitleAsync()
+    {
+        if (grain.Services?.GetService(typeof(IBrainOwners)) is IBrainOwners owners
+            && await owners.OwnerAccount(grain.NeuronIdValue.Brain) is { Length: > 0 } ownerAccount)
+        {
+            return ownerAccount;
+        }
+
+        return grain.CallerAccountId().Value;
     }
 
     public async Task PinAsync(string screenType, string screenKey)

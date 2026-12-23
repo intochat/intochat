@@ -2,6 +2,8 @@ using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Kernel;
+using IntoChat.Modules.Flutter;
+using IntoChat.Modules.Identity.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -20,8 +22,11 @@ internal sealed partial class AppSandboxDeployer(
     private CallerAuthority? Edge => services?.GetService<CallerAuthority>();
 
     internal AppPackage? TryExtractPackage(AppState state)
+        => TryExtractPackage(appName(), state, logger);
+
+    internal static AppPackage? TryExtractPackage(string name, AppState state, ILogger? logger = null)
         => AppPackageExtensions.TryFromFiles(
-            appName(), state.Version, state.Files, state.Manifest?.Title,
+            name, state.Version, state.Files, state.Manifest?.Title,
             state.Manifest?.Description, state.Publisher ?? state.Origin?.Publisher, logger);
 
     internal async Task DeployPackageAsync(AppPackage package, CancellationToken cancellationToken)
@@ -36,6 +41,7 @@ internal sealed partial class AppSandboxDeployer(
             throw new InvalidOperationException($"Failed to compile app '{name}': {string.Join("; ", compiled.Errors)}");
         }
         var compiledPackage = compiled.EnrichedPackage ?? package;
+        await EnsureAppViewGrantAsync(cancellationToken).ConfigureAwait(true);
         var settingsJson = JsonSerializer.Serialize(readState().Settings, WorkspaceJsonContext.Default.DictionaryStringString);
         var deployment = await bridge.DeployPackageAsync(
             brainId(), compiledPackage, compiled.AssemblyBytes, null, settingsJson, cancellationToken).ConfigureAwait(true);
@@ -43,6 +49,85 @@ internal sealed partial class AppSandboxDeployer(
         {
             throw new InvalidOperationException(deployment.Error ?? $"Sandbox failed to deploy '{name}'.");
         }
+        var appRefKey = IntoChat.Host.Primitives.AppRef.Of(new BrainId(brainId()), name).Key;
+        AppSignalDispatchBarrier.RegisterDeployedSignals(
+            appRefKey,
+            [
+                .. compiledPackage.Needs.Signals,
+                .. compiledPackage.Needs.Commands.Select(static c => c.Name),
+                .. deployment.DiscoveredSignals,
+                .. deployment.DiscoveredCommands,
+            ]);
+    }
+
+    internal async Task EnsureAppViewGrantAsync(CancellationToken cancellationToken)
+    {
+        if (services?.GetService<IIdentityClient>() is not { } identityClient)
+        {
+            return;
+        }
+
+        var brain = brainId();
+        var name = appName();
+        if (string.IsNullOrWhiteSpace(brain) || string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        var caller = Edge?.Current;
+        if (caller is null
+            || caller.IsApp
+            || caller.RemoteVerified
+            || caller.Agency is Agency.Delegated { Delegate: "remote" }
+            || AppPrincipal.IsApp(caller.For?.Principal))
+        {
+            return;
+        }
+
+        var brainScope = new BrainId(brain);
+        if (!string.Equals(caller.Brain.Value, brain, StringComparison.Ordinal)
+            && caller.Actor is not Actor.Kernel)
+        {
+            return;
+        }
+
+        if (caller.Actor is Actor.Person && !caller.IsPersonInPerson(brainScope) && !caller.IsOwnerPresent)
+        {
+            return;
+        }
+
+        if (caller.Actor is not (Actor.Person or Actor.Agent or Actor.Kernel or Actor.Module))
+        {
+            return;
+        }
+
+        var appKey = CanonicalAppKey(brainScope, name, fullKey());
+        var target = $"{UIVocabulary.ViewType}/{brain}/apps/{name}/*";
+        var grant = Grant.Tuple($"brain:{brain}", AppPrincipal.Id(appKey), target, GrantRelations.Run);
+
+        if (caller.Actor is Actor.Person && caller.IsPersonInPerson(brainScope))
+        {
+            await identityClient.GrantAsOwner(brain, grant).WaitAsync(cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
+        var owner = services.GetService<IIdentity>() is { } directory
+            ? await directory.OwnerOfBrain(brain, cancellationToken).ConfigureAwait(true)
+            : null;
+        if (caller.Actor is Actor.Person or Actor.Agent)
+        {
+            if (owner is null
+                || !string.Equals(caller.For?.Principal, owner.OwnerPrincipalId, StringComparison.Ordinal)
+                || !string.Equals(caller.For?.Account, owner.AccountId, StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+
+        var principalId = owner?.OwnerPrincipalId ?? AccountSession.DefaultLogin;
+        var accountId = owner?.AccountId ?? AccountSession.DefaultLogin;
+        using var scope = Edge?.Enter(Edge.Person(principalId, accountId, brainScope));
+        await identityClient.GrantAsOwner(brain, grant).WaitAsync(cancellationToken).ConfigureAwait(true);
     }
 
     internal async Task RecordFeatureAsync()
@@ -63,7 +148,7 @@ internal sealed partial class AppSandboxDeployer(
         {
             var account = await directory.OwnerOfBrain(brain).ConfigureAwait(true);
             if (account is null) { return; }
-            var principalId = AppPrincipal.Id(fullKey());
+            var principalId = AppPrincipal.Id(CanonicalAppKey(new BrainId(brain), appName(), fullKey()));
             if (await directory.Membership(brain, principalId).ConfigureAwait(true) is { Role: MemberRole.App }) { return; }
             using (Edge?.EnterInProcess())
             {
@@ -88,7 +173,7 @@ internal sealed partial class AppSandboxDeployer(
     {
         if (services?.GetService<IIdentity>() is not { } directory || !isOwnerInPerson()) { return; }
         var brain = brainId();
-        var principal = AppPrincipal.Id(fullKey());
+        var principal = AppPrincipal.Id(CanonicalAppKey(new BrainId(brain), appName(), fullKey()));
         try
         {
             var account = await directory.OwnerOfBrain(brain).ConfigureAwait(true);
@@ -123,6 +208,11 @@ internal sealed partial class AppSandboxDeployer(
         }
         throw new InvalidOperationException($"Compiled app type '{typeName}' could not be resolved.");
     }
+
+    private static string CanonicalAppKey(BrainId brain, string name, string fallbackFullKey)
+        => IntoChat.Host.Primitives.AppRef.IsValidName(name)
+            ? IntoChat.Host.Primitives.AppRef.Of(brain, name).Key
+            : fallbackFullKey;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ensuring optional app principal")]
     private static partial void Warn_ensuring_optional_app_principal(ILogger logger, Exception exception);

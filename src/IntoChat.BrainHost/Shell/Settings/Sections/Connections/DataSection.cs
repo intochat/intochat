@@ -19,15 +19,16 @@ internal sealed class DataSection : ISettingsSection
             new("files:storage", "IntoChat storage", "Uploads, exports and everything Ino saves.", Control: _ => StatusPill(StatusKind.Done, "Connected")),
             new("files:computer", "This computer", "The local disk root this PC shares.", Control: _ => StatusPill(StatusKind.Done, "Connected")),
             new("files:conflicts", "File conflicts", "Keep both versions, or resolve a conflicted revision.",
-                Control: _ => SoftButton("Resolve", "git-compare").Key("files:conflict-sheet").Small().Sends(new SettingsNavigate("files", "", "conflict"))),
+                Control: _ => Kit.Button("Resolve", new SettingsNavigate("files", "", "conflict"), ButtonVariant.Soft, "git-compare", "files:conflict-sheet", small: true)),
         };
         rows.InsertRange(2, active.Select(c => new SettingsRowModel($"files:mount:{c.Key}", HumanizeMountLabel(c.Key),
             Control: _ => StatusPill(c.Status == IntoChat.Capabilities.Connections.ConnectionStatus.Connected ? StatusKind.Done : StatusKind.Idle, c.Status.ToString()))));
 
-        var summary = new SettingsCustomField(_ => Grid(2, Space.Sm)[
-            MetricTile("files-mounts-kpi", "settings", "Locations", $"{2 + active.Length}", delta: "Local & connected", deltaTone: "done", statusLabel: "Ready", statusTone: "done"),
-            MetricTile("files-conflicts-kpi", "settings", "File safety", "Protected", delta: "Automatic conflict checks", deltaTone: "neutral", statusLabel: "Active", statusTone: "accent")
-        ]);
+        var summary = new SettingsCustomField(_ => Grid(
+            2,
+            Space.Sm,
+            new MetricTileNode("files-mounts-kpi", "settings", "Locations", $"{2 + active.Length}", Delta: "Local & connected", DeltaTone: "done", StatusLabel: "Ready", StatusTone: "done"),
+            new MetricTileNode("files-conflicts-kpi", "settings", "File safety", "Protected", Delta: "Automatic conflict checks", DeltaTone: "neutral", StatusLabel: "Active", StatusTone: "accent")));
 
         return new SettingsPageModel("files", "Files", "Where your files live and how conflicts are handled.",
             [new SettingsGroupModel("mounts", "Locations", rows), new SettingsGroupModel("intochat-cloud-vfs", "Advanced storage", [BuildCloudVfsRow(cloud)])],
@@ -43,26 +44,26 @@ internal sealed class DataSection : ISettingsSection
         var folderSuffix = cloud?.ProjectedLocalFolder is { Length: > 0 } p ? $" · {p}" : " · ~/IntoChat Cloud";
         return new SettingsRowModel("files:cloud-vfs:mode", "Cloud sync & offline cache",
             $"{modeLabel} · {policyLabel} · {cloud?.PairedMeshDeviceCount ?? 0} paired device(s){folderSuffix}",
-            Control: _ => SoftButton("Sync now", "refresh-cw").Key("files:cloud-vfs:sync").Small().Sends(new SettingsSyncIntoChatCloud()),
-            Below: _ => VStack(Space.Xs)[
-                OverflowSafeActionRow([
+            Control: _ => Kit.Button("Sync now", new SettingsSyncIntoChatCloud(), ButtonVariant.Soft, "refresh-cw", "files:cloud-vfs:sync", small: true),
+            Below: _ => VStack(
+                Space.Xs,
+                new ActionRowNode([
                     CloudModeButton("files:cloud-vfs:mode:private-mesh", "Private devices", "shield-check", IntoChatCloudMode.PrivateMeshOnly, activeMode, activePolicy),
                     CloudModeButton("files:cloud-vfs:mode:provisioned-cloud", "Cloud sync", "cloud", IntoChatCloudMode.ProvisionedCloud, activeMode, activePolicy),
                     CloudModeButton("files:cloud-vfs:mode:hybrid", "Devices + Cloud", "layers", IntoChatCloudMode.HybridMeshAndCloud, activeMode, activePolicy),
-                ], maxVisible: 3, automationName: "Sync mode"),
-                OverflowSafeActionRow([
+                ], MaxVisible: 3, AutomationName: "Sync mode"),
+                new ActionRowNode([
                     CloudPolicyButton("files:cloud-vfs:policy:full", "Keep all offline", "hard-drive", activeMode, DeviceReplicaPolicy.FullReplica, activePolicy),
                     CloudPolicyButton("files:cloud-vfs:policy:lru", "Smart cache", "zap", activeMode, DeviceReplicaPolicy.SmartLruCache, activePolicy),
                     CloudPolicyButton("files:cloud-vfs:policy:stream", "Stream on demand", "radio", activeMode, DeviceReplicaPolicy.OnDemandStream, activePolicy),
-                ], maxVisible: 3, automationName: "Offline storage policy")
-            ]);
+                ], MaxVisible: 3, AutomationName: "Offline storage policy")));
     }
 
     private static Node CloudModeButton(string key, string label, string icon, IntoChatCloudMode mode, IntoChatCloudMode active, DeviceReplicaPolicy policy)
-        => (active == mode ? PrimaryButton(label, icon) : SoftButton(label, icon)).Key(key).Small().Sends(new SettingsConfigureIntoChatCloudMode(mode, policy)).ToNode();
+        => Kit.Button(label, new SettingsConfigureIntoChatCloudMode(mode, policy), active == mode ? ButtonVariant.Primary : ButtonVariant.Soft, icon, key, small: true);
 
     private static Node CloudPolicyButton(string key, string label, string icon, IntoChatCloudMode mode, DeviceReplicaPolicy policy, DeviceReplicaPolicy active)
-        => (active == policy ? PrimaryButton(label, icon) : SoftButton(label, icon)).Key(key).Small().Sends(new SettingsConfigureIntoChatCloudMode(mode, policy)).ToNode();
+        => Kit.Button(label, new SettingsConfigureIntoChatCloudMode(mode, policy), active == policy ? ButtonVariant.Primary : ButtonVariant.Soft, icon, key, small: true);
 
     private static string HumanizeMountLabel(string rawKey)
     {
@@ -82,7 +83,7 @@ internal sealed class DataSection : ISettingsSection
         return new SettingsPageModel("variables", "Variables and secrets", "Values and credentials apps and Ino use for work.", [
             new SettingsGroupModel("entries", "Values", [
                 new SettingsRowModel("variables:table", "Variables and secrets",
-                    Custom: new SettingsCustomField(_ => Table("Variables and secrets", ["Name", "Value", "Scope"], rows, sourceNeuronUri: "neuron://local/os.settings/settings"))),
+                    Custom: new SettingsCustomField(_ => new DataTable("Variables and secrets", ["Name", "Value", "Scope"], rows, "neuron://local/os.settings/settings"))),
             ]),
         ]);
     }

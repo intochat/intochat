@@ -19,24 +19,27 @@ class _GiReceiptMicroPillState extends State<_GiReceiptMicroPill> {
     return ms.toStringAsFixed(1);
   }
 
-  static String? _routeLabel(UiGiTurnReceipt r) {
-    final head = r.activeVennHeadId?.trim();
-    final route = r.selectedRoute.trim();
-    final hasHead = head != null && head.isNotEmpty;
-    final hasRoute = route.isNotEmpty && route != 'none';
-    if (hasHead && hasRoute) return '$head -> $route';
-    if (hasHead) return head;
-    if (hasRoute) return route;
-    return null;
-  }
+  static String? _routeLabel(UiGiTurnReceipt r) =>
+      formatReceiptRoute(r.activeVennHeadId, r.selectedRoute);
 
-  (IconData, Color, Color) _outcomeStyle(UiColors c, String status) {
-    return switch (status.trim().toLowerCase()) {
-      'positive' => (LucideIcons.circleCheck, c.done, c.doneBg),
-      'negative' => (LucideIcons.circleAlert, c.error, c.errorBg),
-      _ => (LucideIcons.circleDashed, c.textMuted, c.surfaceCard),
-    };
-  }
+  (IconData, Color, Color) _outcomeStyle(UiColors c, String status) =>
+      switch (parseReceiptOutcome(status)) {
+        ReceiptOutcomeKind.positive => (
+          LucideIcons.circleCheck,
+          c.done,
+          c.doneBg,
+        ),
+        ReceiptOutcomeKind.negative => (
+          LucideIcons.circleAlert,
+          c.error,
+          c.errorBg,
+        ),
+        ReceiptOutcomeKind.neutral => (
+          LucideIcons.circleDashed,
+          c.textMuted,
+          c.surfaceCard,
+        ),
+      };
 
   Widget _buildPopover(BuildContext context) {
     final c = UiColors.of(context);
@@ -306,7 +309,10 @@ class _GiReceiptMicroPillState extends State<_GiReceiptMicroPill> {
               onTap: _portal.toggle,
               child: Container(
                 key: hasTurnKey ? ValueKey('gi-receipt:${r.turnId}') : null,
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 7,
+                  vertical: 2.5,
+                ),
                 decoration: BoxDecoration(
                   color: pillBg,
                   borderRadius: BorderRadius.circular(UiRadius.pill),

@@ -7,7 +7,7 @@
   "icon": "code-2",
   "category": "Engineering",
   "requiredEntityContracts": [
-    "ai.orchestrator",
+    "jobs.tracker",
     "ai.llm",
     "ai.ask",
     "passenger.ide",

@@ -1,3 +1,5 @@
+using static IntoChat.UI.Kit;
+
 namespace IntoChat.Apps.Tasks;
 
 internal static class TasksScreenViewProps
@@ -19,12 +21,13 @@ internal static class TasksScreenViewProps
         new("tag", "Kind"),
     ];
 
-    public static TabStripProps TabsOf(TasksWorkspaceState state) => new(
+    public static Node TabsOf(TasksWorkspaceState state) => new Tabs(
+        TasksApp.TabsKey,
+        TasksWorkspaceState.UiTabId(state.ActiveTab),
         [new("board", "Board"), new("table", "Table"), new("approvals", "Approvals")],
-        AutomationName: "Tasks views",
-        SelectedId: TasksWorkspaceState.UiTabId(state.ActiveTab));
+        Sends(new TasksView()));
 
-    public static KanbanProps BoardOf(TasksWorkspaceState state, TaskWorkItem[] visible)
+    public static Node BoardOf(TasksWorkspaceState state, TaskWorkItem[] visible)
     {
         KanbanCardItem[] cards =
         [
@@ -41,33 +44,37 @@ internal static class TasksScreenViewProps
         var selected = cards.Any(c => string.Equals(c.Id, state.SelectedTaskId, StringComparison.Ordinal))
             ? state.SelectedTaskId
             : cards.FirstOrDefault()?.Id;
-        return new KanbanProps("Tasks Board", BoardColumns, cards, SelectedCardId: selected);
+        return new KanbanBoard(TasksApp.KanbanKey, BoardColumns, cards, Sends(new TasksMove()), SelectedCardId: selected);
     }
 
-    public static StepperProps LifecycleOf(TaskWorkItem? selected)
+    public static Node LifecycleOf(TaskWorkItem? selected)
     {
         var activeStage = selected?.Stage ?? "backlog";
         var activeIdx = Math.Max(0, Array.IndexOf(TasksWorkspaceState.StageIds, activeStage));
-        StepperItem[] steps =
-        [
-            .. TasksWorkspaceState.StageIds.Select((stageId, idx) => new StepperItem(
-                stageId,
+        var buttons = TasksWorkspaceState.StageIds.Select((stageId, idx) =>
+        {
+            var variant = activeStage == "done" || idx < activeIdx
+                ? ButtonVariant.Soft
+                : idx == activeIdx ? ButtonVariant.Primary : ButtonVariant.Ghost;
+            var btn = Kit.Button(
                 TasksWorkspaceState.StageTitle(stageId),
-                activeStage == "done" || idx < activeIdx ? StepperStatus.Done
-                    : idx == activeIdx ? StepperStatus.Active
-                    : StepperStatus.Pending)),
-        ];
+                new TasksMove(selected?.Id, stageId),
+                variant,
+                key: $"tasks:step:{stageId}",
+                small: true);
+            return selected is null ? btn with { Enabled = false } : btn;
+        }).ToArray();
         var title = selected is { } task ? $"Lifecycle · {task.Title}" : "Task Lifecycle";
-        return new StepperProps(steps, title, ActiveStepId: activeStage);
+        return new SettingsSectionNode(TasksApp.StepperKey, title, [Kit.HStack(Space.Xs, buttons)], Flat: true);
     }
 
-    public static QueryTableProps TableOf(TasksWorkspaceState state, TaskWorkItem[] visible)
+    public static Node TableOf(TasksWorkspaceState state, TaskWorkItem[] visible)
     {
-        QueryTableRow[] rows =
+        IReadOnlyList<string>[] rows =
         [
-            .. visible.Select(t => new QueryTableRow(t.Id, [t.Id, t.Title, TasksWorkspaceState.StageTitle(t.Stage), ActorDisplay.Name(t.Owner), t.Tag])),
+            .. visible.Select(t => (IReadOnlyList<string>)[t.Id, t.Title, TasksWorkspaceState.StageTitle(t.Stage), ActorDisplay.Name(t.Owner), t.Tag]),
         ];
-        var selected = rows.Any(r => string.Equals(r.Id, state.SelectedTaskId, StringComparison.Ordinal)) ? state.SelectedTaskId : null;
-        return new QueryTableProps("Tasks", TableColumns, Rows: rows, SelectedRowId: selected);
+        var selected = visible.Any(t => string.Equals(t.Id, state.SelectedTaskId, StringComparison.Ordinal)) ? state.SelectedTaskId : null;
+        return new PagedTable(TasksApp.TableKey, TableColumns, rows, 0, rows.Length, Sends(new TasksSelect()), SelectedRowId: selected);
     }
 }

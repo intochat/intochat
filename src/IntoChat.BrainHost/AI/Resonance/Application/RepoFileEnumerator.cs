@@ -18,11 +18,11 @@ internal static class RepoFileEnumerator
 
         var enumerable = new FileSystemEnumerable<string>(
             root,
-            static (ref FileSystemEntry entry) => entry.ToFullPath(),
+            TransformEntry,
             new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = maxDepth, IgnoreInaccessible = true })
         {
-            ShouldRecursePredicate = static (ref FileSystemEntry entry) => !IgnoredDirectories.Contains(entry.FileName.ToString()),
-            ShouldIncludePredicate = static (ref FileSystemEntry entry) => !entry.IsDirectory
+            ShouldRecursePredicate = ShouldRecurse,
+            ShouldIncludePredicate = ShouldInclude
         };
 
         var count = 0;
@@ -36,4 +36,8 @@ internal static class RepoFileEnumerator
             }
         }
     }
+
+    private static string TransformEntry(ref FileSystemEntry entry) => entry.ToFullPath();
+    private static bool ShouldRecurse(ref FileSystemEntry entry) => !IgnoredDirectories.Contains(entry.FileName.ToString());
+    private static bool ShouldInclude(ref FileSystemEntry entry) => !entry.IsDirectory;
 }

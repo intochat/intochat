@@ -17,13 +17,15 @@ public abstract class WorkbenchScreenBase<TState> : Screen<TState>
     protected T? TryNeuron<T>(string key) where T : class
     {
         var type = DefaultNeuronTypeAttribute.Of(typeof(T));
-        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+        return type is not null && Context.ClassOf(type) is not null
+            ? Context.Get<T>(new NeuronId(Id.Brain, type, key))
+            : null;
     }
 
     protected T? TrySystemNeuron<T>(string neuronType, string key) where T : class
         => Context.ClassOf(neuronType) is null
             ? null
-            : Brain.Get<T>(new NeuronId(new BrainId("system"), neuronType, key));
+            : Context.Get<T>(new NeuronId(new BrainId("system"), neuronType, key));
 
     protected T? GetOptional<T>(string key, ILogger logger) where T : class
     {
@@ -40,7 +42,7 @@ public abstract class WorkbenchScreenBase<TState> : Screen<TState>
         if (type is not null && Context.ClassOf(type) is not null) { await Follow<TNeuron, TSignal>(key); }
     }
 
-    protected BrainId? ResolveBrainId(Action<Exception>? onError = null)
+    protected BrainId? ResolveBrainId()
         => IsAttached ? Id.Brain : null;
 
     protected DateTimeOffset CurrentUtcNow(TimeProvider? overrideTime = null)

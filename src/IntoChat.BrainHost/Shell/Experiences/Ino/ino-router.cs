@@ -60,7 +60,7 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
     }
     if (string.Equals(route.RouteKind, "StandingOwnerRule", StringComparison.OrdinalIgnoreCase) && !hasAttachments)
     {
-        await Brain.Get<IMemory>().RememberRule("conversation-rule", trimmed);
+        await Brain.Get<IBrainMemory>(IBrainMemory.DefaultKey).RememberFactOrRule("conversation-rule", trimmed, kind: "rule", ct: ct);
         await Brain.SendAsync(new PostChatAssistantReply(conversationKey, "ino", $"Remembered standing rule: {trimmed}"), ct);
         continue;
     }

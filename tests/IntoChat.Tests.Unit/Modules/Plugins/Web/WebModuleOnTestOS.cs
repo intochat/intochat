@@ -10,15 +10,24 @@ public sealed class WebModuleOnTestOS
     public async Task ModuleRegistersOnTestOS()
     {
         await using var os = TestHost.Local();
-        os.Register(typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly);
+        os.Register(typeof(IntoChat.Provisioning.ProvisioningModule).Assembly);
         Assert.Equal("webtools", WebHosting.ManifestName);
         Assert.Equal(typeof(IWebSearch).Assembly, WebHosting.Contracts);
     }
 
     [Fact]
-    public void ManifestDeclaresMeteredHttpClient()
+    public void ConfigureServicesRegistersNamedHttpClients()
     {
-        Assert.Contains(Need.HttpClient("webtools", requestsPerMinute: 60), IntoChat.Provisioning.ProvisioningModule.Descriptor.Needs);
+        var services = new global::Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        var config = new global::Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        WebHosting.ConfigureServices(services, config);
+
+        using var provider = global::Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions
+            .BuildServiceProvider(services);
+        var factory = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+            .GetRequiredService<IHttpClientFactory>(provider);
+        Assert.NotNull(factory.CreateClient(WebHosting.PublicHttpClientName));
+        Assert.NotNull(factory.CreateClient(WebHosting.SearchHttpClientName));
     }
 
     [Fact]

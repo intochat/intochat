@@ -87,7 +87,9 @@ Widget renderKanbanView(KanbanViewNode node, NodeContext ctx) {
                           colors: c,
                           enabled: enabled,
                           onSelect: enabled && card.id != selectedId
-                              ? () => ctx.act('.', 'control.select', {'id': card.id})
+                              ? () => ctx.act('.', 'control.select', {
+                                  'id': card.id,
+                                })
                               : null,
                           onLeft: moveTo(
                             card,

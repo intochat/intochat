@@ -51,7 +51,7 @@ public sealed class HttpBrainRelayEndToEndFacts
 
         var noteId = new NeuronId(aliceBrain, "facts.transport.note", "http-note-1");
         const string secretText = "secret-over-http";
-        await SeedNoteAndOfferAsync(aliceOS, aliceBrain, noteId, secretText, ct);
+        await SeedNoteAsync(aliceOS, aliceBrain, noteId, secretText);
         await ExerciseRemoteCallOverRelayAsync(aliceClient, receiver, bobOS, bobBrain, noteId, secretText, relayServer, ct);
     }
 
@@ -68,18 +68,15 @@ public sealed class HttpBrainRelayEndToEndFacts
             aliceOS.InvokeLocalAsync,
             (target, call) => aliceOS.PostLocalAsync(target, call));
 
-    private static async Task SeedNoteAndOfferAsync(
+    private static async Task SeedNoteAsync(
         TestHost aliceOS,
         BrainId aliceBrain,
         NeuronId noteId,
-        string secretText,
-        CancellationToken ct)
+        string secretText)
     {
         using (aliceOS.Edge.Enter(aliceOS.Edge.Person("alice", "alice", aliceBrain)))
         {
             await aliceOS.Get<IRemoteSecretNote>(noteId).Write(secretText);
-            var offers = aliceOS.Get<IOffers>(new NeuronId(aliceBrain, "component.offers", IOffers.DefaultKey));
-            await offers.Offer(noteId, "bob", Role.Viewer, ct);
         }
     }
 
@@ -103,7 +100,7 @@ public sealed class HttpBrainRelayEndToEndFacts
                 AssertZeroPlaintextOnWire(relayServer.CapturedBodies.ToArray(), secretText);
                 var writeError = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                     bobOS.Get<IRemoteSecretNote>(noteId).Write("tamper"));
-                Assert.Contains("offer.read-only", writeError.Message, StringComparison.Ordinal);
+                Assert.Contains("Cross-brain security violation:", writeError.Message, StringComparison.Ordinal);
             }
         }
         finally

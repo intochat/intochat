@@ -1,12 +1,8 @@
-using System.Net.WebSockets;
-using System.Text;
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage;
 using IntoChat.Testing;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Voice;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 
@@ -44,12 +40,12 @@ public sealed class CloudOffloadBridgeFacts
         var agent = os.Edge.Agent(new Actor.Person("owner-1", "acc-1"), brain);
 
         var deniedAgent = await TalkSessionBridge.EnforceLocalToolPolicyAsync(
-            brain, agent, "run_brain_turn", requiresPersonWrite: true, Ct);
+            brain, agent, requiresPersonWrite: true);
         Assert.False(deniedAgent.Allowed);
         Assert.Contains("WritePlan.RequiresPerson", deniedAgent.DenialReason, StringComparison.Ordinal);
 
         var allowed = await TalkSessionBridge.EnforceLocalToolPolicyAsync(
-            brain, owner, "run_brain_turn", requiresPersonWrite: true, Ct);
+            brain, owner, requiresPersonWrite: true);
         Assert.True(allowed.Allowed);
     }
 
@@ -82,13 +78,13 @@ public sealed class CloudOffloadBridgeFacts
         var proposal = new InoCursorPacket("ino_action_proposal", 0.4, 0.6, "act-99", "Submit order");
         var writePlan = WritePlan.WriteFile(new ItemId("folder-1"), "order.txt") with { RequiresPerson = true };
 
-        var rejectedUnconfirmed = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, owner, writePlan, userApproved: false, Ct);
+        var rejectedUnconfirmed = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, owner, writePlan, userApproved: false);
         Assert.False(rejectedUnconfirmed.Approved);
 
-        var rejectedAgent = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, agent, writePlan, userApproved: true, Ct);
+        var rejectedAgent = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, agent, writePlan, userApproved: true);
         Assert.False(rejectedAgent.Approved);
 
-        var approved = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, owner, writePlan, userApproved: true, Ct);
+        var approved = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, owner, writePlan, userApproved: true);
         Assert.True(approved.Approved);
         Assert.Equal("act-99", approved.ActionId);
     }
@@ -110,7 +106,7 @@ public sealed class CloudOffloadBridgeFacts
                 session,
                 (_, _, _) => { turnRuns++; return Task.FromResult("ok-turn"); },
                 null,
-                authorizeLocalTool: (name, reqPerson, ct) => TalkSessionBridge.EnforceLocalToolPolicyAsync(brain, caller, name, reqPerson, ct));
+                authorizeLocalTool: (_, reqPerson, _) => TalkSessionBridge.EnforceLocalToolPolicyAsync(brain, caller, reqPerson));
             var call = new FunctionCallContent(callId, TalkToolDispatcher.BrainTurnToolName, new Dictionary<string, object?> { ["request"] = "list" });
             await dispatcher.ExecuteCallsAsync([call], () => null, () => { }, Ct, Ct);
             return turnRuns;
@@ -118,59 +114,5 @@ public sealed class CloudOffloadBridgeFacts
 
         Assert.Equal(0, await RunCallAsync(agent, "c-1"));
         Assert.Equal(1, await RunCallAsync(owner, "c-3"));
-    }
-
-    [Fact]
-    public async Task CloudSkyDiveClientSession_SendDecisionAsync_EnforcesLocalPolicyBeforeSendingPacket()
-    {
-        await using var os = TestHost.Local();
-        var brain = new BrainId("brain-4");
-        var owner = os.Edge.Person("owner-4", "acc-4", brain);
-        var writePlan = WritePlan.WriteFile(new ItemId("f-1"), "ok.txt") with { RequiresPerson = true };
-        var proposal = new InoCursorPacket("ino_action_proposal", 0.5, 0.5, "act-ws", "Confirm");
-        var (app, wsUri, received) = await StartSkyDiveProbeHostAsync();
-        await using var disposeApp = app;
-
-        await using (var client = new CloudSkyDiveClientSession())
-        {
-            await client.ConnectAsync(wsUri, "ent-token", Ct);
-            var sent = await client.SendDecisionAsync(proposal, new DenyCapabilityPolicy(), owner, writePlan, true, Ct);
-            Assert.False(sent.Approved);
-        }
-        Assert.Contains("\"approved\":false", await received.Task.WaitAsync(Ct), StringComparison.Ordinal);
-        await app.StopAsync(CancellationToken.None);
-    }
-
-    private static async Task<(WebApplication App, Uri WsUri, TaskCompletionSource<string> Received)> StartSkyDiveProbeHostAsync()
-    {
-        var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        var app = builder.Build();
-        app.UseWebSockets();
-        app.Map("/compute/v1/skydive/session", async ctx =>
-        {
-            using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
-            var buf = new byte[4096];
-            var res = await ws.ReceiveAsync(buf, ctx.RequestAborted);
-            _ = received.TrySetResult(Encoding.UTF8.GetString(buf, 0, res.Count));
-            await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
-        });
-        await app.StartAsync(Ct);
-        return (app, new UriBuilder(app.Urls.First()) { Scheme = "ws", Path = "/compute/v1/skydive/session" }.Uri, received);
-    }
-
-    [Fact]
-    public void PlaywrightSessionProvider_TryResolveSkyDiveEndpoint_BuildsWssUri()
-    {
-        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["IntoChatOS:Cloud:BaseUrl"] = "https://cloud.intochat.io",
-            ["IntoChatOS:Cloud:ComputeEntitlementToken"] = "jwt-sd",
-        }).Build();
-
-        Assert.True(PlaywrightSessionProvider.TryResolveSkyDiveEndpoint(cfg, out var uri, out var token));
-        Assert.Equal("wss://cloud.intochat.io/compute/v1/skydive/session", uri.ToString());
-        Assert.Equal("jwt-sd", token);
     }
 }

@@ -70,36 +70,36 @@ internal sealed class DevicesSection : ISettingsSection
         {
             rows.Add(new SettingsRowModel("devices:pending-enrollment", "Confirm cloud link",
                 "A browser handoff requested linking this PC. Verify the server address before confirming.",
-                Below: _ => VStack(Space.Sm)[
-                    HStack(Space.Sm)[
+                Below: _ => VStack(
+                    Space.Sm,
+                    HStack(
+                        Space.Sm,
                         new TagPill(state.PendingEnrollmentServerOrigin!, "accent", "link"),
-                        state.PendingEnrollmentExpiresAt is { } exp ? MutedText($"Expires {exp.UtcDateTime:HH:mm} UTC").Tabular().ToNode() : null
-                    ],
-                    HStack(Space.Sm)[
-                        PrimaryButton("Link this PC", "link").Key("settings:devices:confirm-pending").Small().Sends(new SettingsConfirmPendingEnrollment()),
-                        Button("Cancel", "x").Key("settings:devices:cancel-pending").Small().Sends(new SettingsCancelPendingEnrollment())
-                    ]
-                ]));
+                        state.PendingEnrollmentExpiresAt is { } exp ? new Text($"Expires {exp.UtcDateTime:HH:mm} UTC") { Tone = "muted", Tabular = true } : null),
+                    HStack(
+                        Space.Sm,
+                        Kit.Button("Link this PC", new SettingsConfirmPendingEnrollment(), ButtonVariant.Primary, "link", "settings:devices:confirm-pending", small: true),
+                        Kit.Button("Cancel", new SettingsCancelPendingEnrollment(), icon: "x", key: "settings:devices:cancel-pending", small: true)))));
         }
 
         if (!string.IsNullOrWhiteSpace(state.DevicePairingFeedback))
         {
             rows.Add(new SettingsRowModel("devices:feedback", "Device pairing",
-                Custom: new SettingsCustomField(ctx => Banner(
+                Custom: new SettingsCustomField(ctx => new InfoBar(
                     ctx.App.Devices.DevicePairingFeedbackIsError ? "Pairing notice" : "Device pairing",
-                    ctx.App.Devices.DevicePairingFeedback ?? "", tone: ctx.App.Devices.DevicePairingFeedbackIsError ? "error" : "info"))));
+                    ctx.App.Devices.DevicePairingFeedback ?? "", ctx.App.Devices.DevicePairingFeedbackIsError ? "error" : "info"))));
         }
     }
 
     private static SettingsRowModel BuildPairingActionsRow(DevicesSettingsState state, string browserLinkUrl, bool linked) => new(
         "devices:actions", "Pairing actions",
-        Below: _ => OverflowSafeActionRow([
-            PrimaryButton("Connect in browser", "external-link").Key("settings:devices:connect-browser").Small().Sends(new SettingsLaunchBrowserPairing(state.CloudLinkUrl)).ToNode(),
-            SoftButton("Copy browser link", "copy").Key("settings:devices:copy-browser-link").Small().WithIntent(IntentKind.Copy, browserLinkUrl).ToNode(),
-            SoftButton(state.ShowManualPairingForm ? "Hide pairing code" : "Enter pairing code", Icons.KeyRound).Key("settings:devices:toggle-manual-code").Small().Sends(new SettingsToggleManualPairing()).ToNode(),
-            SoftButton("Refresh devices", "refresh-cw").Key("settings:devices:refresh").Small().Sends(new SettingsRefreshDevices()).ToNode(),
-            .. linked ? [DangerButton("Disconnect PC", "log-out").Key("settings:devices:disconnect").Small().Sends(new SettingsDisconnectDevice()).ToNode()] : Array.Empty<Node>(),
-        ], maxVisible: 3, automationName: "Pairing actions"));
+        Below: _ => new ActionRowNode([
+            Kit.Button("Connect in browser", new SettingsLaunchBrowserPairing(state.CloudLinkUrl), ButtonVariant.Primary, "external-link", "settings:devices:connect-browser", small: true),
+            Kit.Button("Copy browser link", new Intent(IntentKind.Copy, browserLinkUrl), ButtonVariant.Soft, "copy", "settings:devices:copy-browser-link", small: true),
+            Kit.Button(state.ShowManualPairingForm ? "Hide pairing code" : "Enter pairing code", new SettingsToggleManualPairing(), ButtonVariant.Soft, Icons.KeyRound, "settings:devices:toggle-manual-code", small: true),
+            Kit.Button("Refresh devices", new SettingsRefreshDevices(), ButtonVariant.Soft, "refresh-cw", "settings:devices:refresh", small: true),
+            .. linked ? [Kit.Button("Disconnect PC", new SettingsDisconnectDevice(), ButtonVariant.DangerSecondary, "log-out", "settings:devices:disconnect", small: true)] : Array.Empty<Node>(),
+        ], MaxVisible: 3, AutomationName: "Pairing actions"));
 
     private static SettingsGroupModel BuildPcAccessGroup(DevicesSettingsState state) => new("pc-access", "PC resource access",
     [
@@ -127,24 +127,24 @@ internal sealed class DevicesSection : ISettingsSection
         if (!string.IsNullOrWhiteSpace(state.DevicePairingFeedback))
         {
             rows.Add(new SettingsRowModel("devices:feedback", "Connected devices",
-                Custom: new SettingsCustomField(ctx => Banner(ctx.App.Devices.DevicePairingFeedbackIsError ? "Enrollment notice" : "Connected devices",
-                    ctx.App.Devices.DevicePairingFeedback ?? "", tone: ctx.App.Devices.DevicePairingFeedbackIsError ? "error" : "info"))));
+                Custom: new SettingsCustomField(ctx => new InfoBar(ctx.App.Devices.DevicePairingFeedbackIsError ? "Enrollment notice" : "Connected devices",
+                    ctx.App.Devices.DevicePairingFeedback ?? "", ctx.App.Devices.DevicePairingFeedbackIsError ? "error" : "info"))));
         }
 
-        rows.Add(new SettingsRowModel("devices:cloud-actions", "Enrollment", Below: _ => HStack(Space.Sm)[
-            PrimaryButton("Link new PC", Icons.Plus).Key("settings:devices:mint-code").Small().Sends(new SettingsMintEnrollmentCode(state.CloudLinkUrl)),
-            SoftButton("Refresh devices", "refresh-cw").Key("settings:devices:refresh").Small().Sends(new SettingsRefreshDevices()),
-            !string.IsNullOrWhiteSpace(state.MintedEnrollmentCode) ? SoftButton("Copy code", "copy").Key("settings:devices:copy-code").Small().WithIntent(IntentKind.Copy, state.MintedEnrollmentCode!).ToNode() : null,
-            !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri) ? SoftButton("Copy handoff link", "copy").Key("settings:devices:copy-handoff").Small().WithIntent(IntentKind.Copy, state.MintedEnrollmentHandoffUri!).ToNode() : null
-        ]));
+        rows.Add(new SettingsRowModel("devices:cloud-actions", "Enrollment", Below: _ => HStack(
+            Space.Sm,
+            Kit.Button("Link new PC", new SettingsMintEnrollmentCode(state.CloudLinkUrl), ButtonVariant.Primary, Icons.Plus, "settings:devices:mint-code", small: true),
+            Kit.Button("Refresh devices", new SettingsRefreshDevices(), ButtonVariant.Soft, "refresh-cw", "settings:devices:refresh", small: true),
+            !string.IsNullOrWhiteSpace(state.MintedEnrollmentCode) ? Kit.Button("Copy code", new Intent(IntentKind.Copy, state.MintedEnrollmentCode!), ButtonVariant.Soft, "copy", "settings:devices:copy-code", small: true) : null,
+            !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri) ? Kit.Button("Copy handoff link", new Intent(IntentKind.Copy, state.MintedEnrollmentHandoffUri!), ButtonVariant.Soft, "copy", "settings:devices:copy-handoff", small: true) : null)));
         if (!string.IsNullOrWhiteSpace(state.MintedEnrollmentCode))
         {
             rows.Add(new SettingsRowModel("devices:minted-code", "New pairing code",
                 state.MintedEnrollmentExpiresAt is { } exp ? $"Expires {exp.UtcDateTime:yyyy-MM-dd HH:mm} UTC" : "Short-lived single-use code",
-                Below: _ => VStack(Space.Xs)[
-                    Text($"Code  ·  {state.MintedEnrollmentCode}").Tabular(),
-                    !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri) ? MutedText($"Handoff link  ·  {state.MintedEnrollmentHandoffUri}").Tabular().ToNode() : null
-                ]));
+                Below: _ => VStack(
+                    Space.Xs,
+                    new Text($"Code  ·  {state.MintedEnrollmentCode}") { Tabular = true },
+                    !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri) ? new Text($"Handoff link  ·  {state.MintedEnrollmentHandoffUri}") { Tone = "muted", Tabular = true } : null)));
         }
 
         return rows;
@@ -154,7 +154,7 @@ internal sealed class DevicesSection : ISettingsSection
     {
         if (devices.Length == 0)
         {
-            return [new SettingsRowModel("devices:none", "No connected PCs yet", Custom: new SettingsCustomField(_ => Empty("No connected PCs yet", "Link your Windows PC to run code and access shared folders from this cloud brain.")))];
+            return [new SettingsRowModel("devices:none", "No connected PCs yet", Custom: new SettingsCustomField(_ => new EmptyStateNode("No connected PCs yet", "Link your Windows PC to run code and access shared folders from this cloud brain.")))];
         }
 
         return
@@ -164,11 +164,11 @@ internal sealed class DevicesSection : ISettingsSection
                 var caps = (device.AdvertisedCapabilities ?? []).Select(cap => (Node)new TagPill(FormatCapabilityLabel(cap), "neutral", IconForCapability(cap))).ToArray();
                 var lastSeen = device.LastHeartbeatAt is { } hb ? $"Last seen  ·  {hb.UtcDateTime:HH:mm:ss} UTC" : null;
                 return new SettingsRowModel($"devices:enrolled:{device.MachineId}", device.DeviceName, lastSeen,
-                    Control: _ => HStack(Space.Sm)[
+                    Control: _ => HStack(
+                        Space.Sm,
                         StatusPill(device.Revoked ? StatusKind.Error : device.Online ? StatusKind.Done : StatusKind.Idle, device.Revoked ? "Revoked" : device.Online ? "Online" : "Offline"),
-                        !device.Revoked ? DangerButton("Revoke", Icons.Trash2).Key($"settings:devices:revoke:{device.MachineId}").Small().Sends(new SettingsRevokeEnrolledDevice(device.MachineId)).ToNode() : null
-                    ],
-                    Below: caps.Length > 0 ? (SettingsContext _) => HStack(Space.Sm, caps).ToNode() : null);
+                        !device.Revoked ? Kit.Button("Revoke", new SettingsRevokeEnrolledDevice(device.MachineId), ButtonVariant.DangerSecondary, Icons.Trash2, $"settings:devices:revoke:{device.MachineId}", small: true) : null),
+                    Below: caps.Length > 0 ? (SettingsContext _) => HStack(Space.Sm, caps) : null);
             }),
         ];
     }

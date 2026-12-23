@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
 namespace IntoChat.Invocation;
@@ -50,9 +51,13 @@ public static class RuntimeProtocol
 
     public static byte[] SerializeToUtf8Bytes(object? value, Type type)
     {
-        var actualType = value?.GetType() ?? type;
-        var info = Json.GetTypeInfo(actualType);
-        return JsonSerializer.SerializeToUtf8Bytes(value, info);
+        ArgumentNullException.ThrowIfNull(type);
+        if (value is null)
+        {
+            return "null"u8.ToArray();
+        }
+
+        return JsonSerializer.SerializeToUtf8Bytes(value, ResolveSerializationTypeInfo(value, type));
     }
 
     public static object? Deserialize(ReadOnlySpan<byte> utf8Json, Type type)
@@ -71,14 +76,33 @@ public static class RuntimeProtocol
 
     private static void SerializeToWriter(Utf8JsonWriter writer, object? value, Type type)
     {
+        ArgumentNullException.ThrowIfNull(type);
         if (value is null)
         {
             writer.WriteNullValue();
             return;
         }
-        var actualType = value.GetType();
-        JsonSerializer.Serialize(writer, value, Json.GetTypeInfo(actualType));
+
+        JsonSerializer.Serialize(writer, value, ResolveSerializationTypeInfo(value, type));
     }
+
+    private static JsonTypeInfo ResolveSerializationTypeInfo(object value, Type declaredType)
+    {
+        var declaredInfo = Json.GetTypeInfo(declaredType);
+        var runtimeType = value.GetType();
+        if (runtimeType == declaredType || IsPolymorphicContract(declaredType, declaredInfo))
+        {
+            return declaredInfo;
+        }
+
+        return Json.GetTypeInfo(runtimeType);
+    }
+
+    private static bool IsPolymorphicContract(Type type, JsonTypeInfo info)
+        => info.PolymorphismOptions is { DerivedTypes.Count: > 0 }
+            || type.IsDefined(typeof(JsonPolymorphicAttribute), inherit: false)
+            || type.IsDefined(typeof(JsonDerivedTypeAttribute), inherit: false)
+            || (typeof(IUnion).IsAssignableFrom(type) && type.IsDefined(typeof(UnionAttribute), inherit: false));
 
     private static JsonSerializerOptions BuildOptions()
     {

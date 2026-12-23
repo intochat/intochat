@@ -35,7 +35,7 @@ public static class OperatingSystemHosting
             .WithHttpIdentity();
         if (profile.ShellEnabled && os.ShowsShortNames)
         {
-            os = os.WithHosting<FlutterModuleHosting, FlutterModuleOptions>(flutter => flutter.RunDesktopApp());
+            os = os.WithHosting<FlutterModuleHosting>();
         }
 
         return os.Resource;

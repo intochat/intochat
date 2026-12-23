@@ -16,19 +16,16 @@ internal static class FlutterHostLaunch
         string? DeviceTarget = null);
 
     internal static Result Resolve(
-        FlutterHostKind kind,
+        bool isWeb,
         string packageRoot,
         FlutterHostOptions options,
         IConfiguration? configuration = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packageRoot);
         ArgumentNullException.ThrowIfNull(options);
-        return kind switch
-        {
-            FlutterHostKind.Window => ResolveWindow(packageRoot, options, configuration),
-            FlutterHostKind.Web => ResolveWeb(packageRoot, options, configuration),
-            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
-        };
+        return isWeb
+            ? ResolveWeb(packageRoot, options, configuration)
+            : ResolveWindow(packageRoot, options, configuration);
     }
 
     internal static string? ResolveWebPackageDirectory(string packageRoot)

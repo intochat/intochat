@@ -216,7 +216,7 @@ extension _WorkspaceAppSession on WorkspaceAppState {
   ) async {
     try {
       await session.callNeuron(
-        'IntoChat.OS.Modules.Apps.IUserSettings',
+        'IntoChat.Modules.Apps.IUserSettings',
         'settings',
         'SetBarLayout',
         [next.id],

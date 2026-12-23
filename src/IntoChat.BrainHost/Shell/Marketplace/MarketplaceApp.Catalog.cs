@@ -13,8 +13,8 @@ public sealed partial class MarketplaceApp
         var skillIds = new HashSet<string>(skills.Select(static s => s.SkillId), StringComparer.OrdinalIgnoreCase);
         experiences = [.. DeduplicateExperiences(experiences).Where(e => !skillIds.Contains(SkillIdentityMigration.NormalizeId(e.ExperienceId)))];
 
-        var installedExps = await TryReadInstalledExperiencesAsync(basis.InstalledExperiences ?? []);
-        var (installedIds, inhibitedIds, installedPackCids) = await LoadSkillInstallStatesAsync(installedExps);
+        var installedExps = basis.InstalledExperiences ?? [];
+        var (installedIds, inhibitedIds, installedPackCids) = await LoadSkillInstallStatesAsync(basis, installedExps);
         var sharedCards = await TryReadSharedCardsAsync(basis.SharedSkillCards ?? []);
         var apps = await TryReadAppsAsync(basis.Apps ?? []);
         var (packs, packScores) = await TryReadRankedKnowledgePacksAsync(basis.KnowledgePacks ?? []);
@@ -55,42 +55,35 @@ public sealed partial class MarketplaceApp
         return (experiences, skills);
     }
 
-    private async Task<InstalledExperienceRecord[]> TryReadInstalledExperiencesAsync(InstalledExperienceRecord[] fallback)
+    private async Task<(string[] Installed, string[] Inhibited, string[] InstalledPacks)> LoadSkillInstallStatesAsync(
+        MarketplaceAppState basis,
+        InstalledExperienceRecord[] installedExps)
     {
-        if (ExperienceStore is not { } store)
-        {
-            return fallback;
-        }
+        var installed = new HashSet<string>(
+            (basis.InstalledSkillIds ?? [])
+                .Concat(installedExps.Where(static e => e is not null && !string.IsNullOrWhiteSpace(e.ExperienceId)).Select(static e => e.ExperienceId))
+                .Select(static id => SkillIdentityMigration.NormalizeId(id)),
+            StringComparer.OrdinalIgnoreCase);
 
-        try { return await store.ListInstalled(); }
-        catch (Exception error) when (error is not OperationCanceledException) { LogOptionalSkipped(_logger, error, "ListInstalled"); return fallback; }
-    }
-
-    private async Task<(string[] Installed, string[] Inhibited, string[] InstalledPacks)> LoadSkillInstallStatesAsync(InstalledExperienceRecord[] installedExps)
-    {
-        var installed = new HashSet<string>(installedExps.Where(static e => e is not null && !string.IsNullOrWhiteSpace(e.ExperienceId)).Select(static e => SkillIdentityMigration.NormalizeId(e.ExperienceId)), StringComparer.OrdinalIgnoreCase);
-        var inhibited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var installedPacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (Installations is not { } store)
+        if (BehaviorHost is { } host)
         {
-            return ([.. installed], [.. inhibited], []);
-        }
-
-        try
-        {
-            foreach (var i in await store.List())
+            try
             {
-                if (i.Kind == CapabilityKind.Package && string.Equals(i.Id.Publisher, "pack", StringComparison.OrdinalIgnoreCase)) { installedPacks.Add(i.Id.Slug); continue; }
-                if (i.Kind is not (CapabilityKind.Skill or CapabilityKind.Experience)) { continue; }
-                var normId = SkillIdentityMigration.NormalizeId(i.Id.Key);
-                if (string.IsNullOrWhiteSpace(normId)) { continue; }
-                installed.Add(normId);
-                if (!i.Enabled) { inhibited.Add(normId); }
+                foreach (var script in await host.ListMounted())
+                {
+                    if (script.ExperienceId is { Length: > 6 } expId && expId.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        installed.Add(SkillIdentityMigration.NormalizeId(expId["skill:".Length..]));
+                    }
+                }
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                LogOptionalSkipped(_logger, error, "BehaviorHost.ListMounted");
             }
         }
-        catch (Exception error) when (error is not OperationCanceledException) { LogOptionalSkipped(_logger, error, "Installations.List(Skill)"); }
 
-        return ([.. installed], [.. inhibited], [.. installedPacks]);
+        return ([.. installed], basis.InhibitedSkillIds ?? [], basis.InstalledKnowledgePackCids ?? []);
     }
 
     private async Task<(KnowledgePackManifest[] Packs, double[] Scores)> TryReadRankedKnowledgePacksAsync(KnowledgePackManifest[] fallback)

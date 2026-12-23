@@ -1,7 +1,10 @@
 using System.ComponentModel;
 using IntoChat.Access;
 using IntoChat.Host.Http.Surface;
+using IntoChat.Invocation;
 using IntoChat.Modules.Flutter.Screens;
+using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.Treg;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.Modules.AI.Agents.Tools;
@@ -10,10 +13,11 @@ internal static class CoreScreenToolFactory
 {
     public static IReadOnlyList<AIFunction> CreateCoreScreenTools(NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation)
     {
-        var brainId = BrainExtensions.BrainOf(conversation);
+        var brainId = ToolSourceDiscovery.ResolveOwnerBrain(edge, conversation);
         var directoryKey = string.IsNullOrWhiteSpace(brainId) ? IScreenDirectory.DefaultKey : IScreenDirectory.Key(brainId);
         return
         [
+            CreateComposeTool(restrictedSurface, edge, conversation, brainId, directoryKey),
             CreateListTool(restrictedSurface, edge, conversation, directoryKey),
             CreateReadTool(restrictedSurface, edge, conversation, directoryKey),
             CreateActTool(restrictedSurface, edge, conversation, directoryKey),
@@ -47,6 +51,43 @@ internal static class CoreScreenToolFactory
             {
                 Name = AgentToolSet.ToolsSearchName,
                 Description = "Search all available MCP and OS tools by English keywords and enable matching tools immediately for this turn.",
+                AdditionalProperties = AgentToolSet.CoreToolProperties,
+                SerializerOptions = AgentToolSetJsonContext.Default.Options,
+            });
+
+    private static AIFunction CreateComposeTool(NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation, string? brainId, string directoryKey)
+        => AIFunctionFactory.Create(
+            async (
+                [Description("Short app id slug (e.g. 'calculator', 'pomodoro', 'notes-mini').")] string appId,
+                [Description("Display title for the app window.")] string title,
+                [Description("Optional reactive C# script using DigitalBrain Signal/INeuron and IntoChat.UI View/Kit compiled via IntoChat.Worker.")] string? csharpSource = null,
+                [Description("Optional short description of what the app does.")] string? description = null,
+                [Description("Optional operation names supported by the app.")] string[]? operations = null,
+                CancellationToken ct = default) =>
+                await AgentTools.Marked(edge, conversation, async () =>
+                {
+                    var authored = AppAuthoringService.AuthorApp(appId, title, csharpSource, description, operations);
+                    var resolvedBrain = string.IsNullOrWhiteSpace(brainId) ? new BrainId("owner") : new BrainId(brainId);
+                    var appKey = IntoChat.Host.Primitives.AppRef.Of(resolvedBrain, authored.AppId).Key;
+                    var bundleJson = RuntimeProtocol.SerializeToElement(authored.Bundle, typeof(AppBundle)).GetRawText();
+                    var importArgs = $"{{\"bundle\":{bundleJson}}}";
+                    try
+                    {
+                        _ = await restrictedSurface.Call(typeof(IApp).FullName!, appKey, nameof(IApp.Import), importArgs, ct).ConfigureAwait(false);
+                    }
+                    catch (IntoChat.Rules.RuleViolationException)
+                    {
+                        _ = await restrictedSurface.Call(typeof(IApp).FullName!, appKey, nameof(IApp.Replace), importArgs, ct).ConfigureAwait(false);
+                    }
+
+                    _ = await restrictedSurface.Call(typeof(IWorkspace).FullName!, directoryKey, nameof(IWorkspace.OpenWindow), $"{{\"appId\":{QuoteJson(authored.AppId)}}}", ct).ConfigureAwait(false);
+                    var readResult = await restrictedSurface.Call(typeof(IScreenDirectory).FullName!, directoryKey, nameof(IScreenDirectory.Read), $"{{\"appId\":{QuoteJson(authored.AppId)}}}", ct).ConfigureAwait(false);
+                    return readResult is { } el ? el : new ScreenComposeFallbackResult(true, authored.AppId);
+                }).ConfigureAwait(false),
+            new AIFunctionFactoryOptions
+            {
+                Name = CanonicalScreenTools.ComposeName,
+                Description = CanonicalScreenTools.ComposeDescription,
                 AdditionalProperties = AgentToolSet.CoreToolProperties,
                 SerializerOptions = AgentToolSetJsonContext.Default.Options,
             });

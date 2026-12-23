@@ -116,9 +116,9 @@ public sealed partial class TasksApp
 
         try
         {
-            var inbox = await confirmationInbox.Read();
+            var pending = await confirmationInbox.Pending();
             var now = CurrentUtcNow(Time ?? _injectedTime);
-            return [.. inbox.Pending.Where(p => p.ExpiresAt > now)];
+            return [.. pending.Where(p => p.ExpiresAt > now)];
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

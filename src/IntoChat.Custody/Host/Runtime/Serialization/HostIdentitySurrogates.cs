@@ -1,3 +1,4 @@
+using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IdentityBrainEntry = IntoChat.Capabilities.Identity.BrainEntry;
 
@@ -132,5 +133,60 @@ internal sealed class GrantSurrogateConverter : IConverter<Grant, GrantSurrogate
         AppId = v.AppId, SemanticTypeId = v.SemanticTypeId, Mode = v.Mode, WorkspaceId = v.WorkspaceId,
         ConversationId = v.ConversationId, GrantedAt = v.GrantedAt, Revoked = v.Revoked, TargetNeuronKey = v.TargetNeuronKey,
         Id = v.Id, Owner = v.Owner, Grantee = v.Grantee, Target = v.Target, Scope = v.Scope, Expires = v.Expires, Delegable = v.Delegable,
+    };
+}
+
+[GenerateSerializer, Alias("db.access.caller-surrogate")]
+internal struct CallerSurrogate
+{
+    [Id(0)] public HostCallerWire Wire;
+    [Id(1)] public bool RemoteVerified;
+}
+
+[RegisterConverter]
+internal sealed class CallerSurrogateConverter : IConverter<Caller, CallerSurrogate>
+{
+    public Caller ConvertFromSurrogate(in CallerSurrogate s) => OrleansCallerAmbient.Read(s.Wire, s.RemoteVerified)!;
+    public CallerSurrogate ConvertToSurrogate(in Caller v) => new() { Wire = OrleansCallerAmbient.Write(v), RemoteVerified = v.RemoteVerified };
+}
+
+[GenerateSerializer, Alias("identity.call-request")]
+internal struct CallRequestSurrogate
+{
+    [Id(0)] public string TargetNeuron;
+    [Id(1)] public string Operation;
+    [Id(2)] public string[] SemanticTypeIds;
+    [Id(3)] public decimal EstimatedCompute;
+    [Id(4)] public bool HasSideEffects;
+    [Id(5)] public bool EnforceTarget;
+    [Id(6)] public string? TargetScope;
+    [Id(7)] public bool PublicOperation;
+}
+
+[RegisterConverter]
+internal sealed class CallRequestSurrogateConverter : IConverter<CallRequest, CallRequestSurrogate>
+{
+    public CallRequest ConvertFromSurrogate(in CallRequestSurrogate s) => new()
+    {
+        TargetNeuron = s.TargetNeuron ?? string.Empty,
+        Operation = s.Operation ?? string.Empty,
+        SemanticTypeIds = s.SemanticTypeIds ?? [],
+        EstimatedCompute = s.EstimatedCompute,
+        HasSideEffects = s.HasSideEffects,
+        EnforceTarget = s.EnforceTarget,
+        TargetScope = s.TargetScope,
+        PublicOperation = s.PublicOperation,
+    };
+
+    public CallRequestSurrogate ConvertToSurrogate(in CallRequest v) => new()
+    {
+        TargetNeuron = v.TargetNeuron,
+        Operation = v.Operation,
+        SemanticTypeIds = v.SemanticTypeIds is { Count: > 0 } ? [.. v.SemanticTypeIds] : [],
+        EstimatedCompute = v.EstimatedCompute,
+        HasSideEffects = v.HasSideEffects,
+        EnforceTarget = v.EnforceTarget,
+        TargetScope = v.TargetScope,
+        PublicOperation = v.PublicOperation,
     };
 }

@@ -88,7 +88,7 @@ void main() {
       expect(find.text('Hello Ino'), findsOneWidget);
       expect(find.text('Hi! How can I help?'), findsOneWidget);
 
-      final send = find.byKey(const ValueKey('composer-send'));
+      final send = find.byType(UiComposerSubmitButton);
       expect(send, findsOneWidget);
       expect(tester.getBottomLeft(send).dy, greaterThanOrEqualTo(900 - 40));
       expect(
@@ -121,7 +121,7 @@ void main() {
       expect(find.text('Hello Ino'), findsOneWidget);
       expect(find.text('Hi! How can I help?'), findsOneWidget);
 
-      final send = find.byKey(const ValueKey('composer-send'));
+      final send = find.byType(UiComposerSubmitButton);
       expect(send, findsOneWidget);
       expect(tester.getBottomLeft(send).dy, greaterThanOrEqualTo(900 - 40));
       expect(

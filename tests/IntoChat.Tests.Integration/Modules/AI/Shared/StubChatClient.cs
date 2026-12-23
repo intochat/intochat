@@ -10,8 +10,10 @@ internal delegate IAsyncEnumerable<ChatResponseUpdate> ChatStreamer(IReadOnlyLis
 internal sealed class StubChatClient(ChatResponder? respond = null, ChatStreamer? stream = null) : IChatClient
 {
     private readonly ConcurrentQueue<ChatMessage[]> requests = new();
+    private readonly ConcurrentQueue<string?> instructions = new();
 
     public IReadOnlyList<ChatMessage[]> Requests => [.. requests];
+    public IReadOnlyList<string?> RequestInstructions => [.. instructions];
 
     public static StubChatClient Replying(string answer) =>
         new((_, _, _) => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, answer))));
@@ -22,14 +24,14 @@ internal sealed class StubChatClient(ChatResponder? respond = null, ChatStreamer
 
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
-        var recorded = Record(messages);
+        var recorded = Record(messages, options);
         return respond is null ? throw new NotSupportedException() : respond(recorded, options, cancellationToken);
     }
 
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
-        var recorded = Record(messages);
+        var recorded = Record(messages, options);
         if (stream is not null) { return stream(recorded, options, cancellationToken); }
         return respond is null ? NoUpdates() : Streamed(() => respond(recorded, options, cancellationToken));
     }
@@ -44,10 +46,11 @@ internal sealed class StubChatClient(ChatResponder? respond = null, ChatStreamer
 
     public void Dispose() { }
 
-    private ChatMessage[] Record(IEnumerable<ChatMessage> messages)
+    private ChatMessage[] Record(IEnumerable<ChatMessage> messages, ChatOptions? options)
     {
         var recorded = messages.ToArray();
         requests.Enqueue(recorded);
+        instructions.Enqueue(options?.Instructions);
         return recorded;
     }
 

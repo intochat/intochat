@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Http;
 using IntoChat.Confirmation;
@@ -102,7 +103,14 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
         {
             throw new ToolExecutionException(tool, $"Tool '{tool}' was not found in MCP server '{Snapshot.Title}'.", isNotFound: true);
         }
-        var gate = await McpConfirmationGate.CheckAsync(Snapshot, Id, Context?.Caller, Confirmations, tool, next => McpToolLifecycle.SaveServerStateAsync(this, next, false)).ConfigureAwait(true);
+        var gate = await McpConfirmationGate.CheckAsync(
+            Snapshot,
+            Id,
+            Context?.Caller,
+            Confirmations,
+            tool,
+            next => McpToolLifecycle.SaveServerStateAsync(this, next, false),
+            (Context as INeuronSeat)?.Services.GetService<CallerAuthority>()).ConfigureAwait(true);
         if (gate is not null) { return gate; }
         var endpoint = McpClientSession.ValidateEndpoint(Snapshot.Url, Snapshot.Command);
         var clock = Stopwatch.StartNew();

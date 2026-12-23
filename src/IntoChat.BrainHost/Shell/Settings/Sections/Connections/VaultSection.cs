@@ -42,10 +42,10 @@ internal sealed class VaultSection : ISettingsSection
     {
         var legacyCount = pinSnap?.LegacyCount ?? 0;
         var v4Count = pinEntries.Count(static e => string.Equals(e.Format, "pin-vault4", StringComparison.OrdinalIgnoreCase));
-        var actions = new List<Node> { SoftButton("Unlock Vault (GUI)", Icons.KeyRound).Key("vault:pinvault:unlock-gui").Small().Sends(new SettingsUnlockPinVaultGui()).ToNode() };
+        var actions = new List<Node> { Kit.Button("Unlock Vault (GUI)", new SettingsUnlockPinVaultGui(), ButtonVariant.Soft, Icons.KeyRound, "vault:pinvault:unlock-gui", small: true) };
         if (legacyCount > 0)
         {
-            actions.Add(PrimaryButton("Migrate Legacy Entries", Icons.RefreshCw).Key("vault:pinvault:migrate-legacy").Small().Sends(new SettingsMigratePinVaultLegacy()).ToNode());
+            actions.Add(Kit.Button("Migrate Legacy Entries", new SettingsMigratePinVaultLegacy(), ButtonVariant.Primary, Icons.RefreshCw, "vault:pinvault:migrate-legacy", small: true));
         }
 
         var legacySuffix = legacyCount > 0 ? string.Create(CultureInfo.InvariantCulture, $" · {legacyCount} legacy entry(s) ready to migrate") : string.Empty;
@@ -55,9 +55,9 @@ internal sealed class VaultSection : ISettingsSection
 
         return new SettingsGroupModel("vault-personal", "This brain", [
             new SettingsRowModel("vault:personal", "Personal encrypted vault", "Sealed in this brain. Apps only ever receive a secret:// reference, never the value.",
-                Control: _ => SoftButton("Seal a secret", Icons.KeyRound).Key("vault:seal").Small().WithIntent(IntentKind.OpenWindow, "os://window/secure")),
+                Control: _ => Kit.Button("Seal a secret", new Intent(IntentKind.OpenWindow, "os://window/secure"), ButtonVariant.Soft, Icons.KeyRound, "vault:seal", small: true)),
             new SettingsRowModel("vault:pinvault:controls", "PinVault (Rust pin-vault4)", summary,
-                Control: _ => OverflowSafeActionRow(actions, maxVisible: 2, automationName: "PinVault actions")),
+                Control: _ => new ActionRowNode(actions, MaxVisible: 2, AutomationName: "PinVault actions")),
         ], Description: "The owner's vault: provider keys, custom tokens and anything a connection needs.");
     }
 
@@ -68,7 +68,7 @@ internal sealed class VaultSection : ISettingsSection
         {
             IReadOnlyList<string>[] itemTable = [.. vault.Items.Select(static i => (IReadOnlyList<string>)[i.Title, i.VaultName, i.Category])];
             items.Add(new SettingsRowModel($"vault:items:{vault.Provider}", $"{vault.Title} items", $"{vault.Items.Count} item(s) this brain can reference.",
-                Custom: new SettingsCustomField(_ => Table($"{vault.Title} items", ["Item", "Vault", "Category"], itemTable))));
+                Custom: new SettingsCustomField(_ => new DataTable($"{vault.Title} items", ["Item", "Vault", "Category"], itemTable))));
         }
 
         return items;
@@ -78,7 +78,7 @@ internal sealed class VaultSection : ISettingsSection
         $"vault:provider:{vault.Provider}", vault.Title,
         vault.Connected ? $"{vault.Items.Count} item(s) reachable through {vault.Scheme} references." : $"Not linked. The host binds {vault.ConfigSection}:Host and a token.",
         Control: _ => StatusPill(vault.Connected ? StatusKind.Done : StatusKind.Idle, vault.Connected ? "Connected" : "Not linked"),
-        Below: _ => MutedText(vault.Detail).ToNode());
+        Below: _ => new Text(vault.Detail) { Tone = "muted" });
 
     private static IReadOnlyList<CredentialVaultStatus> Unlinked()
         => [.. CredentialVaultProviders.All.Select(p => new CredentialVaultStatus(p.Provider, p.Title, p.ConfigSection, p.Scheme, p.Detail, Connected: false, []))];

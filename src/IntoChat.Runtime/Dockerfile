@@ -77,7 +77,7 @@ ENV ASPNETCORE_ENVIRONMENT=Production \
 EXPOSE 8080
 
 USER $APP_UID
-ENTRYPOINT ["dotnet", "/app/silo/IntoChat.Kernel.dll"]
+ENTRYPOINT ["dotnet", "/app/silo/IntoChat.Runtime.dll"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0.0 AS final
 WORKDIR /app
@@ -99,4 +99,4 @@ ENV ASPNETCORE_ENVIRONMENT=Production \
 EXPOSE 8080
 
 USER $APP_UID
-ENTRYPOINT ["dotnet", "/app/silo/IntoChat.Kernel.dll"]
+ENTRYPOINT ["dotnet", "/app/silo/IntoChat.Runtime.dll"]

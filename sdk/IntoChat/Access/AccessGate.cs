@@ -22,7 +22,7 @@ internal sealed class AccessGate(
     {
         var decision = AccessPolicy.Decide(caller, target, call.Access);
         if (!decision.Allowed) { throw new UnauthorizedAccessException($"{decision.Explanation} ({call.Contract.Name}.{call.Method.Name} on {target.Type})"); }
-        return EnforceAppGrantsAsync(target, caller, new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly), cancellationToken);
+        return EnforceAppGrantsAsync(target, caller, new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly), IsExplicitInternal(call), cancellationToken);
     }
 
     private ValueTask<Caller> AdmitCrossBrainAsync(Caller caller, NeuronId target, CallDescriptor call, CancellationToken cancellationToken)
@@ -30,7 +30,7 @@ internal sealed class AccessGate(
         if (!target.Brain.IsSystem) { EnsureCrossBrainWall(target, call); }
         var decision = AccessPolicy.Decide(caller, target, call.Access);
         if (!decision.Allowed) { throw new UnauthorizedAccessException($"{decision.Explanation} ({call.Contract.Name}.{call.Method.Name} on {target.Type})"); }
-        return EnforceAppGrantsAsync(target, caller, new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly), cancellationToken);
+        return EnforceAppGrantsAsync(target, caller, new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly), IsExplicitInternal(call), cancellationToken);
     }
 
     public ValueTask<Caller> AdmitHearing(NeuronId publisher, CancellationToken cancellationToken = default)
@@ -42,7 +42,7 @@ internal sealed class AccessGate(
         if (IsForeign(caller, publisher)) { throw CrossBrainViolation(caller.Brain, publisher.Brain); }
         var decision = AccessPolicy.Decide(caller, publisher, OperationAccess.Owner);
         if (!decision.Allowed) { throw new UnauthorizedAccessException($"{decision.Explanation} (hearing {publisher.Type})"); }
-        return EnforceAppGrantsAsync(publisher, caller, new AccessCall(typeof(Signal), "Hear", OperationAccess.Owner, ReadOnly: true), cancellationToken);
+        return EnforceAppGrantsAsync(publisher, caller, new AccessCall(typeof(Signal), "Hear", OperationAccess.Owner, ReadOnly: true), explicitInternal: false, cancellationToken);
     }
 
     public void EnsureCrossBrainWall(NeuronId target, CallDescriptor call)
@@ -70,10 +70,17 @@ internal sealed class AccessGate(
     private static bool IsForeign(Caller caller, NeuronId target)
         => caller.Brain != target.Brain && !target.Brain.IsSystem && caller.Actor is not Actor.Kernel;
 
+    private static bool IsExplicitInternal(CallDescriptor call)
+        => call.Contract.IsDefined(typeof(InternalAttribute), inherit: false)
+            || call.Contract.IsDefined(typeof(PerAccountAttribute), inherit: false)
+            || call.Method.IsDefined(typeof(InternalAttribute), inherit: false)
+            || call.Method.IsDefined(typeof(PerAccountAttribute), inherit: false);
+
     private async ValueTask<Caller> EnforceAppGrantsAsync(
         NeuronId target,
         Caller caller,
         AccessCall call,
+        bool explicitInternal,
         CancellationToken cancellationToken)
     {
         if (caller.Actor is Actor.Kernel) { return caller; }
@@ -84,7 +91,8 @@ internal sealed class AccessGate(
                 "Zero-token auth enforcement: sandbox and app callers cannot access raw credentials or unsealed secrets directly.");
         }
 
-        if (call.Access == OperationAccess.Internal && (caller.IsApp || caller.Actor is Actor.Agent))
+        if (call.Access == OperationAccess.Internal
+            && (caller.Actor is Actor.Agent || (caller.IsApp && (!caller.Inside || explicitInternal))))
         {
             throw new UnauthorizedAccessException(
                 $"Internal contract '{call.Contract.Name}.{call.Method}' is not reachable by '{caller.Actor.GetType().Name}'.");

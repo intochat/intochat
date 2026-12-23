@@ -1,4 +1,5 @@
 using IntoChat.Tests;
+using IntoChat.Tests.Integration;
 using System.Runtime.CompilerServices;
 using IntoChat.Testing;
 using IntoChat.Chat;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Http.Surface;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Modules.AI.Tests.Integration;
 
@@ -27,14 +29,14 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
         using var person = runtime.As(Who.Person);
         var conversation = await Conversation(runtime, ContextKeys.Of(runtime.Brain.Value, "cancel"));
 
-        await conversation.Say("hello");
+        _ = await IntegrationTestHelpers.SayThreadAsync(runtime.Services, conversation, "hello", ct: ct);
         await started.Task.WaitAsync(Within, ct);
-        await Until(conversation, view => view.Active is not null, ct);
+        await Until(runtime, conversation, view => view.Active is not null, ct);
         await Interrupt(runtime, "cancel", ct);
 
-        var view = await Until(conversation, view => view.Blocked && view.Active is null && view.Runs.Length > 0, ct);
+        var view = await Until(runtime, conversation, view => view.Blocked && view.Active is null && view.Runs.Length > 0, ct);
         Assert.Equal(AgentRunStatus.Cancelled, Assert.Single(view.Runs).Status);
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => conversation.Say("again"));
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => IntegrationTestHelpers.SayThreadAsync(runtime.Services, conversation, "again", ct: ct));
         Assert.Equal("Blocked: halt now", refused.Message);
     }
 
@@ -47,10 +49,10 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
         var conversation = await Conversation(runtime, "context/relative-x");
 
         await Interrupt(runtime, "relative-x", ct);
-        Assert.True((await Until(conversation, view => view.Blocked, ct)).Blocked);
+        Assert.True((await Until(runtime, conversation, view => view.Blocked, ct)).Blocked);
 
         using (runtime.Edge.EnterKernel(runtime.Brain)) { await runtime.Get<IAgentContext>(ContextId(runtime, "relative-x")).Remove("stop"); }
-        Assert.False((await Until(conversation, view => !view.Blocked, ct)).Blocked);
+        Assert.False((await Until(runtime, conversation, view => !view.Blocked, ct)).Blocked);
     }
 
     [Fact]
@@ -61,20 +63,20 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
         using var person = runtime.As(Who.Person);
         await Interrupt(runtime, "recompute", ct);
         var conversation = await Conversation(runtime, ContextKeys.Of(runtime.Brain.Value, "recompute"));
-        Assert.True((await Until(conversation, view => view.Blocked, ct)).Blocked);
+        Assert.True((await Until(runtime, conversation, view => view.Blocked, ct)).Blocked);
 
         using (runtime.Edge.EnterKernel(runtime.Brain)) { await runtime.Get<IAgentContext>(ContextId(runtime, "recompute")).Remove("stop"); }
 
-        Assert.False((await Until(conversation, view => !view.Blocked, ct)).Blocked);
+        Assert.False((await Until(runtime, conversation, view => !view.Blocked, ct)).Blocked);
     }
 
-    private static Task<ConversationView> Until(TestChatThread conversation, Func<ConversationView, bool> done, CancellationToken ct)
-        => AsyncWait.ForValueAsync(() => conversation.Read(), done, timeout: Within, ct: ct);
+    private static Task<ConversationView> Until(INeuronRuntime runtime, NeuronId conversation, Func<ConversationView, bool> done, CancellationToken ct)
+        => AsyncWait.ForValueAsync(() => IntegrationTestHelpers.ReadThreadAsync(runtime.Services, conversation, ct: ct), done, timeout: Within, ct: ct);
 
-    private static async Task<TestChatThread> Conversation(INeuronRuntime runtime, string context)
+    private static async Task<NeuronId> Conversation(INeuronRuntime runtime, string context)
     {
-        var conversation = TestChatThread.For(runtime, ChatDefaults.KeyOf(ConversationId.New()));
-        await conversation.Seat("ino", new AgentDefinition { Contexts = [context] });
+        var conversation = ChatDefaults.ThreadId(runtime.Brain, ConversationId.New());
+        await IntegrationTestHelpers.SeatAgentAsync(runtime.Services, conversation, "ino", new AgentDefinition { Contexts = [context] }, ct: TestContext.Current.CancellationToken);
         return conversation;
     }
 
@@ -99,6 +101,7 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
     private async Task<INeuronRuntime> Start(CancellationToken ct, TaskCompletionSource? started = null)
         => await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>
         {
+            services.RemoveAll<IntoChat.Modules.AI.Models.IModelInference>();
             services.AddSingleton<IChatClient>(StubChatClient.StreamingOnly((_, _, token) => Endless(started, token)));
             services.AddSingleton(new NeuronSurface());
             services.AddSingleton<ICredentialResolver, NoProviders>();

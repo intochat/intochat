@@ -117,7 +117,7 @@ public sealed class CalculatorAndUsageAppFacts
 
             var root = usage.App.Render().Root;
             var chart = Assert.Single(Find<IntoChat.UI.Chart>(root));
-            Assert.Equal("columns", chart.Kind);
+            Assert.Equal("bar", chart.Kind);
             Assert.Equal("Spend by Surface (USD)", chart.Title);
             Assert.Equal([new IntoChat.UI.ChartPointNode("ino/chat:gpt-5", 12.5), new IntoChat.UI.ChartPointNode("creator/image", 1.25)], chart.Points);
             Assert.Equal("$", chart.Prefix);

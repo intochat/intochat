@@ -15,8 +15,8 @@ namespace IntoChat.Tests.Integration.Security.AccessFindings;
 // the only thing a separate TCP client would add is the deployment fact that the gateway has no TLS or token, which is
 // established by reading the hosting configuration, not in-process.
 [Trait("Category", "AccessFindings")]
-public sealed class AccessFindingsUngatedGrainFacts(Gate20EdgeApprovalWallFacts.EdgeKernelFixture fixture)
-    : IClassFixture<Gate20EdgeApprovalWallFacts.EdgeKernelFixture>
+public sealed class AccessFindingsUngatedGrainFacts(EdgeKernelFixture fixture)
+    : IClassFixture<EdgeKernelFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -73,7 +73,7 @@ public sealed class AccessFindingsUngatedGrainFacts(Gate20EdgeApprovalWallFacts.
             }));
     }
 
-    private static async Task RegisterAsync(Gate20EdgeApprovalWallFacts.EdgeKernelHarness host, string principal)
+    private static async Task RegisterAsync(EdgeKernelHarness host, string principal)
     {
         using var res = await host.Client.PostAsJsonAsync(
             "/identity/register",

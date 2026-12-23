@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -147,9 +147,10 @@ class _CommandPaletteState extends State<CommandPalette> {
         'creator' => 'Author and package reusable skills and packs',
         'settings' => 'Models, Memory, Companion, and Secret Vault',
         'ino' || 'chat' => 'Chat with Ino and manage sessions',
-        _ => (spec.description ?? '').trim().isNotEmpty
-            ? spec.description!.trim()
-            : '${spec.category} tool',
+        _ =>
+          (spec.description ?? '').trim().isNotEmpty
+              ? spec.description!.trim()
+              : '${spec.category} tool',
       };
 
   static String _sectionForApp(SmartAppTileSpec spec) {

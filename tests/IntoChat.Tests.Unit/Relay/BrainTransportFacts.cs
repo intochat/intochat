@@ -8,12 +8,13 @@ using IntoChat.Testing;
 
 namespace IntoChat.Tests.Unit.Invocation;
 
-[Shareable, Offered]
+[Shareable]
 [NeuronAlias("facts.transport.note"), DefaultNeuronType("facts.transport.note")]
 public interface IRemoteSecretNote
 {
     [Shared, Orleans.Concurrency.ReadOnly] Task<string> Read();
-    [Shared] Task Write(string text);
+    Task Write(string text);
+    [Shared] Task WriteShared(string text);
 }
 
 public sealed record RemoteSecretNoteState(string Text)
@@ -34,6 +35,8 @@ public sealed class RemoteSecretNoteNeuron : Neuron<RemoteSecretNoteState>, IRem
     {
         await Save(new RemoteSecretNoteState(text), new RemoteSecretNoteChanged(text)).ConfigureAwait(true);
     }
+
+    public Task WriteShared(string text) => Write(text);
 }
 
 public sealed class BrainTransportFacts
@@ -67,8 +70,8 @@ public sealed class BrainTransportFacts
 
         var noteId = new NeuronId(aliceBrain, "facts.transport.note", "customer-1");
         const string secretText = "secret-customer-data";
-        await SeedOfferedSecretNoteAsync(aliceOS, aliceBrain, noteId, secretText, ct);
-        await AssertBobReadsSealedEnvelopesAndRevokeAsync(aliceOS, bobOS, aliceBrain, bobBrain, noteId, secretText, captured, ct);
+        await SeedSharedSecretNoteAsync(aliceOS, aliceBrain, noteId, secretText);
+        await AssertBobReadsSealedEnvelopesAndCannotWriteAsync(bobOS, bobBrain, noteId, secretText, captured);
     }
 
     private static SealedRelayBrainTransport BuildRelayPair(
@@ -81,33 +84,23 @@ public sealed class BrainTransportFacts
             async (req, tok) => { captured.Add(req); Assert.Equal(aliceBrain, req.To); var res = await aliceReceiver.DeliverAsync(req, tok).ConfigureAwait(false); captured.Add(res); return res; });
     }
 
-    private static async Task SeedOfferedSecretNoteAsync(TestHost aliceOS, BrainId aliceBrain, NeuronId noteId, string secretText, CancellationToken ct)
+    private static async Task SeedSharedSecretNoteAsync(TestHost aliceOS, BrainId aliceBrain, NeuronId noteId, string secretText)
     {
         using (aliceOS.Edge.Enter(aliceOS.Edge.Person("alice", "alice", aliceBrain)))
         {
             await aliceOS.Get<IRemoteSecretNote>(noteId).Write(secretText);
-            await aliceOS.Get<IOffers>(new NeuronId(aliceBrain, "component.offers", IOffers.DefaultKey)).Offer(noteId, "bob", Role.Viewer, ct);
         }
     }
 
-    private static async Task AssertBobReadsSealedEnvelopesAndRevokeAsync(
-        TestHost aliceOS, TestHost bobOS, BrainId aliceBrain, BrainId bobBrain, NeuronId noteId, string secretText, List<BrainEnvelope> captured, CancellationToken ct)
+    private static async Task AssertBobReadsSealedEnvelopesAndCannotWriteAsync(
+        TestHost bobOS, BrainId bobBrain, NeuronId noteId, string secretText, List<BrainEnvelope> captured)
     {
         using (bobOS.Edge.Enter(bobOS.Edge.Person("bob", "bob", bobBrain)))
         {
             Assert.Equal(secretText, await bobOS.Get<IRemoteSecretNote>(noteId).Read());
             AssertSealedEnvelopesOpaque(captured, secretText);
             var writeError = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bobOS.Get<IRemoteSecretNote>(noteId).Write("tamper"));
-            Assert.Contains("offer.read-only", writeError.Message, StringComparison.Ordinal);
-        }
-        using (aliceOS.Edge.Enter(aliceOS.Edge.Person("alice", "alice", aliceBrain)))
-        {
-            await aliceOS.Get<IOffers>(new NeuronId(aliceBrain, "component.offers", IOffers.DefaultKey)).Revoke(noteId, "bob", ct);
-        }
-        using (bobOS.Edge.Enter(bobOS.Edge.Person("bob", "bob", bobBrain)))
-        {
-            var revokedError = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bobOS.Get<IRemoteSecretNote>(noteId).Read());
-            Assert.Contains("offer.none", revokedError.Message, StringComparison.Ordinal);
+            Assert.Contains("Cross-brain security violation:", writeError.Message, StringComparison.Ordinal);
         }
     }
 

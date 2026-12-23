@@ -239,7 +239,7 @@ final class BrainPersonalProfileClient implements PersonalProfileClient {
     if (displayName.trim().isNotEmpty) {
       try {
         final settings = await session.callNeuron(
-          'IntoChat.OS.Modules.Apps.IUserSettings',
+          'IntoChat.Modules.Apps.IUserSettings',
           'settings',
           'Read',
           const [],
@@ -248,7 +248,7 @@ final class BrainPersonalProfileClient implements PersonalProfileClient {
         final theme = jsonStrOrNull(map, 'theme') ?? 'dark';
         final defaultModel = jsonStr(map, 'defaultModel');
         await session.callNeuron(
-          'IntoChat.OS.Modules.Apps.IUserSettings',
+          'IntoChat.Modules.Apps.IUserSettings',
           'settings',
           'SetProfile',
           [displayName.trim(), theme, defaultModel],

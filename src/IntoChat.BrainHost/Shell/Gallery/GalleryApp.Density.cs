@@ -72,31 +72,14 @@ public sealed partial class GalleryApp
     {
         ArgumentNullException.ThrowIfNull(signal);
         return State.Logged(new GalleryEvent(
-            SignalChild ?? "(outside)",
-            GallerySignalMap.AliasOf(typeof(TSignal)),
+            SignalChild ?? typeof(TSignal).Name,
+            IntoChat.Kernel.SignalAliases.Of(typeof(TSignal)),
             RuntimeProtocol.SerializeToElement(signal, typeof(TSignal)).GetRawText(),
             Context.Time.GetUtcNow()));
     }
 
-    private async Task ShowPage(string page, GalleryState basis)
-    {
-        await Show(basis with { Page = page });
-        if (GalleryPages.Seed(page) is { Count: > 0 } seed)
-        {
-            await SendTo(page, new ImportMessages(seed));
-        }
-
-        if (page is "liveChart" or GalleryPages.LiveChart)
-        {
-            foreach (var point in GalleryPages.ChartSeed)
-            {
-                await SendTo(page, new Append(point));
-            }
-        }
-    }
-
-    private Task SendTo<TCommand>(string slot, TCommand command) where TCommand : Signal
-        => Send(new Command(slot, GallerySignalMap.AliasOf(typeof(TCommand)), RuntimeProtocol.SerializeToElement(command, typeof(TCommand))));
+    private Task ShowPage(string page, GalleryState basis)
+        => Show(basis with { Page = page });
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "reading stored OS density for Gallery preview")]
     private static partial void WarnReadDensityFailed(ILogger logger, Exception exception);

@@ -9,6 +9,7 @@ using IntoChat.Modules.Apps;
 using IntoChat.Modules.Identity.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Boot.Contracts;
+using IntoChat.Tests.Integration.Security;
 
 namespace IntoChat.Tests.Integration.Security.AccessFindings;
 
@@ -27,7 +28,7 @@ public sealed class StateReadOnTheSiloFacts
     [Fact]
     public async Task TheOwner_ReadsTheStateOfANeuronOfTheirBrain_OverGrpc()
     {
-        await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
+        await using var host = await EdgeKernelHarness.StartAsync(Ct);
         await MintRoster(host);
 
         var (status, reply) = await ReadState(host.Client, host.Scope, presence: host.PresenceToken);
@@ -40,7 +41,7 @@ public sealed class StateReadOnTheSiloFacts
     [Fact]
     public async Task ACallWithNoSession_ReadsNoState_OverGrpc()
     {
-        await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
+        await using var host = await EdgeKernelHarness.StartAsync(Ct);
         await MintRoster(host);
 
         var (status, reply) = await ReadState(host.Client, host.Scope, presence: null);
@@ -52,7 +53,7 @@ public sealed class StateReadOnTheSiloFacts
     [Fact]
     public async Task ASignedInPersonOfAnotherBrain_ReadsNoState_OverGrpc()
     {
-        await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
+        await using var host = await EdgeKernelHarness.StartAsync(Ct);
         await MintRoster(host);
         using var stranger = await SignedIn(host, "mallory-" + Guid.NewGuid().ToString("N")[..8]);
 
@@ -65,7 +66,7 @@ public sealed class StateReadOnTheSiloFacts
     [Fact]
     public async Task TheKernelObserver_ReturnsState_OnlyUnderACallerOfTheBrain()
     {
-        await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct);
+        await using var host = await EdgeKernelHarness.StartAsync(Ct);
         await MintRoster(host);
         var edge = host.Services.GetRequiredService<CallerAuthority>();
         var observer = host.Services.GetRequiredService<IBrainObserver>();
@@ -89,7 +90,7 @@ public sealed class StateReadOnTheSiloFacts
         }
     }
 
-    private static async Task MintRoster(Gate20EdgeApprovalWallFacts.EdgeKernelHarness host)
+    private static async Task MintRoster(EdgeKernelHarness host)
     {
         var edge = host.Services.GetRequiredService<CallerAuthority>();
         using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(host.Scope))))
@@ -99,7 +100,7 @@ public sealed class StateReadOnTheSiloFacts
     }
 
     // A second person with their own brain and session cookie on this host.
-    private static async Task<HttpClient> SignedIn(Gate20EdgeApprovalWallFacts.EdgeKernelHarness host, string principal)
+    private static async Task<HttpClient> SignedIn(EdgeKernelHarness host, string principal)
     {
         var client = new HttpClient(new HttpClientHandler { UseCookies = true }) { BaseAddress = host.BaseAddress };
         using var registered = await client.PostAsJsonAsync(

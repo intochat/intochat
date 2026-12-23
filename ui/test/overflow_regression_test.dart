@@ -117,13 +117,7 @@ void main() {
 
       await tester.pumpWidget(
         _wrap(
-          ConversationView(
-            node: node,
-            ctx: _testContext(),
-            title: 'Ino',
-            presence: 'online',
-            avatarKind: 'agent',
-          ),
+          ConversationView(node: node, ctx: _testContext(), title: 'Ino'),
           size: const Size(720, 160),
         ),
       );

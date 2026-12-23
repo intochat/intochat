@@ -4,10 +4,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/desktop/bar/os_bar.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/src/components/browser/embedded_browser_windows.dart';
 import 'package:intochat_os_flutter_shell/src/nodes/core/node_parsers.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_call_coordinator.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_thread_view.dart';
@@ -27,7 +25,7 @@ Widget _themedApp({
 }
 
 void main() {
-  group('Bug 1: non-HTTP URI origin safety across artcraft_web_url, embedded_browser_windows, OsBar', () {
+  group('Bug 1: non-HTTP URI origin safety across artcraft_web_url', () {
     test('resolveHttpOrigin handles file:// with authority, unix://, os://, relative, and HTTP(S) URIs', () {
       final cases = <(Uri?, String, String)>[
         (
@@ -98,55 +96,6 @@ void main() {
             baseUri: Uri.parse('https://app.intochat.io/'),
           ),
           'https://app.intochat.io/artcraft/photocraft/index.html?doc=demo',
-        );
-      },
-    );
-
-    testWidgets(
-      'EmbeddedBrowser mounts root-relative studio URI safely without throwing StateError',
-      (tester) async {
-        await tester.pumpWidget(
-          _themedApp(
-            child: const EmbeddedBrowser(
-              uri: '/artcraft/photocraft/index.html',
-              onConnect: null,
-              onDisconnect: null,
-            ),
-          ),
-        );
-        await tester.pump();
-        expect(tester.takeException(), isNull);
-      },
-    );
-
-    testWidgets(
-      'OsBar opens LAN peers and browser panels without throwing on desktop file:// Uri.base',
-      (tester) async {
-        await tester.binding.setSurfaceSize(const Size(1280, 760));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-
-        await tester.pumpWidget(
-          _themedApp(
-            child: const Align(
-              alignment: Alignment.bottomCenter,
-              child: OsBar(
-                showDock: false,
-                showBarCompute: false,
-                showBarNotifications: false,
-                showBarClock: false,
-              ),
-            ),
-          ),
-        );
-        await tester.pump();
-        expect(tester.takeException(), isNull);
-        expect(
-          find.byKey(const ValueKey('os-bar-lan-peers-button')),
-          findsNothing,
-        );
-        expect(
-          find.byKey(const ValueKey('os-bar-browser-button')),
-          findsNothing,
         );
       },
     );
@@ -686,9 +635,8 @@ Feature: Workspace action row
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      UiAdaptiveToolbar(
-                        title: 'Marketplace & Skills',
-                        subtitle: 'Verified neuro-symbolic skills',
+                      UiOverflowSafeActionRow(
+                        maxVisible: 2,
                         actions: [
                           UiMixButton.preset(
                             label: 'Install',
@@ -821,7 +769,7 @@ Feature: Workspace action row
     );
 
     testWidgets(
-      'UiAdaptiveToolbar and OverflowSafeActionRow spill into More at 390x844 and 320px with StatusWord/TagPill pills',
+      'OverflowSafeActionRow spills into More at 390x844 and 320px with StatusWord/Badge pills',
       (tester) async {
         for (final size in const [Size(390, 844), Size(320, 640)]) {
           await tester.binding.setSurfaceSize(size);
@@ -838,10 +786,8 @@ Feature: Workspace action row
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      UiAdaptiveToolbar(
-                        title: 'Senior C# DDD Architect',
-                        subtitle: 'Verified skill bundle',
-                        maxVisibleActions: 2,
+                      UiOverflowSafeActionRow(
+                        maxVisible: 2,
                         actions: [
                           const UiStatusWord(
                             tone: UiNodeTone.done,
@@ -1069,10 +1015,12 @@ Feature: Workspace action row
               await tester.pumpAndSettle();
             }
 
-            await tester.tap(find.byKey(const Key('workspace_voice')));
+            await tester.tap(
+              find.byKey(const ValueKey('chat-composer-voice-btn')),
+            );
             for (var i = 0; i < 100; i++) {
               await tester.pump();
-              if (find.byIcon(LucideIcons.circleStop).evaluate().isNotEmpty) {
+              if (find.byIcon(LucideIcons.square).evaluate().isNotEmpty) {
                 break;
               }
               await tester.runAsync(
@@ -1090,7 +1038,7 @@ Feature: Workspace action row
                 .map((t) => t.data)
                 .toList();
             expect(
-              find.byIcon(LucideIcons.circleStop),
+              find.byIcon(LucideIcons.square),
               findsOneWidget,
               reason:
                   'size=$size recordCalls=$recordCalls snack=$snackTexts errors=$errors',
@@ -1103,9 +1051,11 @@ Feature: Workspace action row
                   'ChatThreadView must not overflow at $size during active voice recording',
             );
 
-            final cancelBtn = find.byTooltip('Cancel recording');
-            if (cancelBtn.evaluate().isNotEmpty) {
-              await tester.tap(cancelBtn);
+            final stopBtn = find.byKey(
+              const ValueKey('chat-composer-voice-btn'),
+            );
+            if (stopBtn.evaluate().isNotEmpty) {
+              await tester.tap(stopBtn);
               for (var i = 0; i < 50; i++) {
                 await tester.pump();
                 if (find.byIcon(LucideIcons.mic).evaluate().isNotEmpty) {
@@ -1116,6 +1066,7 @@ Feature: Workspace action row
                 );
               }
             }
+            await tester.pumpAndSettle(const Duration(seconds: 4));
           } finally {
             FlutterError.onError = prev;
           }
@@ -1127,50 +1078,6 @@ Feature: Workspace action row
         );
         await tester.pump();
         await tester.binding.setSurfaceSize(null);
-      },
-    );
-
-    testWidgets(
-      'EmbeddedBrowser rejects file://, javascript:, data:, and unix:// URIs',
-      (tester) async {
-        var envStarted = false;
-        debugBrowserPlatformSupported = true;
-        environmentFactory = () async {
-          envStarted = true;
-          return 0;
-        };
-        addTearDown(() {
-          debugBrowserPlatformSupported = null;
-        });
-
-        for (final blocked in const [
-          'file:///E:/intochat/intochat/ui/index.html',
-          'javascript:alert(1)',
-          'data:text/html,<h1>blocked</h1>',
-          'unix:///var/run/intochat.sock',
-        ]) {
-          await tester.pumpWidget(
-            _themedApp(
-              child: EmbeddedBrowser(
-                key: ValueKey('blocked:$blocked'),
-                uri: blocked,
-                onConnect: null,
-                onDisconnect: null,
-              ),
-            ),
-          );
-          await tester.pump();
-          expect(
-            find.text('Choose an HTTP or HTTPS page to display.'),
-            findsOneWidget,
-            reason: blocked,
-          );
-          expect(
-            envStarted,
-            isFalse,
-            reason: 'Blocked URI $blocked must never initialize WebView2',
-          );
-        }
       },
     );
   });

@@ -3,6 +3,7 @@ using IntoChat.Contracts;
 
 namespace IntoChat.Confirmation;
 
+[PersonOnly]
 [NeuronAlias("confirmations", Formerly = ["runtime.confirmations"]), DefaultNeuronType("runtime.confirmations")]
 public interface IConfirmations
 {
@@ -14,10 +15,13 @@ public interface IConfirmations
 
     static string Key(string brain) => brain + "/confirmations";
 
+    [Internal]
     Task Request(ConfirmationRequest request);
 
+    [Internal]
     Task<ConfirmationAnswer?> Get(string id);
 
+    [Internal]
     Task Cancel(string id);
 
     [PersonOnly]

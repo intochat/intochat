@@ -1,5 +1,4 @@
 using IntoChat.Apps.Skills;
-using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.Apps;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -7,9 +6,6 @@ namespace IntoChat.Tests.Unit.Apps.Skills;
 
 public sealed partial class ShippedSkillBundlesFacts
 {
-    private static readonly BrainId ColdBrainB = new("cold-brain-b");
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public void AllFiveShippedSkills_AreSignedSafeMiniGraphs_WithCalibratedVennHeads_32FoilRules_AndValidCSharpCircuits()
     {
@@ -32,60 +28,21 @@ public sealed partial class ShippedSkillBundlesFacts
     }
 
     [Fact]
-    public async Task CodebaseGuardian_HasTwoCalibratedVennHeads_AndCatchesSwallowDb0050AotAndAnemicAntiPatterns()
-    {
-        var guardian = CodebaseGuardianSkill.Bundle;
-        Assert.Equal(2, guardian.CompiledHeads.Length);
-        Assert.Contains(guardian.CompiledHeads, static h => h.Domain == CodebaseGuardianSkill.IdiomDomain);
-        Assert.Contains(guardian.CompiledHeads, static h => h.Domain == CodebaseGuardianSkill.ReviewDomain);
-
-        var blobs = guardian.WeightBlobs.ToDictionary(static b => b.CasSha256, StringComparer.OrdinalIgnoreCase);
-        var idiomHead = DeserializeHead(guardian, CodebaseGuardianSkill.IdiomDomain, blobs);
-        var reviewHead = DeserializeHead(guardian, CodebaseGuardianSkill.ReviewDomain, blobs);
-
-        AssertReviewProbes(reviewHead);
-
-        var spanVec = SkillVectorEncoders.BuildCodeStack768("Use Span<float> TensorPrimitives.CosineSimilarity zero-alloc buffer");
-        var idiomRes = idiomHead.Evaluate(spanVec);
-        Assert.False(idiomRes.Abstained);
-        Assert.Equal("use-span-tensor-zero-alloc", idiomRes.ChosenAction);
-    }
-
-    [Fact]
-    public async Task ColdBrainB_MasteringGuardianAndArchitect_AchievesOver80PercentTurn1HeldOutPassAt1()
-    {
-        await using var os = CreateColdBrainOs();
-        using var person = os.Edge.Enter(os.Edge.Person("bob", "acct-bob", ColdBrainB));
-        var mastery = os.Brain.Get<ISkillMastery>();
-        var gRes = await mastery.MasterAsync(CodebaseGuardianSkill.Bundle, CodebaseGuardianSkill.Bundle.Sha256, Ct);
-        var aRes = await mastery.MasterAsync(SeniorCSharpDddArchitectSkill.Bundle, SeniorCSharpDddArchitectSkill.Bundle.Sha256, Ct);
-        Assert.True(gRes.Succeeded, gRes.Error);
-        Assert.True(aRes.Succeeded, aRes.Error);
-
-        var gate = os.Brain.Get<IDecisionGate>();
-        var passed = await EvaluateHeldOutPassCountAsync(gate);
-        var passAt1 = (double)passed / HeldOutCases.Length;
-        Assert.True(passAt1 >= 0.80, $"Cold Brain B Turn-1 Held-Out Pass@1 expected >= 80%, got {passAt1:P1} ({passed}/{HeldOutCases.Length}).");
-    }
-
-    [Fact]
     public void ShippedSkillRegistration_IsStrictlyIdempotent_YieldingExact5MicroModelsAnd3CapabilityPacks()
     {
         var services = new ServiceCollection();
         var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
         IntoChat.Apps.ShellModule.ConfigureServices(services, config);
         IntoChat.Apps.ShellModule.RegisterServices(services);
-        IntoChat.Studios.StudiosModule.ConfigureServices(services, config);
-        IntoChat.Studios.StudiosModule.ConfigureServices(services, config);
         ShippedSkillCatalog.Register(services);
         ShippedSkillCatalog.Register(services);
 
         using var sp = services.BuildServiceProvider();
         var skills = sp.GetServices<ShippedSkillRegistration>().ToArray();
-        Assert.Equal(9, skills.Length);
-        Assert.Equal(9, skills.Select(static s => s.Bundle.Manifest.SkillId).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Equal(5, skills.Count(static s => s.Bundle.CompiledHeads.Length > 0));
-        Assert.Equal(4, skills.Count(static s => s.Bundle.CompiledHeads.Length == 0));
+        Assert.Equal(7, skills.Length);
+        Assert.Equal(7, skills.Select(static s => s.Bundle.Manifest.SkillId).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(7, skills.Count(static s => s.Bundle.Expertise is not null));
+        Assert.Equal(0, skills.Count(static s => s.Bundle.Expertise is null));
 
         AssertGuardianDigestBackwardCompatibility();
     }

@@ -147,6 +147,24 @@ internal static class ResonanceContextTelemetryHelper
 
     public static IDecisionGate? ResolveDecisionGate(ResonanceTurnContext? turn) => turn?.DecisionGate ?? ResolveOptionalGrain<IDecisionGate>(turn, "ai.decision-gate", IDecisionGate.DefaultKey);
 
+    private static T? ResolveOptionalGrain<T>(ResonanceTurnContext? turn, string neuronType, string key) where T : class
+    {
+        if (turn?.ScopedServices?.GetService<INeuronProxies>() is not { } proxies)
+        {
+            return null;
+        }
+
+        try
+        {
+            return proxies.Get<T>(new NeuronId(turn.Brain, neuronType, key));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Trace.TraceInformation($"Optional grain '{neuronType}/{key}' skipped: {ex.Message}");
+            return null;
+        }
+    }
+
     private static async Task RecordSystemTwoEpisodeAsync(ResonanceTurnContext turn, string query, string replyText, string modality, List<(string ToolName, string ArgumentsJson, string ResultJson)> traces, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(query)) { return; }

@@ -242,12 +242,19 @@ class _MinimizedCallPill extends StatelessWidget {
               onTap: onExpand,
               child: Text(
                 durationLabel == null ? title : '$title · $durationLabel',
-                style: UiType.textStyle(12.5, weight: FontWeight.w600, color: c.strong),
+                style: UiType.textStyle(
+                  12.5,
+                  weight: FontWeight.w600,
+                  color: c.strong,
+                ),
               ),
             ),
             const SizedBox(width: 8),
             IconButton(
-              icon: Icon(micEnabled ? LucideIcons.mic : LucideIcons.micOff, size: 16),
+              icon: Icon(
+                micEnabled ? LucideIcons.mic : LucideIcons.micOff,
+                size: 16,
+              ),
               onPressed: onToggleMic,
             ),
             IconButton(

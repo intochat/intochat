@@ -47,7 +47,13 @@ public sealed class GrantRulesAgentFacts
     {
         var agent = Agent();
         var gate = new AccessGate(new FixedCallerAmbient(agent));
-        var descriptor = new CallDescriptor(typeof(IInternalProbe), typeof(IInternalProbe).GetMethod(nameof(IInternalProbe.Release))!, OperationAccess.Internal, ReadOnly: false, PersonOnly: false);
+        var method = typeof(IInternalProbe).GetMethod(nameof(IInternalProbe.Release))!;
+        var descriptor = new IntoChat.Kernel.CallDescriptor(method.Name, method.GetParameters().Length, method.ReturnType, (_, _) => Task.FromResult<object?>(null))
+        {
+            Contract = typeof(IInternalProbe),
+            Method = method,
+            Access = OperationAccess.Internal,
+        };
         var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             gate.Admit(
                 new NeuronId(new BrainId("test-brain"), "identity.brain-keys", "keys"),

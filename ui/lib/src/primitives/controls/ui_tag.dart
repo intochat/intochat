@@ -7,7 +7,8 @@ import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
 import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_shadows.dart';
 import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
-import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tones.dart' show UiNodeTone;
+import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tones.dart'
+    show UiNodeTone;
 
 class UiTag extends StatelessWidget {
   const UiTag(

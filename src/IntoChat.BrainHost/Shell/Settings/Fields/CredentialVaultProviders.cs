@@ -42,22 +42,22 @@ internal static class CredentialVaultProviders
         var entries = snapshot?.Entries ?? [];
         if (entries.Length == 0)
         {
-            return SettingsSection(
+            return new SettingsSectionNode(
                 "vault-pin-vault", "PinVault status",
-                [SettingRow("vault:pinvault:empty", "No PIN-protected entries",
+                [new SettingRowNode("vault:pinvault:empty", "No PIN-protected entries",
                     "Enroll an entry with 'pin-vault add <name> --stdin' and unlock via GUI or local-owner stdin.",
-                    control: StatusChip(StatusKind.Idle, "Locked"))],
-                trailing: StatusChip(StatusKind.Idle, "Locked"),
-                description: "Zero-secret status from pin-vault status --json (Schema v2) combined with live locked RAM state.");
+                    Control: StatusPill(StatusKind.Idle, "Locked"))],
+                Trailing: StatusPill(StatusKind.Idle, "Locked"),
+                Description: "Zero-secret status from pin-vault status --json (Schema v2) combined with live locked RAM state.");
         }
 
         var unlockedCount = entries.Count(static e => e.UnlockedInRam);
         var summaryKind = unlockedCount == entries.Length ? StatusKind.Done : unlockedCount > 0 ? StatusKind.Working : StatusKind.Idle;
         var summaryLabel = unlockedCount > 0 ? $"Unlocked in RAM ({unlockedCount}/{entries.Length})" : $"Locked ({entries.Length})";
         var rows = entries.Select(BuildEntryRow).ToArray();
-        return SettingsSection("vault-pin-vault", "PinVault status", rows,
-            trailing: StatusChip(summaryKind, summaryLabel),
-            description: "Zero-secret status from pin-vault status --json (Schema v2) combined with live locked RAM state.");
+        return new SettingsSectionNode("vault-pin-vault", "PinVault status", rows,
+            Trailing: StatusPill(summaryKind, summaryLabel),
+            Description: "Zero-secret status from pin-vault status --json (Schema v2) combined with live locked RAM state.");
     }
 
     private static Node BuildEntryRow(PinVaultEntryMeta entry)
@@ -65,21 +65,21 @@ internal static class CredentialVaultProviders
         var detail = FormatEntryDetail(entry);
         var chips = new List<Node>(3)
         {
-            StatusChip(entry.UnlockedInRam ? StatusKind.Done : StatusKind.Idle, entry.UnlockedInRam ? "Unlocked in RAM" : "Locked"),
+            StatusPill(entry.UnlockedInRam ? StatusKind.Done : StatusKind.Idle, entry.UnlockedInRam ? "Unlocked in RAM" : "Locked"),
             entry.ReceiverPresent switch
             {
-                true => StatusChip(StatusKind.Done, "Receiver ready"),
-                false => StatusChip(StatusKind.NeedsYou, "No receiver"),
-                null => StatusChip(StatusKind.Idle, "Receiver unknown"),
+                true => StatusPill(StatusKind.Done, "Receiver ready"),
+                false => StatusPill(StatusKind.NeedsYou, "No receiver"),
+                null => StatusPill(StatusKind.Idle, "Receiver unknown"),
             },
         };
         if (!string.IsNullOrWhiteSpace(entry.Format))
         {
             var isV4 = string.Equals(entry.Format, "pin-vault4", StringComparison.OrdinalIgnoreCase);
-            chips.Add(StatusChip(isV4 ? StatusKind.Done : StatusKind.NeedsYou, entry.Format));
+            chips.Add(StatusPill(isV4 ? StatusKind.Done : StatusKind.NeedsYou, entry.Format));
         }
 
-        return SettingRow($"vault:pinvault:{entry.Name}", entry.Name, detail, control: HStack(Space.Sm, [.. chips]));
+        return new SettingRowNode($"vault:pinvault:{entry.Name}", entry.Name, detail, Control: HStack(Space.Sm, [.. chips]));
     }
 
     private static string FormatEntryDetail(PinVaultEntryMeta entry)

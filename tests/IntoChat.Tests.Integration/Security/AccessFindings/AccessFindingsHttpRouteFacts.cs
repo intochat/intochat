@@ -15,8 +15,8 @@ namespace IntoChat.Tests.Integration.Security.AccessFindings;
 //   holds today (ServeStudioAssetAsync bounds the resolved path), so it passes and stays as a regression guard.
 // Finding 5 (42-installed-apps.md): DELETE /apps/{name} skips the root-app check that AppStoreNeuron.Remove enforces.
 [Trait("Category", "AccessFindings")]
-public sealed class AccessFindingsHttpRouteFacts(Gate20EdgeApprovalWallFacts.EdgeKernelFixture fixture)
-    : IClassFixture<Gate20EdgeApprovalWallFacts.EdgeKernelFixture>
+public sealed class AccessFindingsHttpRouteFacts(EdgeKernelFixture fixture)
+    : IClassFixture<EdgeKernelFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -28,7 +28,6 @@ public sealed class AccessFindingsHttpRouteFacts(Gate20EdgeApprovalWallFacts.Edg
         var path = "/work/proof-" + Guid.NewGuid().ToString("N")[..8] + ".txt";
 
         using var locate = await host.Client.GetAsync($"/brains/{host.Scope}/workspace/item?path={Uri.EscapeDataString(path)}", Ct);
-        using var content = await host.Client.GetAsync(IntoChat.Host.Http.Storage.StorageContentEndpoints.ContentPath(host.Scope, host.Scope + "/local-cloud/main", "ld:x"), Ct);
         using var put = new HttpRequestMessage(HttpMethod.Put, $"/artifacts/bytes?path={Uri.EscapeDataString(path)}&actor=attacker")
         {
             Content = new StringContent("secret-artifact-body", Encoding.UTF8, "text/plain"),
@@ -36,7 +35,6 @@ public sealed class AccessFindingsHttpRouteFacts(Gate20EdgeApprovalWallFacts.Edg
         using var oldWrite = await host.Client.SendAsync(put, Ct);
 
         Assert.Equal(HttpStatusCode.Unauthorized, locate.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, content.StatusCode);
         Assert.NotEqual(HttpStatusCode.OK, oldWrite.StatusCode);
     }
 

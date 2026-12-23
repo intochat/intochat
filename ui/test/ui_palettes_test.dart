@@ -5,19 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('palettes list warm-paper first and only canonical presets', () {
     expect(UiTheme.palettes.first, 'warm-paper');
-    expect(
-      UiTheme.palettes,
-      containsAll([
-        'intochat',
-        'fluent-acrylic',
-        'spatial-glass',
-        'cyber-synaptic',
-        'warm-paper',
-        'fluent-warm-mica',
-        'linear-carbon',
-        'nordic-tactical',
-      ]),
-    );
+    expect(UiTheme.palettes, const ['warm-paper', 'intochat']);
     expect(UiTheme.palettes, isNot(contains('midnight')));
     expect(UiTheme.palettes, isNot(contains('paper')));
     expect(UiTheme.palettes, isNot(contains('lumen')));
@@ -32,7 +20,7 @@ void main() {
     expect(UiTheme.paletteName('midnight'), 'warm-paper');
     expect(UiTheme.paletteName('light'), 'warm-paper');
     expect(UiTheme.paletteName('paper'), 'warm-paper');
-    expect(UiTheme.paletteName('lumen'), 'cyber-synaptic');
+    expect(UiTheme.paletteName('lumen'), 'warm-paper');
     for (final name in UiTheme.palettes) {
       expect(UiTheme.paletteName(name), name);
     }
@@ -84,23 +72,17 @@ void main() {
     );
     expect(
       UiTheme.light('midnight').extension<UiColors>(),
-      UiColors.warmPaperDark,
+      UiColors.warmPaperLight,
     );
     expect(
       UiTheme.light('paper').extension<UiColors>(),
       UiColors.warmPaperLight,
     );
-    expect(
-      UiTheme.dark('paper').extension<UiColors>(),
-      UiColors.warmPaperLight,
-    );
-    expect(
-      UiTheme.dark('lumen').extension<UiColors>(),
-      UiColors.cyberSynapticDark,
-    );
+    expect(UiTheme.dark('paper').extension<UiColors>(), UiColors.warmPaperDark);
+    expect(UiTheme.dark('lumen').extension<UiColors>(), UiColors.warmPaperDark);
     expect(
       UiTheme.light('lumen').extension<UiColors>(),
-      UiColors.cyberSynapticDark,
+      UiColors.warmPaperLight,
     );
   });
 
@@ -116,7 +98,7 @@ void main() {
 
       check(UiTheme.dark('midnight'), UiColors.warmPaperDark);
       check(UiTheme.light('paper'), UiColors.warmPaperLight);
-      check(UiTheme.dark('lumen'), UiColors.cyberSynapticDark);
+      check(UiTheme.dark('lumen'), UiColors.warmPaperDark);
     },
   );
 
@@ -171,24 +153,18 @@ void main() {
     expect(type.body.color, mid.body);
   });
 
-  test('lumen maps to cyberSynaptic dark and differs from midnight (warmPaper dark)', () {
-    final lumen = UiTheme.dark('lumen');
-    final midnight = UiTheme.dark('midnight');
-    expect(lumen.brightness, Brightness.dark);
-    expect(lumen.scaffoldBackgroundColor.computeLuminance(), lessThan(0.02));
-    final primary = lumen.colorScheme.primary;
-    expect(primary.g, greaterThan(primary.r));
-    expect(primary.g, greaterThan(primary.b));
-    expect(
-      midnight.scaffoldBackgroundColor,
-      UiTheme.forPreset(
-        IcStylePreset.warmPaper,
-        brightness: Brightness.dark,
-      ).scaffoldBackgroundColor,
-    );
-    expect(
-      lumen.scaffoldBackgroundColor,
-      isNot(midnight.scaffoldBackgroundColor),
-    );
-  });
+  test(
+    'warmPaper dark matches UiTheme.forPreset(IcStylePreset.warmPaper, dark)',
+    () {
+      final midnight = UiTheme.dark('midnight');
+      expect(midnight.brightness, Brightness.dark);
+      expect(
+        midnight.scaffoldBackgroundColor,
+        UiTheme.forPreset(
+          IcStylePreset.warmPaper,
+          brightness: Brightness.dark,
+        ).scaffoldBackgroundColor,
+      );
+    },
+  );
 }

@@ -39,7 +39,10 @@ public static class RuntimeHostDefaults
             otel.UseOtlpExporter();
         }
 
-        builder.Services.AddHealthChecks().AddCheck("self", static () => HealthCheckResult.Healthy(), ["live"]);
+        builder.Services.AddSingleton<RuntimeDrainState>();
+        builder.Services.AddHealthChecks()
+            .AddCheck("self", static () => HealthCheckResult.Healthy(), ["live"])
+            .AddCheck<DrainReadinessCheck>("drain", tags: ["ready"]);
         builder.Services.AddServiceDiscovery();
         builder.Services.ConfigureHttpClientDefaults(static h => h.AddServiceDiscovery());
         return builder;
@@ -51,6 +54,26 @@ public static class RuntimeHostDefaults
         app.MapHealthChecks(HostProbePaths.Health).AllowAnonymous();
         app.MapHealthChecks(HostProbePaths.Ready).AllowAnonymous();
         app.MapHealthChecks(HostProbePaths.Alive, new HealthCheckOptions { Predicate = static r => r.Tags.Contains("live") }).AllowAnonymous();
+        app.MapPost("/drain", static ([Microsoft.AspNetCore.Mvc.FromServices] RuntimeDrainState drain) =>
+        {
+            drain.MarkDraining();
+            return Results.Accepted();
+        }).AllowAnonymous().ExcludeFromDescription();
         return app;
     }
+}
+
+internal sealed class RuntimeDrainState
+{
+    private volatile bool _draining;
+    public bool IsDraining => _draining;
+    public void MarkDraining() => _draining = true;
+}
+
+internal sealed class DrainReadinessCheck(RuntimeDrainState drain) : IHealthCheck
+{
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        => Task.FromResult(drain.IsDraining
+            ? HealthCheckResult.Unhealthy("Runtime instance is draining.")
+            : HealthCheckResult.Healthy());
 }

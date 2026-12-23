@@ -214,12 +214,12 @@ internal static partial class OrleansAotResponses
     private static void PreserveHttpTypes() { }
 
 #if INTOCHAT_OS_AZURE_STORAGE
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Orleans.Clustering.AzureStorage.AzureStorageClusteringOptions))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Orleans.Storage.AzureBlobGrainStorage))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Orleans.Reminders.AzureStorage.AzureTableReminderStorageOptions))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Orleans.Journaling.AzureBlobJournalStorageOptions))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(global::Orleans.Clustering.AzureStorage.AzureStorageClusteringOptions))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(global::Orleans.Storage.AzureBlobGrainStorage))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(global::Orleans.Reminders.AzureStorage.AzureTableReminderStorageOptions))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(global::Orleans.Journaling.AzureBlobJournalStorageOptions))]
 #endif
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Orleans.Storage.MemoryGrainStorage))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(global::Orleans.Storage.MemoryGrainStorage))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.Interfaces, typeof(ValueTuple))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.Interfaces, typeof(ValueTuple<>))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.Interfaces, typeof(ValueTuple<,>))]

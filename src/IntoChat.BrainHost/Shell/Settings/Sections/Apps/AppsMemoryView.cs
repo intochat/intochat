@@ -45,25 +45,26 @@ internal static class AppsMemory
     private static List<SettingsCustomField> BuildLeading(AppsSettingsState state, MemoryEntryView[] all, MemoryEntryView[] filtered)
     {
         var leading = new List<SettingsCustomField>();
-        if (!string.IsNullOrWhiteSpace(state.Error)) { leading.Add(new(_ => Banner("Memory error", state.Error ?? "", tone: "error"))); }
+        if (!string.IsNullOrWhiteSpace(state.Error)) { leading.Add(new(_ => new InfoBar("Memory error", state.Error ?? "", "error"))); }
         if (state.MemoryUndo is { } undo)
         {
-            leading.Add(new(_ => Banner("Memory deleted", $"Removed '{undo.Subject}'.", tone: "info",
-                action: PrimaryButton("Undo delete", "undo-2").Key("memory:undo-delete").Small().Sends(new SettingsMemoryUndoDelete()).ToButton())));
+            leading.Add(new(_ => new InfoBar("Memory deleted", $"Removed '{undo.Subject}'.", "info",
+                Action: Kit.Button("Undo delete", new SettingsMemoryUndoDelete(), ButtonVariant.Primary, "undo-2", "memory:undo-delete", small: true))));
         }
         else if (!string.IsNullOrWhiteSpace(state.MemoryNotice))
         {
-            leading.Add(new(_ => Banner("Memory updated", state.MemoryNotice ?? "", tone: "done")));
+            leading.Add(new(_ => new InfoBar("Memory updated", state.MemoryNotice ?? "", "done")));
         }
 
-        if (!state.MemoryAvailable) { leading.Add(new(_ => Banner("Memory unavailable", "The AI memory neuron is not active in this host.", tone: "warning"))); }
+        if (!state.MemoryAvailable) { leading.Add(new(_ => new InfoBar("Memory unavailable", "The AI memory neuron is not active in this host.", "warning"))); }
         var rules = all.Count(static i => !string.Equals(i.Kind, "fact", StringComparison.OrdinalIgnoreCase) && !string.Equals(i.Kind, "episode", StringComparison.OrdinalIgnoreCase));
         var facts = all.Count(static i => string.Equals(i.Kind, "fact", StringComparison.OrdinalIgnoreCase));
-        leading.Add(new(_ => Grid(3, Space.Sm)[
-            MetricTile("memory-total", "settings", "Total Memories", $"{all.Length}", delta: $"{filtered.Length} visible", deltaTone: "neutral", statusLabel: state.MemoryAvailable ? "Online" : "Offline", statusTone: state.MemoryAvailable ? "done" : "working"),
-            MetricTile("memory-rules", "settings", "Owner Rules", $"{rules}", delta: "Standing policies", deltaTone: "done", statusLabel: "Deterministic", statusTone: "done"),
-            MetricTile("memory-facts", "settings", "Facts", $"{facts}", delta: "Knowledge graph", deltaTone: "accent", statusLabel: "Indexed", statusTone: "accent")
-        ]));
+        leading.Add(new(_ => Grid(
+            3,
+            Space.Sm,
+            new MetricTileNode("memory-total", "settings", "Total Memories", $"{all.Length}", Delta: $"{filtered.Length} visible", DeltaTone: "neutral", StatusLabel: state.MemoryAvailable ? "Online" : "Offline", StatusTone: state.MemoryAvailable ? "done" : "working"),
+            new MetricTileNode("memory-rules", "settings", "Owner Rules", $"{rules}", Delta: "Standing policies", DeltaTone: "done", StatusLabel: "Deterministic", StatusTone: "done"),
+            new MetricTileNode("memory-facts", "settings", "Facts", $"{facts}", Delta: "Knowledge graph", DeltaTone: "accent", StatusLabel: "Indexed", StatusTone: "accent"))));
         return leading;
     }
 
@@ -77,19 +78,19 @@ internal static class AppsMemory
         };
         pills.AddRange(discovered.Where(static s => s.StartsWith("experience:", StringComparison.OrdinalIgnoreCase) || s.StartsWith("repo:", StringComparison.OrdinalIgnoreCase)).Take(6).Select(e => ScopePill(e, e, selected)));
         return new SettingsGroupModel("memory-filter", "Search & Scope", [
-            new("memory:search", "Recall & filter", Below: _ => SearchField("Search memories (recall & lexical)…").Key("memory:search-field").NoLabel().Value(state.MemoryQuery).SendsOnChange(Sends(new SettingsMemorySearch()))),
-            new("memory:scope-select", "Scope filter", Below: ctx => VStack(Space.Sm)[
-                ctx.Children.ComboBox(SettingsControls.MemoryScope, new ComboBoxProps("Scope", options, AutomationName: "Memory scope filter", SelectedId: selected)),
-                HStack(Space.Xs, [.. pills])
-            ]),
-        ], Trailing: _ => Text($"{filtered.Length} of {all.Length}").Muted().Tabular().ToNode());
+            new("memory:search", "Recall & filter", Below: _ => (Field("Search", FieldKind.Search, "Search memories (recall & lexical)…", "memory:search-field") with { Value = state.MemoryQuery }).SendsOnChange(new SettingsMemorySearch())),
+            new("memory:scope-select", "Scope filter", Below: ctx => VStack(
+                Space.Sm,
+                ctx.Children.ComboBox(SettingsControls.MemoryScope, "Scope", selected, options, Sends(new SettingsSelect(SettingsControls.MemoryScope)), true),
+                HStack(Space.Xs, [.. pills]))),
+        ], Trailing: _ => new Text($"{filtered.Length} of {all.Length}") { Tone = "muted", Tabular = true });
     }
 
     private static List<SettingsRowModel> BuildItemRows(AppsSettingsState state, MemoryEntryView[] filtered)
     {
         if (filtered.Length == 0)
         {
-            return [new("memory:none", "No memories", Custom: new SettingsCustomField(ctx => Empty(
+            return [new("memory:none", "No memories", Custom: new SettingsCustomField(ctx => new EmptyStateNode(
                 string.IsNullOrWhiteSpace(ctx.App.Apps.MemoryQuery) ? "No memories in this scope" : "No matching memories",
                 string.IsNullOrWhiteSpace(ctx.App.Apps.MemoryQuery) ? "Add a standing owner rule or durable fact below." : $"Nothing matched '{ctx.App.Apps.MemoryQuery}'.")))];
         }
@@ -104,8 +105,8 @@ internal static class AppsMemory
                     Control: _ => HStack(Space.Xs, [
                         StatusPill(string.Equals(item.Trust, "Owner", StringComparison.OrdinalIgnoreCase) ? StatusKind.Done : StatusKind.Idle,
                             $"{item.Kind} · {item.Scope} · p{item.Importance.ToString(CultureInfo.InvariantCulture)}"),
-                        canEdit ? GhostButton(isEditing ? "Close" : "Edit", "pencil").Key($"memory:edit:{item.Id}").Small().Sends(new SettingsMemoryBeginEdit(item.Id)).ToNode() : null,
-                        DangerButton("Delete", Icons.Trash2).Key($"memory:delete:{item.Id}").Small().Sends(new SettingsMemoryDelete(item.Id)).ToNode(),
+                        canEdit ? Kit.Button(isEditing ? "Close" : "Edit", new SettingsMemoryBeginEdit(item.Id), ButtonVariant.Ghost, "pencil", $"memory:edit:{item.Id}", small: true) : null,
+                        Kit.Button("Delete", new SettingsMemoryDelete(item.Id), ButtonVariant.DangerSecondary, Icons.Trash2, $"memory:delete:{item.Id}", small: true),
                     ]),
                     Below: isEditing ? ctx => AppsMemoryForms.EditForm(ctx, item) : null);
             }),
@@ -115,7 +116,7 @@ internal static class AppsMemory
     private static Node ScopePill(string scopeId, string label, string activeScope)
     {
         var selected = string.Equals(scopeId, activeScope, StringComparison.OrdinalIgnoreCase);
-        return (selected ? PrimaryButton(label) : GhostButton(label)).Key($"memory:scope:{scopeId}").Small().Sends(new SettingsMemorySetScope(scopeId)).ToNode();
+        return Kit.Button(label, new SettingsMemorySetScope(scopeId), selected ? ButtonVariant.Primary : ButtonVariant.Ghost, key: $"memory:scope:{scopeId}", small: true);
     }
 
     internal static MemoryEntryView[] FilterByScope(MemoryEntryView[] items, string scope) => (scope ?? "all").Trim().ToLowerInvariant() switch

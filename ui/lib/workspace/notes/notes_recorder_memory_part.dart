@@ -18,7 +18,7 @@ extension _NotesRecorderMemoryPart on _NotesRecorderWindowState {
       if (session == null) return;
       final summary = '$title: $transcript';
       await session.callNeuron(
-        'IntoChat.OS.Modules.AI.Memory.IMemory',
+        'IntoChat.Modules.AI.Memory.IMemory',
         'memory',
         'CaptureEpisode',
         ['notes-recorder', summary, 6],
@@ -81,7 +81,7 @@ extension _NotesRecorderMemoryPart on _NotesRecorderWindowState {
     final session = _effectiveSession;
     if (session == null) return const [];
     final reply = await session.callNeuron(
-      'IntoChat.OS.Modules.AI.Memory.IMemory',
+      'IntoChat.Modules.AI.Memory.IMemory',
       'memory',
       'Search',
       [query, 8, false],

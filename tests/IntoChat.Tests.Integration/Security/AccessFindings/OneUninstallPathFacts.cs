@@ -6,6 +6,7 @@ using IntoChat.Modules.Apps;
 using IntoChat.Modules.Identity.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Boot.Contracts;
+using IntoChat.Tests.Integration.Security;
 
 namespace IntoChat.Tests.Integration.Security.AccessFindings;
 
@@ -16,7 +17,7 @@ public sealed class OneUninstallPathFacts(OneUninstallPathFacts.Kernel kernel) :
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private Gate20EdgeApprovalWallFacts.EdgeKernelHarness Host => kernel.Host;
+    private EdgeKernelHarness Host => kernel.Host;
     private CallerAuthority Edge => Host.Services.GetRequiredService<CallerAuthority>();
     private AppInstaller Installer => Host.Services.GetRequiredService<AppInstaller>();
     private BrainId Brain => new(Host.Scope);
@@ -194,9 +195,9 @@ public sealed class OneUninstallPathFacts(OneUninstallPathFacts.Kernel kernel) :
 
     public sealed class Kernel : IAsyncLifetime
     {
-        internal Gate20EdgeApprovalWallFacts.EdgeKernelHarness Host { get; private set; } = null!;
+        internal EdgeKernelHarness Host { get; private set; } = null!;
 
-        public async ValueTask InitializeAsync() => Host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(CancellationToken.None);
+        public async ValueTask InitializeAsync() => Host = await EdgeKernelHarness.StartAsync(CancellationToken.None);
 
         public ValueTask DisposeAsync() => Host.DisposeAsync();
     }

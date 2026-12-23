@@ -31,7 +31,7 @@ internal sealed class TurnExecutionPipeline(
         NeuronId threadNeuronId,
         CancellationToken ct)
     {
-        if (await AgentTurnContextLoader.IsPosturePausedAsync(brain, context, brainId, logger).ConfigureAwait(false))
+        if (context.Caller?.Brain == brainId && await AgentTurnContextLoader.IsPosturePausedAsync(brain, context, brainId, logger).ConfigureAwait(false))
         {
             return new AgentTurnOutcome(false, Error: "Agent turns are paused by security.posture interrupt.");
         }
@@ -42,7 +42,7 @@ internal sealed class TurnExecutionPipeline(
         }
 
         var handle = string.IsNullOrWhiteSpace(request.AgentHandle) ? ChatDefaults.DefaultAgentId : request.AgentHandle.Trim().TrimStart('@');
-        var sliceReply = await ChatRuntimeDispatcher.AskNeuronAsync<TurnSliceInternal>(
+        var sliceReply = await ChatRuntimeDispatcher.AskAsThreadHostAsync<TurnSliceInternal>(
             services, threadNeuronId, new BeginTurnSliceInternal(handle, request.MessageId), ct).ConfigureAwait(false);
         var slice = sliceReply.Slice;
         if (slice.AlreadyAnswered) { return new AgentTurnOutcome(true, ReplyMessageId: slice.Reply.EntryId.Value); }
@@ -50,7 +50,7 @@ internal sealed class TurnExecutionPipeline(
 
         if (string.IsNullOrWhiteSpace(request.UserMessage) && slice.CurrentSaid?.Attachments is not { Length: > 0 })
         {
-            await ChatRuntimeDispatcher.DispatchAsync(
+            await ChatRuntimeDispatcher.DispatchAsThreadHostAsync(
                 services, threadNeuronId, new FailChatReply(conversationKey, slice.Reply.ReplyId, "UserMessage or an attachment is required."), ct).ConfigureAwait(false);
             return new AgentTurnOutcome(false, ReplyMessageId: slice.Reply.EntryId.Value, Error: "UserMessage or an attachment is required.");
         }
@@ -76,13 +76,13 @@ internal sealed class TurnExecutionPipeline(
 
         return await ExecuteActiveRunAsync(
             request, conversationKey, threadNeuronId, handle, slice, seated, resolvedModel, window, recallQuery,
-            fastPathHint, instructions, maxSteps, turnWorkId: null, isSharedRoom, ct).ConfigureAwait(false);
+            fastPathHint, instructions, maxSteps, isSharedRoom, ct).ConfigureAwait(false);
     }
 
     private async Task<AgentTurnOutcome> ExecuteActiveRunAsync(
         AgentTurnRequest request, string conversationKey, NeuronId threadNeuronId, string handle, TurnSlice slice,
         AgentDefinition? seated, ModelSelection? resolvedModel, ModelWindow window, string recallQuery,
-        SystemOneHint? fastPathHint, string instructions, int maxSteps, string? turnWorkId, bool isSharedRoom, CancellationToken ct)
+        SystemOneHint? fastPathHint, string instructions, int maxSteps, bool isSharedRoom, CancellationToken ct)
     {
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         activeTurns[slice.Reply.ReplyId] = turnCts;
@@ -92,7 +92,7 @@ internal sealed class TurnExecutionPipeline(
         {
             result = await RunDispatchScopedAsync(
                 request, conversationKey, threadNeuronId, handle, slice, seated, resolvedModel, window, recallQuery,
-                fastPathHint, instructions, maxSteps, turnWorkId, isSharedRoom, result.ActualModelId, turnCts.Token).ConfigureAwait(false);
+                fastPathHint, instructions, maxSteps, isSharedRoom, result.ActualModelId, turnCts.Token).ConfigureAwait(false);
             if (result.FailureError is "__CALLER_REFUSED__") { return new AgentTurnOutcome(false, ReplyMessageId: slice.Reply.EntryId.Value, Error: result.SingleTool); }
         }
         catch (OperationCanceledException) when (turnCts.IsCancellationRequested) { result = result with { CancelledByStop = true }; }
@@ -112,13 +112,13 @@ internal sealed class TurnExecutionPipeline(
             await TurnCommitter.ResetTypingSafeAsync(services, threadNeuronId, conversationKey, slice.Reply.ReplyId, logger).ConfigureAwait(false);
         }
 
-        return await TurnCommitter.CommitTurnAsync(services, brain, context, brainId, threadNeuronId, conversationKey, slice.Reply, turnWorkId, result, isSharedRoom, logger, ct).ConfigureAwait(false);
+        return await TurnCommitter.CommitTurnAsync(services, threadNeuronId, conversationKey, slice.Reply, result, ct).ConfigureAwait(false);
     }
 
     private async Task<TurnDispatchResult> RunDispatchScopedAsync(
         AgentTurnRequest request, string conversationKey, NeuronId threadNeuronId, string handle, TurnSlice slice,
         AgentDefinition? seated, ModelSelection? resolvedModel, ModelWindow window, string recallQuery,
-        SystemOneHint? fastPathHint, string instructions, int maxSteps, string? turnWorkId, bool isSharedRoom,
+        SystemOneHint? fastPathHint, string instructions, int maxSteps, bool isSharedRoom,
         string? actualModelId, CancellationToken turnCt)
     {
         using var serviceScope = services?.CreateScope();
@@ -128,7 +128,7 @@ internal sealed class TurnExecutionPipeline(
             context, brainId, isSharedRoom, edge, scoped, request.OriginPersonAccount, slice.Reply.ReplyId, conversationKey, logger, turnCt).ConfigureAwait(false);
         if (callerRefusal is not null)
         {
-            await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new FailChatReply(conversationKey, slice.Reply.ReplyId, callerRefusal), turnCt).ConfigureAwait(false);
+            await ChatRuntimeDispatcher.DispatchAsThreadHostAsync(services, threadNeuronId, new FailChatReply(conversationKey, slice.Reply.ReplyId, callerRefusal), turnCt).ConfigureAwait(false);
             return new TurnDispatchResult(callerRefusal, actualModelId, "__CALLER_REFUSED__", null, false);
         }
 
@@ -243,7 +243,7 @@ internal sealed class TurnExecutionPipeline(
             TranscriptSources = window.Sources,
             OnCompactionCheckpoint = (summary, excludedUpTo, token) =>
                 excludedUpTo is { } aid && !string.IsNullOrWhiteSpace(aid.Value) && services is not null
-                    ? ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new AppendCompactionInternal(handle, aid, summary), token)
+                    ? ChatRuntimeDispatcher.DispatchAsThreadHostAsync(services, threadNeuronId, new AppendCompactionInternal(handle, aid, summary), token)
                     : Task.CompletedTask,
         };
     }

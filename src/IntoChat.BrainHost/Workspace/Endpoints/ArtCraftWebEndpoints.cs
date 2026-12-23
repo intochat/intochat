@@ -8,9 +8,7 @@ using IntoChat.Modules.ArtCraft;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;
 
@@ -32,14 +30,14 @@ internal static partial class ArtCraftWebEndpoints
 
     private static void MapStudioRoutes(IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/artcraft/{appId}", static (string appId, HttpContext context, IWebHostEnvironment env, [FromServices] ILoggerFactory lf, CancellationToken ct) =>
-            ServeStudioPageAsync(appId, context, env, ct, lf.CreateLogger(typeof(ArtCraftWebEndpoints))))
+        endpoints.MapGet("/artcraft/{appId}", static (string appId, HttpContext context, IWebHostEnvironment env, CancellationToken ct) =>
+            ServeStudioPageAsync(appId, context, env, ct))
             .AllowAnonymous().WithMetadata(OptionalSessionMetadata.Instance).WithOrder(-100);
-        endpoints.MapGet("/artcraft/{appId}/index.html", static (string appId, HttpContext context, IWebHostEnvironment env, [FromServices] ILoggerFactory lf, CancellationToken ct) =>
-            ServeStudioPageAsync(appId, context, env, ct, lf.CreateLogger(typeof(ArtCraftWebEndpoints))))
+        endpoints.MapGet("/artcraft/{appId}/index.html", static (string appId, HttpContext context, IWebHostEnvironment env, CancellationToken ct) =>
+            ServeStudioPageAsync(appId, context, env, ct))
             .AllowAnonymous().WithMetadata(OptionalSessionMetadata.Instance).WithOrder(-100);
-        endpoints.MapGet("/artcraft/{appId}/{**assetPath}", static (string appId, string assetPath, HttpContext context, IWebHostEnvironment env, [FromServices] ILoggerFactory lf, CancellationToken ct) =>
-            ServeStudioAssetAsync(appId, assetPath, context, env, ct, lf.CreateLogger(typeof(ArtCraftWebEndpoints))))
+        endpoints.MapGet("/artcraft/{appId}/{**assetPath}", static (string appId, string assetPath, HttpContext context, IWebHostEnvironment env, CancellationToken ct) =>
+            ServeStudioAssetAsync(appId, assetPath, context, env, ct))
             .AllowAnonymous().WithMetadata(OptionalSessionMetadata.Instance).WithOrder(-100);
     }
 
@@ -103,7 +101,7 @@ internal static partial class ArtCraftWebEndpoints
         DefaultEventHub.Publish(brain, studioId, json);
     }
 
-    internal static async Task<IResult> ServeStudioPageAsync(string appId, HttpContext context, IWebHostEnvironment? env = null, CancellationToken ct = default, ILogger? logger = null)
+    internal static async Task<IResult> ServeStudioPageAsync(string appId, HttpContext context, IWebHostEnvironment? env = null, CancellationToken ct = default)
     {
         if (!ArtCraftCatalog.TryGet(ArtCraftCatalog.NormalizeAppId(appId), out var descriptor))
         {
@@ -162,7 +160,7 @@ internal static partial class ArtCraftWebEndpoints
         return null;
     }
 
-    internal static async Task<IResult> ServeStudioAssetAsync(string appId, string assetPath, HttpContext context, IWebHostEnvironment? env = null, CancellationToken ct = default, ILogger? logger = null)
+    internal static async Task<IResult> ServeStudioAssetAsync(string appId, string assetPath, HttpContext context, IWebHostEnvironment? env = null, CancellationToken ct = default)
     {
         if (!ArtCraftCatalog.TryGet(ArtCraftCatalog.NormalizeAppId(appId), out var descriptor))
         {
@@ -170,7 +168,7 @@ internal static partial class ArtCraftWebEndpoints
         }
         if (string.IsNullOrWhiteSpace(assetPath) || string.Equals(assetPath.Trim('/'), "index.html", StringComparison.OrdinalIgnoreCase))
         {
-            return await ServeStudioPageAsync(descriptor.Id, context, env, ct, logger).ConfigureAwait(false);
+            return await ServeStudioPageAsync(descriptor.Id, context, env, ct).ConfigureAwait(false);
         }
         if (ArtCraftStudioAssets.ResolveWebRootBundleDirectory(descriptor, env) is { } dir && ArtCraftBundleLayout.Resolve(dir, assetPath) is { } file)
         {
@@ -178,11 +176,23 @@ internal static partial class ArtCraftWebEndpoints
         }
         if (await TryServeRemoteAssetAsync(descriptor, assetPath, context, ct).ConfigureAwait(false) is { } remote) { return remote; }
         if (string.Equals(assetPath.Trim('/'), "fonts/manifest.txt", StringComparison.OrdinalIgnoreCase)) { return Results.Text(string.Empty, "text/plain"); }
-        return ArtCraftBundleLayout.IsDeepLink(assetPath) ? await ServeStudioPageAsync(descriptor.Id, context, env, ct, logger).ConfigureAwait(false) : Results.NotFound();
+        return ArtCraftBundleLayout.IsDeepLink(assetPath) ? await ServeStudioPageAsync(descriptor.Id, context, env, ct).ConfigureAwait(false) : Results.NotFound();
     }
 
     private static async Task<IResult?> TryServeRemoteAssetAsync(ArtCraftAppDescriptor descriptor, string assetPath, HttpContext context, CancellationToken ct)
     {
+        if (context.RequestServices.GetService(typeof(IntoChat.Software.ISoftwareWebBundleHost)) is IntoChat.Software.ISoftwareWebBundleHost softwareHost
+            && !string.IsNullOrWhiteSpace(descriptor.WebReleaseZipUrl)
+            && await softwareHost.OpenAssetAsync(ToSoftwareDescriptor(descriptor), assetPath, context.Request.Headers.AcceptEncoding, ct).ConfigureAwait(false) is { } softwareAsset)
+        {
+            var softHeaders = context.Response.Headers;
+            softHeaders.CacheControl = ArtCraftBundleLayout.CacheControl(assetPath);
+            softHeaders.XContentTypeOptions = "nosniff";
+            softHeaders.Vary = "Accept-Encoding";
+            if (!string.IsNullOrWhiteSpace(softwareAsset.ContentEncoding)) { softHeaders.ContentEncoding = softwareAsset.ContentEncoding; }
+            return Results.Stream(softwareAsset.Content, ArtCraftStudioAssets.ResolveContentType(assetPath));
+        }
+
         if (context.RequestServices.GetService(typeof(IArtCraftWebBundleStore)) is not IArtCraftWebBundleStore store
             || await store.OpenAssetAsync(descriptor, assetPath, context.Request.Headers.AcceptEncoding, ct).ConfigureAwait(false) is not { } asset)
         {

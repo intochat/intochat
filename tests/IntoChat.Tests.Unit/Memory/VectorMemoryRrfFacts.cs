@@ -1,3 +1,5 @@
+using IntoChat.Host.Storage;
+
 namespace IntoChat.Tests.Unit.Memory;
 
 public sealed class VectorMemoryRrfFacts
@@ -145,26 +147,6 @@ public sealed class VectorMemoryRrfFacts
         {
             Assert.Equal(first[i].Item, second[i].Item);
             Assert.Equal(first[i].Score, second[i].Score, precision: 12);
-        }
-    }
-
-    [Fact]
-    public void LocalIndex_FuseByReciprocalRank_DelegatesToPurePolicy()
-    {
-        var candidates = new (string Id, double Dense, double Lexical)[]
-        {
-            ("a", 0.90, 0.10),
-            ("b", 0.50, 0.70),
-        };
-
-        var viaPolicy = ReciprocalRankFusion.Fuse(candidates);
-        var viaIndex = LocalHybridVectorMemoryIndex.FuseByReciprocalRank(candidates);
-
-        Assert.Equal(viaPolicy.Count, viaIndex.Count);
-        for (var i = 0; i < viaPolicy.Count; i++)
-        {
-            Assert.Equal(viaPolicy[i].Item, viaIndex[i].Item);
-            Assert.Equal(viaPolicy[i].Score, viaIndex[i].Score, precision: 12);
         }
     }
 }

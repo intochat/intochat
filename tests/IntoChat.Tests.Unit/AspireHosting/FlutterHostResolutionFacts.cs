@@ -36,7 +36,7 @@ public sealed class FlutterHostResolutionFacts
     public void WindowHostResolvesShellPackageAndHostTarget()
     {
         var uiRoot = ShellHostingExtensions.ResolveFlutterWorkingDirectory(AppContext.BaseDirectory, configured: null);
-        var launch = FlutterHostLaunch.Resolve(FlutterHostKind.Window, uiRoot, new FlutterHostOptions());
+        var launch = FlutterHostLaunch.Resolve(isWeb: false, uiRoot, new FlutterHostOptions());
         var expectedTarget = ShellNames.CurrentHostDeviceTarget;
 
         Assert.EndsWith(Path.DirectorySeparatorChar + "ui", launch.WorkingDirectory, StringComparison.OrdinalIgnoreCase);
@@ -48,7 +48,7 @@ public sealed class FlutterHostResolutionFacts
             Assert.NotEmpty(Path.GetExtension(launch.Command));
         }
 
-        var macLaunch = FlutterHostLaunch.Resolve(FlutterHostKind.Window, uiRoot, new FlutterHostOptions { DeviceTarget = "macos" });
+        var macLaunch = FlutterHostLaunch.Resolve(isWeb: false, uiRoot, new FlutterHostOptions { DeviceTarget = "macos" });
         Assert.Equal("macos", macLaunch.DeviceTarget);
         Assert.Equal(["run", "-d", "macos"], macLaunch.Args);
     }
@@ -70,7 +70,7 @@ public sealed class FlutterHostResolutionFacts
             Directory.CreateDirectory(buildDir);
             File.WriteAllText(Path.Combine(buildDir, "CMakeCache.txt"), "// stale");
 
-            var launch = FlutterHostLaunch.Resolve(FlutterHostKind.Window, tempRoot, new FlutterHostOptions { DeviceTarget = "windows" });
+            var launch = FlutterHostLaunch.Resolve(isWeb: false, tempRoot, new FlutterHostOptions { DeviceTarget = "windows" });
 
             Assert.Equal("windows", launch.DeviceTarget);
             Assert.False(Directory.Exists(ephemeralDir));

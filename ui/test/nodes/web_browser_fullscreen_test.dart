@@ -51,7 +51,9 @@ void main() {
       await tester.pump();
 
       final browserFinder = find.byKey(
-        const Key('ui_webbrowser_local/app.photocraft/default#photocraft-wasm'),
+        const ValueKey(
+          'browser:photocraft-wasm:/artcraft/photocraft/index.html',
+        ),
       );
       expect(browserFinder, findsOneWidget);
 
@@ -59,7 +61,6 @@ void main() {
       expect(browserSize.width, equals(1200));
       expect(browserSize.height, equals(800));
 
-      expect(find.text('PhotoCraft WASM Studio'), findsNothing);
       expect(find.byIcon(Icons.refresh), findsNothing);
     },
   );

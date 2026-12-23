@@ -106,7 +106,7 @@ public sealed class McpZeroTrustSurfaceFacts
 
     [Theory]
     [InlineData(typeof(NeuronTools))]
-    [InlineData(typeof(InternalPageTools))]
+    [InlineData(typeof(ScreenTools))]
     public void HardenedMcpTools_ReturnCallToolResult_AndDescribeAllParameters(Type toolType)
     {
         var toolMethods = toolType

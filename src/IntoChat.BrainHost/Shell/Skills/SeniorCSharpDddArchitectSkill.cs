@@ -47,7 +47,7 @@ internal static class SeniorCSharpDddArchitectSkill
             "skill:intochat/senior-csharp-ddd-architect",
             "skill:senior-csharp-ddd-architect",
             "Senior C# DDD Architect gate",
-            ExtraUsings: "using IntoChat.Modules.AI.Entities;\nusing IntoChat.Modules.Workspace.Entities;",
+            ExtraUsings: "using IntoChat.Modules.Workspace.Entities;",
             Preamble: "_ = await Brain.Get<ISourceControlEntity>().ListChangedFilesAsync(\"/work\", ct);",
             ExtraTiedKnotExpr: "\"entity:vcs\""))),
     ];

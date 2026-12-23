@@ -27,7 +27,6 @@ public sealed class PassengerIdeMcpIntegrationFacts
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
 
         await VerifyPassengerWorkspaceAsync(os, repoRoot);
-        await VerifyInoDynamicPassengerToolWideningAsync(os, repoRoot);
         await os.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(OwnerBrain, IPassengerIde.McpConnectionName)).DisconnectServer(Ct);
     }
 
@@ -60,44 +59,9 @@ public sealed class PassengerIdeMcpIntegrationFacts
             .EnumerateArray()
             .Select(static p => p.GetProperty("name").GetString())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Assert.Contains("IntoChat.Kernel", projectNames);
-        Assert.Contains("IntoChat.Sandbox", projectNames);
+        Assert.Contains("IntoChat.Runtime", projectNames);
+        Assert.Contains("IntoChat.Worker", projectNames);
         Assert.DoesNotContain("IntoChat.Roslyn", projectNames);
-    }
-
-    private static async Task VerifyInoDynamicPassengerToolWideningAsync(TestHost os, string repoRoot)
-    {
-        var surface = CreateNeuronSurface(os);
-        var routable = new List<AIFunction>();
-        var all = new List<AIFunction>();
-        var active = new List<AITool>();
-        var additional = new List<AITool>();
-        var turnOptions = new ChatOptions();
-
-        var activateFn = AgentToolSet.CreateActivatePassengerIdeFunction(
-            surface, os.Edge, "owner/conversations/main", routable, all, active, additional, turnOptions);
-        var activatedObj = await activateFn.InvokeAsync(
-            new AIFunctionArguments(new Dictionary<string, object?> { ["workspacePath"] = repoRoot }), Ct);
-        Assert.NotNull(activatedObj);
-        Assert.Contains(active.OfType<AIFunction>(), static fn => fn.Name == "passenger_workspace");
-        Assert.Contains(active.OfType<AIFunction>(), static fn => fn.Name == "passenger_find_symbol");
-
-        var inoWorkspaceFn = active.OfType<AIFunction>().Single(static fn => fn.Name == "passenger_workspace");
-        var inoWorkspaceRaw = await inoWorkspaceFn.InvokeAsync(new AIFunctionArguments(), Ct);
-        Assert.Contains("IntoChat.Kernel", inoWorkspaceRaw?.ToString() ?? string.Empty, StringComparison.Ordinal);
-    }
-
-    private static NeuronSurface CreateNeuronSurface(TestHost os)
-    {
-        var compiled = new CompiledTypes(
-        [
-            typeof(AIModule).Assembly,
-            typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly,
-            typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly,
-            typeof(IMcpToolConnection).Assembly,
-        ]);
-        var observer = new LocalBrainObserver(os, compiled.Entries);
-        return new NeuronSurface(os.Proxies, observer, new NeuronTypeSearch(observer, [], null), callers: new AmbientAdapter(os));
     }
 
     private static string FindIntoChatRepoRoot()

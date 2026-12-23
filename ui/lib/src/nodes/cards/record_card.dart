@@ -5,6 +5,7 @@ import 'package:intochat_os_flutter_shell/src/chat/widgets/prompt_keys.dart';
 import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
 import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
+
 import 'card_shell.dart';
 
 enum RecordState { loaded, loading, error }

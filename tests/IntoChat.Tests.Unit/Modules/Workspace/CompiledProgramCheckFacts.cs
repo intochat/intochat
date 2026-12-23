@@ -12,7 +12,7 @@ public sealed class CompiledProgramCheckFacts
     private static readonly BrainId Owner = new("owner");
 
     private static FeatureCatalog Catalog()
-        => new([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly, typeof(IntoChat.Apps.Settings.SettingsApp).Assembly, typeof(IntoChat.Studios.StudiosModule).Assembly]);
+        => new([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly, typeof(IntoChat.Apps.Settings.SettingsApp).Assembly]);
 
     private static TestHost Os(bool hosted)
     {
@@ -91,7 +91,7 @@ public sealed class CompiledProgramCheckFacts
         await using var os = Os(hosted: true);
         var id = IdOf("ino");
         var app = os.Get<IApp>(id);
-        await app.Import(InoWith(typeof(ChatWorkspaceNeuron).AssemblyQualifiedName), Shipped("ino", "1.0.0"));
+        await app.Import(InoWith(typeof(IntoChat.Apps.Gallery.GalleryApp).AssemblyQualifiedName), Shipped("ino", "1.0.0"));
         await app.Rollback("1.0.0");
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Replace(InoWith(Stale) with { Version = "1.2.0" }));
@@ -126,7 +126,7 @@ public sealed class CompiledProgramCheckFacts
         await using var os = Os(hosted: false);
         var id = IdOf("ino");
 
-        var imported = await os.Get<IApp>(id).Import(InoWith(typeof(ChatWorkspaceNeuron).AssemblyQualifiedName));
+        var imported = await os.Get<IApp>(id).Import(InoWith(typeof(IntoChat.Apps.Gallery.GalleryApp).AssemblyQualifiedName));
 
         Assert.Equal(AppStatus.Live, imported.Status);
         Assert.DoesNotContain((await Restored(os, id)).Activity, line => line.StartsWith("restore failed:", StringComparison.Ordinal));
@@ -166,9 +166,9 @@ public sealed class CompiledProgramCheckFacts
         await using var os = Os(hosted);
         AppBundle[] bundles =
         [
-            IntoChat.CreativeStudio.Screens.FigCraftStudioScreen.Bundle,
+            IntoChat.Apps.Settings.SettingsApp.Bundle,
             IntoChat.Apps.Marketplace.MarketplaceApp.Bundle,
-            ChatWorkspaceNeuron.Bundle,
+            IntoChat.Apps.Gallery.GalleryApp.Bundle,
         ];
         foreach (var bundle in bundles)
         {
@@ -185,8 +185,7 @@ public sealed class CompiledProgramCheckFacts
     {
         using var person = Person();
         await using var os = Os(hosted);
-        var compiled = CompiledApps.Of(typeof(IntoChat.Apps.Settings.SettingsApp).Assembly)
-            .Concat(CompiledApps.Of(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly))
+        var compiled = CompiledApps.Of(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly)
             .Where(app => !string.IsNullOrWhiteSpace(app.Bundle.CompiledType))
             .ToArray();
         Assert.NotEmpty(compiled);

@@ -27,25 +27,24 @@ public sealed class SpacesAndCasPaginationFacts
 
         using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner));
         var convId = ChatDefaults.ThreadId(OwnerBrain, ConversationId.Parse("space-scale-channel"));
-        var conv = TestChatThread.For(os, convId);
 
         for (var i = 1; i <= 315; i++)
         {
-            await conv.Post($"Channel message #{i:D3}", $"m-{i:D3}");
+            await UnitChatTestHelpers.PostNoteAsync(os, convId, $"Channel message #{i:D3}", $"m-{i:D3}", Ct);
         }
 
-        var fullView = await conv.Read();
+        var fullView = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         var allSaid = fullView.Entries.OfType<Said>().ToArray();
         Assert.Equal(315, allSaid.Length);
         Assert.Equal("Channel message #001", allSaid[0].Text);
         Assert.Equal("Channel message #150", allSaid[149].Text);
         Assert.Equal("Channel message #315", allSaid[314].Text);
 
-        var tailView = await conv.Read(sinceRevision: fullView.Revision - 5);
+        var tailView = await UnitChatTestHelpers.ReadThreadAsync(os, convId, sinceRevision: fullView.Revision - 5, ct: Ct);
         Assert.Equal(5, tailView.Entries.Length);
 
-        await conv.React(EntryIds.Post("m-005"), "🔥");
-        var afterArchivedReact = await conv.Read();
+        await UnitChatTestHelpers.ReactMessageAsync(os, convId, EntryIds.Post("m-005").Value, "🔥", ct: Ct);
+        var afterArchivedReact = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         var msg5 = afterArchivedReact.Entries.OfType<Said>().Single(s => s.Id == EntryIds.Post("m-005"));
         Assert.Contains(msg5.Reactions ?? [], static r => r.Emoji == "🔥");
     }
@@ -57,8 +56,7 @@ public sealed class SpacesAndCasPaginationFacts
         await using var os = CreateSpacesTestOs(cas);
 
         using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner));
-        var chat = TestChatShelf.For(os, OwnerBrain);
-        var room = await chat.CreateRoom("Sub-thread & GI Lab", [], includeAssistant: true, ct: Ct);
+        var room = await UnitChatTestHelpers.CreateRoomAsync(os, OwnerBrain, "Sub-thread & GI Lab", [], includeAssistant: true, ct: Ct);
 
         // 1. Mention & RichEmbed parser coverage
         var mentions = ChatMentionAndEmbedParser.ParseMentions("Hey @ino @here and @alice check @ino!");
@@ -75,17 +73,17 @@ public sealed class SpacesAndCasPaginationFacts
         Assert.Contains(embeds, static e => e.Kind == RichEmbedKind.CiRun && e.TargetId == "run-7");
 
         // 2. Multi-level sub-thread replies resolve ThreadRootEntryId & ThreadReplyCount
-        await chat.SendMessage(room.Id, "Root architectural proposal", clientMessageId: "root-msg", ct: Ct);
-        var page1 = await chat.GetThread(room.Id, ct: Ct);
+        await UnitChatTestHelpers.SendShelfMessageAsync(os, OwnerBrain, room.Id, "Root architectural proposal", clientMessageId: "root-msg", ct: Ct);
+        var page1 = await UnitChatTestHelpers.GetShelfThreadAsync(os, OwnerBrain, room.Id, ct: Ct);
         var rootEntryId = Assert.Single(page1.Messages, static m => m.Text == "Root architectural proposal").EntryId;
 
-        await chat.SendMessage(room.Id, "First thread reply", clientMessageId: "reply-msg-1", replyToEntryId: rootEntryId, ct: Ct);
-        var page2 = await chat.GetThread(room.Id, ct: Ct);
+        await UnitChatTestHelpers.SendShelfMessageAsync(os, OwnerBrain, room.Id, "First thread reply", clientMessageId: "reply-msg-1", replyToEntryId: rootEntryId, ct: Ct);
+        var page2 = await UnitChatTestHelpers.GetShelfThreadAsync(os, OwnerBrain, room.Id, ct: Ct);
         var reply1EntryId = Assert.Single(page2.Messages, static m => m.Text == "First thread reply").EntryId;
 
-        await chat.SendMessage(room.Id, "Nested reply inside thread", clientMessageId: "reply-msg-2", replyToEntryId: reply1EntryId, ct: Ct);
+        await UnitChatTestHelpers.SendShelfMessageAsync(os, OwnerBrain, room.Id, "Nested reply inside thread", clientMessageId: "reply-msg-2", replyToEntryId: reply1EntryId, ct: Ct);
 
-        var threadPage = await chat.GetThread(room.Id, ct: Ct);
+        var threadPage = await UnitChatTestHelpers.GetShelfThreadAsync(os, OwnerBrain, room.Id, ct: Ct);
         var rootDto = Assert.Single(threadPage.Messages, m => m.EntryId == rootEntryId);
         var reply1Dto = Assert.Single(threadPage.Messages, m => m.EntryId == reply1EntryId);
         var reply2Dto = Assert.Single(threadPage.Messages, static m => m.Text == "Nested reply inside thread");
@@ -95,14 +93,17 @@ public sealed class SpacesAndCasPaginationFacts
         Assert.Equal(rootEntryId, reply2Dto.ThreadRootEntryId);
 
         // 3. Seed an assistant turn with a GiTurnReceipt and verify 👍, ❌, and 🧠 reactions wire to GiTurnReceipt + IBrainMemory
-        var convEntry = await chat.Get(room.Id);
+        var convEntry = await UnitChatTestHelpers.GetShelfEntryAsync(os, OwnerBrain, room.Id, Ct);
         var convId = ChatWorkspaceDomain.ResolveConversationNeuronId(OwnerBrain, room.Id, convEntry);
-        var conv = TestChatThread.For(os, convId);
-        var assistantEntry = await conv.PostReply("ino", "CAS pages seal 100-entry Merkle chunks into SHA-256 storage.", cards: null, ct: Ct);
+        await UnitChatTestHelpers.PostReplyAsync(os, convId, "ino", "CAS pages seal 100-entry Merkle chunks into SHA-256 storage.", Ct);
+        var afterReply = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
+        var assistantEntry = afterReply.Entries.OfType<Said>().Last(static s => s.Text.Contains("CAS pages seal", StringComparison.Ordinal));
         var replyEntryId = assistantEntry.Id.Value;
         var turnRunId = EntryIds.RunOf(assistantEntry.Id) ?? replyEntryId;
 
-        await conv.AttachGiReceipt(
+        await UnitChatTestHelpers.AttachGiReceiptAsync(
+            os,
+            convId,
             turnRunId,
             new GiTurnReceipt
             {
@@ -115,19 +116,19 @@ public sealed class SpacesAndCasPaginationFacts
             Ct);
 
         // 👍 marks OutcomeStatus = ConfirmedPositive and observes +1.0f in IResonanceField
-        await chat.ReactMessage(room.Id, replyEntryId, "👍", remove: false, ct: Ct);
-        var afterThumbsUp = await conv.Read();
+        await UnitChatTestHelpers.ReactShelfMessageAsync(os, OwnerBrain, room.Id, replyEntryId, "👍", remove: false, ct: Ct);
+        var afterThumbsUp = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         var assistantSaid = afterThumbsUp.Entries.OfType<Said>().Single(s => s.Id.Value == replyEntryId);
         Assert.Equal("ConfirmedPositive", assistantSaid.GiReceipt?.OutcomeStatus);
 
         // ❌ marks OutcomeStatus = InhibitedNegative and emits -1.0f inhibition in IResonanceField
-        await chat.ReactMessage(room.Id, replyEntryId, "❌", remove: false, ct: Ct);
-        var afterInhibit = await conv.Read();
+        await UnitChatTestHelpers.ReactShelfMessageAsync(os, OwnerBrain, room.Id, replyEntryId, "❌", remove: false, ct: Ct);
+        var afterInhibit = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         assistantSaid = afterInhibit.Entries.OfType<Said>().Single(s => s.Id.Value == replyEntryId);
         Assert.Equal("InhibitedNegative", assistantSaid.GiReceipt?.OutcomeStatus);
 
         // 🧠 pins message insight into IBrainMemory
-        await chat.ReactMessage(room.Id, replyEntryId, "🧠", remove: false, ct: Ct);
+        await UnitChatTestHelpers.ReactShelfMessageAsync(os, OwnerBrain, room.Id, replyEntryId, "🧠", remove: false, ct: Ct);
         var memory = os.Brain.Get<IBrainMemory>(IBrainMemory.DefaultKey);
         var hits = await memory.SearchMemory("Merkle chunks", ct: Ct);
         Assert.Contains(hits, static h => h.Snippet.Contains("Merkle chunks", StringComparison.OrdinalIgnoreCase)

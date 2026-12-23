@@ -173,15 +173,15 @@ public sealed partial class ModelsSettingsDomain(
         return status ?? (saved > 0 ? $"Saved {saved} API key(s) to Vault." : null);
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ConnectInferenceNodeAsync(SettingsTurn turn, SettingsAppState state, Submitted submitted)
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ConnectInferenceNodeAsync(
+        SettingsTurn turn, SettingsAppState state, IReadOnlyDictionary<string, string>? values, IReadOnlyDictionary<string, string>? secretRefs)
     {
-        ArgumentNullException.ThrowIfNull(submitted);
         if (turn.BrainId is not { Value.Length: > 0 } brain)
         {
             return (state, SettingsActionResult.Refused(new Rejected("connect-inference-node", ["brain_required"], ["A signed-in brain is required to connect an inference server."])));
         }
 
-        string Val(string k) => submitted.Values is not null && submitted.Values.TryGetValue(k, out var v) ? v?.Trim() ?? string.Empty : string.Empty;
+        string Val(string k) => values is not null && values.TryGetValue(k, out var v) ? v?.Trim() ?? string.Empty : string.Empty;
         var url = Val("url");
         if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var parsed) || parsed.Scheme is not ("http" or "https"))
         {
@@ -190,7 +190,7 @@ public sealed partial class ModelsSettingsDomain(
 
         var slug = NormalizeSlug(string.IsNullOrWhiteSpace(Val("name")) ? parsed.Host : Val("name"));
         var displayTitle = string.IsNullOrWhiteSpace(Val("title")) ? slug : Val("title");
-        var secretRef = submitted.SecretRefs is not null && submitted.SecretRefs.TryGetValue("token", out var sr) && !string.IsNullOrWhiteSpace(sr) ? sr.Trim() : null;
+        var secretRef = secretRefs is not null && secretRefs.TryGetValue("token", out var sr) && !string.IsNullOrWhiteSpace(sr) ? sr.Trim() : null;
         return await ConfigureInferenceNodeAsync(turn, state, brain, slug, displayTitle, url, secretRef);
     }
 

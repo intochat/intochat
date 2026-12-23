@@ -8,8 +8,7 @@ internal static class BundleDetailRenderer
         SkillBundle bundle,
         MarketplaceAppState state,
         HashSet<string> installedSkillSet,
-        HashSet<string> inhibitedSkillSet,
-        ScreenControlKit? controls)
+        HashSet<string> inhibitedSkillSet)
     {
         var m = bundle.Manifest;
         var normId = SkillIdentityMigration.NormalizeId(m.SkillId);
@@ -20,17 +19,17 @@ internal static class BundleDetailRenderer
         var firstScriptId = bundle.Scripts?.FirstOrDefault()?.ScriptId;
         var primaryCta = BuildSkillPrimaryCta(m, bundle.Sha256, isInstalled, isInhibited, isMicroModel, firstScriptId);
         List<Node> secondary = isInstalled
-            ? [DangerButton("Uninstall", "trash-2").Small().Key($"marketplace:uninstall-skill:{m.SkillId}").Sends(new MarketplaceUninstallSkill(m.SkillId)).ToNode()]
+            ? [Kit.Button("Uninstall", new MarketplaceUninstallSkill(m.SkillId), ButtonVariant.DangerSecondary, "trash-2", $"marketplace:uninstall-skill:{m.SkillId}", small: true)]
             : [];
-        var footerStatus = isInstalled
-            ? StatusWord(isInhibited ? StatusKind.Working : StatusKind.Done, isInhibited ? "Paused in your workspace" : $"Installed · v{m.Version} · {CatalogAdapters.FormatBundleSize(m.TotalSizeBytes)}")
-            : MutedText($"Version {m.Version} · {CatalogAdapters.FormatBundleSize(m.TotalSizeBytes)} · Verified by IntoChat").ToNode();
+        Node footerStatus = isInstalled
+            ? new Badge(isInhibited ? "Paused in your workspace" : $"Installed · v{m.Version} · {CatalogAdapters.FormatBundleSize(m.TotalSizeBytes)}", isInhibited ? "working" : "done") { Word = true }
+            : new Text($"Version {m.Version} · {CatalogAdapters.FormatBundleSize(m.TotalSizeBytes)} · Verified by IntoChat") { Tone = "muted" };
 
         var nodes = BuildHeroAndOverview(CatalogAdapters.ResolveCapabilityIcon(m.SkillId, m.Icon), m.Title, m.Publisher, m.Version, pitch, primaryCta, secondary, BuildSkillCapabilities(state, m), footerStatus, state.ShowVerificationDrawer);
         if (state.ShowVerificationDrawer)
         {
             nodes.Add(RenderEvalCertificateCard(bundle, state, isInstalled, isMicroModel, isInhibited));
-            AppendBundleSources(nodes, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules, state.SelectedFile, controls, useFeatureCodeBlock: true);
+            AppendBundleSources(nodes, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules, state.SelectedFile, useFeatureCodeBlock: true);
         }
 
         return VStack(Space.Md, [.. nodes]);
@@ -39,8 +38,7 @@ internal static class BundleDetailRenderer
     internal static Node RenderExperienceDetail(
         ExperienceBundle bundle,
         MarketplaceAppState state,
-        IReadOnlyDictionary<string, InstalledExperienceRecord> installedMap,
-        ScreenControlKit? controls)
+        IReadOnlyDictionary<string, InstalledExperienceRecord> installedMap)
     {
         var m = bundle.Manifest;
         var isInstalled = installedMap.TryGetValue(SkillIdentityMigration.NormalizeId(m.ExperienceId), out var installed);
@@ -49,19 +47,19 @@ internal static class BundleDetailRenderer
         var firstScriptId = installed?.MountedScripts.FirstOrDefault() ?? bundle.Scripts.FirstOrDefault()?.ScriptId;
         var primaryCta = BuildExperiencePrimaryCta(m, bundle.Sha256, isInstalled, hasUpdate, firstScriptId);
         List<Node> secondary = isInstalled
-            ? [DangerButton("Uninstall", "trash-2").Small().Key($"marketplace:uninstall-exp:{m.ExperienceId}").Sends(new MarketplaceUninstallExperience(m.ExperienceId)).ToNode()]
+            ? [Kit.Button("Uninstall", new MarketplaceUninstallExperience(m.ExperienceId), ButtonVariant.DangerSecondary, "trash-2", $"marketplace:uninstall-exp:{m.ExperienceId}", small: true)]
             : [];
         Node[] caps = bundle.RequiredContracts.Length == 0
-            ? [StatusChip(StatusKind.Done, "Runs locally — no extra permissions needed")]
-            : [.. bundle.RequiredContracts.Select(c => (Node)StatusChip(StatusKind.Done, CatalogAdapters.FormatPermissionLabel(c)))];
-        var footerStatus = StatusWord(
-            hasUpdate ? StatusKind.NeedsYou : isInstalled ? StatusKind.Done : StatusKind.Idle,
-            hasUpdate ? "Update available" : isInstalled ? $"Installed · v{installed!.Version}" : $"v{m.Version} · by @{m.Publisher}");
+            ? [StatusPill(StatusKind.Done, "Runs locally — no extra permissions needed")]
+            : [.. bundle.RequiredContracts.Select(c => (Node)StatusPill(StatusKind.Done, CatalogAdapters.FormatPermissionLabel(c)))];
+        var footerStatus = new Badge(
+            hasUpdate ? "Update available" : isInstalled ? $"Installed · v{installed!.Version}" : $"v{m.Version} · by @{m.Publisher}",
+            hasUpdate ? "accent" : isInstalled ? "done" : "neutral") { Word = true };
 
         var nodes = BuildHeroAndOverview(CatalogAdapters.ResolveCapabilityIcon(m.ExperienceId, m.Icon), m.Title, m.Publisher, m.Version, pitch, primaryCta, secondary, caps, footerStatus, state.ShowVerificationDrawer);
         if (state.ShowVerificationDrawer)
         {
-            AppendBundleSources(nodes, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules, state.SelectedFile, controls, useFeatureCodeBlock: false);
+            AppendBundleSources(nodes, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules, state.SelectedFile, useFeatureCodeBlock: false);
         }
 
         return VStack(Space.Md, [.. nodes]);
@@ -72,26 +70,27 @@ internal static class BundleDetailRenderer
         var isInstalled = detail.Status is "installed" or "update";
         var pitch = string.IsNullOrWhiteSpace(detail.Description) ? "Workspace app ready to install." : detail.Description;
         var primaryCta = !isInstalled
-            ? PrimaryButton("Install", "download").Small().Key($"marketplace:install-app:{detail.Publisher}/{detail.App}").Sends(new MarketplaceInstallApp(detail.Publisher, detail.App)).ToNode()
+            ? Kit.Button("Install", new MarketplaceInstallApp(detail.Publisher, detail.App), ButtonVariant.Primary, "download", $"marketplace:install-app:{detail.Publisher}/{detail.App}", small: true)
             : detail.Status == "update" && !string.IsNullOrWhiteSpace(detail.InstalledName)
-                ? PrimaryButton("Update", "arrow-up-circle").Small().Key($"marketplace:update-app:{detail.InstalledName}").Sends(new MarketplaceUpdateApp(detail.InstalledName)).ToNode()
-                : PrimaryButton("Open", "external-link").Small().Key($"marketplace:open-app:{detail.InstalledName ?? detail.App}").WithIntent(IntentKind.OpenWindow, $"os://window/open?app={Uri.EscapeDataString(detail.InstalledName ?? detail.App)}").ToNode();
+                ? Kit.Button("Update", new MarketplaceUpdateApp(detail.InstalledName), ButtonVariant.Primary, "arrow-up-circle", $"marketplace:update-app:{detail.InstalledName}", small: true)
+                : Kit.Button("Open", new Intent(IntentKind.OpenWindow, $"os://window/open?app={Uri.EscapeDataString(detail.InstalledName ?? detail.App)}"), ButtonVariant.Primary, "external-link", $"marketplace:open-app:{detail.InstalledName ?? detail.App}", small: true);
         List<Node> secondary = isInstalled && !string.IsNullOrWhiteSpace(detail.InstalledName) && !ShippedApps.Roots.Contains(detail.InstalledName)
-            ? [DangerButton("Uninstall", "trash-2").Small().Key($"marketplace:uninstall-app:{detail.InstalledName}").Sends(new MarketplaceUninstallApp(detail.InstalledName)).ToNode()]
+            ? [Kit.Button("Uninstall", new MarketplaceUninstallApp(detail.InstalledName), ButtonVariant.DangerSecondary, "trash-2", $"marketplace:uninstall-app:{detail.InstalledName}", small: true)]
             : [];
         string[] reqRights = [.. detail.Requires?.Capabilities ?? [], .. detail.Requires?.SemanticTypes ?? [], .. detail.Requires?.Connectors ?? [], .. detail.Requires?.Secrets ?? []];
         Node[] caps = reqRights.Length == 0
-            ? [StatusChip(StatusKind.Done, "Runs locally — no extra permissions needed")]
-            : [.. reqRights.Select(r => (Node)StatusChip(StatusKind.Done, CatalogAdapters.FormatPermissionLabel(r)))];
+            ? [StatusPill(StatusKind.Done, "Runs locally — no extra permissions needed")]
+            : [.. reqRights.Select(r => (Node)StatusPill(StatusKind.Done, CatalogAdapters.FormatPermissionLabel(r)))];
         var icon = string.IsNullOrWhiteSpace(detail.App) ? "app-window" : detail.App.Trim().ToLowerInvariant();
-        return VStack(Space.Md)[
+        return VStack(
+            Space.Md,
             RenderStoreHero(icon, detail.Title, $"by @{detail.Publisher} · v{detail.LatestVersion ?? "1.0.0"}", pitch, primaryCta, secondary, $"{detail.Title} actions"),
-            Card("What it does", $"Capabilities included in {detail.Title}")[
-                Text(pitch),
-                OverflowSafeActionRow(caps, maxVisible: 4, overflowLabel: "Capabilities", automationName: "App capabilities"),
-                MutedText(isInstalled ? $"Installed · v{detail.InstalledVersion ?? detail.LatestVersion ?? "1.0.0"}" : $"Latest version · v{detail.LatestVersion ?? "1.0.0"}")
-            ]
-        ];
+            new Card("What it does", $"Capabilities included in {detail.Title}",
+            [
+                new Text(pitch),
+                new ActionRowNode(caps, MaxVisible: 4, OverflowLabel: "Capabilities", AutomationName: "App capabilities"),
+                new Text(isInstalled ? $"Installed · v{detail.InstalledVersion ?? detail.LatestVersion ?? "1.0.0"}" : $"Latest version · v{detail.LatestVersion ?? "1.0.0"}") { Tone = "muted" }
+            ]));
     }
 
     private static List<Node> BuildHeroAndOverview(
@@ -100,37 +99,37 @@ internal static class BundleDetailRenderer
         =>
         [
             RenderStoreHero(icon, title, $"by @{publisher} · v{version}", pitch, primaryCta, secondary, $"{title} actions"),
-            Card("What it does", $"Capabilities included in {title}")[
-                Text(pitch),
-                OverflowSafeActionRow(capabilities, maxVisible: 4, overflowLabel: "Capabilities", automationName: "What it does capabilities"),
+            new Card("What it does", $"Capabilities included in {title}",
+            [
+                new Text(pitch),
+                new ActionRowNode(capabilities, MaxVisible: 4, OverflowLabel: "Capabilities", AutomationName: "What it does capabilities"),
                 footerStatus
-            ],
-            GhostButton(drawerOpen ? "Hide Developer Details & Source" : "Developer Details & Source", drawerOpen ? "chevron-up" : "chevron-down")
-                .Small().Key("marketplace:toggle-verification-drawer").Sends(new MarketplaceToggleVerificationDrawer()).ToNode(),
+            ]),
+            Kit.Button(drawerOpen ? "Hide Developer Details & Source" : "Developer Details & Source", new MarketplaceToggleVerificationDrawer(), ButtonVariant.Ghost, drawerOpen ? "chevron-up" : "chevron-down", "marketplace:toggle-verification-drawer", small: true),
         ];
 
     private static Node BuildSkillPrimaryCta(SkillManifest m, string sha, bool installed, bool inhibited, bool micro, string? scriptId)
         => !installed
-            ? PrimaryButton("Install", "download").Small().Key($"marketplace:install-skill:{m.SkillId}").Sends(new MarketplaceInstallSkill(m.SkillId, sha)).ToNode()
+            ? Kit.Button("Install", new MarketplaceInstallSkill(m.SkillId, sha), ButtonVariant.Primary, "download", $"marketplace:install-skill:{m.SkillId}", small: true)
             : !micro && !string.IsNullOrWhiteSpace(scriptId)
-                ? PrimaryButton("Open", "external-link").Small().Key("marketplace:open-in-creator").WithIntent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(scriptId)}").ToNode()
-                : PrimaryButton(inhibited ? "Paused" : "Installed", inhibited ? "pause-circle" : "check").Small().Key($"marketplace:installed-skill:{m.SkillId}").Sends(new MarketplaceRefresh()).ToNode();
+                ? Kit.Button("Open", new Intent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(scriptId)}"), ButtonVariant.Primary, "external-link", "marketplace:open-in-creator", small: true)
+                : Kit.Button(inhibited ? "Paused" : "Installed", new MarketplaceRefresh(), ButtonVariant.Primary, inhibited ? "pause-circle" : "check", $"marketplace:installed-skill:{m.SkillId}", small: true);
 
     private static Node BuildExperiencePrimaryCta(ExperienceManifest m, string sha, bool installed, bool hasUpdate, string? scriptId)
         => !installed
-            ? PrimaryButton("Install", "download").Small().Key($"marketplace:install-exp:{m.ExperienceId}").Sends(new MarketplaceOpenExperienceConsent(m.ExperienceId, sha)).ToNode()
+            ? Kit.Button("Install", new MarketplaceOpenExperienceConsent(m.ExperienceId, sha), ButtonVariant.Primary, "download", $"marketplace:install-exp:{m.ExperienceId}", small: true)
             : hasUpdate
-                ? PrimaryButton("Update", "arrow-up-circle").Small().Key($"marketplace:update-exp:{m.ExperienceId}").Sends(new MarketplaceOpenExperienceConsent(m.ExperienceId, sha)).ToNode()
+                ? Kit.Button("Update", new MarketplaceOpenExperienceConsent(m.ExperienceId, sha), ButtonVariant.Primary, "arrow-up-circle", $"marketplace:update-exp:{m.ExperienceId}", small: true)
                 : !string.IsNullOrWhiteSpace(scriptId)
-                    ? PrimaryButton("Open", "external-link").Small().Key("marketplace:open-in-creator").WithIntent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(scriptId)}").ToNode()
-                    : PrimaryButton("Installed", "check").Small().Key($"marketplace:installed-exp:{m.ExperienceId}").Sends(new MarketplaceRefresh()).ToNode();
+                    ? Kit.Button("Open", new Intent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(scriptId)}"), ButtonVariant.Primary, "external-link", "marketplace:open-in-creator", small: true)
+                    : Kit.Button("Installed", new MarketplaceRefresh(), ButtonVariant.Primary, "check", $"marketplace:installed-exp:{m.ExperienceId}", small: true);
 
     private static Node[] BuildSkillCapabilities(MarketplaceAppState state, SkillManifest m)
     {
         var reqs = m.RequiredEntityContracts ?? [];
         if (reqs.Length == 0)
         {
-            return [StatusChip(StatusKind.Done, "Runs locally — no extra permissions needed")];
+            return [StatusPill(StatusKind.Done, "Runs locally — no extra permissions needed")];
         }
 
         var bound = new HashSet<string>(state.BoundEntities ?? [], StringComparer.OrdinalIgnoreCase);
@@ -139,7 +138,7 @@ internal static class BundleDetailRenderer
         {
             var ok = bound.Contains(c) && !missing.Contains(c);
             var label = CatalogAdapters.FormatPermissionLabel(c);
-            return (Node)StatusChip(ok ? StatusKind.Done : StatusKind.Error, ok ? $"Connected · {label}" : $"Needs access · {label}");
+            return (Node)StatusPill(ok ? StatusKind.Done : StatusKind.Error, ok ? $"Connected · {label}" : $"Needs access · {label}");
         })];
     }
 
@@ -151,27 +150,28 @@ internal static class BundleDetailRenderer
         var devActions = new List<Node>();
         if (isInstalled && isMicroModel && !isInhibited)
         {
-            devActions.Add(GhostButton("Pause (-1.0f)", "pause-circle").Small().Key($"marketplace:inhibit-skill:{m.SkillId}").Sends(new MarketplaceInhibitSkill(m.SkillId)).ToNode());
+            devActions.Add(Kit.Button("Pause (-1.0f)", new MarketplaceInhibitSkill(m.SkillId), ButtonVariant.Ghost, "pause-circle", $"marketplace:inhibit-skill:{m.SkillId}", small: true));
         }
 
-        devActions.Add(GhostButton("Share via Mesh", "share-2").Small().Key($"marketplace:share-skill:{m.SkillId}").Sends(new MarketplaceShareSkill(m.SkillId, state.ShareTargetPeerId)).ToNode());
-        devActions.Add(GhostButton("Publish Skill", "upload").Small().Key("marketplace:publish-skill").Sends(new MarketplacePublishSkill(m.SkillId, m.Version)).ToNode());
-        return Card("EvalCertificate & :7443 Mesh", "Cryptographic verification, quality metrics, and peer-to-peer Mesh distribution.")[
-            RecordCard("EvalCertificate", m.Title,
+        devActions.Add(Kit.Button("Share via Mesh", new MarketplaceShareSkill(m.SkillId, state.ShareTargetPeerId), ButtonVariant.Ghost, "share-2", $"marketplace:share-skill:{m.SkillId}", small: true));
+        devActions.Add(Kit.Button("Publish Skill", new MarketplacePublishSkill(m.SkillId, m.Version), ButtonVariant.Ghost, "upload", "marketplace:publish-skill", small: true));
+        return new Card("EvalCertificate & :7443 Mesh", "Cryptographic verification, quality metrics, and peer-to-peer Mesh distribution.",
+        [
+            new DataTable($"EvalCertificate · {m.Title}", ["Metric", "Value"],
             [
-                new("SHA-256", CatalogAdapters.ShortSha(bundle.Sha256)),
-                new("Held-out Pass@1", $"{cert.HeldOutPassAt1:P0} (baseline {cert.BaselinePassAt1:P0})"),
-                new("Calibration ECE", $"{cert.ExpectedCalibrationError:F3}"),
-                new("Quality Checks", $"{cert.BddPassedCount}/{cert.BddTotalCount} passed"),
-                new(":7443 Mesh", sharedCount > 0 ? $"Shared with {sharedCount} peer(s)" : "Ready to share over :7443 Mesh"),
+                ["SHA-256", CatalogAdapters.ShortSha(bundle.Sha256)],
+                ["Held-out Pass@1", $"{cert.HeldOutPassAt1:P0} (baseline {cert.BaselinePassAt1:P0})"],
+                ["Calibration ECE", $"{cert.ExpectedCalibrationError:F3}"],
+                ["Quality Checks", $"{cert.BddPassedCount}/{cert.BddTotalCount} passed"],
+                [":7443 Mesh", sharedCount > 0 ? $"Shared with {sharedCount} peer(s)" : "Ready to share over :7443 Mesh"],
             ]),
-            OverflowSafeActionRow(devActions, maxVisible: 3, overflowLabel: "Developer", automationName: "Developer actions")
-        ];
+            new ActionRowNode(devActions, MaxVisible: 3, OverflowLabel: "Developer", AutomationName: "Developer actions")
+        ]);
     }
 
     private static void AppendBundleSources(
         List<Node> nodes, IReadOnlyList<ExperienceBehaviorScript>? scripts, IReadOnlyList<ExperienceFeatureFile>? features,
-        ExperienceOwnerRule[]? rules, string? selectedFile, ScreenControlKit? controls, bool useFeatureCodeBlock)
+        ExperienceOwnerRule[]? rules, string? selectedFile, bool useFeatureCodeBlock)
     {
         var files = new List<(string Key, string Label, string Content, string Language)>();
         foreach (var s in scripts ?? [])
@@ -188,40 +188,33 @@ internal static class BundleDetailRenderer
         {
             var active = files.FirstOrDefault(f => string.Equals(f.Key, selectedFile, StringComparison.Ordinal));
             if (string.IsNullOrEmpty(active.Key)) { active = files[0]; }
-            if (files.Count > 1) { nodes.Add(RenderFileTabs(files, active.Key, controls)); }
-            nodes.Add(useFeatureCodeBlock
-                ? CodeFeatureBlock(active.Label, active.Content, language: active.Language, showLineNumbers: true, allowCopy: true, maxHeight: 420, automationName: active.Label)
-                : CodeBlock(active.Label, active.Content, language: active.Language, maxHeight: 480));
+            if (files.Count > 1) { nodes.Add(RenderFileTabs(files, active.Key)); }
+            nodes.Add(new CodeBlockNode(active.Content, active.Language, active.Label, ShowLineNumbers: true, AllowCopy: true, MaxHeight: useFeatureCodeBlock ? 420 : 480, AutomationName: active.Label));
         }
 
         if (rules is { Length: > 0 })
         {
-            nodes.Add(Table("Standing Rules", ["Subject", "Rule", "Importance"], [.. rules.Select(static r => (IReadOnlyList<string>)[r.Subject, r.RuleText, $"{r.Importance}"])]));
+            nodes.Add(new DataTable("Standing Rules", ["Subject", "Rule", "Importance"], [.. rules.Select(static r => (IReadOnlyList<string>)[r.Subject, r.RuleText, $"{r.Importance}"])]));
         }
     }
 
-    private static Node RenderFileTabs(List<(string Key, string Label, string Content, string Language)> files, string activeKey, ScreenControlKit? controls)
-    {
-        if (controls is { } uiTabs)
-        {
-            return uiTabs.Tabs("marketplace:files", [.. files.Select(f => new TabStripItem(f.Key, f.Label, Icon: f.Language == "csharp" ? "code" : Icons.FileText))], selectedId: activeKey, onSelect: Sends(new MarketplaceSelectFile()));
-        }
-
-        return OverflowSafeActionRow(
-            [.. files.Select(f => (string.Equals(f.Key, activeKey, StringComparison.Ordinal) ? PrimaryButton(f.Label, "code") : GhostButton(f.Label, "code")).Small().Key($"marketplace:file:{f.Key}").Sends(new MarketplaceSelectFile(f.Key)).ToNode())],
-            maxVisible: 4, overflowLabel: "Files", automationName: "Skill files");
-    }
+    private static Node RenderFileTabs(List<(string Key, string Label, string Content, string Language)> files, string activeKey)
+        => new Tabs(
+            "marketplace:files",
+            activeKey,
+            [.. files.Select(f => new TabStripItem(f.Key, f.Label, Icon: f.Language == "csharp" ? "code" : Icons.FileText))],
+            Sends(new MarketplaceSelectFile()));
 
     private static Surface RenderStoreHero(string icon, string title, string subtitle, string pitch, Node primaryCta, IReadOnlyList<Node> secondaryActions, string automationName)
     {
         var actionRow = new List<Node> { primaryCta };
         actionRow.AddRange(secondaryActions);
-        var headerRow = HStack(Space.Md)[
-            Lottie(MotionAssets.SkillMastery, width: 44, height: 44, loop: false, autoplay: false, fallbackIcon: string.IsNullOrWhiteSpace(icon) ? "sparkles" : icon, automationName: $"{title} icon"),
-            VStack(Space.Xs)[new Heading(title, 3, subtitle), Text(pitch)],
-            FlexSpacer(),
-            OverflowSafeActionRow(actionRow, maxVisible: 2, overflowLabel: "More", alignment: "end", automationName: automationName)
-        ];
+        var headerRow = HStack(
+            Space.Md,
+            new LottieNode(MotionAssets.SkillMastery, Width: 44, Height: 44, Loop: false, Autoplay: false, FallbackIcon: string.IsNullOrWhiteSpace(icon) ? "sparkles" : icon, AutomationName: $"{title} icon"),
+            VStack(Space.Xs, new Heading(title, 3, subtitle), new Text(pitch)),
+            new Spacer(0),
+            new ActionRowNode(actionRow, MaxVisible: 2, OverflowLabel: "More", Alignment: "end", AutomationName: automationName));
         return new Surface([headerRow], SurfaceKind.Subtle, Padding: 14);
     }
 }

@@ -216,7 +216,7 @@ internal sealed class LlmNeuron(IServiceProvider? services = null) : IntoChat.Ne
     {
         if (selection is not null) { return selection; }
         var unnamed = FullKey == ModelAddress.Key(BrainKey);
-        var hasProfile = services?.GetService<ModelCatalog>()?.HasProfile(Id.Key) ?? services?.GetService<IModelInference>()?.HasProfile(Id.Key) ?? false;
+        var hasProfile = ModelCatalog.HasProfile() || (services?.GetService<IModelInference>()?.HasProfile(Id.Key) ?? false);
         return unnamed || (PinnedModel is not null && !hasProfile) ? null : new(Id.Key);
     }
 }

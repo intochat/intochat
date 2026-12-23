@@ -144,11 +144,41 @@ internal static partial class SkillPackagerHelpers
             var ruleId = $"rule:screen:{SanitizeFilePart(screenKey)}";
             if (!rules.Any(r => string.Equals(r.RuleId, ruleId, StringComparison.OrdinalIgnoreCase)))
             {
-                rules.Add(new(ruleId, SkillActivationPipeline.BuildScreenRoutingRuleExpression(screenKey, normalizedSkillId), 1,
+                rules.Add(new(ruleId, BuildScreenRoutingRuleExpression(screenKey, normalizedSkillId), 1,
                     [new("screenKey", screenKey), new("skillId", normalizedSkillId)], 0.98f, 1, [skillAnchor, screenAnchor]));
             }
         }
         return expertise with { Zettels = [.. zettels], Rules = [.. rules] };
+    }
+
+    public static bool IsForbiddenScreenKey(string? screenKey)
+        => string.IsNullOrWhiteSpace(screenKey)
+           || ShippedApps.Roots.Contains(screenKey.Trim())
+           || screenKey.Trim().StartsWith("settings", StringComparison.OrdinalIgnoreCase)
+           || screenKey.Trim().StartsWith("app.", StringComparison.OrdinalIgnoreCase);
+
+    public static string BuildScreenRoutingRuleExpression(string screenKey, string skillId)
+        => $"screen == \"{screenKey}\" => skill:{skillId}";
+
+    public static bool ValidateGherkinStructure(string? content, out string? error)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            error = "BDD feature content is empty.";
+            return false;
+        }
+        if (!content.Contains("Feature:", StringComparison.OrdinalIgnoreCase))
+        {
+            error = "Missing 'Feature:' header.";
+            return false;
+        }
+        if (IntoChat.Apps.Skills.SkillSigningAndWeightCodec.CountGherkinScenarios(content) == 0)
+        {
+            error = "No 'Scenario:' or 'Scenario Outline:' block found.";
+            return false;
+        }
+        error = null;
+        return true;
     }
 
     public static string SanitizeFilePart(string raw)

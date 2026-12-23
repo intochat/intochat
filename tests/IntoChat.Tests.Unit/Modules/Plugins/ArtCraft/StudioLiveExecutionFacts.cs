@@ -1,11 +1,7 @@
-using System.Net.WebSockets;
-using System.Text;
-using System.Text.Json;
 using IntoChat.Testing;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.ArtCraft;
-using IntoChat.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
@@ -68,118 +64,5 @@ public sealed class StudioLiveExecutionFacts
     private sealed class StubCallerAmbient(IntoChat.Access.Caller? current) : IntoChat.Access.ICallerAmbient
     {
         public IntoChat.Access.Caller? Current => current;
-    }
-
-    [Fact]
-    public async Task ArtCraftStudioNeuron_EditDocument_ResolvesNativeCliAndPublishesDocumentUpdate()
-    {
-        var tempDir = Directory.CreateTempSubdirectory("native-studio-cli-");
-        var previousPath = Environment.GetEnvironmentVariable("PATH");
-        try
-        {
-            await File.WriteAllTextAsync(Path.Combine(tempDir.FullName, OperatingSystem.IsWindows() ? "gridcraft-cli.exe" : "gridcraft-cli"), "stub", Ct);
-            Environment.SetEnvironmentVariable("PATH", tempDir.FullName + Path.PathSeparator + previousPath);
-            await AssertNativeCliEditPublishesSinkAsync();
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("PATH", previousPath);
-            Directory.Delete(tempDir.FullName, recursive: true);
-        }
-    }
-
-    private async Task AssertNativeCliEditPublishesSinkAsync()
-    {
-        var sink = new RecordingSink();
-        var services = new ServiceCollection()
-            .AddSingleton<IStudio3dDocumentSink>(sink)
-            .AddSingleton<IProcess3dCommandRunner>(new FakeCliRunner())
-            .BuildServiceProvider();
-        await using var os = TestHost.Local(o => { o.DefaultBrain = OwnerBrain; o.Services = services; });
-        os.Register<ArtCraftStudioNeuron>();
-        using var _ = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
-
-        var studio = os.Brain.Get<IArtCraftStudio>(IArtCraftStudio.StudioKey);
-        var result = await studio.EditDocument("gridcraft", "/work/sales.csv", "formula.add", "{\"col\":\"Profit\"}", "/work/sales.out.csv", ct: Ct);
-
-        Assert.Equal("gridcraft", result.App);
-        Assert.Equal("/work/sales.out.csv", result.OutputDocument);
-        Assert.Equal(("owner", "gridcraft", "/work/sales.out.csv"), Assert.Single(sink.Events));
-    }
-
-    [Fact]
-    public async Task PageToolsNeuron_RoutesFirstPartyLoopbackWebViewRpcWithoutPlaywrightContainer()
-    {
-        var ws = new StubLoopbackWebSocket();
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var pumpTask = StudioLoopbackWebViewRpc.RegisterWebSocketSessionAsync("owner", "gridcraft", "win-1", ws, cts.Token);
-        try
-        {
-            await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
-            os.Register<PageToolsNeuron>();
-            using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
-
-            var pageTools = os.Brain.Get<IPageTools>("gridcraft");
-            _ = await pageTools.Configure(new PageToolsSpec("GridCraft", "loopback", "gridcraft"), Ct);
-            var res = await pageTools.Run("execute", "{\"command\":\"cell.set\",\"params\":{\"cell\":\"B2\"}}", Ct);
-
-            Assert.False(res.IsError);
-            Assert.Contains("cell-updated", res.Text, StringComparison.Ordinal);
-        }
-        finally
-        {
-            cts.Cancel();
-            await pumpTask;
-        }
-    }
-
-    private sealed class RecordingSink : IStudio3dDocumentSink
-    {
-        public List<(string Brain, string Studio, string Path)> Events { get; } = [];
-        public void OnDocumentExported(string brain, string studioId, string documentPath, string? revision = null)
-            => Events.Add((brain, studioId, documentPath));
-    }
-
-    private sealed class FakeCliRunner : IProcess3dCommandRunner
-    {
-        public Task<Process3dOutput> RunAsync(Process3dInvocation invocation, CancellationToken ct = default)
-            => Task.FromResult(new Process3dOutput(0, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"isError\":false}}\n", string.Empty));
-    }
-
-    private sealed class StubLoopbackWebSocket : WebSocket
-    {
-        private readonly Queue<byte[]> _responses = new();
-        private readonly SemaphoreSlim _signal = new(0);
-        private WebSocketState _state = WebSocketState.Open;
-
-        public override WebSocketCloseStatus? CloseStatus => null;
-        public override string? CloseStatusDescription => null;
-        public override WebSocketState State => _state;
-        public override string? SubProtocol => null;
-
-        public override void Abort() => _state = WebSocketState.Aborted;
-        public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken ct) { _state = WebSocketState.Closed; return Task.CompletedTask; }
-        public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken ct) => CloseAsync(closeStatus, statusDescription, ct);
-        public override void Dispose() => _signal.Dispose();
-
-        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken ct)
-        {
-            using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(buffer));
-            var id = doc.RootElement.GetProperty("requestId").GetString()!;
-            var reply = JsonSerializer.SerializeToUtf8Bytes(new LoopbackRpcResponse(id, true, "{\"ok\":true,\"status\":\"cell-updated\"}"), StudioLoopbackRpcJsonContext.Default.LoopbackRpcResponse);
-            lock (_responses) { _responses.Enqueue(reply); }
-            _signal.Release();
-            return Task.CompletedTask;
-        }
-
-        public override async Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken ct)
-        {
-            try { await _signal.WaitAsync(ct); }
-            catch (OperationCanceledException) { return new WebSocketReceiveResult(0, WebSocketMessageType.Close, true); }
-            byte[] next;
-            lock (_responses) { next = _responses.Dequeue(); }
-            next.AsSpan().CopyTo(buffer.AsSpan());
-            return new WebSocketReceiveResult(next.Length, WebSocketMessageType.Text, true);
-        }
     }
 }

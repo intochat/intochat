@@ -34,18 +34,12 @@ void main() {
   }
 
   group('NodeRenderer.fills & full-height viewport stretching', () {
-    test('BrainSceneNode, WebBrowserNode, full-viewport NeuronRef, and single-viewport containers fill bounded height', () {
-      final brain = Node.fromJson({
-        'kind': 'brainScene',
-        'nodes': const <Map<String, dynamic>>[],
-        'synapses': const <Map<String, dynamic>>[],
-      });
+    test('WebBrowserNode, full-viewport NeuronRef, and single-viewport containers fill bounded height', () {
       final browser = Node.fromJson({
         'kind': 'webBrowser',
         'key': 'aspire-browser',
         'url': 'https://example.test',
       });
-      expect(NodeRenderer.fills(brain), isTrue);
       expect(NodeRenderer.fills(browser), isTrue);
 
       for (final refKind in ['viewport', 'webbrowser']) {
@@ -77,19 +71,6 @@ void main() {
       });
       expect(NodeRenderer.fills(columnWithViewport), isTrue);
 
-      final surfaceWithScene = Node.fromJson({
-        'kind': 'surface',
-        'surfaceKind': 'recessed',
-        'children': [
-          {
-            'kind': 'brainScene',
-            'nodes': const <Map<String, dynamic>>[],
-            'synapses': const <Map<String, dynamic>>[],
-          },
-        ],
-      });
-      expect(NodeRenderer.fills(surfaceWithScene), isTrue);
-
       final ordinaryColumn = Node.fromJson({
         'kind': 'column',
         'children': [
@@ -108,37 +89,6 @@ void main() {
         ],
       });
       expect(NodeRenderer.fills(ordinaryColumn), isFalse);
-    });
-
-    test('resolveEmbeddedBrowserWebUrl resolves root-relative co-hosted paths and preserves security checks', () {
-      expect(
-        resolveEmbeddedBrowserWebUrl(
-          '/orleans#/grains',
-          uiBaseOrigin: 'http://127.0.0.1:19440',
-        ),
-        'http://127.0.0.1:19440/orleans#/grains',
-      );
-      expect(
-        resolveEmbeddedBrowserWebUrl(
-          '/orleans#/overview',
-          fallbackBase: Uri.parse('https://studio.intochat.test:8443/app'),
-        ),
-        'https://studio.intochat.test:8443/orleans#/overview',
-      );
-      expect(
-        resolveEmbeddedBrowserWebUrl(
-          'javascript:alert(1)',
-          uiBaseOrigin: 'http://127.0.0.1:19440',
-        ),
-        'javascript:alert(1)',
-      );
-      expect(
-        resolveEmbeddedBrowserWebUrl(
-          '//evil.example/phish',
-          uiBaseOrigin: 'http://127.0.0.1:19440',
-        ),
-        '//evil.example/phish',
-      );
     });
 
     testWidgets(
@@ -180,7 +130,13 @@ void main() {
         final headerRect = tester.getRect(
           find.byKey(const ValueKey('shell-header-bar')),
         );
-        final browserRect = tester.getRect(find.byType(UiWebBrowser));
+        final browserRect = tester.getRect(
+          find.byKey(
+            const ValueKey(
+              'browser:aspire-browser:https://aspire.example.test/traces',
+            ),
+          ),
+        );
         expect(headerRect.height, lessThanOrEqualTo(52));
         expect(browserRect.height, greaterThanOrEqualTo(900 * 0.80));
         expect(browserRect.width, greaterThanOrEqualTo(1400));
@@ -201,7 +157,18 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(tester.getSize(find.byType(UiWebBrowser)).height, 520);
+        expect(
+          tester
+              .getSize(
+                find.byKey(
+                  const ValueKey(
+                    'browser:unbounded-browser:https://aspire.example.test',
+                  ),
+                ),
+              )
+              .height,
+          520,
+        );
       },
     );
   });

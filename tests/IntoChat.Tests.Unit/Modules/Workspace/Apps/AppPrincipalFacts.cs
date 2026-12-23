@@ -67,7 +67,7 @@ public sealed class AppPrincipalFacts
     public async Task OwnerInitiatedInstallAndDelete_EnsureAndRemoveAppPrincipalCleanly()
     {
         var logs = new RecordingLoggerProvider();
-        await using var harness = await CreateHarnessAsync(logs, ephemeral: null);
+        await using var harness = await CreateHarnessAsync(logs);
 
         const string brainScope = "brain-alice";
         await SeedDurableOwnerAsync(harness.Identity, "alice", "acct-alice", brainScope);

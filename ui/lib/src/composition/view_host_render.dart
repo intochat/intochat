@@ -234,9 +234,6 @@ extension _ViewHostRenderExtension on _ViewHostState {
         : widget.inlineChild
         ? renderedView
         : SingleChildScrollView(primary: false, child: renderedView);
-    final signals = _brainSignals;
-    return signals == null
-        ? rendered
-        : BrainSignals(signals: signals, child: rendered);
+    return rendered;
   }
 }

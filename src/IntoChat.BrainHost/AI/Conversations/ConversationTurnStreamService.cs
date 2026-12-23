@@ -48,10 +48,13 @@ internal sealed class ConversationTurnStreamService(
         if (string.IsNullOrWhiteSpace(summaryMarkdown) || string.IsNullOrWhiteSpace(upTo.Value)) { return; }
         var cleanAgent = string.IsNullOrWhiteSpace(agentHandle) ? Sup.DefaultAgentId : agentHandle.Trim().TrimStart('@');
         var maskedSummary = await Sup.Mask(summaryMarkdown.Trim());
-        if (string.IsNullOrWhiteSpace(maskedSummary) || !State.Log.Any(item => item.Entry.Id == upTo)) { return; }
+        if (string.IsNullOrWhiteSpace(maskedSummary)) { return; }
 
-        var lastSummaryIndex = ConversationLog.LastSummaryIndex(State.Log);
-        if (lastSummaryIndex >= 0 && State.Log[lastSummaryIndex].Entry is Summarized existing && existing.UpTo == upTo) { return; }
+        var log = await ReadEffectiveLogAsync();
+        if (!log.Any(item => item.Entry.Id == upTo)) { return; }
+
+        var lastSummaryIndex = ConversationLog.LastSummaryIndex(log);
+        if (lastSummaryIndex >= 0 && log[lastSummaryIndex].Entry is Summarized existing && existing.UpTo == upTo) { return; }
         var summaryEntry = new Summarized(EntryIds.Summary(Guid.NewGuid().ToString("N")), new Participant.Assistant(cleanAgent), grain.Clock.GetUtcNow(), maskedSummary, upTo);
         await grain.CommitStateAsync(State with { Log = ConversationLog.Append(State.Log, State.Revision + 1, summaryEntry) }, announce: false);
     }
@@ -98,6 +101,32 @@ internal sealed class ConversationTurnStreamService(
             return;
         }
 
+        if (grain.Services?.GetService(typeof(IConversationStore)) is IConversationStore convStore)
+        {
+            var nextRev = State.Revision + 1;
+            var updated = await convStore.UpdateSaidAsync(
+                grain.NeuronIdValue.Brain,
+                grain.ConvId,
+                replyEntryId,
+                nextRev,
+                s => s with { GiReceipt = receipt });
+            if (updated is null && !string.Equals(replyEntryId.Value, cleanId, StringComparison.Ordinal))
+            {
+                updated = await convStore.UpdateSaidAsync(
+                    grain.NeuronIdValue.Brain,
+                    grain.ConvId,
+                    new EntryId(cleanId),
+                    nextRev,
+                    s => s with { GiReceipt = receipt });
+            }
+
+            if (updated is not null)
+            {
+                await grain.CommitStateAsync(State, announce: true, appendNewToStore: false);
+                return;
+            }
+        }
+
         if (grain.Replies.ContainsKey(cleanId) || (State.ActiveRun is { } active && string.Equals(active.RunId, cleanId, StringComparison.Ordinal)))
         {
             grain.PendingGiReceipts[cleanId] = receipt;
@@ -139,23 +168,39 @@ internal sealed class ConversationTurnStreamService(
         await grain.CommitStateAsync(State with { Log = ConversationLog.Append(State.Log, State.Revision + 1, entry) }, announce: true);
     }
 
+    private async Task<LoggedEntry[]> ReadEffectiveLogAsync()
+    {
+        var log = State.Log;
+        if (grain.Services?.GetService(typeof(IConversationStore)) is IConversationStore convStore
+            && await convStore.ReadAsync(grain.NeuronIdValue.Brain, grain.ConvId) is { Length: > 0 } stored)
+        {
+            log = stored.Length >= log.Length
+                ? stored
+                : [.. stored.Concat(log).DistinctBy(static l => l.Entry.Id).OrderBy(static l => l.Revision)];
+        }
+
+        return log;
+    }
+
     private async Task<TurnSlice> BuildAndCommitTurnSliceAsync(string cleanHandle, string? inReplyToId, string replyId, EntryId entryId)
     {
         coordinator.ClearPendingRun(replyId);
         var priorRevision = State.Revision;
+        var log = await ReadEffectiveLogAsync();
+
         var token = cleanHandle.TrimStart('@');
         var seated = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, token, StringComparison.OrdinalIgnoreCase) || string.Equals(a.Definition.Handle?.TrimStart('@'), token, StringComparison.OrdinalIgnoreCase))?.Definition;
-        var currentSaid = !string.IsNullOrWhiteSpace(inReplyToId) ? State.Log.Select(static l => l.Entry).OfType<Said>().LastOrDefault(s => !s.Deleted && string.Equals(s.Id.Value, inReplyToId.Trim(), StringComparison.Ordinal)) : null;
-        if (!string.IsNullOrWhiteSpace(inReplyToId) && State.Log.Any(item => item.Entry.Id == entryId))
+        var currentSaid = !string.IsNullOrWhiteSpace(inReplyToId) ? log.Select(static l => l.Entry).OfType<Said>().LastOrDefault(s => !s.Deleted && string.Equals(s.Id.Value, inReplyToId.Trim(), StringComparison.Ordinal)) : null;
+        if (!string.IsNullOrWhiteSpace(inReplyToId) && log.Any(item => item.Entry.Id == entryId))
         {
             return new TurnSlice(new ReplyHandle(replyId, entryId, cleanHandle, priorRevision), priorRevision, State.TrustPosture, State.Title, seated, currentSaid, null, null, [], AlreadyAnswered: true);
         }
 
-        var summaryIndex = ConversationLog.LastSummaryIndex(State.Log);
-        var (latestSummary, summaryUpTo, startIndex) = summaryIndex >= 0 && State.Log[summaryIndex].Entry is Summarized sum
-            ? (sum.Summary, (EntryId?)sum.UpTo, ConversationLog.CoveredEndIndex(State.Log, summaryIndex) + 1)
+        var summaryIndex = ConversationLog.LastSummaryIndex(log);
+        var (latestSummary, summaryUpTo, startIndex) = summaryIndex >= 0 && log[summaryIndex].Entry is Summarized sum
+            ? (sum.Summary, (EntryId?)sum.UpTo, ConversationLog.CoveredEndIndex(log, summaryIndex) + 1)
             : (null, null, 0);
-        var postSummary = State.Log.Skip(startIndex).Select(static l => l.Entry).Where(e => e is not Summarized && (string.IsNullOrWhiteSpace(inReplyToId) || !string.Equals(e.Id.Value, inReplyToId.Trim(), StringComparison.Ordinal))).ToArray();
+        var postSummary = log.Skip(startIndex).Select(static l => l.Entry).Where(e => e is not Summarized && (string.IsNullOrWhiteSpace(inReplyToId) || !string.Equals(e.Id.Value, inReplyToId.Trim(), StringComparison.Ordinal))).ToArray();
         var (nextState, startedHandle, preCancelled) = AgentRunLifecycle.Begin(State, replyId, entryId, cleanHandle, grain.Clock.GetUtcNow(), TraceContext.Current?.TraceId);
         if (preCancelled) { return new TurnSlice(startedHandle, priorRevision, State.TrustPosture, State.Title, seated, currentSaid, latestSummary, summaryUpTo, postSummary); }
         grain.Replies[replyId] = new ConversationReplyBuffer(cleanHandle, entryId);

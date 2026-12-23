@@ -42,6 +42,9 @@ public sealed record DevUiAppState(
     }
 
     [JsonIgnore]
+    public Rejected? LastRejection { get; init; }
+
+    [JsonIgnore]
     public bool ValidDashboardBaseInvariant => IsValidDashboardBase(DashboardBase);
 
     [JsonIgnore]

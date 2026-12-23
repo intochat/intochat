@@ -50,14 +50,15 @@ internal sealed class ConnectionsSection : ISettingsSection
         ]));
 
         var deviceCount = (context.App.Devices.EnrolledDevices ?? []).Length;
-        var summary = new SettingsCustomField(_ => Grid(3, Space.Sm)[
-            MetricTile("conn-accounts-kpi", "settings", "Connected Accounts", $"{connectedCount}", delta: $"{accounts.Length} total", deltaTone: connectedCount > 0 ? "done" : "neutral", statusLabel: connectedCount > 0 ? "Active" : "None", statusTone: connectedCount > 0 ? "done" : "neutral"),
-            MetricTile("conn-tools-kpi", "settings", "MCP Tool Servers", $"{tools.Length}", delta: "Streamable HTTP", deltaTone: tools.Length > 0 ? "done" : "neutral", statusLabel: tools.Length > 0 ? "Mounted" : "None", statusTone: tools.Length > 0 ? "done" : "neutral"),
-            MetricTile("conn-devices-kpi", "settings", "Enrolled PCs", $"{deviceCount}", delta: "Local compute & files", deltaTone: deviceCount > 0 ? "done" : "neutral", statusLabel: deviceCount > 0 ? "Paired" : "None", statusTone: deviceCount > 0 ? "done" : "neutral")
-        ].ToNode());
+        var summary = new SettingsCustomField(_ => Grid(
+            3,
+            Space.Sm,
+            new MetricTileNode("conn-accounts-kpi", "settings", "Connected Accounts", $"{connectedCount}", Delta: $"{accounts.Length} total", DeltaTone: connectedCount > 0 ? "done" : "neutral", StatusLabel: connectedCount > 0 ? "Active" : "None", StatusTone: connectedCount > 0 ? "done" : "neutral"),
+            new MetricTileNode("conn-tools-kpi", "settings", "MCP Tool Servers", $"{tools.Length}", Delta: "Streamable HTTP", DeltaTone: tools.Length > 0 ? "done" : "neutral", StatusLabel: tools.Length > 0 ? "Mounted" : "None", StatusTone: tools.Length > 0 ? "done" : "neutral"),
+            new MetricTileNode("conn-devices-kpi", "settings", "Enrolled PCs", $"{deviceCount}", Delta: "Local compute & files", DeltaTone: deviceCount > 0 ? "done" : "neutral", StatusLabel: deviceCount > 0 ? "Paired" : "None", StatusTone: deviceCount > 0 ? "done" : "neutral")));
 
         return new SettingsPageModel("connections", "Connections", "Accounts, tool servers and devices this brain holds.", groups,
-            Trailing: _ => SoftButton("Refresh", Icons.RefreshCw).Key("conn:refresh").Small().Sends(new SettingsRefreshConnections()),
+            Trailing: _ => Kit.Button("Refresh", new SettingsRefreshConnections(), ButtonVariant.Soft, Icons.RefreshCw, "conn:refresh", small: true),
             Leading: [summary]);
     }
 
@@ -65,21 +66,21 @@ internal sealed class ConnectionsSection : ISettingsSection
     {
         var (kind, label) = Status(row);
         return new SettingsRowModel($"conn:row:{row.Key}", row.DisplayName, row.Subtitle,
-            Control: _ => OverflowSafeActionRow([
+            Control: _ => new ActionRowNode([
                 StatusPill(kind, label),
-                SoftButton("Probe", Icons.RefreshCw).Key($"conn:probe:{row.ConnectorId}:{row.ConnectionId}").Small().Sends(new SettingsProbeConnection(row.ConnectorId, row.ConnectionId)).ToNode(),
-                DangerButton("Disconnect", Icons.Trash2).Key($"conn:disconnect:{row.ConnectorId}:{row.ConnectionId}").Small().Sends(new SettingsDisconnectConnection(row.ConnectorId, row.ConnectionId)).ToNode(),
-            ], maxVisible: 3, automationName: $"{row.DisplayName} actions"));
+                Kit.Button("Probe", new SettingsProbeConnection(row.ConnectorId, row.ConnectionId), ButtonVariant.Soft, Icons.RefreshCw, $"conn:probe:{row.ConnectorId}:{row.ConnectionId}", small: true),
+                Kit.Button("Disconnect", new SettingsDisconnectConnection(row.ConnectorId, row.ConnectionId), ButtonVariant.DangerSecondary, Icons.Trash2, $"conn:disconnect:{row.ConnectorId}:{row.ConnectionId}", small: true),
+            ], MaxVisible: 3, AutomationName: $"{row.DisplayName} actions"));
     }
 
     private static SettingsRowModel ToolServerRow(ConnectionRow row)
     {
         var (kind, label) = Status(row);
         return new SettingsRowModel($"mcp:row:{row.ConnectionId}", row.DisplayName, row.Subtitle,
-            Control: _ => OverflowSafeActionRow([
+            Control: _ => new ActionRowNode([
                 StatusPill(kind, label),
-                DangerButton("Remove", Icons.Trash2).Key($"mcp:{row.ConnectionId}").Small().Sends(new SettingsMcpRemove(row.ConnectionId)).ToNode(),
-            ], maxVisible: 2, automationName: $"{row.DisplayName} actions"));
+                Kit.Button("Remove", new SettingsMcpRemove(row.ConnectionId), ButtonVariant.DangerSecondary, Icons.Trash2, $"mcp:{row.ConnectionId}", small: true),
+            ], MaxVisible: 2, AutomationName: $"{row.DisplayName} actions"));
     }
 
     private static SettingsRowModel OfferRow(ConnectorOfferRow offer)
@@ -88,10 +89,10 @@ internal sealed class ConnectionsSection : ISettingsSection
         var ready = method?.Ready == true;
         return new SettingsRowModel($"conn:offer:{offer.Id}", offer.DisplayName,
             method?.DisplayName ?? string.Join(", ", offer.AuthMethods.Select(static c => c.DisplayName)),
-            Control: _ => HStack(Space.Sm)[
+            Control: _ => HStack(
+                Space.Sm,
                 StatusPill(ready ? StatusKind.Idle : StatusKind.NeedsYou, ready ? "Not connected" : method?.NotReadyReason ?? "Needs deployment setup"),
-                PrimaryButton("Sign in", "plug").Key($"conn:oauth:{offer.Id}").Small().Disabled(!ready).WithIntent(IntentKind.OpenWindow, $"/connections/login/{offer.Id}")
-            ]);
+                Kit.Button("Sign in", new Intent(IntentKind.OpenWindow, $"/connections/login/{offer.Id}"), ButtonVariant.Primary, "plug", $"conn:oauth:{offer.Id}", small: true) with { Enabled = ready }));
     }
 
     private static (StatusKind Kind, string Label) Status(ConnectionRow row) => row.Status switch
@@ -109,13 +110,13 @@ internal sealed class ConnectionsSection : ISettingsSection
         var rows = devices.Select(device => new SettingsRowModel(
             $"conn:device:{device.MachineId}", device.DeviceName,
             device.LastHeartbeatAt is { } hb ? $"Last seen · {hb.UtcDateTime:HH:mm:ss} UTC" : null,
-            Control: _ => HStack(Space.Sm)[
+            Control: _ => HStack(
+                Space.Sm,
                 StatusPill(device.Revoked ? StatusKind.Error : device.Online ? StatusKind.Done : StatusKind.Idle, device.Revoked ? "Revoked" : device.Online ? "Online" : "Offline"),
-                SoftButton("Manage", "monitor").Key($"conn:device-manage:{device.MachineId}").Small().Sends(new SettingsNavigate("general", "devices")).ToNode()
-            ])).ToList();
+                Kit.Button("Manage", new SettingsNavigate("general", "devices"), ButtonVariant.Soft, "monitor", $"conn:device-manage:{device.MachineId}", small: true)))).ToList();
         rows.Add(new SettingsRowModel("conn:devices", devices.Length > 0 ? "Manage paired PCs" : "No paired PCs in view",
             devices.Length > 0 ? "Link a new PC or revoke one on Devices." : "Open Devices to link this PC or see the cloud brain's enrolled PCs.",
-            Control: _ => SoftButton("Devices", "monitor").Key("conn:open-devices").Small().Sends(new SettingsNavigate("general", "devices"))));
+            Control: _ => Kit.Button("Devices", new SettingsNavigate("general", "devices"), ButtonVariant.Soft, "monitor", "conn:open-devices", small: true)));
         return rows;
     }
 
@@ -124,7 +125,7 @@ internal sealed class ConnectionsSection : ISettingsSection
         var rows = new List<SettingsRowModel>
         {
             new("conn:github:device-flow", "GitHub Device Flow", "Sign in with GitHub; the brain registers its own webhook.",
-                Control: _ => PrimaryButton("Sign in with GitHub (Device Flow)", "log-in").Key("settings:github:device-flow-start").Small().Sends(new SettingsStartDeviceFlow("github", "main")),
+                Control: _ => Kit.Button("Sign in with GitHub (Device Flow)", new SettingsStartDeviceFlow("github", "main"), ButtonVariant.Primary, "log-in", "settings:github:device-flow-start", small: true),
                 Below: ctx => BuildDeviceFlowStatus(ctx.App.Connections)),
             new("conn:github:pat", "Fine-Grained PAT", Below: ctx => SettingsControls.GitHubPatForm(ctx.Children, state)),
         };
@@ -135,17 +136,16 @@ internal sealed class ConnectionsSection : ISettingsSection
     {
         if (string.IsNullOrWhiteSpace(conn.DeviceFlowUserCode))
         {
-            return !string.IsNullOrWhiteSpace(conn.DeviceFlowStatus) ? MutedText(conn.DeviceFlowStatus!).ToNode() : null;
+            return !string.IsNullOrWhiteSpace(conn.DeviceFlowStatus) ? new Text(conn.DeviceFlowStatus!) { Tone = "muted" } : null;
         }
 
-        return VStack(Space.Xs)[
-            HStack(Space.Sm)[
+        return VStack(
+            Space.Xs,
+            HStack(
+                Space.Sm,
                 StatusPill(StatusKind.NeedsYou, $"Code: {conn.DeviceFlowUserCode}"),
-                SoftButton("Open github.com/login/device ↗", "external-link").Key("settings:github:device-flow-open").Small()
-                    .WithIntent(IntentKind.OpenWindow, conn.DeviceFlowVerificationUri ?? "https://github.com/login/device"),
-                PrimaryButton("Complete Sign-In", Icons.Check).Key("settings:github:device-flow-complete").Small().Sends(new SettingsCompleteDeviceFlow(conn.DeviceFlowId ?? ""))
-            ],
-            !string.IsNullOrWhiteSpace(conn.DeviceFlowStatus) ? MutedText(conn.DeviceFlowStatus!).ToNode() : null
-        ].ToNode();
+                Kit.Button("Open github.com/login/device ↗", new Intent(IntentKind.OpenWindow, conn.DeviceFlowVerificationUri ?? "https://github.com/login/device"), ButtonVariant.Soft, "external-link", "settings:github:device-flow-open", small: true),
+                Kit.Button("Complete Sign-In", new SettingsCompleteDeviceFlow(conn.DeviceFlowId ?? ""), ButtonVariant.Primary, Icons.Check, "settings:github:device-flow-complete", small: true)),
+            !string.IsNullOrWhiteSpace(conn.DeviceFlowStatus) ? new Text(conn.DeviceFlowStatus!) { Tone = "muted" } : null);
     }
 }

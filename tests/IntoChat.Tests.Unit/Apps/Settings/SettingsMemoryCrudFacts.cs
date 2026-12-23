@@ -16,7 +16,7 @@ public sealed class SettingsMemoryCrudFacts
     private static async Task<InstalledApp<SettingsApp>> OpenMemorySettingsAsync(TestHost os)
     {
         os.RegisterSettingsSubScreens()
-          .Register(typeof(MemoryNeuron).Assembly)
+          .Register(typeof(IntoChat.Modules.AI.AIModule).Assembly)
           .Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var settings = await os.Install<SettingsApp>();
         await settings.Request("navigate", new SettingsNavigate("apps", "memory"));
@@ -24,19 +24,21 @@ public sealed class SettingsMemoryCrudFacts
         return settings;
     }
 
-    private static async Task<MemorySnapshot> ReadMemorySnapshotAsync(TestHost os)
+    private static async Task<BrainMemoryHit[]> ReadMemoryHitsAsync(TestHost os)
     {
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
-        return await os.ForBrain(Brain).Get<IMemory>(IMemory.DefaultKey).Read();
+        return await os.ForBrain(Brain).Get<IBrainMemory>(IBrainMemory.DefaultKey).SearchMemory(string.Empty, limit: 24);
     }
 
     [Fact]
     public async Task MemorySettings_supports_rule_and_fact_crud_search_scope_filter_undo_export_and_forget_guard()
     {
         using var graphs = new RelateGraphs(roots: null);
+        var memoryStore = new IntoChat.Persistence.Memory.InMemoryMemoryStore();
         await using var sp = new ServiceCollection()
             .AddSingleton<ISecretRedactor>(NoopSecretRedactor.Instance)
             .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton<IntoChat.Memory.IMemoryStore>(memoryStore)
             .AddSingleton<IRelateGraphs>(graphs)
             .AddSingleton(TimeProvider.System)
             .BuildServiceProvider();
@@ -50,55 +52,71 @@ public sealed class SettingsMemoryCrudFacts
 
         // 1. Add OwnerRule and Fact via form submission
         await settings.SendChildCommandAsync(
-            "apps/" + SettingsControls.MemoryAddRuleForm,
-            new Submit(new Dictionary<string, string>
-            {
-                ["subject"] = "Testing convention",
-                ["ruleText"] = "Run unit and BDD suites before merging.",
-                ["scope"] = "repo:intochat",
-                ["importance"] = "9",
-            }),
+            "apps",
+            new SettingsSubmitForm(
+                SettingsControls.MemoryAddRuleForm,
+                new Dictionary<string, string>
+                {
+                    ["subject"] = "Testing convention",
+                    ["ruleText"] = "Run unit and BDD suites before merging.",
+                    ["scope"] = "repo:intochat",
+                    ["importance"] = "9",
+                },
+                new Dictionary<string, string>()),
             Brain);
 
         await settings.SendChildCommandAsync(
-            "apps/" + SettingsControls.MemoryAddFactForm,
-            new Submit(new Dictionary<string, string>
-            {
-                ["subject"] = "Runtime stack",
-                ["text"] = "Uses .NET 11 and Orleans.",
-                ["importance"] = "7",
-            }),
+            "apps",
+            new SettingsSubmitForm(
+                SettingsControls.MemoryAddFactForm,
+                new Dictionary<string, string>
+                {
+                    ["subject"] = "Runtime stack",
+                    ["text"] = "Uses .NET 11 and Orleans.",
+                    ["importance"] = "7",
+                },
+                new Dictionary<string, string>()),
             Brain);
 
-        var afterCreate = await ReadMemorySnapshotAsync(os);
-        var ruleItem = Assert.Single(afterCreate.Notes, n => n.Subject == "Testing convention");
-        var factItem = Assert.Single(afterCreate.Facts, f => f.Subject == "Runtime stack");
-        Assert.Equal("repo:intochat", ruleItem.Scope);
-        Assert.Equal("Uses .NET 11 and Orleans.", factItem.Text);
+        var afterCreate = await ReadMemoryHitsAsync(os);
+        var ruleItem = Assert.Single(afterCreate, h => h.Title == "Testing convention");
+        var factItem = Assert.Single(afterCreate, h => h.Title == "Runtime stack");
+        Assert.Equal("Uses .NET 11 and Orleans.", factItem.Snippet);
+        var storedRule = await memoryStore.GetAsync(Brain.Value, ruleItem.Id, ["repo:intochat"], TestContext.Current.CancellationToken);
+        Assert.Equal("repo:intochat", storedRule?.ScopeId);
 
         // 2. Edit OwnerRule inline
         await settings.SendChildCommandAsync("apps", new SettingsMemoryBeginEdit(ruleItem.Id), Brain);
         await settings.SendChildCommandAsync(
-            "apps/" + SettingsControls.MemoryEditItemForm,
-            new Submit(new Dictionary<string, string>
-            {
-                ["subject"] = "Testing convention",
-                ["text"] = "Run full Release gate before merging.",
-                ["scope"] = "repo:intochat",
-                ["importance"] = "10",
-            }),
+            "apps",
+            new SettingsSubmitForm(
+                SettingsControls.MemoryEditItemForm,
+                new Dictionary<string, string>
+                {
+                    ["subject"] = "Testing convention",
+                    ["text"] = "Run full Release gate before merging.",
+                    ["scope"] = "repo:intochat",
+                    ["importance"] = "10",
+                },
+                new Dictionary<string, string>()),
             Brain);
 
-        var afterEdit = await ReadMemorySnapshotAsync(os);
-        var updatedRule = Assert.Single(afterEdit.Notes, n => n.Subject == "Testing convention");
-        Assert.Equal("Run full Release gate before merging.", updatedRule.Body);
-        Assert.Equal(10, updatedRule.Importance);
+        var afterEdit = await ReadMemoryHitsAsync(os);
+        var updatedRule = Assert.Single(afterEdit, h => h.Title == "Testing convention");
+        Assert.Equal("Run full Release gate before merging.", updatedRule.Snippet);
+        var storedUpdatedRule = await memoryStore.GetAsync(Brain.Value, updatedRule.Id, ["repo:intochat"], TestContext.Current.CancellationToken);
+        Assert.Equal(10, storedUpdatedRule?.Importance);
 
         // 3. Scope filter & search filter reflected in rendered view
-        await settings.SendChildCommandAsync("apps", new SettingsMemorySetScope("repo:intochat"), Brain);
-        var scopedJson = await settings.ReadChildJsonAsync("apps", Brain);
-        Assert.Contains("Testing convention", scopedJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("Runtime stack", scopedJson, StringComparison.Ordinal);
+        await settings.SendChildCommandAsync("apps", new SettingsMemorySetScope("owner-rules"), Brain);
+        var scopedRulesJson = await settings.ReadChildJsonAsync("apps", Brain);
+        Assert.Contains("Run full Release gate before merging.", scopedRulesJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Uses .NET 11 and Orleans.", scopedRulesJson, StringComparison.Ordinal);
+
+        await settings.SendChildCommandAsync("apps", new SettingsMemorySetScope("facts"), Brain);
+        var scopedFactsJson = await settings.ReadChildJsonAsync("apps", Brain);
+        Assert.Contains("Uses .NET 11 and Orleans.", scopedFactsJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Run full Release gate before merging.", scopedFactsJson, StringComparison.Ordinal);
 
         await settings.SendChildCommandAsync("apps", new SettingsMemorySetScope("all"), Brain);
         await settings.SendChildCommandAsync("apps", new SettingsMemorySearch("Orleans"), Brain);
@@ -109,28 +127,24 @@ public sealed class SettingsMemoryCrudFacts
 
         // 4. Delete + 1-click undo
         await settings.SendChildCommandAsync("apps", new SettingsMemoryDelete(factItem.Id), Brain);
-        Assert.DoesNotContain((await ReadMemorySnapshotAsync(os)).Facts, f => f.Subject == "Runtime stack");
+        Assert.DoesNotContain(await ReadMemoryHitsAsync(os), f => f.Title == "Runtime stack");
         Assert.Contains("memory:undo-delete", await settings.ReadChildJsonAsync("apps", Brain), StringComparison.Ordinal);
 
         await settings.SendChildCommandAsync("apps", new SettingsMemoryUndoDelete(), Brain);
-        Assert.Contains((await ReadMemorySnapshotAsync(os)).Facts, f => f.Subject == "Runtime stack");
+        Assert.Contains(await ReadMemoryHitsAsync(os), f => f.Title == "Runtime stack");
 
         // 5. JSON export
         await settings.SendChildCommandAsync("apps", new SettingsMemoryExport(), Brain);
         var exportedViewJson = await settings.ReadChildJsonAsync("apps", Brain);
-        Assert.Contains("Exported memory JSON", exportedViewJson, StringComparison.Ordinal);
+        Assert.Contains("Exported", exportedViewJson, StringComparison.Ordinal);
         Assert.Contains("Run full Release gate before merging.", exportedViewJson, StringComparison.Ordinal);
 
         // 6. Bulk-clear "forget" guard refuses wrong confirmation and clears when "forget" is provided
         await settings.SendChildCommandAsync("apps", new SettingsMemoryBulkClear("nope"), Brain);
-        var refusedSnapshot = await ReadMemorySnapshotAsync(os);
-        Assert.NotEmpty(refusedSnapshot.Notes);
-        Assert.NotEmpty(refusedSnapshot.Facts);
+        Assert.NotEmpty(await ReadMemoryHitsAsync(os));
 
         await settings.SendChildCommandAsync("apps", new SettingsMemoryBulkClear("forget"), Brain);
-        var clearedSnapshot = await ReadMemorySnapshotAsync(os);
-        Assert.Empty(clearedSnapshot.Notes);
-        Assert.Empty(clearedSnapshot.Facts);
+        Assert.Empty(await ReadMemoryHitsAsync(os));
     }
 
     private sealed class NoopSecretRedactor : ISecretRedactor

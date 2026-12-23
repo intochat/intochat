@@ -27,10 +27,16 @@ public sealed class KitPurificationFacts
         Assert.Null(field.OnSubmit);
     }
 
+    private sealed record FailingRule(string Name, string BrokenMessage) : Rule(Name)
+    {
+        public override bool Broken => true;
+        public override string Message => BrokenMessage;
+    }
+
     [Fact]
     public void ButtonStoresGuardReasonWithoutMutatingSignalCommandArgs()
     {
-        var brokenRule = Rule.Fail("Budget exceeds limit");
+        var brokenRule = new FailingRule("budget", "Budget exceeds limit");
         var button = Kit.Button("Save", new SaveSignal("cap-1"), ButtonVariant.Primary, Icons.Check, key: "save-budget", small: true)
             .Guard(brokenRule);
 

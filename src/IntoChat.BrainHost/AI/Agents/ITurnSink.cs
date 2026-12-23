@@ -99,7 +99,7 @@ internal sealed class ConversationTurnSink(
         if (_deltaBuffer.Length == 0) { return; }
         var batch = _deltaBuffer.ToString();
         _deltaBuffer.Clear();
-        await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new StreamChatDelta(threadId, replyId, batch), ct).ConfigureAwait(false);
+        await ChatRuntimeDispatcher.DispatchAsThreadHostAsync(services, threadNeuronId, new StreamChatDelta(threadId, replyId, batch), ct).ConfigureAwait(false);
     }
 
     private async Task HandleNonTextEventAsync(AgentTurnEvent ev, CancellationToken ct)
@@ -107,14 +107,14 @@ internal sealed class ConversationTurnSink(
         switch (ev)
         {
             case AgentTurnEvent.ToolStarted ts:
-                await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new RecordToolCallInternal(replyId, ts.CallId, ts.Name, ts.Arguments), ct).ConfigureAwait(false);
+                await ChatRuntimeDispatcher.DispatchAsThreadHostAsync(services, threadNeuronId, new RecordToolCallInternal(replyId, ts.CallId, ts.Name, ts.Arguments), ct).ConfigureAwait(false);
                 break;
             case AgentTurnEvent.ToolCompleted tc:
                 _completedTools.Add(tc.Name);
-                await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new RecordToolResultInternal(replyId, tc.CallId, tc.Name, tc.Result, Ok: true), ct).ConfigureAwait(false);
+                await ChatRuntimeDispatcher.DispatchAsThreadHostAsync(services, threadNeuronId, new RecordToolResultInternal(replyId, tc.CallId, tc.Name, tc.Result, Ok: true), ct).ConfigureAwait(false);
                 break;
             case AgentTurnEvent.ToolFailed tf:
-                await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new RecordToolResultInternal(replyId, tf.CallId, tf.Name, tf.Message, Ok: false), ct).ConfigureAwait(false);
+                await ChatRuntimeDispatcher.DispatchAsThreadHostAsync(services, threadNeuronId, new RecordToolResultInternal(replyId, tf.CallId, tf.Name, tf.Message, Ok: false), ct).ConfigureAwait(false);
                 break;
             case AgentTurnEvent.Completed completed:
                 _giReceipt ??= completed.GiReceipt;
