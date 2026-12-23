@@ -11,7 +11,6 @@ export 'src/theme/icons/ui_icon.dart'
     show uiIcon, uiIconSize, UiIconEntry, uiIconCatalog, uiIconCategories;
 export 'src/nodes/content/image_node_view.dart' show resolveImageUri;
 export 'src/theme/icons/neuron_icon.dart';
-export 'src/runtime/models/models.dart';
 export 'src/theme/icons/brand_visuals.dart';
 export 'src/theme/icons/scene_palette.dart';
 export 'src/theme/colors/ui_colors.dart';
@@ -58,9 +57,3 @@ export 'src/core/artcraft_web_url.dart';
 export 'src/primitives/app_icon/smart_app_tile_spec.dart';
 
 export 'src/nodes/cards/cards.dart';
-export 'src/mesh/knowledge_pack_browser.dart';
-export 'src/mesh/mesh_models.dart';
-export 'src/mesh/mesh_offline_outbox.dart';
-export 'src/mesh/mesh_pairing_panel.dart';
-export 'src/mesh/mesh_workspace_client.dart';
-export 'src/mesh/mesh_workspace_view.dart';

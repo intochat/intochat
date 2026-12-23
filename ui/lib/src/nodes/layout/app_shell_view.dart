@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../components/workspace/ui_workspace_components.dart';
+import '../../primitives/core/transition_primitives.dart';
 import '../../primitives/surfaces/resizable_sash.dart';
 import 'split_pane_node.dart' show kCompactSplitPaneBreakpoint;
 import '../../theme/colors/ui_colors.dart';

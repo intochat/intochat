@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../../components/browser/ui_web_browser.dart';
-import '../../components/image/ui_image.dart';
-import '../../components/json/ui_json_tree.dart';
-import '../../design/patterns/conversation_patterns.dart' show UiStatusWord;
+import 'image_node_view.dart';
+import 'json_tree_node_view.dart';
+import 'package:intochat_os_flutter_shell/src/chat/patterns/conversation_patterns.dart' show UiStatusWord;
 import '../../primitives/primitives.dart';
 import '../../wire/wire.dart';
 import '../node_context.dart';
@@ -27,7 +27,7 @@ Widget renderTagPill(TagPillNode node, NodeContext ctx) => UiBadge.fromWire(
 Widget renderKeyCap(KeyCapNode node, NodeContext ctx) =>
     UiKeyCap(keys: node.keys, flat: node.flat);
 
-Widget renderImage(ImageNode node, NodeContext ctx) => UiImageViewer(
+Widget renderImage(ImageNode node, NodeContext ctx) => ImageNodeView(
   url: node.url,
   caption: node.caption,
   height: node.height,
@@ -38,7 +38,7 @@ Widget renderImage(ImageNode node, NodeContext ctx) => UiImageViewer(
 );
 
 Widget renderJsonTree(JsonTreeNode node, NodeContext ctx) =>
-    UiJsonTree(title: node.title, json: node.json);
+    JsonTreeNodeView(title: node.title, json: node.json);
 
 Widget renderWebBrowser(WebBrowserNode node, NodeContext ctx) => Semantics(
   container: true,
