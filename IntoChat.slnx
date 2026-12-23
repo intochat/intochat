@@ -15,6 +15,7 @@
     <Project Path="framework/tests/DigitalBrain.Tests/DigitalBrain.Tests.csproj" />
   </Folder>
   <Folder Name="/sdk/">
+    <Project Path="sdk/IntoChat.Auth.Wire/IntoChat.Auth.Wire.csproj" />
     <Project Path="sdk/IntoChat.Client/IntoChat.Client.csproj" />
     <Project Path="sdk/IntoChat.Generators/IntoChat.Generators.csproj" />
     <Project Path="sdk/IntoChat.UI/IntoChat.UI.csproj" />
