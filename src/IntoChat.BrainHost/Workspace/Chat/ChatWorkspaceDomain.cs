@@ -80,12 +80,28 @@ internal static partial class ChatWorkspaceDomain
         var directEntries = activeEntries.Where(static e => !e.Archived && e.Kind == ThreadKind.DirectPerson).ToArray();
         foreach (var friend in friends)
         {
-            var dmId = FriendsDomain.ResolveDirectThreadId(ownBrain, friend, directEntries);
+            var dmId = ResolveDirectThreadId(ownBrain, friend, directEntries);
             var displayName = !string.IsNullOrWhiteSpace(friend.Name) ? friend.Name.Trim() : friend.Account.Value;
             var handle = friend.Account.Value.StartsWith('@') ? friend.Account.Value : "@" + friend.Account.Value;
             contacts.Add(new ChatContactDto($"person:{friend.Account.Value}", handle, displayName, false, friend.Account.Value, friend.Brain.Value, dmId, true, friend.AvatarUrl));
         }
         return [.. contacts];
+    }
+
+    public static string? ResolveDirectThreadId(BrainId ownBrain, Friend friend, ThreadEntry[] directEntries)
+    {
+        foreach (var entry in directEntries)
+        {
+            if (entry.Kind == ThreadKind.DirectPerson && entry.Thread is { } remote && remote.Brain != ownBrain && remote.Brain == friend.Brain)
+            {
+                return entry.Id;
+            }
+        }
+        var brainKey = $"dm-{friend.Brain.Value}";
+        var accountKey = $"dm-{friend.Account.Value}";
+        return directEntries.FirstOrDefault(e => e.Kind == ThreadKind.DirectPerson
+            && (string.Equals(e.Id, brainKey, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(e.Id, accountKey, StringComparison.OrdinalIgnoreCase)))?.Id;
     }
 
     public static ChatShelfDto BuildShelf(

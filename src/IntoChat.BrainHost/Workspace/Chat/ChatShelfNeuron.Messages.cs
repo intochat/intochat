@@ -220,8 +220,7 @@ internal sealed partial class ChatShelfNeuron
     private async Task<Friend[]> ListFriendsOptionalAsync()
         => Context.ClassOf(FriendsDefaults.TypeName) is null ? [] : await Friends.List();
 
-    private async Task<int> CountPendingFriendRequestsAsync()
-        => Context.ClassOf(FriendsDefaults.TypeName) is null ? 0 : (await Friends.IncomingRequests()).Count(static r => r.Status == FriendRequestStatus.Pending);
+    private Task<int> CountPendingFriendRequestsAsync() => Task.FromResult(0);
 
     private async Task<UserSettingsState?> ReadUserSettingsOptionalAsync()
         => OptionalUserSettings is { } s ? await s.Read() : null;
