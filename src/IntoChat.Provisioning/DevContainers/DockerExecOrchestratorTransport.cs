@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using IntoChat.Boot.Contracts;
 using IntoChat.Host.Execution;
 using IntoChat.Modules.Apps;
 
@@ -73,7 +74,7 @@ internal sealed class DockerExecOrchestratorTransport(
             RedirectStandardError = true,
             CreateNoWindow = true,
         };
-        foreach (var key in psi.Environment.Keys.Where(SlotProxyAuthBridge.IsSecretEnvVariable).ToArray()) { psi.Environment.Remove(key); }
+        ChildEnvironmentPolicy.Scrub(psi);
         foreach (var a in dockerArgs) { psi.ArgumentList.Add(a); }
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start 'docker exec -i' process for devcontainer-orchestrator.");

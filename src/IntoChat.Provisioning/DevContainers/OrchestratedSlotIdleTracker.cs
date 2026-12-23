@@ -22,20 +22,17 @@ internal sealed class OrchestratedSlotIdleTracker
     private readonly TimeProvider _clock;
     private readonly TimeSpan _idleParkTimeout;
     private readonly ILogger? _logger;
-    private readonly SlotProxyAuthBridge? _proxyBridge;
     private readonly ConcurrentDictionary<(string Holder, string ScopeKey), TrackedCompartmentSlot> _slots = new();
 
     public OrchestratedSlotIdleTracker(
         ICompartmentSlotPool slotPool,
         IConfiguration? configuration = null,
         TimeProvider? clock = null,
-        ILogger<OrchestratedSlotIdleTracker>? logger = null,
-        SlotProxyAuthBridge? proxyBridge = null)
+        ILogger<OrchestratedSlotIdleTracker>? logger = null)
     {
         _slotPool = slotPool ?? throw new ArgumentNullException(nameof(slotPool));
         _clock = clock ?? TimeProvider.System;
         _logger = logger;
-        _proxyBridge = proxyBridge;
         var configuredSec = configuration?["IntoChatOS:DevContainers:IdleParkSeconds"];
         _idleParkTimeout = int.TryParse(configuredSec, out var sec) && sec > 0 ? TimeSpan.FromSeconds(sec) : DefaultIdleParkTimeout;
     }
@@ -82,10 +79,6 @@ internal sealed class OrchestratedSlotIdleTracker
         (string Holder, string ScopeKey) key, string holder, string scope, string project, string? branchName, DateTimeOffset now, CancellationToken ct)
     {
         var acquired = await _slotPool.AcquireAsync(holder, project, branchName, extraAllowedHosts: null, ct).ConfigureAwait(false);
-        if (_proxyBridge is not null)
-        {
-            _ = await _proxyBridge.PrepareSlotOnAcquireAsync(acquired.SlotId, project, ct).ConfigureAwait(false);
-        }
         var tracked = new TrackedCompartmentSlot(holder, scope, project, acquired.SlotId, acquired.WorkspacePath, acquired.State, now);
         _slots[key] = tracked;
         return tracked;
@@ -115,7 +108,6 @@ internal sealed class OrchestratedSlotIdleTracker
         var targetSlotId = _slots.TryRemove(key, out var removed) && string.IsNullOrWhiteSpace(slotId) ? removed.SlotId : slotId;
         if (string.IsNullOrWhiteSpace(targetSlotId)) { return false; }
         await _slotPool.ReleaseAsync(normalizedHolder, targetSlotId, ct).ConfigureAwait(false);
-        _proxyBridge?.RevokeSlotProxyToken(targetSlotId);
         return true;
     }
 

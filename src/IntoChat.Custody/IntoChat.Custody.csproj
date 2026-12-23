@@ -7,7 +7,7 @@
     <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <PackageId>IntoChat.Custody</PackageId>
-    <Description>Ring-0 custody, identity, grants, pin-vault hardware secret broker, SNI-allowlisted SlotProxyAuthBridge, and base HTTP primitives (zero AI/Shell/MCP/Execution dependencies).</Description>
+    <Description>Ring-0 custody, identity, grants, pin-vault hardware secret broker, and base HTTP primitives (zero AI/Shell/MCP/Execution dependencies).</Description>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;CA1812;IDE0058;IDE0290;IDE0059;IDE0051;CA1031;DB0064;DB0062;EnableGenerateDocumentationFile</NoWarn>
   </PropertyGroup>
   <ItemGroup>
@@ -38,7 +38,6 @@
     <PackageReference Include="Polly.Core" />
     <PackageReference Include="System.Numerics.Tensors" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
-    <PackageReference Include="Yarp.ReverseProxy" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.Persistence" />
