@@ -4,13 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../generated/node_commands.dart';
 import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
-import '../../wire/wire.dart';
+import '../core/node_parsers.dart';
 import '../node_context.dart';
 
 part 'diff_hunk_rows.dart';
@@ -69,14 +68,12 @@ class _DiffViewWidgetState extends State<DiffViewWidget> {
     setState(() {
       _commentingLine = null;
     });
-    await actDiffAddInlineComment(
-      widget.ctx,
-      '.',
-      filePath: filePath,
-      lineNumber: lineNumber,
-      author: '',
-      body: text,
-    );
+    await widget.ctx.act('.', 'control.addInlineComment', {
+      'filePath': filePath,
+      'lineNumber': lineNumber,
+      'author': '',
+      'body': text,
+    });
   }
 
   @override

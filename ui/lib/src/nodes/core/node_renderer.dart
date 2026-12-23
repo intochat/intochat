@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../wire/wire.dart';
+import 'node_parsers.dart';
 import '../actions/button_nodes.dart';
 import '../actions/field_node.dart';
 import '../cards/card_nodes.dart';

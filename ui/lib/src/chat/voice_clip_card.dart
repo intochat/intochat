@@ -9,8 +9,8 @@ import '../nodes/node_context.dart';
 import '../theme/colors/ui_colors.dart';
 import '../theme/mix/ui_theme.dart';
 import '../theme/tokens/ui_tokens.dart';
-import '../wire/wire.dart';
-import '../widgets/voice/audio_out.dart';
+import 'chat_helpers.dart';
+import '../media/audio_out.dart';
 
 part 'voice_clip_card_attachment.dart';
 

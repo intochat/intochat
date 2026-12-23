@@ -6,9 +6,9 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import '../../primitives/primitives.dart';
 import '../../theme/icons/ui_icon.dart';
 import '../../theme/mix/ui_theme.dart';
-import '../../wire/wire.dart';
+import '../core/node_parsers.dart';
 import '../core/node_renderer.dart';
-import '../core/wire_widget_mappers.dart';
+import '../core/node_parsers.dart';
 import '../node_context.dart';
 
 const _guardArgKeys = ['guardReason', 'tooltip'];

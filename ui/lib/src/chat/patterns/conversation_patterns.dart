@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
-import 'package:intochat_os_flutter_shell/src/wire/wire.dart' show UiNodeTone;
+import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tones.dart' show UiNodeTone;
 import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
 import 'package:intochat_os_flutter_shell/src/primitives/primitives.dart';

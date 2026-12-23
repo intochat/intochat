@@ -3,12 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../generated/node_commands.dart';
 import '../../primitives/primitives.dart';
 import '../../theme/mix/ui_theme.dart';
-import '../../wire/wire.dart';
+import '../core/node_parsers.dart';
 import '../core/node_common.dart';
-import '../core/wire_widget_mappers.dart';
+import '../core/node_parsers.dart';
 import '../node_context.dart';
 
 Widget renderButtonView(ButtonViewNode node, NodeContext ctx) {
@@ -57,7 +56,7 @@ Widget renderButtonView(ButtonViewNode node, NodeContext ctx) {
                       }
                     }
                   }
-                  unawaited(actButtonClick(ctx, '.'));
+                  unawaited(ctx.act('.', 'control.click', const {}));
                 }
               : null,
         ),
@@ -80,7 +79,7 @@ Widget renderCheckBoxView(CheckBoxViewNode node, NodeContext ctx) {
         label: props.label,
         enabled: enabled,
         onChanged: enabled
-            ? (_) => actCheckBoxSetChecked(ctx, '.', isOn: !isOn)
+            ? (_) => ctx.act('.', 'control.setChecked', {'isOn': !isOn})
             : null,
       ),
     ),
@@ -108,7 +107,7 @@ Widget renderToggleSwitchView(ToggleSwitchViewNode node, NodeContext ctx) {
           props.label,
           node.key,
         ),
-        onChanged: (on) => actToggleSwitchSetChecked(ctx, '.', isOn: on),
+        onChanged: (on) => ctx.act('.', 'control.setChecked', {'isOn': on}),
       ),
     ],
   );
@@ -175,7 +174,7 @@ Widget renderExpanderView(ExpanderViewNode node, NodeContext ctx) {
       isExpanded: node.isExpanded,
       enabled: enabled,
       onExpandedChanged: (expanded) =>
-          actExpanderExpand(ctx, '.', isExpanded: expanded),
+          ctx.act('.', 'control.expand', {'isExpanded': expanded}),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,

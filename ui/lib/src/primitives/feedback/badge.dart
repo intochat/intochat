@@ -7,7 +7,7 @@ import '../../theme/icons/brand_visuals.dart';
 import '../../theme/icons/ui_icon.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
-import '../../wire/wire.dart' show UiNodeTone, nodeToneOf;
+import '../../theme/tokens/ui_tones.dart' show UiNodeTone, nodeToneOf;
 import 'progress.dart';
 import 'toast.dart' show UiTone;
 

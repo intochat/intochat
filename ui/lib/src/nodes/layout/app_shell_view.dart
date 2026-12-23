@@ -10,7 +10,7 @@ import 'split_pane_node.dart' show kCompactSplitPaneBreakpoint;
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
-import '../../wire/wire.dart';
+import '../core/node_parsers.dart';
 import '../node_context.dart';
 import '../core/node_renderer.dart';
 import '../core/window_status_scope.dart';

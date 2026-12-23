@@ -5,7 +5,7 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
-import '../../wire/wire.dart';
+import '../chat_helpers.dart';
 
 class ChatSlashCommandItem {
   const ChatSlashCommandItem({

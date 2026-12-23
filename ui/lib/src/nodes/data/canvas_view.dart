@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:markdraw/markdraw.dart' as md;
 
-import '../../wire/codecs/markdraw_canvas_codec.dart';
+import 'markdraw_canvas_codec.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../node_context.dart';
 

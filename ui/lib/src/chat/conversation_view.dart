@@ -12,7 +12,7 @@ import '../nodes/node_context.dart';
 import '../primitives/primitives.dart';
 import '../theme/colors/ui_colors.dart';
 import '../theme/mix/ui_theme.dart';
-import '../wire/wire.dart';
+import 'chat_helpers.dart';
 import 'model_picker.dart';
 import 'widgets/chat_assistant_message_bubble.dart';
 import 'widgets/chat_message_bubbles.dart';

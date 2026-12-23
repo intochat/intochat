@@ -6,7 +6,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:intochat_os_flutter_shell/src/theme/icons/brand_visuals.dart';
 import 'package:intochat_os_flutter_shell/src/theme/icons/scene_palette.dart';
 import 'package:intochat_os_flutter_shell/src/theme/icons/ui_icon.dart' show uiIcon;
-import 'package:intochat_os_flutter_shell/src/wire/wire_app_ids.dart';
 import 'brand_glyph_painters.dart';
 
 part 'ic_app_icon_artcraft_specs.dart';
@@ -37,7 +36,12 @@ class IcAppIcon extends StatelessWidget {
   static bool isKnownAppId(String rawAppId) =>
       builtInSpecs.containsKey(normalizeAppId(rawAppId));
 
-  static String normalizeAppId(String raw) => normalizeWireAppId(raw);
+  static String normalizeAppId(String raw) {
+    final lower = raw.trim().toLowerCase();
+    return lower.startsWith('artcraft:')
+        ? lower.substring('artcraft:'.length)
+        : lower;
+  }
 
   static Widget? maybeLeadingForListItem({
     required String? rawIcon,
@@ -103,7 +107,7 @@ class IcAppIcon extends StatelessWidget {
   static String humanizeAppTitle(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return 'App';
-    final known = builtInSpecs[normalizeWireAppId(trimmed)];
+    final known = builtInSpecs[normalizeAppId(trimmed)];
     if (known != null) return known.title;
     if (trimmed.contains(' ') || trimmed.toLowerCase() != trimmed) {
       return trimmed;

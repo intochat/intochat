@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../primitives/primitives.dart';
-import '../wire/wire.dart';
-import '../widgets/voice/audio_out.dart';
-import '../widgets/voice/mic_stream.dart';
-import '../widgets/voice/talk_socket.dart';
+import 'core/node_parsers.dart';
+import '../media/audio_out.dart';
+import '../media/mic_stream.dart';
+import '../media/talk_socket.dart';
 import '../composition/shell_activation.dart';
 import '../core/neuron_method_caller.dart';
 part 'node_context_gate.dart';
@@ -90,6 +90,8 @@ class NodeContext {
     this.watch,
     this.watchSignal,
     this.callNeuron,
+    this.sendSignal,
+    this.askSignal,
     this.onActivate,
     this.knowsApp,
     this.reference,
@@ -127,6 +129,10 @@ class NodeContext {
   final NeuronSignalWatcher? watchSignal;
 
   final NeuronMethodCaller? callNeuron;
+
+  final BrainSignalSender? sendSignal;
+
+  final BrainSignalAsker? askSignal;
 
   final ValueChanged<ShellActivation>? onActivate;
 
@@ -180,6 +186,8 @@ class NodeContext {
     watch: watch,
     watchSignal: watchSignal,
     callNeuron: callNeuron,
+    sendSignal: sendSignal,
+    askSignal: askSignal,
     onActivate: onActivate,
     knowsApp: knowsApp,
     reference: reference,

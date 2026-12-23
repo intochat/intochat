@@ -10,9 +10,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../primitives/primitives.dart';
 import 'package:intochat_os_flutter_shell/src/nodes/cards/card_shell.dart';
 import '../../theme/icons/brand_visuals.dart';
-import '../../wire/wire.dart';
+import 'node_parsers.dart';
 
-export '../../wire/wire.dart' show UiNodeTone, nodeToneOf;
+export 'node_parsers.dart' show UiNodeTone, nodeToneOf;
 
 UiTone toneOf(String tone) => switch (nodeToneOf(tone)) {
   UiNodeTone.done => UiTone.done,

@@ -29,12 +29,11 @@ void main(List<String> args) {
 
 List<String> _verifyWireSync() {
   final errors = <String>[];
-  final protoFile = File('../src/IntoChat.OS.Kernel/Platform/neurons.proto');
+  final protoFile = File('../src/IntoChat.Runtime/Edge/neurons.proto');
   final pbFile = File('lib/src/generated/neurons.pb.dart');
   final grpcFile = File('lib/src/generated/neurons.pbgrpc.dart');
-  final wireBarrel = File('lib/src/wire/wire.dart');
 
-  for (final file in [protoFile, pbFile, grpcFile, wireBarrel]) {
+  for (final file in [protoFile, pbFile, grpcFile]) {
     if (!file.existsSync()) {
       errors.add('Missing required file: ${file.path}');
     }
@@ -49,7 +48,6 @@ List<String> _verifyWireSync() {
 
   _verifyRpcs(protoText, grpcText, errors);
   _verifyMessages(protoText, pbText, errors);
-  _verifyWireExports(wireBarrel, errors);
   return errors;
 }
 
@@ -80,18 +78,6 @@ void _verifyMessages(String protoText, String pbText, List<String> errors) {
     final decl = 'class $msg extends \$pb.GeneratedMessage';
     if (!pbText.contains(decl)) {
       errors.add('Missing generated message class $msg in neurons.pb.dart');
-    }
-  }
-}
-
-void _verifyWireExports(File wireBarrel, List<String> errors) {
-  final exportPattern = RegExp(r"""^\s*export\s+'([^']+)';""", multiLine: true);
-  final barrelDir = wireBarrel.parent;
-  for (final match in exportPattern.allMatches(wireBarrel.readAsStringSync())) {
-    final relativePath = match.group(1)!;
-    final target = File('${barrelDir.path}/$relativePath');
-    if (!target.existsSync()) {
-      errors.add('Missing wire export target: ${target.path}');
     }
   }
 }

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import 'package:intochat_os_flutter_shell/src/primitives/primitives.dart';
-import 'package:intochat_os_flutter_shell/src/wire/wire.dart';
+import '../core/node_parsers.dart';
 import '../actions/button_nodes.dart';
 import '../core/node_common.dart';
 import '../node_context.dart';
