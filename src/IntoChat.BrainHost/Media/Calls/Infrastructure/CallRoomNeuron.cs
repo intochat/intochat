@@ -1,6 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Modules.AI.Calls.Domain;
-using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.AI.Calls.Infrastructure;
@@ -101,6 +100,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         if (isHuman && wasEmpty)
         {
             await Publish(new CallRoomStateChanged(room.Id.Value, room.ConversationId, true, room.Media == CallMedia.Video, resolvedName)).ConfigureAwait(true);
+            await Publish(new CallStarted(room.Id.Value, room.ConversationId, "peer")).ConfigureAwait(true);
         }
 
         return new CallRoomJoinResult(CallRoomState.ForActor(CallRoomState.Snapshot(next, Id.Key, Id.Brain.Value), Context.Caller?.Brain.Value), wasEmpty);
@@ -123,6 +123,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         if (hadHumans && resetDispatch)
         {
             await Publish(new CallRoomStateChanged(room.Id.Value, room.ConversationId, false, room.Media == CallMedia.Video)).ConfigureAwait(true);
+            await Publish(new CallEnded(room.Id.Value, room.ConversationId, TimeSpan.Zero, 0)).ConfigureAwait(true);
         }
     }
 

@@ -25,14 +25,15 @@ public sealed partial class MediaModule
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddEgressClient(GeminiHttpClientName, EgressPolicy.Public);
         services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.LoopbackAllowed);
+        services.AddEgressClient(CloudRtcCallTransport.HttpClientName, EgressPolicy.Public);
         services.TryAddSingleton<ISherpaVoiceEngine, SherpaVoiceEngine>();
         services.TryAddSingleton<IRealtimeClientProvider, RealtimeClientProvider>();
         services.TryAddSingleton<IAudioConverter, OggOpusToWavConverter>();
         services.TryAddSingleton<IPcmAudioDecoder, VoicePcmAudioDecoder>();
+        services.TryAddSingleton<TranscriptionService>();
         services.TryAddSingleton<IAttachmentVoiceTranscriber, AttachmentVoiceTranscriber>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAiMediaExtension, AiMediaExtension>());
         ConfigureCallsAndVoiceServices(services);
-        services.AddHealthChecks().AddCheck<LiveKitHealthCheck>("livekit", tags: ["ready"]);
     }
 
     private static void ConfigureCallsAndVoiceServices(IServiceCollection services)
@@ -43,7 +44,16 @@ public sealed partial class MediaModule
         services.TryAddSingleton<ICallRoomRepository, NeuronCallRoomRepository>();
         services.TryAddSingleton<LiveKitMediaRoomAdapter>();
         services.TryAddSingleton<MeshDirectCallSignalBroker>();
-        services.TryAddSingleton<ICallTransport>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
+        services.TryAddSingleton<CloudRtcCallTransport>();
+        services.TryAddSingleton<MeshCallTransport>();
+        services.TryAddSingleton<CallTransportResolver>(static sp => new CallTransportResolver(
+        [
+            sp.GetRequiredService<CloudRtcCallTransport>(),
+            sp.GetRequiredService<LiveKitMediaRoomAdapter>(),
+            sp.GetRequiredService<MeshCallTransport>(),
+        ]));
+        services.TryAddSingleton<ICallTransportResolver>(static sp => sp.GetRequiredService<CallTransportResolver>());
+        services.TryAddSingleton<ICallTransport>(static sp => sp.GetRequiredService<CallTransportResolver>());
         services.TryAddSingleton<IMediaRoomPort>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
         services.TryAddSingleton<InoLiveKitSessionHost>();
         services.TryAddSingleton<IInoCallAgentHost>(static sp => sp.GetRequiredService<InoLiveKitSessionHost>());
