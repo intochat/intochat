@@ -1,8 +1,7 @@
-using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
 using IntoChat.Host.Http;
-using IntoChat.Modules.Configuration;
+using IntoChat.Provisioning.Mcp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -21,15 +20,22 @@ public static class McpHosting
         IsToolServer = true,
     };
 
+    public static IServiceCollection AddMcpRuntime(this IServiceCollection services, bool allowStdio = true)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddEgressClient(McpClientPool.HttpClientName, allowStdio ? EgressPolicy.LoopbackAllowed : EgressPolicy.Public);
+        services.TryAddSingleton(sp => new McpClientPool(sp.GetRequiredService<IEgress>(), allowStdio));
+        return services;
+    }
+
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddOsEgressHost(configuration);
         services.AddEgressClient(McpClientSession.HttpClientName, McpClientSession.Reach);
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IMcpConnectionSeedProvider, MicrosoftLearnMcpSeedProvider>());
+        services.AddMcpRuntime(allowStdio: true);
         services.TryAddSingleton<McpClientSession>();
-        services.TryAddSingleton<McpToolRegistry>();
         services.TryAddSingleton<McpServersBootstrap>();
         services.AddHostedService(static sp => sp.GetRequiredService<McpServersBootstrap>());
     }
