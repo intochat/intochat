@@ -51,7 +51,6 @@ internal sealed partial class AgentTurnLoop(
         var additionalTools = new List<AITool>(toolSurface.AllTools);
         AgentTurnOptionsBuilder.AttachDynamicTools(toolSurface, effectivePlan, resolved, options, additionalTools, edge, _logger);
         yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);
-        client = resolved.Provider == AiProvider.Antigravity ? CreateAntigravityClient(brain, effectivePlan.Conversation, resolved) : client;
         client ??= await catalog.CreateClient(effectivePlan.ScopeId, resolved, ct).ConfigureAwait(false);
         var (historyMessages, knowledgeMessages, inputMessage) = BuildTurnMessages(contexts, effectivePlan, toolSurface.ActiveTools, turn);
         var compactionBudget = BuildCompactionBudget(resolved, selectedDescriptor, effectivePlan, options, toolSurface.ActiveTools, knowledgeMessages);
@@ -72,29 +71,6 @@ internal sealed partial class AgentTurnLoop(
         var roots = services.GetService<IntoChat.Modules.Devices.IConsentedFolderRootProvider>() is { } rp ? await rp.GetConsentedRootsAsync(brain, ct).ConfigureAwait(false) : null;
         var (options, selectedDescriptor, effectivePlan) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, plan, selection, settings, resolved, toolSurface.ActiveTools, toolSurface.OpenApps, roots);
         return (resolved, client, options, selectedDescriptor, effectivePlan, catalog, selection, settings);
-    }
-
-    private IChatClient CreateAntigravityClient(string brain, string conversation, ResolvedModel resolved)
-    {
-        var proxies = services.GetRequiredService<IntoChat.Neurons.INeuronProxies>();
-        var neuronId = new DigitalBrain.NeuronId(
-            new DigitalBrain.BrainId(brain),
-            Cli.IAntigravityAgent.TypeName,
-            $"{Cli.IAntigravityAgent.DefaultKey}/{conversation}");
-        Cli.IAntigravityAgent agent;
-        try { agent = proxies.Get<Cli.IAntigravityAgent>(neuronId); }
-        catch (InvalidOperationException) when (services.GetService<IChatClient>() is { } hostFallback) { return hostFallback; }
-        var enableSensitiveData = SensitiveTelemetry
-            || (services.GetService<global::Microsoft.Extensions.Options.IOptionsMonitor<AiRuntimeOptions>>()?.CurrentValue.EnableSensitiveTelemetry ?? false)
-            || string.Equals(Environment.GetEnvironmentVariable("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"), "true", StringComparison.OrdinalIgnoreCase);
-        var streamPool = services.GetService<Cli.IAntigravityStreamPool>();
-        return new AntigravityChatClient(agent, resolved.Model, resolved.Reasoning, streamPool: streamPool)
-            .AsBuilder()
-            .UseOpenTelemetry(
-                loggerFactory: loggerFactory,
-                sourceName: null,
-                configure: t => t.EnableSensitiveData = enableSensitiveData)
-            .Build();
     }
 
     private static (ModelSelection? Selection, InferenceOptions? Settings) MergeSelection(TurnPlan plan, InferenceOverride[] overrides)

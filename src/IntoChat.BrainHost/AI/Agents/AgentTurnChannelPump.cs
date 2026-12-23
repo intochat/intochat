@@ -76,7 +76,7 @@ internal static class AgentTurnChannelPump
         {
             var agentResponse = await agent.RunAsync([inputMessage], session, options: null, runCt).ConfigureAwait(false);
             var response = new ChatResponse([.. agentResponse.Messages]) { Usage = agentResponse.Usage };
-            await emitTextAsync(AntigravityChatClient.StripToolCallMarkup(response.Text), response.ModelId).ConfigureAwait(false);
+            await emitTextAsync(StripToolCallMarkup(response.Text), response.ModelId).ConfigureAwait(false);
             return response;
         }
 
@@ -84,10 +84,17 @@ internal static class AgentTurnChannelPump
         await foreach (var update in agent.RunStreamingAsync([inputMessage], session, options: null, runCt).ConfigureAwait(false))
         {
             updates.Add(update);
-            await emitTextAsync(AntigravityChatClient.StripToolCallMarkup(update.Text), update.AsChatResponseUpdate().ModelId).ConfigureAwait(false);
+            await emitTextAsync(StripToolCallMarkup(update.Text), update.AsChatResponseUpdate().ModelId).ConfigureAwait(false);
         }
 
         return updates.Select(static u => u.AsChatResponseUpdate()).ToChatResponse();
+    }
+
+    internal static string StripToolCallMarkup(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("<tool_call", StringComparison.OrdinalIgnoreCase)) { return text ?? string.Empty; }
+        var pattern = "<tool_call\\b[^>]*>[\\s\\S]*?(?:</" + "tool_call>|$)";
+        return System.Text.RegularExpressions.Regex.Replace(text, pattern, string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
     }
 
     private static void ValidateAgentResponse(ChatResponse finalResponse)
