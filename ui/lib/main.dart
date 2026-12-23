@@ -9,8 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import 'auth/auth_gate.dart';
-import 'host/companion/host_tray_and_orb_controller.dart';
-import 'host/console/standalone_console_app.dart';
 import 'workspace/workspace_app.dart';
 import 'workspace/workspace_store.dart';
 
@@ -20,16 +18,6 @@ SemanticsHandle? _semantics;
 Future<void> main([List<String> args = const []]) async {
   IntoChatOSHostEnv.setCliArguments(args);
   WidgetsFlutterBinding.ensureInitialized();
-
-  if (IntoChatOSHostEnv.cliWindowKind?.trim().toLowerCase() == 'orb') {
-    runApp(const InoCompanionOrbApp());
-    return;
-  }
-
-  if (IntoChatOSHostEnv.isStandaloneConsoleWindow) {
-    runApp(const StandaloneConsoleApp());
-    return;
-  }
 
   if (kIsWeb && Uri.base.queryParameters['semantics'] == 'true') {
     _semantics = SemanticsBinding.instance.ensureSemantics();
