@@ -7,24 +7,18 @@ namespace DigitalBrain.Runtime.Orleans.Tests.Unit;
 public sealed class BrainAffinePlacementTests
 {
     [Fact]
-    public async Task OnAddActivation_CoLocatesAllNeuronsBrainGraphGrainAndSignalTopicGrainOfSameBrain()
+    public async Task OnAddActivationCoLocatesAllNeuronsBrainGraphGrainAndSignalTopicGrainOfSameBrain()
     {
         var director = new BrainAffinePlacementDirector();
         var silos = CreateSilos(5);
         var context = new StubPlacementContext(silos);
         var strategy = new BrainAffinePlacementStrategy();
 
-        var graphTarget = CreateTarget("brain-alpha");
-        var topicTarget = CreateTarget("brain-alpha:test.sig@1");
-        var neuronOne = CreateTarget("brain-alpha/cortex/planner");
-        var neuronTwo = CreateTarget("brain-alpha/memory/hippocampus");
-        var neuronThree = CreateTarget("brain-alpha/motor/responder");
-
-        var graphSilo = await director.OnAddActivation(strategy, graphTarget, context);
-        var topicSilo = await director.OnAddActivation(strategy, topicTarget, context);
-        var siloOne = await director.OnAddActivation(strategy, neuronOne, context);
-        var siloTwo = await director.OnAddActivation(strategy, neuronTwo, context);
-        var siloThree = await director.OnAddActivation(strategy, neuronThree, context);
+        var graphSilo = await director.OnAddActivation(strategy, CreateTarget("brain-alpha"), context);
+        var topicSilo = await director.OnAddActivation(strategy, CreateTarget("brain-alpha:test.sig@1"), context);
+        var siloOne = await director.OnAddActivation(strategy, CreateTarget("brain-alpha/cortex/planner"), context);
+        var siloTwo = await director.OnAddActivation(strategy, CreateTarget("brain-alpha/memory/hippocampus"), context);
+        var siloThree = await director.OnAddActivation(strategy, CreateTarget("brain-alpha/motor/responder"), context);
 
         Assert.Equal(graphSilo, topicSilo);
         Assert.Equal(graphSilo, siloOne);
@@ -33,7 +27,7 @@ public sealed class BrainAffinePlacementTests
     }
 
     [Fact]
-    public void BrainOf_ExtractsBrainPrefixFromSlashColonAndBareKeys()
+    public void BrainOfExtractsBrainPrefixFromSlashColonAndBareKeys()
     {
         Assert.Equal("brain-alpha", BrainAffinePlacementDirector.BrainOf("brain-alpha/cortex/n1"));
         Assert.Equal("brain-alpha", BrainAffinePlacementDirector.BrainOf("brain-alpha:test.sig@1"));
@@ -41,25 +35,20 @@ public sealed class BrainAffinePlacementTests
     }
 
     [Fact]
-    public async Task OnAddActivation_EmptySilosThrowsOrleansException()
+    public async Task OnAddActivationEmptySilosThrowsOrleansException()
     {
         var director = new BrainAffinePlacementDirector();
         var context = new StubPlacementContext([]);
-        var target = CreateTarget("brain-alpha");
-
         _ = await Assert.ThrowsAsync<OrleansException>(() =>
-            director.OnAddActivation(new BrainAffinePlacementStrategy(), target, context));
+            director.OnAddActivation(new BrainAffinePlacementStrategy(), CreateTarget("brain-alpha"), context));
     }
 
     [Fact]
-    public async Task OnAddActivation_SingleSiloReturnsFastPath()
+    public async Task OnAddActivationSingleSiloReturnsFastPath()
     {
         var director = new BrainAffinePlacementDirector();
         var silos = CreateSilos(1);
-        var context = new StubPlacementContext(silos);
-        var target = CreateTarget("brain-alpha");
-
-        var selected = await director.OnAddActivation(new BrainAffinePlacementStrategy(), target, context);
+        var selected = await director.OnAddActivation(new BrainAffinePlacementStrategy(), CreateTarget("brain-alpha"), new StubPlacementContext(silos));
         Assert.Equal(silos[0], selected);
     }
 
@@ -84,11 +73,8 @@ public sealed class BrainAffinePlacementTests
     private sealed class StubPlacementContext(SiloAddress[] silos) : IPlacementContext
     {
         public SiloAddress LocalSilo => silos[0];
-
         public SiloStatus LocalSiloStatus => SiloStatus.Active;
-
         public SiloAddress[] GetCompatibleSilos(PlacementTarget target) => silos;
-
         public IReadOnlyDictionary<ushort, SiloAddress[]> GetCompatibleSilosWithVersions(PlacementTarget target)
             => new Dictionary<ushort, SiloAddress[]> { [0] = silos };
     }

@@ -4,9 +4,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-namespace DigitalBrain.Tests.Unit;
+namespace DigitalBrain.Tests;
 
-public sealed class AnalyzerDiagnosticsFacts
+public sealed class AnalyzerFacts
 {
     [Fact]
     public async Task TurnContinuationAnalyzerFlagsConfigureAwaitFalseInNeuronProcessAsync()

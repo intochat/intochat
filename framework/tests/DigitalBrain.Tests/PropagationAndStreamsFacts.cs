@@ -1,13 +1,14 @@
 using DigitalBrain.Engine;
 using DigitalBrain.Testing;
 
-namespace DigitalBrain.Tests.Unit;
+namespace DigitalBrain.Tests;
 
-public sealed class WavePropagationAndConcurrencyFacts
+public sealed class PropagationAndStreamsFacts
 {
     private sealed record PingSignal(string Key) : Signal;
     private sealed record PongSignal(string Key) : Signal;
     private sealed record BranchDoneSignal(string Tag) : Signal;
+    private sealed record OutputSignal(string Origin) : Signal;
 
     [Fact]
     public async Task AskAndPropagateArePureAndDeterministicUntilLearnAsync()
@@ -110,6 +111,56 @@ public sealed class WavePropagationAndConcurrencyFacts
         Assert.Equal("v2", ((PongSignal)replaced[0]).Key);
     }
 
+    [Fact]
+    public async Task BrainNeuronForwardsSignalsAndPropagatesLearningCredit()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var child = new Brain(new BrainId("child-brain"));
+        await using var parent = new Brain(new BrainId("parent-brain"));
+
+        var inner = new DelegateNeuron(new NeuronId(child.Id, "worker", "inner"), static s => s is PingSignal p ? [new PongSignal(p.Key)] : []);
+        await child.MountAsync(inner, ct);
+        await child.ConnectAsync(WeightedSynapse.Plastic<PingSignal>(new SynapseId("inner:1"), NeuronTarget.All, inner.Id, 0.55f), ct);
+
+        var nested = new BrainNeuron(new NeuronId(parent.Id, "sub", "child"), child);
+        await parent.MountAsync(nested, ct);
+        await parent.ConnectAsync(WeightedSynapse.Plastic<PingSignal>(new SynapseId("outer:1"), NeuronTarget.All, nested.Id, 0.65f), ct);
+
+        var reply = await parent.AskAsync<PongSignal>(new PingSignal("nested"), ct);
+        Assert.Equal("nested", reply.Signal.Key);
+
+        await parent.LearnAsync(reply.Cause, Outcome.Success, ct);
+        await parent.AssertPersonalDeltaPositiveAsync(new SynapseId("outer:1"), ct);
+        await child.AssertPersonalDeltaPositiveAsync(new SynapseId("inner:1"), ct);
+    }
+
+    [Fact]
+    public async Task BrainWideNeuronIdTypeAndInstanceStreamsCoexistCleanly()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = TestBrainHost.Create("stream-coexist");
+        var alpha = new DelegateNeuron(new NeuronId(host.Brain.Id, "alpha", "1"), static _ => [new OutputSignal("alpha")]);
+        var beta = new DelegateNeuron(new NeuronId(host.Brain.Id, "beta", "1"), static _ => [new OutputSignal("beta")]);
+        await host.Brain.MountAsync(alpha, ct);
+        await host.Brain.MountAsync(beta, ct);
+        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s:a"), NeuronTarget.All, alpha.Id, 0.9f), ct);
+        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s:b"), NeuronTarget.All, beta.Id, 0.9f), ct);
+
+        using var subCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var allTask = CollectAsync(host.Brain.On<OutputSignal>(subCts.Token), 2);
+        var byIdTask = CollectAsync(host.Brain.On<OutputSignal>(alpha.Id, subCts.Token), 1);
+        var byTypeTask = CollectAsync(host.Brain.On<OutputSignal>(NeuronTarget.OfType("beta"), subCts.Token), 1);
+        var byInstanceTask = CollectAsync(host.Brain.On<OutputSignal>(alpha, subCts.Token), 1);
+
+        _ = await host.Brain.SendAsync(new PingSignal("go"), ct);
+        var timeout = TimeSpan.FromSeconds(5);
+        Assert.Equal(2, (await allTask.WaitAsync(timeout, ct)).Count);
+        Assert.Equal("alpha", Assert.Single(await byIdTask.WaitAsync(timeout, ct)).Signal.Origin);
+        Assert.Equal("beta", Assert.Single(await byTypeTask.WaitAsync(timeout, ct)).Signal.Origin);
+        Assert.Equal("alpha", Assert.Single(await byInstanceTask.WaitAsync(timeout, ct)).Signal.Origin);
+        subCts.Cancel();
+    }
+
     private static DelegateNeuron CreateBarrierNeuron(NeuronId id, string tag, TaskCompletionSource barrier, Func<int> onArrive)
         => new(id, async (signals, ct) =>
         {
@@ -117,4 +168,18 @@ public sealed class WavePropagationAndConcurrencyFacts
             await barrier.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
             return [new BranchDoneSignal(tag)];
         });
+
+    private static async Task<List<Impulse<OutputSignal>>> CollectAsync(
+        IAsyncEnumerable<Impulse<OutputSignal>> stream,
+        int expectedCount)
+    {
+        var items = new List<Impulse<OutputSignal>>(expectedCount);
+        await foreach (var item in stream)
+        {
+            items.Add(item);
+            if (items.Count >= expectedCount) { break; }
+        }
+
+        return items;
+    }
 }

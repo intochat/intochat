@@ -1,15 +1,27 @@
 using DigitalBrain.Engine;
 using DigitalBrain.Testing;
 
-namespace DigitalBrain.Tests.Unit;
+namespace DigitalBrain.Tests;
 
-public sealed class PlasticityAndHomeostasisFacts
+public sealed class PlasticityAndVetoFacts
 {
-    private sealed record StartSignal(int Step) : Signal;
+    private sealed record StartSignal(int Step, bool Allowed = true) : Signal;
     private sealed record HopSignal(int Step) : Signal;
     private sealed record StepOneSignal(int Step) : Signal;
     private sealed record StepTwoSignal(int Step) : Signal;
     private sealed record GoalSignal(int Step) : Signal;
+
+    private sealed class AllowGateSynapse(SynapseId id, NeuronTarget target) : IResonanceSynapse
+    {
+        public SynapseId Id { get; } = id;
+        public NeuronTarget Source => NeuronTarget.All;
+        public NeuronTarget Target { get; } = target;
+
+        public ResonanceSynapseEffect Evaluate(in ResonanceSynapseContext context)
+            => context.Impulse.Signal is StartSignal { Allowed: false }
+                ? ResonanceSynapseEffect.Block
+                : ResonanceSynapseEffect.None;
+    }
 
     [Fact]
     public async Task CausalStdpSynthesizesTypeSafeDirectShortcutAndBypassesIntermediateNeurons()
@@ -76,6 +88,24 @@ public sealed class PlasticityAndHomeostasisFacts
         Assert.Contains(nextWave, static i => i.Signal is GoalSignal { Step: 2 });
     }
 
+    [Fact]
+    public async Task PinnedSynapseFiresDeterministicallyAndObeysHardGuardVeto()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = TestBrainHost.Create("pin-veto");
+        var dst = new DelegateNeuron(new NeuronId(host.Brain.Id, "op", "dst"), static s => s is StartSignal st ? [new GoalSignal(st.Step)] : []);
+        await host.Brain.MountAsync(dst, ct);
+        await host.Brain.ConnectAsync(WeightedSynapse.Pin<StartSignal>(new SynapseId("pin:in"), NeuronTarget.All, dst.Id), ct);
+        await host.Brain.ConnectAsync(new AllowGateSynapse(new SynapseId("gate:allow"), dst.Id), ct);
+
+        var ok = await host.Brain.AskAsync<GoalSignal>(new StartSignal(1, Allowed: true), ct);
+        Assert.Equal(1, ok.Signal.Step);
+        Assert.Equal(1, dst.ActivationCount);
+
+        _ = await host.PropagateAndRecordAsync(new StartSignal(2, Allowed: false), ct);
+        Assert.Equal(1, dst.ActivationCount);
+    }
+
     private static BrainOptions CreateStdpOptions() => new()
     {
         DefaultThreshold = 0.35f,
@@ -120,19 +150,17 @@ public sealed class PlasticityAndHomeostasisFacts
         await MountAllAsync(brain, [nA, nB, nC, nD], ct);
 
         await brain.ConnectAsync(WeightedSynapse.For<StartSignal>(new SynapseId("in:a"), NeuronTarget.All, nA.Id, 0.95f), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:ab"), nA.Id, nB.Id, 0.85f, isPlastic: true), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:bc"), nB.Id, nC.Id, 0.85f, isPlastic: true), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:cd"), nC.Id, nD.Id, 0.85f, isPlastic: true), ct);
+        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("a:b"), nA.Id, nB.Id, 0.85f, isPlastic: true), ct);
+        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("b:c"), nB.Id, nC.Id, 0.85f, isPlastic: true), ct);
+        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:d"), nC.Id, nD.Id, 0.85f, isPlastic: true), ct);
         return (nA, nB, nC, nD);
     }
 
     private static async ValueTask<(DelegateNeuron A, DelegateNeuron B, DelegateNeuron C)> WireHeterogeneousChainAsync(Brain brain, CancellationToken ct)
     {
-        var nA = new DelegateNeuron(new NeuronId(brain.Id, "het", "a"), static s => s is StartSignal st ? [new StepOneSignal(st.Step)] : []);
-        var nB = new DelegateNeuron(new NeuronId(brain.Id, "het", "b"), static s => s is StepOneSignal s1 ? [new StepTwoSignal(s1.Step)] : []);
-        var nC = new DelegateNeuron(new NeuronId(brain.Id, "het", "c"), static s => s is StepTwoSignal s2
-            ? [new GoalSignal(s2.Step)]
-            : throw new InvalidOperationException($"Unexpected signal '{SignalName.Of(s)}' at C."));
+        var nA = new DelegateNeuron(new NeuronId(brain.Id, "hetero", "a"), static s => s is StartSignal st ? [new StepOneSignal(st.Step)] : []);
+        var nB = new DelegateNeuron(new NeuronId(brain.Id, "hetero", "b"), static s => s is StepOneSignal st ? [new StepTwoSignal(st.Step)] : []);
+        var nC = new DelegateNeuron(new NeuronId(brain.Id, "hetero", "c"), static s => s is StepTwoSignal st ? [new GoalSignal(st.Step)] : []);
         await MountAllAsync(brain, [nA, nB, nC], ct);
 
         await brain.ConnectAsync(WeightedSynapse.For<StartSignal>(new SynapseId("h:in"), NeuronTarget.All, nA.Id, 0.95f), ct);

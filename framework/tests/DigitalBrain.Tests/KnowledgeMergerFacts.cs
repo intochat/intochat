@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using DigitalBrain.Engine;
 using DigitalBrain.Testing;
 
-namespace DigitalBrain.Tests.Unit;
+namespace DigitalBrain.Tests;
 
 public sealed class KnowledgeMergerFacts
 {

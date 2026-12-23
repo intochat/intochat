@@ -44,10 +44,11 @@ public sealed class MultiSiloConfigurator : ISiloConfigurator
     }
 }
 
+[Trait("Category", "Integration")]
 public sealed class MultiSiloOrleansTests
 {
     [Fact]
-    public async Task TwoSiloCluster_ActivatesFactoryRegisteredNeuronsAcrossBothSilosWithoutClientInstanceCheat()
+    public async Task TwoSiloClusterActivatesFactoryRegisteredNeuronsAcrossBothSilosWithoutClientInstanceCheat()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var cluster = await DeployTwoSiloClusterAsync(ct);
@@ -77,7 +78,7 @@ public sealed class MultiSiloOrleansTests
     }
 
     [Fact]
-    public async Task MountAsync_RollsBackAdHocInstanceWhenPlacedOnMismatchedSilo()
+    public async Task MountAsyncRollsBackAdHocInstanceWhenPlacedOnMismatchedSilo()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var cluster = await DeployTwoSiloClusterAsync(ct);
