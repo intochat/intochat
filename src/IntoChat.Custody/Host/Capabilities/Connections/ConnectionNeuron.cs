@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Capabilities.Connections.Catalog;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Sealing;
@@ -225,8 +224,8 @@ public abstract class ConnectionNeuron<TState> : Neuron<TState>, IConnection, IC
     private async Task<SealedSecret> SealAsync(string name, string plaintext) => BrainSealed && BrainSealer is { } part ? await part.Seal(Address.Brain.Value, name, plaintext) : Sealer.Seal(name, plaintext);
     private ConnectionAddress ResolveAddress() { var address = ConnectionAddress.Parse(FullKey); return address.ConnectorId == Id.Type ? address : throw new ArgumentException("A connection key must name the connector this neuron serves.", "key"); }
     private Task RequireAuthMethod(string operation, string authMethodId) => Check(operation, new AuthMethodIsOffered(Address.ConnectorId, authMethodId, Connector.AuthMethods.Contains(authMethodId, StringComparer.Ordinal)));
-    private void RequireMember() => CallerAdmission.RequireBrainMember(Address.Brain.Value, $"Only a member of the owning brain can manage connection {Address.ConnectorId}/{Address.ConnectionId}.");
-    private static void RequireNotAppCaller() => CallerAdmission.RequireNotAppCaller("Zero-token auth enforcement: sandbox and app callers cannot export or import raw connection secrets.");
+    private void RequireMember() => IntoChat.Host.Runtime.OrleansCallerAmbient.RequireBrainMember(Address.Brain.Value, $"Only a member of the owning brain can manage connection {Address.ConnectorId}/{Address.ConnectionId}.");
+    private static void RequireNotAppCaller() => IntoChat.Host.Runtime.OrleansCallerAmbient.RequireNotAppCaller("Zero-token auth enforcement: sandbox and app callers cannot export or import raw connection secrets.");
     private ConnectionView View() => new(Address.ConnectorId, Address.ConnectionId, State.AuthMethodId, State.Status, State.Account, State.ExpiresAt, State.LastProbedAt, State.Detail);
     private T? GetService<T>() where T : class => ServiceProvider.GetService(typeof(T)) as T;
     private T GetRequiredService<T>() where T : class => ServiceProvider.GetService(typeof(T)) as T ?? throw new InvalidOperationException($"No service for type '{typeof(T)}' has been registered.");

@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Chat;
 
@@ -22,7 +21,7 @@ internal sealed partial class FileAttachmentStore
 
     public async Task<ChunkedUploadSession?> TryReadChunkedAsync(BrainId ownerBrain, string uploadId, CancellationToken ct)
     {
-        if (!BrainScope.IsValidId(ownerBrain.Value) || !AttachmentValidator.IsValidAttachmentId(uploadId)) { return null; }
+        if (!BrainId.IsValid(ownerBrain.Value) || !AttachmentValidator.IsValidAttachmentId(uploadId)) { return null; }
         var (_, sessionPath) = ResolveStagingPaths(ownerBrain, uploadId);
         if (!File.Exists(sessionPath)) { return null; }
         var session = JsonSerializer.Deserialize(await File.ReadAllTextAsync(sessionPath, ct).ConfigureAwait(false), AttachmentJsonContext.Default.ChunkedUploadSession);

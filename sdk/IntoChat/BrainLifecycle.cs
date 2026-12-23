@@ -1,17 +1,21 @@
 using IntoChat.Contracts;
+using IntoChat.State;
 
-namespace IntoChat.Brains;
+namespace IntoChat;
+
+public sealed record Owner(string AccountId);
+
+[ExportableState]
+public sealed record BrainState(Owner Owner, DateTimeOffset CreatedAt);
 
 [NeuronAlias("brain"), DefaultNeuronType(Type), DefaultNeuronKey("main")]
-public interface IBrain
+public interface IBrainLifecycle
 {
     const string Type = "brain";
 
     static string Key(string brainId) => $"{brainId}/main";
 
     Task Create(Owner owner);
-
-    Task<BrainState> Claim(string ownerPrincipalId, string? accountId = null);
 
     [Orleans.Concurrency.ReadOnly] Task<BrainState> Read();
 }

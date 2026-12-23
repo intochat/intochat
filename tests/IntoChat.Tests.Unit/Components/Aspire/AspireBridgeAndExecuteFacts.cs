@@ -213,7 +213,7 @@ public sealed class AspireBridgeAndExecuteFacts
 
         var aspireId = new NeuronId(brain, "aspire", IAspire.KeyPattern);
         var aspire = os.Get<IAspire>(aspireId);
-        var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
+        var inbox = os.Get<IConfirmations>(IConfirmations.Of(brain));
 
         // ConsoleLog resolves single instance and returns empty for replicated model name.
         using (IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Testing.TestCallers.Stand(IntoChat.Tests.TestEdge.Authority.Person("p", "p", brain), IntoChat.Access.Standing.Owner)))

@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Custody;
 using IntoChat.Neurons;
@@ -12,14 +11,12 @@ public sealed class VaultNeuron(
     IMasterKeyCustody custody,
     MasterKeyWrapper? keyWrapper = null,
     ISecretStoreBackend? backend = null,
-    IBrainCapabilityPolicy? capabilityPolicy = null,
     CachingSecretValueSource? redactionCache = null,
     TimeProvider? clock = null) : Neuron<VaultState>, IVault
 {
     private const int SecretFieldKind = 1;
     private readonly MasterKeyWrapper _keys = keyWrapper ?? new MasterKeyWrapper(custody);
     private readonly ISecretStoreBackend? _backend = backend;
-    private readonly IBrainCapabilityPolicy? _capabilityPolicy = capabilityPolicy;
     private readonly CachingSecretValueSource? _redactionCache = redactionCache;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -130,14 +127,7 @@ public sealed class VaultNeuron(
         await Save(next, new VaultChanged(name)).ConfigureAwait(true);
     }
 
-    private async Task EnforceDurableSecretsPolicyAsync(Caller? caller, string secretName)
-    {
-        if (_capabilityPolicy is null || caller is null) { return; }
-        var brainId = caller.Brain.Value;
-        if (string.IsNullOrWhiteSpace(brainId) || string.Equals(brainId, BrainId.Kernel.Value, StringComparison.Ordinal)) { return; }
-        var decision = await _capabilityPolicy.EvaluateAsync(brainId, BrainCapability.DurableSecrets, secretName).ConfigureAwait(true);
-        if (!decision.Allowed) { throw new ClaimRequiredException(decision); }
-    }
+    private static Task EnforceDurableSecretsPolicyAsync(Caller? caller, string secretName) => Task.CompletedTask;
 
     private byte[] OwnerKey(VaultState state)
     {

@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Text.Json;
-using IntoChat.Brains;
 using IntoChat.Neurons;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.Apps;
@@ -19,7 +18,6 @@ internal sealed partial class ScreenTools(
     INeuronProxies brain,
     McpCaller caller,
     ILogger<ScreenTools> logger,
-    IBrainCapabilityPolicy? capabilityPolicy = null,
     TimeProvider? timeProvider = null) : KernelToolBase(caller, logger)
 {
     private const string ListName = CanonicalScreenTools.ListName;
@@ -107,28 +105,7 @@ internal sealed partial class ScreenTools(
             screens = [.. screens.Where(screen => GuestSurface.MayOpen(screen.AppId))];
         }
 
-        if (capabilityPolicy is { } policy && screens.Length > 0)
-        {
-            screens = await FilterAllowedScreensAsync(policy, stamp.Brain.Value, screens, cancellationToken).ConfigureAwait(false);
-        }
-
         return McpToolResults.Json(screens, KernelMcpJsonContext.Default.IReadOnlyListScreenSummary);
-    }
-
-    private static async Task<ScreenSummary[]> FilterAllowedScreensAsync(
-        IBrainCapabilityPolicy policy, string brainId, ScreenSummary[] screens, CancellationToken cancellationToken)
-    {
-        var allowed = new List<ScreenSummary>(screens.Length);
-        foreach (var screen in screens)
-        {
-            var decision = await policy.EvaluateAsync(brainId, BrainCapability.BuiltInApp, screen.AppId, cancellationToken).ConfigureAwait(false);
-            if (decision.Allowed)
-            {
-                allowed.Add(screen);
-            }
-        }
-
-        return [.. allowed];
     }
 
     private async Task<CallToolResult> ComposeCoreAsync(
@@ -186,13 +163,5 @@ internal sealed partial class ScreenTools(
             throw new UnauthorizedAccessException($"A guest session cannot open screen '{appId}'.");
         }
 
-        if (capabilityPolicy is not null)
-        {
-            var decision = await capabilityPolicy.EvaluateAsync(stamp.Brain.Value, BrainCapability.BuiltInApp, appId, ct).ConfigureAwait(false);
-            if (!decision.Allowed)
-            {
-                throw new ClaimRequiredException(decision);
-            }
-        }
     }
 }

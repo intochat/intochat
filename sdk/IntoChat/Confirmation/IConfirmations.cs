@@ -1,25 +1,28 @@
 using IntoChat.Access;
+using IntoChat.Contracts;
 
 namespace IntoChat.Confirmation;
 
-[Internal]
+[NeuronAlias("confirmations", Formerly = ["runtime.confirmations"]), DefaultNeuronType("runtime.confirmations")]
 public interface IConfirmations
 {
     const string NeuronType = "runtime.confirmations";
 
-    const string ConfirmationsNeuronKey = "confirmations";
+    const string NeuronKey = "confirmations";
 
-    const string ResolveOperation = "Resolve";
+    static NeuronId Of(BrainId brain) => new(brain, NeuronType, NeuronKey);
 
-    ConfirmationPolicy Policy { get; }
+    static string Key(string brain) => brain + "/confirmations";
 
-    Task<ConfirmationResult> Confirm(ConfirmationPlan plan, CancellationToken ct = default);
+    Task Request(ConfirmationRequest request);
 
-    Task Resolve(string planId, bool approve, CancellationToken ct = default);
+    Task<ConfirmationAnswer?> Get(string id);
 
-    Task<ConfirmationResult> Ask(string question, string[] options, int? recommended = null, CancellationToken ct = default)
-        => Confirm(ConfirmationPlan.Ask(Guid.NewGuid().ToString("N"), question, options, recommended), ct);
+    Task Cancel(string id);
 
-    Task ResolveOption(string planId, int optionIndex, CancellationToken ct = default)
-        => throw new NotSupportedException("This confirmation gate does not support multi-option resolution.");
+    [PersonOnly]
+    Task<ConfirmationRequested[]> Pending();
+
+    [PersonOnly]
+    Task Answer(string id, bool approved, int? selectedOption = null);
 }

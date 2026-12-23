@@ -7,7 +7,6 @@ using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
-using IntoChat.Brains;
 using IntoChat.Modules.Configuration;
 using IntoChat.Aspire.Screens;
 using IntoChat.Tests.Support;
@@ -43,7 +42,7 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
 
     public string Origin { get; private set; } = "";
 
-    public string Scope { get; } = BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
+    public string Scope { get; } = new BrainId(AccountSession.DefaultLogin).Value;
 
     public string NewBrain(string prefix = "browser")
         => $"{prefix}{Interlocked.Increment(ref _brainCounter)}";

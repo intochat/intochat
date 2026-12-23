@@ -1,7 +1,6 @@
 using System.Net;
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Edge;
@@ -19,7 +18,7 @@ internal static class LocalBrainToolAuth
         if (GuestSurface.Is(stamped)
             || stamped.For is null
             || stamped.RemoteVerified
-            || !BrainScope.IsValidId(stamped.Brain.Value))
+            || !BrainId.IsValid(stamped.Brain.Value))
         {
             throw new UnauthorizedAccessException($"'{tool}' requires an authenticated owner-scoped non-guest brain caller.");
         }

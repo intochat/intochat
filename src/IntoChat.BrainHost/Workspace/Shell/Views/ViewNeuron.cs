@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.State;
@@ -81,7 +80,7 @@ internal sealed class ViewNeuron : UiNeuron<ViewState>, IView, IScreen
     public Task Request(string signal, JsonElement? args = null) => Dispatch(new Command(".", signal, args));
 
     internal static bool Writes(Caller caller, string name)
-        => BrainKey.BelongsTo(name, caller.Brain.Value) && (!CallerRules.IsApp(caller, out var app)
+        => BrainExtensions.BelongsTo(name, caller.Brain.Value) && (!CallerRules.IsApp(caller, out var app)
             || (!string.IsNullOrEmpty(app) && name.StartsWith(app + "/", StringComparison.Ordinal)));
 
     private Task Emit(string signal, JsonElement? args, string? by)

@@ -10,7 +10,7 @@ internal static class McpConfirmationGate
         McpToolConnectionState state,
         NeuronId id,
         Caller? caller,
-        IConfirmationRequests? confirmations,
+        IConfirmations? confirmations,
         string tool,
         Func<McpToolConnectionState, Task> saveState)
     {
@@ -30,15 +30,15 @@ internal static class McpConfirmationGate
         return await RequestNewConfirmationAsync(state, id, confirmations, mode, sessionKey, tool, saveState).ConfigureAwait(true);
     }
 
-    public static McpToolConnectionState? ResolvePending(McpToolConnectionState state, ConfirmationResolved resolved)
+    public static McpToolConnectionState? ResolvePending(McpToolConnectionState state, ConfirmationAnswered answered)
     {
         var currentPending = state.PendingConfirmations ?? [];
-        var pending = currentPending.FirstOrDefault(p => string.Equals(p.PlanId, resolved.PlanId, StringComparison.Ordinal));
+        var pending = currentPending.FirstOrDefault(p => string.Equals(p.PlanId, answered.Answer.Id, StringComparison.Ordinal));
         if (pending is null) { return null; }
-        var remainingPending = currentPending.Where(p => !string.Equals(p.PlanId, resolved.PlanId, StringComparison.Ordinal)).ToArray();
+        var remainingPending = currentPending.Where(p => !string.Equals(p.PlanId, answered.Answer.Id, StringComparison.Ordinal)).ToArray();
         var approvedSessions = state.ApprovedSessions ?? [];
         var approvedSingleCalls = state.ApprovedSingleCalls ?? [];
-        if (resolved is { Outcome: ConfirmationOutcome.Approved, Skipped: false, Approver.IsHuman: true })
+        if (answered.Answer.Approved)
         {
             (approvedSessions, approvedSingleCalls) = ApplyApproval(pending, approvedSessions, approvedSingleCalls);
         }
@@ -65,7 +65,7 @@ internal static class McpConfirmationGate
     }
 
     private static async Task<(bool Allow, ToolResult? Failure)?> CheckExistingPendingAsync(
-        McpToolConnectionState state, IConfirmationRequests confirmations, McpConfirmationMode mode, string sessionKey, string tool, Func<McpToolConnectionState, Task> saveState)
+        McpToolConnectionState state, IConfirmations confirmations, McpConfirmationMode mode, string sessionKey, string tool, Func<McpToolConnectionState, Task> saveState)
     {
         var matching = (state.PendingConfirmations ?? [])
             .Where(p => p.Mode == mode && string.Equals(p.SessionKey, sessionKey, StringComparison.Ordinal)
@@ -73,8 +73,8 @@ internal static class McpConfirmationGate
             .ToArray();
         foreach (var pending in matching)
         {
-            var outcome = await confirmations.Outcome(pending.PlanId).ConfigureAwait(true);
-            if (outcome is { Approved: true, Skipped: false, Approver.IsHuman: true })
+            var outcome = await confirmations.Get(pending.PlanId).ConfigureAwait(true);
+            if (outcome is { Approved: true })
             {
                 await SaveApprovalAsync(state, pending.PlanId, mode, sessionKey, saveState).ConfigureAwait(true);
                 return (true, null);
@@ -91,24 +91,12 @@ internal static class McpConfirmationGate
     }
 
     private static async Task<ToolResult?> RequestNewConfirmationAsync(
-        McpToolConnectionState state, NeuronId id, IConfirmationRequests confirmations, McpConfirmationMode mode, string sessionKey, string tool, Func<McpToolConnectionState, Task> saveState)
+        McpToolConnectionState state, NeuronId id, IConfirmations confirmations, McpConfirmationMode mode, string sessionKey, string tool, Func<McpToolConnectionState, Task> saveState)
     {
         var newPlanId = $"mcp:{id.Key}:{tool}:{Guid.NewGuid():N}";
-        var result = await confirmations.Request(BuildPlan(newPlanId, id, state.Title, tool, mode)).ConfigureAwait(true);
-        if (result is { Approved: true, Skipped: false, Approver.IsHuman: true })
-        {
-            if (mode == McpConfirmationMode.OncePerSession && !(state.ApprovedSessions ?? []).Contains(sessionKey, StringComparer.Ordinal))
-            {
-                await saveState(state with { ApprovedSessions = [.. state.ApprovedSessions ?? [], sessionKey] }).ConfigureAwait(true);
-            }
-            return null;
-        }
-        if (result is null)
-        {
-            await saveState(state with { PendingConfirmations = [.. state.PendingConfirmations ?? [], new McpPendingConfirmationEntry(newPlanId, sessionKey, tool, mode)] }).ConfigureAwait(true);
-            return PendingResult(newPlanId, tool, state.Title);
-        }
-        return new ToolResult(true, $"Tool '{tool}' on '{state.Title}' was not approved ({result.Outcome}).", []);
+        await confirmations.Request(BuildPlan(newPlanId, id, state.Title, tool, mode)).ConfigureAwait(true);
+        await saveState(state with { PendingConfirmations = [.. state.PendingConfirmations ?? [], new McpPendingConfirmationEntry(newPlanId, sessionKey, tool, mode)] }).ConfigureAwait(true);
+        return PendingResult(newPlanId, tool, state.Title);
     }
 
     private static async Task SaveApprovalAsync(
@@ -134,13 +122,14 @@ internal static class McpConfirmationGate
         return (approvedSessions, approvedSingleCalls);
     }
 
-    private static ConfirmationPlan BuildPlan(string planId, NeuronId id, string title, string tool, McpConfirmationMode mode)
+    private static ConfirmationRequest BuildPlan(string planId, NeuronId id, string title, string tool, McpConfirmationMode mode)
         => new(
-            Id: planId, Action: ConfirmationAction.Other, Destructive: false,
-            Title: $"Allow '{title}' tool '{tool}'?",
-            Body: mode == McpConfirmationMode.OncePerSession ? $"Approve tool calls to MCP server '{title}' for this session." : $"Approve calling tool '{tool}' on MCP server '{title}'.",
-            ApproveLabel: "Allow", DenyLabel: "Deny", TargetLabel: title)
-        { RequiresPerson = true, Kind = "mcp.tool.run", Subject = $"{id.Key}/{tool}" };
+            planId,
+            $"Allow '{title}' tool '{tool}'?",
+            mode == McpConfirmationMode.OncePerSession ? $"Approve tool calls to MCP server '{title}' for this session." : $"Approve calling tool '{tool}' on MCP server '{title}'.",
+            $"{id.Key}/{tool}",
+            ApproveLabel: "Allow",
+            DenyLabel: "Deny");
 
     private static ToolResult PendingResult(string planId, string tool, string title)
         => new(true, $"Confirmation required ({planId}) before calling '{tool}' on '{title}'. Ask the user to approve confirmation '{planId}' and retry.", []);

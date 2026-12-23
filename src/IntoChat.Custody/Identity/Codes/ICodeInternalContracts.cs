@@ -6,7 +6,6 @@ using IntoChat.Modules.Invites.Contracts;
 namespace IntoChat.Modules.Identity.Codes;
 
 [NeuronAlias("circles.invite-key"), DefaultNeuronType("circles.invite-key"), Internal]
-[IntoChat.Brains.GuestDenied]
 internal interface ICodeKey
 {
     const string Type = "circles.invite-key";
@@ -17,7 +16,6 @@ internal interface ICodeKey
 }
 
 [NeuronAlias("circles.invite-code"), DefaultNeuronType("circles.invite-code"), Internal]
-[IntoChat.Brains.GuestDenied]
 internal interface ICodeIndex
 {
     const string Type = "circles.invite-code";

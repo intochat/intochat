@@ -83,27 +83,20 @@ public sealed record OperationState(
         };
     }
 
-    public Outcome<OperationState> Answer(ConfirmationResult answer, DateTimeOffset now)
+    public Outcome<OperationState> Answer(ConfirmationAnswer answer, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(answer);
         if (Stage.Value is not OperationStages.AwaitingApproval awaiting) { return new OperationRefusals.NotAwaitingApproval(); }
-        if (!string.Equals(answer.PlanId, awaiting.PlanId, StringComparison.Ordinal)) { return new OperationRefusals.PlanMismatch(awaiting.PlanId, answer.PlanId); }
+        if (!string.Equals(answer.Id, awaiting.PlanId, StringComparison.Ordinal)) { return new OperationRefusals.PlanMismatch(awaiting.PlanId, answer.Id); }
 
-        if (answer.Outcome == ConfirmationOutcome.Approved)
+        if (answer.Approved)
         {
             return new Transition<OperationState>(
                 this with { Phase = OperationPhase.Running, Resumed = now, Updated = now },
                 [new OperationProgress(Key, 0d)]);
         }
 
-        var (code, reason) = answer.Outcome switch
-        {
-            ConfirmationOutcome.Expired => ("expired", "The confirmation expired."),
-            _ when answer.Reason == ConfirmationDenyReason.SelfApproval => ("declined", "Only a person can approve this."),
-            _ => ("declined", "The confirmation was denied."),
-        };
-
-        return Complete(new OperationResult.Failed(code, reason), now);
+        return Complete(new OperationResult.Failed("declined", "The confirmation was denied."), now);
     }
 
     public Outcome<OperationState> RequestCancel(bool handlerRuns, DateTimeOffset now) => Stage switch

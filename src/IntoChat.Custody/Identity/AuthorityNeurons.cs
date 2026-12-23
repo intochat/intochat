@@ -18,7 +18,7 @@ internal sealed class AuthorityNeurons(
     Func<string, IConnection>? connectionOverride = null,
     Func<string, IConnectionInbound>? connectionInboundOverride = null)
 {
-    public IntoChat.Brains.IBrain Brain(string brainId) => SiloNeurons.Get<IntoChat.Brains.IBrain>(services, IntoChat.Brains.IBrain.Key(brainId));
+    public IBrainLifecycle Brain(string brainId) => SiloNeurons.Get<IBrainLifecycle>(services, IBrainLifecycle.Key(brainId));
     public IVault Vault(string owner) => SiloNeurons.Get<IVault>(services, IVault.Key(owner));
     public IVault BrainVault(string brainId) => SiloNeurons.Get<IVault>(services, IVault.ForBrain(brainId));
     public IPrincipalCredential Credential(string principalId) => Resolve<IPrincipalCredential>(principalId);

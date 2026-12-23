@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using IntoChat.Access;
 using IntoChat.Boot.Contracts;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Http;
@@ -56,7 +55,7 @@ internal static partial class IdentityEndpoints
     }
 
     private static IdentitySessionResponse BuildSessionResponse(
-        HttpContext http, Caller caller, Actor.Person person, Member? member, bool isGuest, BrainResidencySnapshot snapshot)
+        HttpContext http, Caller caller, Actor.Person person, Member? member, bool isGuest, IdentityResidencyPayload snapshot)
     {
         var claimName = http.User.FindFirstValue(ExternalSignIn.DisplayNameClaim);
         var displayName = !string.IsNullOrWhiteSpace(member?.DisplayName)
@@ -72,7 +71,7 @@ internal static partial class IdentityEndpoints
             http.User.FindFirstValue(ExternalSignIn.PictureClaim),
             http.User.FindFirstValue(ExternalSignIn.AmrClaim),
             http.User.FindFirstValue(ExternalSignIn.IssuerClaim),
-            topology, FormatResidency(snapshot));
+            topology, snapshot);
     }
 
     private static IResult Residency(HttpContext http, IOptions<AuthOptions> auth)
@@ -87,26 +86,8 @@ internal static partial class IdentityEndpoints
             IdentityJsonContext.Default.IdentityBrainResidencyResponse);
     }
 
-    private static BrainResidencySnapshot SnapshotFor(HttpContext http, string brainId, string principalId)
-    {
-        var registry = http.RequestServices?.GetService<IBrainResidencyRegistry>();
-        if (registry is not null)
-        {
-            var snap = registry.GetSnapshot(brainId);
-            return !snap.IsEphemeral && snap.OwnerPrincipalId is null && !GuestSurface.IsGuestPrincipal(principalId)
-                ? snap with { OwnerPrincipalId = principalId }
-                : snap;
-        }
-
-        var storage = http.RequestServices?.GetService<IBrainResidencyStorage>();
-        return BrainResidencySnapshot.Persistent(
-            ownerPrincipalId: GuestSurface.IsGuestPrincipal(principalId) ? null : principalId,
-            memoryUsedBytes: storage?.GetMemoryUsedBytes(brainId) ?? 0);
-    }
-
-    private static IdentityResidencyPayload FormatResidency(BrainResidencySnapshot snapshot) => new(
-        snapshot.IsEphemeral, snapshot.TtlSeconds, snapshot.RemainingTurns,
-        snapshot.MemoryUsedBytes, snapshot.MemoryLimitBytes, snapshot.OwnerPrincipalId);
+    private static IdentityResidencyPayload SnapshotFor(HttpContext http, string brainId, string principalId)
+        => new(false, null, null, 0, null, GuestSurface.IsGuestPrincipal(principalId) ? null : principalId);
 
     private static IResult ExchangeLocalPresence(LocalPresenceRequest input, HttpContext http, IOptions<AuthOptions> auth)
     {

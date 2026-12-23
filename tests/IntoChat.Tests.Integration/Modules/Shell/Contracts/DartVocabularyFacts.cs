@@ -42,7 +42,7 @@ public sealed partial class DartVocabularyFacts
             if (kind == UIVocabulary.ConfirmationType)
             {
                 // The runtime's framework signal is intentionally not declared beside its OS inbox adapter.
-                Assert.Equal(typeof(IntoChat.Confirmation.IConfirmationInbox).FullName, contract);
+                Assert.Equal(typeof(IntoChat.Confirmation.IConfirmations).FullName, contract);
                 Assert.Equal(nameof(IntoChat.Confirmation.ConfirmationRequested), changed);
                 continue;
             }

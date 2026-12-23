@@ -2,7 +2,6 @@ using System.Net.WebSockets;
 using System.Text;
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Storage;
 using IntoChat.Testing;
 using IntoChat.Modules.AI.Calls.Application;
@@ -39,7 +38,7 @@ public sealed class CloudOffloadBridgeFacts
     }
 
     [Fact]
-    public async Task EnforceLocalToolPolicyAsync_RequiresPersonForWritePlanAndHonorsBrainCapabilityPolicy()
+    public async Task EnforceLocalToolPolicyAsync_RequiresPersonForWritePlan()
     {
         await using var os = TestHost.Local();
         var brain = new BrainId("brain-1");
@@ -47,17 +46,12 @@ public sealed class CloudOffloadBridgeFacts
         var agent = os.Edge.Agent(new Actor.Person("owner-1", "acc-1"), brain);
 
         var deniedAgent = await TalkSessionBridge.EnforceLocalToolPolicyAsync(
-            new DefaultBrainCapabilityPolicy(), brain, agent, "run_brain_turn", requiresPersonWrite: true, Ct);
+            brain, agent, "run_brain_turn", requiresPersonWrite: true, Ct);
         Assert.False(deniedAgent.Allowed);
         Assert.Contains("WritePlan.RequiresPerson", deniedAgent.DenialReason, StringComparison.Ordinal);
 
-        var deniedPolicy = await TalkSessionBridge.EnforceLocalToolPolicyAsync(
-            new DenyCapabilityPolicy(), brain, owner, "run_brain_turn", requiresPersonWrite: true, Ct);
-        Assert.False(deniedPolicy.Allowed);
-        Assert.Contains("CLAIM_REQUIRED", deniedPolicy.DenialReason, StringComparison.Ordinal);
-
         var allowed = await TalkSessionBridge.EnforceLocalToolPolicyAsync(
-            new DefaultBrainCapabilityPolicy(), brain, owner, "run_brain_turn", requiresPersonWrite: true, Ct);
+            brain, owner, "run_brain_turn", requiresPersonWrite: true, Ct);
         Assert.True(allowed.Allowed);
     }
 
@@ -90,22 +84,19 @@ public sealed class CloudOffloadBridgeFacts
         var proposal = new InoCursorPacket("ino_action_proposal", 0.4, 0.6, "act-99", "Submit order");
         var writePlan = WritePlan.WriteFile(new ItemId("folder-1"), "order.txt") with { RequiresPerson = true };
 
-        var rejectedUnconfirmed = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, new DefaultBrainCapabilityPolicy(), owner, writePlan, userApproved: false, Ct);
+        var rejectedUnconfirmed = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, owner, writePlan, userApproved: false, Ct);
         Assert.False(rejectedUnconfirmed.Approved);
 
-        var rejectedAgent = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, new DefaultBrainCapabilityPolicy(), agent, writePlan, userApproved: true, Ct);
+        var rejectedAgent = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, agent, writePlan, userApproved: true, Ct);
         Assert.False(rejectedAgent.Approved);
 
-        var rejectedCap = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, new DenyCapabilityPolicy(), owner, writePlan, userApproved: true, Ct);
-        Assert.False(rejectedCap.Approved);
-
-        var approved = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, new DefaultBrainCapabilityPolicy(), owner, writePlan, userApproved: true, Ct);
+        var approved = await InoCursorProtocol.EvaluateProposalPolicyAsync(proposal, owner, writePlan, userApproved: true, Ct);
         Assert.True(approved.Approved);
         Assert.Equal("act-99", approved.ActionId);
     }
 
     [Fact]
-    public async Task TalkToolDispatcher_ExecuteCallsAsync_EnforcesBrainCapabilityPolicyAndPersonLocally()
+    public async Task TalkToolDispatcher_ExecuteCallsAsync_EnforcesPersonLocally()
     {
         await using var os = TestHost.Local();
         var brain = new BrainId("brain-3");
@@ -113,7 +104,7 @@ public sealed class CloudOffloadBridgeFacts
         var agent = os.Edge.Agent(new Actor.Person("owner-3", "acc-3"), brain);
         var turnRuns = 0;
 
-        async Task<int> RunCallAsync(IBrainCapabilityPolicy policy, Caller caller, string callId)
+        async Task<int> RunCallAsync(Caller caller, string callId)
         {
             await using var session = new TalkSessionBridge.CloudTalkWebSocketSession();
             var dispatcher = new TalkToolDispatcher(
@@ -121,15 +112,14 @@ public sealed class CloudOffloadBridgeFacts
                 session,
                 (_, _, _) => { turnRuns++; return Task.FromResult("ok-turn"); },
                 null,
-                authorizeLocalTool: (name, reqPerson, ct) => TalkSessionBridge.EnforceLocalToolPolicyAsync(policy, brain, caller, name, reqPerson, ct));
+                authorizeLocalTool: (name, reqPerson, ct) => TalkSessionBridge.EnforceLocalToolPolicyAsync(brain, caller, name, reqPerson, ct));
             var call = new FunctionCallContent(callId, TalkToolDispatcher.BrainTurnToolName, new Dictionary<string, object?> { ["request"] = "list" });
             await dispatcher.ExecuteCallsAsync([call], () => null, () => { }, Ct, Ct);
             return turnRuns;
         }
 
-        Assert.Equal(0, await RunCallAsync(new DefaultBrainCapabilityPolicy(), agent, "c-1"));
-        Assert.Equal(0, await RunCallAsync(new DenyCapabilityPolicy(), owner, "c-2"));
-        Assert.Equal(1, await RunCallAsync(new DefaultBrainCapabilityPolicy(), owner, "c-3"));
+        Assert.Equal(0, await RunCallAsync(agent, "c-1"));
+        Assert.Equal(1, await RunCallAsync(owner, "c-3"));
     }
 
     [Fact]
@@ -184,14 +174,5 @@ public sealed class CloudOffloadBridgeFacts
         Assert.True(PlaywrightSessionProvider.TryResolveSkyDiveEndpoint(cfg, out var uri, out var token));
         Assert.Equal("wss://cloud.intochat.io/compute/v1/skydive/session", uri.ToString());
         Assert.Equal("jwt-sd", token);
-    }
-
-    private sealed class DenyCapabilityPolicy : IBrainCapabilityPolicy
-    {
-        public CapabilityDecision Evaluate(BrainResidency residency, BrainCapability capability, string? resource = null, int turnsUsed = 0)
-            => CapabilityDecision.RequireClaim(capability, "Claim required", resource);
-
-        public ValueTask<CapabilityDecision> EvaluateAsync(string brainId, BrainCapability capability, string? resource = null, CancellationToken ct = default)
-            => ValueTask.FromResult(CapabilityDecision.RequireClaim(capability, "Claim required", resource));
     }
 }

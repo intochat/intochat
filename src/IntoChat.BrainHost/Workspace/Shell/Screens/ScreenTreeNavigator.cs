@@ -13,7 +13,7 @@ namespace IntoChat.Modules.Flutter.Screens;
 internal sealed partial class ScreenTreeNavigator(
     Func<NeuronId, IScreen> resolveScreen,
     Func<string, IApprovals> resolveApprovals,
-    Func<string, IConfirmationInbox> resolveInbox,
+    Func<string, IConfirmations> resolveInbox,
     IScreenTargetResolver? targetResolver,
     ILogger? log)
 {

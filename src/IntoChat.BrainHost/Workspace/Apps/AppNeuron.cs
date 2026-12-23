@@ -41,7 +41,7 @@ internal sealed partial class AppNeuron(
     private IMarketplace Marketplace => marketplace ?? services?.GetService<IGrainFactory>()?.GetGrain<IMarketplace>(IMarketplace.Key) ?? throw new InvalidOperationException("No IGrainFactory");
     private CallerAuthority? Edge => services?.GetService<CallerAuthority>();
     private IInstalls Installs => Get<IInstalls>(new DigitalBrain.NeuronId(Id.Brain, "synapse.installs", "default"));
-    private IConfirmationRequests? Confirmations => Context.ClassOf(IConfirmationRequests.Of(Id.Brain).Type) is not null ? Brain.Get<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey) : null;
+    private IConfirmations? Confirmations => Context.ClassOf(IConfirmations.NeuronType) is not null ? Brain.Get<IConfirmations>(IConfirmations.NeuronKey) : null;
     private IConnectionRequests? ConnectionCatalog => Context.ClassOf("integrations.accounts") is not null ? Brain.Get<IConnectionRequests>("main") : null;
     private bool Exists => State.Manifest is not null;
     private string Key => Id.FullKey();
@@ -77,7 +77,7 @@ internal sealed partial class AppNeuron(
         await Lifecycle.InterruptAsync().ConfigureAwait(true);
         if (Confirmations is not null)
         {
-            await Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain)).ConfigureAwait(true);
+            await Context.Wires.Ensure<ConfirmationAnswered>(IConfirmations.Of(Id.Brain)).ConfigureAwait(true);
         }
         if (State.Manifest is null || State.Refused is not null) { return; }
         await MigrateLegacyConnections(cancellationToken).ConfigureAwait(true);
@@ -91,10 +91,10 @@ internal sealed partial class AppNeuron(
     public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => Lifecycle.ConfigureAsync(settings, connections);
 
     [IntoChat.Neurons.On]
-    public Task OnConfirmationResolved(ConfirmationResolved resolved)
+    public Task OnConfirmationAnswered(ConfirmationAnswered answered)
     {
-        ArgumentNullException.ThrowIfNull(resolved);
-        return Lifecycle.OnConfirmationResolvedAsync(resolved);
+        ArgumentNullException.ThrowIfNull(answered);
+        return Lifecycle.OnConfirmationAnsweredAsync(answered);
     }
 
     public Task<AppSnapshot> Rollback(string version) => Lifecycle.RollbackAsync(version);

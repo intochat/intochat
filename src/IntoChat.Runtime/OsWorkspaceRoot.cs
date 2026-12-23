@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using IntoChat.Brains;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Kernel;
@@ -24,11 +23,11 @@ internal sealed class OsWorkspaceRoot(
 
     public string? ShellMode => "desktop";
 
-    private T Neuron<T>(string relative) where T : class => brain.Get<T>($"{BrainScope.CurrentId()}/{relative}");
+    private T Neuron<T>(string relative) where T : class => brain.Get<T>($"{IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()}/{relative}");
 
     public async Task<ViewRef> Connect(CancellationToken cancellationToken)
     {
-        var scope = BrainScope.CurrentId();
+        var scope = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
         var brainId = new BrainId(scope);
         await EnsureBrainReconciledAsync(scope, brainId, cancellationToken).ConfigureAwait(false);
         await EnsureTrustedInoRootAsync(scope).ConfigureAwait(false);

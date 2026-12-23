@@ -40,7 +40,6 @@ public static class OsDirectoryHosting
             sp.GetService<TimeProvider>(),
             sp.GetService<ICallerAmbient>(),
             sp.GetService<CallerAuthority>(),
-            sp.GetService<EphemeralBrainRegistry>(),
             sp.GetService<IBrainBirths>(),
             sp.GetService<IOptions<AuthOptions>>(),
             sp.GetService<IDirectoryChangeObserver>(),

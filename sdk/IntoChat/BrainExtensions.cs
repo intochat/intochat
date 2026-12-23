@@ -39,9 +39,33 @@ public static class BrainExtensions
                 NeuronId id => brain.On<TSignal>(id, ct),
                 NeuronProxy proxy => brain.On<TSignal>(proxy.Target, ct),
                 string text when NeuronId.TryParse(text, null, out var parsed) => brain.On<TSignal>(parsed, ct),
-                _ => throw new ArgumentException($"Unsupported signal source '{source.GetType().Name}'.", nameof(source))
+                _ => throw new ArgumentException($"Unsupported signal source '{source.GetType().Name}'.", nameof(source)),
             };
         }
+    }
+
+    public static bool MatchesPublisher(NeuronId publisher, string? from)
+        => string.IsNullOrWhiteSpace(from)
+            || string.Equals(publisher.ToString(), from, StringComparison.Ordinal)
+            || string.Equals(publisher.Key, from, StringComparison.Ordinal)
+            || string.Equals(publisher.Type, from, StringComparison.Ordinal)
+            || (NeuronId.TryParse(from, out var id) && publisher == id);
+
+    public static string BrainOf(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (NeuronId.TryParse(key, out var neuron)) { return neuron.Brain.Value; }
+        var sep = key.IndexOf('/', StringComparison.Ordinal);
+        return sep < 0 ? key : key[..sep];
+    }
+
+    public static bool BelongsTo(string key, string brain)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentException.ThrowIfNullOrEmpty(brain);
+        return key.Length == brain.Length
+            ? string.Equals(key, brain, StringComparison.Ordinal)
+            : key.Length > brain.Length && key[brain.Length] == '/' && key.StartsWith(brain, StringComparison.Ordinal);
     }
 
     private static IBrainContractBridge RequireBridge(IBrain brain)

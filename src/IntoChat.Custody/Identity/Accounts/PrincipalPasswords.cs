@@ -45,44 +45,6 @@ internal sealed partial class PrincipalPasswords(IIdentityClient identity, Brain
         }
     }
 
-    public async Task<Member> RegisterAndClaim(
-        string principalId, string password, string displayName, string ephemeralBrainId, BrainClaimService claimService, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(claimService);
-        ValidateRegistration(principalId, password);
-        if (!string.IsNullOrWhiteSpace(principalId) && await identity.IsRegistered(principalId).WaitAsync(ct))
-        {
-            throw new InvalidOperationException("That username is unavailable.");
-        }
-
-        var credential = Credential(principalId);
-        if (await Own(credential.Hash) is { } existing)
-        {
-            if (Passwords.VerifyHashedPassword(principalId, existing, password) == PasswordVerificationResult.Failed)
-            {
-                throw new InvalidOperationException("That username is unavailable.");
-            }
-
-            return await claimService.ClaimAsync(ephemeralBrainId, principalId, displayName, ct);
-        }
-
-        var hash = Passwords.HashPassword(principalId, password);
-        if (!await Own(() => credential.TryCreate(hash))) { throw new InvalidOperationException("That username is unavailable."); }
-        return await ExecuteClaimWithCleanupAsync(credential, hash, ephemeralBrainId, principalId, displayName, claimService, ct).ConfigureAwait(false);
-    }
-
-    private async Task<Member> ExecuteClaimWithCleanupAsync(
-        IPrincipalCredential credential, string hash, string ephemeralBrainId, string principalId, string displayName,
-        BrainClaimService claimService, CancellationToken ct)
-    {
-        try { return await claimService.ClaimAsync(ephemeralBrainId, principalId, displayName, ct); }
-        catch (Exception refused) when (refused is InvalidOperationException or UnauthorizedAccessException or ArgumentException)
-        {
-            await Own(async () => { await credential.Remove(hash); return true; });
-            throw;
-        }
-    }
-
     private static void ValidateRegistration(string principalId, string password)
     {
         if (principalId is null || principalId.Length is 0 or > 80 || !Username().IsMatch(principalId))

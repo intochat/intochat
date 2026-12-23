@@ -134,7 +134,6 @@ internal static class HostCapabilityHosting
         services.TryAddSingleton<HostCallerEdgeFilter>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<global::Orleans.IIncomingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<global::Orleans.IOutgoingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
-        IntoChat.Brains.CallerAdmission.Register(OrleansCallerAmbient.Instance);
 
         services.TryAddSingleton<IIdentity>(static sp =>
             new BoundIdentity(sp.GetService<IIdentityDirectoryPort>() ?? DeniedIdentityDirectoryPort.Instance, sp.GetRequiredService<ICallerAmbient>()));

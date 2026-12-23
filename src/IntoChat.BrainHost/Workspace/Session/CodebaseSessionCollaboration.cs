@@ -75,20 +75,20 @@ internal static class CodebaseSessionCollaboration
     }
 
     public static async Task<ConfirmationAnswer> ConfirmAsync(
-        IBrain brain, BrainId brainId, Func<string, bool> hasClass, IServiceProvider? services, ConfirmationPlan plan, ILogger? logger, CancellationToken ct)
+        IBrain brain, BrainId brainId, Func<string, bool> hasClass, IServiceProvider? services, ConfirmationRequest plan, ILogger? logger, CancellationToken ct)
     {
-        if (hasClass("runtime.confirmations"))
+        if (hasClass(IConfirmations.NeuronType))
         {
             try
             {
-                var res = await brain.Get<IConfirmationRequests>(IConfirmationRequests.Of(brainId)).Request(plan).WaitAsync(ct).ConfigureAwait(false);
-                return res is { Outcome: ConfirmationOutcome.Approved } ? ConfirmationAnswer.ApprovedAnswer : res is not null ? ConfirmationAnswer.Denied : ConfirmationAnswer.Awaiting;
+                await brain.Get<IConfirmations>(IConfirmations.Of(brainId)).Request(plan).WaitAsync(ct).ConfigureAwait(false);
+                return ConfirmationAnswer.Awaiting;
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger?.LogDebug(ex, "Confirmation failed."); return ConfirmationAnswer.Denied; }
         }
         if (services?.GetService<IConfirmations>() is { } confirmations)
         {
-            return (await confirmations.Confirm(plan, ct).ConfigureAwait(false)).Outcome == ConfirmationOutcome.Approved ? ConfirmationAnswer.ApprovedAnswer : ConfirmationAnswer.Denied;
+            return (await ConfirmationAwaiter.ConfirmAsync(brain, confirmations, plan, ct).ConfigureAwait(false)).Approved ? ConfirmationAnswer.ApprovedAnswer : ConfirmationAnswer.Denied;
         }
         return ConfirmationAnswer.Denied;
     }

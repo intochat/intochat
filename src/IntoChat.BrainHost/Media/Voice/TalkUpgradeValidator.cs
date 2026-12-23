@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Host.Http;
 using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Http;
@@ -80,7 +79,7 @@ internal static class TalkUpgradeValidator
         else if (stampedCaller is not null) { caller = stampedCaller; }
         else { http.Response.StatusCode = StatusCodes.Status401Unauthorized; return false; }
 
-        if (caller is not null && caller.IsPersonInPerson(caller.Brain) && !GuestSurface.Is(caller) && BrainScope.IsValidId(caller.Brain.Value))
+        if (caller is not null && caller.IsPersonInPerson(caller.Brain) && !GuestSurface.Is(caller) && BrainId.IsValid(caller.Brain.Value))
         {
             return true;
         }

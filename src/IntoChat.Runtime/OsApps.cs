@@ -43,14 +43,13 @@ public static class OsAppsHosting
         if (configure is not null) { _ = services.Configure(configure); }
         _ = services.AddOptions<OsAppsOptions>();
         services.TryAddSingleton<OsDefaults>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Brains.ICreationHandler, OsDefaults>(provider => provider.GetRequiredService<OsDefaults>()));
         return services;
     }
 }
 
 internal sealed class OsDefaults(
     IIntoChatOSBrains brains, AppInstaller installer, IOptions<OsAppsOptions> options, ILogger<OsDefaults> logger,
-    IIdentity identity, FeatureCatalog catalog, FeatureLoader loader) : IntoChat.Brains.ICreationHandler
+    IIdentity identity, FeatureCatalog catalog, FeatureLoader loader)
 {
     public async Task Created(string brainId, Created created, CancellationToken cancellationToken)
     {

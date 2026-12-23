@@ -1,5 +1,4 @@
 using System.Text.Json;
-using IntoChat.Brains;
 using IntoChat.Boot.Contracts;
 using IntoChat.Client;
 using IntoChat.Kernel.Tests.E2E.Aspire;
@@ -24,7 +23,7 @@ public sealed class LiveOsMcpFixture : IAsyncLifetime
 
     public Uri BaseAddress { get; private set; } = null!;
 
-    public string Scope { get; private set; } = BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
+    public string Scope { get; private set; } = new BrainId(AccountSession.DefaultLogin).Value;
 
     public bool IsLiveExternal { get; private set; }
 

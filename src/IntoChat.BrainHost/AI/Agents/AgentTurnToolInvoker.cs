@@ -197,7 +197,7 @@ internal static class AgentTurnToolInvoker
         List<AIFunction> routable, List<AIFunction> all, List<AIFunction> deferredOps, ILogger logger, CancellationToken ct)
     {
         if (!plan.IncludeComponentOperations || services.GetService<INeuronProxies>() is not { } proxies) { return (null, []); }
-        var openApps = await readOpenApps(IntoChat.Brains.BrainKey.BrainOf(plan.Conversation), ct).ConfigureAwait(false);
+        var openApps = await readOpenApps(BrainExtensions.BrainOf(plan.Conversation), ct).ConfigureAwait(false);
         var allowedApps = ToolPolicy.AppsForAssistant(plan.AlwaysOnOperationApps, openApps, plan.OpenedOperationApps);
         var opTools = AgentTools.Operations(edge, proxies, plan.Conversation, allowedApps, logger);
         routable.AddRange(opTools);

@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using IntoChat.Boot.Contracts;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
@@ -51,7 +50,7 @@ internal static partial class IdentityEndpoints
     {
         var grants = BrainRouteGroups.Brain(routes, "/grants").WithMetadata(BrainRouteGroups.GuestClosed.Instance);
         grants.MapGet("", async (string brainId, HttpContext http, [FromServices] IIdentityClient identity, CancellationToken ct) =>
-            Results.Ok(await identity.ListGrants(BrainScope.Create(HttpCaller.RequiredPerson(http).Account, brainId).Id).WaitAsync(ct)));
+            Results.Ok(await identity.ListGrants(new BrainId(brainId).Value).WaitAsync(ct)));
         grants.MapPost("", async (string brainId, Grant input, [FromServices] IIdentityClient identity, CancellationToken ct) =>
         {
             try { return Results.Ok(await identity.GrantAsOwner(brainId, Grant.Normalize(input)).WaitAsync(ct)); }

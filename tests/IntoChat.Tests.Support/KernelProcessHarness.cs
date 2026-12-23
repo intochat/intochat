@@ -6,7 +6,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using IntoChat.Brains;
 using IntoChat.Testing.Orleans;
 using IntoChat.Modules.AI;
 using IntoChat.Host.Configuration;
@@ -114,7 +113,7 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
             ports = PortReservation.ReservePair();
 
             var brainId = AccountSession.DefaultLogin;
-            var scope = BrainScope.Create(brainId, brainId).Id;
+            var scope = new BrainId(brainId).Value;
             var masterKey = home.LoadOrCreateSealedMasterKey();
             var presenceToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(PresenceProof.SecretByteCount))
                 .TrimEnd('=')

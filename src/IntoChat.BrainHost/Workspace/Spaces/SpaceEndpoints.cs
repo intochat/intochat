@@ -1,5 +1,4 @@
 using DigitalBrain;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
 using IntoChat.Host.Http;
@@ -150,7 +149,7 @@ internal static class SpaceEndpoints
         }));
     }
 
-    private static BrainId CurrentBrain() => new(BrainScope.CurrentId());
+    private static BrainId CurrentBrain() => new(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId());
     private static ISpaceDirectory Directory(INeuronProxies brain) => brain.Get<ISpaceDirectory>(new NeuronId(CurrentBrain(), ISpaceDirectory.TypeName, ISpaceDirectory.DefaultKey));
     private static ISpace Space(INeuronProxies brain, string spaceId) => brain.Get<ISpace>(new NeuronId(CurrentBrain(), ISpace.TypeName, SpaceAggregate.Slugify(spaceId, ISpace.DefaultKey)));
 

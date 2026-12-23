@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Neurons;
@@ -31,7 +30,7 @@ internal static class NotificationsEndpoints
     }
 
     private static INotificationsInbox Inbox(INeuronProxies brain)
-        => brain.Get<INotificationsInbox>(INotificationsInbox.Key(BrainScope.CurrentId()));
+        => brain.Get<INotificationsInbox>(INotificationsInbox.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()));
 }
 
 [Neuron(INotificationsInbox.TypeName)]

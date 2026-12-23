@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
@@ -133,7 +132,7 @@ internal static class AgentTurnOptionsBuilder
 
         try
         {
-            var scopeBrain = BrainScope.IsValidId(scopeId) ? new BrainId(scopeId) : (BrainId?)null;
+            var scopeBrain = BrainId.IsValid(scopeId) ? new BrainId(scopeId) : (BrainId?)null;
             var resolved = await catalog.ResolveRoleClientAsync(scopeBrain, ModelRole.Fast, requiresTools: false, ct: ct).ConfigureAwait(false);
             if (resolved is not null && !IsLocalProvider(primaryResolved.Provider) && IsLocalProvider(resolved.Model.Provider))
             {

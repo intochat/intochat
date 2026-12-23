@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Host.Kernel;
 using IntoChat.Kernel;
 using IntoChat.State;
@@ -41,12 +40,12 @@ internal sealed class InstanceDirectoryGrain(
         [Id(0)] public BrainInstance[] Entries { get; set; } = [];
     }
 
-    private string Brain => BrainKey.BrainOf(this.GetPrimaryKeyString());
+    private string Brain => BrainExtensions.BrainOf(this.GetPrimaryKeyString());
     private string Type => this.GetPrimaryKeyString()[(Brain.Length + 1)..];
 
     public async Task Register(string key, string? creator)
     {
-        if (!BrainKey.BelongsTo(key, Brain)) { throw new ArgumentException($"'{key}' is not in brain '{Brain}'.", nameof(key)); }
+        if (!BrainExtensions.BelongsTo(key, Brain)) { throw new ArgumentException($"'{key}' is not in brain '{Brain}'.", nameof(key)); }
         if (store.State.Entries.Any(entry => entry.Key == key)) { return; }
         var first = store.State.Entries.Length == 0;
         var entries = new List<BrainInstance>(store.State.Entries) { new(Type, key, time.GetUtcNow(), creator) };

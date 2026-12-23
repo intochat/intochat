@@ -3,7 +3,6 @@ using IntoChat.Access;
 namespace IntoChat.Capabilities.Secrets;
 
 [Capability("secrets", 1)]
-[IntoChat.Brains.RequiresCapability(IntoChat.Brains.BrainCapability.DurableSecrets)]
 [Internal]
 public interface ISecrets
 {

@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Errors;
 using IntoChat.Modules.Postgres.Tables.Signals;
@@ -34,8 +33,7 @@ internal sealed partial class TableNeuron(
     ITableStore provider,
     ITablePlacements placements,
     ILogger<TableNeuron>? logger = null,
-    CallerAuthority? edge = null,
-    GuestTables? guests = null)
+    CallerAuthority? edge = null)
     : Neuron<TableState>, ITable, ITableLifetime, ITableDescriptor
 {
     public const string GrainType = "postgres.table";
@@ -48,7 +46,7 @@ internal sealed partial class TableNeuron(
         ArgumentNullException.ThrowIfNull(request);
         if (request.Subscriber.Brain != Id.Brain) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
         var subscriber = TableOwner.Current(Context.Caller);
-        if (!BrainScope.IsValidId(subscriber.BrainId)) { throw new UnauthorizedAccessException("A brain and app caller is required."); }
+        if (!BrainId.IsValid(subscriber.BrainId)) { throw new UnauthorizedAccessException("A brain and app caller is required."); }
         if (State.Owner is { } owner && owner != subscriber.Key) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
         return Task.CompletedTask;
     }
@@ -68,25 +66,17 @@ internal sealed partial class TableNeuron(
         using var _ = IsSameBrainCaller() ? null : edge?.Enter(edge.Module("postgres", Id.Brain));
         await TablesForOwner(scope).RequireOpen().ConfigureAwait(true);
         var accepted = State.Accepted ?? throw new PostgresQueryException("Define the table first.");
-        if (State.Placement is null && State.Owner is { } owner && guests is not null && !guests.IsEphemeral(Id.Brain.Value))
-        {
-            var placement = await placements.Resolve(TableOwner.Parse(owner), CancellationToken.None).ConfigureAwait(true);
-            await Save(State with { Placement = placement }, new TablePlaced(accepted.Table)).ConfigureAwait(true);
-        }
         return accepted;
     }
 
     private ITableStore Tables(TablePlacement placement)
-    {
-        var durable = placement.Kind == TablePlacementKind.Connection
+        => placement.Kind == TablePlacementKind.Connection
             ? new HostedTables(Brain.Get<IPostgresTableHost>(ConnectionKeys.IdFor(placement.Name!)))
             : provider;
-        return guests?.Route(Id.Brain.Value, durable) ?? durable;
-    }
 
     private ITableIndex TablesForOwner(string owner)
     {
-        var brain = BrainKey.ScopeOf(owner) ?? throw new UnauthorizedAccessException("This storage key does not name a brain.");
+        var brain = NeuronAddress.ScopeOf(owner) ?? throw new UnauthorizedAccessException("This storage key does not name a brain.");
         return Brain.Get<ITableIndex>(new NeuronId(new BrainId(brain), TableIndexNeuron.GrainType, owner[(brain.Length + 1)..]));
     }
 
@@ -175,7 +165,7 @@ internal sealed partial class TableNeuron(
     {
         if (Context.Caller is not { } caller || CallerRules.IsApp(caller, out _)) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
         var scope = TableOwner.Parse(owner);
-        if (scope.BrainId != BrainScope.CurrentId() || State.Owner != owner) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
+        if (scope.BrainId != IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId() || State.Owner != owner) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
         await TablesForOwner(owner).RequireOpen().ConfigureAwait(true);
         var table = State.Accepted ?? throw new PostgresQueryException("This table has not finished being defined.");
         return new(scope.AppId, FullKey, State.Placement ?? TablePlacement.Shared, table);

@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Http;
@@ -56,7 +55,7 @@ internal static class VaultEndpoints
         return Results.NoContent();
     }
 
-    private static string Scope(HttpContext http, string brainId) => BrainScope.Create(HttpCaller.RequiredPerson(http).Account, brainId).Id;
+    private static string Scope(HttpContext http, string brainId) => new BrainId(brainId).Value;
 
     private static async ValueTask<object?> RequireBrainOwnerAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
@@ -68,7 +67,7 @@ internal static class VaultEndpoints
         }
 
         var identity = http.RequestServices.GetRequiredService<IIdentityClient>();
-        var scope = BrainScope.Create(person.Account, brainId).Id;
+        var scope = new BrainId(brainId).Value;
         var member = await identity.Membership(scope, person.Principal).WaitAsync(http.RequestAborted);
         if (member is null || member.Role != MemberRole.Owner || member.AccountId != person.Account || member.PrincipalId != person.Principal)
         {

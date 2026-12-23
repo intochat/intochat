@@ -26,7 +26,7 @@ internal sealed partial class RemotePcResourceNeuron(IServiceProvider services) 
     private const int MaxStoredPlans = 64;
 
     private IConnectedComputeRouter Router => services.GetRequiredService<IConnectedComputeRouter>();
-    private IConfirmationRequests Confirmations() => Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain));
+    private IConfirmations Confirmations() => Context.Get<IConfirmations>(IConfirmations.Of(Id.Brain));
 
     public async Task<ConnectedPcResourceNode[]> ListConnectedPcsAsync(CancellationToken cancellationToken = default)
     {

@@ -36,11 +36,10 @@ internal sealed class CodebaseTrashCoordinator(
 
     private async Task<CodebaseTrashResult> ExecuteConfirmFlowAsync(CodebaseSessionInfo state, string clean, string full, CancellationToken ct)
     {
-        var plan = new ConfirmationPlan(
-            "trash-" + Guid.NewGuid().ToString("N"), ConfirmationAction.Delete, Destructive: true,
+        var plan = new ConfirmationRequest(
+            "trash-" + Guid.NewGuid().ToString("N"),
             "Trash file?", $"Remove '{clean}' from the working tree. This cannot be undone from the codebase session.",
-            "Trash", "Keep", clean)
-        { RequiresPerson = true, Kind = "codebase.trash", Subject = clean };
+            clean, ApproveLabel: "Trash", DenyLabel: "Keep");
 
         var (approved, pending) = await getPorts().ConfirmAsync(plan, ct).ConfigureAwait(false);
         if (pending)
@@ -52,20 +51,21 @@ internal sealed class CodebaseTrashCoordinator(
         return await CompleteTrashAsync(state, clean, full, plan.Id, getCallerName(), ct).ConfigureAwait(false);
     }
 
-    public async Task OnConfirmationResolvedAsync(ConfirmationResolved? resolved, CancellationToken ct)
+    public async Task OnConfirmationAnsweredAsync(ConfirmationAnswered? answered, CancellationToken ct)
     {
-        if (resolved is null) { return; }
+        if (answered is null) { return; }
         var state = readState();
-        if (state.PendingTrash.FirstOrDefault(p => string.Equals(p.PlanId, resolved.PlanId, StringComparison.Ordinal)) is not { } pending) { return; }
-        var remaining = state.PendingTrash.Where(e => !string.Equals(e.PlanId, resolved.PlanId, StringComparison.Ordinal)).ToArray();
-        if (resolved.Outcome != ConfirmationOutcome.Approved || state.Repository is null
+        var planId = answered.Answer.Id;
+        if (state.PendingTrash.FirstOrDefault(p => string.Equals(p.PlanId, planId, StringComparison.Ordinal)) is not { } pending) { return; }
+        var remaining = state.PendingTrash.Where(e => !string.Equals(e.PlanId, planId, StringComparison.Ordinal)).ToArray();
+        if (!answered.Answer.Approved || state.Repository is null
             || !TryResolveConfined(state.Repository, pending.Path, out var full, out _))
         {
             await storeState(state with { PendingTrash = remaining }).ConfigureAwait(false);
             return;
         }
         if (!File.Exists(full)) { await storeState(state with { PendingTrash = remaining }).ConfigureAwait(false); return; }
-        await CompleteTrashAsync(state with { PendingTrash = remaining }, pending.Path, full, pending.PlanId, resolved.Approver?.Id ?? getCallerName(), ct).ConfigureAwait(false);
+        await CompleteTrashAsync(state with { PendingTrash = remaining }, pending.Path, full, pending.PlanId, getCallerName(), ct).ConfigureAwait(false);
     }
 
     private async Task<CodebaseTrashResult> CompleteTrashAsync(

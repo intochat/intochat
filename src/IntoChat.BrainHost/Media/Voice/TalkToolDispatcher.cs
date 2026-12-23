@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Host.Brains;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Neurons;
@@ -33,7 +32,7 @@ internal sealed partial class TalkToolDispatcher(
     internal static TalkToolDispatcher ForSession(
         TalkWebSocketTransport transport, IRealtimeClientSession session, ChatThreadHandle conversation, IIntoChatOSBrains brains,
         string brainId, ILogger logger, IReadOnlyList<AITool>? curatedTools = null, ILoggerFactory? loggerFactory = null,
-        IBrainCapabilityPolicy? capabilityPolicy = null, Caller? caller = null)
+        Caller? caller = null)
         => new(
             transport.SendEventAsync,
             session,
@@ -42,9 +41,9 @@ internal sealed partial class TalkToolDispatcher(
             curatedTools: curatedTools?.OfType<AIFunction>()
                 .Where(static f => !string.Equals(f.Name, BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
                 .ToDictionary(static f => f.Name, StringComparer.OrdinalIgnoreCase),
-            authorizeLocalTool: (capabilityPolicy is not null || caller is not null)
+            authorizeLocalTool: caller is not null
                 ? new Func<string, bool, CancellationToken, Task<(bool Allowed, string? DenialReason)>>((toolName, requiresPersonWrite, callCt) => TalkSessionBridge.EnforceLocalToolPolicyAsync(
-                    capabilityPolicy, caller?.Brain ?? new BrainId(brainId), caller, toolName, requiresPersonWrite, callCt))
+                    caller.Brain, caller, toolName, requiresPersonWrite, callCt))
                 : null);
 
     internal static AITool CreateBrainTurnTool()

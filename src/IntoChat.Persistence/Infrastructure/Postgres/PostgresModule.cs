@@ -37,7 +37,6 @@ public static class PostgresHosting
         services.TryAddSingleton<ConnectionPostgresProviderFactory>();
         services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
         services.TryAddSingleton<ITableStore, TableStore>();
-        services.TryAddSingleton(static p => new GuestTables(() => p.GetService<IntoChat.Brains.IBrainResidencyRegistry>(), p.GetService<TimeProvider>()));
         services.TryAddSingleton<BrainDatabases>();
         services.TryAddSingleton<AppTablesSlot>();
         services.TryAddSingleton<ITablePlacements, TablePlacements>();

@@ -56,7 +56,7 @@ internal sealed partial class ScreenDirectoryReadHelpers(
     }
 
     public async Task<(View? View, JsonElement? Json, long Generation, string Kind)> TryReadConfirmationOrScreenAsync(
-        string brainId, string normalizedApp, ResolvedScreen? resolved, Func<IConfirmationInbox> getInbox, Caller? caller)
+        string brainId, string normalizedApp, ResolvedScreen? resolved, Func<IConfirmations> getInbox, Caller? caller)
     {
         View? viewObject = null;
         JsonElement? viewJson = null;
@@ -65,7 +65,7 @@ internal sealed partial class ScreenDirectoryReadHelpers(
 
         if (resolved?.Kind == ScreenResolutionKind.Confirmation || normalizedApp == "confirmations")
         {
-            try { viewObject = ConfirmationView.Render(await getInbox().Read(), caller, brainId); }
+            try { viewObject = ConfirmationView.Render(await getInbox().Pending(), caller, brainId); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 if (logger is not null) { WarnConfirmationRenderFailed(logger, ex); }

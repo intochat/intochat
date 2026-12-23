@@ -39,7 +39,7 @@ internal sealed partial class AgentTurnLoop(
     {
         ArgumentNullException.ThrowIfNull(plan);
         using var turn = AgentTelemetry.Turn(plan.AgentName ?? AgentName(plan.Conversation), plan.Conversation, plan.RunId);
-        var brain = IntoChat.Brains.BrainKey.BrainOf(plan.Conversation);
+        var brain = BrainExtensions.BrainOf(plan.Conversation);
         var contexts = await AgentTurnWorkspaceReader.ReadContextsAsync(services, plan.Contexts, brain, readContext, _logger, ct).ConfigureAwait(false);
         if (contexts.FirstOrDefault(IsTrustedInterrupt) is { } held) { yield return new AgentTurnEvent.TurnFailed(held.Text, Cancelled: true); yield break; }
 
@@ -171,7 +171,7 @@ internal sealed partial class AgentTurnLoop(
             session.Resolved = await catalog.ResolveCloudFallbackAsync(
                 session.EffectivePlan.ScopeId, ModelRole.Chat, selection, session.ToolSurface.AllTools.Count > 0, session.Resolved.Model, reason, fallbackCt).ConfigureAwait(false);
             var roots = services.GetService<IntoChat.Modules.Devices.IConsentedFolderRootProvider>() is { } rp
-                ? await rp.GetConsentedRootsAsync(IntoChat.Brains.BrainKey.BrainOf(session.EffectivePlan.Conversation), fallbackCt).ConfigureAwait(false) : null;
+                ? await rp.GetConsentedRootsAsync(BrainExtensions.BrainOf(session.EffectivePlan.Conversation), fallbackCt).ConfigureAwait(false) : null;
             var (rebuilt, descriptor, _) = AgentTurnOptionsBuilder.BuildTurnOptions(
                 catalog, session.EffectivePlan, selection, settings, session.Resolved, session.ToolSurface.ActiveTools, session.ToolSurface.OpenApps, roots);
             session.Descriptor = descriptor;

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.Flutter.Screens;
 using Microsoft.Extensions.AI;
@@ -12,7 +11,7 @@ internal static class CoreScreenToolFactory
 {
     public static IReadOnlyList<AIFunction> CreateCoreScreenTools(NeuronSurface restrictedSurface, CallerAuthority? edge, string conversation)
     {
-        var brainId = BrainKey.BrainOf(conversation);
+        var brainId = BrainExtensions.BrainOf(conversation);
         var directoryKey = string.IsNullOrWhiteSpace(brainId) ? IScreenDirectory.DefaultKey : IScreenDirectory.Key(brainId);
         return
         [

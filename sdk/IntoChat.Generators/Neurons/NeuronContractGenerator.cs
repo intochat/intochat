@@ -255,7 +255,7 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
         => IsConfirmationType(method.ReturnType) || method.Parameters.Any(static p => IsConfirmationType(p.Type));
 
     private static bool IsConfirmationType(ITypeSymbol type)
-        => type.ToDisplayString() is "IntoChat.Confirmation.ConfirmationPlan" or "IntoChat.Confirmation.ConfirmationResult"
+        => type.ToDisplayString() is "IntoChat.Confirmation.ConfirmationRequest" or "IntoChat.Confirmation.ConfirmationAnswer"
             || (type is INamedTypeSymbol named && named.IsGenericType && named.TypeArguments.Any(IsConfirmationType));
 
     private static string? GetAttributeStringArg(INamedTypeSymbol symbol, string attrName)

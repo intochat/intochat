@@ -1,8 +1,9 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage;
-using IntoChat.Confirmation;
 
 namespace IntoChat.Host.Http.Storage;
+
+public enum OverwriteDecision { Approved, Denied, Expired }
 
 public sealed class ParkedOverwrite
 {
@@ -23,7 +24,7 @@ public sealed class ParkedOverwrite
     public string Name { get; }
     public WritePlan Plan { get; }
     public bool Started { get; internal set; }
-    public ConfirmationOutcome? Outcome { get; internal set; }
+    public OverwriteDecision? Outcome { get; internal set; }
 }
 
 public sealed class UploadPlanBook
@@ -53,13 +54,13 @@ public sealed class UploadPlanBook
         ArgumentNullException.ThrowIfNull(caller);
         if (caller.Actor is not Actor.Person) { return false; }
         if (Find(planId) is not { } parked) { return false; }
-        parked.Outcome = ConfirmationOutcome.Approved;
+        parked.Outcome = OverwriteDecision.Approved;
         return true;
     }
 
-    public void Deny(string planId) => Set(planId, ConfirmationOutcome.Denied);
-    public void Expire(string planId) => Set(planId, ConfirmationOutcome.Expired);
+    public void Deny(string planId) => Set(planId, OverwriteDecision.Denied);
+    public void Expire(string planId) => Set(planId, OverwriteDecision.Expired);
 
-    private void Set(string planId, ConfirmationOutcome outcome)
+    private void Set(string planId, OverwriteDecision outcome)
         => (Find(planId) ?? throw new KeyNotFoundException("No parked overwrite has that id.")).Outcome = outcome;
 }

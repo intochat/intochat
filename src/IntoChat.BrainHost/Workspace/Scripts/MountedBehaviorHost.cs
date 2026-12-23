@@ -187,7 +187,7 @@ internal sealed class MountedBehaviorBrain(
         _readyTcs?.TrySetResult();
         await foreach (var entry in history.Watch(instance.GetCursor(streamKey), ct).ConfigureAwait(false))
         {
-            if (!BrainSourceFilter.Matches(entry.Publisher, from)) { continue; }
+            if (!BrainExtensions.MatchesPublisher(entry.Publisher, from)) { continue; }
             var alias = MountedBehaviorInstance.SignalAliasOf(entry.Signal);
             if (!byAlias.ContainsKey(alias)) { continue; }
             yield return new BrainEvent<Signal>(entry.Sequence, entry.Publisher, entry.TraceId ?? string.Empty, entry.At, entry.Signal);

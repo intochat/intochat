@@ -20,7 +20,7 @@ internal sealed partial class BehaviorScriptSemanticInspector(
     private static readonly string IBrainFullName = typeof(IBrain).FullName!;
     private static readonly string IBrainContractBridgeFullName = typeof(IBrainContractBridge).FullName!;
     private static readonly string BrainExtensionsFullName = typeof(BrainExtensions).FullName!;
-    private static readonly string LegacyIBrainFullName = typeof(IntoChat.Brains.IBrain).FullName!;
+    private static readonly string LegacyIBrainFullName = typeof(IBrainLifecycle).FullName!;
     private static readonly string PersonOnlyAttrFullName = typeof(PersonOnlyAttribute).FullName!;
     private static readonly string InternalAttrFullName = typeof(InternalAttribute).FullName!;
     private static readonly string PerAccountAttrFullName = typeof(PerAccountAttribute).FullName!;

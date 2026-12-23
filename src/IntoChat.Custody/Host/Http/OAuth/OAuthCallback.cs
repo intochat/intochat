@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Compute;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Identity;
@@ -79,7 +78,7 @@ public sealed partial class OAuthCallback : IHttpSurface
             var member = await directory.Membership(login.OwnerBrain, login.OwnerPrincipal, context.RequestAborted).ConfigureAwait(false)
                 ?? throw new UnauthorizedAccessException("The login's person is no longer a member of its brain.");
             using (edge.Enter(edge.RelayedPerson(member.PrincipalId, member.AccountId, new BrainId(login.OwnerBrain))))
-            using (TraceContext.Enter(TraceContext.Begin(member.AccountId, BrainScope.Create(member.AccountId, login.OwnerBrain).Id, TraceContext.OriginOf(login.OwnerBrain, login.ConnectionKey))))
+            using (TraceContext.Enter(TraceContext.Begin(member.AccountId, new BrainId(login.OwnerBrain).Value, TraceContext.OriginOf(login.OwnerBrain, login.ConnectionKey))))
             {
                 var grant = await exchange.ExchangeCodeAsync(login.ConnectionKey, login.AuthMethodId, code, login.CodeVerifier, flow.CallbackUri(connector, context.Request).AbsoluteUri, login.Target, context.RequestAborted).ConfigureAwait(false);
                 await context.RequestServices.GetRequiredService<INeuronProxies>().Get<IConnectionInbound>(ConnectionKeys.IdFor(login.ConnectionKey)).AcceptGrant(grant).ConfigureAwait(false);

@@ -18,7 +18,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     private const int MaxPending = 16;
     private static readonly TimeSpan ConsoleLogTimeout = TimeSpan.FromSeconds(10);
 
-    private IConfirmationRequests Confirmations => Brain.Get<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey);
+    private IConfirmations Confirmations => Brain.Get<IConfirmations>(IConfirmations.NeuronKey);
     private readonly AspireHostStore? _store;
     private readonly IAspireRuntimeBridge? _bridge;
     private readonly ILogger _logger;
@@ -39,7 +39,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         AspireLiveTelemetry.EnsureListener();
     }
 
-    protected override Task OnActivate(CancellationToken cancellationToken) { _store?.Register(Id.Brain); return Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain)); }
+    protected override Task OnActivate(CancellationToken cancellationToken) { _store?.Register(Id.Brain); return Context.Wires.Ensure<ConfirmationAnswered>(IConfirmations.Of(Id.Brain)); }
     protected override Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken) { _store?.Unregister(Id.Brain); return Task.CompletedTask; }
     public Task<AspireResources> Resources() => Task.FromResult(AspireRedaction.Resources(_store?.Read() ?? new AspireResources(false, [])));
 
@@ -96,13 +96,12 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
                 Message: $"{MaxPending} commands already wait for the person's answer.");
         }
 
-        return await SubmitConfirmationPlanAsync(approval, approval.ToConfirmationPlan(CommandKind, _options.CommandConfirmationExpiry));
+        return await SubmitConfirmationPlanAsync(approval, approval.ToConfirmationRequest(CommandKind, _options.CommandConfirmationExpiry));
     }
 
-    private async Task<AspireCommandResult> SubmitConfirmationPlanAsync(RequireCommandApproval approval, ConfirmationPlan plan)
+    private async Task<AspireCommandResult> SubmitConfirmationPlanAsync(RequireCommandApproval approval, ConfirmationRequest plan)
     {
-        ConfirmationResult? immediate;
-        try { immediate = await Confirmations.Request(plan); }
+        try { await Confirmations.Request(plan); }
         catch (Exception error) when (error is InvalidOperationException or TimeoutException or IntoChat.Invocation.BindingException or ArgumentException)
         {
             LogConfirmationRequestFailed(_logger, error, approval.Instance.Id, approval.Command.Name);
@@ -111,45 +110,26 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
             return new AspireCommandResult(approval.Instance.Id, approval.Command.Name, false, RefusalReasons.Declined, Message: message);
         }
 
-        if (immediate is not null)
-        {
-            await Save(State, new AspireCommandRefused(approval.Instance.Id, approval.Command.Name, RefusalReasons.Declined));
-            return new AspireCommandResult(approval.Instance.Id, approval.Command.Name, false, RefusalReasons.Declined, Confirmation: plan.Id);
-        }
-
         var entry = new AspirePendingCommand(plan.Id, approval.ModelName, approval.Instance.Id, approval.Command.Name, Context.Time.GetUtcNow());
         await Save(State with { PendingCommands = [.. Pending(), entry] }, new AspireCommandRequested(approval.Instance.Id, approval.Command.Name, plan.Id));
         return new AspireCommandResult(approval.Instance.Id, approval.Command.Name, false, RefusalReasons.Pending, Confirmation: plan.Id);
     }
 
     [On]
-    public async Task OnCommandAnswered(ConfirmationResolved resolved, CancellationToken ct)
+    public async Task OnCommandAnswered(ConfirmationAnswered answered, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(resolved);
+        ArgumentNullException.ThrowIfNull(answered);
         ct.ThrowIfCancellationRequested();
         await DropStale();
-        if (Pending().FirstOrDefault(p => p.PlanId == resolved.PlanId) is not { } pending) { return; }
+        if (Pending().FirstOrDefault(p => p.PlanId == answered.Answer.Id) is not { } pending) { return; }
 
-        var (loaded, outcome) = await TryReadOutcomeAsync(pending);
-        if (!loaded) { return; }
-        await ApplyResolvedOutcomeAsync(pending, outcome);
+        await ApplyResolvedOutcomeAsync(pending, answered.Answer);
     }
 
-    private async Task<(bool Loaded, ConfirmationResult? Outcome)> TryReadOutcomeAsync(AspirePendingCommand pending)
-    {
-        try { return (true, await Confirmations.Outcome(pending.PlanId)); }
-        catch (Exception error) when (error is InvalidOperationException or IntoChat.Invocation.BindingException)
-        {
-            LogConfirmationOutcomeFailed(_logger, error, pending.InstanceId, pending.Command);
-            await Save(State, new AspireCommandRefused(pending.InstanceId, pending.Command, RefusalReasons.Failed, AspireRedaction.Text(error.Message)));
-            return (false, null);
-        }
-    }
-
-    private async Task ApplyResolvedOutcomeAsync(AspirePendingCommand pending, ConfirmationResult? outcome)
+    private async Task ApplyResolvedOutcomeAsync(AspirePendingCommand pending, ConfirmationAnswer? outcome)
     {
         var rest = Without(pending.PlanId);
-        if (outcome is not { Approved: true, Skipped: false, Approver.IsHuman: true })
+        if (outcome is not { Approved: true })
         {
             await Save(State with { PendingCommands = rest }, new AspireCommandRefused(pending.InstanceId, pending.Command, RefusalReasons.Declined));
             return;

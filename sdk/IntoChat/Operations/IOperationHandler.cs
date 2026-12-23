@@ -12,7 +12,7 @@ public sealed record OperationScope(
     IOperationsQuery Operations);
 
 public sealed record OperationApproval(
-    ConfirmationPlan Question,
+    ConfirmationRequest Question,
     string? Guard = null);
 
 public interface IOperationHandler<in TPlan> where TPlan : OperationPlan

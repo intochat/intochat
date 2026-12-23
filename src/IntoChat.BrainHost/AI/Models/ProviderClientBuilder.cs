@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Http;
 using IntoChat.Host.Http;
 using IntoChat.Modules.AI.Models.AzureFoundry;
@@ -94,7 +93,7 @@ internal sealed partial class ProviderClientBuilder
         => _services?.GetService<IChatClient>() is not null and not RebuildingChatClient;
 
     internal IAiCredentials CredentialsFor(string? brainId)
-        => brainId is not null && BrainScope.IsValidId(brainId) && _services?.GetService<BrainKeyAvailability>() is { } keys
+        => brainId is not null && BrainId.IsValid(brainId) && _services?.GetService<BrainKeyAvailability>() is { } keys
             ? new BrainAwareCredentials(DeploymentCredentials, keys, brainId)
             : DeploymentCredentials;
 

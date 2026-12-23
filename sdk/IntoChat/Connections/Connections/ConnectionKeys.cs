@@ -1,5 +1,3 @@
-using IntoChat.Brains;
-
 namespace IntoChat.Capabilities.Connections;
 
 internal readonly record struct ConnectionAddress(BrainId Brain, string ConnectorId, string ConnectionId)
@@ -16,7 +14,7 @@ internal readonly record struct ConnectionAddress(BrainId Brain, string Connecto
 
     public static ConnectionAddress Create(string brainId, string connectorId, string connectionId)
     {
-        if (!BrainScope.IsValidId(brainId)) { throw new ArgumentException("A brain ID is required.", nameof(brainId)); }
+        if (!BrainId.IsValid(brainId)) { throw new ArgumentException("A brain ID is required.", nameof(brainId)); }
         ArgumentException.ThrowIfNullOrWhiteSpace(connectorId);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
         return new ConnectionAddress(new BrainId(brainId), connectorId, connectionId);
@@ -26,7 +24,7 @@ internal readonly record struct ConnectionAddress(BrainId Brain, string Connecto
     {
         ArgumentNullException.ThrowIfNull(key);
         var normalized = StripScheme(key);
-        if (normalized.Split('/') is not [var brain, Segment, var connector, var connection] || !BrainScope.IsValidId(brain))
+        if (normalized.Split('/') is not [var brain, Segment, var connector, var connection] || !BrainId.IsValid(brain))
         {
             throw new ArgumentException("A connection grain key is required.", nameof(key));
         }

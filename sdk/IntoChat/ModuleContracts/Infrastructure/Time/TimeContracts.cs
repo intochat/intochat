@@ -1,10 +1,9 @@
 using DigitalBrain;
-using IntoChat.Brains;
 using IntoChat.Contracts;
 
 namespace IntoChat.Modules.Time.Reminders
 {
-    [NeuronAlias("reminder"), DefaultNeuronType("reminder"), RequiresCapability(BrainCapability.BackgroundAutomation)]
+    [NeuronAlias("reminder"), DefaultNeuronType("reminder")]
     public interface IReminder
     {
         Task Start(TimeSpan dueTime, TimeSpan period);
@@ -22,7 +21,7 @@ namespace IntoChat.Modules.Time.Reminders.Signals
 
 namespace IntoChat.Modules.Time.Timers
 {
-    [NeuronAlias("timer"), DefaultNeuronType("timer"), RequiresCapability(BrainCapability.BackgroundAutomation)]
+    [NeuronAlias("timer"), DefaultNeuronType("timer")]
     public interface ITimer
     {
         Task Start(TimeSpan dueTime, TimeSpan? period = null);

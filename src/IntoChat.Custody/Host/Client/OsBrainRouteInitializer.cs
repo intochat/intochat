@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using IntoChat.Brains;
 using IntoChat.Host.Brains;
 using IntoChat.Host.Http;
 using Microsoft.Extensions.Logging;
@@ -14,10 +13,10 @@ internal sealed partial class OsBrainRouteInitializer(
 
     public async ValueTask InitializeAsync(string accountId, string brainId, CancellationToken cancellationToken = default)
     {
-        var scope = BrainScope.Create(accountId, brainId).Id;
+        var scope = new BrainId(brainId).Value;
         var creating = _created.GetOrAdd(scope, _ => new Lazy<Task>(() =>
         {
-            var brain = brains.Get<IntoChat.Brains.IBrain>(IntoChat.Brains.IBrain.Key(scope));
+            var brain = brains.Get<IBrainLifecycle>(IBrainLifecycle.Key(scope));
             return brain.Create(new Owner(accountId));
         }));
         try { await creating.Value.WaitAsync(cancellationToken).ConfigureAwait(false); }

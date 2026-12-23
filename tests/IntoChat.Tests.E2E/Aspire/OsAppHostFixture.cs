@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.Testing;
-using IntoChat.Brains;
 using IntoChat.Modules.Configuration;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Modules.Apps;
@@ -49,7 +48,7 @@ public sealed class OsAppHostFixture : IAsyncLifetime
 
     public string Home => _home.Path;
 
-    public string Scope { get; } = BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
+    public string Scope { get; } = new BrainId(AccountSession.DefaultLogin).Value;
 
     public string PresenceToken { get; private set; } = string.Empty;
 

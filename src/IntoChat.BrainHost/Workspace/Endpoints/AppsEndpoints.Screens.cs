@@ -1,5 +1,4 @@
 using System.Text.Json;
-using IntoChat.Brains;
 using IntoChat.BrainHost.Runtime;
 using IntoChat.Contracts;
 using IntoChat.Host.Kernel;
@@ -31,7 +30,7 @@ internal static partial class AppsEndpoints
             [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons,
             [FromServices] ILoggerFactory loggerFactory,
             CancellationToken ct) => Respond(() => ReadViewAsync(
-                name, brain, BrainScope.CurrentId(), ct,
+                name, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct,
                 hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), loggerFactory.CreateLogger(typeof(AppsEndpoints)))));
 
         apps.MapPost("/{name}/request", (
@@ -58,7 +57,7 @@ internal static partial class AppsEndpoints
     {
         var operation = request?.Operation ?? "ask";
         var input = string.IsNullOrWhiteSpace(request?.Input) ? "{}" : request.Input;
-        var scope = BrainScope.CurrentId();
+        var scope = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
         var location = $"/brains/{scope}/apps/{name}";
         try
         {

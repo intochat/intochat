@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Capabilities.Secrets;
@@ -31,7 +30,6 @@ public static class VaultServiceCollectionExtensions
             sp.GetService<CallerAuthority>(),
             sp.GetService<ICallerAmbient>(),
             sp.GetService<IBrainSecretSealer>(),
-            sp.GetService<IBrainCapabilityPolicy>(),
             sp.GetService<CachingSecretValueSource>(),
             sp.GetServices<ExternalSecretResolver>()));
         services.TryAddSingleton<ISecretVaultPort>(static sp => sp.GetRequiredService<LocalVaultPort>());

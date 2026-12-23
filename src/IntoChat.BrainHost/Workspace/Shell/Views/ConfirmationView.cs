@@ -7,11 +7,11 @@ namespace IntoChat.Modules.Flutter.Views;
 
 internal static class ConfirmationView
 {
-    public static View Render(ConfirmationInbox inbox, Caller? caller, string scope)
+    public static View Render(ConfirmationRequested[] pending, Caller? caller, string scope)
     {
         var human = ShellPresenceGate.IsOwnerInPerson(caller, scope);
-        Node[] cards = [.. inbox.Pending.Select(request =>
-            (Node)ConfirmView.For(request.PlanId, request.Plan.Title, request.Plan.Body, request.Plan.Expiry, human))];
+        Node[] cards = [.. pending.Select(item =>
+            (Node)ConfirmView.For(item.Request.Id, item.Request.Title, item.Request.Body, item.Request.Timeout ?? ConfirmationRequest.DefaultTimeout, human))];
         return new("Confirmations", new Column(cards));
     }
 }

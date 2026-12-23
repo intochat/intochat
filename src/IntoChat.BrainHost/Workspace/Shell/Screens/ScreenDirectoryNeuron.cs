@@ -34,7 +34,7 @@ internal sealed partial class ScreenDirectoryNeuron(
     private ScreenTreeNavigator Navigator => new(
         ResolveNeuron<IScreen>,
         brain => ResolveNeuron<IApprovals>(IApprovals.Key(brain)),
-        brain => ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brain)),
+        brain => ResolveNeuron<IConfirmations>(IConfirmations.Key(brain)),
         targetResolver,
         logger);
 
@@ -93,7 +93,7 @@ internal sealed partial class ScreenDirectoryNeuron(
 
         var helpers = Helpers;
         var (viewObject, viewJson, generation, kind) = await helpers.TryReadConfirmationOrScreenAsync(
-            brainId, normalizedApp, resolved, () => ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brainId)), Context.Caller);
+            brainId, normalizedApp, resolved, () => ResolveNeuron<IConfirmations>(IConfirmations.Key(brainId)), Context.Caller);
 
         if (viewObject is null && viewJson is null) { (viewJson, generation) = await helpers.TryReadViewAsync(brainId, appId, normalizedApp, generation); }
         if (viewObject is null && viewJson is null) { (viewJson, generation, kind) = await helpers.TryReadUnitViewReaderAsync(brainId, normalizedApp, generation, kind); }

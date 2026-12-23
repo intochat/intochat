@@ -60,7 +60,7 @@ public sealed class AppTokenScopingFacts
 
         // Internal and authority contracts are never exposed for orchestration discovery.
         Assert.DoesNotContain(contracts, c => c.FullName == typeof(IDemoInternalContract).FullName);
-        Assert.DoesNotContain(contracts, c => c.FullName == typeof(IConfirmationRequests).FullName);
+        Assert.DoesNotContain(contracts, c => c.FullName == typeof(IConfirmations).FullName);
         Assert.DoesNotContain(contracts, c => c.FullName == typeof(IApprovals).FullName);
 
         // Real OS contracts (github.repo, ai.memory) are discoverable and filterable by alias.
@@ -116,7 +116,7 @@ public sealed class AppTokenScopingFacts
         Assert.Null(verified.AllowedContracts);
 
         Assert.Throws<UnauthorizedAccessException>(() =>
-            tokens.IssueScoped(new BrainId("brain-1"), "orch-bad", ["ai.memory", typeof(IConfirmationRequests).FullName!]));
+            tokens.IssueScoped(new BrainId("brain-1"), "orch-bad", ["ai.memory", typeof(IConfirmations).FullName!]));
         Assert.Throws<UnauthorizedAccessException>(() =>
             tokens.IssueScoped(new BrainId("brain-1"), "orch-bad", [typeof(IApprovals).FullName!]));
     }
@@ -142,7 +142,7 @@ public sealed class AppTokenScopingFacts
         [
             typeof(IFiles).FullName!,
             typeof(IGmail).FullName!,
-            typeof(IConfirmationRequests).FullName!,
+            typeof(IConfirmations).FullName!,
             typeof(IApprovals).FullName!,
             "gmail",
             "files",

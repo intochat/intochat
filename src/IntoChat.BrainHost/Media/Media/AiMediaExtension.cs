@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Host.Brains;
 using IntoChat.Host.Http;
 using IntoChat.Modules.AI.Calls.Infrastructure;
@@ -60,7 +59,7 @@ internal sealed class AiMediaExtension : IAiMediaExtension
         HttpContext http, IVoiceClients clients, IAudioConverter? audioConverter, CancellationToken ct)
     {
         if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
-        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
+        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainId.IsValid(caller.Brain.Value))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }

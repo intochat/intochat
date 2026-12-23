@@ -1,5 +1,4 @@
 using System.Text.Json;
-using IntoChat.Brains;
 using IntoChat.Host.Orleans;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -25,7 +24,7 @@ internal static partial class DevicesEndpoints
     {
         if (!InPerson(http, ownerOnly: false)) { http.Response.StatusCode = StatusCodes.Status403Forbidden; return; }
 
-        var link = SiloNeurons.Get<Link.IDeviceLink>(http.RequestServices, Link.IDeviceLink.Key(BrainScope.CurrentId()));
+        var link = SiloNeurons.Get<Link.IDeviceLink>(http.RequestServices, Link.IDeviceLink.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()));
         var status = await link.Status().ConfigureAwait(false);
         http.Response.ContentType = "application/json; charset=utf-8";
         await JsonSerializer.SerializeAsync(http.Response.Body, status, DevicesHttpJson.Default.LinkStatus, http.RequestAborted).ConfigureAwait(false);
@@ -100,7 +99,7 @@ internal static partial class DevicesEndpoints
     {
         try
         {
-            var link = SiloNeurons.Get<Link.IDeviceLink>(http.RequestServices, Link.IDeviceLink.Key(BrainScope.CurrentId()));
+            var link = SiloNeurons.Get<Link.IDeviceLink>(http.RequestServices, Link.IDeviceLink.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()));
             var status = await link.Join(server, code).ConfigureAwait(false);
             http.Response.ContentType = "application/json; charset=utf-8";
             await JsonSerializer.SerializeAsync(http.Response.Body, status, DevicesHttpJson.Default.LinkStatus, http.RequestAborted).ConfigureAwait(false);
@@ -116,7 +115,7 @@ internal static partial class DevicesEndpoints
 
         try
         {
-            var link = SiloNeurons.Get<Link.IDeviceLink>(http.RequestServices, Link.IDeviceLink.Key(BrainScope.CurrentId()));
+            var link = SiloNeurons.Get<Link.IDeviceLink>(http.RequestServices, Link.IDeviceLink.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()));
             await link.Leave().ConfigureAwait(false);
             http.Response.StatusCode = StatusCodes.Status204NoContent;
         }

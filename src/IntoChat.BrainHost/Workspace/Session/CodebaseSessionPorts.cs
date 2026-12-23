@@ -31,7 +31,7 @@ internal readonly record struct ConfirmationAnswer(bool Approved, bool Pending)
 internal sealed class CodebaseSessionPorts(
     ILogger? logger,
     Func<Type, string, object?>? getter,
-    Func<ConfirmationPlan, CancellationToken, Task<ConfirmationAnswer>>? confirm,
+    Func<ConfirmationRequest, CancellationToken, Task<ConfirmationAnswer>>? confirm,
     Func<string, CancellationToken, Task<bool>>? worktreeFileExists,
     Func<string, CancellationToken, Task<bool>>? worktreeDelete)
 {
@@ -101,7 +101,7 @@ internal sealed class CodebaseSessionPorts(
         }
     }
 
-    public async Task<ConfirmationAnswer> ConfirmAsync(ConfirmationPlan plan, CancellationToken ct)
+    public async Task<ConfirmationAnswer> ConfirmAsync(ConfirmationRequest plan, CancellationToken ct)
     {
         if (confirm is null) { return ConfirmationAnswer.Denied; }
         try { return await confirm(plan, ct).ConfigureAwait(true); }

@@ -3,7 +3,6 @@ using System.Reflection;
 using System.Text.Json;
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Neurons;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Kernel.Mcp.Tools;
@@ -95,9 +94,7 @@ public sealed class McpZeroTrustSurfaceFacts
         ];
         var directory = new FakeScreenDirectory(screens);
         var proxies = new FakeNeuronProxies(directory);
-        var policy = new AllowSetCapabilityPolicy(["settings", "tasks"]);
-
-        var tools = new ScreenTools(proxies, mcpCaller, NullLogger<ScreenTools>.Instance, policy);
+        var tools = new ScreenTools(proxies, mcpCaller, NullLogger<ScreenTools>.Instance);
         var result = await tools.List(TestContext.Current.CancellationToken);
 
         Assert.NotEqual(true, result.IsError);
@@ -105,8 +102,7 @@ public sealed class McpZeroTrustSurfaceFacts
         using var doc = JsonDocument.Parse(text);
         var appIds = doc.RootElement.EnumerateArray().Select(e => e.GetProperty("appId").GetString()).ToList();
 
-        Assert.Equal(["settings", "tasks"], appIds);
-        Assert.DoesNotContain("secret_internal", appIds);
+        Assert.Equal(["settings", "secret_internal", "tasks"], appIds);
     }
 
     [Theory]
@@ -142,33 +138,6 @@ public sealed class McpZeroTrustSurfaceFacts
     {
         var factory = typeof(CallerAuthority).GetMethod("CreateInternal", BindingFlags.Static | BindingFlags.NonPublic)!;
         return (CallerAuthority)factory.Invoke(null, [null])!;
-    }
-
-    private sealed class AllowSetCapabilityPolicy(IEnumerable<string> allowedAppIds) : IBrainCapabilityPolicy
-    {
-        private readonly HashSet<string> _allowed = new(allowedAppIds, StringComparer.Ordinal);
-
-        public CapabilityDecision Evaluate(
-            BrainResidency residency,
-            BrainCapability capability,
-            string? resource = null,
-            int trialTurnsUsed = 0)
-            => Decide(capability, resource);
-
-        public ValueTask<CapabilityDecision> EvaluateAsync(
-            string brainId,
-            BrainCapability capability,
-            string? resource = null,
-            CancellationToken cancellationToken = default)
-            => ValueTask.FromResult(Decide(capability, resource));
-
-        private CapabilityDecision Decide(BrainCapability capability, string? resource)
-        {
-            var isAllowed = resource is not null && _allowed.Contains(resource);
-            return isAllowed
-                ? CapabilityDecision.Allow(capability, resource)
-                : new CapabilityDecision(false, true, CapabilityDecision.ClaimRequiredCode, "denied by test policy", capability, resource);
-        }
     }
 
     private sealed class FakeNeuronProxies(IScreenDirectory directory) : INeuronProxies

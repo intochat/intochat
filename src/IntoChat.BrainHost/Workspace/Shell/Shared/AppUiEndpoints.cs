@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.BrainHost.Runtime;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
@@ -42,13 +41,13 @@ internal static partial class AppUiEndpoints
             [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
             [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<IResourceGrantStore> grantStores,
             [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
-            => ReadNode(kind, name, brain, BrainScope.CurrentId(), ct, loggerFactory.CreateLogger(typeof(AppUiEndpoints)),
+            => ReadNode(kind, name, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct, loggerFactory.CreateLogger(typeof(AppUiEndpoints)),
                 hosted.FirstOrDefault(), HttpCaller.Current(http), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault()));
         apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain,
             [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
             [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<IResourceGrantStore> grantStores,
             [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
-            => ReadChild(name, path, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
+            => ReadChild(name, path, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
                 loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault()));
 
         MapBrainRoutes(endpoints);
@@ -133,21 +132,21 @@ internal static partial class AppUiEndpoints
         brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain,
             [FromServices] ILoggerFactory loggerFactory, [FromServices] IEnumerable<IPinVaultStatusReader> pinVaultReaders,
             [FromServices] IEnumerable<FeatureCatalog> catalogs, [FromServices] IConfiguration configuration, CancellationToken ct)
-            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), pinVaultReaders.FirstOrDefault(), catalogs.FirstOrDefault(), configuration))
+            => ReadDesktopProjection(brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), pinVaultReaders.FirstOrDefault(), catalogs.FirstOrDefault(), configuration))
             .WithMetadata(GuestSurface.Door.Instance);
         brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
-            => ExecuteWorkspaceCommand(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+            => ExecuteWorkspaceCommand(input, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapPost("/companion/mascot", (HttpContext http, CompanionMascotRequest input, INeuronProxies brain, CancellationToken ct)
-            => SelectCompanionMascot(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+            => SelectCompanionMascot(input, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapPost("/companion/enabled", (HttpContext http, CompanionEnabledRequest input, INeuronProxies brain, CancellationToken ct)
-            => SetCompanionEnabled(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+            => SetCompanionEnabled(input, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapGet("/compute", (HttpContext http, INeuronProxies brain, CancellationToken ct)
-            => ReadComputeSummary(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+            => ReadComputeSummary(brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain,
             [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
             [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<IResourceGrantStore> grantStores,
             [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
-            => Act(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
+            => Act(input, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
                 loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), grantStores.FirstOrDefault()));
     }
 

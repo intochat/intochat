@@ -86,7 +86,7 @@ public sealed partial class NamespacePurityFacts
     [Fact]
     public void SdkAssemblyContainsZeroNeuronImplementations()
     {
-        var sdkAssembly = typeof(IntoChat.Brains.IBrain).Assembly;
+        var sdkAssembly = typeof(IBrainLifecycle).Assembly;
         var neuronTypes = sdkAssembly.GetTypes()
             .Where(static t => t is { IsClass: true, IsAbstract: false } && t.IsDefined(typeof(NeuronAttribute), inherit: false))
             .Select(static t => t.FullName ?? t.Name)

@@ -126,7 +126,7 @@ public sealed partial class Brain : IBrain, IBrainContractBridge, IDisposable
             {
                 var publisher = ParsePublisher(envelope.Publisher);
                 if (targetFilter is { } t && !t.Matches(publisher)) { continue; }
-                if (stringFilter is not null && !BrainSourceFilter.Matches(publisher, stringFilter)) { continue; }
+                if (stringFilter is not null && !BrainExtensions.MatchesPublisher(publisher, stringFilter)) { continue; }
             }
 
             yield return new ScriptEvent<T>(envelope.Sequence, envelope.Publisher, (T)signal);

@@ -1,4 +1,3 @@
-using IntoChat.Brains;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
@@ -85,7 +84,7 @@ internal sealed class VoiceClientCandidateResolver(
             var snap = getSnap();
             if (snap is null)
             {
-                var parsedBrain = BrainScope.IsValidId(brain) ? new BrainId(brain) : (BrainId?)null;
+                var parsedBrain = BrainId.IsValid(brain) ? new BrainId(brain) : (BrainId?)null;
                 snap = await inventory.ProbeAsync(parsedBrain, ct).ConfigureAwait(false);
                 setSnap(snap);
             }

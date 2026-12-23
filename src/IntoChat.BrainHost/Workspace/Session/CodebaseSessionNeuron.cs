@@ -40,7 +40,7 @@ internal sealed partial class CodebaseSessionNeuron(
         await FollowOptionalAsync<IOrchestrator, OrchestrationChanged>(IOrchestrator.IndexKey).ConfigureAwait(true);
         if (Context.ClassOf(ConfirmationsNeuron.NeuronType) is not null)
         {
-            try { await Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain)).ConfigureAwait(true); }
+            try { await Context.Wires.Ensure<ConfirmationAnswered>(IConfirmations.Of(Id.Brain)).ConfigureAwait(true); }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger?.LogDebug(ex, "Following runtime.confirmations is optional."); }
         }
     }
@@ -190,7 +190,7 @@ internal sealed partial class CodebaseSessionNeuron(
     }
 
     public Task<CodebaseTrashResult> RequestTrash(string? path = null, CancellationToken cancellationToken = default) => Trash.RequestTrashAsync(path, cancellationToken);
-    [On] public Task OnConfirmationResolved(ConfirmationResolved? resolved, CancellationToken ct = default) => Trash.OnConfirmationResolvedAsync(resolved, ct);
+    [On] public Task OnConfirmationAnswered(ConfirmationAnswered? answered, CancellationToken ct = default) => Trash.OnConfirmationAnsweredAsync(answered, ct);
     internal static string DescribeSelection(CodebaseSelection selection) => (selection ?? CodebaseSelection.None).Describe();
     private Task ApplySelectionContextAsync(CodebaseSelection selection) => CodebaseSessionCollaboration.ApplySelectionContextAsync(selection, Brain, Id.Brain, c => Context.ClassOf(c) is not null, logger);
 
@@ -232,7 +232,7 @@ internal sealed partial class CodebaseSessionNeuron(
         try { var nt = DefaultNeuronTypeAttribute.Of(contract) ?? contract.Name; return Context.ClassOf(nt) is null ? null : Get<T>(new NeuronId(Id.Brain, nt, key)); } catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { logger?.LogDebug(ex, "Optional collaborator {Contract} ({Key}) unavailable.", contract.Name, key); return null; }
     }
 
-    private Task<ConfirmationAnswer> ConfirmAsync(ConfirmationPlan plan, CancellationToken ct) => CodebaseSessionCollaboration.ConfirmAsync(Brain, Id.Brain, c => Context.ClassOf(c) is not null, services, plan, logger, ct);
+    private Task<ConfirmationAnswer> ConfirmAsync(ConfirmationRequest plan, CancellationToken ct) => CodebaseSessionCollaboration.ConfirmAsync(Brain, Id.Brain, c => Context.ClassOf(c) is not null, services, plan, logger, ct);
     private Task<bool> WorktreeFileExistsAsync(string path, CancellationToken ct) => Task.FromResult(File.Exists(path)).WaitAsync(ct);
     private Task<bool> WorktreeDeleteAsync(string path, CancellationToken ct) => CodebaseSessionCollaboration.WorktreeDeleteAsync(Ports, path, logger, ct);
     private static CodebaseSessionInfo NormalizeState(CodebaseSessionInfo? state) => CodebaseSessionCollaboration.NormalizeState(state);

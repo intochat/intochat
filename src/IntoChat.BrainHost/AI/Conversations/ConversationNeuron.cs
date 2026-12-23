@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Chat;
@@ -175,10 +174,6 @@ internal sealed partial class ConversationNeuron(
         try
         {
             await action();
-        }
-        catch (ClaimRequiredException claim)
-        {
-            await Publish(new ChatOperationFaulted(typeof(ClaimRequiredException).FullName!, claim.Message, claim.Decision.Code));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

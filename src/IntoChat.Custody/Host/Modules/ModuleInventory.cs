@@ -20,7 +20,7 @@ public sealed class ModuleInventory : IContractAssemblySource
     public IReadOnlyList<ModuleStatus> Statuses { get; }
 
     public IReadOnlyList<Assembly> ContractAssemblies()
-        => [.. new[] { typeof(IntoChat.Brains.IBrain).Assembly, ConnectionContracts() }
+        => [.. new[] { typeof(IBrainLifecycle).Assembly, ConnectionContracts() }
             .OfType<Assembly>()
             .Concat(Modules.Select(static module => module.ContractsAssembly).OfType<Assembly>())
             .Distinct()];

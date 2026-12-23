@@ -1,12 +1,10 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Contracts;
 
 namespace IntoChat.Host.Vault;
 
 [Internal, NeuronAlias(IVault.Type), DefaultNeuronType(IVault.Type)]
-[RequiresCapability(BrainCapability.DurableSecrets)]
 public interface IVault
 {
     const string Type = "identity.vault";

@@ -152,20 +152,20 @@ internal sealed partial class LocalCloudNeuron(
     public async Task<OperationId> Write(WritePlan plan, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        await StorageWriteGate.AuthorizeAsync(Context.Id, this, plan, Context.Caller, authorizer, confirmations, StorageWritePolicy.WorkspaceDirect, ct).ConfigureAwait(true);
+        await StorageWriteGate.AuthorizeAsync(Context.Id, this, plan, Context.Caller, authorizer, Brain, confirmations, StorageWritePolicy.WorkspaceDirect, ct).ConfigureAwait(true);
         return await Engine.Write(plan, ct).ConfigureAwait(true);
     }
 
     public async Task<StorageWriteStream> OpenWrite(WritePlan plan, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        await StorageWriteGate.AuthorizeAsync(Context.Id, this, plan, Context.Caller, authorizer, confirmations, StorageWritePolicy.WorkspaceDirect, ct).ConfigureAwait(true);
+        await StorageWriteGate.AuthorizeAsync(Context.Id, this, plan, Context.Caller, authorizer, Brain, confirmations, StorageWritePolicy.WorkspaceDirect, ct).ConfigureAwait(true);
         return await Engine.OpenWrite(plan, ct).ConfigureAwait(true);
     }
 
     async Task<string> IStorageUpload.BeginUpload(WritePlan plan, CancellationToken ct)
     {
-        await StorageWriteGate.AuthorizeAsync(Context.Id, this, plan, Context.Caller, authorizer, confirmations, StorageWritePolicy.WorkspaceDirect, ct).ConfigureAwait(true);
+        await StorageWriteGate.AuthorizeAsync(Context.Id, this, plan, Context.Caller, authorizer, Brain, confirmations, StorageWritePolicy.WorkspaceDirect, ct).ConfigureAwait(true);
         return await Uploads.BeginUpload(plan, ct).ConfigureAwait(true);
     }
 

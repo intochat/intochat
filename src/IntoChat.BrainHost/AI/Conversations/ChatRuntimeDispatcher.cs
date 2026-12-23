@@ -152,18 +152,10 @@ internal static class ChatRuntimeDispatcher
                 => new KeyNotFoundException(faulted.Message),
             "IntoChat.Units.ActivationRefusedException" or nameof(IntoChat.Units.ActivationRefusedException)
                 => ReconstructRefused(faulted.Message),
-            "IntoChat.Brains.ClaimRequiredException" or nameof(IntoChat.Brains.ClaimRequiredException)
-                => ReconstructClaimRequired(faulted),
             "IntoChat.Rules.RuleViolationException" or nameof(IntoChat.Rules.RuleViolationException)
                 => new IntoChat.Rules.RuleViolationException(new IntoChat.Rules.Rejected("voiced", ["person-only"], [faulted.Message])),
             _ => new InvalidOperationException(faulted.Message),
         };
-
-    private static IntoChat.Brains.ClaimRequiredException ReconstructClaimRequired(ChatOperationFaulted faulted)
-        => new(IntoChat.Brains.CapabilityDecision.RequireClaim(
-            IntoChat.Brains.BrainCapability.AssistantTurn,
-            faulted.Message,
-            code: faulted.Code ?? IntoChat.Brains.CapabilityDecision.TrialTurnsExhaustedCode));
 
     private static IntoChat.Units.ActivationRefusedException ReconstructRefused(string message)
     {

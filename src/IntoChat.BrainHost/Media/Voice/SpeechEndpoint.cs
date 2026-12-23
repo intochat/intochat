@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.Brains;
 using IntoChat.Modules.AI.Media;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
@@ -21,7 +20,7 @@ internal static class SpeechEndpoint
         HttpContext http, IVoiceClients clients, CancellationToken ct, ILogger? logger = null)
     {
         if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
-        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
+        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainId.IsValid(caller.Brain.Value))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }

@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Contracts;
@@ -74,7 +73,7 @@ internal static partial class ToolSourceDiscovery
     {
         if (!string.IsNullOrWhiteSpace(conversation) && conversation.Contains('/', StringComparison.Ordinal))
         {
-            var fromConversation = BrainKey.BrainOf(conversation);
+            var fromConversation = BrainExtensions.BrainOf(conversation);
             if (!string.IsNullOrWhiteSpace(fromConversation)) { return fromConversation; }
         }
 

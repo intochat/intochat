@@ -196,31 +196,4 @@ public sealed partial class OsIdentityDirectory
 
         if (!revoked) { throw new UnauthorizedAccessException("Only the current brain owner can manage grants."); }
     }
-
-    public Task<BrainProvision> ClaimEphemeralBrain(string brainScopeId, string principalId, string displayName, Grant[]? carriedGrants = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(brainScopeId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(principalId);
-        if (principalId.StartsWith(GuestSurface.BrainPrefix, StringComparison.OrdinalIgnoreCase))
-        { throw new ArgumentException("An ephemeral try identity cannot claim a brain.", nameof(principalId)); }
-
-        Grant[]? filtered = carriedGrants is { Length: > 0 }
-            ? [.. carriedGrants.Where(g => !string.Equals(Grant.Normalize(g).Grantee, "app:" + GuestSurface.AppId, StringComparison.Ordinal))]
-            : null;
-        return MutateAsync<BrainProvision>(state =>
-        {
-            if (state.OwnerMemberOf(brainScopeId) is { } existingOwner)
-            {
-                if (!string.Equals(existingOwner.PrincipalId, principalId, StringComparison.Ordinal)) { throw new UnauthorizedAccessException("This brain is already claimed by another principal."); }
-                return (state, false, null, new BrainProvision(existingOwner, false));
-            }
-            var now = _time.GetUtcNow();
-            var effectiveName = string.IsNullOrWhiteSpace(displayName) ? principalId : displayName.Trim();
-            var existingPrincipal = state.PrincipalOf(principalId);
-            var (withAccount, accountId) = DirectoryClaimHelper.EnsureClaimAccount(state, existingPrincipal, principalId, effectiveName, now);
-            var member = new Member { PrincipalId = principalId, AccountId = accountId, BrainId = brainScopeId, DisplayName = effectiveName, Role = MemberRole.Owner, JoinedAt = now };
-            var next = DirectoryClaimHelper.ApplyClaimState(withAccount, brainScopeId, accountId, member, existingPrincipal, filtered, now);
-            return (next, true, brainScopeId, new BrainProvision(member, true));
-        }, CancellationToken.None);
-    }
 }

@@ -94,7 +94,6 @@ public static class RuntimeHostExtensions
             _ = app.UseMeshOwnerEdgeGateway(MeshHttpEndpoints.DefaultPrefix, app.Services.GetService<TimeProvider>());
         }
 
-        _ = app.UseDay0EphemeralBootstrap();
         _ = app.UseStaticWebShell();
         app.UsePlatformHttp(beforeAccountSession: beforeAccountSession);
         _ = app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });

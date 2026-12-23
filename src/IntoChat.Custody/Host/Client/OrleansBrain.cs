@@ -13,7 +13,7 @@ internal sealed class OrleansBrain(BrainClient client, string brainId) : ISignal
     public IAsyncEnumerable<T> On<T>(object neuron, Func<Task> onSubscribed, CancellationToken cancellationToken = default) where T : DigitalBrain.Signal
         => client.On<T>(neuron, onSubscribed, cancellationToken);
 
-    public IntoChat.Brains.IBrain Self => Get<IntoChat.Brains.IBrain>(IntoChat.Brains.IBrain.Key(brainId));
+    public IBrainLifecycle Self => Get<IBrainLifecycle>(IBrainLifecycle.Key(brainId));
 
     public IBrainObserver Kernel => client.Kernel;
 }
