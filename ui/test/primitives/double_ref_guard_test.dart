@@ -40,12 +40,7 @@ void main() {
       (tester) async {
         for (final seeds in [
           UiThemeSeeds.warmPaper,
-          UiThemeSeeds.compactPro,
-          UiThemeSeeds.forPreset(
-            IcStylePreset.fluentAcrylic,
-            brightness: Brightness.dark,
-            density: UiDensity.compact,
-          ),
+          UiThemeSeeds.warmDark.copyWith(density: UiDensity.compact),
         ]) {
           await tester.pumpWidget(
             MaterialApp(

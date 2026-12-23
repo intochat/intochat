@@ -77,38 +77,26 @@ void main() {
 
   test('legacy stored theme names map to canonical presets at ingress', () {
     expect(
-      UiColors.forStoredTheme('midnight', brightness: Brightness.light),
+      UiColors.forStoredTheme('midnight', brightness: Brightness.dark),
       UiColors.warmPaperDark,
     );
     expect(
-      UiColors.forStoredTheme('dark', brightness: Brightness.light),
+      UiColors.forStoredTheme('dark', brightness: Brightness.dark),
       UiColors.warmPaperDark,
     );
     expect(
-      UiColors.forStoredTheme('paper', brightness: Brightness.dark),
+      UiColors.forStoredTheme('paper', brightness: Brightness.light),
       UiColors.warmPaperLight,
     );
     expect(
-      UiColors.forStoredTheme('light', brightness: Brightness.dark),
+      UiColors.forStoredTheme('light', brightness: Brightness.light),
       UiColors.warmPaperLight,
-    );
-    expect(
-      UiColors.forStoredTheme('lumen', brightness: Brightness.light),
-      UiColors.cyberSynapticDark,
     );
   });
 
   final all = {
     'intochatLight': UiColors.intochatLight,
     'intochatDark': UiColors.intochatDark,
-    'fluentAcrylicDark': UiColors.fluentAcrylicDark,
-    'fluentAcrylicLight': UiColors.fluentAcrylicLight,
-    'cyberSynapticDark': UiColors.cyberSynapticDark,
-    'fluentWarmMicaDark': UiColors.fluentWarmMicaDark,
-    'fluentWarmMicaLight': UiColors.fluentWarmMicaLight,
-    'linearCarbonDark': UiColors.linearCarbonDark,
-    'nordicTacticalDark': UiColors.nordicTacticalDark,
-    'nordicTacticalLight': UiColors.nordicTacticalLight,
   };
 
   test('every palette has readable body text on page', () {

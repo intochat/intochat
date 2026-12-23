@@ -7,8 +7,6 @@ import 'package:flutter/material.dart';
 import '../tokens/ui_tokens.dart';
 
 part 'warm_paper_palette.dart';
-part 'preset_palettes.dart';
-part 'preset_palettes_extra.dart';
 part 'ui_colors_getters.dart';
 part 'ui_colors_ops.dart';
 
@@ -130,58 +128,17 @@ final class UiColors extends ThemeExtension<UiColors> {
   static UiColors forPreset(
     IcStylePreset preset, {
     bool dark = true,
-  }) => switch (preset) {
-    IcStylePreset.fluentAcrylic =>
-      dark ? fluentAcrylicDark : fluentAcrylicLight,
-    IcStylePreset.spatialGlass => dark ? spatialGlassDark : spatialGlassLight,
-    IcStylePreset.cyberSynaptic =>
-      dark ? cyberSynapticDark : cyberSynapticLight,
-    IcStylePreset.warmPaper => dark ? warmPaperDark : warmPaperLight,
-    IcStylePreset.fluentWarmMica =>
-      dark ? fluentWarmMicaDark : fluentWarmMicaLight,
-    IcStylePreset.linearCarbon => dark ? linearCarbonDark : linearCarbonLight,
-    IcStylePreset.nordicTactical =>
-      dark ? nordicTacticalDark : nordicTacticalLight,
-  };
+  }) => dark ? warmPaperDark : warmPaperLight;
 
   static UiColors forStoredTheme(
     String? stored, {
     required Brightness brightness,
-  }) {
-    final dark = brightness == Brightness.dark;
-    return switch (stored) {
-      'fluent-acrylic' => dark ? fluentAcrylicDark : fluentAcrylicLight,
-      'spatial-glass' => dark ? spatialGlassDark : spatialGlassLight,
-      'cyber-synaptic' => dark ? cyberSynapticDark : cyberSynapticLight,
-      'warm-paper' || 'intochat' => dark ? warmPaperDark : warmPaperLight,
-      'fluent-warm-mica' => dark ? fluentWarmMicaDark : fluentWarmMicaLight,
-      'linear-carbon' => dark ? linearCarbonDark : linearCarbonLight,
-      'nordic-tactical' => dark ? nordicTacticalDark : nordicTacticalLight,
-      'lumen' => cyberSynapticDark,
-      'dark' || 'midnight' => warmPaperDark,
-      'light' || 'paper' => warmPaperLight,
-      _ => dark ? warmPaperDark : warmPaperLight,
-    };
-  }
+  }) => brightness == Brightness.dark ? warmPaperDark : warmPaperLight;
 
   static const intochatLight = _WarmPaperPalettes.intochatLight;
-
   static const intochatDark = _WarmPaperPalettes.intochatDark;
-
   static const warmPaperLight = _WarmPaperPalettes.warmPaperLight;
   static const warmPaperDark = _WarmPaperPalettes.warmPaperDark;
-  static const fluentAcrylicDark = _PresetPalettes.fluentAcrylicDark;
-  static const fluentAcrylicLight = _PresetPalettes.fluentAcrylicLight;
-  static const spatialGlassDark = _PresetPalettes.spatialGlassDark;
-  static const spatialGlassLight = _PresetPalettes.spatialGlassLight;
-  static const cyberSynapticDark = _PresetPalettes.cyberSynapticDark;
-  static const cyberSynapticLight = _PresetPalettes.cyberSynapticLight;
-  static const fluentWarmMicaDark = _PresetPalettes.fluentWarmMicaDark;
-  static const fluentWarmMicaLight = _PresetPalettes.fluentWarmMicaLight;
-  static const linearCarbonDark = _PresetPalettes.linearCarbonDark;
-  static const linearCarbonLight = _PresetPalettes.linearCarbonLight;
-  static const nordicTacticalDark = _PresetPalettes.nordicTacticalDark;
-  static const nordicTacticalLight = _PresetPalettes.nordicTacticalLight;
   final Color done;
   final Color doneBg;
   final Color working;

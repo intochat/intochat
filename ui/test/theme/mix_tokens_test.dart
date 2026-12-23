@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:mix/mix.dart';
 
 void main() {
   group('WCAG contrast calculation', () {
@@ -91,22 +90,21 @@ void main() {
     });
 
     testWidgets(
-      'UiSeedThemeScope synchronizes MixScope and UiColors/UiTokens',
+      'UiSeedThemeScope provides UiColors and UiTokens via ThemeData',
       (tester) async {
-        Color? resolvedMixAccent;
         Color? resolvedUiAccent;
-        double? resolvedMixSpace;
         double? resolvedUiSpace;
+        final seeds = UiThemeSeeds.warmDark.copyWith(
+          density: UiDensity.compact,
+        );
 
         await tester.pumpWidget(
           MaterialApp(
             home: UiSeedThemeScope(
-              seeds: UiThemeSeeds.compactPro,
+              seeds: seeds,
               child: Builder(
                 builder: (context) {
-                  resolvedMixAccent = UiMixTokens.accent.resolve(context);
                   resolvedUiAccent = UiColors.of(context).accent;
-                  resolvedMixSpace = UiMixTokens.spaceMedium.resolve(context);
                   resolvedUiSpace = UiTokens.of(context).spaceMedium;
                   return const SizedBox.shrink();
                 },
@@ -115,162 +113,26 @@ void main() {
           ),
         );
 
-        expect(resolvedMixAccent, UiThemeSeeds.compactPro.accent);
-        expect(resolvedUiAccent, UiThemeSeeds.compactPro.accent);
-        expect(resolvedMixSpace, resolvedUiSpace);
+        expect(resolvedUiAccent, seeds.accent);
+        expect(resolvedUiSpace, seeds.toUiTokens().spaceMedium);
       },
     );
 
-    test('forPreset preserves all 7 OS preset palettes verbatim and morphs custom accent on top', () {
-      for (final preset in IcStylePreset.values) {
-        for (final brightness in Brightness.values) {
-          final dark = brightness == Brightness.dark;
-          final canonical = UiColors.forPreset(preset, dark: dark);
-          final seeds = UiThemeSeeds.forPreset(preset, brightness: brightness);
-          expect(seeds.toUiColors(), canonical);
-          expect(seeds.toUiColors().preset, canonical.preset);
-
-          const customAccent = Color(0xFFEA580C);
-          final morphed = seeds.copyWith(accent: customAccent).toUiColors();
-          expect(morphed.preset, canonical.preset);
-          expect(morphed.accent, customAccent);
-          expect(morphed.surfacePage, canonical.surfacePage);
-          expect(morphed.isGlass, canonical.isGlass);
-          expect(morphed.blurSigma, canonical.blurSigma);
-        }
-      }
-    });
-
-    test('fromStoredTheme preserves wire preset names and maps legacy names at ingress', () {
-      for (final preset in IcStylePreset.values) {
-        final seeds = UiThemeSeeds.fromStoredTheme(
-          preset.id,
-          brightness: Brightness.dark,
-        );
-        expect(seeds.preset, preset);
-        expect(seeds.toUiColors(), UiColors.forPreset(preset, dark: true));
-      }
-
-      final lumen = UiThemeSeeds.fromStoredTheme(
-        'lumen',
-        brightness: Brightness.light,
-      );
-      expect(lumen.preset, IcStylePreset.cyberSynaptic);
-      expect(lumen.brightness, Brightness.dark);
-      expect(lumen.toUiColors(), UiColors.cyberSynapticDark);
-
-      final midnight = UiThemeSeeds.fromStoredTheme(
-        'midnight',
-        brightness: Brightness.light,
-      );
-      expect(midnight.preset, IcStylePreset.warmPaper);
-      expect(midnight.brightness, Brightness.dark);
-      expect(midnight.toUiColors(), UiColors.warmPaperDark);
-
-      final paper = UiThemeSeeds.fromStoredTheme(
-        'paper',
-        brightness: Brightness.dark,
-      );
-      expect(paper.preset, IcStylePreset.warmPaper);
-      expect(paper.brightness, Brightness.light);
-      expect(paper.toUiColors(), UiColors.warmPaperLight);
-    });
-
-    testWidgets(
-      'single-scope MaterialApp + UiSeedThemeScope(wrapTheme: false) does not clobber active IcStylePreset',
-      (tester) async {
+    test('morphing custom accent preserves Warm Paper surfaces', () {
+      for (final brightness in Brightness.values) {
+        final dark = brightness == Brightness.dark;
+        final canonical = dark ? UiColors.warmPaperDark : UiColors.warmPaperLight;
         final seeds = UiThemeSeeds.forPreset(
-          IcStylePreset.cyberSynaptic,
-          brightness: Brightness.dark,
+          IcStylePreset.warmPaper,
+          brightness: brightness,
         );
-        late UiColors observedColors;
-        late Color observedMixAccent;
+        expect(seeds.toUiColors(), canonical);
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: seeds.toThemeData(),
-            builder: (context, child) =>
-                UiSeedThemeScope(seeds: seeds, wrapTheme: false, child: child!),
-            home: Builder(
-              builder: (context) {
-                observedColors = UiColors.of(context);
-                observedMixAccent = UiMixTokens.resolveOr<Color>(
-                  context,
-                  UiMixTokens.accent,
-                  Colors.transparent,
-                );
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
-        );
-
-        expect(observedColors.preset, IcStylePreset.cyberSynaptic);
-        expect(observedColors, UiColors.cyberSynapticDark);
-        expect(observedMixAccent, UiColors.cyberSynapticDark.accent);
-      },
-    );
-
-    testWidgets(
-      'Mix 2.5 callable tokens resolve lazily in BoxStyler both inside MixScope and without MixScope',
-      (tester) async {
-        final boxStyle = BoxStyler()
-            .color(UiMixTokens.accent())
-            .padding(
-              EdgeInsetsGeometryMix.symmetric(
-                horizontal: UiMixTokens.spaceMedium(),
-                vertical: UiMixTokens.spaceSmall(),
-              ),
-            )
-            .borderRadius(
-              BorderRadiusGeometryMix.all(UiMixTokens.controlRadius()),
-            );
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: UiSeedThemeScope(
-              seeds: UiThemeSeeds.compactPro,
-              child: Box(style: boxStyle, child: const SizedBox.shrink()),
-            ),
-          ),
-        );
-        var container = tester.widget<Container>(find.byType(Container).first);
-        var dec = container.decoration! as BoxDecoration;
-        final compactTokens = UiThemeSeeds.compactPro.toUiTokens();
-        expect(dec.color, UiThemeSeeds.compactPro.accent);
-        expect(
-          container.padding,
-          EdgeInsets.symmetric(
-            horizontal: compactTokens.spaceMedium,
-            vertical: compactTokens.spaceSmall,
-          ),
-        );
-        expect(
-          dec.borderRadius,
-          BorderRadius.circular(compactTokens.controlRadius),
-        );
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: UiTheme.light(null),
-            home: Box(style: boxStyle, child: const SizedBox.shrink()),
-          ),
-        );
-        container = tester.widget<Container>(find.byType(Container).first);
-        dec = container.decoration! as BoxDecoration;
-        expect(dec.color, UiColors.intochatLight.accent);
-        expect(
-          container.padding,
-          EdgeInsets.symmetric(
-            horizontal: UiTokens.defaults.spaceMedium,
-            vertical: UiTokens.defaults.spaceSmall,
-          ),
-        );
-        expect(
-          dec.borderRadius,
-          BorderRadius.circular(UiTokens.defaults.controlRadius),
-        );
-      },
-    );
+        const customAccent = Color(0xFFEA580C);
+        final morphed = seeds.copyWith(accent: customAccent).toUiColors();
+        expect(morphed.accent, customAccent);
+        expect(morphed.surfacePage, canonical.surfacePage);
+      }
+    });
   });
 }

@@ -10,36 +10,15 @@ export '../figcraft_tokens.g.dart';
 export '../tokens/ui_type.dart';
 
 abstract final class UiTheme {
-  static const palettes = [
-    'warm-paper',
-    'intochat',
-    'fluent-acrylic',
-    'spatial-glass',
-    'cyber-synaptic',
-    'fluent-warm-mica',
-    'linear-carbon',
-    'nordic-tactical',
-  ];
+  static const palettes = ['warm-paper', 'intochat'];
 
-  static String paletteName(String? stored) => switch (stored) {
-    'intochat' => 'intochat',
-    'warm-paper' || 'dark' || 'midnight' || 'light' || 'paper' => 'warm-paper',
-    'lumen' || 'cyber-synaptic' => 'cyber-synaptic',
-    'fluent-acrylic' => 'fluent-acrylic',
-    'spatial-glass' => 'spatial-glass',
-    'fluent-warm-mica' => 'fluent-warm-mica',
-    'linear-carbon' => 'linear-carbon',
-    'nordic-tactical' => 'nordic-tactical',
-    _ => 'warm-paper',
-  };
+  static String paletteName(String? stored) =>
+      stored == 'intochat' ? 'intochat' : 'warm-paper';
 
   static ThemeMode modeFor(String? stored) => switch (stored) {
     'light' || 'paper' => ThemeMode.light,
     'dark' || 'midnight' || 'lumen' => ThemeMode.dark,
-    _ => switch (paletteName(stored)) {
-      'warm-paper' || 'intochat' => ThemeMode.system,
-      _ => ThemeMode.dark,
-    },
+    _ => ThemeMode.system,
   };
 
   static ThemeData light(
@@ -252,18 +231,6 @@ abstract final class UiTheme {
   );
 
   static ThemeData baseLight() => fromColors(UiColors.intochatLight);
-}
-
-final class UiThemeScope extends StatelessWidget {
-  const UiThemeScope({super.key, required this.child, this.brightness});
-
-  final Widget child;
-  final Brightness? brightness;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(type: MaterialType.transparency, child: child);
-  }
 }
 
 class UiThemeSeedsController extends InheritedWidget {
