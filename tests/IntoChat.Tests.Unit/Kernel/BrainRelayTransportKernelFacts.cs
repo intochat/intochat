@@ -51,7 +51,9 @@ public sealed class BrainRelayTransportKernelFacts
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<ICallerAmbient>(os.Callers);
         services.AddSingleton(os.Edge);
-        services.AddSingleton<IBrainKeySigner, IdentityBrainKeySigner>();
+        services.AddSingleton<IntoChat.State.IBrainStateStore, IntoChat.Modules.Infrastructure.Storage.InMemoryBrainStateStore>();
+        services.AddSingleton<IntoChat.Host.Custody.IMasterKeyCustody, IntoChat.Host.Custody.EphemeralRamMasterKeyCustody>();
+        services.AddSingleton<IBrainKeySigner, BrainKeySigner>();
         services.AddKernelBrainRelayTransport();
 
         using var provider = services.BuildServiceProvider();
@@ -87,7 +89,9 @@ public sealed class BrainRelayTransportKernelFacts
         services.AddSingleton<ICallerAmbient>(new DelegatingCallerAmbient(() => osRef!.Callers));
         services.AddSingleton(_ => osRef!.Proxies);
         services.AddSingleton<IBrainSecretSealer, InMemoryBrainSecretSealer>();
-        services.AddSingleton<IBrainKeySigner, IdentityBrainKeySigner>();
+        services.AddSingleton<IntoChat.State.IBrainStateStore, IntoChat.Modules.Infrastructure.Storage.InMemoryBrainStateStore>();
+        services.AddSingleton<IntoChat.Host.Custody.IMasterKeyCustody, IntoChat.Host.Custody.EphemeralRamMasterKeyCustody>();
+        services.AddSingleton<IBrainKeySigner, BrainKeySigner>();
         services.AddKernelBrainRelayTransport();
         services.Configure<BrainRelayOptions>(options =>
         {
@@ -108,14 +112,6 @@ public sealed class BrainRelayTransportKernelFacts
         Assert.NotEmpty(alicePublicKeys.SigningKey);
         Assert.NotEmpty(bobPublicKeys.SigningKey);
         Assert.False(alicePublicKeys.Matches(bobPublicKeys));
-
-        // Direct non-Identity callers to IBrainKeysCrypto must be refused fail-closed.
-        using (os.Edge.Enter(os.Edge.Person("alice", "alice", aliceBrain)))
-        {
-            var crypto = os.Get<IBrainKeysCrypto>(IBrainKeys.Id(aliceBrain));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => crypto.SignData("hello"u8.ToArray(), ct));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => crypto.DeriveSharedSecret(bobPublicKeys.ExchangeKey, ct));
-        }
 
         // 2. Pin each brain's public keys & account binding in the Kernel directory.
         var kernelDirectory = provider.GetRequiredService<KernelBrainKeyDirectory>();

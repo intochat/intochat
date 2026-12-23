@@ -17,7 +17,6 @@ using IntoChat.Modules.Invites.Contracts;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Identity.Directory;
 using IntoChat.Modules.Identity.Hosting;
-using IntoChat.Modules.Identity.Integrations;
 using IntoChat.Modules.Identity.Keys;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Vault;
@@ -73,23 +72,15 @@ public static class PlatformHosting
 
     private static void RegisterIntegrationsAndConnections(ISiloBuilder silo, IServiceCollection services)
     {
-        services.TryAddSingleton<IReadOnlyList<IntegrationSchema>>(provider =>
-            IntegrationDiscovery.Collect(provider.GetRequiredService<ModuleInventory>().Modules));
         services.TryAddSingleton<IReadOnlyList<ConnectorDefinition>>(provider =>
-            ConnectorDiscovery.Collect(provider.GetRequiredService<ModuleInventory>(), provider.GetRequiredService<IReadOnlyList<IntegrationSchema>>()));
-        services.TryAddSingleton(typeof(IModuleIntegrations<>), typeof(ModuleIntegrations<>));
-        services.TryAddSingleton<ConnectorCatalog>();
+            provider.GetRequiredService<ModuleInventory>().DeclaredConnectors());
         services.TryAddSingleton<IConnectionCommands, ConnectionService>();
-        services.TryAddSingleton<IDeploymentCredentials, DeploymentCredentials>();
-        services.TryAddSingleton<ICapabilities, Integrations.Capabilities>();
-        silo.AddStartupTask<IntegrationSeeder>();
         RegisterOAuthAndEgress(silo, services);
         services.TryAddSingleton<IConnectionSecretBinder, ConnectionSecretBinder>();
     }
 
     private static void RegisterOAuthAndEgress(ISiloBuilder silo, IServiceCollection services)
     {
-        services.TryAddSingleton<IOAuthIntegrationResolver, OsOAuthIntegrationResolver>();
         services.TryAddSingleton<IOAuthDeviceGrantAcceptor, OsOAuthDeviceGrantAcceptor>();
         services.TryAddSingleton<IOAuthDeviceAuthorizationGate, OsOAuthDeviceAuthorizationGate>();
         services.AddDigitalBrainOAuthConnections(options =>
@@ -115,9 +106,7 @@ public static class PlatformHosting
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapVault();
-        endpoints.MapIntegrations();
         endpoints.MapConnectionNeurons();
-        endpoints.MapCapabilities();
         IdentityEndpoints.Map(endpoints);
         return endpoints;
     }

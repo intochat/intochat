@@ -34,15 +34,11 @@ public sealed class AuthorityMetadataParityFacts
         typeof(IntoChat.Capabilities.Identity.IServiceAssertions),
         typeof(IntoChat.Capabilities.Identity.IServiceAssertionSigner),
         typeof(IntoChat.Capabilities.Connections.IConnectionSecretBinder),
-        typeof(IntoChat.Capabilities.Secrets.IBrainEntries),
-        typeof(IntoChat.Capabilities.Secrets.IBrainProviderKeys),
-        typeof(IntoChat.Capabilities.Secrets.IBrainProviderKeyStatus),
+        typeof(IntoChat.Host.Vault.IVault),
         typeof(IntoChat.Modules.Identity.Integrations.IIntegration),
         typeof(IntoChat.Modules.Identity.Codes.ICodeKey),
         typeof(IntoChat.Modules.Identity.Codes.ICodeIndex),
         typeof(IntoChat.Modules.Invites.Contracts.ICodeBook),
-        typeof(IntoChat.Modules.Crypto.Contracts.IBrainKeys),
-        typeof(IntoChat.Modules.Crypto.Contracts.IBrainKeysCrypto),
     };
 
     [Theory]
@@ -76,7 +72,7 @@ public sealed class AuthorityMetadataParityFacts
             typeof(InoMemory),
             typeof(IntoChat.Modules.AI.Memory.IBrainMemory),
             typeof(IntoChat.Modules.Web.IWebSearch),
-            typeof(IntoChat.Modules.Flutter.Conversations.IConversation),
+            typeof(IntoChat.Modules.AI.Agents.IAgentAsk),
             typeof(IntoChat.Modules.Apps.IFiles),
             typeof(IntoChat.Modules.Apps.IFocus),
             typeof(IntoChat.Modules.Microsoft.GitHub.IGitHubRepo),
