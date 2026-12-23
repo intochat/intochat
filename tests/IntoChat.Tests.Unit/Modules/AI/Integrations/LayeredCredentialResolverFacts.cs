@@ -1,8 +1,11 @@
 using DigitalBrain;
+using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Vault;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Capabilities.Secrets;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Modules.AI.Integrations;
 
@@ -23,10 +26,10 @@ public sealed class LayeredCredentialResolverFacts
         var integrations = new FakeModuleIntegrations()
             .WithReadyKey(integrationId, "config-key", "https://example.test/v1");
 
-        var vault = new FakeBrainProviderKeys()
+        var vault = new FakeBrainVaultServices()
             .WithKey(BrainA.Value, integrationId, "vault-key");
 
-        var resolver = new LayeredCredentialResolver(integrations, vault);
+        var resolver = new LayeredCredentialResolver(integrations, vault.Services, IntoChat.Tests.TestEdge.Authority);
 
         var resolved = await resolver.ResolveAsync(BrainA, provider, CancellationToken.None);
 
@@ -46,8 +49,8 @@ public sealed class LayeredCredentialResolverFacts
         var integrations = new FakeModuleIntegrations()
             .WithReadyKey(integrationId, "config-fallback-key");
 
-        var vault = new FakeBrainProviderKeys();
-        var resolver = new LayeredCredentialResolver(integrations, vault);
+        var vault = new FakeBrainVaultServices();
+        var resolver = new LayeredCredentialResolver(integrations, vault.Services, IntoChat.Tests.TestEdge.Authority);
 
         var resolved = await resolver.ResolveAsync(BrainA, provider, CancellationToken.None);
 
@@ -58,10 +61,10 @@ public sealed class LayeredCredentialResolverFacts
     public async Task BrainId_isolation_prevents_one_brains_vault_key_from_leaking_to_another()
     {
         var integrations = new FakeModuleIntegrations();
-        var vault = new FakeBrainProviderKeys()
+        var vault = new FakeBrainVaultServices()
             .WithKey(BrainA.Value, "openai", "brain-a-secret");
 
-        var resolver = new LayeredCredentialResolver(integrations, vault);
+        var resolver = new LayeredCredentialResolver(integrations, vault.Services, IntoChat.Tests.TestEdge.Authority);
 
         var resolvedA = await resolver.ResolveAsync(BrainA, AiProvider.OpenAI, CancellationToken.None);
         var resolvedB = await resolver.ResolveAsync(BrainB, AiProvider.OpenAI, CancellationToken.None);
@@ -118,31 +121,40 @@ public sealed class LayeredCredentialResolverFacts
         }
     }
 
-    private sealed class FakeBrainProviderKeys : IBrainProviderKeys
+    private sealed class FakeBrainVaultServices
     {
         private readonly Dictionary<(string BrainId, string IntegrationId), string> _keys = new();
 
-        public FakeBrainProviderKeys WithKey(string brainId, string integrationId, string key)
+        public IServiceProvider Services { get; }
+
+        public FakeBrainVaultServices()
+        {
+            Services = new ServiceCollection()
+                .AddSingleton<Func<Type, string, object>>((_, key) => new VaultStub(this, key["brain/".Length..]))
+                .BuildServiceProvider();
+        }
+
+        public FakeBrainVaultServices WithKey(string brainId, string integrationId, string key)
         {
             _keys[(brainId, integrationId)] = key;
             return this;
         }
 
-        public Task<string?> Release(string brainId, string integrationId, CancellationToken ct = default)
-            => Task.FromResult(_keys.TryGetValue((brainId, integrationId), out var key) ? key : null);
-
-        public Task Put(string brainId, string integrationId, string key, CancellationToken ct = default)
+        private sealed class VaultStub(FakeBrainVaultServices owner, string brainId) : IVault
         {
-            ct.ThrowIfCancellationRequested();
-            _keys[(brainId, integrationId)] = key;
-            return Task.CompletedTask;
-        }
-
-        public Task Remove(string brainId, string integrationId, CancellationToken ct = default)
-        {
-            ct.ThrowIfCancellationRequested();
-            _keys.Remove((brainId, integrationId));
-            return Task.CompletedTask;
+            public Task<SecretRef> Set(string name, string label, string value) => throw new NotSupportedException();
+            public Task Remove(string name) => throw new NotSupportedException();
+            public Task<SecretMetadata[]> List() => Task.FromResult<SecretMetadata[]>([]);
+            public Task<string> Resolve(SecretRef secret)
+            {
+                var name = secret.Reference[(secret.Reference.LastIndexOf('/') + 1)..];
+                var id = name.StartsWith("provider:", StringComparison.Ordinal) ? name["provider:".Length..] : name;
+                return owner._keys.TryGetValue((brainId, id), out var key)
+                    ? Task.FromResult(key)
+                    : throw new InvalidOperationException("Not found.");
+            }
+            public Task<string[]> Values() => Task.FromResult<string[]>([]);
+            public Task<long> Version() => Task.FromResult(0L);
         }
     }
 }

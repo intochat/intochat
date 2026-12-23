@@ -56,10 +56,10 @@ public sealed class UserPlatformAndPersistenceScenariosFacts(LiveOsMcpFixture fi
         // 1. Zero-trust MCP neuron surface MUST refuse direct agent access to [Internal] secret vaults.
         var mcpAttempt = await LiveOsMcpFixture.CallToolRawAsync(client, "neurons_call", new Dictionary<string, object?>
         {
-            ["contract"] = typeof(IBrainEntries).FullName!,
-            ["key"] = fixture.Scope,
-            ["method"] = nameof(IBrainEntries.Put),
-            ["arguments"] = JsonSerializer.Serialize(new { name = secretName, kind = "secret", value = secretValue }, LiveOsMcpFixture.Json),
+            ["contract"] = typeof(IntoChat.Host.Vault.IVault).FullName!,
+            ["key"] = IntoChat.Host.Vault.IVault.ForBrain(fixture.Scope),
+            ["method"] = nameof(IntoChat.Host.Vault.IVault.Set),
+            ["arguments"] = JsonSerializer.Serialize(new { name = secretName, label = secretName, value = secretValue }, LiveOsMcpFixture.Json),
         }, ct);
         Assert.True(mcpAttempt.IsError == true, "MCP surface must block direct [Internal] secret vault calls.");
 

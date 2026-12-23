@@ -9,7 +9,6 @@ using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Connections;
 using IntoChat.Modules.Identity.Directory;
-using IntoChat.Modules.Identity.Entries;
 using IntoChat.Modules.Identity.Integrations;
 using IntoChat.Host.Vault;
 
@@ -35,7 +34,6 @@ internal sealed record ClaimPromptPayload(
 [JsonSerializable(typeof(IdentityCodePayload))]
 [JsonSerializable(typeof(AuthCapabilitiesPayload))]
 [JsonSerializable(typeof(ClaimPromptPayload))]
-[JsonSerializable(typeof(DeploymentStorageIdentity.StorageBinding))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Grant))]
 [JsonSerializable(typeof(Grant[]))]
@@ -55,13 +53,8 @@ internal sealed record ClaimPromptPayload(
 [JsonSerializable(typeof(IdentityEndpoints.IdentityClaimResponse))]
 [JsonSerializable(typeof(IdentityEndpoints.IdentitySessionResponse))]
 [JsonSerializable(typeof(IdentityEndpoints.IdentityBrainResidencyResponse))]
-[JsonSerializable(typeof(EntryInput))]
-[JsonSerializable(typeof(EntrySummary[]))]
-[JsonSerializable(typeof(ConfigureRegistrationInput))]
-[JsonSerializable(typeof(IntegrationCatalogEntry[]))]
+[JsonSerializable(typeof(SecretMetadata[]))]
 [JsonSerializable(typeof(IntegrationSnapshot))]
-[JsonSerializable(typeof(ConnectorCatalogEntry[]))]
-[JsonSerializable(typeof(IntegrationCapability[]))]
 [JsonSerializable(typeof(ConnectionView))]
 [JsonSerializable(typeof(List<ConnectionView>))]
 [JsonSerializable(typeof(ConnectionRef[]))]

@@ -147,9 +147,10 @@ public sealed partial class AIModule
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ICredentialResolver, LayeredCredentialResolver>();
         services.TryAddSingleton<IAiCredentials>(sp =>
-            sp.GetService<IModuleIntegrations<IntoChat.BrainHost.BrainHostModule>>() is { } integrations
-                ? new RegistrationCredentials(integrations, sp.GetRequiredService<TimeProvider>(), sp.GetService<IBrainProviderKeys>(), sp.GetService<CallerAuthority>(), sp.GetService<ICredentialResolver>())
-                : new FixedAiCredentials());
+            new RegistrationCredentials(
+                sp.GetService<IConfiguration>() ?? configuration,
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetService<ICredentialResolver>()));
         services.TryAddSingleton<BrainKeyAvailability>();
         services.TryAddSingleton<ProviderPublicEndpoints>();
         services.TryAddSingleton<ModelsDevRegistry>();
@@ -167,7 +168,6 @@ public sealed partial class AIModule
         services.TryAddSingleton<EntityPerceptionService>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
         services.TryAddSingleton<NeuronSurface>();
-        services.AddSingleton<ICapabilitySource, AiModelCapabilities>();
         AIClients.AddImageGeneration(services, options, configuration[IntoChatOSNames.TopologyKey]);
         services.TryAddSingleton<FileAttachmentStore>();
         services.TryAddSingleton<SharedAttachmentRelay>();

@@ -4,6 +4,8 @@ using IntoChat.Rules;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.AI.Connections;
+using IntoChat.Host.Client;
+using IntoChat.Host.Vault;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Flutter.Compute;
@@ -195,14 +197,24 @@ public sealed partial class ModelsSettingsDomain
 
     private async Task<IReadOnlyDictionary<string, bool>> InspectSecretStatusesAsync(SettingsTurn turn)
     {
-        string[] configured = [];
-        if (providerKeyStatus is not null && turn.BrainId is { Value.Length: > 0 } brain)
+        HashSet<string> configured = new(StringComparer.Ordinal);
+        if (services is not null && turn.BrainId is { Value.Length: > 0 } brain)
         {
-            try { configured = await providerKeyStatus.Configured(brain.Value); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "IBrainProviderKeyStatus optional."); }
+            try
+            {
+                var secrets = await SiloNeurons.Get<IVault>(services, IVault.ForBrain(brain.Value)).List();
+                foreach (var secret in secrets)
+                {
+                    if (secret.Name.StartsWith("provider:", StringComparison.Ordinal))
+                    {
+                        configured.Add(secret.Name["provider:".Length..]);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "IVault.List optional."); }
         }
 
-        return ProviderCredentialCatalog.All.ToDictionary(static k => k.SecretName, k => configured.Contains(k.Id, StringComparer.Ordinal), StringComparer.OrdinalIgnoreCase);
+        return ProviderCredentialCatalog.All.ToDictionary(static k => k.SecretName, k => configured.Contains(k.Id), StringComparer.OrdinalIgnoreCase);
     }
 
     private async Task<IReadOnlyList<CredentialVaultStatus>> InspectExternalCredentialVaultsAsync(SettingsTurn turn)

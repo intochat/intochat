@@ -5,6 +5,7 @@ using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Yarp;
+using IntoChat.Chat;
 using IntoChat.Client;
 using IntoChat.Modules.Apps;
 using IntoChat.Tests.Support;
@@ -161,7 +162,7 @@ public sealed class BootFacts(OsAppHostFixture host)
         Assert.True(File.Exists(home.MasterKeyPath));
         var sealedKey = await File.ReadAllBytesAsync(home.MasterKeyPath, ct);
         var unsealedKey = home.ReadSealedMasterKey();
-        using var putEntry = await kernel1.Client.PutAsJsonAsync($"/brains/{kernel1.Scope}/entries/provider:openai", new { kind = "secret", value = "sk-live-survive-9876" }, ct);
+        using var putEntry = await kernel1.Client.PutAsJsonAsync($"/brains/{kernel1.Scope}/secrets/provider:openai", new { name = "provider:openai", label = "openai", value = "sk-live-survive-9876" }, ct);
         Assert.True(putEntry.IsSuccessStatusCode, $"PUT secret entry failed with {(int)putEntry.StatusCode}: {await putEntry.Content.ReadAsStringAsync(ct)}");
         await AssertSecretEntryAsync(kernel1.Client, kernel1.Scope, "provider:openai", "9876", "sk-live-survive-9876", ct);
         using (var chat1 = ConnectChat(kernel1))
@@ -200,7 +201,7 @@ public sealed class BootFacts(OsAppHostFixture host)
 
     private static async Task AssertSecretEntryAsync(HttpClient client, string scope, string entryName, string expectedTail, string rawSecret, CancellationToken ct)
     {
-        using var response = await client.GetAsync($"/brains/{scope}/entries", ct);
+        using var response = await client.GetAsync($"/brains/{scope}/secrets", ct);
         var body = await response.Content.ReadAsStringAsync(ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.DoesNotContain(rawSecret, body, StringComparison.Ordinal);
@@ -208,8 +209,6 @@ public sealed class BootFacts(OsAppHostFixture host)
         using var doc = JsonDocument.Parse(body);
         var entry = doc.RootElement.EnumerateArray().FirstOrDefault(item => string.Equals(item.GetProperty("name").GetString(), entryName, StringComparison.Ordinal));
         Assert.Equal(JsonValueKind.Object, entry.ValueKind);
-        Assert.Equal("secret", entry.GetProperty("kind").GetString());
-        Assert.True(entry.GetProperty("isSet").GetBoolean());
         Assert.Equal(expectedTail, entry.GetProperty("tail").GetString());
     }
 
@@ -217,17 +216,22 @@ public sealed class BootFacts(OsAppHostFixture host)
         => new(kernel.BaseAddress, kernel.Scope, new CliProof(CliProofKind.Presence, kernel.PresenceToken), app: null);
 
     private static async Task SendChatPromptAsync(NeuronsEdge edge, string scope, string prompt, CancellationToken ct)
-        => _ = await edge.Call(ChatWorkspaceDefaults.TypeName, $"{scope}/{ChatWorkspaceDefaults.DefaultKey}", nameof(IChatWorkspace.SendMessage), JsonSerializer.SerializeToUtf8Bytes(new object?[] { "main", prompt }), ct);
+    {
+        _ = scope;
+        var payload = JsonSerializer.Serialize(new SendChatMessage("main", prompt), ChatJsonContext.Default.SendChatMessage);
+        _ = await edge.AskSignalAsync("chat.message.send", payload, "chat.message.sent", ct);
+    }
 
     private static async Task WaitForChatThreadTextAsync(NeuronsEdge edge, string scope, string expectedText, CancellationToken ct)
     {
+        _ = scope;
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        var args = JsonSerializer.SerializeToUtf8Bytes(new object?[] { "main", 0L });
+        var payload = JsonSerializer.Serialize(new ReadChatThread("main", 0L), ChatJsonContext.Default.ReadChatThread);
         var lastSnapshot = string.Empty;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            var raw = await edge.Call(ChatWorkspaceDefaults.TypeName, $"{scope}/{ChatWorkspaceDefaults.DefaultKey}", nameof(IChatWorkspace.GetThread), args, ct);
-            lastSnapshot = Encoding.UTF8.GetString(raw);
+            var reply = await edge.AskSignalAsync("chat.thread.read", payload, "chat.thread.snapshot", ct);
+            lastSnapshot = reply.PayloadJson;
             if (lastSnapshot.Contains(expectedText, StringComparison.Ordinal)) { return; }
             await Task.Delay(100, ct);
         }

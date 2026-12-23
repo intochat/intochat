@@ -1,4 +1,5 @@
 using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Vault;
 
 namespace IntoChat.Apps.Tests.Unit.Settings;
 
@@ -24,18 +25,26 @@ internal sealed class ReferenceSecretVaultPort : ISecretVaultPort
     }
 }
 
-// Identity's key status as Settings sees it: the provider ids whose keys are sealed, nothing more.
-internal sealed class RecordingProviderKeyStatus : IBrainProviderKeyStatus
+internal sealed class RecordingBrainVault : IVault
 {
-    private readonly HashSet<string> _sealed = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _secrets = new(StringComparer.Ordinal);
 
-    public int Reads { get; private set; }
+    public void Seal(string providerId, string value = "sealed") => _secrets[IVault.ProviderSecret(providerId)] = value;
 
-    public void Seal(string providerId) => _sealed.Add(providerId);
-
-    public Task<string[]> Configured(string brainId, CancellationToken cancellationToken = default)
+    public Task<SecretRef> Set(string name, string label, string value)
     {
-        Reads++;
-        return Task.FromResult<string[]>([.. _sealed]);
+        _secrets[name] = value;
+        return Task.FromResult(new SecretRef { Reference = $"secret://local/{name}", Label = label, Status = SecretStatus.Set });
     }
+
+    public Task Remove(string name) { _secrets.Remove(name); return Task.CompletedTask; }
+
+    public Task<SecretMetadata[]> List() =>
+        Task.FromResult<SecretMetadata[]>([.. _secrets.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => new SecretMetadata(k, k, null, default))]);
+
+    public Task<string> Resolve(SecretRef secret) =>
+        Task.FromResult(_secrets.TryGetValue(secret.Reference[(secret.Reference.LastIndexOf('/') + 1)..], out var v) ? v : throw new InvalidOperationException("Not found."));
+
+    public Task<string[]> Values() => Task.FromResult<string[]>([.. _secrets.Values]);
+    public Task<long> Version() => Task.FromResult((long)_secrets.Count);
 }

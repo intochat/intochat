@@ -1,5 +1,6 @@
 using DigitalBrain;
 using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Vault;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.UI.Commands;
@@ -11,8 +12,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Apps.Tests.Unit.Settings;
 
-// The API keys page saves a key through IModelCatalog.SaveProviderCredential, which seals it into the brain's Identity
-// entries (provider:{id}); no plain user variable is written. The page's status must come from that same store.
 public sealed class SettingsProviderKeyStatusFacts
 {
     private static readonly BrainId Brain = new("local");
@@ -23,10 +22,11 @@ public sealed class SettingsProviderKeyStatusFacts
         const string reference = "secret://local/app.settings/default/api-keys/OPENAI_API_KEY";
         var vault = new ReferenceSecretVaultPort();
         vault.SetSecret(reference, "sk-live-openai-never-in-state");
-        SealingModelCatalog.Identity = new RecordingProviderKeyStatus();
+        var brainVault = new RecordingBrainVault();
+        SealingModelCatalog.Vault = brainVault;
         await using var services = new ServiceCollection()
             .AddSingleton<ISecretVaultPort>(vault)
-            .AddSingleton<IBrainProviderKeyStatus>(SealingModelCatalog.Identity)
+            .AddSingleton<Func<Type, string, object>>((_, _) => brainVault)
             .BuildServiceProvider();
         await using var os = TestHost.Local(o => o.Services = services)
             .RegisterCatalog()
@@ -45,16 +45,15 @@ public sealed class SettingsProviderKeyStatusFacts
         Assert.Contains("Not set", view, StringComparison.Ordinal);
     }
 
-    // Stands in for the AI module's catalog: SaveProviderCredential seals the key into Identity and leaves no user variable.
     [Neuron("ai.models"), StatelessNeuron]
     private sealed class SealingModelCatalog : Neuron, IModelCatalog
     {
-        public static RecordingProviderKeyStatus Identity { get; set; } = new();
+        public static RecordingBrainVault Vault { get; set; } = new();
         public Task<ModelCard[]> List(Abilities need = Abilities.None) => Task.FromResult(KnownModels.All.ToArray());
         public Task<ModelId> Pick(ModelRole role, ModelId? turn = null) => Task.FromResult(turn ?? KnownModels.Qwen35.Id);
         public Task SetRole(ModelRole role, ModelId model) => Task.CompletedTask;
         public Task<RoleMap> Roles() => Task.FromResult(KnownModels.Defaults);
         public Task<ModelAvailability[]> Availability() => Task.FromResult(KnownModels.All.Select(c => new ModelAvailability(c.Id, true, null)).ToArray());
-        public Task SaveProviderCredential(string provider, string credentialValue) { Identity.Seal(provider); return Task.CompletedTask; }
+        public Task SaveProviderCredential(string provider, string credentialValue) { Vault.Seal(provider, credentialValue); return Task.CompletedTask; }
     }
 }

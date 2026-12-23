@@ -1,6 +1,6 @@
 using IntoChat.Access;
+using IntoChat.Host.Vault;
 using IntoChat.Modules.Apps;
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Neurons;
 using IntoChat.Rules;
 using Microsoft.Extensions.Logging;
@@ -11,7 +11,6 @@ namespace IntoChat.Modules.AI.Models;
 [Neuron("ai.models"), StatelessNeuron]
 internal sealed class ModelCatalogNeuron(
     ModelCatalog catalog,
-    IGrainFactory? grains = null,
     ILogger<ModelCatalogNeuron>? logger = null) : IntoChat.Neurons.Neuron, IModelCatalog
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ModelCatalogNeuron>.Instance;
@@ -47,14 +46,14 @@ internal sealed class ModelCatalogNeuron(
         if (string.IsNullOrWhiteSpace(provider)) { throw new ArgumentException("A provider identifier is required.", nameof(provider)); }
 
         var normalized = provider.Trim().ToLowerInvariant();
-        if (!BrainEntries.KeyedProviderIds.Contains(normalized, StringComparer.Ordinal) && !BrainEntries.WebSearchKeyIds.Contains(normalized, StringComparer.Ordinal))
+        if (!AiIntegrations.KeyedProviders.Any(p => string.Equals(AiIntegrations.IdOf(p), normalized, StringComparison.Ordinal))
+            && normalized is not ("brave" or "tavily"))
         {
             throw new ArgumentException($"Unsupported key-based provider '{provider}'.", nameof(provider));
         }
         if (string.IsNullOrWhiteSpace(credentialValue)) { throw new ArgumentException("A non-empty credential value is required.", nameof(credentialValue)); }
-        if (grains is null) { throw new InvalidOperationException("Platform entry storage is unavailable in this host."); }
 
-        await grains.GetGrain<IBrainEntries>(brainId).Put(BrainEntries.ProviderEntry(normalized), EntryKind.Secret, credentialValue.Trim()).ConfigureAwait(true);
+        await Brain.Get<IVault>(IVault.ForBrain(brainId)).Set(IVault.ProviderSecret(normalized), normalized, credentialValue.Trim()).ConfigureAwait(true);
     }
 
     private void EnforceOwnerOrTrustedShell(string operation, string agentMessage, string appMessage)
