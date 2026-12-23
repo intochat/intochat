@@ -2,19 +2,15 @@ using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Catalog;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Requests;
-using IntoChat.Apps.Settings.Fields;
-using IntoChat.Host.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;
 
 public sealed class ConnectionsSettingsDomain(
-    IBrainOwners? brainOwners = null,
     IConnectionCommands? commands = null,
     IOAuthDeviceFlow? deviceFlow = null,
     IConnectionSecretBinder? secretBinder = null,
-    IReadOnlyList<ConnectorDefinition>? connectorDefinitions = null,
-    IHostHardwareStatusPort? hostPort = null)
+    IReadOnlyList<ConnectorDefinition>? connectorDefinitions = null)
 {
     internal IConnectionCommands? Commands => commands;
     internal IConnectionSecretBinder? SecretBinder => secretBinder;
@@ -22,30 +18,12 @@ public sealed class ConnectionsSettingsDomain(
         SettingsTurn turn, ConnectionsSettingsState current, string[]? managedControls = null)
     {
         var view = await ProjectAsync(turn);
-        var tunnel = hostPort?.GetWebhooksTunnelStatus();
         return current with
         {
             ManagedControls = managedControls ?? [],
             Rows = view.Rows,
             Offers = view.Offers,
-            WebhooksTunnelOn = tunnel?.IsOn,
-            WebhooksTunnelManaged = tunnel?.IsManaged ?? false,
-            WebhooksTunnelOwner = tunnel is not null && await CallerOwnsMachineAsync(turn, tunnel.HomeBrain),
         };
-    }
-
-    public async Task<SettingsAppState?> HandleWebhooksTunnelToggledAsync(SettingsTurn turn, SettingsAppState state, bool isOn)
-    {
-        if (hostPort?.GetWebhooksTunnelStatus() is not { } tunnel || tunnel.IsOn == isOn) { return null; }
-        var owner = await CallerOwnsMachineAsync(turn, tunnel.HomeBrain);
-        if (tunnel.IsManaged || await IsManagedControlAsync(turn, state.Connections, SettingsControls.WebhooksTunnel) || !owner)
-        {
-            return state with { Connections = state.Connections with { WebhooksTunnelOn = tunnel.IsOn, WebhooksTunnelManaged = tunnel.IsManaged, WebhooksTunnelOwner = owner } };
-        }
-
-        await hostPort.SetWebhooksTunnelAsync(isOn);
-        var refreshed = hostPort.GetWebhooksTunnelStatus();
-        return state with { Connections = state.Connections with { WebhooksTunnelOn = refreshed?.IsOn ?? isOn, WebhooksTunnelOwner = true } };
     }
 
     public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> RefreshConnectionsAsync(
@@ -196,9 +174,6 @@ public sealed class ConnectionsSettingsDomain(
             ? (state with { Connections = state.Connections with { DeviceFlowId = ch.FlowId, DeviceFlowUserCode = ch.UserCode, DeviceFlowVerificationUri = ch.VerificationUri?.AbsoluteUri, DeviceFlowStatus = ch.Status } },
                 new SettingsActionResult(result.Message, NavigateSection: "connections"))
             : (state with { Connections = state.Connections with { DeviceFlowStatus = result.Message } }, new SettingsActionResult(result.Message));
-
-    private Task<bool> CallerOwnsMachineAsync(SettingsTurn turn, string homeBrain)
-        => WebhooksTunnelOwner.IsOwner(turn.Caller, new BrainId(string.IsNullOrWhiteSpace(homeBrain) ? IntoChatOSNames.DefaultOwnerBrainId : homeBrain), brainOwners, turn.Log);
 
     private static async Task<bool> IsManagedControlAsync(SettingsTurn turn, ConnectionsSettingsState connections, string control)
     {

@@ -60,8 +60,6 @@ public sealed record HostMeshTunnelStatus(
 
 public sealed record HostGeneratedMeshInvite(string Uri, string QrSvg);
 
-public sealed record HostTunnelStatus(bool IsOn, bool IsManaged, string HomeBrain);
-
 public interface IHostHardwareStatusPort
 {
     bool IsPinVaultConfigured { get; }
@@ -75,9 +73,6 @@ public interface IHostHardwareStatusPort
     Task<HostSystemUpdateSnapshot> StageSystemUpdateAsync(CancellationToken ct = default);
     Task RebootIntoStagedUpdateAsync(CancellationToken ct = default);
     Task<HostSiliconReport> RunSiliconSelfTestAsync(CancellationToken ct = default);
-
-    HostTunnelStatus? GetWebhooksTunnelStatus();
-    Task SetWebhooksTunnelAsync(bool on, CancellationToken ct = default);
 }
 
 public interface IMeshSettingsPort

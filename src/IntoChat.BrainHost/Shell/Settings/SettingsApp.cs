@@ -64,7 +64,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
         Router = new SettingsCommandRouter(
             new AppearanceDomain(preferenceStore),
             new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser, effectiveHostPort, meshSettingsPort),
-            new ConnectionsSettingsDomain(brainOwners, connectionCommands, deviceFlow, secretBinder, connectorDefinitions, effectiveHostPort),
+            new ConnectionsSettingsDomain(connectionCommands, deviceFlow, secretBinder, connectorDefinitions),
             new ModelsSettingsDomain(machineId, services, secretVaultPort, credentialVaults?.ToArray() ?? [], configuration, secretBinder),
             new WorkspaceSettingsDomain(),
             new AppsSettingsDomain(),

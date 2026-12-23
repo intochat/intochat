@@ -32,6 +32,4 @@ internal sealed class PinVaultHardwareStatusPort(IPinVaultStatusReader? reader, 
     public Task<HostSystemUpdateSnapshot> StageSystemUpdateAsync(CancellationToken ct = default) => throw new NotSupportedException("System updates are not configured.");
     public Task RebootIntoStagedUpdateAsync(CancellationToken ct = default) => throw new NotSupportedException("System updates are not configured.");
     public Task<HostSiliconReport> RunSiliconSelfTestAsync(CancellationToken ct = default) => throw new NotSupportedException("Silicon self-test is not configured.");
-    public HostTunnelStatus? GetWebhooksTunnelStatus() => null;
-    public Task SetWebhooksTunnelAsync(bool on, CancellationToken ct = default) => Task.CompletedTask;
 }
