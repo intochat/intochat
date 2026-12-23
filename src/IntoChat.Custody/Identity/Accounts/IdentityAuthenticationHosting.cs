@@ -1,7 +1,6 @@
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http;
 using IntoChat.Modules.Identity.Edge;
-using IntoChat.Modules.Identity.External;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
@@ -33,7 +32,6 @@ public static class IdentityAuthenticationHosting
         });
 
         services.ConfigureOptions<ConfigureSessionCookieOptions>();
-        GoogleOAuthSignIn.Register(services);
         services.TryAddSingleton<ISessionIssuer, AccountSessionIssuer>();
         services.TryAddSingleton<IPresenceProof>(provider =>
             provider.GetRequiredService<IOptions<AuthOptions>>().Value.Posture == IdentityPosture.Open

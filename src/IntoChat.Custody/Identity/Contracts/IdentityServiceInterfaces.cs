@@ -57,6 +57,4 @@ public interface IIdentityClient
 public interface IServiceAssertions
 {
     Task<string?> Verify(string? authorization, string operation, string method, string pathAndQuery, ReadOnlyMemory<byte> body, CancellationToken cancellationToken);
-
-    Task<string?> VerifyForwardedWebhook(string? authorization, string audience, string brain, string pathAndQuery, ReadOnlyMemory<byte> body, CancellationToken cancellationToken);
 }

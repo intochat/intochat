@@ -20,7 +20,7 @@ internal static partial class IdentityEndpoints
     {
         var passwordLogin = identityOptions.Value.BuiltInPasswordEndpoints;
         var selfRegister = passwordLogin;
-        var googleSignIn = GoogleOAuthSignIn.IsConfigured(auth.Value);
+        const bool googleSignIn = false;
         var basicBootstrap = AccountSession.BasicCredential.FromOptions(auth.Value) is not null;
         return Results.Json(
             new AuthCapabilitiesPayload(passwordLogin, selfRegister, googleSignIn, basicBootstrap),

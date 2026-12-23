@@ -57,19 +57,7 @@ public static class IdentityHosting
     }
 
     private static void RegisterEdgeProofsAndIssuers(IServiceCollection services)
-    {
-        services.TryAddScoped<CallerProofs>();
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICallerProof, BasicBootstrapProof>());
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICallerProof, PresenceProofSource>());
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICallerProof, LoopbackAgentProof>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AuthOptions>, TrustedIssuersValidation>());
-        services.TryAddSingleton<TrustedIssuerKeys>();
-        services.TryAddSingleton<IServiceAssertions, ServiceAssertions>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AuthOptions>, ServiceSignerValidation>());
-        services.TryAddSingleton<IServiceAssertionSigner, ServiceAssertionSigner>();
-        services.TryAddSingleton<IRequestThrottle>(provider =>
-            new SlidingWindowThrottle(30, TimeSpan.FromMinutes(1), provider.GetRequiredService<TimeProvider>()));
-    }
+        => services.AddCallerProofs();
 
     private static void RegisterIdentityAuthentication(IServiceCollection services)
     {
@@ -88,7 +76,6 @@ public static class IdentityHosting
             policy.RequireAuthenticatedUser();
         });
         ConfigureSessionCookie(services);
-        GoogleOAuthSignIn.Register(services);
         services.TryAddSingleton<ISessionIssuer, AccountSessionIssuer>();
         services.TryAddSingleton<IPresenceProof>(provider =>
             provider.GetRequiredService<IOptions<AuthOptions>>().Value.Posture == IdentityPosture.Open

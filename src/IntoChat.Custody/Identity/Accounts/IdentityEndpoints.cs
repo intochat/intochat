@@ -30,7 +30,6 @@ internal static partial class IdentityEndpoints
         }
 
         ExternalSignIn.Map(routes);
-        GoogleOAuthSignIn.Map(routes);
         MapSessionAndBrainRoutes(routes);
         MapGrantRoutes(routes);
     }
