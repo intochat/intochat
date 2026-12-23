@@ -77,7 +77,6 @@ internal sealed class CiRunnerNeuron(
     public async Task<CiRunnerPoolSnapshot> Resume(CancellationToken ct = default)
     {
         RequireOwnerOrModule();
-        if (ociSupervisor is not null) { _ = await ociSupervisor.EnsureStartedAsync(ct); }
         var tokenUnlocked = await IsCiTokenUnlockedInRamAsync(ct);
         var snapshot = await TryMutateRemoteAsync(() => _client.ResumeAsync(tokenUnlocked, State.MonitoredRepositories, ct), tokenUnlocked, pausedFallback: false, ct);
         await Save(State with { Paused = false, PausedAutomatically = false, PauseReason = null }, new CiRunnerPoolStateChanged(false, "operator_resume"));
