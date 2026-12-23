@@ -1,4 +1,3 @@
-using IntoChat.UI.Dispatch;
 
 namespace IntoChat.UI;
 
@@ -77,7 +76,7 @@ public static partial class Kit
         string prefix = "")
     {
         ArgumentNullException.ThrowIfNull(points);
-        return new Chart("line", title, [.. points.Select(static p => new(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
+        return new Chart("line", title, [.. points.Select(static p => new ChartPointNode(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
     }
 
     public static Chart BarChart(
@@ -87,7 +86,7 @@ public static partial class Kit
         string prefix = "")
     {
         ArgumentNullException.ThrowIfNull(points);
-        return new Chart("columns", title, [.. points.Select(static p => new(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
+        return new Chart("columns", title, [.. points.Select(static p => new ChartPointNode(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
     }
 
     public static BrainSceneNode StateGraphView(
@@ -97,12 +96,5 @@ public static partial class Kit
     {
         ArgumentNullException.ThrowIfNull(graph);
         return graph.ToScene(selectedStateId, includeRejectedSelfLoops);
-    }
-
-    public static Node BindOwner(Node node, string owner)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        ArgumentException.ThrowIfNullOrWhiteSpace(owner);
-        return NodeOwnerNormalizer.Normalize(node, owner);
     }
 }

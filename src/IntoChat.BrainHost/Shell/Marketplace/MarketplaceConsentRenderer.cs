@@ -67,17 +67,16 @@ internal static class MarketplaceConsentRenderer
         MarketplaceAppState state,
         IReadOnlyDictionary<string, InstalledExperienceRecord> installedMap,
         HashSet<string> installedSkillSet,
-        HashSet<string> inhibitedSkillSet,
-        ScreenControlKit? controls)
+        HashSet<string> inhibitedSkillSet)
     {
         if (string.Equals(state.SelectedKind, "skill", StringComparison.Ordinal) && state.SelectedSkill is { } skillBundle)
         {
-            return BundleDetailRenderer.RenderSkillDetail(skillBundle, state, installedSkillSet, inhibitedSkillSet, controls);
+            return BundleDetailRenderer.RenderSkillDetail(skillBundle, state, installedSkillSet, inhibitedSkillSet);
         }
 
         if (string.Equals(state.SelectedKind, "experience", StringComparison.Ordinal) && state.SelectedExperience is { } expBundle)
         {
-            return BundleDetailRenderer.RenderExperienceDetail(expBundle, state, installedMap, controls);
+            return BundleDetailRenderer.RenderExperienceDetail(expBundle, state, installedMap);
         }
 
         if (string.Equals(state.SelectedKind, "app", StringComparison.Ordinal) && state.SelectedApp is { } appDetail)

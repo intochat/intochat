@@ -129,10 +129,10 @@ internal static class MarketplaceCatalogItemBuilders
 
     internal static Node RenderDetailPane(
         MarketplaceAppState state, IReadOnlyDictionary<string, InstalledExperienceRecord> installedMap,
-        HashSet<string> installedSkillSet, HashSet<string> inhibitedSkillSet, ScreenControlKit? controls)
+        HashSet<string> installedSkillSet, HashSet<string> inhibitedSkillSet)
         => string.Equals(state.SelectedKind, "knowledge-pack", StringComparison.Ordinal) && state.SelectedKnowledgePack is { } pack
             ? RenderKnowledgePackDetail(pack, state)
-            : MarketplaceConsentRenderer.RenderInspector(state, installedMap, installedSkillSet, inhibitedSkillSet, controls);
+            : MarketplaceConsentRenderer.RenderInspector(state, installedMap, installedSkillSet, inhibitedSkillSet);
 
     private static Node RenderKnowledgePackDetail(KnowledgePackManifest pack, MarketplaceAppState state)
     {

@@ -146,7 +146,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         var screen = await nav.TopScreenAsync(brainId, appId, normalizedApp, current.Kind) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownNode);
         var (path, view, nodeKey) = await nav.NodeViewAsync(screen.Id, screen.View, key);
         var node = ViewValidation.Find(view.View, nodeKey) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownNode);
-        if (node.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False) { throw new ActivationRefusedException(ControlProps.Disabled); }
+        if (node.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False) { throw new ActivationRefusedException("control.disabled"); }
         if (node.TryGetProperty("resolve", out var resolve) && resolve.ValueKind == JsonValueKind.Object)
         {
             throw new UnauthorizedAccessException("Only the OS confirmation inbox can answer a confirmation.");

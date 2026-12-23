@@ -9,28 +9,7 @@ namespace IntoChat.UI;
 
 internal sealed record StoredState<TState>(TState? State, PublishedView? View) where TState : class;
 
-internal readonly record struct ScreenChildEntry(NeuronId Id, ControlProps? Props);
-
-internal static class CommandScope
-{
-    private static readonly AsyncLocal<Frame?> Current = new();
-
-    private sealed record Frame(object Screen, JsonElement Props);
-
-    public static IDisposable Enter(object screen, JsonElement props)
-    {
-        var outer = Current.Value;
-        Current.Value = new Frame(screen, props);
-        return new Exit(outer);
-    }
-
-    public static JsonElement? PropsFor(object screen) => Current.Value is { } frame && ReferenceEquals(frame.Screen, screen) ? frame.Props : null;
-
-    private sealed class Exit(Frame? outer) : IDisposable
-    {
-        public void Dispose() => Current.Value = outer;
-    }
-}
+internal readonly record struct ScreenChildEntry(NeuronId Id);
 
 internal static class ScreenViewCodec
 {
