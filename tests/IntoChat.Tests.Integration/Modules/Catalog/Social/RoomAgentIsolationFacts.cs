@@ -1,5 +1,5 @@
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Components;
+using IntoChat.Access;
 using IntoChat.Testing;
 using IntoChat.UI;
 using IntoChat.Capabilities.Identity;

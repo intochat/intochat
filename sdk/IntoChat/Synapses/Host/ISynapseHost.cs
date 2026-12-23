@@ -43,6 +43,6 @@ public interface ISynapseHost
 
     Task<DeployOutcome> Retire(BrainId brain, string sourceKey, CancellationToken ct);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<IReadOnlyList<DeployedSource>> List(BrainId brain, CancellationToken ct);
 }

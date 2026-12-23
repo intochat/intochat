@@ -1,6 +1,5 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.Components;
 using IntoChat.Invocation;
 using IntoChat.Testing;
 using IntoChat.Units;
@@ -47,10 +46,7 @@ public sealed class AppInstallationBindingFacts
         var installs = ada.Get<IInstalls>(new NeuronId(ada.Brain, "synapse.installs", "default"));
         var record = await installs.Describe("app.bookmarks", ct);
         Assert.NotNull(record);
-        Assert.NotNull(record.Typed);
-        Assert.Contains(
-            record.Typed,
-            b => b.Slot == "tables" && b.Target is BindingTarget.Connection { ConnectionKey: var key } && key == expectedKey);
+        Assert.Equal(expectedKey, record.Bindings["tables"]);
 
         // AppTablesSlot.BoundConnection resolves the connection key from IInstalls on both TestOS and Silo.
         using (ada.EnterAsApp("bookmarks"))
@@ -83,10 +79,7 @@ public sealed class AppInstallationBindingFacts
         var installs = ada.Get<IInstalls>(new NeuronId(ada.Brain, "synapse.installs", "default"));
         var record = await installs.Describe("app.notes", ct);
         Assert.NotNull(record);
-        Assert.NotNull(record.Typed);
-        Assert.Contains(
-            record.Typed,
-            b => b.Slot == "tables" && b.Target is BindingTarget.Connection { ConnectionKey: var key } && key == expectedKey);
+        Assert.Equal(expectedKey, record.Bindings["tables"]);
 
         using (ada.EnterAsApp("notes"))
         {

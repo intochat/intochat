@@ -112,7 +112,7 @@ internal sealed partial class CodebaseSessionNeuron(
         return next;
     }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<CodebaseFileLine[]> ReadLines(int? aroundLine = null, int radius = 20, CancellationToken cancellationToken = default)
     {
         var state = Current;
@@ -179,7 +179,7 @@ internal sealed partial class CodebaseSessionNeuron(
     public Task<CodebaseBuildOracleReport> VerifyBuildOracle(string? targetProjectOrSolution = null, string? turnId = null, CancellationToken cancellationToken = default)
         => Oracle.VerifyAsync(Current, Ports, targetProjectOrSolution, turnId, cancellationToken);
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public async Task<CodebaseAtlasSnapshot> BuildAtlas(string? focusPath = null, CancellationToken cancellationToken = default)
     {
         var state = Current;

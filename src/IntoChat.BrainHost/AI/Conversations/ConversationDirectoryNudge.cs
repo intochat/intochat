@@ -1,6 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Chat;
-using IntoChat.Components;
 using IntoChat.Modules.Apps;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;

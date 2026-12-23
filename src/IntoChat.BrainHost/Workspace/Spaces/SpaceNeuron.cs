@@ -31,7 +31,7 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
         await Store(SpaceAggregate.EnsureBootstrapped(State, Id.Key, Id.Brain.Value, Id.Brain.Value, Id.Brain.Value, Context.Time.GetUtcNow()));
     }
 
-    [Shared, ReadOnlyCall, Interleaves]
+    [Shared, Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<SpaceSnapshotDto> GetSnapshot(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();

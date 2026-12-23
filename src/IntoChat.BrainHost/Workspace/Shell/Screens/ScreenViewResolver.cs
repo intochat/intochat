@@ -1,5 +1,5 @@
 using DigitalBrain;
-using IntoChat.Components;
+using IntoChat.BrainHost.Runtime;
 using IntoChat.Invocation;
 using IntoChat.UI;
 using IntoChat.Units;

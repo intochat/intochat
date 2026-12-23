@@ -1,5 +1,5 @@
 using DigitalBrain;
-using IntoChat.Components;
+using IntoChat.Access;
 using IntoChat.Testing;
 using IntoChat.Modules.AI.Calls;
 using IntoChat.Modules.AI.Calls.Domain;

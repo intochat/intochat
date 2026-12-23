@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
-using IntoChat.Components;
+using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Host.Kernel;
 using IntoChat.Host.Modules;
 using IntoChat.UI;

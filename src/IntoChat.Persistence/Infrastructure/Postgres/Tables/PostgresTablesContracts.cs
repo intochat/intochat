@@ -41,9 +41,9 @@ internal readonly record struct TableOwner(string BrainId, string AppId)
     public static TableOwner Current(Caller? caller)
     {
         if (caller is null) { throw new UnauthorizedAccessException("A brain and app caller is required."); }
-        if (caller.Component is { } component && !string.IsNullOrWhiteSpace(component.Value))
+        if (caller.Software is { } software && !string.IsNullOrWhiteSpace(software.Name))
         {
-            return new(caller.Brain.Value, component.Value);
+            return new(caller.Brain.Value, "app." + software.Name);
         }
         if (!CallerRules.IsApp(caller, out var app) || string.IsNullOrWhiteSpace(app))
         {

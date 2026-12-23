@@ -4,7 +4,6 @@ using IntoChat.Brains;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Components;
 using IntoChat.Host.Http.OAuth;
 using IntoChat.Host.Orleans;
 using IntoChat.Capabilities.Identity;

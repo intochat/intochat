@@ -1,4 +1,4 @@
-namespace IntoChat.Components;
+namespace IntoChat.BrainHost.Runtime;
 
 public interface IHostedNeuronTypes
 {

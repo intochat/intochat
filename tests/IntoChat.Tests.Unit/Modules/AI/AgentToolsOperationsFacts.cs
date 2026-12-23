@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using IntoChat.Components;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Modules.AI;
@@ -21,7 +20,7 @@ public sealed class AgentToolsOperationsFacts
 
     private static AppOperationsEntry AppEntryOf(string appId, string title, params string[] opNames)
         => new(
-            Id: new ComponentId($"app.{appId}"),
+            AppId: $"app.{appId}",
             Title: title,
             Operations: [.. opNames.Select(name => new OperationSpec(name, $"Run {name}"))]);
 
@@ -34,7 +33,7 @@ public sealed class AgentToolsOperationsFacts
             AppEntryOf("beta", "Beta", "export"),
             AppEntryOf("gamma", "Gamma", "destroy"),
             new AppOperationsEntry(
-                Id: new ComponentId("module.storage"),
+                AppId: "module.storage",
                 Title: "Storage",
                 Operations: [new OperationSpec("gc", "Garbage collect")]),
         ];
@@ -94,9 +93,9 @@ public sealed class AgentToolsOperationsFacts
         var openEntry = AppEntryOf("slice6-open-app", "Open Probe", "refresh");
         var closedEntry = AppEntryOf("slice6-closed-app", "Closed Probe", "secret");
         var alwaysEntry = AppEntryOf("slice6-always-app", "Always Probe", "status");
-        ScreenOperationsCatalog.Register(openEntry.Id, openEntry.Title, openEntry.Operations);
-        ScreenOperationsCatalog.Register(closedEntry.Id, closedEntry.Title, closedEntry.Operations);
-        ScreenOperationsCatalog.Register(alwaysEntry.Id, alwaysEntry.Title, alwaysEntry.Operations);
+        ScreenOperationsCatalog.Register(openEntry.AppId, openEntry.Title, openEntry.Operations);
+        ScreenOperationsCatalog.Register(closedEntry.AppId, closedEntry.Title, closedEntry.Operations);
+        ScreenOperationsCatalog.Register(alwaysEntry.AppId, alwaysEntry.Title, alwaysEntry.Operations);
 
         await using var os = TestHost.Local();
         os.Register<FakeWorkspace>();

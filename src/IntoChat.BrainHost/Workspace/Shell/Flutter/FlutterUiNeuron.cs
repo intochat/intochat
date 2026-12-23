@@ -6,7 +6,7 @@ namespace IntoChat.Modules.Flutter;
 [Neuron("flutter.ui"), StatelessNeuron]
 internal sealed class FlutterUiNeuron(IOptions<FlutterModuleOptions> options) : Neuron, IFlutter
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public async Task<FlutterWidgetTree> WidgetTree(bool summaryOnly = true, CancellationToken cancellationToken = default)
     {
         await using var client = await ConnectAsync(cancellationToken);
@@ -14,7 +14,7 @@ internal sealed class FlutterUiNeuron(IOptions<FlutterModuleOptions> options) : 
         return new FlutterWidgetTree(json, Context.Time.GetUtcNow());
     }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public async Task<FlutterRuntimeErrors> RuntimeErrors(CancellationToken cancellationToken = default)
     {
         await using var client = await ConnectAsync(cancellationToken);

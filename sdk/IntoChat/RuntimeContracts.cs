@@ -46,7 +46,7 @@ public interface IHttpConnection
 {
     const string TypeName = "http";
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<string[]> AllowedHosts();
 }
 

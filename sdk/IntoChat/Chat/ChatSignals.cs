@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Components;
+using IntoChat.Access;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Models;
 using IntoChat.UI;

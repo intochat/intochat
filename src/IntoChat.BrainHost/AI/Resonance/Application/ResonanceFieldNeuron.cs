@@ -88,11 +88,11 @@ internal sealed partial class ResonanceFieldNeuron(
         catch (Exception ex) when (ex is not OperationCanceledException) { IdleSleepSkipped(_logger, ex, Id.Brain.Value); }
     }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<ResonanceFieldGateOutcome> EvaluateTurn(string utterance, string modality = "chat", string anchor = "conversations/main", CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return ResonanceQueryService.EvaluateTurnAsync(MindHost(), Id.Brain, _clock, utterance, modality, anchor, ct); }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<ExpertiseTurnPack> PrepareTurn(string utterance, string conversationKey = "conversations/main", string modality = "chat", string[]? extraCasSeeds = null, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); DeferIdleSleepConsolidation(); return ResonanceQueryService.PrepareTurnAsync(MindHost(), Id.Brain, _clock, services, utterance, conversationKey, modality, extraCasSeeds, ct); }
 
@@ -106,7 +106,7 @@ internal sealed partial class ResonanceFieldNeuron(
         await MindHost().RecordSystemTwoEpisodeAsync(Id.Brain, runId, utterance, replyText, traces, epVec, modality, conversationKey, ct).ConfigureAwait(true);
     }
 
-    [Interleaves]
+    [Orleans.Concurrency.AlwaysInterleave]
     public Task<GiProjectXRayOutcome> StartProjectXRay(string rootPath, string? projectGoal = null, int maxFiles = 512, bool queueTeacherDistillation = true, CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
@@ -114,25 +114,25 @@ internal sealed partial class ResonanceFieldNeuron(
         return ResonanceFieldUpdater.StartProjectXRayAsync(MindHost(), Brain, Context, Id.Brain, services, _clock, _logger, rootPath, projectGoal, maxFiles, queueTeacherDistillation, ct);
     }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public async Task<GiExportedExpertisePack> ExportExperienceExpertise(string? domainPrefix = null, float minQualityScore = 1.0f, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true); return await ProjectXRayPipeline.ExportSanitizedExpertiseAsync(MindHost(), Id.Brain, domainPrefix, minQualityScore, _clock).ConfigureAwait(true); }
 
     public Task<int> ImportExperienceExpertise(GiExportedExpertisePack pack, string? experienceAnchor = null, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); ArgumentNullException.ThrowIfNull(pack); return ResonanceQueryService.ImportExperienceExpertiseAsync(MindHost(), Id.Brain, pack, experienceAnchor, ct); }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<PortableKnowledgeGraph> ExportKnowledgeGraph(string packId, string? domainPrefix = null, float minQualityScore = 0.9f, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return PortableKnowledgeGraphService.ExportAsync(MindHost(), Brain, Context, Id.Brain, packId, domainPrefix, minQualityScore, _clock, ct); }
 
     public Task<int> ImportKnowledgeGraph(PortableKnowledgeGraph graph, bool mountScripts = true, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return PortableKnowledgeGraphService.ImportAsync(MindHost(), Brain, Context, Id.Brain, graph, mountScripts, edge ?? services?.GetService<CallerAuthority>(), services, ct); }
 
-    [Interleaves]
+    [Orleans.Concurrency.AlwaysInterleave]
     public Task<GiSourceIngestionOutcome> IngestSource(string rootPath, string? focusTopic = null, int maxFiles = 256, bool useTeacherModel = true, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return ResonanceFieldUpdater.IngestSourceAsync(MindHost(), Brain, Context, Id.Brain, services, _logger, rootPath, focusTopic, maxFiles, useTeacherModel, ct); }
 
-    [Interleaves]
+    [Orleans.Concurrency.AlwaysInterleave]
     public async Task<GiReadinessSnapshot> Consolidate(int minClusterEpisodes = 2, CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
@@ -142,14 +142,14 @@ internal sealed partial class ResonanceFieldNeuron(
         return await ResonanceQueryService.BuildSnapshotAsync(MindHost(), Id.Brain).ConfigureAwait(true);
     }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public async Task<GiReadinessSnapshot> Snapshot(CancellationToken ct = default)
     { RequireTrustedBrainCaller(); await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true); return await ResonanceQueryService.BuildSnapshotAsync(MindHost(), Id.Brain).ConfigureAwait(true); }
 
     public async Task<int> SyncMountedSkills(CancellationToken ct = default)
     { RequireTrustedBrainCaller(); await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true); return await ResonanceQueryService.SyncMountedSkillsCoreAsync(MindHost(), Brain, Context, Id.Brain, _logger, ct).ConfigureAwait(true); }
 
-    [Interleaves]
+    [Orleans.Concurrency.AlwaysInterleave]
     public Task<ResonanceSkillSynthesisOutcome> SynthesizeAndMountReactiveSkill(string skillId, string goalSpecification, CancellationToken ct = default)
     { RequirePrivilegedBrainCaller(); return ResonanceQueryService.SynthesizeAndMountReactiveSkillAsync(MindHost(), Brain, Context, Id.Brain, edge, services, _logger, skillId, goalSpecification, ct); }
 

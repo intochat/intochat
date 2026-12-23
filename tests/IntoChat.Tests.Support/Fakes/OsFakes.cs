@@ -5,7 +5,6 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Components;
 using IntoChat.Kernel;
 using IntoChat.Neurons;
 using IntoChat.Host.Http.Surface;

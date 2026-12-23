@@ -1,7 +1,6 @@
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Chat;
-using IntoChat.Components;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using Microsoft.Extensions.Logging;
@@ -27,7 +26,7 @@ public interface ISpaceDirectory
     const string TypeName = "spaces.directory";
     const string DefaultKey = "default";
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<SpaceSummaryDto[]> ListSpaces(CancellationToken ct = default);
 
     Task<SpaceSnapshotDto> CreateSpace(string title, string? spaceId = null, string? icon = null, string? accentHex = null, CancellationToken ct = default);
@@ -45,7 +44,7 @@ internal sealed partial class SpaceDirectoryNeuron(ILogger<SpaceDirectoryNeuron>
         RuntimeProtocol.Register(WorkspaceJsonContext.Default);
     }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public async Task<SpaceSummaryDto[]> ListSpaces(CancellationToken ct = default)
     {
         RequireSameBrain();
@@ -96,7 +95,7 @@ internal sealed partial class SpaceDirectoryNeuron(ILogger<SpaceDirectoryNeuron>
     private ISpace ResolveSpace(BrainId targetBrain, string spaceId)
         => targetBrain == Id.Brain
             ? Brain.Get<ISpace>(new NeuronId(Id.Brain, ISpace.TypeName, spaceId))
-            : Context.Get<ISpace>(new BindingTarget.Offered(targetBrain, new NeuronId(targetBrain, ISpace.TypeName, spaceId)));
+            : Context.Get<ISpace>(new NeuronId(targetBrain, ISpace.TypeName, spaceId));
 
     private string AllocateSpaceId(string title, string? spaceId)
     {

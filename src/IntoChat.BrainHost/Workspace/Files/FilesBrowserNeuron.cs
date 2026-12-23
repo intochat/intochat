@@ -89,35 +89,35 @@ internal sealed class FilesBrowserNeuron : Neuron<FilesBrowserState>, IFilesBrow
         }
     }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<StorageSummaryDto[]> ListStorages(CancellationToken ct = default)
     {
         RequireSameBrain();
         return Queries().ListStoragesAsync(Id.Brain, ct);
     }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<DirectoryPageDto> Browse(string connection, string? folderId = null, string? cursor = null, int pageSize = 100, CancellationToken ct = default)
     {
         RequireSameBrain();
         return Queries().BrowseAsync(Id.Brain, connection, folderId, cursor, pageSize, ct);
     }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<SearchResultsDto> Search(string query, string? connection = null, string? withinFolderId = null, bool everywhere = false, CancellationToken ct = default)
     {
         RequireSameBrain();
         return Queries().SearchAsync(Id.Brain, query, connection, withinFolderId, everywhere, ct);
     }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<FilePreviewDto> Preview(string connection, string itemId, CancellationToken ct = default)
     {
         RequireSameBrain();
         return Queries().PreviewAsync(Id.Brain, connection, itemId, ct);
     }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<OperationStatusDto[]> ListOperations(CancellationToken ct = default)
     {
         RequireSameBrain();

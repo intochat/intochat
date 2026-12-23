@@ -1,6 +1,5 @@
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Components;
 using IntoChat.Testing;
 using IntoChat.Modules.Apps.Social;
 using IntoChat.Capabilities.Identity;

@@ -111,7 +111,7 @@ public sealed class CallerAuthority
     public IDisposable Enter(Caller caller)
     {
         ArgumentNullException.ThrowIfNull(caller);
-        return _carrier.Enter(caller.WithoutComponent());
+        return _carrier.Enter(caller.WithoutSoftware());
     }
 
     public IDisposable EnterKernel(BrainId brain) => _carrier.Enter(Caller.OfKernel(brain));

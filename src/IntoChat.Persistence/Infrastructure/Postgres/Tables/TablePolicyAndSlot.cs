@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Components;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Primitives;
 using IntoChat.Neurons;
@@ -22,7 +21,7 @@ internal static class TablePolicy
         if (string.IsNullOrEmpty(name) || name.Length > 63 || !(char.IsAsciiLetter(name[0]) || name[0] == '_')
             || !name.All(static c => char.IsAsciiLetterOrDigit(c) || c == '_'))
         {
-            throw new PostgresQueryException("Identifiers must contain 1–63 ASCII letters, digits or underscores and must not start with a digit.");
+            throw new PostgresQueryException("Identifiers must contain 1â€“63 ASCII letters, digits or underscores and must not start with a digit.");
         }
     }
 
@@ -40,7 +39,7 @@ internal static class TablePolicy
     {
         if (definition?.Columns is not { Length: > 0 and <= 32 } || definition.PrimaryKey is not { Length: > 0 })
         {
-            throw new PostgresQueryException("Provide 1–32 columns and at least one primary-key column.");
+            throw new PostgresQueryException("Provide 1â€“32 columns and at least one primary-key column.");
         }
         foreach (var column in definition.Columns)
         {
@@ -122,13 +121,11 @@ internal sealed class AppTablesSlot(IServiceProvider services)
         var installs = GetNeuron<IInstalls>(new NeuronId(brain, "synapse.installs", "default"));
         var record = await installs.Describe(componentAlias, CancellationToken.None).ConfigureAwait(false);
         if (record is null) { return null; }
-        foreach (var binding in record.EffectiveBindings())
+        if (record?.Bindings is { Count: > 0 } bindings
+            && bindings.TryGetValue(Name, out var key)
+            && !string.IsNullOrWhiteSpace(key))
         {
-            if (string.Equals(binding.Slot, Name, StringComparison.Ordinal)
-                && binding.Target is BindingTarget.Connection { ConnectionKey: { Length: > 0 } key })
-            {
-                return ConnectionKeys.Is(key) ? key : ConnectionKeys.For(owner.BrainId, "postgres", key);
-            }
+            return ConnectionKeys.Is(key) ? key : ConnectionKeys.For(owner.BrainId, "postgres", key);
         }
         return null;
     }

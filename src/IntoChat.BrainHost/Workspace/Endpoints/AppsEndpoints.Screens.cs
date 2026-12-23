@@ -1,6 +1,6 @@
 using System.Text.Json;
 using IntoChat.Brains;
-using IntoChat.Components;
+using IntoChat.BrainHost.Runtime;
 using IntoChat.Contracts;
 using IntoChat.Host.Kernel;
 using IntoChat.Invocation;

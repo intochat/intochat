@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Access;
-using IntoChat.Components;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
@@ -13,7 +12,7 @@ namespace IntoChat.Tests.Unit.Invocation;
 [NeuronAlias("facts.transport.note"), DefaultNeuronType("facts.transport.note")]
 public interface IRemoteSecretNote
 {
-    [Shared, ReadOnlyCall] Task<string> Read();
+    [Shared, Orleans.Concurrency.ReadOnly] Task<string> Read();
     [Shared] Task Write(string text);
 }
 
@@ -28,7 +27,7 @@ public sealed record RemoteSecretNoteChanged(string Text) : Signal;
 [Neuron("facts.transport.note")]
 public sealed class RemoteSecretNoteNeuron : Neuron<RemoteSecretNoteState>, IRemoteSecretNote
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<string> Read() => Task.FromResult(State.Text);
 
     public async Task Write(string text)

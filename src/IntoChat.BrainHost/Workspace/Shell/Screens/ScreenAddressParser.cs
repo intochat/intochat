@@ -1,5 +1,5 @@
 using DigitalBrain;
-using IntoChat.Components;
+using IntoChat.BrainHost.Runtime;
 using IntoChat.Contracts;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Flutter.Views;

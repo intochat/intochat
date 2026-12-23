@@ -1,6 +1,6 @@
 using System.Buffers;
 using System.Security.Cryptography;
-using IntoChat.Components;
+using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.Apps.Spaces;

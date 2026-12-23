@@ -9,7 +9,7 @@ public interface IView
 {
     Task Publish(long generation, View view);
 
-    [IntoChat.Contracts.ReadOnlyCall] Task<PublishedView?> Read();
+    [Orleans.Concurrency.ReadOnly] Task<PublishedView?> Read();
 }
 
 [Signal("ui.view-changed")]

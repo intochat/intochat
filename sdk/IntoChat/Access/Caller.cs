@@ -1,13 +1,13 @@
 
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Components;
+using IntoChat.Software;
 
 namespace IntoChat.Access;
 
 public sealed record Caller
 {
-    internal Caller(Actor actor, BrainId brain, string? conversation = null, NeuronId? via = null, bool inside = false, ComponentId? component = null, bool remoteVerified = false,
+    internal Caller(Actor actor, BrainId brain, string? conversation = null, NeuronId? via = null, bool inside = false, SoftwareId? software = null, bool remoteVerified = false,
         Standing standing = Standing.None, Agency? agency = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -16,7 +16,7 @@ public sealed record Caller
         Conversation = conversation;
         Via = via;
         Inside = inside;
-        Component = component;
+        Software = software;
         RemoteVerified = remoteVerified;
         var platform = actor.IsPlatform;
         Standing = platform ? Standing.None : standing;
@@ -49,7 +49,7 @@ public sealed record Caller
 
     public bool Inside { get; }
 
-    public ComponentId? Component { get; }
+    public SoftwareId? Software { get; }
 
     public bool RemoteVerified { get; }
 
@@ -126,25 +126,25 @@ public sealed record Caller
     internal static Caller OfScheduler(BrainId brain) => new(new Actor.Scheduler(), brain, inside: true);
 
     internal Caller ActingIn(BrainId brain)
-        => new(Actor, brain, Conversation, Via, Inside, Component, RemoteVerified, standing: brain == Brain ? Standing : Standing.None, agency: Agency);
+        => new(Actor, brain, Conversation, Via, Inside, Software, RemoteVerified, standing: brain == Brain ? Standing : Standing.None, agency: Agency);
 
     internal Caller Through(string appKey)
-        => Actor is Actor.Person or Actor.App ? new(new Actor.App(appKey, For!), Brain, Conversation, Via, Inside, Component, standing: Standing, agency: new Agency.App(appKey)) : this;
+        => Actor is Actor.Person or Actor.App ? new(new Actor.App(appKey, For!), Brain, Conversation, Via, Inside, Software, standing: Standing, agency: new Agency.App(appKey)) : this;
 
-    internal Caller Hop(NeuronId? via, bool inside, ComponentId? component = null, NeuronId? from = null, Type? fromClass = null)
-        => new(Actor, Brain, Conversation, via, inside, component ?? Component, remoteVerified: false, Standing,
+    internal Caller Hop(NeuronId? via, bool inside, SoftwareId? software = null, NeuronId? from = null, Type? fromClass = null)
+        => new(Actor, Brain, Conversation, via, inside, software ?? Software, remoteVerified: false, Standing,
             from is null ? Agency : Agency.Hop(Agency, Brain, from, fromClass, IsOwnerPresent));
 
-    internal Caller WithoutComponent()
-        => Component is null ? this : new(Actor, Brain, Conversation, Via, Inside, component: null, remoteVerified: RemoteVerified, standing: Standing, agency: Agency);
+    internal Caller WithoutSoftware()
+        => Software is null ? this : new(Actor, Brain, Conversation, Via, Inside, software: null, remoteVerified: RemoteVerified, standing: Standing, agency: Agency);
 
     internal Caller AsReaction()
         => Agency is Agency.Direct or Agency.OwnerSurface
-            ? new(Actor, Brain, Conversation, Via, Inside, Component, RemoteVerified, Standing, Agency.Delegated.Undeclared(ReactionDelegate, IsOwnerPresent))
+            ? new(Actor, Brain, Conversation, Via, Inside, Software, RemoteVerified, Standing, Agency.Delegated.Undeclared(ReactionDelegate, IsOwnerPresent))
             : this;
 
     private const string ReactionDelegate = "reaction";
 
     internal Caller WithAuthority(Standing standing, Agency agency)
-        => new(Actor, Brain, Conversation, Via, Inside, Component, RemoteVerified, standing, agency);
+        => new(Actor, Brain, Conversation, Via, Inside, Software, RemoteVerified, standing, agency);
 }

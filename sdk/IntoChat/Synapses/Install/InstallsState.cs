@@ -1,5 +1,3 @@
-using IntoChat.Components;
-
 namespace IntoChat.Units;
 
 public sealed record InstallsState(IReadOnlyList<InstallRecord> Records, IReadOnlyList<PendingInstall> Pending)
@@ -56,12 +54,13 @@ public sealed record InstallsState(IReadOnlyList<InstallRecord> Records, IReadOn
     internal InstallsState RemoveRecord(string alias)
         => this with { Records = [.. Records.Where(r => r.Alias != alias)] };
 
-    internal InstallsState BindComponent(ComponentId component, Binding[] bindings, DateTimeOffset at)
+    internal InstallsState SetBindings(string alias, IReadOnlyDictionary<string, string> bindings, DateTimeOffset at)
     {
-        var existing = FindRecord(component.Value);
+        var copy = new Dictionary<string, string>(bindings, StringComparer.Ordinal);
+        var existing = FindRecord(alias);
         var updated = existing is not null
-            ? existing with { Typed = bindings }
-            : new InstallRecord(component.Value, string.Empty, new Dictionary<string, string>(), [], at, bindings);
-        return this with { Records = [.. Records.Where(r => r.Alias != component.Value), updated] };
+            ? existing with { Bindings = copy }
+            : new InstallRecord(alias, string.Empty, copy, [], at);
+        return this with { Records = [.. Records.Where(r => r.Alias != alias), updated] };
     }
 }

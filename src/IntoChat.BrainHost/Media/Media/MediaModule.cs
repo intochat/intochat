@@ -1,5 +1,5 @@
 using IntoChat.Capabilities.Http;
-using IntoChat.Components;
+using IntoChat.Access;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;

@@ -1,4 +1,4 @@
-namespace IntoChat.Components;
+namespace IntoChat.Access;
 
 public enum Role
 {

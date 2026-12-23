@@ -9,27 +9,27 @@ namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal interface IBrainMind
 {
-    [ReadOnlyCall, Interleaves] Task<ResonanceArena> Arena();
-    [ReadOnlyCall, Interleaves] Task<MindReadSummary> ReadSummary();
-    [ReadOnlyCall, Interleaves] Task<ResonanceVizDelta?> LatestVizDelta();
-    [ReadOnlyCall, Interleaves] Task<ZettelKnotRecord[]> RegisteredZettels();
-    [ReadOnlyCall, Interleaves] Task<JarvisReadinessScorecard> Scorecard();
-    [ReadOnlyCall, Interleaves] Task<bool> Hydrated();
-    [Interleaves] Task<string> Observe(KnotObservation observation);
-    [Interleaves] Task<int> Inhibit(KnotInhibition inhibition);
-    [Interleaves] Task<int> UpsertSynapses(WeightedKnowledgeSynapse[] synapses);
-    [ReadOnlyCall, Interleaves] Task<WeightedKnowledgeSynapse[]> SnapshotSynapses(int maxEdges = 1024);
-    [Interleaves] Task<ZettelKnotRecord> IngestReactiveSkill(SkillSnapshot snapshot);
-    [Interleaves] Task<ResonanceWaveResult> Resonate(IReadOnlyList<float[]> compassEmbeddings, string? lexicalQuery, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds, bool learnHebbian, int topKSpotlight, bool forceVizPublish);
-    [Interleaves] Task<SystemOneGateDecision> TryResolveSystemOneTurn(string utterance, IReadOnlyList<float[]> compassEmbeddings, ContextKnot? contextRay, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds);
-    [Interleaves] Task<SleepConsolidationReport> Sleep(int minClusterEpisodes);
-    [Interleaves] Task<int> ConsolidateToLongTermGraph(float minPromotionCohesion);
-    [Interleaves] Task<bool> RollbackCommit(string commitCid);
-    [ReadOnlyCall, Interleaves] Task<PromotedSkillMeshBundle> ExportSkillBundle();
-    [Interleaves] Task<int> ImportSkillBundle(PromotedSkillMeshBundle bundle, ContextKnot? contextRay = null, string? rootPath = null);
-    [Interleaves] Task<GiSourceIngestionOutcome> IngestSource(string rootPath, string? focusTopic, int maxFiles, bool useTeacherModel);
-    [Interleaves] Task<GiProjectXRayOutcome> StartProjectXRay(string rootPath, string? projectGoal, string workId);
-    [Interleaves] Task<bool> RecordEpisode(string runId, string utterance, string replyText, IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> toolCalls, float[] canonicalEmbedding, string modality, string environmentAnchor);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<ResonanceArena> Arena();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<MindReadSummary> ReadSummary();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<ResonanceVizDelta?> LatestVizDelta();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<ZettelKnotRecord[]> RegisteredZettels();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<JarvisReadinessScorecard> Scorecard();
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<bool> Hydrated();
+    [Orleans.Concurrency.AlwaysInterleave] Task<string> Observe(KnotObservation observation);
+    [Orleans.Concurrency.AlwaysInterleave] Task<int> Inhibit(KnotInhibition inhibition);
+    [Orleans.Concurrency.AlwaysInterleave] Task<int> UpsertSynapses(WeightedKnowledgeSynapse[] synapses);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<WeightedKnowledgeSynapse[]> SnapshotSynapses(int maxEdges = 1024);
+    [Orleans.Concurrency.AlwaysInterleave] Task<ZettelKnotRecord> IngestReactiveSkill(SkillSnapshot snapshot);
+    [Orleans.Concurrency.AlwaysInterleave] Task<ResonanceWaveResult> Resonate(IReadOnlyList<float[]> compassEmbeddings, string? lexicalQuery, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds, bool learnHebbian, int topKSpotlight, bool forceVizPublish);
+    [Orleans.Concurrency.AlwaysInterleave] Task<SystemOneGateDecision> TryResolveSystemOneTurn(string utterance, IReadOnlyList<float[]> compassEmbeddings, ContextKnot? contextRay, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds);
+    [Orleans.Concurrency.AlwaysInterleave] Task<SleepConsolidationReport> Sleep(int minClusterEpisodes);
+    [Orleans.Concurrency.AlwaysInterleave] Task<int> ConsolidateToLongTermGraph(float minPromotionCohesion);
+    [Orleans.Concurrency.AlwaysInterleave] Task<bool> RollbackCommit(string commitCid);
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<PromotedSkillMeshBundle> ExportSkillBundle();
+    [Orleans.Concurrency.AlwaysInterleave] Task<int> ImportSkillBundle(PromotedSkillMeshBundle bundle, ContextKnot? contextRay = null, string? rootPath = null);
+    [Orleans.Concurrency.AlwaysInterleave] Task<GiSourceIngestionOutcome> IngestSource(string rootPath, string? focusTopic, int maxFiles, bool useTeacherModel);
+    [Orleans.Concurrency.AlwaysInterleave] Task<GiProjectXRayOutcome> StartProjectXRay(string rootPath, string? projectGoal, string workId);
+    [Orleans.Concurrency.AlwaysInterleave] Task<bool> RecordEpisode(string runId, string utterance, string replyText, IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> toolCalls, float[] canonicalEmbedding, string modality, string environmentAnchor);
 }
 
 public interface IBrainMindHost
