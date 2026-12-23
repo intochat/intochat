@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using IntoChat.Boot.Contracts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Runtime;
 using EdgeKernelHarness = IntoChat.Tests.Integration.Security.Gate20EdgeApprovalWallFacts.EdgeKernelHarness;
 

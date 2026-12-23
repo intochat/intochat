@@ -9,8 +9,7 @@ using Grpc.Core;
 using Grpc.Net.Client;
 using Grpc.Net.Client.Web;
 using IntoChat.Kernel.Platform.Proto;
-using IntoChat.Modules.Identity.Contracts.Accounts;
-using IntoChat.Modules.Identity.Contracts.Grants;
+using IntoChat.Capabilities.Identity;
 using Polly;
 using Polly.Retry;
 using ProtoNeurons = IntoChat.Kernel.Platform.Proto.Neurons;
@@ -63,7 +62,7 @@ public sealed partial class NeuronsEdge : IDisposable
     public async Task<byte[]> Call(string contract, string key, string method, byte[] arguments, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(arguments);
-        var request = new CallRequest
+        var request = new IntoChat.Kernel.Platform.Proto.CallRequest
         {
             BrainId = _brain,
             Contract = contract,

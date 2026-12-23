@@ -33,8 +33,8 @@ internal sealed partial class HttpSandboxRuntimeBridge
         var appRef = IntoChat.Host.Primitives.AppRef.TryParse(brainId, entry.AppKey, out var parsed)
             ? parsed
             : IntoChat.Host.Primitives.AppRef.Of(brainId, entry.AppKey);
-        var identityClient = _services.GetService<IntoChat.Modules.Identity.Contracts.Accounts.IIdentityClient>();
-        var stamp = await IntoChat.Modules.Identity.Contracts.Accounts.BrainOwners
+        var identityClient = _services.GetService<IntoChat.Capabilities.Identity.IIdentityClient>();
+        var stamp = await IntoChat.Capabilities.Identity.BrainOwners
             .ResolveOrFallbackStampAsync(identityClient, brainId, cancellationToken).ConfigureAwait(false);
         var edge = _services.GetService<IntoChat.Access.EdgeAuthority>();
         using var inProc = edge?.EnterInProcess();

@@ -4,7 +4,6 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;

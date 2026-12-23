@@ -8,7 +8,7 @@ using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Mcp;
 using IntoChat.Treg;
 using Microsoft.Extensions.DependencyInjection;

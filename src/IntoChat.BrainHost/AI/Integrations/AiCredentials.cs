@@ -3,7 +3,7 @@ using IntoChat.Access;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Capabilities.Secrets;
 
 namespace IntoChat.Modules.AI;
 

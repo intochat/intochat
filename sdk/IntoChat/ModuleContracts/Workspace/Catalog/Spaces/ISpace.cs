@@ -4,7 +4,7 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Components;
 using IntoChat.Contracts;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.Apps.Spaces;
 

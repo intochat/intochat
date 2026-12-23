@@ -37,7 +37,7 @@ public sealed class LiveTranscribeNeuron(NeuronId id) : INeuron
                     break;
                 case CallEnded ended:
                     var count = _segmentCounts.GetValueOrDefault(ended.CallId);
-                    _segmentCounts.Remove(ended.CallId);
+                    _ = _segmentCounts.Remove(ended.CallId);
                     yield return new CallTranscriptFlushed(ended.CallId, count);
                     break;
             }

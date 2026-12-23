@@ -96,7 +96,7 @@ public sealed class OrchestrationAndCompactionRefactorFacts
         var entries = Enumerable.Range(1, 10)
             .Select(i => (ConversationEntry)new Said(
                 new EntryId($"entry-{i:00}"),
-                i % 2 == 1 ? new Participant.Human(new IntoChat.Modules.Identity.Contracts.AccountId("owner")) : new Participant.Assistant("ino"),
+                i % 2 == 1 ? new Participant.Human(new IntoChat.Capabilities.Identity.AccountId("owner")) : new Participant.Assistant("ino"),
                 DateTimeOffset.UtcNow, $"Turn message number {i} with detailed context payload."))
             .ToArray();
 

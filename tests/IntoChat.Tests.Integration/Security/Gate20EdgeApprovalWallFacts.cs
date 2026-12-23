@@ -21,7 +21,7 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Boot.Contracts;
 
 namespace IntoChat.Tests.Integration.Security;

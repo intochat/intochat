@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Relatedb.Relate;
 
 [SoftwarePackage("relatedb", "relate", "1.0.0")]

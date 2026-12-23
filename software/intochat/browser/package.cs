@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.IntoChat.Browser;
 
 [SoftwarePackage("intochat", "browser", "1.0.0")]

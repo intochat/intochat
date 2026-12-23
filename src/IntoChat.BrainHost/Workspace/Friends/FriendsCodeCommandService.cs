@@ -2,8 +2,8 @@ using System.Security.Cryptography;
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Invocation;
-using IntoChat.Modules.Identity.Contracts;
-using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Invites.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Apps;

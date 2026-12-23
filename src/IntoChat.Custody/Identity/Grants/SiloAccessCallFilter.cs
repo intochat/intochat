@@ -116,10 +116,10 @@ public sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient) : IIncomi
     {
         if (caller is not null && CapabilityGrantPolicy.IsAppCaller(caller)
             && (CapabilityGrantPolicy.IsSecretTypeName(contract?.Namespace)
-                || contract == typeof(Contracts.Entries.IBrainEntries)
-                || contract == typeof(Contracts.Integrations.IIntegration)
-                || contract == typeof(Contracts.Keys.IBrainKeys)
-                || contract == typeof(Contracts.Keys.IBrainKeysCrypto)))
+                || contract == typeof(IntoChat.Capabilities.Secrets.IBrainEntries)
+                || contract == typeof(Integrations.IIntegration)
+                || contract == typeof(IntoChat.Modules.Crypto.Contracts.IBrainKeys)
+                || contract == typeof(IntoChat.Modules.Crypto.Contracts.IBrainKeysCrypto)))
         {
             throw new UnauthorizedAccessException($"Zero-token guard denied app caller access to '{Name(context)}'.");
         }

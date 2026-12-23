@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.IntoChat.Memory;
 
 [SoftwarePackage("intochat", "memory", "1.0.0")]

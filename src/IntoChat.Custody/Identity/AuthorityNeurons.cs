@@ -8,10 +8,9 @@ using IntoChat.Host.Directory;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Entries;
-using IntoChat.Modules.Identity.Contracts.Integrations;
-using IntoChat.Modules.Identity.External;
+using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Identity.Integrations;
+using IntoChat.Modules.Identity.External;
 
 namespace IntoChat.Modules.Identity;
 

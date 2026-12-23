@@ -1,7 +1,7 @@
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Grants;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;

@@ -9,7 +9,7 @@ using IntoChat.Kernel.Mcp;
 using IntoChat.Kernel.Mcp.Tools;
 using IntoChat.Modules.Flutter.Screens;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Edge;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;

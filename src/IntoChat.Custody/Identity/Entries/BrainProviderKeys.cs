@@ -1,7 +1,7 @@
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Brains;
-using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Capabilities.Secrets;
 
 namespace IntoChat.Modules.Identity.Entries;
 

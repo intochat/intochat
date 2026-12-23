@@ -1,6 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Rules;
 using Microsoft.Extensions.Logging;
 

@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.IntoChat.Engineering;
 
 [SoftwarePackage("intochat", "engineering", "1.0.0")]

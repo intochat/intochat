@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.IntoChat.Markdraw;
 
 [SoftwarePackage("intochat", "markdraw", "1.0.0")]

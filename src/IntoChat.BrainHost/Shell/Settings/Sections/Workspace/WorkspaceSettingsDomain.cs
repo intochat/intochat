@@ -1,7 +1,7 @@
 using IntoChat.Rules;
 using IntoChat.Modules.Apps.Approvals;
-using IntoChat.Modules.Identity.Contracts;
-using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Handles.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;

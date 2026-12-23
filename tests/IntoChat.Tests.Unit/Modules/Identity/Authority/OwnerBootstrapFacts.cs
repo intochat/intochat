@@ -8,7 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.Authority.Identity;
 

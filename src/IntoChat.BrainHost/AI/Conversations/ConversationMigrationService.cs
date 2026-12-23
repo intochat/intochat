@@ -1,7 +1,7 @@
 using IntoChat.Host.Conversations;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.AI.Conversations;
 

@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 
-namespace IntoChat.Modules.Identity.Contracts.Accounts;
+namespace IntoChat.Capabilities.Identity;
 
 [Internal]
 public interface IBrainBirths

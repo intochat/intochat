@@ -8,7 +8,7 @@ using IntoChat.Apps.Settings.Fields;
 using IntoChat.Apps.Settings.Sections;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Identity.Contracts.Connections;
+using IntoChat.Capabilities.Connections;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.Configuration;

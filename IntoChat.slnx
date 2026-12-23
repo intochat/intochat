@@ -23,6 +23,9 @@
     <Project Path="sdk/IntoChat.UI/IntoChat.UI.csproj" />
     <Project Path="sdk/IntoChat/IntoChat.csproj" />
   </Folder>
+  <Folder Name="/software/">
+    <Project Path="software/IntoChat.Software.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/IntoChat.Aspire/IntoChat.Aspire.csproj" />
     <Project Path="src/IntoChat.BrainHost/IntoChat.BrainHost.csproj" />

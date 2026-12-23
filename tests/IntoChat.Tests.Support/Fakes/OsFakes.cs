@@ -17,7 +17,7 @@ using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Devices.Voice;
-using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Modules.Invites.Contracts;
 using IntoChat.Modules.Identity.Grants;
 using IntoChat.Modules.Microsoft.GitHub;
 using IntoChat.Modules.Microsoft.GitHub.Webhook;
@@ -82,7 +82,7 @@ public static class OsFakes
             .Configure(services =>
             {
                 services.AddGrantAdmission();
-                services.TryAddSingleton<IntoChat.Modules.Identity.Contracts.Accounts.IIdentityClient>(_ =>
+                services.TryAddSingleton<IntoChat.Capabilities.Identity.IIdentityClient>(_ =>
                     new InMemoryGrantDirectory(store));
             });
     }

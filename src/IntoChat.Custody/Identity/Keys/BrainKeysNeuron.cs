@@ -5,7 +5,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Invocation;
-using IntoChat.Modules.Identity.Contracts.Keys;
+using IntoChat.Modules.Crypto.Contracts;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 

@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Hanzhad.PinVault;
 
 [SoftwarePackage("hanzhad", "pin-vault", "2.1.0")]

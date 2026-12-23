@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Modules.Handles.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;

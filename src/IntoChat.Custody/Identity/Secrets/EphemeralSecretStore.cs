@@ -1,6 +1,6 @@
 using IntoChat.Brains;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.Identity.Secrets;
 

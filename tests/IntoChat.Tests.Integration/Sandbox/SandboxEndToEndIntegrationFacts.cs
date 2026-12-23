@@ -19,7 +19,6 @@ using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using IntoChat.Sandbox;
 using IntoChat.Sandbox.Wire;
 using Microsoft.AspNetCore.Builder;

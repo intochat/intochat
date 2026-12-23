@@ -1,4 +1,4 @@
-using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Modules.Handles.Contracts;
 using IntoChat.Neurons;
 
 namespace IntoChat.Modules.Identity.Handles;

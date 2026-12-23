@@ -14,7 +14,7 @@ using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Flutter;
-using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Modules.Handles.Contracts;
 using IntoChat.Modules.Options;
 using IntoChat.Modules.Workspace.DevBox;
 using IntoChat.Sandbox.Wire;

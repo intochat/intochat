@@ -1,5 +1,4 @@
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Modules.Identity.Contracts.Entries;
 
 namespace IntoChat.Apps.Tests.Unit.Settings;
 

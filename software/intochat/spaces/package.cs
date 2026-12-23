@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.IntoChat.Spaces;
 
 [SoftwarePackage("intochat", "spaces", "1.0.0")]

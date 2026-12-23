@@ -1,4 +1,4 @@
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.Apps.Spaces;
 

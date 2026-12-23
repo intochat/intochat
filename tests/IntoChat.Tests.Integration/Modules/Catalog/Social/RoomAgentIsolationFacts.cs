@@ -6,7 +6,7 @@ using IntoChat.UI;
 using IntoChat.Tests.Integration.Social;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Tests.Integration.Journeys;
 using IntoChat.Tests.Support.Fakes;
 using IntoChat.Tests.Support.Fakes.AI;

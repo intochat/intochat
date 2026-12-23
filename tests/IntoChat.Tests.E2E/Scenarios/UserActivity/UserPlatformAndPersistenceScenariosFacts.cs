@@ -1,7 +1,7 @@
 using System.Text.Json;
 using IntoChat.Modules.AI.SystemOne;
 using IntoChat.Modules.AI.Venn;
-using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Capabilities.Secrets;
 
 namespace IntoChat.Kernel.Tests.E2E.Scenarios.UserActivity;
 

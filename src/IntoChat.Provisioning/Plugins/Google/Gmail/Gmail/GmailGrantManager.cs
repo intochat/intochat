@@ -5,7 +5,7 @@ using IntoChat.Capabilities.Compute;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Catalog;
 using IntoChat.Capabilities.Connections.Requests;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Plugins;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;

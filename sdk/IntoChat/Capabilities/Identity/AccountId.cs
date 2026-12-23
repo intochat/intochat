@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Identity.Contracts;
+namespace IntoChat.Capabilities.Identity;
 
 [GenerateSerializer, Alias("identity.account-id"), JsonConverter(typeof(AccountIdJsonConverter))]
 public readonly record struct AccountId([property: Id(0)] string Value)

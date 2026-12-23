@@ -1,6 +1,6 @@
 using DigitalBrain;
 using IntoChat.Invocation;
-using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Modules.Invites.Contracts;
 
 namespace IntoChat.Modules.Apps;
 

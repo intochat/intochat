@@ -5,7 +5,7 @@ using IntoChat.Access;
 using IntoChat.Kernel;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Edge;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Server;

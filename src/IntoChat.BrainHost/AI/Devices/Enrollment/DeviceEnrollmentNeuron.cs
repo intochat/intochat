@@ -1,8 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Contracts.Accounts;
-using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Modules.Invites.Contracts;
 using IntoChat.Neurons;
 using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;

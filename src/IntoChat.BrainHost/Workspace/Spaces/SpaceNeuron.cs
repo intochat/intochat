@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps.Spaces;

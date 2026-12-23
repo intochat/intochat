@@ -3,7 +3,7 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.Apps;
 

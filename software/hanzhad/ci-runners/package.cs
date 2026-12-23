@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Hanzhad.CiRunners;
 
 [SoftwarePackage("hanzhad", "ci-runners", "1.1.0")]

@@ -10,7 +10,7 @@ using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Calls.Infrastructure;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Tests.Integration.Journeys;
 using IntoChat.Tests.Support.Fakes;
 using IntoChat.Tests.Support.Fakes.AI;

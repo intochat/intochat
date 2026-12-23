@@ -3,8 +3,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Testing;
 using IntoChat.Modules.Identity.Codes;
-using IntoChat.Modules.Identity.Contracts.Accounts;
-using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Modules.Invites.Contracts;
 using IntoChat.Tests;
 using Microsoft.Extensions.DependencyInjection;
 

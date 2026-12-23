@@ -1,7 +1,7 @@
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Prompts;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;

@@ -1,6 +1,6 @@
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using ModelContextProtocol.Protocol;
 
 namespace IntoChat.Kernel.Mcp.Tools;

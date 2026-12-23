@@ -24,8 +24,7 @@ public sealed class SpacesNeuron(NeuronId id) : INeuron
             ct.ThrowIfCancellationRequested();
             if (signals.Span[i] is SpacePresenceUpdated presence)
             {
-                if (presence.Online) { _online.Add(presence.MemberId); }
-                else { _online.Remove(presence.MemberId); }
+                _ = presence.Online ? _online.Add(presence.MemberId) : _online.Remove(presence.MemberId);
                 yield return new SpacePresenceBroadcast(presence.SpaceId, _online.Count);
             }
         }

@@ -4,7 +4,6 @@ using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Identity.Entries;

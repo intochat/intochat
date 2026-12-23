@@ -3,7 +3,7 @@ using Aspire.Hosting.Azure;
 using Aspire.Hosting.Orleans;
 using IntoChat.Modules.Configuration;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Hosting;
 
 namespace IntoChat.Aspire.Hosting;

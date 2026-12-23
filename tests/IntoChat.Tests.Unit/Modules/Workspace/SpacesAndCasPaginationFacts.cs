@@ -14,7 +14,7 @@ using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Social;
 using IntoChat.Modules.Apps.Spaces;
 using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Modules.Workspace;

@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.IntoChat.DataStudio;
 
 [SoftwarePackage("intochat", "data-studio", "1.0.0")]

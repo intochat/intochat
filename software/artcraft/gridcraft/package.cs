@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Artcraft.Gridcraft;
 
 [SoftwarePackage("artcraft", "gridcraft", "1.0.0")]

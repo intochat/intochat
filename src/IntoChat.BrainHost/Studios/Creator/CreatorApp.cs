@@ -4,7 +4,7 @@ using IntoChat.Rules;
 using IntoChat.UI;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.UI.Controls;
 using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;

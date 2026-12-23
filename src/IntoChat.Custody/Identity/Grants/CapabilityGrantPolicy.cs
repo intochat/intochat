@@ -2,7 +2,6 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Contracts.Grants;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
 namespace IntoChat.Modules.Identity.Grants;

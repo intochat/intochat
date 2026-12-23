@@ -2,7 +2,7 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 
-namespace IntoChat.Modules.Identity.Contracts.Accounts;
+namespace IntoChat.Capabilities.Identity;
 
 public sealed record BrainOwnerStamp(string PrincipalId, string AccountId, BrainId Brain)
 {

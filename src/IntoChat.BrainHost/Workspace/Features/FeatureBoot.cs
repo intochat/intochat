@@ -6,7 +6,6 @@ using IntoChat.Host.Orleans;
 using IntoChat.Host.Kernel;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Apps.Signals;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;

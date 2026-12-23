@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.IntoChat.Calculator;
 
 [SoftwarePackage("intochat", "calculator", "1.0.0")]

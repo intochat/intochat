@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Qdrant.Qdrant;
 
 [SoftwarePackage("qdrant", "qdrant", "1.13.4")]

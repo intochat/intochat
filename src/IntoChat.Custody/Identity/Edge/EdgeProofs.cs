@@ -5,7 +5,6 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.ServiceDefaults;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;

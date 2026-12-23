@@ -32,7 +32,7 @@ public sealed class IdentityFixture : BothRuntimesFixture
         services.AddJournalPayloads(typeof(Grant).Assembly);
         services.AddJournalPayloads(typeof(IdentityModule).Assembly);
         // The module's signals live in its contracts assembly, which a host registers through IdentityModule.Contracts.
-        services.AddJournalPayloads(typeof(IntoChat.Modules.Identity.Contracts.Accounts.IIdentityClient).Assembly);
+        services.AddJournalPayloads(typeof(IntoChat.Capabilities.Identity.IIdentityClient).Assembly);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(Options.Create(new AuthOptions
         {

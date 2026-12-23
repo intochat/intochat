@@ -3,7 +3,6 @@ using DigitalBrain;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Requests;
-using IntoChat.Modules.Identity.Contracts.Connections;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Identity.Connections;

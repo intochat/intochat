@@ -5,7 +5,7 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 
-namespace IntoChat.Modules.Identity.Contracts.Connections;
+namespace IntoChat.Capabilities.Connections;
 
 [Internal]
 public interface IConnectionSecretBinder

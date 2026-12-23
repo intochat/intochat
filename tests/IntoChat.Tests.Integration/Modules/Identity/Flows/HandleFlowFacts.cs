@@ -1,6 +1,6 @@
 using IntoChat.Tests;
 using IntoChat.Testing;
-using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Modules.Handles.Contracts;
 
 namespace IntoChat.Authority.Tests.Flows;
 

@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.Linear.Linear;
 
 [SoftwarePackage("linear", "linear", "1.0.0")]

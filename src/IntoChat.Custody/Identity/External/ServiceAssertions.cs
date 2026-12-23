@@ -1,6 +1,5 @@
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http.Webhooks;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Identity.External;

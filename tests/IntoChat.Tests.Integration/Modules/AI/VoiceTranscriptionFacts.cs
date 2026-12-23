@@ -8,7 +8,7 @@ using IntoChat.Capabilities;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Tests.Integration.Voice;
 using IntoChat.Modules.AI.Voice;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.AI;
 using IntoChat.Boot.Contracts;
 

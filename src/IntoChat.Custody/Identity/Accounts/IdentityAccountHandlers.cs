@@ -2,7 +2,6 @@ using System.Security.Claims;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;

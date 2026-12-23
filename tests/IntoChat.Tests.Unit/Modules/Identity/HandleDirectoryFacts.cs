@@ -1,7 +1,7 @@
 using DigitalBrain;
 using IntoChat.Testing;
 using IntoChat.Modules.Identity.Handles;
-using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Modules.Handles.Contracts;
 
 namespace IntoChat.Authority;
 

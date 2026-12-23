@@ -6,7 +6,7 @@ using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Venn;
 using IntoChat.Modules.Apps.Session;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

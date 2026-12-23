@@ -1,7 +1,6 @@
 using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;

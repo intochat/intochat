@@ -5,7 +5,7 @@ using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using IntoChat.Runtime;
 using Microsoft.AspNetCore.Builder;

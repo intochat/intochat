@@ -3,7 +3,7 @@ using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Kernel;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Capabilities.Secrets;
 
 namespace IntoChat.Kernel.AspireServer;
 
@@ -28,7 +28,7 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Sdk.FolderAccess>(services);
         AddEnum<IntoChat.Sdk.NotificationPriority>(services);
         AddEnum<EntryKind>(services);
-        AddEnum<IntoChat.Modules.Identity.Contracts.Codes.CodePurpose>(services);
+        AddEnum<IntoChat.Modules.Invites.Contracts.CodePurpose>(services);
         AddEnum<IntoChat.Host.Modules.ModuleState>(services);
         AddEnum<IntoChat.Host.ServiceDefaults.BindKind>(services);
         AddEnum<IntoChat.UI.StatusKind>(services);
@@ -164,8 +164,8 @@ internal static partial class OrleansAotResponses
         AddNullableValue<IntoChat.Modules.AI.Models.ModelId>(services);
         AddValue<IntoChat.Modules.Devices.RuntimeId>(services);
         AddNullableValue<IntoChat.Modules.Devices.RuntimeId>(services);
-        AddValue<IntoChat.Modules.Identity.Contracts.AccountId>(services);
-        AddNullableValue<IntoChat.Modules.Identity.Contracts.AccountId>(services);
+        AddValue<IntoChat.Capabilities.Identity.AccountId>(services);
+        AddNullableValue<IntoChat.Capabilities.Identity.AccountId>(services);
         AddValue<IntoChat.Modules.Flutter.Conversations.EntryId>(services);
         AddNullableValue<IntoChat.Modules.Flutter.Conversations.EntryId>(services);
         AddValue<IntoChat.Host.Primitives.SafeRelativePath>(services);

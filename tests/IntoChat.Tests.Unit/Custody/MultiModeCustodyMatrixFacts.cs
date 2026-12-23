@@ -12,7 +12,7 @@ using IntoChat.Host.Custody.Portable;
 using IntoChat.Host.Custody.Tpm2;
 using IntoChat.Kernel.Platform;
 using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Secrets;
 using IntoChat.Modules.Infrastructure.Secrets;
 using IntoChat.Modules.RelateDb;

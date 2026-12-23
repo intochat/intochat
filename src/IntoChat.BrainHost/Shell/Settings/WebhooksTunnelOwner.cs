@@ -1,5 +1,5 @@
 using IntoChat.Access;
-using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings;

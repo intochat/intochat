@@ -1,5 +1,3 @@
-using IntoChat.Software;
-
 namespace IntoChat.Software.IntoChat.Tasks;
 
 [SoftwarePackage("intochat", "tasks", "1.0.0")]

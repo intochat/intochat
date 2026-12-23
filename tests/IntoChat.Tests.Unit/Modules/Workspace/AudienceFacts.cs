@@ -1,6 +1,6 @@
 using System.Text.Json;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.Catalog.Tests.Unit;
 

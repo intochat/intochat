@@ -1,7 +1,6 @@
 using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.ServiceDefaults;
-using IntoChat.Modules.Identity.Contracts.Accounts;
 using IntoChat.Modules.Identity.Directory;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
