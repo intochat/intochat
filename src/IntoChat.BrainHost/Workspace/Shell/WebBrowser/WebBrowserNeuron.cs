@@ -77,7 +77,7 @@ internal sealed partial class WebBrowserNeuron(ILogger<WebBrowserNeuron> logger)
         if (_session is not null) { await Show(next.Uri); }
     }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<WebBrowserView> Read() => Task.FromResult(new WebBrowserView
     {
         Name = FullKey,

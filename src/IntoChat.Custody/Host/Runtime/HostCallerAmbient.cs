@@ -1,5 +1,5 @@
 using IntoChat.Access;
-using IntoChat.Components;
+using IntoChat.Software;
 
 namespace IntoChat.Host.Runtime;
 
@@ -116,9 +116,25 @@ internal sealed class OrleansCallerAmbient : ICallerCarrier
         var brain = BrainId.TryParseUserOrSystem(wire.Brain, out var parsed) ? parsed : new BrainId(wire.Brain);
         var actor = ReadActor(wire);
         NeuronId? via = string.IsNullOrEmpty(wire.Via) ? null : NeuronId.Parse(wire.Via);
-        ComponentId? component = string.IsNullOrEmpty(wire.Component) ? null : new ComponentId(wire.Component);
+        SoftwareId? software = !string.IsNullOrEmpty(wire.Component) && TryParseSoftwareId(wire.Component, out var sw) ? sw : null;
         var standing = Enum.IsDefined(typeof(Standing), (int)wire.Standing) ? (Standing)wire.Standing : Standing.None;
-        return new Caller(actor, brain, wire.Conversation, via, wire.Inside, component, standing: standing, agency: ReadAgency(wire));
+        return new Caller(actor, brain, wire.Conversation, via, wire.Inside, software, standing: standing, agency: ReadAgency(wire));
+    }
+
+    private static bool TryParseSoftwareId(string value, out SoftwareId id)
+    {
+        if (value.Contains('/', StringComparison.Ordinal))
+        {
+            var parts = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 2) { id = new SoftwareId(parts[0], parts[1]); return true; }
+        }
+        if (value.StartsWith("app.", StringComparison.Ordinal) && value.Length > 4)
+        {
+            id = new SoftwareId("intochat", value["app.".Length..]);
+            return true;
+        }
+        id = default;
+        return false;
     }
 
     private static Actor ReadActor(HostCallerWire wire) => wire.Actor switch
@@ -171,7 +187,7 @@ internal sealed class OrleansCallerAmbient : ICallerCarrier
             Conversation = caller.Conversation,
             Via = caller.Via?.ToString(),
             Inside = caller.Inside,
-            Component = caller.Component?.Value,
+            Component = caller.Software?.FullName,
             Standing = (byte)caller.Standing,
         };
         WriteAgency(wire, caller.Agency);

@@ -5,9 +5,9 @@ namespace IntoChat.UI;
 [NeuronAlias("tableSource")]
 public interface ITableSource
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<IReadOnlyList<QueryTableColumn>> Columns();
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<TablePage> Query(TableQuery q);
 }

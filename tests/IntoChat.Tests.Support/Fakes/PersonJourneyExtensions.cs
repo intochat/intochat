@@ -1,6 +1,5 @@
 using System.Reflection;
 using DigitalBrain;
-using IntoChat.Components;
 using IntoChat.Contracts;
 using IntoChat.Neurons;
 using IntoChat.Testing;
@@ -40,11 +39,11 @@ public static class PersonJourneyExtensions
     }
 
     /// <summary>
-    /// Writes typed slot <paramref name="bindings"/> for <typeparamref name="TScreen"/> through <see cref="IInstalls"/>
+    /// Writes slot <paramref name="bindings"/> for <typeparamref name="TScreen"/> through <see cref="IInstalls"/>
     /// and deactivates any active activations of <typeparamref name="TScreen"/> in <paramref name="person"/>'s brain so
     /// the next <see cref="Person.Open{TScreen}"/> activates with the new bindings.
     /// </summary>
-    public static async Task Install<TScreen>(this Person person, CancellationToken ct, params Binding[] bindings)
+    public static async Task Install<TScreen>(this Person person, IReadOnlyDictionary<string, string> bindings, CancellationToken ct = default)
         where TScreen : class
     {
         ArgumentNullException.ThrowIfNull(person);
@@ -53,17 +52,9 @@ public static class PersonJourneyExtensions
 
         var alias = ResolveComponentAlias(typeof(TScreen));
         var installs = person.Get<IInstalls>(new NeuronId(person.Brain, "synapse.installs", "default"));
-        await installs.BindComponent(new ComponentId(alias), bindings, ct).ConfigureAwait(false);
+        await installs.SetBindings(alias, bindings, ct).ConfigureAwait(false);
         await person.DeactivateScreens<TScreen>().ConfigureAwait(false);
     }
-
-    /// <summary>
-    /// Writes typed slot <paramref name="bindings"/> for <typeparamref name="TScreen"/> through <see cref="IInstalls"/>
-    /// and deactivates any active activations of <typeparamref name="TScreen"/> in <paramref name="person"/>'s brain.
-    /// </summary>
-    public static Task Install<TScreen>(this Person person, params Binding[] bindings)
-        where TScreen : class
-        => Install<TScreen>(person, CancellationToken.None, bindings);
 
     private static string ResolveComponentAlias(Type componentType)
         => PlainNeuronContracts.TypeOf(componentType)

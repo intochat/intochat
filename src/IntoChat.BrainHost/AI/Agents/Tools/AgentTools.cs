@@ -3,7 +3,7 @@ using System.Collections.Frozen;
 using System.ComponentModel;
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage.Confinement;
-using IntoChat.Components;
+using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Contracts;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.AI.Memory;
@@ -183,13 +183,13 @@ internal static class AgentTools
     {
         var tools = new List<OperationTool>();
         var seenNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in entries.OrderBy(static m => m.Id.Value, StringComparer.Ordinal))
+        foreach (var entry in entries.OrderBy(static m => m.AppId, StringComparer.Ordinal))
         {
-            if (!entry.Id.Value.StartsWith("app.", StringComparison.Ordinal) || entry.Operations.Length == 0) { continue; }
-            if (allowedApps is not null && !allowedApps.Contains(entry.Id.Value["app.".Length..])) { continue; }
+            if (!entry.AppId.StartsWith("app.", StringComparison.Ordinal) || entry.Operations.Length == 0) { continue; }
+            if (allowedApps is not null && !allowedApps.Contains(entry.AppId["app.".Length..])) { continue; }
             foreach (var op in entry.Operations)
             {
-                var tool = new OperationTool(entry.Id, op, entry.Title, edge, proxies, conversation, logger);
+                var tool = new OperationTool(entry.AppId, op, entry.Title, edge, proxies, conversation, logger);
                 if (seenNames.Add(tool.Name)) { tools.Add(tool); }
             }
         }

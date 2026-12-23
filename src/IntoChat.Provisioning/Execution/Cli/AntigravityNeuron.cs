@@ -32,7 +32,7 @@ public sealed partial class AntigravityNeuron(IExternalAgent agent) : Neuron<Ant
         return reply;
     }
 
-    [IntoChat.Contracts.ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<string?> CurrentConversationId(CancellationToken ct = default)
         => Task.FromResult(State.ConversationId);
 

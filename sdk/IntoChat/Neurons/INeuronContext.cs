@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Components;
 using IntoChat.Kernel;
 
 namespace IntoChat.Neurons;
@@ -32,12 +31,6 @@ public interface INeuronContext
 
     Task<StoredState?> ReadStoredStateAsync(NeuronId owner, string stateName, CancellationToken ct = default)
         => Task.FromResult<StoredState?>(null);
-
-    T Get<T>(BindingTarget target) where T : class => target switch
-    {
-        BindingTarget.Local local => Get<T>(local.Neuron),
-        _ => throw new NotSupportedException($"Binding target {target.GetType().Name} is not supported by this context."),
-    };
 
     Type? ClassOf(string neuronType) => null;
 

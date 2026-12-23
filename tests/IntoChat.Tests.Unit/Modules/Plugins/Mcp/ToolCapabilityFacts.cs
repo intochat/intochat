@@ -17,7 +17,7 @@ public sealed class ToolCapabilityFacts
     [Fact]
     public void ListIsReadOnly()
     {
-        Assert.NotNull(typeof(ITool).GetMethod(nameof(ITool.List))!.GetCustomAttribute<ReadOnlyCallAttribute>());
-        Assert.Null(typeof(ITool).GetMethod(nameof(ITool.Run))!.GetCustomAttribute<ReadOnlyCallAttribute>());
+        Assert.NotNull(typeof(ITool).GetMethod(nameof(ITool.List))!.GetCustomAttribute<Orleans.Concurrency.ReadOnlyAttribute>());
+        Assert.Null(typeof(ITool).GetMethod(nameof(ITool.Run))!.GetCustomAttribute<Orleans.Concurrency.ReadOnlyAttribute>());
     }
 }

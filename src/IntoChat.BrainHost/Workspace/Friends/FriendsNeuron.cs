@@ -3,7 +3,6 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
-using IntoChat.Components;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Modules.AI.Conversations;
@@ -63,7 +62,7 @@ internal sealed class FriendsNeuron(IServiceProvider services, ILogger<FriendsNe
 
     public Task<bool> IsFriend(AccountId account) { RequireIsFriendCaller(account); return Task.FromResult((State.Friends ?? []).Any(f => f.Account == account)); }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<AccountId?> AccountOf(BrainId brain) { RequireSameBrain(PersonActs.Refused); return Task.FromResult((State.Friends ?? []).FirstOrDefault(f => f.Brain == brain)?.Account); }
 
     public Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null, string? avatarUrl = null)
@@ -71,24 +70,24 @@ internal sealed class FriendsNeuron(IServiceProvider services, ILogger<FriendsNe
 
     public Task Unfriended() => FriendsCommandService.UnfriendedAsync(Host(), Context.Caller);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public async Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default) { _ = ct; RequireSameBrain(PersonActs.Refused); return await EnsurePublicKeysAsync(); }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<FriendsDirectoryDto> GetDirectory(CancellationToken ct = default)
     {
         RequireSameBrain(PersonActs.Refused);
         return FriendsQueryService.BuildDirectoryAsync(Id.Brain, State, Context.Time.GetUtcNow(), ReadOptionalProfileAsync, ListDirectThreadsAsync, logger, ct);
     }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<FriendHandleLookup> LookupHandle(string targetHandle)
     {
         RequireSameBrain(PersonActs.Refused);
         return FriendsQueryService.LookupHandleAsync(Id.Brain, State, targetHandle, ResolveHandleBrainAsync, ReadOptionalProfileAsync, logger);
     }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<FriendHandleSearch> SearchHandles(string prefix, int take = 10)
     {
         RequireSameBrain(PersonActs.Refused);
@@ -133,16 +132,16 @@ internal sealed class FriendsNeuron(IServiceProvider services, ILogger<FriendsNe
         await FriendsRequestCommandService.CancelFriendRequestAsync(Host(), requestId, ct);
     }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<FriendRequest[]> IncomingRequests() { RequireSameBrain(PersonActs.Refused); return Task.FromResult(State.IncomingRequests ?? []); }
 
-    [ReadOnlyCall, Interleaves]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<FriendRequest[]> OutgoingRequests() { RequireSameBrain(PersonActs.Refused); return Task.FromResult(State.OutgoingRequests ?? []); }
 
     private FriendsCommandHost Host() => new(
         Id.Brain, services, Owners, Book, services.GetService<IntoChat.Access.IResourceGrantStore>(), () => State, Context.Time.GetUtcNow, Store, Save,
         ReadProfileOrDefaultAsync, EnsurePublicKeysAsync,
-        targetBrain => Context.Get<IFriends>(new BindingTarget.Offered(targetBrain, FriendsDefaults.Id(targetBrain.Value))),
+        targetBrain => Context.Get<IFriends>(FriendsDefaults.Id(targetBrain.Value)),
         ResolveHandleBrainAsync, ResolveFriendAccountAsync, logger);
 
     private async Task<PublicProfileMetadata[]> SearchPublicProfilesAsync(string prefix, int take)

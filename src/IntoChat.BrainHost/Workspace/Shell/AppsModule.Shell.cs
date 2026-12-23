@@ -1,4 +1,4 @@
-using IntoChat.Components;
+using IntoChat.Access;
 using IntoChat.Chat;
 using IntoChat.Invocation;
 using IntoChat.Modules.Apps.Routing;

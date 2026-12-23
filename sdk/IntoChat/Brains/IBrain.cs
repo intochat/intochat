@@ -13,5 +13,5 @@ public interface IBrain
 
     Task<BrainState> Claim(string ownerPrincipalId, string? accountId = null);
 
-    [ReadOnlyCall] Task<BrainState> Read();
+    [Orleans.Concurrency.ReadOnly] Task<BrainState> Read();
 }

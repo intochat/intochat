@@ -1,4 +1,3 @@
-using IntoChat.Components;
 using IntoChat.Contracts;
 
 namespace IntoChat.Units;
@@ -27,30 +26,7 @@ public sealed record InstallRecord(
     string NeedsHash,
     IReadOnlyDictionary<string, string> Bindings,
     IReadOnlyList<string> Schedules,
-    DateTimeOffset ConsentedAt,
-    Binding[]? Typed = null)
-{
-    public IReadOnlyList<Binding> EffectiveBindings()
-    {
-        var result = new List<Binding>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        if (Typed is { Length: > 0 })
-        {
-            foreach (var binding in Typed)
-            {
-                if (seen.Add(binding.Slot)) { result.Add(binding); }
-            }
-        }
-        if (Bindings is { Count: > 0 })
-        {
-            foreach (var (slot, connectionKey) in Bindings)
-            {
-                if (seen.Add(slot)) { result.Add(new Binding(slot, new BindingTarget.Connection(connectionKey))); }
-            }
-        }
-        return result;
-    }
-}
+    DateTimeOffset ConsentedAt);
 
 public sealed record PendingInstall(string PlanId, string Alias, IReadOnlyDictionary<string, string> Bindings, string NeedsHash, string Sentence);
 
@@ -59,7 +35,7 @@ public interface IInstalls
 {
     Task<InstallOutcome> Install(InstallRequest request, CancellationToken ct);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<string?> Validate(InstallRequest request, CancellationToken ct);
 
     Task Retire(string alias, CancellationToken ct);
@@ -68,16 +44,16 @@ public interface IInstalls
 
     Task CancelPending(string alias, CancellationToken ct);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<InstallRecord?> Describe(string alias, CancellationToken ct);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<IReadOnlyList<InstallRecord>> List(CancellationToken ct);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<IReadOnlyList<PendingInstall>> Pending(CancellationToken ct);
 
     Task Rewire(string alias, CancellationToken ct = default);
 
-    Task BindComponent(ComponentId component, Binding[] bindings, CancellationToken ct = default);
+    Task SetBindings(string alias, IReadOnlyDictionary<string, string> bindings, CancellationToken ct = default);
 }

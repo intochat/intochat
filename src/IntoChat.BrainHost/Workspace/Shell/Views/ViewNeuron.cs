@@ -25,7 +25,7 @@ internal sealed class ViewNeuron : UiNeuron<ViewState>, IView, IScreen
         await Save(new() { Json = json, Generation = next, Source = generation, Changes = Snapshot.Changes + 1 }, new FlutterViewChanged(FullKey, next));
     }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<PublishedView?> Read() => Task.FromResult(Snapshot.Json is { } json
         ? new PublishedView(FullKey, Snapshot.Generation, ViewValidation.Parse(json))
         : null);

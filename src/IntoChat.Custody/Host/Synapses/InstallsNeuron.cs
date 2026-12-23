@@ -1,4 +1,3 @@
-using IntoChat.Components;
 using IntoChat.Confirmation;
 using IntoChat.Contracts;
 using IntoChat.Neurons;
@@ -132,20 +131,20 @@ public sealed partial class InstallsNeuron(ISynapseCatalogSource catalog) : Neur
 
     public Task Uninstall(string alias, CancellationToken ct = default) => Retire(alias, ct);
 
-    public async Task BindComponent(ComponentId component, Binding[] bindings, CancellationToken ct = default)
+    public async Task SetBindings(string alias, IReadOnlyDictionary<string, string> bindings, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(component.Value, nameof(component));
+        ArgumentException.ThrowIfNullOrWhiteSpace(alias);
         ArgumentNullException.ThrowIfNull(bindings);
-        await Save(State.BindComponent(component, bindings, Context.Time.GetUtcNow()), [new ComponentBound(component)]).ConfigureAwait(true);
+        await Save(State.SetBindings(alias, bindings, Context.Time.GetUtcNow()), []).ConfigureAwait(true);
     }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<InstallRecord?> Describe(string alias, CancellationToken ct) => Task.FromResult(State.FindRecord(alias));
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<IReadOnlyList<InstallRecord>> List(CancellationToken ct) => Task.FromResult(State.Records);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<IReadOnlyList<PendingInstall>> Pending(CancellationToken ct) => Task.FromResult(State.Pending);
 
     protected override Task OnActivate(CancellationToken cancellationToken)

@@ -1,7 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Requests;
-using IntoChat.Components;
 using IntoChat.Confirmation;
 using IntoChat.Host.Kernel;
 using IntoChat.Host.Primitives;
@@ -46,7 +45,7 @@ internal sealed partial class AppNeuron(
     private IConnectionRequests? ConnectionCatalog => Context.ClassOf("integrations.accounts") is not null ? Brain.Get<IConnectionRequests>("main") : null;
     private bool Exists => State.Manifest is not null;
     private string Key => Id.FullKey();
-    private ComponentId AppComponentId => new("app." + Name());
+    private string AppComponentId => "app." + Name();
 
     private Task CheckAgentHandleUniqueAsync(string? handle) => Lifecycle.CheckAgentHandleUniqueAsync(handle);
 
@@ -179,10 +178,13 @@ internal sealed partial class AppNeuron(
     {
         var connections = new Dictionary<string, string>(StringComparer.Ordinal);
         if (!Exists) { return connections; }
-        var record = await Installs.Describe(AppComponentId.Value, ct).ConfigureAwait(true);
-        foreach (var binding in record?.Typed ?? [])
+        var record = await Installs.Describe(AppComponentId, ct).ConfigureAwait(true);
+        if (record?.Bindings is { Count: > 0 } bindings)
         {
-            if (binding.Target is BindingTarget.Connection { ConnectionKey: { Length: > 0 } key }) { connections[binding.Slot] = key; }
+            foreach (var (slot, key) in bindings)
+            {
+                if (!string.IsNullOrWhiteSpace(key)) { connections[slot] = key; }
+            }
         }
         return connections;
     }
@@ -190,15 +192,19 @@ internal sealed partial class AppNeuron(
     private async Task BindConnections(IReadOnlyDictionary<string, string> connections, CancellationToken ct)
     {
         if (connections.Count == 0) { return; }
-        var record = await Installs.Describe(AppComponentId.Value, ct).ConfigureAwait(true);
-        Binding[] bindings = [.. (record?.Typed ?? []).Where(b => !connections.ContainsKey(b.Slot)), .. connections.Select(p => new Binding(p.Key, new BindingTarget.Connection(p.Value)))];
-        await Installs.BindComponent(AppComponentId, bindings, ct).ConfigureAwait(true);
+        var record = await Installs.Describe(AppComponentId, ct).ConfigureAwait(true);
+        var merged = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (record?.Bindings is { Count: > 0 } existing)
+        {
+            foreach (var (slot, key) in existing) { merged[slot] = key; }
+        }
+        foreach (var (slot, key) in connections) { merged[slot] = key; }
+        await Installs.SetBindings(AppComponentId, merged, ct).ConfigureAwait(true);
     }
 
     private async Task ForgetConnections(CancellationToken ct)
     {
-        if (await Installs.Describe(AppComponentId.Value, ct).ConfigureAwait(true) is not { Typed: { Length: > 0 } typed }) { return; }
-        var kept = typed.Where(static b => b.Target is not BindingTarget.Connection).ToArray();
-        if (kept.Length != typed.Length) { await Installs.BindComponent(AppComponentId, kept, ct).ConfigureAwait(true); }
+        if (await Installs.Describe(AppComponentId, ct).ConfigureAwait(true) is not { Bindings: { Count: > 0 } }) { return; }
+        await Installs.SetBindings(AppComponentId, new Dictionary<string, string>(StringComparer.Ordinal), ct).ConfigureAwait(true);
     }
 }

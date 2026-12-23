@@ -1,6 +1,5 @@
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Components;
 using IntoChat.Contracts;
 
 namespace IntoChat.Modules.Postgres.Tables

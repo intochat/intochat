@@ -7,7 +7,7 @@ namespace IntoChat.Units;
 [NeuronAlias("synapse.view")]
 public interface IViewReader
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<PublishedView?> Read(string alias);
 }
 

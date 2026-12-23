@@ -3,7 +3,7 @@ using IntoChat.Modules.AI.Memory;
 
 namespace IntoChat.Modules.AI.Tests.Unit;
 
-// IMemory.RecallPack is [ReadOnlyCall, Interleaves]: it may run beside a write turn of the same activation, and a caller offered
+// IMemory.RecallPack is [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]: it may run beside a write turn of the same activation, and a caller offered
 // read-only access may make it. It used to copy unsynced memory into the knowledge store and save `Synced` on the way, a write
 // from inside an interleaving read that races the writer's version. The one-time import of facts and edges stored before the
 // knowledge store owned them now happens when the neuron activates (MemoryGraphImportFacts).

@@ -67,7 +67,9 @@ internal static class ChatRuntimeDispatcher
             ? current.Hop(
                 via: from,
                 inside: true,
-                component: IntoChat.Components.ComponentOwnerRegistry.Resolve(fromClass),
+                software: from.Type.StartsWith("app.", StringComparison.Ordinal) && from.Type.Length > 4
+                    ? new IntoChat.Software.SoftwareId("intochat", from.Type["app.".Length..])
+                    : null,
                 from: from,
                 fromClass: fromClass)
             : Caller.OfKernel(from.Brain, via: from);

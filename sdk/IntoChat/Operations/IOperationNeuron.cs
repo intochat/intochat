@@ -19,6 +19,6 @@ public interface IOperationNeuron
 
     Task Reconcile();
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<OperationState?> Get();
 }

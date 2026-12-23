@@ -1,6 +1,5 @@
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Components;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Modules.AI.Calls;
@@ -59,7 +58,7 @@ public sealed class HostBrainCallRoomSiloFacts
 
         var callId = CallId.From("call-video-silo-1");
 
-        // 1. Authenticated 'owner' starts a video call (videoEnabled: true) — no Cross-brain security violation!
+        // 1. Authenticated 'owner' starts a video call (videoEnabled: true) â€” no Cross-brain security violation!
         using (edge.Enter(edge.Person("owner", "owner", owner.Brain)))
         {
             var plan = await startHandler.HandleAsync(

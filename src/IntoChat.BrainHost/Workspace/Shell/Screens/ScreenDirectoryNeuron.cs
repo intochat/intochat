@@ -64,7 +64,7 @@ internal sealed partial class ScreenDirectoryNeuron(
     private T ResolveNeuron<T>(NeuronId id) where T : class => UseDirectContextGet ? Get<T>(id) : (proxies?.Get<T>(id) ?? Get<T>(id));
     private T ResolveNeuron<T>(string key) where T : class => ResolveNeuron<T>(PlainNeuronContracts.IdOf(typeof(T), key));
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public async Task<ScreenSummary[]> List()
     {
         var brainId = BrainId;
@@ -81,7 +81,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         return [.. summaries.Values];
     }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public async Task<ScreenSnapshot?> Read(string appId, string instanceId = "main")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appId);

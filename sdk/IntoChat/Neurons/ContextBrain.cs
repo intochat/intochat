@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using IntoChat.Components;
 using IntoChat.Kernel;
 
 namespace IntoChat.Neurons;
@@ -101,10 +100,7 @@ internal sealed class ContextBrain(INeuronContext context) : IBrain, IBrainContr
 
     public T Get<T>(string key) where T : class => Get<T>(BrainAddress.IdOf(Id, typeof(T), key));
 
-    public T Get<T>(NeuronId id) where T : class
-        => id.Brain == Id
-            ? context.Get<T>(id)
-            : context.Get<T>(new BindingTarget.Offered(id.Brain, id));
+    public T Get<T>(NeuronId id) where T : class => context.Get<T>(id);
 
     public ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default)
         => ValueTask.FromResult<IReadOnlyList<ISynapse>>([]);

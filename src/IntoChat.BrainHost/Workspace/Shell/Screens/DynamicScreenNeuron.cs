@@ -83,7 +83,7 @@ public sealed partial class DynamicScreenNeuron(ILogger<DynamicScreenNeuron>? lo
         return await Compose(forked);
     }
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<ComposedViewSpec?> ReadSpec() => Task.FromResult(State.Spec);
 
     [On]

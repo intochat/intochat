@@ -15,9 +15,9 @@ public interface IPolicies
 
     Task Retire(string ruleId, CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<IReadOnlyList<PolicyRule>> List(CancellationToken ct = default);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<IReadOnlyList<ActionDescriptor>> Actions(CancellationToken ct = default);
 }

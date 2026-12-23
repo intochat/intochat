@@ -16,7 +16,6 @@ internal sealed class ShellNeuron(
 
     private IHostAccess Access => Brain.Get<IHostAccess>($"{Id.Brain.Value}:{machineId?.Value ?? "local"}");
 
-    [Orleans.Concurrency.AlwaysInterleave, Orleans.ResponseTimeout("00:05:00")]
     public async Task<ShellRunResult> Run(
         string command,
         string? shell = null,
@@ -52,7 +51,6 @@ internal sealed class ShellNeuron(
             Backgrounded: false);
     }
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<ShellWhichResult> Which(string command, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace IntoChat.Components;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 public sealed record OperationSpec(
     string Name,
@@ -10,11 +10,11 @@ public sealed record OperationSpec(
     string? SignalAlias = null);
 
 public sealed record AppOperationsEntry(
-    ComponentId Id,
+    string AppId,
     string Title,
     OperationSpec[] Operations);
 
-public static class ScreenOperationsCatalog
+internal static class ScreenOperationsCatalog
 {
     private static readonly ConcurrentDictionary<string, AppOperationsEntry> ByAppId = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, Type> ScreenTypes = new(StringComparer.Ordinal);
@@ -47,15 +47,15 @@ public static class ScreenOperationsCatalog
         return ScreenTypes.ContainsKey($"{fullName}, {asmName}") || ScreenTypes.ContainsKey(fullName);
     }
 
-    public static void Register(ComponentId id, string title, OperationSpec[] operations)
+    public static void Register(string appId, string title, OperationSpec[] operations)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id.Value, nameof(id));
+        ArgumentException.ThrowIfNullOrWhiteSpace(appId);
         ArgumentNullException.ThrowIfNull(operations);
         if (operations.Length == 0) { return; }
         ByAppId.AddOrUpdate(
-            id.Value,
-            _ => new AppOperationsEntry(id, title ?? id.Value, operations),
-            (_, existing) => new AppOperationsEntry(id, string.IsNullOrWhiteSpace(title) ? existing.Title : title, Merge(existing.Operations, operations)));
+            appId,
+            _ => new AppOperationsEntry(appId, title ?? appId, operations),
+            (_, existing) => new AppOperationsEntry(appId, string.IsNullOrWhiteSpace(title) ? existing.Title : title, Merge(existing.Operations, operations)));
     }
 
     public static IReadOnlyCollection<AppOperationsEntry> All => [.. ByAppId.Values];

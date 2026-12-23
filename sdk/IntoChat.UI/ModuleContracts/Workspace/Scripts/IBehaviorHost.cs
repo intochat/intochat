@@ -57,7 +57,7 @@ public interface IBehaviorHost
 {
     const string DefaultKey = "main";
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<BehaviorCapabilities> InspectCapabilities(string scriptId, string csharpSource, CancellationToken ct = default);
 
     [PersonOnly("Mounting or hot-reloading behavior scripts requires a Person or Kernel caller.")]
@@ -75,7 +75,7 @@ public interface IBehaviorHost
     Task<bool> RefreshGrants(string scriptId, CancellationToken ct = default)
         => Task.FromResult(false);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<BehaviorScriptManifest[]> ListMounted(CancellationToken ct = default);
 }
 

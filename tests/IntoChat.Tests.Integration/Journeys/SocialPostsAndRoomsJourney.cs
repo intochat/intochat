@@ -1,4 +1,4 @@
-using IntoChat.Components;
+using IntoChat.Access;
 using IntoChat.Testing;
 using IntoChat.UI;
 using IntoChat.Units;
@@ -123,9 +123,9 @@ public sealed class SocialPostsAndRoomsJourney
         // 2. Alice binds her own instance of "customer-notes" in her brain, then shares ONLY its app definition.
         var aliceNotesTarget = new NeuronId(alice.Brain, "postgres.table", "alice-private-notes");
         var aliceInstalls = alice.Get<IInstalls>(new NeuronId(alice.Brain, "synapse.installs", "default"));
-        await aliceInstalls.BindComponent(
-            new ComponentId("customer-notes"),
-            [new Binding("notes", new BindingTarget.Local(aliceNotesTarget))],
+        await aliceInstalls.SetBindings(
+            "customer-notes",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["notes"] = aliceNotesTarget.ToString() },
             ct);
 
         var alicePostsId = new NeuronId(alice.Brain, "social.posts", IPosts.DefaultKey);
@@ -154,21 +154,19 @@ public sealed class SocialPostsAndRoomsJourney
         // 4. Bob forks/binds the shared app definition in Bob's own brain with Bob's own Local binding.
         var bobNotesTarget = new NeuronId(bob.Brain, "postgres.table", "bob-notes");
         var bobInstalls = bob.Get<IInstalls>(new NeuronId(bob.Brain, "synapse.installs", "default"));
-        await bobInstalls.BindComponent(
-            new ComponentId(received.AppId),
-            [new Binding("notes", new BindingTarget.Local(bobNotesTarget))],
+        await bobInstalls.SetBindings(
+            received.AppId,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["notes"] = bobNotesTarget.ToString() },
             ct);
 
         // 5. Bob's install record contains ONLY Bob's bindings and NONE of Alice's brain/bindings.
         var bobRecord = await bobInstalls.Describe(received.AppId, ct);
         Assert.NotNull(bobRecord);
-        var bobBindings = bobRecord.EffectiveBindings();
-        var bobBinding = Assert.Single(bobBindings);
-        Assert.Equal("notes", bobBinding.Slot);
-        var local = Assert.IsType<BindingTarget.Local>(bobBinding.Target);
-        Assert.Equal(bobNotesTarget, local.Neuron);
-        Assert.Equal(bob.Brain, local.Neuron.Brain);
-        Assert.NotEqual(alice.Brain, local.Neuron.Brain);
-        Assert.DoesNotContain(bobBindings, b => b.Target is BindingTarget.Local l && l.Neuron.Brain == alice.Brain);
+        var bobBinding = Assert.Single(bobRecord.Bindings);
+        Assert.Equal("notes", bobBinding.Key);
+        var local = NeuronId.Parse(bobBinding.Value);
+        Assert.Equal(bobNotesTarget, local);
+        Assert.Equal(bob.Brain, local.Brain);
+        Assert.NotEqual(alice.Brain, local.Brain);
     }
 }

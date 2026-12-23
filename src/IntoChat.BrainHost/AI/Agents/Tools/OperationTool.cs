@@ -2,7 +2,6 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Components;
 using IntoChat.Invocation;
 using IntoChat.Modules.Apps;
 using IntoChat.Neurons;
@@ -23,7 +22,7 @@ internal sealed partial class OperationTool : AIFunction
         "message", "text", "body", "title", "label", "value", "subtitle", "description", "content",
     };
 
-    private readonly ComponentId _componentId;
+    private readonly string _appId;
     private readonly OperationSpec _operation;
     private readonly CallerAuthority? _edge;
     private readonly INeuronProxies _proxies;
@@ -34,7 +33,7 @@ internal sealed partial class OperationTool : AIFunction
     private readonly ILogger _logger;
 
     internal OperationTool(
-        ComponentId componentId,
+        string appId,
         OperationSpec operation,
         string? componentTitle,
         CallerAuthority? edge,
@@ -44,18 +43,18 @@ internal sealed partial class OperationTool : AIFunction
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(proxies);
-        _componentId = componentId;
+        _appId = appId;
         _operation = operation;
         _edge = edge;
         _proxies = proxies;
         _conversation = conversation;
         _logger = logger ?? NullLogger.Instance;
-        _name = BuildToolName(componentId.Value, operation.Name);
-        _description = string.IsNullOrWhiteSpace(operation.Description) ? $"Run {operation.Name} on {componentTitle ?? componentId.Value}." : operation.Description.Trim();
+        _name = BuildToolName(appId, operation.Name);
+        _description = string.IsNullOrWhiteSpace(operation.Description) ? $"Run {operation.Name} on {componentTitle ?? appId}." : operation.Description.Trim();
         _jsonSchema = ParseSchema(operation.ParametersJson, _logger);
     }
 
-    public ComponentId ComponentId => _componentId;
+    public string AppId => _appId;
     public OperationSpec Operation => _operation;
     public override string Name => _name;
     public override string Description => _description;
@@ -70,7 +69,7 @@ internal sealed partial class OperationTool : AIFunction
         {
             var brain = _edge!.Current!.Brain;
             var windowOpenUri = await TryPrepareStudioWindowAsync(brain, payload, cancellationToken).ConfigureAwait(false);
-            var screen = _proxies.Get<IScreen>(new NeuronId(brain, _componentId.Value, "default"));
+            var screen = _proxies.Get<IScreen>(new NeuronId(brain, _appId, "default"));
             await screen.Dispatch(new Command(".", ResolveSignalAlias(_operation), BuildSignalPayload(_operation, argsJson))).ConfigureAwait(false);
             var summary = SummarizeView(await screen.Read().ConfigureAwait(false));
             if (string.IsNullOrWhiteSpace(summary))

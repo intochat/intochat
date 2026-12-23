@@ -4,7 +4,6 @@ using System.Text.Json;
 using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Sealing;
-using IntoChat.Components;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
@@ -23,7 +22,7 @@ namespace IntoChat.Tests.Unit.Kernel;
 [NeuronAlias("facts.kernel.relay.note"), DefaultNeuronType("facts.kernel.relay.note")]
 public interface IKernelRelayEcho
 {
-    [Shared, ReadOnlyCall] Task<string> Echo(string text);
+    [Shared, Orleans.Concurrency.ReadOnly] Task<string> Echo(string text);
 }
 
 public sealed class KernelRelayEchoState;
@@ -31,7 +30,7 @@ public sealed class KernelRelayEchoState;
 [Neuron("facts.kernel.relay.note")]
 public sealed class KernelRelayEchoNeuron : Neuron<KernelRelayEchoState>, IKernelRelayEcho
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     public Task<string> Echo(string text) => Task.FromResult($"echo:{text}");
 }
 

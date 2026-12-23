@@ -20,7 +20,7 @@ public interface IDynamicScreen : IScreen
 
     Task<DynamicScreenComposeResult> Fork(string sourceScreenId, string? newTitle = null, ComposedViewSpec? overrideSpec = null);
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<ComposedViewSpec?> ReadSpec();
 }
 

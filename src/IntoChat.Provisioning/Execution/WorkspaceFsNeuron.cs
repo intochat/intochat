@@ -16,7 +16,6 @@ internal sealed class WorkspaceFsNeuron(MachineId? machineId = null) : Neuron, I
 
     private IHostAccess Access => Brain.Get<IHostAccess>($"{Id.Brain.Value}:{machineId?.Value ?? "local"}");
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public async Task<WorkspaceFileReadResult> Read(
         string path,
         int? startLine = null,
@@ -120,7 +119,6 @@ internal sealed class WorkspaceFsNeuron(MachineId? machineId = null) : Neuron, I
         return new WorkspaceFileEditResult(resolved, replacements, $"-{oldText}\n+{newText}");
     }
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public async Task<string[]> Glob(string pattern, string? root = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
@@ -146,7 +144,6 @@ internal sealed class WorkspaceFsNeuron(MachineId? machineId = null) : Neuron, I
         return [.. matches];
     }
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public async Task<WorkspaceGrepResult> Grep(
         string pattern,
         string? path = null,

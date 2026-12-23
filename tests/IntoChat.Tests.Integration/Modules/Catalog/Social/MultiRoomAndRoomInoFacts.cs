@@ -1,4 +1,4 @@
-using IntoChat.Components;
+using IntoChat.Access;
 using IntoChat.Testing;
 using IntoChat.UI;
 using IntoChat.Capabilities.Identity;
@@ -104,7 +104,7 @@ public sealed class MultiRoomAndRoomInoFacts
             ct: Ct);
         Assert.Equal(1, recording.CallCount);
         var lastRequest = Assert.Single(recording.Calls);
-        Assert.Contains("@Ino · Room only", lastRequest.Instructions, StringComparison.Ordinal);
+        Assert.Contains("@Ino Â· Room only", lastRequest.Instructions, StringComparison.Ordinal);
         Assert.Contains(lastRequest.Messages, m => m.AuthorName == alice.Account);
         Assert.Contains(lastRequest.Messages, m => m.AuthorName == bob.Account);
 

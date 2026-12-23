@@ -1,5 +1,3 @@
-using IntoChat.Components;
-
 namespace IntoChat.Units;
 
 [Signal("synapse.installed")]
@@ -13,6 +11,3 @@ public sealed record InstallDenied(string Alias, string PlanId, string Reason) :
 
 [Signal("synapse.retired")]
 public sealed record Retired(string Alias) : Signal;
-
-[Signal("component.bound")]
-public sealed record ComponentBound(ComponentId Component) : Signal;

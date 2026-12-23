@@ -15,10 +15,10 @@ public interface IScreenDirectory
 
     static string Key(string brainId) => $"{brainId}/main";
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<ScreenSummary[]> List();
 
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<ScreenSnapshot?> Read(string appId, string instanceId = "main");
 
     Task<ScreenActionResult> Act(string appId, string key, string? value = null, long? generation = null, string instanceId = "main");

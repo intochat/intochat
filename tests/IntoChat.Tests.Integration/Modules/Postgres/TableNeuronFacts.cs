@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using IntoChat.Components;
+using IntoChat.Access;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Modules.Apps;
@@ -74,8 +74,6 @@ public sealed class TableNeuronFacts
     [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
     public async Task ATableDefinedByAComponentNeuronIsOwnedByThatComponentAndSurvivesReactivation(NeuronRuntimeKind kind)
     {
-        IntoChat.Components.ComponentOwnerRegistry.Register(typeof(ComponentTableCallerNeuron), new ComponentId("app.customer-researcher"));
-
         await using var os = await JourneyOS.Start(
             kind,
             [.. Journey.SliceModules, typeof(ComponentTableCallerModule)],
@@ -204,7 +202,7 @@ public sealed class TableNeuronFacts
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             bob.Get<ITable>(id).Define(BookmarksSchema));
 
-        // ITableLifetime.Retire is [OneWayCall] on a non-[Shareable] contract: TestOS refuses synchronously,
+        // ITableLifetime.Retire is [Orleans.Concurrency.OneWay] on a non-[Shareable] contract: TestOS refuses synchronously,
         // while Silo refuses on the host grain without propagating the exception to the one-way caller.
         try
         {

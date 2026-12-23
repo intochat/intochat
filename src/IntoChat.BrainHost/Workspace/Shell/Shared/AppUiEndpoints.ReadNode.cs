@@ -1,6 +1,6 @@
 using DigitalBrain;
 using IntoChat.Access;
-using IntoChat.Components;
+using IntoChat.BrainHost.Runtime;
 using IntoChat.Confirmation;
 using IntoChat.Contracts;
 using IntoChat.Host.Kernel;

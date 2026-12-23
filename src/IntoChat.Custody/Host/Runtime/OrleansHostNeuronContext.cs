@@ -216,10 +216,15 @@ internal sealed class NeuronHopInvocationSink(IInvocationSink inner, NeuronId fr
         var carrier = ambient as ICallerCarrier ?? OrleansCallerAmbient.Instance;
         var current = (ambient ?? OrleansCallerAmbient.Instance).Current ?? OrleansCallerAmbient.Instance.Current;
         var next = current is not null
-            ? current.Hop(via: from, inside: true, component: IntoChat.Components.ComponentOwnerRegistry.Resolve(fromClass), from: from, fromClass: fromClass)
+            ? current.Hop(via: from, inside: true, software: ResolveSoftware(from), from: from, fromClass: fromClass)
             : Caller.OfKernel(from.Brain, via: from);
         return carrier.Enter(next);
     }
+
+    private static IntoChat.Software.SoftwareId? ResolveSoftware(NeuronId from)
+        => from.Type.StartsWith("app.", StringComparison.Ordinal) && from.Type.Length > 4
+            ? new IntoChat.Software.SoftwareId("intochat", from.Type["app.".Length..])
+            : null;
 }
 
 internal sealed class HostNeuronWires : IWires

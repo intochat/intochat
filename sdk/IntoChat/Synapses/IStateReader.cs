@@ -6,6 +6,6 @@ namespace IntoChat.Units;
 [NeuronAlias("synapse.state")]
 public interface IStateReader
 {
-    [ReadOnlyCall]
+    [Orleans.Concurrency.ReadOnly]
     Task<JsonElement> Read(string alias);
 }

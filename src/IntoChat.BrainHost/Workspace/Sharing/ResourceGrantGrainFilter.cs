@@ -22,7 +22,7 @@ internal sealed class ResourceGrantGrainFilter(
                 ?? throw new UnauthorizedAccessException($"Cross-brain call to '{target.Id}' requires an account.");
 
             var role = await grants.GetRoleAsync(target.Id, new AccountId(grantee)).ConfigureAwait(true);
-            if (role is AccessRole.Viewer && !context.InterfaceMethod.IsDefined(typeof(ReadOnlyCallAttribute), inherit: false))
+            if (role is AccessRole.Viewer && !context.InterfaceMethod.IsDefined(typeof(Orleans.Concurrency.ReadOnlyAttribute), inherit: false))
             {
                 throw new UnauthorizedAccessException($"Editor role required on '{target.Id}' for '{grantee}'.");
             }

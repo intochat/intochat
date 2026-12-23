@@ -1,6 +1,6 @@
 using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
-using IntoChat.Components;
+using IntoChat.Access;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context.Signals;
 using IntoChat.UI;

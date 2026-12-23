@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Reflection;
-using IntoChat.Components;
 using IntoChat.Contracts;
 using IntoChat.UI;
 
@@ -30,7 +29,6 @@ public sealed record AppBundle(
         Dictionary<string, string>? files = null)
     {
         var type = typeof(TApp);
-        ScreenOperationsCatalog.RegisterScreenType(type);
         var baseManifest = FromScreenAttribute(type, name);
         var manifest = baseManifest with
         {
@@ -44,26 +42,7 @@ public sealed record AppBundle(
             SideWidth = sideWidth ?? baseManifest.SideWidth,
             Studio = studio || baseManifest.Studio,
         };
-        if (operations is { Length: > 0 })
-        {
-            RegisterOperations(type, name, manifest.Title, operations);
-        }
-
         return new AppBundle(name, version, manifest, spec, files ?? new Dictionary<string, string>(StringComparer.Ordinal), type.AssemblyQualifiedName);
-    }
-
-    private static void RegisterOperations(Type type, string name, string title, AppOperation[] operations)
-    {
-        var componentId = new ComponentId("app." + name);
-        var signalMap = ScreenSignals.For(type);
-        var specs = operations.Select(op =>
-        {
-            var alias = op.Name.Contains('.', StringComparison.Ordinal) ? op.Name : $"{name}.{op.Name}";
-            var signalType = signalMap.GetValueOrDefault(alias) ?? signalMap.GetValueOrDefault(op.Name);
-            var paramsJson = signalType is not null ? ToolSchemas.SchemaJsonOf(signalType) : null;
-            return new OperationSpec(op.Name, op.Description, signalType, paramsJson, signalType is not null ? alias : null);
-        }).ToArray();
-        ScreenOperationsCatalog.Register(componentId, title, specs);
     }
 
     public static AppManifest FromScreenAttribute(Type type, string fallbackName)
