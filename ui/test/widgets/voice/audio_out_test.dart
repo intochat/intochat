@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_soloud/flutter_soloud.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/src/widgets/voice/audio_out.dart';
+import 'package:intochat_os_flutter_shell/src/media/audio_out.dart';
 
 final class _FakeSoLoudBackend implements SoLoudBackend {
   @override

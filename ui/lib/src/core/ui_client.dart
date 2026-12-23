@@ -5,13 +5,13 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import '../generated/node_models.dart';
-import '../widgets/voice/talk_socket.dart';
+import '../nodes/node_models.g.dart';
+import '../media/talk_socket.dart';
 import 'basic_credentials.dart';
 import 'cookie_http_client.dart';
 import 'host_environment.dart';
 import 'journal_tail_client.dart';
-import '../generated/wire_models.dart';
+import '../wire/wire_models.g.dart';
 import 'models/domain_models.dart';
 
 import 'models/ui_wire_models.dart';
@@ -23,7 +23,7 @@ import 'session_http_client_io.dart'
     if (dart.library.js_interop) 'session_http_client_web.dart'
     as transport;
 
-export '../generated/wire_models.dart';
+export '../wire/wire_models.g.dart';
 export 'models/domain_models.dart';
 export 'models/wire_model_extensions.dart';
 
