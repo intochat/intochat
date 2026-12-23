@@ -125,7 +125,7 @@ abstract final class IntoChatOSHostEnv {
       return ShellMode.hostOs;
     }
     if (isWebOverride ?? kIsWeb) {
-      return ShellMode.sovereignBareMetal;
+      return ShellMode.hostOs;
     }
     final process = processEnvironment ?? process_env.readProcessEnvironment();
     if (isSovereignBareMetal(processEnvironment: process)) {

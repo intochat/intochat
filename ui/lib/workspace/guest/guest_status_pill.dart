@@ -5,6 +5,21 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 export 'download_app_modal.dart';
 
+bool resolveIsGuestSession({
+  bool? isGuest,
+  bool? isEphemeral,
+  bool? clientIsGuest,
+  String? principalId,
+  String? brainId,
+}) {
+  if (isGuest == true || isEphemeral == true || clientIsGuest == true) {
+    return true;
+  }
+  final p = principalId?.trim().toLowerCase() ?? '';
+  final b = brainId?.trim().toLowerCase() ?? '';
+  return p.startsWith('guest:') || b.startsWith('guest-');
+}
+
 String formatGuestRemaining(Duration? remaining) {
   if (remaining == null) return '24h';
   if (remaining <= Duration.zero) return 'Expiring';

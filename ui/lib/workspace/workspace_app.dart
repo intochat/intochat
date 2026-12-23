@@ -7,9 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
 import '../host/console/command_palette.dart';
-import '../host/host_chat_first_shell.dart';
+import '../host/chat_first_shell.dart';
 import 'guest/guest_status_pill.dart';
-import 'profile/account_profile_button.dart';
 import '../src/calls/call_api.dart';
 import '../src/calls/call_overlay_shell.dart';
 import 'app_surface_factory.dart';
@@ -134,10 +133,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
   BarLayout _barLayout = BarLayout.floatingGlass;
   ThemeMode? _themeMode;
   IcStylePreset? _presetOverride;
-  final DesktopTone _desktopTone = DesktopTone.cream;
-  final bool _showBarNotifications = true;
-  final bool _showBarCompute = true;
-  final bool _showBarClock = true;
   Uri? _pendingLocation;
   String? _departureRefusal;
   int _surfaceReloadEpoch = 0;
