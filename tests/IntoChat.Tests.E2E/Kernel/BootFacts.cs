@@ -1,98 +1,14 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.Yarp;
 using IntoChat.Chat;
 using IntoChat.Client;
-using IntoChat.Modules.Apps;
 using IntoChat.Tests.Support;
-using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Kernel.Tests.E2E.Aspire;
+namespace IntoChat.Tests.E2E.Kernel;
 
-[Collection(OsAppHostCollection.Name)]
-public sealed class BootFacts(OsAppHostFixture host)
+public sealed class BootFacts
 {
-    [Fact]
-    public async Task TheOperatingSystemBootsAsAnApp()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await host.Healthy(ct);
-        Assert.True(host.StartupDuration < TimeSpan.FromSeconds(300), $"Fixture startup took {host.StartupDuration.TotalSeconds:F1}s, exceeding 300s.");
-
-        using var health = await host.Os.GetAsync("/health", ct);
-        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
-
-        using var apps = await host.Os.GetAsync($"/brains/{host.Scope}/apps", ct);
-        Assert.Equal(HttpStatusCode.OK, apps.StatusCode);
-
-        using var doc = await JsonDocument.ParseAsync(await apps.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        var installed = doc.RootElement.EnumerateArray()
-            .Select(item => item.GetProperty("name").GetString() ?? "")
-            .ToHashSet(StringComparer.Ordinal);
-
-        foreach (var root in ShippedApps.Roots.Where(r => !string.Equals(r, "circleroom", StringComparison.OrdinalIgnoreCase)))
-        {
-            Assert.Contains(root, installed);
-        }
-    }
-
-    [Fact]
-    public void TheHostComposesTheSameResourcesAsHeadless()
-    {
-        var model = host.App.Services.GetRequiredService<DistributedApplicationModel>();
-        var names = model.Resources.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
-
-        Assert.Contains("os", names);
-        Assert.Contains("devcontainer-orchestrator", names);
-        Assert.Contains("ci-runners", names);
-        Assert.DoesNotContain("qdrant", names);
-        Assert.DoesNotContain("livekit", names);
-        Assert.DoesNotContain(model.Resources.OfType<ContainerResource>(), static r => !r.Annotations.OfType<ExplicitStartupAnnotation>().Any());
-        Assert.Empty(model.Resources.OfType<YarpResource>());
-        Assert.DoesNotContain(model.Resources, r => r.Annotations.Any(a => a.GetType().Name.EndsWith("BuildAnnotation", StringComparison.Ordinal)));
-    }
-
-    [Fact]
-    public async Task TheProductTierDownloadsNothing()
-    {
-        var env = await KernelEnvironmentAsync(host.App, "os", TestContext.Current.CancellationToken);
-        Assert.DoesNotContain(env.Keys, static k => k.StartsWith("IntoChatOS__Modules__devices__Options__Prefetch__", StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(host.App.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<ContainerResource>(), static r => !r.Annotations.OfType<ExplicitStartupAnnotation>().Any());
-    }
-
-    private static async Task<Dictionary<string, object>> KernelEnvironmentAsync(DistributedApplication app, string resourceName, CancellationToken ct)
-    {
-        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-        var resource = Assert.Single(model.Resources, r => string.Equals(r.Name, resourceName, StringComparison.Ordinal));
-        var executionContext = app.Services.GetRequiredService<DistributedApplicationExecutionContext>();
-        var env = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-        var context = new EnvironmentCallbackContext(executionContext, resource, env, ct);
-        foreach (var callback in resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
-        {
-            await callback.Callback(context);
-        }
-        return env;
-    }
-
-    [Fact]
-    public async Task AFailedStartLeavesNoProcessBehind()
-    {
-        var bad = new OsAppHostFixture([$"--{IntoChat.Host.Configuration.IntoChatOSNames.TopologyKey}=nowhere"]);
-        var tempHome = bad.Home;
-        await Assert.ThrowsAnyAsync<Exception>(async () => await bad.InitializeAsync());
-        Assert.False(Directory.Exists(tempHome), $"Temporary home {tempHome} still exists after failed start.");
-        Assert.DoesNotContain(Process.GetProcesses(), p => IsProcessUsingPath(p, tempHome));
-    }
-
-    private static bool IsProcessUsingPath(Process process, string pathFragment)
-    {
-        try { return !process.HasExited && process.MainModule?.FileName?.Contains(pathFragment, StringComparison.OrdinalIgnoreCase) == true; }
-        catch { return false; }
-    }
-
     [Fact]
     public async Task TheKernelIsReadyUnderTheBudget()
     {

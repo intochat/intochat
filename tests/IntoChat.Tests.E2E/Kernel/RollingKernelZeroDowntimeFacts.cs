@@ -4,16 +4,8 @@ using IntoChat.Aspire.Hosting;
 using IntoChat.Tests.E2E.Support;
 using IntoChat.Tests.Support;
 
-namespace IntoChat.Kernel.Tests.E2E.Aspire;
+namespace IntoChat.Tests.E2E.Kernel;
 
-/// <summary>
-/// M7 Adversarial Gate (#1033) for multi-replica YARP gateway + <c>roll-kernel</c>:
-/// <list type="number">
-/// <item>Continuous concurrent <c>/mcp</c> requests across real YARP + live <c>os-a</c>/<c>os-b</c> replicas during <c>roll-kernel</c> (<c>os-b</c> -&gt; 8s drain -&gt; <c>os-a</c>) prove 0 dropped/failed calls (100% 200 OK).</item>
-/// <item>Poisoned <c>os-b</c> startup triggers automatic rollback within 15s back onto the reverted staged pointer (<c>os-b</c> restored to healthy 200, <c>os-a</c> untouched, 0 dropped <c>/mcp</c> calls).</item>
-/// <item>Reproduces <c>StagedKernelStore.FindDefaultBuildOutputDirectory</c> failing to resolve <c>artifacts/bin/IntoChat.Kernel/release</c> under <c>UseArtifactsOutput=true</c>.</item>
-/// </list>
-/// </summary>
 public sealed class RollingKernelZeroDowntimeFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -32,7 +24,6 @@ public sealed class RollingKernelZeroDowntimeFacts
         await using var cluster = await SovereignYarpKernelCluster.StartAsync(stagingRoot, Ct);
         using var trafficClient = new HttpClient { BaseAddress = cluster.GatewayUri, Timeout = TimeSpan.FromSeconds(10) };
 
-        // Baseline check: both instances ready & scorecard 200 through YARP.
         Assert.Equal(HttpStatusCode.OK, (await trafficClient.GetAsync("/_instances/os-a/ready", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await trafficClient.GetAsync("/_instances/os-b/ready", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await trafficClient.GetAsync("/ai/gi/scorecard", Ct)).StatusCode);
@@ -70,7 +61,6 @@ public sealed class RollingKernelZeroDowntimeFacts
         Assert.True(report.OsATouched);
         Assert.Equal(["os-b", "os-a"], op.RestartOrder);
 
-        // Both replicas now run new PIDs from rev-2222222.
         Assert.NotEqual(initialOsBPid, cluster.GetProcessId("os-b"));
         Assert.NotEqual(initialOsAPid, cluster.GetProcessId("os-a"));
         Assert.Equal("rev-2222222", StagedKernelStore.ReadInstancePointer(stagingRoot, "os-a")?.Revision);
@@ -78,7 +68,6 @@ public sealed class RollingKernelZeroDowntimeFacts
         Assert.Equal(HttpStatusCode.OK, (await trafficClient.GetAsync("/_instances/os-a/ready", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await trafficClient.GetAsync("/_instances/os-b/ready", Ct)).StatusCode);
 
-        // Zero dropped or non-200 MCP requests across the entire rolling upgrade.
         Assert.True(loadMetrics.TotalRequests >= 20, $"Expected at least 20 continuous /mcp requests, observed {loadMetrics.TotalRequests}.");
         Assert.Equal(0, loadMetrics.FailedRequests);
         Assert.Equal(loadMetrics.TotalRequests, loadMetrics.SucceededRequests);
@@ -134,7 +123,6 @@ public sealed class RollingKernelZeroDowntimeFacts
         Assert.Equal("rev-1111111", report.PreviousRevision);
         Assert.Equal(["os-b", "os-b"], op.RestartOrder);
 
-        // os-a MUST remain untouched (identical PID and pointer), while os-b reverted to rev-1111111 and is healthy 200.
         Assert.Equal(initialOsAPid, cluster.GetProcessId("os-a"));
         Assert.NotEqual(initialOsBPid, cluster.GetProcessId("os-b"));
         Assert.Equal("rev-1111111", StagedKernelStore.ReadInstancePointer(stagingRoot, "os-a")?.Revision);
@@ -142,10 +130,8 @@ public sealed class RollingKernelZeroDowntimeFacts
         Assert.Equal(HttpStatusCode.OK, (await trafficClient.GetAsync("/_instances/os-a/ready", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await trafficClient.GetAsync("/_instances/os-b/ready", Ct)).StatusCode);
 
-        // Poisoned os-b failure + rollback completed within bounded budget (~15s probe + fast restart).
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(45), $"Rollback cycle took too long: {sw.Elapsed}.");
 
-        // Zero dropped or non-200 MCP requests throughout poisoned rollout & rollback.
         Assert.True(loadMetrics.TotalRequests >= 20, $"Expected at least 20 continuous /mcp requests, observed {loadMetrics.TotalRequests}.");
         Assert.Equal(0, loadMetrics.FailedRequests);
         Assert.Equal(loadMetrics.TotalRequests, loadMetrics.SucceededRequests);
