@@ -10,6 +10,7 @@ public sealed class SpacesPackage : ISoftware
         Isolation = SoftwareIsolation.SandboxScript,
         AllowOsNativeFallback = true,
         ProvidesNeuronAliases = ["ISpace"],
+        Requires = [new SoftwareId("intochat", "chat")],
         Scripts = ["scripts/spaces.cs"],
     };
 }

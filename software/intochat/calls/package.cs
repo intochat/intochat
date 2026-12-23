@@ -14,7 +14,11 @@ public sealed class CallsPackage : ISoftware
             ExplicitStart: true,
             OptionsSection: "IntoChatOS:Modules:media:Options"),
         ProvidesNeuronAliases = ["ICall"],
-        Requires = [new SoftwareId("livekit", "livekit")],
+        Requires =
+        [
+            new SoftwareId("livekit", "livekit"),
+            new SoftwareId("intochat", "chat"),
+        ],
         Scripts = ["scripts/live-transcribe.cs"],
     };
 }
