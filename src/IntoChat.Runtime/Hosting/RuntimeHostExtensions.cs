@@ -199,9 +199,6 @@ public static class RuntimeHostExtensions
         }
 #endif
         _ = silo.AddIntoChatOS(modules);
-        SecretsBackendHosting.AddSecretsBackend(silo.Services, silo.Configuration);
-        SecretsBackendHosting.AddOnePasswordCredentialVault(silo.Services, silo.Configuration);
-        SecretsBackendHosting.AddVaultwardenCredentialVault(silo.Services, silo.Configuration);
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppStorageHook, IntoChat.Modules.Postgres.Tables.TableStorageHook>());
         silo.Services.TryAddSingleton<IConsentedFolderRootProvider, IntoChat.Host.Execution.HostAccessRootProvider>();
         _ = silo.AddIntoChatOSConnections();

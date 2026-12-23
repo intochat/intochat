@@ -7,7 +7,7 @@ using IntoChat.Host.Custody;
 
 namespace IntoChat.Host.Vault;
 
-public sealed class SecretEnvelope(IMasterKeyCustody custody) : ISecretSealer, IBrainSecretSealer
+public sealed class SecretEnvelope(IMasterKeyCustody custody) : ISecretSealer
 {
     private const string LocalAccount = "local";
     private const string OwnerKeysContext = "DigitalBrain.OwnerKeys.v4";

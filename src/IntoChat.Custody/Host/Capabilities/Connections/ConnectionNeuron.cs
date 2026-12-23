@@ -25,7 +25,6 @@ public abstract class ConnectionNeuron<TState> : Neuron<TState>, IConnection, IC
     protected string FullKey => $"{Id.Brain.Value}/{Id.Key}";
     protected IServiceProvider ServiceProvider => Seat.Services;
     private ISecretSealer Sealer => GetRequiredService<ISecretSealer>();
-    private IBrainSecretSealer? BrainSealer => GetService<IBrainSecretSealer>();
     private TimeProvider Clock => GetService<TimeProvider>() ?? Context.Time;
     private ConnectorDefinition Connector => GetRequiredService<IReadOnlyList<ConnectorDefinition>>()
         .FirstOrDefault(c => c.Id == Address.ConnectorId) ?? throw new InvalidOperationException($"No composed module declares connector '{Address.ConnectorId}'.");
@@ -136,10 +135,8 @@ public abstract class ConnectionNeuron<TState> : Neuron<TState>, IConnection, IC
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         RequireNotAppCaller();
         if (State.Secrets.Count == 0) { return new(StringComparer.Ordinal); }
-        var part = BrainSealer;
-        await Check("ExportFor", new BrainSealerIsAvailable(part is not null));
         var reSealed = new Dictionary<string, SealedSecret>(State.Secrets.Count, StringComparer.Ordinal);
-        foreach (var (name, secret) in State.Secrets) { reSealed[name] = await part!.Seal(brainId, name, Sealer.Open(secret)); }
+        foreach (var (name, secret) in State.Secrets) { reSealed[name] = await Sealer.Seal(brainId, name, Sealer.Open(secret)); }
         return reSealed;
     }
 
@@ -219,9 +216,9 @@ public abstract class ConnectionNeuron<TState> : Neuron<TState>, IConnection, IC
         return new(value ?? throw new InvalidOperationException("The connection holds no credential."), refresh);
     }
 
-    private async Task<string> OpenSecret(SealedSecret secret) => BrainSeal.IsBrainSealed(secret) && BrainSealer is { } part ? await part.Open(Address.Brain.Value, secret) : Sealer.Open(secret);
-    private bool BrainSealed => BrainSealer is not null && State.Secrets.Values.Any(BrainSeal.IsBrainSealed);
-    private async Task<SealedSecret> SealAsync(string name, string plaintext) => BrainSealed && BrainSealer is { } part ? await part.Seal(Address.Brain.Value, name, plaintext) : Sealer.Seal(name, plaintext);
+    private async Task<string> OpenSecret(SealedSecret secret) => BrainSeal.IsBrainSealed(secret) ? await Sealer.Open(Address.Brain.Value, secret) : Sealer.Open(secret);
+    private bool BrainSealed => State.Secrets.Values.Any(BrainSeal.IsBrainSealed);
+    private async Task<SealedSecret> SealAsync(string name, string plaintext) => BrainSealed ? await Sealer.Seal(Address.Brain.Value, name, plaintext) : Sealer.Seal(name, plaintext);
     private ConnectionAddress ResolveAddress() { var address = ConnectionAddress.Parse(FullKey); return address.ConnectorId == Id.Type ? address : throw new ArgumentException("A connection key must name the connector this neuron serves.", "key"); }
     private Task RequireAuthMethod(string operation, string authMethodId) => Check(operation, new AuthMethodIsOffered(Address.ConnectorId, authMethodId, Connector.AuthMethods.Contains(authMethodId, StringComparer.Ordinal)));
     private void RequireMember() => IntoChat.Host.Runtime.OrleansCallerAmbient.RequireBrainMember(Address.Brain.Value, $"Only a member of the owning brain can manage connection {Address.ConnectorId}/{Address.ConnectionId}.");
