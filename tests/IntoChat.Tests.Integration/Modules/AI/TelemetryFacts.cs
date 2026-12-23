@@ -29,7 +29,7 @@ public sealed class TelemetryFacts
             .BuildServiceProvider();
         // No request scope, identity, profile or classification: the host setting is sufficient,
         // including for a singleton client used repeatedly by background application neurons.
-        using var client = AIClients.BuildChatPipeline(services, true, name, Client(), useFunctionInvocation: false);
+        using var client = IntoChat.Modules.AI.Models.ProviderClientBuilder.BuildChatPipeline(services, true, name, Client(), useFunctionInvocation: false);
         ChatMessage[] messages = [new(ChatRole.User, "capture-prompt-canary"),
             new(ChatRole.Tool, [new FunctionResultContent("call-1", "capture-tool-canary")])];
         for (var call = 0; call < 2; call++)

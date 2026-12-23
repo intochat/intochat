@@ -26,7 +26,7 @@ internal sealed partial class ProviderClientBuilder
         AiProvider.AzureFoundry;
 
     private readonly IServiceProvider? _services;
-    private readonly IOptionsMonitor<AIOptions>? _options;
+    private readonly IOptionsMonitor<AiRuntimeOptions>? _options;
     private readonly IAiCredentials? _credentials;
     private readonly IConfiguration? _configuration;
     private readonly ProviderPublicEndpoints? _publicEndpoints;
@@ -38,7 +38,7 @@ internal sealed partial class ProviderClientBuilder
 
     internal ProviderClientBuilder(
         IServiceProvider services,
-        IOptionsMonitor<AIOptions> options,
+        IOptionsMonitor<AiRuntimeOptions> options,
         LocalRuntimeInventory inventory,
         AzureFoundryProviderFactory? foundryFactory = null,
         ILoggerFactory? loggerFactory = null)
@@ -98,13 +98,13 @@ internal sealed partial class ProviderClientBuilder
             ? new BrainAwareCredentials(DeploymentCredentials, keys, brainId)
             : DeploymentCredentials;
 
-    internal async Task<ProviderReadiness> ReadReadinessAsync(AIOptions configuration, IAiCredentials credentials, CancellationToken ct)
+    internal async Task<ProviderReadiness> ReadReadinessAsync(IAiCredentials credentials, CancellationToken ct)
     {
         var configured = ImmutableHashSet.CreateBuilder<AiProvider>();
         foreach (var provider in LocalRuntimeInventory.CloudChatProviders)
         {
             if (HasHostChatClient && provider is AiProvider.Antigravity or AiProvider.ClaudeCli or AiProvider.CodexCli) { continue; }
-            if (await ProviderFactoryRegistry.IsConfiguredAsync(provider, configuration, credentials, ct).ConfigureAwait(false))
+            if (await ProviderFactoryRegistry.IsConfiguredAsync(provider, credentials, ct).ConfigureAwait(false))
             {
                 configured.Add(provider);
             }
@@ -120,7 +120,6 @@ internal sealed partial class ProviderClientBuilder
         ModelDecisionPolicy.ValidateRevision(resolved);
 
         var services = _services ?? throw new InvalidOperationException("Creating chat clients requires an IServiceProvider.");
-        _ = services.GetService<ProviderExecutionLimiter>()?.Bound(new ChatOptions { MaxOutputTokens = resolved.MaxOutputTokens });
         if (resolved.Provider == AiProvider.Host) { return ResolveHostChatClient(services, brainId); }
         if (resolved.Provider == AiProvider.Device)
         {
@@ -130,8 +129,46 @@ internal sealed partial class ProviderClientBuilder
 
         var pinned = PinResolvedOptions(await BuildNonHostInnerClientAsync(services, brainId, resolved, ct).ConfigureAwait(false), resolved);
         ct.ThrowIfCancellationRequested();
-        return AIClients.BuildChatPipeline(services, !invokesTools || resolved.Capabilities.HasFlag(Abilities.Tools),
-            resolved.Provider.ToString(), pinned, resolved.Provider.ToString(), resolved.Model, invokesTools, invokesTools, _loggerFactory);
+        var needsToolRecovery = resolved.Provider is AiProvider.ClaudeCli or AiProvider.CodexCli;
+        return BuildChatPipeline(services, !invokesTools || resolved.Capabilities.HasFlag(Abilities.Tools),
+            resolved.Provider.ToString(), pinned, invokesTools, invokesTools, needsToolRecovery, _loggerFactory);
+    }
+
+    internal static IChatClient BuildChatPipeline(
+        IServiceProvider provider,
+        bool supportsTools,
+        string telemetryName,
+        IChatClient innerClient,
+        bool rejectUnsupportedTools = false,
+        bool useFunctionInvocation = true,
+        bool useToolCallRecovery = false,
+        ILoggerFactory? loggerFactory = null)
+    {
+        var configuration = provider.GetService<IOptions<AiRuntimeOptions>>()?.Value;
+        var resolvedLoggerFactory = loggerFactory ?? provider.GetService<ILoggerFactory>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance;
+        var pipeline = new ChatClientBuilder(innerClient);
+        if (!supportsTools)
+        {
+            pipeline = pipeline.Use(async (messages, options, next, cancellationToken) =>
+            {
+                if (options?.Tools is { Count: > 0 })
+                {
+                    if (rejectUnsupportedTools) { throw new InvalidOperationException("The pinned model does not declare tool support."); }
+                    options = options.Clone();
+                    options.Tools = null;
+                    options.ToolMode = null;
+                }
+                await next(messages, options, cancellationToken).ConfigureAwait(false);
+            });
+        }
+        if (useToolCallRecovery) { pipeline = pipeline.Use(inner => new Agents.ToolCallRecoveryChatClient(inner)); }
+        if (useFunctionInvocation) { pipeline = pipeline.UseFunctionInvocation(); }
+        return pipeline
+            .UseOpenTelemetry(
+                loggerFactory: resolvedLoggerFactory,
+                sourceName: $"IntoChat.Modules.AI.{telemetryName}",
+                configure: t => t.EnableSensitiveData = configuration?.EnableSensitiveTelemetry ?? false)
+            .Build(provider);
     }
 
     internal Task<AudioClientResolution<ISpeechToTextClient>> CreateSpeechToTextResolutionAsync(
@@ -146,14 +183,16 @@ internal sealed partial class ProviderClientBuilder
         string brain, ModelCard card, string telemetrySource, CancellationToken ct)
         => ProviderMediaClientBuilder.CreateRealtimeResolutionAsync(this, brain, card, telemetrySource, ct);
 
-    internal AIOptions CurrentOptions()
+    internal AiRuntimeOptions CurrentOptions()
     {
         if (_options is not null) { return _options.CurrentValue; }
-        if (_configuration is null) { return new AIOptions(); }
-        var opts = _configuration.GetModuleOptions<AIOptions>(AIModule.ModuleName);
-        opts.EgressHost = EgressHosting.HostOf(_configuration);
-        return opts;
+        if (_configuration is null) { return new AiRuntimeOptions(); }
+        return _configuration.GetModuleOptions<AiRuntimeOptions>(AIModule.ModuleName);
     }
+
+    internal EgressHost CurrentEgressHost()
+        => _services?.GetService<EgressHost>()
+            ?? (_configuration is not null ? EgressHosting.HostOf(_configuration) : EgressHost.Hosted);
 
     private static IChatClient ResolveHostChatClient(IServiceProvider services, string? brainId)
     {

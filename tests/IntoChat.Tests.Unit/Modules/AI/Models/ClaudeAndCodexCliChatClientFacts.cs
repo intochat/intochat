@@ -1,7 +1,8 @@
 using IntoChat.Host.Execution;
 using IntoChat.Modules.AI;
-using IntoChat.Modules.AI.Clients;
+using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Models.Cli;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -34,7 +35,8 @@ public sealed class ClaudeAndCodexCliChatClientFacts
     {
         HostProcessRequest? captured = null;
         var json = """{"result":"<tool_call>{\"name\":\"fs_read\",\"arguments\":{\"path\":\"a.cs\"}}</tool_call>","session_id":"sess-42","usage":{"input_tokens":12,"cache_read_input_tokens":8,"output_tokens":6}}""";
-        using var client = new ClaudeCliChatClient(
+        using var inner = new CliChatClient(
+            CliSpecs.Claude,
             "claude-sonnet-4-6",
             "medium",
             processRunner: (req, _) =>
@@ -43,6 +45,7 @@ public sealed class ClaudeAndCodexCliChatClientFacts
                 return Task.FromResult(new HostProcessResult(0, json, string.Empty));
             },
             executableResolver: static name => name);
+        using var client = new ToolCallRecoveryChatClient(inner);
 
         var tool = AIFunctionFactory.Create((string path) => path, "fs_read", "Read a file");
         var resp = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "Read a.cs")], new ChatOptions { Tools = [tool] }, Ct);
@@ -62,7 +65,8 @@ public sealed class ClaudeAndCodexCliChatClientFacts
     public async Task ClaudeCliChatClientUsesStdinForLargePromptsAndResumesWarmSession()
     {
         var requests = new List<HostProcessRequest>();
-        using var client = new ClaudeCliChatClient(
+        using var client = new CliChatClient(
+            CliSpecs.Claude,
             "claude-sonnet-4-6",
             processRunner: (req, _) =>
             {
@@ -89,7 +93,8 @@ public sealed class ClaudeAndCodexCliChatClientFacts
             """{"type":"thread.started","thread_id":"thr-99"}""",
             """{"type":"item.completed","item":{"type":"agent_message","text":"Done from Codex"}}""",
             """{"type":"turn.completed","usage":{"input_tokens":30,"cached_input_tokens":10,"output_tokens":15}}""");
-        using var client = new CodexCliChatClient(
+        using var client = new CliChatClient(
+            CliSpecs.Codex,
             "o4-mini", "low", workingDirectory: @"E:\repo",
             processRunner: (req, _) => { captured = req; return Task.FromResult(new HostProcessResult(0, jsonl, string.Empty)); },
             executableResolver: static name => name);
@@ -108,7 +113,8 @@ public sealed class ClaudeAndCodexCliChatClientFacts
     [Fact]
     public async Task CodexCliChatClientThrowsOnNonZeroExit()
     {
-        using var failing = new CodexCliChatClient(
+        using var failing = new CliChatClient(
+            CliSpecs.Codex,
             processRunner: static (_, _) => Task.FromResult(new HostProcessResult(2, string.Empty, "codex login required")),
             executableResolver: static name => name);
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => failing.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")], cancellationToken: Ct));

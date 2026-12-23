@@ -110,7 +110,7 @@ public sealed class RuntimeCatalogFacts
         {
             services.AddSingleton<ILocalRuntime>(runtime);
         }
-        AIClients.Add(services);
+        AIModule.RegisterAiClientDefaults(services);
         services.AddSingleton<ModelCatalog>();
 
         var provider = services.BuildServiceProvider();
@@ -315,7 +315,7 @@ public sealed class RuntimeCatalogFacts
         services.AddSingleton<IAiCredentials>(new FixedAiCredentials());
         services.AddSingleton<IPriceList, ModelPriceList>();
         services.AddSingleton<ILocalRuntime>(runtime);
-        AIClients.Add(services);
+        AIModule.RegisterAiClientDefaults(services);
         services.AddSingleton<ModelCatalog>();
 
         await using var sp = services.BuildServiceProvider();

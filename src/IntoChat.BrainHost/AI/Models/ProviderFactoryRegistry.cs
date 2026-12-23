@@ -1,5 +1,6 @@
 using System.ClientModel;
 using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Http;
 using IntoChat.Host.Execution;
 using IntoChat.Modules.AI.Models.Anthropic;
 using IntoChat.Modules.AI.Models.AzureFoundry;
@@ -26,13 +27,12 @@ internal static class ProviderFactoryRegistry
 
     internal static Task<bool> IsConfiguredAsync(
         AiProvider provider,
-        AIOptions configuration,
         IAiCredentials credentials,
         CancellationToken ct = default)
     {
         if (provider == AiProvider.AzureFoundry)
         {
-            return Foundry.IsConfigured(configuration, credentials, ct);
+            return Foundry.IsConfigured(credentials, ct);
         }
 
         if (provider is AiProvider.Antigravity or AiProvider.ClaudeCli or AiProvider.CodexCli)
@@ -62,31 +62,31 @@ internal static class ProviderFactoryRegistry
     internal static async Task<IChatClient> CreateChatClientAsync(
         AiProvider provider,
         string model,
-        AIOptions configuration,
+        EgressHost egressHost,
         IAiCredentials credentials,
         string? endpoint = null,
         CancellationToken ct = default)
     {
         return provider switch
         {
-            AiProvider.AzureFoundry => await Foundry.CreateChatClient(model, configuration, credentials, endpoint, ct).ConfigureAwait(false),
-            AiProvider.Anthropic => await CreateAnthropicChatClientAsync(model, configuration, credentials, endpoint, ct).ConfigureAwait(false),
+            AiProvider.AzureFoundry => await Foundry.CreateChatClient(model, egressHost, credentials, endpoint, ct).ConfigureAwait(false),
+            AiProvider.Anthropic => await CreateAnthropicChatClientAsync(model, egressHost, credentials, endpoint, ct).ConfigureAwait(false),
             AiProvider.OpenAI or AiProvider.Google or AiProvider.XAI or AiProvider.OpenRouter
-                => await CreateOpenAiChatClientAsync(provider, model, configuration, credentials, endpoint, ct).ConfigureAwait(false),
+                => await CreateOpenAiChatClientAsync(provider, model, egressHost, credentials, endpoint, ct).ConfigureAwait(false),
             _ => throw new NotSupportedException($"Provider '{provider}' does not have a registered cloud factory."),
         };
     }
 
     internal static async Task<IEmbeddingGenerator<string, Embedding<float>>> CreateEmbeddingGenerator(
         ModelCard card,
-        AIOptions configuration,
+        EgressHost egressHost,
         IAiCredentials credentials,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(card);
         if (card.Provider == AiProvider.AzureFoundry)
         {
-            return await Foundry.CreateEmbeddingGenerator(card, configuration, credentials, ct).ConfigureAwait(false);
+            return await Foundry.CreateEmbeddingGenerator(card, egressHost, credentials, ct).ConfigureAwait(false);
         }
 
         if (card.Provider == AiProvider.Anthropic)
@@ -94,22 +94,22 @@ internal static class ProviderFactoryRegistry
             throw new NotSupportedException("Anthropic does not provide embedding models.");
         }
 
-        var client = await CreateOpenAiClientAsync(card.Provider, configuration, credentials, null, ct).ConfigureAwait(false);
+        var client = await CreateOpenAiClientAsync(card.Provider, egressHost, credentials, null, ct).ConfigureAwait(false);
         return client.GetEmbeddingClient(card.Id.Value).AsIEmbeddingGenerator();
     }
 
     private static async Task<IChatClient> CreateAnthropicChatClientAsync(
         string model,
-        AIOptions configuration,
+        EgressHost egressHost,
         IAiCredentials credentials,
         string? endpoint,
         CancellationToken ct)
     {
         var integrationId = AiIntegrations.IdOf(AiProvider.Anthropic);
         var material = await credentials.MaterializeAsync(integrationId, ct).ConfigureAwait(false);
-        var uri = ResolveEndpoint(AiProvider.Anthropic, configuration, material.Snapshot, endpoint);
-        var baseUrl = ProviderEndpointHttp.Require(uri, configuration).OriginalString;
-        var httpClient = ProviderEndpointHttp.Client(configuration);
+        var uri = ResolveEndpoint(AiProvider.Anthropic, material.Snapshot, endpoint);
+        var baseUrl = ProviderEndpointHttp.Require(uri, egressHost).OriginalString;
+        var httpClient = ProviderEndpointHttp.Client(egressHost);
         return new AnthropicMessagesChatClient(
             httpClient,
             material.Values[AiIntegrations.ApiKeyField],
@@ -121,12 +121,12 @@ internal static class ProviderFactoryRegistry
     private static async Task<IChatClient> CreateOpenAiChatClientAsync(
         AiProvider provider,
         string model,
-        AIOptions configuration,
+        EgressHost egressHost,
         IAiCredentials credentials,
         string? endpoint,
         CancellationToken ct)
     {
-        var client = await CreateOpenAiClientAsync(provider, configuration, credentials, endpoint, ct).ConfigureAwait(false);
+        var client = await CreateOpenAiClientAsync(provider, egressHost, credentials, endpoint, ct).ConfigureAwait(false);
         var builder = new ChatClientBuilder(client.GetChatClient(model).AsIChatClient());
         if (provider is AiProvider.OpenAI && model.StartsWith("gpt-5.6", StringComparison.OrdinalIgnoreCase))
         {
@@ -139,35 +139,37 @@ internal static class ProviderFactoryRegistry
             });
         }
 
-        return builder.UseStreamingUsage().Build();
+        return builder
+            .ConfigureOptions(static options =>
+            {
+                options.AdditionalProperties ??= [];
+                options.AdditionalProperties.TryAdd("stream_options", new Dictionary<string, object?> { ["include_usage"] = true });
+            })
+            .Build();
     }
 
     private static async Task<OpenAIClient> CreateOpenAiClientAsync(
         AiProvider provider,
-        AIOptions configuration,
+        EgressHost egressHost,
         IAiCredentials credentials,
         string? pinnedEndpoint,
         CancellationToken ct)
     {
         var integrationId = AiIntegrations.IdOf(provider);
         var material = await credentials.MaterializeAsync(integrationId, ct).ConfigureAwait(false);
-        var endpoint = ResolveEndpoint(provider, configuration, material.Snapshot, pinnedEndpoint);
+        var endpoint = ResolveEndpoint(provider, material.Snapshot, pinnedEndpoint);
         var options = new OpenAIClientOptions
         {
             NetworkTimeout = RequestTimeout,
-            Endpoint = ProviderEndpointHttp.Require(endpoint, configuration),
-            Transport = ProviderEndpointHttp.Transport(configuration),
+            Endpoint = ProviderEndpointHttp.Require(endpoint, egressHost),
+            Transport = ProviderEndpointHttp.Transport(egressHost),
         };
         return new OpenAIClient(new ApiKeyCredential(material.Values[AiIntegrations.ApiKeyField]), options);
     }
 
-    private static Uri ResolveEndpoint(AiProvider provider, AIOptions configuration, IntegrationSnapshot snapshot, string? pinned)
-    {
-        var declared = configuration.Provider(provider).Endpoint is { Length: > 0 } value ? value : null;
-        return new Uri(pinned is { Length: > 0 }
+    private static Uri ResolveEndpoint(AiProvider provider, IntegrationSnapshot snapshot, string? pinned)
+        => new(pinned is { Length: > 0 }
             ? pinned
             : snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField)
-                ?? declared
                 ?? AiIntegrations.DefaultEndpointOf(provider));
-    }
 }

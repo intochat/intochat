@@ -2,6 +2,7 @@ using System.ClientModel;
 using System.ClientModel.Primitives;
 using Azure.Identity;
 using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Http;
 using Microsoft.Extensions.AI;
 using OpenAI;
 
@@ -29,39 +30,36 @@ internal sealed class AzureFoundryProviderFactory
 
     private static string IntegrationId => AiIntegrations.IdOf(AiProvider.AzureFoundry);
 
-    public async Task<bool> IsConfigured(AIOptions configuration, IAiCredentials credentials, CancellationToken cancellationToken = default)
+    public async Task<bool> IsConfigured(IAiCredentials credentials, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(credentials);
 
         var snapshot = await credentials.StatusOf(IntegrationId, cancellationToken).ConfigureAwait(false);
-        var rawEndpoint = snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField)
-            ?? configuration.AzureFoundry.Endpoint;
+        var rawEndpoint = snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField);
         if (!TryNormalizeEndpoint(rawEndpoint, out var normalized))
         {
             return false;
         }
 
-        return snapshot.Status == IntegrationStatus.Ready
-            || (configuration.AzureFoundry.UseEntraId && IsTrustedEntraHost(normalized));
+        return snapshot.Status == IntegrationStatus.Ready || IsTrustedEntraHost(normalized);
     }
 
-    public Task<IChatClient> CreateChatClient(ModelCard card, AIOptions configuration, IAiCredentials credentials, CancellationToken cancellationToken = default)
+    public Task<IChatClient> CreateChatClient(ModelCard card, EgressHost egressHost, IAiCredentials credentials, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(card);
-        return CreateChatClient(card.Id.Value, configuration, credentials, endpoint: null, cancellationToken);
+        return CreateChatClient(card.Id.Value, egressHost, credentials, endpoint: null, cancellationToken);
     }
 
     public async Task<IChatClient> CreateChatClient(
         string model,
-        AIOptions configuration,
+        EgressHost egressHost,
         IAiCredentials credentials,
         string? endpoint = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         var deployment = DeploymentNameOf(model);
-        var client = await CreateOpenAIClientAsync(configuration, credentials, endpoint, cancellationToken).ConfigureAwait(false);
+        var client = await CreateOpenAIClientAsync(egressHost, credentials, endpoint, cancellationToken).ConfigureAwait(false);
 
         return new ChatClientBuilder(client.GetChatClient(deployment).AsIChatClient())
             .ConfigureOptions(static options =>
@@ -70,34 +68,35 @@ internal sealed class AzureFoundryProviderFactory
                 {
                     options.ModelId = DeploymentNameOf(options.ModelId);
                 }
+                options.AdditionalProperties ??= [];
+                options.AdditionalProperties.TryAdd("stream_options", new Dictionary<string, object?> { ["include_usage"] = true });
             })
-            .UseStreamingUsage()
             .Build();
     }
 
     public async Task<IEmbeddingGenerator<string, Embedding<float>>> CreateEmbeddingGenerator(
         ModelCard card,
-        AIOptions configuration,
+        EgressHost egressHost,
         IAiCredentials credentials,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(card);
-        var client = await CreateOpenAIClientAsync(configuration, credentials, pinnedEndpoint: null, cancellationToken).ConfigureAwait(false);
+        var client = await CreateOpenAIClientAsync(egressHost, credentials, pinnedEndpoint: null, cancellationToken).ConfigureAwait(false);
         return client.GetEmbeddingClient(DeploymentNameOf(card.Id.Value)).AsIEmbeddingGenerator();
     }
 
     internal async Task<OpenAIClient> CreateOpenAIClientAsync(
-        AIOptions configuration,
+        EgressHost egressHost,
         IAiCredentials credentials,
         string? pinnedEndpoint = null,
         CancellationToken cancellationToken = default)
     {
-        var (endpoint, apiKey, policy) = await ResolveAuthAsync(configuration, credentials, pinnedEndpoint, brainId: null, cancellationToken).ConfigureAwait(false);
+        var (endpoint, apiKey, policy) = await ResolveAuthAsync(credentials, pinnedEndpoint, brainId: null, cancellationToken).ConfigureAwait(false);
         var options = new OpenAIClientOptions
         {
             NetworkTimeout = RequestTimeout,
-            Endpoint = ProviderEndpointHttp.Require(endpoint, configuration),
-            Transport = ProviderEndpointHttp.Transport(configuration),
+            Endpoint = ProviderEndpointHttp.Require(endpoint, egressHost),
+            Transport = ProviderEndpointHttp.Transport(egressHost),
         };
         return apiKey is not null
             ? new OpenAIClient(new ApiKeyCredential(apiKey), options)
@@ -105,19 +104,15 @@ internal sealed class AzureFoundryProviderFactory
     }
 
     internal async Task<(Uri Endpoint, string? ApiKey, AuthenticationPolicy? Policy)> ResolveAuthAsync(
-        AIOptions configuration,
         IAiCredentials credentials,
         string? pinnedEndpoint,
         string? brainId,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(credentials);
 
         var (explicitKey, integrationEndpoint) = await ReadCredentialsAsync(credentials, brainId, cancellationToken).ConfigureAwait(false);
-        var rawEndpoint = pinnedEndpoint is { Length: > 0 } ? pinnedEndpoint
-            : integrationEndpoint is { Length: > 0 } ? integrationEndpoint
-            : configuration.AzureFoundry.Endpoint;
+        var rawEndpoint = pinnedEndpoint is { Length: > 0 } ? pinnedEndpoint : integrationEndpoint;
         var endpoint = NormalizeEndpoint(rawEndpoint);
 
         if (explicitKey is { Length: > 0 })
@@ -125,15 +120,8 @@ internal sealed class AzureFoundryProviderFactory
             return (endpoint, explicitKey, null);
         }
 
-        if (configuration.AzureFoundry.UseEntraId)
+        if (IsTrustedEntraHost(endpoint))
         {
-            if (!IsTrustedEntraHost(endpoint))
-            {
-                throw new ArgumentException(
-                    $"Azure AI Foundry Entra ID authentication requires a trusted Azure AI Foundry or Cognitive Services host (*.services.ai.azure.com, *.openai.azure.com, *.cognitiveservices.azure.com) or loopback; '{endpoint.Host}' is not allowed.",
-                    nameof(pinnedEndpoint));
-            }
-
             return (endpoint, null, new BearerTokenPolicy(_tokenProviderFactory(), CognitiveServicesScope));
         }
 
