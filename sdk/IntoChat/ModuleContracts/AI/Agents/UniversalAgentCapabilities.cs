@@ -4,11 +4,11 @@ namespace IntoChat.Modules.AI.Agents;
 
 public static class UniversalAgentCapabilities
 {
-    public static readonly string[] SharedContextNames = ["user.profile", "apps.capabilities", "security.posture", "ui.focus"];
+    public static readonly string[] SharedContextNames = ["user.profile", "security.posture", "ui.focus"];
     public static readonly string[] OwnContextNames = ["working.memory", "session.journal", "conversation.summary", "conversation.inference", "ui.state", "memory.recall"];
 
     public static string[] InoContexts =>
-        [.. new[] { "user.profile", "working.memory", "session.journal", "conversation.summary", "conversation.inference", "apps.capabilities", "security.posture", "ui.focus", "ui.state", "memory.recall", "personal.standing" }
+        [.. new[] { "user.profile", "working.memory", "session.journal", "conversation.summary", "conversation.inference", "security.posture", "ui.focus", "ui.state", "memory.recall", "personal.standing" }
             .Select(static name => "context/" + name)];
 
     public static string[] SpecialistContexts(string appId)
