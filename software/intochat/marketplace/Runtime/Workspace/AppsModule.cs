@@ -75,7 +75,8 @@ public sealed partial class WorkspaceModule
         services.TryAddSingleton(FeatureCatalog.From);
         services.TryAddSingleton<IHostedAppTypes>(static sp => sp.GetRequiredService<FeatureCatalog>());
         services.TryAddSingleton<FeatureLoader>();
-        services.TryAddSingleton<IBehaviorScriptCompiler>(static _ => IBehaviorScriptCompiler.TestDefault ?? StaticBehaviorScriptInspector.Shared);
+        services.TryAddSingleton<IBehaviorScriptCompiler>(static sp =>
+            IBehaviorScriptCompiler.TestDefault ?? new SandboxBridgeBehaviorScriptCompiler(sp.GetService<IConfiguration>()));
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
         services.TryAddSingleton<ISandboxSignalForwarder>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
         services.TryAddSingleton<MarketplaceView>();

@@ -23,6 +23,14 @@
     <Project Path="sdk/IntoChat.UI/IntoChat.UI.csproj" />
     <Project Path="sdk/IntoChat/IntoChat.csproj" />
   </Folder>
+  <Folder Name="/contracts/">
+    <Project Path="software/relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
+    <Project Path="software/intochat/memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
+    <Project Path="software/intochat/knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
+    <Project Path="software/intochat/chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
+    <Project Path="software/intochat/shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
+    <Project Path="software/intochat/ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
+  </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/IntoChat.Aspire/IntoChat.Aspire.csproj" />
     <Project Path="tools/IntoChat.Release/IntoChat.Release.csproj" />
@@ -36,5 +44,6 @@
   </Folder>
   <Project Path="os/IntoChat.OS/IntoChat.OS.csproj" />
   <Project Path="os/IntoChat.Kernel/IntoChat.Kernel.csproj" />
+  <Project Path="os/IntoChat.Sandbox/IntoChat.Sandbox.csproj" />
   <Project Path="software/IntoChat.Software.csproj" />
 </Solution>

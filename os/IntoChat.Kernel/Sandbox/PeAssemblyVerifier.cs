@@ -2,6 +2,8 @@ using System.Collections.Frozen;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
+using IntoChat.Contracts;
 
 namespace IntoChat.Sandbox;
 
@@ -32,8 +34,135 @@ public static class PeAssemblyVerifier
         "System.Threading.Tasks",
     ], StringComparer.OrdinalIgnoreCase);
 
+    private static readonly FrozenSet<string> ForbiddenCoreTypes = FrozenSet.ToFrozenSet(
+    [
+        "System.AppDomain",
+        "System.Reflection.Assembly",
+        "System.Runtime.CompilerServices.Unsafe",
+        "System.Runtime.InteropServices.Marshal",
+        "System.Runtime.InteropServices.GCHandle",
+        "System.Runtime.InteropServices.NativeLibrary",
+        "System.Runtime.Loader.AssemblyLoadContext",
+        "System.Diagnostics.Process",
+        "System.Net.Http.HttpClient",
+    ], StringComparer.Ordinal);
+
+    private static readonly FrozenSet<string> ForbiddenMemberNames = FrozenSet.ToFrozenSet(
+    [
+        "Load",
+        "LoadFrom",
+        "LoadFile",
+        "UnsafeLoadFrom",
+        "GetProcAddress",
+    ], StringComparer.Ordinal);
+
     public static bool IsAssemblyAllowed(string? assemblyName)
-        => !string.IsNullOrWhiteSpace(assemblyName) && AdmittedAssemblies.Contains(assemblyName);
+    {
+        if (string.IsNullOrWhiteSpace(assemblyName))
+        {
+            return false;
+        }
+
+        if (AdmittedAssemblies.Contains(assemblyName))
+        {
+            return true;
+        }
+
+        if (IsRestrictedContractName(assemblyName))
+        {
+            return false;
+        }
+
+        return IsTrustedAdmittedContractAssembly(assemblyName, AppContext.BaseDirectory);
+    }
+
+    public static bool IsRestrictedContractName(string assemblyName)
+        => assemblyName.Contains(".Identity.", StringComparison.OrdinalIgnoreCase)
+            || assemblyName.Contains(".Auth.", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(assemblyName, "IntoChat.Identity.Contracts", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Verifies that a contract assembly exists in the trusted Kernel-shipped directory,
+    /// carries <c>[AssemblyMetadata("IntoChat.ContractsHost", "true")]</c>, and does NOT carry
+    /// <see cref="IntoChatOSRestrictedContractAttribute"/>.
+    /// </summary>
+    public static bool IsTrustedAdmittedContractAssembly(string assemblyName, string trustedDirectory, string? expectedSha256 = null)
+    {
+        if (string.IsNullOrWhiteSpace(assemblyName) || IsRestrictedContractName(assemblyName))
+        {
+            return false;
+        }
+
+        // Prevent path traversal in assembly names
+        if (assemblyName.IndexOfAny(['/', '\\', ':', '*']) >= 0 || assemblyName.Contains("..", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var candidatePath = Path.Combine(trustedDirectory, assemblyName + ".dll");
+        if (!File.Exists(candidatePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            var bytes = File.ReadAllBytes(candidatePath);
+            if (!string.IsNullOrWhiteSpace(expectedSha256))
+            {
+                var actualSha = Convert.ToHexStringLower(SHA256.HashData(bytes));
+                if (!string.Equals(actualSha, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            using var stream = new MemoryStream(bytes, writable: false);
+            using var pe = new PEReader(stream);
+            if (!pe.HasMetadata)
+            {
+                return false;
+            }
+
+            var reader = pe.GetMetadataReader();
+            if (!reader.IsAssembly)
+            {
+                return false;
+            }
+
+            var hasContractsHostMetadata = false;
+            foreach (var attrHandle in reader.GetAssemblyDefinition().GetCustomAttributes())
+            {
+                var attr = reader.GetCustomAttribute(attrHandle);
+                var attrTypeName = GetAttributeTypeFullName(reader, attr);
+                if (string.Equals(attrTypeName, typeof(IntoChatOSRestrictedContractAttribute).FullName, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (string.Equals(attrTypeName, typeof(AssemblyMetadataAttribute).FullName, StringComparison.Ordinal))
+                {
+                    var blob = reader.GetBlobReader(attr.Value);
+                    if (blob.Length >= 4 && blob.ReadUInt16() == 0x0001)
+                    {
+                        var key = blob.ReadSerializedString();
+                        var value = blob.ReadSerializedString();
+                        if (string.Equals(key, "IntoChat.ContractsHost", StringComparison.Ordinal)
+                            && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+                        {
+                            hasContractsHostMetadata = true;
+                        }
+                    }
+                }
+            }
+
+            return hasContractsHostMetadata;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     public static string[] VerifyAdmittedSurfaceAndNoPInvoke(ReadOnlySpan<byte> peBytes)
     {
@@ -76,10 +205,38 @@ public static class PeAssemblyVerifier
 
         foreach (var handle in reader.AssemblyReferences)
         {
-            var refName = reader.GetString(reader.GetAssemblyReference(handle).Name);
+            var asmRef = reader.GetAssemblyReference(handle);
+            var refName = reader.GetString(asmRef.Name);
             if (!IsAssemblyAllowed(refName))
             {
                 errors.Add($"Referenced assembly '{refName}' is not permitted by PeAssemblyVerifier.");
+            }
+        }
+
+        foreach (var handle in reader.TypeReferences)
+        {
+            var typeRef = reader.GetTypeReference(handle);
+            var fullName = FormatTypeName(reader.GetString(typeRef.Namespace), reader.GetString(typeRef.Name));
+            if (ForbiddenCoreTypes.Contains(fullName))
+            {
+                errors.Add($"Referenced type '{fullName}' is forbidden in behavior scripts.");
+            }
+        }
+
+        foreach (var handle in reader.MemberReferences)
+        {
+            var memberRef = reader.GetMemberReference(handle);
+            var memberName = reader.GetString(memberRef.Name);
+            if (memberRef.Parent.Kind == HandleKind.TypeReference)
+            {
+                var parent = reader.GetTypeReference((TypeReferenceHandle)memberRef.Parent);
+                var parentFullName = FormatTypeName(reader.GetString(parent.Namespace), reader.GetString(parent.Name));
+                if (ForbiddenCoreTypes.Contains(parentFullName)
+                    || (string.Equals(parentFullName, "System.Reflection.Assembly", StringComparison.Ordinal)
+                        && ForbiddenMemberNames.Contains(memberName)))
+                {
+                    errors.Add($"Referenced member '{parentFullName}.{memberName}' is forbidden in behavior scripts.");
+                }
             }
         }
 
@@ -89,6 +246,11 @@ public static class PeAssemblyVerifier
             if ((method.Attributes & MethodAttributes.PinvokeImpl) != 0 || !method.GetImport().Name.IsNil)
             {
                 errors.Add($"P/Invoke '{reader.GetString(method.Name)}' is restricted in behavior scripts.");
+            }
+
+            if ((method.ImplAttributes & MethodImplAttributes.InternalCall) != 0)
+            {
+                errors.Add($"InternalCall method '{reader.GetString(method.Name)}' is restricted in behavior scripts.");
             }
         }
 
@@ -101,6 +263,24 @@ public static class PeAssemblyVerifier
                 errors.Add($"Explicit struct layout '{reader.GetString(type.Name)}' is restricted in behavior scripts.");
             }
         }
+    }
+
+    private static string FormatTypeName(string ns, string name)
+        => string.IsNullOrEmpty(ns) ? name : $"{ns}.{name}";
+
+    private static string? GetAttributeTypeFullName(MetadataReader reader, CustomAttribute attr)
+    {
+        if (attr.Constructor.Kind == HandleKind.MemberReference)
+        {
+            var memberRef = reader.GetMemberReference((MemberReferenceHandle)attr.Constructor);
+            if (memberRef.Parent.Kind == HandleKind.TypeReference)
+            {
+                var typeRef = reader.GetTypeReference((TypeReferenceHandle)memberRef.Parent);
+                return FormatTypeName(reader.GetString(typeRef.Namespace), reader.GetString(typeRef.Name));
+            }
+        }
+
+        return null;
     }
 
     private static bool IsCompilerPrivateSizedBlob(MetadataReader metadata, TypeDefinition type)
