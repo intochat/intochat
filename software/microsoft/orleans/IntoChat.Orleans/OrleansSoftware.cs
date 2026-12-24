@@ -11,6 +11,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Orleans.Serialization;
+#if !INTOCHAT_OS_AOT
+using DashboardExtensions = Orleans.Dashboard.ServiceCollectionExtensions;
+#endif
 
 namespace IntoChat.Orleans;
 
@@ -75,7 +78,7 @@ public sealed class OrleansSoftware : ISoftware
     {
         ArgumentNullException.ThrowIfNull(silo);
 #if !INTOCHAT_OS_AOT
-        _ = global::Orleans.Dashboard.ServiceCollectionExtensions.AddDashboard(silo);
+        _ = DashboardExtensions.AddDashboard(silo);
 #endif
     }
 
@@ -83,7 +86,7 @@ public sealed class OrleansSoftware : ISoftware
     {
         ArgumentNullException.ThrowIfNull(app);
 #if !INTOCHAT_OS_AOT
-        _ = global::Orleans.Dashboard.ServiceCollectionExtensions.MapOrleansDashboard(app, routePrefix: routePrefix)
+        _ = DashboardExtensions.MapOrleansDashboard(app, routePrefix: routePrefix)
             .AddEndpointFilter(static (context, next) =>
                 context.HttpContext.RequestServices.GetService<IntoChat.Access.ICallerAmbient>()?.Current is not null
                     ? next(context)
@@ -94,10 +97,12 @@ public sealed class OrleansSoftware : ISoftware
     public static void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
+#if !INTOCHAT_OS_AOT
         var options = endpoints.ServiceProvider.GetService<IOptions<OrleansOptions>>()?.Value;
         if (options?.DashboardEnabled == true)
         {
-            _ = global::Orleans.Dashboard.ServiceCollectionExtensions.MapOrleansDashboard(endpoints, options.DashboardBasePath);
+            _ = DashboardExtensions.MapOrleansDashboard(endpoints, options.DashboardBasePath);
         }
+#endif
     }
 }

@@ -25,6 +25,8 @@ internal sealed class PassengerIdeNeuron : AggregateGrainBase<PassengerIdeState>
 {
     private readonly PassengerBinary _binary;
     private readonly IConfiguration? _configuration;
+    private string? _connectedWorkspace;
+    private string? _connectedExePath;
 
     [ActivatorUtilitiesConstructor]
     public PassengerIdeNeuron(
@@ -60,13 +62,20 @@ internal sealed class PassengerIdeNeuron : AggregateGrainBase<PassengerIdeState>
                 ct);
         }
 
-        await Store(new PassengerIdeState(resolvedWorkspace, exePath));
+        if (!string.Equals(State.WorkspacePath, resolvedWorkspace, StringComparison.Ordinal)
+            || !string.Equals(State.ExecutablePath, exePath, StringComparison.Ordinal))
+        {
+            await Store(new PassengerIdeState(resolvedWorkspace, exePath));
+        }
+
+        _connectedWorkspace = resolvedWorkspace;
+        _connectedExePath = exePath;
         return new PassengerSession(PassengerBinary.Version, exePath, resolvedWorkspace, fullKey, current.Connected, current.Tools.Length);
     }
 
     public async Task<IReadOnlyList<ToolDescriptor>> ListTools(string? filter = null, CancellationToken ct = default)
     {
-        _ = await EnsureConnectedAsync(ct);
+        await EnsureConnectedAsync(ct);
         var connection = Brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(Id.Brain, IPassengerIde.McpConnectionName));
         var set = await connection.Tools(ct);
         return FilterTools(set.Tools, filter);
@@ -76,13 +85,23 @@ internal sealed class PassengerIdeNeuron : AggregateGrainBase<PassengerIdeState>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
         var normalized = NormalizeJsonObject(argsJson);
-        _ = await EnsureConnectedAsync(ct);
+        await EnsureConnectedAsync(ct);
         var connection = Brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(Id.Brain, IPassengerIde.McpConnectionName));
         return await connection.Run(toolName.Trim(), normalized, ct);
     }
 
-    private Task<PassengerSession> EnsureConnectedAsync(CancellationToken ct)
-        => Open(State.WorkspacePath, ct);
+    private Task EnsureConnectedAsync(CancellationToken ct)
+    {
+        var resolvedWorkspace = ResolveWorkspacePath(State.WorkspacePath);
+        if (_connectedWorkspace is not null
+            && _connectedExePath is not null
+            && string.Equals(_connectedWorkspace, resolvedWorkspace, StringComparison.Ordinal))
+        {
+            return Task.CompletedTask;
+        }
+
+        return Open(resolvedWorkspace, ct);
+    }
 
     private string ResolveWorkspacePath(string? requested)
     {

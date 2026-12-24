@@ -1,12 +1,16 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Streams;
 
 namespace DigitalBrain.Runtime.Orleans.Topology;
 
-public sealed class OrleansBrain(BrainId id, IGrainFactory grainFactory, IClusterClient? clusterClient = null) : IBrain
+public sealed class OrleansBrain(BrainId id, IGrainFactory grainFactory, IClusterClient? clusterClient = null, IServiceProvider? services = null) : IBrain
 {
+    private IStreamProvider? ResolveStreamProvider()
+        => clusterClient?.GetStreamProvider(BrainStorage.StreamProvider)
+            ?? services?.GetKeyedService<IStreamProvider>(BrainStorage.StreamProvider);
     public BrainId Id { get; } = id.IsEmpty
         ? throw new ArgumentException("Brain requires a valid BrainId.", nameof(id))
         : id;
@@ -32,9 +36,8 @@ public sealed class OrleansBrain(BrainId id, IGrainFactory grainFactory, ICluste
     {
         ArgumentNullException.ThrowIfNull(signal);
         var cause = CauseId.New();
-        if (clusterClient is not null)
+        if (ResolveStreamProvider() is { } provider)
         {
-            var provider = clusterClient.GetStreamProvider(BrainStorage.StreamProvider);
             var streamId = StreamId.Create(Id.Value, signal.GetType().FullName ?? signal.GetType().Name);
             await provider.GetStream<Impulse<Signal>>(streamId).OnNextAsync(new Impulse<Signal>(cause, null, signal));
         }
@@ -108,10 +111,10 @@ public sealed class OrleansBrain(BrainId id, IGrainFactory grainFactory, ICluste
         NeuronTarget source,
         [EnumeratorCancellation] CancellationToken ct = default) where TSignal : Signal
     {
-        if (clusterClient is null) { yield break; }
+        var streamProvider = ResolveStreamProvider();
+        if (streamProvider is null) { yield break; }
 
         var channel = Channel.CreateUnbounded<Impulse<TSignal>>();
-        var streamProvider = clusterClient.GetStreamProvider(BrainStorage.StreamProvider);
         var key = typeof(TSignal) == typeof(Signal) ? "*" : (typeof(TSignal).FullName ?? typeof(TSignal).Name);
         var stream = streamProvider.GetStream<Impulse<Signal>>(StreamId.Create(Id.Value, key));
 

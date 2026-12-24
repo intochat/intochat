@@ -4,6 +4,7 @@ using IntoChat.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
+using Orleans.Concurrency;
 using Orleans.Runtime;
 
 namespace Hanzhad.DevTools;
@@ -18,7 +19,14 @@ internal sealed record CiRunnerNeuronState(
     public CiRunnerNeuronState() : this([], false, false, null) { }
 }
 
-internal interface ICiRunnerPoolGrain : ICiRunnerPool, IGrainWithStringKey;
+internal interface ICiRunnerPoolGrain : ICiRunnerPool, IGrainWithStringKey
+{
+    [ReadOnly]
+    new Task<string> DoctorJson(CancellationToken ct = default);
+
+    [ReadOnly]
+    new Task<string> ReadJobLogs(string podOrJobId, int tailLines = 200, CancellationToken ct = default);
+}
 
 [GrainType(ICiRunnerPool.ModuleId)]
 internal sealed class CiRunnerNeuron(
