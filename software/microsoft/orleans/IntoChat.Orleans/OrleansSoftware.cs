@@ -30,6 +30,7 @@ public sealed class OrleansSoftware : ISoftware
         ArgumentNullException.ThrowIfNull(configuration);
 
         HostAmbientContext.Store = OrleansRequestContextStore.Instance;
+        HostSiloOrigin.ConfigureClusterSecret(configuration[$"{SoftwareConfiguration.Section(Descriptor.Id)}:ClusterOriginSecret"]);
         ContractGrainBridge.SetSiloDetector(static sp => sp.GetService<IGrainFactory>() is not null);
 
         var section = configuration.GetSection(SoftwareConfiguration.Section(Descriptor.Id));
@@ -65,6 +66,7 @@ public sealed class OrleansSoftware : ISoftware
     {
         ArgumentNullException.ThrowIfNull(builder);
         HostAmbientContext.Store = OrleansRequestContextStore.Instance;
+        HostSiloOrigin.ConfigureClusterSecret(builder.Configuration[$"{SoftwareConfiguration.Section(Descriptor.Id)}:ClusterOriginSecret"]);
         ContractGrainBridge.SetSiloDetector(static sp => sp.GetService<IGrainFactory>() is not null);
         ConfigureServices(builder.Services, builder.Configuration);
     }

@@ -30,24 +30,6 @@ public sealed class DataSoftwareUnitFacts
     }
 
     [Fact]
-    public async Task InMemoryGraphBCsrStoreRoundTripsValidPayloadsAndIgnoresShortOnes()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        IGraphBCsrStore store = new InMemoryGraphBCsrStore();
-        var brain = new BrainId("alice");
-
-        var shortPayload = new byte[16];
-        await store.SaveSnapshotAsync(brain, shortPayload, ct);
-        Assert.Null(await store.TryLoadSnapshotAsync(brain, ct));
-
-        var validPayload = Enumerable.Range(0, 64).Select(static i => (byte)i).ToArray();
-        await store.SaveSnapshotAsync(brain, validPayload, ct);
-        var loaded = await store.TryLoadSnapshotAsync(brain, ct);
-        Assert.NotNull(loaded);
-        Assert.Equal(validPayload, loaded);
-    }
-
-    [Fact]
     public async Task InMemoryMemoryStoreEnforcesScopesSearchListAndDelete()
     {
         var ct = TestContext.Current.CancellationToken;

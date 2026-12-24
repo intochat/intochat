@@ -3,11 +3,19 @@ namespace IntoChat.Host.Runtime;
 internal static class HostSiloOrigin
 {
     private const string RequestContextKey = "db.internal.silo_origin";
-    private static readonly string SiloSecretToken = Guid.NewGuid().ToString("N");
+    private static string s_siloSecretToken = Guid.NewGuid().ToString("N");
 
-    public static bool IsCurrent => string.Equals(RequestContext.Get(RequestContextKey) as string, SiloSecretToken, StringComparison.Ordinal);
+    public static void ConfigureClusterSecret(string? secret)
+    {
+        if (!string.IsNullOrWhiteSpace(secret))
+        {
+            s_siloSecretToken = secret.Trim();
+        }
+    }
 
-    public static void Stamp() => RequestContext.Set(RequestContextKey, SiloSecretToken);
+    public static bool IsCurrent => string.Equals(RequestContext.Get(RequestContextKey) as string, s_siloSecretToken, StringComparison.Ordinal);
+
+    public static void Stamp() => RequestContext.Set(RequestContextKey, s_siloSecretToken);
 }
 
 internal sealed class HostCallerEdgeFilter : IIncomingGrainCallFilter, IOutgoingGrainCallFilter
@@ -22,7 +30,9 @@ internal sealed class HostCallerEdgeFilter : IIncomingGrainCallFilter, IOutgoing
     {
         if (RequestContext.Get(OrleansCallerAmbient.Key) is HostCallerWire wire)
         {
-            ValidateCallerWire(context, wire);
+            var copy = wire.Clone();
+            ValidateCallerWire(context, copy);
+            RequestContext.Set(OrleansCallerAmbient.Key, copy);
         }
 
         await context.Invoke();

@@ -26,7 +26,7 @@ public sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient) : IIncomi
 
     private static bool IsOrleansOrInfrastructure(IIncomingGrainCallContext context)
     {
-        if (global::Orleans.Runtime.SystemTargetGrainId.TryParse(context.TargetId, out _)) { return true; }
+        if (SystemTargetGrainId.TryParse(context.TargetId, out _)) { return true; }
 
         var contract = context.InterfaceMethod.DeclaringType;
         if (contract == typeof(IRemindable)

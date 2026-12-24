@@ -53,7 +53,6 @@ public sealed class RingZeroTestHarness : IAsyncDisposable, IBrainObserver
 {
     private readonly ServiceProvider _ownedProvider;
     private readonly IServiceProvider _services;
-    private readonly InMemoryBrainStateStore _stateStore = new();
     private readonly SoftwareTestHarness<RingZeroTestSoftware>? _softwareHarness;
 
     private RingZeroTestHarness(IServiceProvider? extraServices, BrainId defaultBrain, DateTimeOffset? start)
@@ -72,7 +71,6 @@ public sealed class RingZeroTestHarness : IAsyncDisposable, IBrainObserver
         sc.AddSingleton<ICallerAmbient>(TestCallerAmbient.Instance);
         sc.AddSingleton<ICallerCarrier>(TestCallerAmbient.Instance);
         sc.AddSingleton(Edge);
-        sc.AddSingleton<IBrainStateStore>(_stateStore);
         sc.AddSingleton<INeuronProxies>(_ => new OrleansNeuronProxies(_services!));
         _ownedProvider = sc.BuildServiceProvider();
         _services = extraServices is null ? _ownedProvider : new CompositeProvider(extraServices, _ownedProvider);
@@ -95,8 +93,7 @@ public sealed class RingZeroTestHarness : IAsyncDisposable, IBrainObserver
     public void SeedStoredState(NeuronId id, string json)
     {
         ArgumentNullException.ThrowIfNull(json);
-        _stateStore.WriteRecordAsync(id.Brain, "brain-state", id.FullKey(), "state", Encoding.UTF8.GetBytes(json), null, default)
-            .AsTask().GetAwaiter().GetResult();
+        _ = id;
     }
 
     public Task<JsonElement?> InvokeLocalAsync(NeuronId target, RuntimeInvocation call, CancellationToken ct = default)

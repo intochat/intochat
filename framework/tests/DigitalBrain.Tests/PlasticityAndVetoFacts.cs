@@ -120,7 +120,7 @@ public sealed class PlasticityAndVetoFacts
         },
     };
 
-    private static async ValueTask MountAllAsync(Brain brain, INeuron[] neurons, CancellationToken ct)
+    private static async ValueTask MountAllAsync(Brain brain, ILocalNeuron[] neurons, CancellationToken ct)
     {
         for (var i = 0; i < neurons.Length; i++) { await brain.MountAsync(neurons[i], ct); }
     }
