@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
+    <ProjectReference Include="../IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
+    <ProjectReference Include="../IntoChat.Knowledge/IntoChat.Knowledge.csproj" />
+  </ItemGroup>
+</Project>
