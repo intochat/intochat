@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.Ino</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsIntoChatOSModule>true</IsIntoChatOSModule>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1031;CA1819;IDE0004;IDE0019;IDE0023;IDE0040;IDE0047;IDE0051;IDE0058;IDE0060;IDE0065;IDE0170;IDE0250;IDE0290;IDE0305;MEAI001;MAAI001;ORLEANSEXP005</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="IntoChat.Software" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
+    <ProjectReference Include="../../chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
+    <ProjectReference Include="../../memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
+    <ProjectReference Include="../../knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
+    <ProjectReference Include="../../shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
