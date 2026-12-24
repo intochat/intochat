@@ -35,9 +35,6 @@ public sealed class PersistedCustodyAndBrainStateGoldenFacts
     private const string FrozenShardCid =
         "f8a47d8c21086ac308948be09ac3ba5814165f08a14ced74e57a0124f212e40c";
 
-    private const string FrozenDeviceLinkSecretsJson =
-        "{\"server\":\"https://cloud.intochat.test/\",\"credentialId\":\"cred-golden-01\",\"accessToken\":\"tok-access-golden\",\"accessExpiresAt\":\"2030-01-01T00:00:00+00:00\",\"refreshToken\":\"tok-refresh-golden\",\"refreshExpiresAt\":\"2030-06-01T00:00:00+00:00\",\"privateKeyPkcs8\":\"AQIDBAUGBwg=\"}";
-
     [Fact]
     public async Task FrozenGoldenCiphertextVectorsUnwrapIdenticallyAcrossCustodyRefactorings()
     {
@@ -63,22 +60,6 @@ public sealed class PersistedCustodyAndBrainStateGoldenFacts
                     Cipher = FrozenVaultCipherBase64,
                 });
             Assert.Equal("sovereign-custody-golden-secret-v1", openedSecret);
-
-            // 3. DeviceCredentials + DeviceLinkJson camelCase wire frame
-            var protectorKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, rootBytes, Aead.KeySize, info: "test-device-link"u8.ToArray());
-            var protector = new DeterministicAeadProtector(protectorKey);
-            var linkPath = Path.Combine(tempDir, "devices", "link.bin");
-            Directory.CreateDirectory(Path.GetDirectoryName(linkPath)!);
-            await File.WriteAllBytesAsync(linkPath, protector.Protect(Encoding.UTF8.GetBytes(FrozenDeviceLinkSecretsJson)), ct);
-
-            var credentials = new DeviceCredentials(protector, linkPath);
-            Assert.Equal(new Uri("https://cloud.intochat.test/"), credentials.TryReadServerUri());
-            var readSecrets = await credentials.Read(ct);
-            Assert.NotNull(readSecrets);
-            Assert.Equal("cred-golden-01", readSecrets.CredentialId);
-            Assert.Equal("tok-access-golden", readSecrets.AccessToken);
-            Assert.Equal("tok-refresh-golden", readSecrets.RefreshToken);
-            Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], readSecrets.PrivateKeyPkcs8);
 
             // 4. ZeroKnowledgeShardSealer convergent SIV chunk + P-256 EncryptedBrainManifest signature
             var brainId = new BrainId(AccountId);

@@ -134,7 +134,7 @@ public sealed class BootFacts
     private static async Task SendChatPromptAsync(NeuronsEdge edge, string scope, string prompt, CancellationToken ct)
     {
         _ = scope;
-        var payload = JsonSerializer.Serialize(new SendChatMessage("main", prompt), ChatJsonContext.Default.SendChatMessage);
+        var payload = JsonSerializer.Serialize(new { threadId = "main", text = prompt });
         _ = await edge.AskSignalJsonAsync("chat.message.send", payload, "chat.message.sent", ct);
     }
 
@@ -142,7 +142,7 @@ public sealed class BootFacts
     {
         _ = scope;
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        var payload = JsonSerializer.Serialize(new ReadChatThread("main", 0L), ChatJsonContext.Default.ReadChatThread);
+        var payload = JsonSerializer.Serialize(new { threadId = "main", sinceSequence = 0L });
         var lastSnapshot = string.Empty;
         while (DateTimeOffset.UtcNow < deadline)
         {

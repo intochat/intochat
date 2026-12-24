@@ -26,6 +26,7 @@
     <InternalsVisibleTo Include="IntoChat.OS" />
     <InternalsVisibleTo Include="IntoChat.Client" />
     <InternalsVisibleTo Include="IntoChat.Testing" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Support" />
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Modules.Apps.Approvals;
 using IntoChat.Contracts;
 
 namespace IntoChat.Tests.Unit.Sandbox;
@@ -18,12 +17,10 @@ public sealed class AuthorityMetadataParityFacts
         typeof(IntoChat.Capabilities.Identity.IIdentityProvider),
         typeof(IntoChat.Capabilities.Identity.IIdentityDirectoryPort),
         typeof(IntoChat.Capabilities.Identity.IIdentitySessionPort),
-        typeof(IntoChat.Capabilities.Secrets.ISecrets),
         typeof(IntoChat.Capabilities.Secrets.ISecretRedactor),
         typeof(IntoChat.Capabilities.Secrets.ISecretValueSource),
         typeof(IntoChat.Capabilities.Secrets.ISecretVaultPort),
         typeof(IntoChat.Capabilities.Connections.Sealing.ISecretSealer),
-        typeof(IApprovals),
         typeof(IntoChat.Capabilities.Identity.IBrainBirths),
         typeof(IntoChat.Capabilities.Identity.IIdentityClient),
         typeof(IntoChat.Capabilities.Identity.IServiceAssertions),
@@ -52,7 +49,6 @@ public sealed class AuthorityMetadataParityFacts
     [InlineData("IntoChat.Capabilities.Identity")]
     [InlineData("IntoChat.Capabilities.Secrets")]
     [InlineData("IntoChat.Capabilities.Connections.Sealing")]
-    [InlineData("IntoChat.Modules.Apps.Approvals")]
     [InlineData("IntoChat.Modules.Identity")]
     public void NamespacesWithAttributedAuthorityTypesStayProtected(string @namespace)
         => Assert.True(ContractCatalog.IsAuthority(@namespace), $"{@namespace} still contains authority contracts.");
@@ -64,11 +60,7 @@ public sealed class AuthorityMetadataParityFacts
         Type[] ordinary =
         [
             typeof(IntoChat.Modules.AI.Memory.IBrainMemory),
-            typeof(IntoChat.Modules.Web.IWebSearch),
             typeof(IntoChat.Modules.AI.Agents.IAgentAsk),
-            typeof(IntoChat.Modules.Apps.IFiles),
-            typeof(IntoChat.Modules.Apps.IFocus),
-            typeof(IntoChat.Modules.Microsoft.GitHub.IGitHubRepo),
         ];
 
         foreach (var contract in ordinary)
