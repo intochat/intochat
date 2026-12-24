@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Text;
 using DigitalBrain;
 
 namespace IntoChat.Software.IntoChat.Memory;
@@ -10,13 +9,11 @@ public sealed record MemoryWindowFlushRequested(string CallId) : Signal;
 
 public sealed record MemoryDeltaEnvelopeCommitted(string CallId, int UtteranceCount, string CombinedText) : Signal;
 
-public sealed class WindowedMemoryNeuron(NeuronId id, ISoftwareStateProvider? store = null) : INeuron
+public sealed class WindowedMemoryNeuron(NeuronId id) : INeuron
 {
-    private static readonly SoftwareId OwnerId = new("intochat", "memory");
     private static readonly TimeSpan WindowDuration = TimeSpan.FromSeconds(90);
     private readonly List<UtteranceObserved> _buffer = [];
     private DateTimeOffset? _windowStart;
-    private int _envelopeSequence;
 
     public NeuronId Id { get; } = id;
 
@@ -33,32 +30,24 @@ public sealed class WindowedMemoryNeuron(NeuronId id, ISoftwareStateProvider? st
                 _buffer.Add(utterance);
                 if (utterance.TimestampUtc - _windowStart.Value >= WindowDuration)
                 {
-                    yield return await FlushBufferAsync(utterance.CallId, ct);
+                    yield return FlushBuffer(utterance.CallId);
                 }
             }
             else if (signals.Span[i] is MemoryWindowFlushRequested flush && _buffer.Count > 0)
             {
-                yield return await FlushBufferAsync(flush.CallId, ct);
+                yield return FlushBuffer(flush.CallId);
             }
         }
+
+        await Task.CompletedTask;
     }
 
-    private async ValueTask<MemoryDeltaEnvelopeCommitted> FlushBufferAsync(string callId, CancellationToken ct)
+    private MemoryDeltaEnvelopeCommitted FlushBuffer(string callId)
     {
         var count = _buffer.Count;
         var combined = string.Join("\n", _buffer.Select(u => $"{u.SpeakerId}: {u.Text}"));
         _buffer.Clear();
         _windowStart = null;
-        _envelopeSequence++;
-        if (store is not null)
-        {
-            await store.WriteAsync(
-                OwnerId,
-                $"envelopes/{callId}/{_envelopeSequence:D4}",
-                Encoding.UTF8.GetBytes(combined),
-                ct);
-        }
-
         return new MemoryDeltaEnvelopeCommitted(callId, count, combined);
     }
 }

@@ -3,7 +3,7 @@
     <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <ArchitectureProject Include="../../os/*/*.csproj;../../sdk/*/*.csproj;../../software/*.csproj;../../tools/*/*.csproj"
-                         Exclude="../../sdk/IntoChat.Generators/*.csproj;../../sdk/IntoChat.Sdk.Testing/*.csproj" />
+                         Exclude="../../sdk/IntoChat.Generators/*.csproj" />
     <ProjectReference Include="@(ArchitectureProject)" />
   </ItemGroup>
   <Target Name="WriteArchitectureAssemblies" AfterTargets="Build">

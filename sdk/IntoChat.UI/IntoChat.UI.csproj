@@ -16,6 +16,8 @@
     <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
     <InternalsVisibleTo Include="IntoChat.OS" />
     <InternalsVisibleTo Include="IntoChat.Software" />
+    <InternalsVisibleTo Include="IntoChat.Software.Chat" />
+    <InternalsVisibleTo Include="IntoChat.Software.Aspire" />
     <InternalsVisibleTo Include="IntoChat.Aspire" />
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.Tests.Integration" />

@@ -20,7 +20,6 @@
   <Folder Name="/sdk/">
     <Project Path="sdk/IntoChat.Client/IntoChat.Client.csproj" />
     <Project Path="sdk/IntoChat.Generators/IntoChat.Generators.csproj" />
-    <Project Path="sdk/IntoChat.Sdk.Testing/IntoChat.Sdk.Testing.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <Project Path="sdk/IntoChat.UI/IntoChat.UI.csproj" />
     <Project Path="sdk/IntoChat/IntoChat.csproj" />

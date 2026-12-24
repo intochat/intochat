@@ -124,6 +124,7 @@ public sealed class AIModule
     private static void RegisterResonanceServices(IServiceCollection services)
     {
         services.TryAddSingleton<IAiVoiceTurnPolicy, DefaultAiVoiceTurnPolicy>();
+        services.TryAddSingleton<IConversationTurnRunner, InoConversationTurnRunner>();
         services.TryAddSingleton<SandboxedRuleExpressionEvaluator>();
         services.TryAddSingleton<IRuleExpressionEvaluator>(static sp => sp.GetRequiredService<SandboxedRuleExpressionEvaluator>());
         services.TryAddSingleton<BrainResonanceCoordinator>(static sp => new BrainResonanceCoordinator(

@@ -1,6 +1,3 @@
-using DigitalBrain.Engine;
-using Microsoft.Extensions.DependencyInjection;
-
 namespace IntoChat.Software.IntoChat.Memory;
 
 [SoftwarePackage("intochat", "memory", "1.0.0")]
@@ -21,13 +18,4 @@ public sealed class MemoryPackage : ISoftware
         Scripts = ["scripts/memory.cs"],
         Knowledge = ["knowledge/synapses.json"],
     };
-
-    public static void Mount(ISoftwareContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        var memory = new NeuronId(context.BrainId, "memory.window", "main");
-        _ = context.Neuron((brainId, sp) => new WindowedMemoryNeuron(new NeuronId(brainId, "memory.window", "main"), sp.GetService<ISoftwareStateProvider>()))
-            .Synapse(WeightedSynapse.Pin<UtteranceObserved>(new SynapseId("memory.utterance"), NeuronTarget.All, memory))
-            .Synapse(WeightedSynapse.Pin<MemoryWindowFlushRequested>(new SynapseId("memory.flush"), NeuronTarget.All, memory));
-    }
 }

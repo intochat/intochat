@@ -103,8 +103,8 @@ public static class ChatDefaults
             Pin<SeatChatAgent>(s), Pin<InviteChatMembers>(s), Pin<RemoveChatMember>(s), Pin<ManageChatThread>(s),
             Pin<PinChatScreen>(s), Pin<ActOnChatPinnedScreen>(s), Pin<SetChatTyping>(s), Pin<HeartbeatChatPresence>(s),
             Pin<BeginChatReply>(s), Pin<StreamChatDelta>(s), Pin<CompleteChatReply>(s), Pin<FailChatReply>(s),
-            Pin<RelayChatInvite>(s), Pin<RelayChatConversationInvite>(s), Pin<RelayChatRevisionChanged>(s),
-            Pin<RelayChatRemoved>(s), Pin<RelayChatCallActivity>(s), Pin<AgentRequestRouted>(s),
+            Pin<RelayChatInvite>(s), Pin<RelayChatRevisionChanged>(s),
+            Pin<RelayChatRemoved>(s), Pin<AgentRequestRouted>(s),
         ];
     }
 

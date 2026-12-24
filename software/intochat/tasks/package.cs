@@ -1,6 +1,3 @@
-using DigitalBrain.Engine;
-using Microsoft.Extensions.DependencyInjection;
-
 namespace IntoChat.Software.IntoChat.Tasks;
 
 [SoftwarePackage("intochat", "tasks", "1.0.0")]
@@ -19,12 +16,4 @@ public sealed class TasksPackage : ISoftware
         RequiredCapabilities = ["storage.state"],
         Scripts = ["scripts/tasks-app.cs"],
     };
-
-    public static void Mount(ISoftwareContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        var target = new NeuronId(context.BrainId, "tasks.board", "main");
-        _ = context.Neuron((brainId, sp) => new TasksBoardNeuron(new NeuronId(brainId, "tasks.board", "main"), sp.GetService<ISoftwareStateProvider>()))
-            .Synapse(WeightedSynapse.Pin<TaskMoved>(new SynapseId("tasks.move"), NeuronTarget.All, target));
-    }
 }

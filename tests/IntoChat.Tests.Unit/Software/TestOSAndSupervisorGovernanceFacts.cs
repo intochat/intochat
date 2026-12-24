@@ -1,51 +1,153 @@
 using System.Security.Cryptography;
-using System.Text;
-using DigitalBrain.Testing;
+using IntoChat.Chat;
 using IntoChat.Generated;
+using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.Apps;
 using IntoChat.OS.Supervisor;
-using IntoChat.Sdk.Testing;
+using IntoChat.Provisioning.Software;
 using IntoChat.Sdk.Wire;
 using IntoChat.Software;
-using IntoChat.Software.IntoChat.Calculator;
-using IntoChat.Software.IntoChat.Calls;
 using IntoChat.Software.IntoChat.Chat;
-using IntoChat.Software.IntoChat.Memory;
-using IntoChat.Software.IntoChat.Settings;
-using IntoChat.Software.IntoChat.Tasks;
-using IntoChat.Provisioning.Software;
-using IntoChat.Software.Sqlite;
-using IntoChat.SoftwarePackages.Postgres;
+using IntoChat.Testing;
+using IntoChat.Tests.Support.Fakes;
+using IntoChat.UI;
 using Microsoft.Extensions.Time.Testing;
 
 namespace IntoChat.Tests.Unit.Software;
 
-public abstract class StorageSoftwareConformance<TStorageSoftware>(string expectedProviderId)
-    where TStorageSoftware : ISoftware
+public sealed class FlagshipChatSoftwareFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static readonly BrainId AliceBrain = new("alice");
+    private static readonly BrainId BobBrain = new("bob");
 
     [Fact]
-    public async Task MountsSwappableStateProviderAndPersistsSoftwareKeys()
+    public async Task ChatPackage_BootsStandaloneOnTestHost_MountsRealGrainNeurons_AndPersistsStateAcrossGrainRestart()
     {
-        await using var os = await TestOS.BootAsync<TStorageSoftware, TasksPackage>(ct: Ct);
-        Assert.Equal(expectedProviderId, os.StateProvider.ProviderId);
+        await using var os = TestHost.Local(o => o.DefaultBrain = AliceBrain)
+            .WithSoftware<ChatPackage>();
 
-        var owner = TasksPackage.Descriptor.Id;
-        await os.StateProvider.WriteAsync(owner, "board/default", Encoding.UTF8.GetBytes("{\"items\":1}"), Ct);
-        var loaded = await os.StateProvider.ReadAsync(owner, "board/default", Ct);
-        Assert.NotNull(loaded);
-        Assert.Equal("{\"items\":1}", Encoding.UTF8.GetString(loaded));
+        using var owner = os.Edge.Enter(os.Edge.Person("alice", "alice", AliceBrain));
 
-        var wave = await os.PropagateAsync(new TaskMoved("task-1", "Done"), Ct);
-        var updated = wave.AssertEmitted<TaskBoardUpdated>();
-        Assert.Equal("task-1", updated.TaskId);
-        Assert.Equal("Done", updated.Column);
+        var session = await UnitChatTestHelpers.CreateSessionAsync(os, AliceBrain, "Architecture Grill", ct: Ct);
+        Assert.StartsWith("c-", session.Id, StringComparison.Ordinal);
+        Assert.Equal("Architecture Grill", session.Title);
+
+        var sent = await UnitChatTestHelpers.SendShelfMessageAsync(
+            os,
+            AliceBrain,
+            session.Id,
+            "Make software/intochat/chat our flagship package",
+            ct: Ct);
+        Assert.NotNull(sent.EntryId);
+
+        // Verify pure signal decoupling: ConversationNeuron emitted AgentTurnRequested without needing TurnExecutionPipeline!
+        var requested = Assert.Single(os.Journal(AliceBrain).Signals<AgentTurnRequested>());
+        Assert.Equal("Make software/intochat/chat our flagship package", requested.UserMessage);
+        Assert.Equal("ino", requested.AgentHandle);
+
+        // Simulate external agent software streaming a reply purely via Chat signals.
+        var convId = ChatDefaults.ThreadId(AliceBrain, session.Id);
+        var replyHandle = await UnitChatTestHelpers.BeginReplyAsync(os, convId, "ino", sent.EntryId!.Value.Value, Ct);
+        await UnitChatTestHelpers.StreamDeltaAsync(os, convId, replyHandle.ReplyId, "Flagship Chat ", Ct);
+        await UnitChatTestHelpers.StreamDeltaAsync(os, convId, replyHandle.ReplyId, "is live on Neuron<TState>!", Ct);
+        await UnitChatTestHelpers.CompleteReplyAsync(os, convId, replyHandle.ReplyId, Ct);
+
+        // Restart both grains and verify state persisted through INeuronSeat (Orleans grain state model).
+        await os.Restart(ChatDefaults.ShelfId(AliceBrain));
+        await os.Restart(convId);
+
+        var page = await UnitChatTestHelpers.GetShelfThreadAsync(os, AliceBrain, session.Id, ct: Ct);
+        Assert.Equal(2, page.Messages.Length);
+        Assert.Equal("Make software/intochat/chat our flagship package", page.Messages[0].Text);
+        Assert.Equal("Flagship Chat is live on Neuron<TState>!", page.Messages[1].Text);
+
+        var shelf = await UnitChatTestHelpers.GetShelfAsync(os, AliceBrain, ct: Ct);
+        Assert.Contains(shelf.Today, s => s.Id == session.Id && s.Title == "Architecture Grill");
+    }
+
+    [Fact]
+    public async Task ChatScreen_RendersDeclarativeIntoChatUiView_AndReflectsLiveThreadMessages()
+    {
+        await using var os = TestHost.Local(o => o.DefaultBrain = AliceBrain)
+            .WithSoftware<ChatPackage>();
+
+        using var owner = os.Edge.Enter(os.Edge.Person("alice", "alice", AliceBrain));
+
+        var screen = os.Get<IScreen>(new NeuronId(AliceBrain, "app.chat", "default"));
+        var initialView = await screen.Open();
+        Assert.NotNull(initialView);
+        Assert.Equal("app.chat", initialView!.Alias);
+
+        await screen.Request("chat.screen.send", System.Text.Json.JsonSerializer.SerializeToElement(
+            new ChatScreenSendMessage("Hello declarative ChatScreen!", ChatDefaults.MainThreadId),
+            ChatJsonContext.Default.ChatScreenSendMessage));
+
+        var updatedView = await screen.Read();
+        Assert.NotNull(updatedView);
+        var rawJson = updatedView!.View.GetRawText();
+        Assert.Contains("Hello declarative ChatScreen!", rawJson, StringComparison.Ordinal);
+        Assert.Contains("Conversation Transcript", rawJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChatPackage_SupportsCrossBrainDmAndSharedRooms_WithStrictMembershipAndUnfriendRevocation()
+    {
+        await using var os = TestHost.Local(o => o.DefaultBrain = AliceBrain)
+            .WithSoftware<ChatPackage>()
+            .Register<FriendsNeuron>()
+            .WithFakes(f => f.Friends());
+
+        // Pair Alice and Bob as friends across two distinct brains.
+        Code inviteCode;
+        using (os.Edge.Enter(os.Edge.RelayedPerson("alice", "alice", AliceBrain, new NeuronId(AliceBrain, "settings", "default"))))
+        {
+            inviteCode = await os.ForBrain(AliceBrain).Get<IFriends>(FriendsDefaults.Id(AliceBrain.Value)).Mint();
+        }
+
+        using (os.Edge.Enter(os.Edge.RelayedPerson("bob", "bob", BobBrain, new NeuronId(BobBrain, "settings", "default"))))
+        {
+            _ = await os.ForBrain(BobBrain).Get<IFriends>(FriendsDefaults.Id(BobBrain.Value)).Redeem(inviteCode);
+        }
+
+        // Alice creates a shared room with Bob.
+        ChatThreadSummaryDto room;
+        using (os.Edge.Enter(os.Edge.Person("alice", "alice", AliceBrain)))
+        {
+            room = await UnitChatTestHelpers.CreateRoomAsync(
+                os,
+                AliceBrain,
+                "Core Architecture Room",
+                [new Capabilities.Identity.AccountId("bob")],
+                includeAssistant: false,
+                ct: Ct);
+            _ = await UnitChatTestHelpers.SendShelfMessageAsync(os, AliceBrain, room.Id, "Welcome to the shared room, Bob!", ct: Ct);
+        }
+
+        var roomNeuronId = ChatDefaults.ThreadId(AliceBrain, room.Id);
+
+        // Bob reads and replies into Alice's hosted room neuron as a verified cross-brain member.
+        using (os.Edge.Enter(os.Edge.Person("bob", "bob", BobBrain)))
+        {
+            var bobView = await UnitChatTestHelpers.ReadThreadAsync(os, roomNeuronId, ct: Ct);
+            Assert.Single(bobView.Entries.OfType<Said>());
+
+            _ = await UnitChatTestHelpers.AskAsync<ChatMessageSent>(
+                os,
+                roomNeuronId,
+                new SendChatMessage(roomNeuronId.Key, "Loud and clear from Bob's brain!", AutoSeatAssistant: false, StartTurn: false),
+                Ct);
+        }
+
+        // Uninvited third brain ("mallory") is rejected.
+        var malloryBrain = new BrainId("mallory");
+        using (os.Edge.Enter(os.Edge.Person("mallory", "mallory", malloryBrain)))
+        {
+            await Assert.ThrowsAnyAsync<UnauthorizedAccessException>(() =>
+                UnitChatTestHelpers.ReadThreadAsync(os, roomNeuronId, ct: Ct));
+        }
     }
 }
-
-public sealed class SqliteStorageSoftwareFacts() : StorageSoftwareConformance<SqliteSoftware>("sqlite/sqlite");
-
-public sealed class PostgresStorageSoftwareFacts() : StorageSoftwareConformance<PostgresSoftware>("postgres/postgres");
 
 public sealed class TestOSAndSupervisorGovernanceFacts : IDisposable
 {
@@ -65,6 +167,7 @@ public sealed class TestOSAndSupervisorGovernanceFacts : IDisposable
     {
         var all = CompiledSoftwareCatalog_IntoChat_Software.All;
         Assert.Equal(37, all.Count);
+        Assert.Contains(all, static d => d.Id.FullName == "intochat/chat");
         Assert.Contains(all, static d => d.Id.FullName == "intochat/ui" && d.BuildRequires.Contains(new SoftwareId("flutter", "flutter")));
         Assert.Contains(all, static d => d.Id.FullName == "flutter/flutter" && d.Category == SoftwareCategory.Toolchain);
         Assert.Contains(all, static d => d.Id.FullName == "sqlite/sqlite" && d.Category == SoftwareCategory.Storage);
@@ -78,67 +181,6 @@ public sealed class TestOSAndSupervisorGovernanceFacts : IDisposable
         Assert.Equal(
             all.Select(static d => d.Id.FullName).Order(StringComparer.Ordinal),
             discovered.Select(static d => d.Descriptor.Id.FullName).Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public async Task TestOS_MountsChatAndSettingsSoftwareOverSwappableSqliteAndPostgresProviders()
-    {
-        await using (var sqliteOs = await TestOS.BootAsync<SqliteSoftware, ChatPackage, SettingsPackage>(ct: Ct))
-        {
-            Assert.Equal("sqlite/sqlite", sqliteOs.StateProvider.ProviderId);
-            var prefWave = await sqliteOs.PropagateAsync(new UserPreferenceSetRequested("theme", "sovereign-dark"), Ct);
-            Assert.Equal("sovereign-dark", prefWave.AssertEmitted<UserPreferenceUpdated>().Value);
-
-            var chatWave = await sqliteOs.PropagateAsync(new ChatPostRequested("thread-main", "vlad", "Hello TestOS"), Ct);
-            var committed = chatWave.AssertEmitted<ChatMessageCommitted>();
-            Assert.Equal(1, committed.ThreadMessageCount);
-
-            var raw = await sqliteOs.StateProvider.ReadAsync(ChatPackage.PackageId, "threads/thread-main/0001", Ct);
-            Assert.Equal("vlad:Hello TestOS", Encoding.UTF8.GetString(raw!));
-        }
-
-        await using (var pgOs = await TestOS.BootAsync<PostgresSoftware, ChatPackage, SettingsPackage>(ct: Ct))
-        {
-            Assert.Equal("postgres/postgres", pgOs.StateProvider.ProviderId);
-            var chatWave = await pgOs.PropagateAsync(new ChatPostRequested("thread-pg", "ino", "Swapped storage cleanly"), Ct);
-            Assert.Equal(1, chatWave.AssertEmitted<ChatMessageCommitted>().ThreadMessageCount);
-        }
-    }
-
-    private static string FindRepoRoot()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "IntoChat.slnx"))) { return dir.FullName; }
-        }
-
-        throw new DirectoryNotFoundException("Could not locate IntoChat.slnx.");
-    }
-
-    [Fact]
-    public async Task TestOS_BootsCalculatorAndCallsMemoryReactivePipelineAndSupportsHotRestart()
-    {
-        await using var os = await TestOS.BootAsync<CalculatorPackage, CallsPackage, MemoryPackage>(ct: Ct);
-
-        var calcWave = await os.PropagateAsync(new CalcEvaluateRequested(21, "*", 2), Ct);
-        var calcResult = calcWave.AssertEmitted<CalcResultReady>();
-        Assert.Equal(42d, calcResult.Value);
-
-        await os.RestartSoftwareAsync<CalculatorPackage>(Ct);
-        var afterRestart = await os.PropagateAsync(new CalcEvaluateRequested(100, "-", 58), Ct);
-        Assert.Equal(42d, afterRestart.AssertEmitted<CalcResultReady>().Value);
-
-        _ = await os.PropagateAsync(new CallStarted("call-9", "space-1", ["vlad", "ino"]), Ct);
-        var segWave = await os.PropagateAsync(new CallAudioSegment("call-9", "vlad", "cid:audio1", "Ship IntoChat.OS cleanly."), Ct);
-        var speech = segWave.AssertEmitted<SpeechTranscribed>();
-        Assert.Equal("Ship IntoChat.OS cleanly.", speech.Text);
-
-        var t0 = os.Clock.GetUtcNow();
-        _ = await os.PropagateAsync(new UtteranceObserved("call-9", "vlad", speech.Text, t0), Ct);
-        os.AdvanceTime(TimeSpan.FromSeconds(95));
-        var memWave = await os.PropagateAsync(new UtteranceObserved("call-9", "ino", "Locked and verified.", os.Clock.GetUtcNow()), Ct);
-        var committed = memWave.AssertEmitted<MemoryDeltaEnvelopeCommitted>();
-        Assert.Equal(2, committed.UtteranceCount);
     }
 
     [Fact]
@@ -164,7 +206,7 @@ public sealed class TestOSAndSupervisorGovernanceFacts : IDisposable
 
         var verified = SoftwareAllowanceToken.Verify(token, id => id == keyId ? rootKey : null, clock);
         Assert.NotNull(verified);
-        Assert.True(verified.Allows("intochat/calculator", "1.0.0"));
+        Assert.True(verified.Allows("intochat/chat", "1.0.0"));
         Assert.True(verified.Allows("acme/erp-sync", "1.0.0"));
         Assert.False(verified.Allows("acme/erp-sync", "1.0.1"));
         Assert.False(verified.Allows("unapproved/tool", "1.0.0"));
@@ -194,6 +236,16 @@ public sealed class TestOSAndSupervisorGovernanceFacts : IDisposable
         Assert.True(rRollback.RolledBack);
         Assert.Equal("rev-1.0.0", rRollback.ActiveRevision);
         Assert.Equal("rev-1.0.0", lockStore.Find(new SoftwareId("acme", "erp-sync"))?.ActiveRevision);
+    }
+
+    private static string FindRepoRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "IntoChat.slnx"))) { return dir.FullName; }
+        }
+
+        throw new DirectoryNotFoundException("Could not locate IntoChat.slnx.");
     }
 
     private sealed class StubLifecycleDriver(Func<bool> probe) : ISoftwareLifecycleDriver

@@ -24,20 +24,6 @@ internal sealed partial class ChatShelfNeuron
     }
 
     [On]
-    public async Task On(RelayChatConversationInvite req)
-    {
-        ArgumentNullException.ThrowIfNull(req.Invite);
-        await RelayAuth.RequireInvitationTo(req.Invite);
-        var thread = ChatDefaults.ThreadId(req.Invite.Brain, req.Invite.Conversation);
-        var entryId = Threads.EntryIdFor(Id.Brain, thread);
-        var entry = BuildInvitedEntry(thread, entryId, FindByThreadOrId(thread, entryId), ThreadKind.SharedRoom, req.Invite.Title, forceUnread: false);
-        using (RelayAuth.OwnModuleIfForeign())
-        {
-            await WriteShelfStateAsync(State.Entries.Where(e => e.Id != entry.Id).Append(entry).ToArray(), State.ActiveThreadId, thread, "invited", "invited", entry.Id);
-        }
-    }
-
-    [On]
     public async Task On(RelayChatRevisionChanged req)
     {
         await RelayAuth.RequireNoticeOf(req.Thread);
@@ -69,40 +55,6 @@ internal sealed partial class ChatShelfNeuron
         {
             var remaining = State.Entries.Where(e => e.Thread != req.Thread && !string.Equals(e.Id, entryId, StringComparison.Ordinal)).ToArray();
             await WriteShelfStateAsync(remaining, State.ActiveThreadId, req.Thread, "removed", "removed", entryId);
-        }
-    }
-
-    [On]
-    public async Task On(RelayChatCallActivity req)
-    {
-        await RelayAuth.RequireNoticeOf(req.Thread);
-        var entryId = Threads.EntryIdFor(Id.Brain, req.Thread);
-        var existing = FindByThreadOrId(req.Thread, entryId);
-        var label = !string.IsNullOrWhiteSpace(req.CallerName) ? req.CallerName.Trim() : (!string.IsNullOrWhiteSpace(existing?.Title) ? existing.Title : entryId);
-        var action = req.Active ? "call-started" : "call-ended";
-        using (RelayAuth.OwnModuleIfForeign())
-        {
-            if (existing is { } found)
-            {
-                var next = found with
-                {
-                    ActiveCallRoomId = req.Active ? req.RoomId.Trim() : null,
-                    ActiveCallHostBrainId = req.Active && !string.IsNullOrWhiteSpace(req.HostBrain) ? req.HostBrain.Trim() : null,
-                    ActiveCallVideo = req.Active && req.VideoEnabled,
-                };
-                if (next != found) { await WriteShelfStateAsync(ReplaceEntry(next), State.ActiveThreadId, req.Thread, action, action, next.Id); }
-            }
-            else
-            {
-                await Publish(new ThreadDirectoryChanged(Id.FullKey(), State.Revision + 1, req.Thread, action));
-                await Publish(new ChatShelfChanged(action, entryId));
-            }
-        }
-
-        if (req.Active)
-        {
-            await SendSafeNotificationAsync(() => ThreadDirectoryNotifications.NotifyCallAsync(
-                SendNotificationAsync, existing?.Id ?? entryId, label, existing?.Title, req.RoomId, req.VideoEnabled, req.HostBrain, Context.Time.GetUtcNow()));
         }
     }
 

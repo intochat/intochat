@@ -1,9 +1,6 @@
-using System.Collections.Concurrent;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
-using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -16,15 +13,13 @@ internal sealed partial class ConversationNeuron(
     IServiceProvider? services = null,
     ISecretRedactor? redactor = null,
     TimeProvider? clock = null,
-    IModelInference? inference = null,
+    IConversationTurnRunner? turnRunner = null,
     ILogger<ConversationNeuron>? logger = null,
     ILoggerFactory? loggerFactory = null)
     : Neuron<ConversationState>
 {
     internal const int CurrentStateSchemaVersion = 1;
 
-    private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeTurns = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, Task<AgentTurnOutcome>> _inFlightByMessageKey = new(StringComparer.Ordinal);
     private ConversationSupport? _sup;
     private ChatThreadTurnCoordinator? _coordinator;
     private ConversationTurnService? _turnService;
@@ -43,6 +38,15 @@ internal sealed partial class ConversationNeuron(
     internal INeuronContext NeuronContextValue => Context;
     internal DigitalBrain.IBrain BrainValue => Brain;
     internal NeuronId NeuronIdValue => Id;
+
+    private IConversationTurnRunner? _defaultTurnRunner;
+
+    private IConversationTurnRunner? ResolvedTurnRunner
+        => turnRunner
+            ?? services?.GetService<IConversationTurnRunner>()
+            ?? (services is not null
+                ? (_defaultTurnRunner ??= new IntoChat.Modules.AI.Agents.InoConversationTurnRunner(services, loggerFactory: loggerFactory))
+                : null);
 
     private ChatThreadTurnCoordinator Coordinator => _coordinator ??= new(this);
     private ConversationTurnService TurnService => _turnService ??= new(this, Coordinator);
@@ -75,15 +79,31 @@ internal sealed partial class ConversationNeuron(
 
     internal void CancelActiveTurn(string runId)
     {
-        if (!string.IsNullOrWhiteSpace(runId) && _activeTurns.TryGetValue(runId, out var cts))
+        if (string.IsNullOrWhiteSpace(runId))
         {
-            try { cts.Cancel(); }
-            catch (ObjectDisposedException ex) { Logger.LogDebug(ex, "Turn cancellation source for {RunId} was already disposed.", runId); }
+            return;
         }
+
+        ResolvedTurnRunner?.CancelTurn(Id, runId);
+        _ = Publish(new AgentTurnCancelled(Id, runId));
     }
 
     internal void LaunchBackgroundTurn(AgentTurnRequest request)
     {
+        _ = Publish(new AgentTurnRequested(
+            Id,
+            request.AgentHandle,
+            request.UserMessage,
+            request.MessageId,
+            request.ModelId,
+            request.OriginPersonAccount));
+
+        var runner = turnRunner ?? services?.GetService<IConversationTurnRunner>();
+        if (runner is null)
+        {
+            return;
+        }
+
         var caller = Context.Caller;
         var edge = services?.GetService<CallerAuthority>();
         _ = Task.Run(async () =>
@@ -91,7 +111,7 @@ internal sealed partial class ConversationNeuron(
             using var _ = edge is not null && caller is not null ? edge.Enter(caller) : null;
             try
             {
-                await ExecuteTurnDeduplicatedAsync(request, CancellationToken.None);
+                await runner.ExecuteTurnAsync(Brain, Context, Id, request, CancellationToken.None);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -102,31 +122,10 @@ internal sealed partial class ConversationNeuron(
 
     internal Task<AgentTurnOutcome> ExecuteTurnDeduplicatedAsync(AgentTurnRequest request, CancellationToken ct)
     {
-        var conversationKey = AgentTurnHelpers.NormalizeConversationKey(request.ConversationKey, Id.Brain);
-        if (string.IsNullOrWhiteSpace(request.MessageId))
-        {
-            return CreatePipeline().ExecuteTurnCoreAsync(request, conversationKey, Id, ct);
-        }
-
-        var dedupKey = $"{conversationKey}::{request.MessageId.Trim()}";
-        return _inFlightByMessageKey.GetOrAdd(dedupKey, _ => RunDeduplicatedCoreAsync(dedupKey, request, conversationKey, ct));
+        var runner = ResolvedTurnRunner
+            ?? throw new InvalidOperationException("No IConversationTurnRunner is configured on this host.");
+        return runner.ExecuteTurnAsync(Brain, Context, Id, request, ct);
     }
-
-    private async Task<AgentTurnOutcome> RunDeduplicatedCoreAsync(
-        string dedupKey, AgentTurnRequest request, string conversationKey, CancellationToken ct)
-    {
-        try
-        {
-            return await CreatePipeline().ExecuteTurnCoreAsync(request, conversationKey, Id, ct);
-        }
-        finally
-        {
-            _inFlightByMessageKey.TryRemove(dedupKey, out _);
-        }
-    }
-
-    private TurnExecutionPipeline CreatePipeline()
-        => new(Brain, Context, Id.Brain, services, inference, Logger, loggerFactory, _activeTurns);
 
     internal async Task CommitStateAsync(ConversationState next, bool announce, string? activityText = null, bool appendNewToStore = true)
     {

@@ -1,5 +1,3 @@
-using DigitalBrain.Engine;
-
 namespace IntoChat.Software.Zaneris.Passenger;
 
 [SoftwarePackage("zaneris", "passenger", "1.0.0")]
@@ -17,13 +15,4 @@ public sealed class PassengerPackage : ISoftware
         Scripts = ["scripts/engineering.cs"],
         Knowledge = ["knowledge/synapses.json"],
     };
-
-    public static void Mount(ISoftwareContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        var target = new NeuronId(context.BrainId, "passenger.engineering", "main");
-        _ = context
-            .Neuron(brainId => new PassengerEngineeringNeuron(new NeuronId(brainId, "passenger.engineering", "main")))
-            .Synapse(WeightedSynapse.Pin<SymbolEditRequested>(new SynapseId("passenger.symbol-edit"), NeuronTarget.All, target));
-    }
 }
