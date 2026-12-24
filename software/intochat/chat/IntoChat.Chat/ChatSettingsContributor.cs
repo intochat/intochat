@@ -1,0 +1,18 @@
+using IntoChat.Settings;
+using IntoChat.Software;
+
+namespace IntoChat.Chat;
+
+public sealed class ChatSettingsContributor : ISettingsContributor
+{
+    public SettingsSchema DescribeSettings() => new(
+        Owner: ChatSoftware.PackageId,
+        SectionTitle: "Chat",
+        Icon: "message-square",
+        Fields:
+        [
+            new SettingField("defaultAgentHandle", "Default Agent Handle", "text", "Default assistant handle seated in new 1:1 sessions."),
+            new SettingField("maxHistoryMessages", "Max History Messages", "number", "Maximum messages retained per conversation page."),
+            new SettingField("enableE2eeRooms", "Enable E2EE Rooms", "boolean", "Allow cross-brain end-to-end encrypted rooms."),
+        ]);
+}

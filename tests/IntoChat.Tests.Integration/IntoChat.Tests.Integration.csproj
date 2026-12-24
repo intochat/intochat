@@ -16,8 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="Modules/Catalog/FeatureFixture/**" />
-    <Compile Include="../../software/intochat/chat/Tests/**/*.cs" Link="Features/Chat/%(RecursiveDir)%(Filename)%(Extension)" />
-    <ReqnrollFeatureFiles Include="../../software/intochat/chat/Features/**/*.feature" Link="Features/Chat/%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="Modules/Shell/Contracts/*.golden.json" Link="Contracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Modules/Catalog/FeatureFixture/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

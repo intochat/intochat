@@ -2,7 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AssemblyName>IntoChat.Software</AssemblyName>
-    <DefaultItemExcludes>$(DefaultItemExcludes);.intochat-os/**;**/.last_build_id;intochat/ui/IntoChat.UI/**;**/IntoChat.*.Contracts/**;**/IntoChat.Data/**;**/IntoChat.*.Tests.*/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);.intochat-os/**;**/.last_build_id;intochat/ui/IntoChat.UI/**;**/IntoChat.*.Contracts/**;**/IntoChat.Data/**;**/IntoChat.Chat/**;**/IntoChat.*.Tests.*/**</DefaultItemExcludes>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
