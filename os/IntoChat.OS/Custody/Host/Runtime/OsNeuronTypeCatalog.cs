@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Host.Runtime;
 
-public sealed class OsNeuronTypeCatalog
+public sealed class OsNeuronTypeCatalog : INeuronTypeCatalog
 {
     private readonly ConcurrentDictionary<string, Type> _neuronClasses = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Type> _signalTypes = new(StringComparer.Ordinal);
