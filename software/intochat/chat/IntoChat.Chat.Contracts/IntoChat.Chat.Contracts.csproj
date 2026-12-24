@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Stamps [assembly: AssemblyMetadata("IntoChat.ContractsHost", "true")] via Directory.Build.targets -->
+    <IntoChatOSContractsHost>true</IntoChatOSContractsHost>
+    <PackageId>IntoChat.Chat.Contracts</PackageId>
+    <Description>DigitalBrain neuron proxy contracts, signals, events, and AOT-safe DTOs for IntoChat Chat.</Description>
+    <NoWarn>$(NoWarn);CS1591;EnableGenerateDocumentationFile</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
+    <!-- Orleans.Sdk (PrivateAssets="all") generates TypeManifestProvider for [GenerateSerializer] DTOs;
+         ZERO Microsoft.Orleans.Server or DigitalBrain.Runtime.Orleans references! -->
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+  </ItemGroup>
+</Project>
