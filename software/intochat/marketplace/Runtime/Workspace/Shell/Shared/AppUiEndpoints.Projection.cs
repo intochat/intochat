@@ -3,7 +3,6 @@ using IntoChat.Access;
 using IntoChat.UI.Protocol.Compute;
 using IntoChat.UI.Protocol.Workspace;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -27,7 +26,7 @@ internal static partial class AppUiEndpoints
 
     internal static async Task<IResult> ReadDesktopProjection(
         INeuronProxies brain, string scope, CancellationToken ct, Caller? caller,
-        ILogger? logger = null, IPinVaultStatusReader? pinVaultReader = null,
+        ILogger? logger = null,
         FeatureCatalog? catalog = null, IConfiguration? configuration = null)
     {
         if (caller?.For?.Principal is not { Length: > 0 }) { throw new UnauthorizedAccessException("Only a signed-in person reads the desktop projection."); }
@@ -40,10 +39,9 @@ internal static partial class AppUiEndpoints
         var (companionMascotId, companionOrbEnabled) = await ReadOptionalCompanionAsync(brain, brainId, settings, logger, ct);
         var windows = ProjectWindows(ws, tiles, scope, brainId);
         var pins = ProjectPins(ws);
-        var pinVault = await ReadOptionalPinVaultAsync(pinVaultReader, caller, logger, ct);
 
         return OkJson(
-            new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, PinVault: pinVault, CompanionMascotId: companionMascotId, CompanionOrbEnabled: companionOrbEnabled),
+            new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, CompanionMascotId: companionMascotId, CompanionOrbEnabled: companionOrbEnabled),
             WorkspaceJsonContext.Default.DesktopShellProjection);
     }
 
@@ -163,13 +161,6 @@ internal static partial class AppUiEndpoints
         }
     }
 
-    private static async Task<PinVaultStatusSnapshot?> ReadOptionalPinVaultAsync(IPinVaultStatusReader? reader, Caller caller, ILogger? logger, CancellationToken ct)
-    {
-        if (reader is null || GuestSurface.Is(caller)) { return null; }
-        try { return await reader.ReadAsync(ct).ConfigureAwait(false); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { if (logger is not null) { LogPinVaultUnavailable(logger, ex); } return null; }
-    }
-
     private static DesktopWindowProjection[] ProjectWindows(WorkspaceState? ws, AppTile[] tiles, string scope, BrainId brainId)
     {
         var tilesById = new Dictionary<string, AppTile>(StringComparer.OrdinalIgnoreCase);
@@ -215,9 +206,6 @@ internal static partial class AppUiEndpoints
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional IUserSettings unavailable when projecting shell.")]
     private static partial void LogSettingsUnavailable(ILogger logger, Exception ex);
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional PinVaultStatusReader unavailable when projecting shell.")]
-    private static partial void LogPinVaultUnavailable(ILogger logger, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional ICompanion unavailable when projecting shell.")]
     private static partial void LogCompanionUnavailable(ILogger logger, Exception ex);

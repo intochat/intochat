@@ -96,7 +96,7 @@ public sealed class LocalVaultPortExternalSchemeFacts
 
     private sealed class StubCredentialVault(Func<string, CancellationToken, ValueTask<string?>> resolve) : ICredentialVault
     {
-        public CredentialVaultProvider Provider => CredentialVaultProvider.PinVault;
+        public string Scheme => "pinvault";
 
         public ValueTask<string?> ResolveAsync(VaultSecretRef reference, CancellationToken cancellationToken = default)
             => resolve(reference.Uri, cancellationToken);

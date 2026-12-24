@@ -134,22 +134,20 @@ internal static class AiProvidersSubpage
 
     private static SettingsCustomField BuildKeysSummaryField(SettingsContext context, ModelsBillingSettingsState state, IReadOnlyList<CredentialVaultStatus> vaultItems)
     {
+        _ = context;
         var connectedVaults = vaultItems.Count(static v => v.Connected);
         var configuredCount = ProviderCredentialCatalog.All.Count(p => ProviderCredentialCatalog.ResolveSource(state, p) != CredentialSource.Unset);
-        var pinEntries = context.App.PinVaultSnapshot?.Entries ?? [];
-        var unlockedPinCount = pinEntries.Count(static e => e.UnlockedInRam);
-        var pinUnlocked = pinEntries.Length > 0 && unlockedPinCount == pinEntries.Length;
         return new SettingsCustomField(_ => VStack(
             Space.Md,
             Grid(
                 3,
                 Space.Sm,
                 new MetricTileNode("keys-configured", "settings", "Configured Keys", $"{configuredCount}/{ProviderCredentialCatalog.All.Length}", Delta: "7 supported providers", DeltaTone: configuredCount > 0 ? "done" : "neutral", StatusLabel: configuredCount > 0 ? "Ready" : "Unset", StatusTone: configuredCount > 0 ? "done" : "neutral"),
-                new MetricTileNode("keys-pin-custody", "settings", "PIN Vault Custody", pinEntries.Length > 0 ? $"{unlockedPinCount}/{pinEntries.Length} RAM" : "Sealed", Delta: "secret:// isolation", DeltaTone: pinUnlocked ? "done" : "accent", StatusLabel: pinUnlocked ? "Unlocked" : "Protected", StatusTone: pinUnlocked ? "done" : "accent"),
-                new MetricTileNode("keys-external-vaults", "settings", "External Vaults", $"{connectedVaults}", Delta: "1Password · Vaultwarden", DeltaTone: connectedVaults > 0 ? "done" : "neutral", StatusLabel: connectedVaults > 0 ? "Linked" : "Optional", StatusTone: connectedVaults > 0 ? "done" : "neutral")),
-            VaultCustodyPromptView.Build("Personal encrypted PIN vault",
+                new MetricTileNode("keys-pin-custody", "settings", "Secret Custody", "Sealed", Delta: "secret:// isolation", DeltaTone: "accent", StatusLabel: "Protected", StatusTone: "accent"),
+                new MetricTileNode("keys-external-vaults", "settings", "External Vaults", $"{connectedVaults}", Delta: "1Password · Vaultwarden · PinVault", DeltaTone: connectedVaults > 0 ? "done" : "neutral", StatusLabel: connectedVaults > 0 ? "Linked" : "Optional", StatusTone: connectedVaults > 0 ? "done" : "neutral")),
+            VaultCustodyPromptView.Build("Personal encrypted vault",
                 "All 7 provider credentials seal directly into your encrypted brain vault via control.form; secret values never return to the UI.",
-                secretName: "PROVIDER_API_KEYS", isUnlocked: pinUnlocked, keyPrefix: "keys-pin-custody")));
+                secretName: "PROVIDER_API_KEYS", isUnlocked: false, keyPrefix: "keys-pin-custody")));
     }
 
     private static List<SettingsRowModel> BuildSecretVaultRows(IReadOnlyList<CredentialVaultStatus> vaultItems)
@@ -165,7 +163,7 @@ internal static class AiProvidersSubpage
         foreach (var vault in vaultItems.Where(static v => v.Items.Count > 0))
         {
             IReadOnlyList<string>[] itemTable = [.. vault.Items.Select(static i => (IReadOnlyList<string>)[i.Title, i.VaultName, i.Category])];
-            rows.Add(new SettingsRowModel($"keys:vault-table:{vault.Provider}", $"{vault.Title} items",
+            rows.Add(new SettingsRowModel($"keys:vault-table:{vault.Scheme}", $"{vault.Title} items",
                 Custom: new SettingsCustomField(_ => new DataTable($"{vault.Title} items", ["Item", "Vault", "Category"], itemTable))));
         }
 

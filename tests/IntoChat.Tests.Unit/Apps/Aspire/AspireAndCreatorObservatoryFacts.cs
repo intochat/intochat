@@ -6,7 +6,6 @@ using IntoChat.UI;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Screens;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,8 +24,6 @@ public sealed class AspireAndCreatorObservatoryFacts
     [Fact]
     public async Task AspireApp_RendersObservatoryTelemetry_And_EnforcesOwnerStandingOnRollKernel()
     {
-        IPinVaultStatusReader pinReader = new FakePinVaultStatusReader();
-
         var resonance = new BrainResonanceCoordinator();
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -39,7 +36,6 @@ public sealed class AspireAndCreatorObservatoryFacts
 
         var services = new ServiceCollection()
             .AddSingleton<IConfiguration>(config)
-            .AddSingleton(pinReader)
             .AddSingleton(resonance)
             .AddSingleton(TimeProvider.System)
             .BuildServiceProvider();
@@ -80,7 +76,6 @@ public sealed class AspireAndCreatorObservatoryFacts
         Assert.Contains("GI \\u00B7 S1", wire, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("os-a: Healthy", wire, StringComparison.Ordinal);
         Assert.Contains("os-b: Standby", wire, StringComparison.Ordinal);
-        Assert.Contains("pin-vault: Unlocked (1/1)", wire, StringComparison.Ordinal);
         Assert.Contains("aspire:roll-kernel", wire, StringComparison.Ordinal);
 
         await ownerSession.Send(new AspireRollKernel("os-b"), Ct);
@@ -106,18 +101,6 @@ public sealed class AspireAndCreatorObservatoryFacts
         Assert.Contains("Brain / GI Observatory", unconfiguredWire, StringComparison.Ordinal);
         Assert.Contains("Venn Heads", unconfiguredWire, StringComparison.Ordinal);
         Assert.Contains("Auto-Recompile", unconfiguredWire, StringComparison.Ordinal);
-    }
-
-    private sealed class FakePinVaultStatusReader : IPinVaultStatusReader
-    {
-        public void InvalidateCache() { }
-
-        public ValueTask<PinVaultStatusSnapshot> ReadAsync(CancellationToken ct = default, bool forceRefresh = false)
-            => ValueTask.FromResult(new PinVaultStatusSnapshot(
-                Version: 2,
-                Entries: [new PinVaultEntryMeta("sovereign-master", ReceiverPresent: true, UnlockedInRam: true)],
-                VaultExists: true,
-                EntryCount: 1));
     }
 
     [Neuron("aspire")]

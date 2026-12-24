@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.Modules.Notifications;
 using IntoChat.Sdk;
 
@@ -20,7 +19,4 @@ namespace IntoChat.Modules;
 [JsonSerializable(typeof(NotificationRequest))]
 [JsonSerializable(typeof(NotificationReceipt))]
 [JsonSerializable(typeof(NotificationItem[]))]
-[JsonSerializable(typeof(PinVaultEntryMeta))]
-[JsonSerializable(typeof(PinVaultEntryMeta[]))]
-[JsonSerializable(typeof(PinVaultStatusSnapshot))]
 internal sealed partial class InfrastructureJsonContext : JsonSerializerContext;

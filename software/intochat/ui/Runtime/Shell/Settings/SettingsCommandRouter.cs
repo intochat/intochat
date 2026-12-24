@@ -72,8 +72,6 @@ internal sealed class SettingsCommandRouter
     private Dictionary<Type, ISettingsCommandHandler> BuildHandlers() => new()
     {
         [typeof(SettingsSetConflictPolicy)] = On<SettingsSetConflictPolicy>((t, s, r) => WrapRejection(HandleSetConflictPolicyAsync(t, s, r))),
-        [typeof(SettingsUnlockPinVaultGui)] = On<SettingsUnlockPinVaultGui>(async (t, s, r) => new(await HandleUnlockPinVaultGuiAsync(t, s, r))),
-        [typeof(SettingsMigratePinVaultLegacy)] = On<SettingsMigratePinVaultLegacy>(async (t, s, r) => new(await HandleMigratePinVaultLegacyAsync(t, s, r))),
         [typeof(SettingsSetToggle)] = On<SettingsSetToggle>(async (t, s, r) => new(await HandleSetToggleAsync(t, s, r), ForceShow: true)),
         [typeof(SettingsInlineSave)] = On<SettingsInlineSave>(HandleInlineSaveAsync),
         [typeof(SettingsSubmitForm)] = On<SettingsSubmitForm>(HandleSubmitFormAsync),
@@ -118,20 +116,6 @@ internal sealed class SettingsCommandRouter
 
         await turn.UserSettings.SetVariable("files.conflict-policy", policy);
         return (state with { Sheet = null, Status = $"Saved file conflict policy: {policy}." }, null);
-    }
-
-    private async Task<SettingsAppState> HandleUnlockPinVaultGuiAsync(SettingsTurn turn, SettingsAppState state, SettingsUnlockPinVaultGui request)
-    {
-        if (HostPort is not { IsPinVaultConfigured: true }) { return state with { Status = "Credential vault is not configured on this device." }; }
-        var summary = await HostPort.UnlockPinVaultWithGuiAsync(request.EntryName);
-        return (await SyncActiveSectionAsync(turn, state, state)) with { Status = summary };
-    }
-
-    private async Task<SettingsAppState> HandleMigratePinVaultLegacyAsync(SettingsTurn turn, SettingsAppState state, SettingsMigratePinVaultLegacy request)
-    {
-        if (HostPort is not { IsPinVaultConfigured: true }) { return state with { Status = "Credential vault is not configured on this device." }; }
-        var summary = await HostPort.MigratePinVaultLegacyAsync(request.EntryName);
-        return (await SyncActiveSectionAsync(turn, state, state)) with { Status = summary };
     }
 
     private async Task<SettingsAppState?> HandleSetToggleAsync(SettingsTurn turn, SettingsAppState state, SettingsSetToggle request) => request.Key switch
@@ -192,14 +176,7 @@ internal sealed class SettingsCommandRouter
         SettingsTurn turn, SettingsAppState next, string normalized, string? subPage, UserSettingsState? user, bool resolveAutomaticModel)
     {
         var hydratedModels = await Models.HydrateAsync(turn, next.Models, normalized, subPage, user, resolveAutomaticModel);
-        var pinVault = next.PinVaultSnapshot;
-        if (HostPort is { IsPinVaultConfigured: true } && normalized is VaultSection.SectionId or "keys")
-        {
-            try { pinVault = await HostPort.ReadPinVaultStatusAsync(); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Optional PinVault status read failed."); }
-        }
-
-        return next with { Models = hydratedModels, PinVaultSnapshot = pinVault };
+        return next with { Models = hydratedModels };
     }
 
     private static async Task<AppearanceSettings?> ResolveAppearanceAsync(SettingsTurn turn, UserSettingsState user)

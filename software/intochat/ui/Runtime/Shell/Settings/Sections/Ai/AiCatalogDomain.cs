@@ -221,13 +221,13 @@ public sealed partial class ModelsSettingsDomain
         var statuses = new List<CredentialVaultStatus>(CredentialVaultProviders.All.Count);
         foreach (var provider in CredentialVaultProviders.All)
         {
-            var vault = _externalVaults.FirstOrDefault(candidate => candidate.Provider == provider.Provider);
-            if (vault is null) { statuses.Add(new(provider.Provider, provider.Title, provider.ConfigSection, provider.Scheme, provider.Detail, false, [])); continue; }
-            try { statuses.Add(new(provider.Provider, provider.Title, provider.ConfigSection, provider.Scheme, provider.Detail, true, await vault.ListItemsAsync())); }
+            var vault = _externalVaults.FirstOrDefault(candidate => string.Equals(candidate.Scheme, provider.Scheme, StringComparison.OrdinalIgnoreCase));
+            if (vault is null) { statuses.Add(new(provider.Scheme, provider.Title, provider.ConfigSection, provider.Detail, false, [])); continue; }
+            try { statuses.Add(new(provider.Scheme, provider.Title, provider.ConfigSection, provider.Detail, true, await vault.ListItemsAsync())); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                turn.Log.LogWarning(ex, "External credential vault {Provider} is linked but unreadable; its items are hidden.", provider.Provider);
-                statuses.Add(new(provider.Provider, provider.Title, provider.ConfigSection, provider.Scheme, provider.Detail, false, []));
+                turn.Log.LogWarning(ex, "External credential vault {Scheme} is linked but unreadable; its items are hidden.", provider.Scheme);
+                statuses.Add(new(provider.Scheme, provider.Title, provider.ConfigSection, provider.Detail, false, []));
             }
         }
 

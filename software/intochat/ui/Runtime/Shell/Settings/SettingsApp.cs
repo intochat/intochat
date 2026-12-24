@@ -53,20 +53,17 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
         IEnumerable<ICredentialVault>? credentialVaults = null,
         ILogger<SettingsApp>? logger = null,
         IHostHardwareStatusPort? hostHardwarePort = null,
-        IMeshSettingsPort? meshSettingsPort = null,
-        IPinVaultStatusReader? pinVaultStatusReader = null,
-        IPinVaultProvisioner? pinVaultProvisioner = null)
+        IMeshSettingsPort? meshSettingsPort = null)
     {
         _ = brainOwners;
-        var effectiveHostPort = hostHardwarePort ?? PinVaultHardwareStatusPort.TryCreate(pinVaultStatusReader, pinVaultProvisioner);
         Router = new SettingsCommandRouter(
             new AppearanceDomain(preferenceStore),
-            new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser, effectiveHostPort, meshSettingsPort),
+            new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser, hostHardwarePort, meshSettingsPort),
             new ConnectionsSettingsDomain(connectionCommands, deviceFlow, secretBinder, connectorDefinitions),
             new ModelsSettingsDomain(machineId, services, secretVaultPort, credentialVaults?.ToArray() ?? [], configuration, secretBinder),
             new WorkspaceSettingsDomain(),
             new AppsSettingsDomain(),
-            effectiveHostPort);
+            hostHardwarePort);
         Log = (ILogger?)logger ?? NullLogger<SettingsApp>.Instance;
     }
 
@@ -120,10 +117,6 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
         var pageId = SubScreenOf(normalized, state.SubPage) == "devices" ? "devices" : normalized;
         var ctx = new SettingsContext(state, state.General, ChildBuilders);
         var activeSlice = Sections.Render(pageId, ctx) ?? SettingsPageRenderer.Render(new SettingsPageModel("unavailable", "Settings", "This page is unavailable.", []), ctx);
-        if (string.Equals(pageId, VaultSection.SectionId, StringComparison.OrdinalIgnoreCase))
-        {
-            activeSlice = CredentialVaultProviders.AttachPinVaultStatusChips(activeSlice, state.PinVaultSnapshot);
-        }
 
         return SettingsShell.Render(state, activeSlice, state.LastRejection, ChildBuilders);
     }

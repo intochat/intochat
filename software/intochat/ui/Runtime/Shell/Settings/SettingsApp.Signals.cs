@@ -38,8 +38,6 @@ public sealed partial class SettingsApp
     [On] public Task RunSiliconSelfTest(SettingsRunSiliconSelfTest _) => RunAsync(Router.Devices.RunSiliconSelfTestAsync(State));
     [On] public Task GenerateSovereignMeshInvite(SettingsGenerateSovereignMeshInvite r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Devices.GenerateSovereignMeshInviteAsync(Turn, State, r)); }
     [On] public Task AcceptSovereignMeshInvite(SettingsAcceptSovereignMeshInvite r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Devices.AcceptSovereignMeshInviteAsync(Turn, State, r)); }
-    [On] public Task UnlockPinVaultGui(SettingsUnlockPinVaultGui r) { ArgumentNullException.ThrowIfNull(r); return DispatchCommandAsync(r); }
-    [On] public Task MigratePinVaultLegacy(SettingsMigratePinVaultLegacy r) { ArgumentNullException.ThrowIfNull(r); return DispatchCommandAsync(r); }
     [On] public Task RefreshConnections(SettingsRefreshConnections r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Connections.RefreshConnectionsAsync(Turn, State, r)); }
     [On] public Task StartDeviceFlow(SettingsStartDeviceFlow r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Connections.StartDeviceFlowAsync(Turn, State, r)); }
     [On] public Task CompleteDeviceFlow(SettingsCompleteDeviceFlow r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Connections.CompleteDeviceFlowAsync(Turn, State, r)); }
