@@ -1,0 +1,24 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "calculator"
+  },
+  "version": "1.0.0",
+  "title": "Calculator",
+  "description": "Reference declarative IntoChat.UI calculator screen and deterministic DigitalBrain signal handler.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "ICalculator"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [
+    "scripts/calculator.cs"
+  ],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

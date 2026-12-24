@@ -1,0 +1,43 @@
+{
+  "id": {
+    "owner": "ollama",
+    "name": "ollama"
+  },
+  "version": "0.6.0",
+  "title": "Ollama Local LLM Runtime",
+  "description": "Local model inference server for offline System-2 reasoning and embeddings.",
+  "isolation": "DevContainer",
+  "allowOsNativeFallback": true,
+  "ociImage": "ollama/ollama:0.40.6",
+  "hosting": {
+    "resourceName": "ollama",
+    "endpoints": [
+      {
+        "name": "http",
+        "targetPort": 11434,
+        "hostPort": 11434,
+        "scheme": "http"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "intochat-ollama-models",
+        "targetPath": "/root/.ollama",
+        "readOnly": false
+      }
+    ],
+    "explicitStart": true
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [],
+  "buildRequires": [],
+  "extends": [],
+  "category": "System",
+  "delivery": "NativeBinary",
+  "requiredCapabilities": [],
+  "providedCapabilities": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

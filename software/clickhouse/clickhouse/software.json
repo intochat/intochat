@@ -1,0 +1,22 @@
+{
+  "id": {
+    "owner": "clickhouse",
+    "name": "clickhouse"
+  },
+  "version": "25.8.0",
+  "title": "ClickHouse Analytics",
+  "description": "Columnar OLAP database and official MCP tools for high-speed data analysis.",
+  "isolation": "DevContainer",
+  "allowOsNativeFallback": false,
+  "ociImage": "clickhouse/clickhouse-server:25.8",
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "IClickHouse"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

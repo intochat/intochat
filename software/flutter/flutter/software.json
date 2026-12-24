@@ -1,0 +1,33 @@
+{
+  "id": {
+    "owner": "flutter",
+    "name": "flutter"
+  },
+  "version": "3.41.0",
+  "title": "Flutter SDK Toolchain",
+  "description": "Build and hot-reload toolchain required only when compiling or live-developing intochat/ui. Never downloaded on end-user machines or Cloud production.",
+  "category": "toolchain",
+  "delivery": "toolchainArchive",
+  "isolation": "osNativeSandbox",
+  "allowOsNativeFallback": true,
+  "binaries": [
+    {
+      "rid": "win-x64",
+      "urlOrRelativePath": "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.41.0-stable.zip",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executableRelativePath": "flutter/bin/flutter.bat"
+    },
+    {
+      "rid": "osx-arm64",
+      "urlOrRelativePath": "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_3.41.0-stable.zip",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executableRelativePath": "flutter/bin/flutter"
+    },
+    {
+      "rid": "linux-x64",
+      "urlOrRelativePath": "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.41.0-stable.tar.xz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executableRelativePath": "flutter/bin/flutter"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "id": {
+    "owner": "vaultwarden",
+    "name": "server"
+  },
+  "version": "1.33.2",
+  "title": "Vaultwarden",
+  "description": "Self-hosted Bitwarden-compatible password and secret vault server.",
+  "isolation": "DevContainer",
+  "allowOsNativeFallback": false,
+  "ociImage": "vaultwarden/server:latest",
+  "hosting": {
+    "resourceName": "vaultwarden",
+    "endpoints": [
+      {
+        "name": "http",
+        "targetPort": 80,
+        "scheme": "http"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "vaultwarden-data",
+        "targetPath": "/data",
+        "readOnly": false
+      }
+    ],
+    "environment": {
+      "SIGNUPS_ALLOWED": "true"
+    },
+    "explicitStart": true
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [],
+  "buildRequires": [],
+  "extends": [],
+  "category": "System",
+  "delivery": "NativeBinary",
+  "requiredCapabilities": [],
+  "providedCapabilities": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

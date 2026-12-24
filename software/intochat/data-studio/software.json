@@ -1,0 +1,33 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "data-studio"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Data Studio",
+  "description": "Postgres, RelateDB, CSV, and read-only user .sqlite file explorer built on IQueryTableControl.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "IDataStudio"
+  ],
+  "requires": [
+    {
+      "owner": "postgres",
+      "name": "postgres"
+    },
+    {
+      "owner": "relatedb",
+      "name": "relate"
+    }
+  ],
+  "extends": [],
+  "scripts": [
+    "scripts/data-studio.cs"
+  ],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}
