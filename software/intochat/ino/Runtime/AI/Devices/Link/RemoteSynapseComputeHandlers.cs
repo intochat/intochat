@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.Host.Machine;
 using IntoChat.Modules.Apps.DevBox;
-using IntoChat.Modules.Apps.Flows;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Devices.Link;
@@ -47,49 +46,6 @@ internal sealed class SandboxSynapseHandler(
 
     protected override SandboxStreamChunk StampChunk(SandboxStreamChunk chunk)
         => chunk.Result is null ? chunk : chunk with { Result = StampResult(chunk.Result) };
-}
-
-internal sealed class EngineeringSynapseHandler(
-    ILocalEngineeringExecutor localEngineeringExecutor,
-    DeviceCapabilityReporter capabilities,
-    MachineId thisMachine,
-    ILogger logger,
-    TimeProvider clock)
-    : RemoteSynapseHandler<ConnectedEngineeringRequest, ConnectedEngineeringResponse, EngineeringStreamChunk>(logger, clock)
-{
-    public override string Capability => RemoteSynapseCapabilities.Engineering;
-    protected override JsonTypeInfo<ConnectedEngineeringRequest> RequestJson => EngineeringWireJson.Default.ConnectedEngineeringRequest;
-    protected override JsonTypeInfo<ConnectedEngineeringResponse> ResultJson => EngineeringWireJson.Default.ConnectedEngineeringResponse;
-    protected override JsonTypeInfo<EngineeringStreamChunk> ChunkJson => EngineeringWireJson.Default.EngineeringStreamChunk;
-    protected override string JobId(ConnectedEngineeringRequest request) => request.JobId;
-
-    protected override string? Refusal(ConnectedEngineeringRequest request)
-        => capabilities.EffectiveAllowConnectedEngineering() ? null : "consent-disabled: AllowConnectedEngineering is disabled on this PC.";
-
-    protected override TimeSpan? Budget(ConnectedEngineeringRequest request) => TimeSpan.FromSeconds(TimeoutSeconds(request));
-    protected override string TimeoutMessage(ConnectedEngineeringRequest request) => $"Local Plane 2 engineering job exceeded {TimeoutSeconds(request)}s execution cap.";
-    protected override Task<ConnectedEngineeringResponse> RunAsync(ConnectedEngineeringRequest request, CancellationToken ct) => localEngineeringExecutor.ExecuteAsync(request, ct);
-
-    protected override IAsyncEnumerable<EngineeringStreamChunk> RunStreamingAsync(ConnectedEngineeringRequest request, CancellationToken ct)
-        => localEngineeringExecutor is IStreamingLocalEngineeringExecutor streaming ? streaming.ExecuteStreamingAsync(request, ct) : base.RunStreamingAsync(request, ct);
-
-    protected override ConnectedEngineeringResponse Failure(ConnectedEngineeringRequest request, string error)
-        => new(Ok: false, RunId: request.RunId, Error: error, ExecutedByMachineId: thisMachine.Value);
-
-    protected override EngineeringStreamChunk Terminal(ConnectedEngineeringResponse result, string? error) => new(Done: true, Error: error, Result: result);
-    protected override bool IsDone(EngineeringStreamChunk chunk) => chunk.Done;
-    protected override ConnectedEngineeringResponse? ResultOf(EngineeringStreamChunk chunk) => chunk.Result;
-    protected override string? ErrorOf(EngineeringStreamChunk chunk) => chunk.Error;
-    protected override ConnectedEngineeringResponse Unterminated(ConnectedEngineeringRequest request, string? lastError)
-        => Failure(request, lastError ?? "Streaming engineering execution completed without a terminal result.");
-
-    protected override ConnectedEngineeringResponse StampResult(ConnectedEngineeringResponse result)
-        => string.IsNullOrWhiteSpace(result.ExecutedByMachineId) ? result with { ExecutedByMachineId = thisMachine.Value } : result;
-
-    protected override EngineeringStreamChunk StampChunk(EngineeringStreamChunk chunk)
-        => chunk.Result is null ? chunk : chunk with { Result = StampResult(chunk.Result) };
-
-    private static int TimeoutSeconds(ConnectedEngineeringRequest request) => Math.Clamp(request.TimeoutSeconds, 15, 900);
 }
 
 internal sealed class PcResourceSynapseHandler(

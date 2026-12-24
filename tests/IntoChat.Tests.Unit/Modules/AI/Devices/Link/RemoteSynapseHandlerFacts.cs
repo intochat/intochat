@@ -1,4 +1,3 @@
-using IntoChat.Modules.Apps.Flows;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using IntoChat.Host.Custody;
@@ -97,59 +96,6 @@ public sealed class RemoteSynapseHandlerFacts : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => handler.CallAsync(Payload(NewSandboxJob()), caller.Token));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EngineeringPastItsClampedBudgetAnswersATimeoutFailure(bool streaming)
-    {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var handler = Engineering(new HangingEngineering(started), allow: true);
-        var payload = Payload(new ConnectedEngineeringRequest("eng-1", "owner", "run-1", "intochat/intochat", "fix", TimeoutSeconds: 1));
-
-        var answer = streaming
-            ? Task.Run(async () => (await Collect(handler.StreamAsync(payload, Ct)))[^1].PayloadJson, Ct)
-            : Task.Run(() => handler.CallAsync(payload, Ct), Ct);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
-        _clock.Advance(TimeSpan.FromSeconds(15));
-        var json = await answer.WaitAsync(TimeSpan.FromSeconds(5), Ct);
-
-        // The 1 s request is clamped to the 15 s floor.
-        var expected = "Local Plane 2 engineering job exceeded 15s execution cap.";
-        if (streaming)
-        {
-            var terminal = Deserialize(json, EngineeringWireJson.Default.EngineeringStreamChunk);
-            Assert.True(terminal.Done);
-            Assert.Equal(expected, terminal.Error);
-            Assert.False(terminal.Result!.Ok);
-            Assert.Equal("run-1", terminal.Result.RunId);
-            Assert.Equal(Machine.Value, terminal.Result.ExecutedByMachineId);
-        }
-        else
-        {
-            var response = Deserialize(json, EngineeringWireJson.Default.ConnectedEngineeringResponse);
-            Assert.False(response.Ok);
-            Assert.Equal("timeout: " + expected, response.Error);
-            Assert.Equal(Machine.Value, response.ExecutedByMachineId);
-        }
-    }
-
-    [Fact]
-    public async Task ARefusedRequestNeverReachesTheExecutorOnEitherPath()
-    {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var handler = Engineering(new HangingEngineering(started), allow: false);
-        var payload = Payload(new ConnectedEngineeringRequest("eng-2", "owner", "run-2", "intochat/intochat", "fix"));
-
-        var unary = Deserialize(await handler.CallAsync(payload, Ct), EngineeringWireJson.Default.ConnectedEngineeringResponse);
-        var frame = Assert.Single(await Collect(handler.StreamAsync(payload, Ct)));
-
-        const string refusal = "consent-disabled: AllowConnectedEngineering is disabled on this PC.";
-        Assert.Equal(refusal, unary.Error);
-        Assert.True(frame.Done);
-        Assert.Equal(refusal, Deserialize(frame.PayloadJson, EngineeringWireJson.Default.EngineeringStreamChunk).Result!.Error);
-        Assert.False(started.Task.IsCompleted);
-    }
-
     private MachineId Machine => new(Path.Combine(_root.Path, "machine-id"));
 
     private DeviceCapabilityReporter Reporter(ClientCodeSandboxConsentStore consent)
@@ -164,9 +110,6 @@ public sealed class RemoteSynapseHandlerFacts : IDisposable
 
     private SandboxSynapseHandler Sandbox(ILocalSandboxExecutor executor)
         => new(executor, Reporter(new ClientCodeSandboxConsentStore(initialAllow: true)), Machine, _logger, _clock);
-
-    private EngineeringSynapseHandler Engineering(ILocalEngineeringExecutor executor, bool allow)
-        => new(executor, Reporter(new ClientCodeSandboxConsentStore(initialAllow: true, initialAllowConnectedEngineering: allow)), Machine, _logger, _clock);
 
     private static ConnectedSandboxRequest NewSandboxJob() => new(
         JobId: "sb-1",
@@ -184,8 +127,6 @@ public sealed class RemoteSynapseHandlerFacts : IDisposable
         AllowedContracts: []);
 
     private static string Payload(ConnectedSandboxRequest job) => JsonSerializer.Serialize(job, DeviceWireJson.Default.ConnectedSandboxRequest);
-
-    private static string Payload(ConnectedEngineeringRequest job) => JsonSerializer.Serialize(job, EngineeringWireJson.Default.ConnectedEngineeringRequest);
 
     private static T Deserialize<T>(string json, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo) => JsonSerializer.Deserialize(json, typeInfo)!;
 
@@ -237,23 +178,6 @@ public sealed class RemoteSynapseHandlerFacts : IDisposable
             {
                 throw ThrowAfterChunks;
             }
-        }
-    }
-
-    private sealed class HangingEngineering(TaskCompletionSource started) : IStreamingLocalEngineeringExecutor
-    {
-        public async Task<ConnectedEngineeringResponse> ExecuteAsync(ConnectedEngineeringRequest request, CancellationToken ct = default)
-        {
-            started.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
-            return new ConnectedEngineeringResponse(true, request.RunId);
-        }
-
-        public async IAsyncEnumerable<EngineeringStreamChunk> ExecuteStreamingAsync(ConnectedEngineeringRequest request, [EnumeratorCancellation] CancellationToken ct = default)
-        {
-            started.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
-            yield break;
         }
     }
 

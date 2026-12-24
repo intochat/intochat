@@ -16,6 +16,5 @@ public static class RemoteSynapseCapabilities
 {
     public const string Chat = "chat";
     public const string Sandbox = "sandbox";
-    public const string Engineering = "engineering";
     public const string PcResource = "pc-resource";
 }
