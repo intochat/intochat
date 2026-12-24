@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using Orleans;
+using Orleans.Concurrency;
 using Orleans.Runtime;
 
 namespace IntoChat.Modules.Notifications;
@@ -23,7 +24,10 @@ internal static class NotificationsEndpoints
         group.MapGet("", async (INeuronProxies brain, CancellationToken ct, int limit = 50, bool unreadOnly = false) =>
         {
             var inbox = Inbox(brain);
-            return Results.Ok(new NotificationListResponse(await inbox.ListAsync(limit, unreadOnly, ct).ConfigureAwait(false), await inbox.UnreadCountAsync(ct).ConfigureAwait(false)));
+            var listTask = inbox.ListAsync(limit, unreadOnly, ct);
+            var countTask = inbox.UnreadCountAsync(ct);
+            await Task.WhenAll(listTask, countTask).ConfigureAwait(false);
+            return Results.Ok(new NotificationListResponse(listTask.Result, countTask.Result));
         });
         group.MapPost("", async (NotificationRequest request, INeuronProxies brain, CancellationToken ct) => Results.Ok(await Inbox(brain).SendAsync(request, ct).ConfigureAwait(false)));
         group.MapPost("/{id}/read", async (string id, INeuronProxies brain, CancellationToken ct) => { await Inbox(brain).MarkReadAsync(id, ct).ConfigureAwait(false); return Results.NoContent(); });
@@ -36,7 +40,14 @@ internal static class NotificationsEndpoints
         => brain.Get<INotificationsInbox>(INotificationsInbox.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()));
 }
 
-internal interface INotificationsInboxGrain : INotificationsInbox, IGrainWithStringKey;
+internal interface INotificationsInboxGrain : INotificationsInbox, IGrainWithStringKey
+{
+    [ReadOnly]
+    new Task<NotificationItem[]> ListAsync(int limit = 50, bool unreadOnly = false, CancellationToken cancellationToken = default);
+
+    [ReadOnly]
+    new Task<int> UnreadCountAsync(CancellationToken cancellationToken = default);
+}
 
 [GrainType(INotificationsInbox.TypeName)]
 internal sealed class NotificationsNeuron(

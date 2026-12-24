@@ -1,6 +1,7 @@
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.UI;
 using Orleans;
+using Orleans.Concurrency;
 using Orleans.Runtime;
 
 namespace IntoChat.Modules.AI.Calls.Infrastructure;
@@ -11,7 +12,11 @@ internal sealed record CallTranscriptState
     [Id(0)] public CallTranscriptLine[] Lines { get; init; } = [];
 }
 
-internal interface ICallTranscriptGrain : ICallTranscript, IGrainWithStringKey;
+internal interface ICallTranscriptGrain : ICallTranscript, IGrainWithStringKey
+{
+    [ReadOnly]
+    new Task<CallTranscriptLine[]> Read(int skip = 0, int take = 500, CancellationToken ct = default);
+}
 
 [GrainType(ICallTranscript.Type)]
 internal sealed class CallTranscriptNeuron(

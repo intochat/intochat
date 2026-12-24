@@ -1,5 +1,6 @@
 using IntoChat.UI;
 using Orleans;
+using Orleans.Concurrency;
 using Orleans.Runtime;
 
 namespace IntoChat.Modules.AI.Calls.Infrastructure;
@@ -11,7 +12,17 @@ internal sealed record CallArchiveState
     [Id(1)] public CallShareDto[] Shares { get; init; } = [];
 }
 
-internal interface ICallArchiveGrain : ICallArchive, IGrainWithStringKey;
+internal interface ICallArchiveGrain : ICallArchive, IGrainWithStringKey
+{
+    [ReadOnly]
+    new Task<CallShareDto[]> PendingForAsync(BrainId participant, CancellationToken ct = default);
+
+    [ReadOnly]
+    new Task<CallRecordDto?> ReadForAsync(string callId, BrainId participant, CancellationToken ct = default);
+
+    [ReadOnly]
+    new Task<CallArchiveItem[]> ListAsync(int take = 50, CancellationToken ct = default);
+}
 
 [GrainType(ICallArchive.Type)]
 internal sealed class CallArchiveNeuron(

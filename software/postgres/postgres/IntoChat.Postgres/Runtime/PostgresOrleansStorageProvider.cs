@@ -1,7 +1,9 @@
+using IntoChat.Host.Configuration;
 using IntoChat.Host.Persistence;
 using IntoChat.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
 namespace IntoChat.Postgres;
@@ -25,9 +27,18 @@ public sealed class PostgresOrleansStorageProvider : IOrleansStorageProvider
         var connectionString = ResolveConnectionString(configuration)
             ?? throw new InvalidOperationException("No PostgreSQL connection string is configured.");
 
-        var dataSource = NpgsqlDataSource.Create(connectionString);
-        _ = silo.Services.AddSingleton(dataSource);
-        _ = silo.UseIntoChatOrleansPostgres(connectionString, singleSiloLocal: false, sharedDataSource: dataSource);
+        var existingDataSource = silo.Services
+            .FirstOrDefault(static d => d.ServiceType == typeof(NpgsqlDataSource) && d.ImplementationInstance is NpgsqlDataSource)
+            ?.ImplementationInstance as NpgsqlDataSource;
+
+        var dataSource = existingDataSource ?? NpgsqlDataSource.Create(connectionString);
+        silo.Services.TryAddSingleton(dataSource);
+
+        var topology = configuration[IntoChatOSNames.TopologyKey];
+        var singleSiloLocal = IntoChatOSNames.IsSovereignTopology(topology)
+            || string.Equals(topology, IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase);
+
+        _ = silo.UseIntoChatOrleansPostgres(connectionString, singleSiloLocal: singleSiloLocal, sharedDataSource: dataSource);
     }
 
     private static string? ResolveConnectionString(IConfiguration configuration)

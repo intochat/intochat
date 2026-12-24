@@ -2,11 +2,16 @@ using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.UI;
 using Orleans;
+using Orleans.Concurrency;
 using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps.Scripts;
 
-internal interface IBehaviorHostGrain : IBehaviorHost, IGrainWithStringKey;
+internal interface IBehaviorHostGrain : IBehaviorHost, IGrainWithStringKey
+{
+    [ReadOnly]
+    new Task<BehaviorCapabilities> InspectCapabilities(string scriptId, string csharpSource, CancellationToken ct = default);
+}
 
 [GrainType("behavior.host")]
 [OwnerSurface]
