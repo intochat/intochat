@@ -3,7 +3,7 @@ using IntoChat.Contracts;
 namespace IntoChat.UI.Protocol.Screens;
 
 [NeuronAlias("ui.screens"), DefaultNeuronType("ui.screens"), DefaultNeuronKey(DefaultKey)]
-public interface IScreenDirectory
+public interface IScreenDirectory : Orleans.IGrainWithStringKey
 {
     const string TypeName = "ui.screens";
     const string DefaultKey = "main";

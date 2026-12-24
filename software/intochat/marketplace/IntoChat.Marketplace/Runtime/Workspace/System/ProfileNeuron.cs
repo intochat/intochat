@@ -5,12 +5,11 @@ using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps;
 
-internal interface IProfileGrain : IProfile, IGrainWithStringKey;
 
 [GrainType("os.profile")]
 public sealed class ProfileNeuron(
     [PersistentState("os-profile", "brain-state")] IPersistentState<ProfileState> state)
-    : AggregateGrainBase<ProfileState>(state), IProfileGrain
+    : AggregateGrainBase<ProfileState>(state), IProfile
 {
     public Task<ProfileState> Read() => Task.FromResult(State);
 

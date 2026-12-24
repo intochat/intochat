@@ -40,20 +40,11 @@ internal static class NotificationsEndpoints
         => brain.Get<INotificationsInbox>(INotificationsInbox.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()));
 }
 
-internal interface INotificationsInboxGrain : INotificationsInbox, IGrainWithStringKey
-{
-    [ReadOnly]
-    new Task<NotificationItem[]> ListAsync(int limit = 50, bool unreadOnly = false, CancellationToken cancellationToken = default);
-
-    [ReadOnly]
-    new Task<int> UnreadCountAsync(CancellationToken cancellationToken = default);
-}
-
 [GrainType(INotificationsInbox.TypeName)]
 internal sealed class NotificationsNeuron(
     [PersistentState("notifications", "brain-state")] IPersistentState<NotificationsState> state,
     IOptions<NotificationsOptions>? options = null)
-    : AggregateGrainBase<NotificationsState>(state), INotificationsInboxGrain
+    : AggregateGrainBase<NotificationsState>(state), INotificationsInbox
 {
     private const int DefaultMaxItems = 200;
 

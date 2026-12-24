@@ -38,10 +38,8 @@ public sealed record ChatScreenState(
     }
 }
 
-internal interface IChatScreenGrain : IScreen, IGrainWithStringKey;
-
 [GrainType("app.chat"), Screen("app.chat", Title = "Chat", Icon = "message-square", Category = "Social", Dock = 1)]
-public sealed class ChatScreen : ScreenGrainBase<ChatScreenState>, IChatScreenGrain
+public sealed class ChatScreen : ScreenGrainBase<ChatScreenState>
 {
     private readonly ILogger _logger;
 

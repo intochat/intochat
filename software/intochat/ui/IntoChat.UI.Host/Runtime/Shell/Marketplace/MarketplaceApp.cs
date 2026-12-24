@@ -11,12 +11,11 @@ using Orleans.Runtime;
 
 namespace IntoChat.Apps.Marketplace;
 
-internal interface IMarketplaceAppGrain : IScreen, IGrainWithStringKey;
 
 [GrainType("app.marketplace")]
 [OwnerSurface]
 [Screen("app.marketplace", Title = "Marketplace", Icon = "store", Category = "Workspace", Dock = 3)]
-public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppState>, IMarketplaceAppGrain
+public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppState>
 {
     public const string AppName = "marketplace";
 

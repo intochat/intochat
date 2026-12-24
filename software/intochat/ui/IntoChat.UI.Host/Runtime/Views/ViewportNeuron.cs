@@ -16,12 +16,11 @@ internal sealed record ViewportStorage
     [Id(2)] public WorkspaceViewRef? Target { get; init; }
 }
 
-internal interface IViewportGrain : IViewport, IGrainWithStringKey;
 
 [GrainType("viewport")]
 internal sealed class ViewportNeuron(
     [PersistentState("viewport", "brain-state")] IPersistentState<ViewportStorage> state)
-    : AggregateGrainBase<ViewportStorage>(state), IViewportGrain
+    : AggregateGrainBase<ViewportStorage>(state), IViewport
 {
     public Task<ViewportState> Read()
     {

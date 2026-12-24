@@ -15,12 +15,11 @@ internal sealed record MeshNeuronState(
     public MeshNeuronState() : this(0, []) { }
 }
 
-internal interface IMeshGrain : IMesh, IGrainWithStringKey;
 
 [GrainType(MeshSoftware.ManifestName)]
 internal sealed partial class MeshNeuron(
     [PersistentState("mesh", "brain-state")] IPersistentState<MeshNeuronState> state,
-    DynamicMeshTrustStore? trustStore = null) : AggregateGrainBase<MeshNeuronState>(state), IMeshGrain
+    DynamicMeshTrustStore? trustStore = null) : AggregateGrainBase<MeshNeuronState>(state), IMesh
 {
     protected override Task OnActivate(CancellationToken cancellationToken)
     {

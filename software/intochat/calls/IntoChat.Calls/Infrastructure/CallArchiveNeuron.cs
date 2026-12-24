@@ -12,22 +12,10 @@ internal sealed record CallArchiveState
     [Id(1)] public CallShareDto[] Shares { get; init; } = [];
 }
 
-internal interface ICallArchiveGrain : ICallArchive, IGrainWithStringKey
-{
-    [ReadOnly]
-    new Task<CallShareDto[]> PendingForAsync(BrainId participant, CancellationToken ct = default);
-
-    [ReadOnly]
-    new Task<CallRecordDto?> ReadForAsync(string callId, BrainId participant, CancellationToken ct = default);
-
-    [ReadOnly]
-    new Task<CallArchiveItem[]> ListAsync(int take = 50, CancellationToken ct = default);
-}
-
 [GrainType(ICallArchive.Type)]
 internal sealed class CallArchiveNeuron(
     [PersistentState("call-archive", "brain-state")] IPersistentState<CallArchiveState> state)
-    : AggregateGrainBase<CallArchiveState>(state), ICallArchiveGrain
+    : AggregateGrainBase<CallArchiveState>(state), ICallArchive
 {
     public async Task SaveHostedAsync(CallRecordDto record, CallShareDto[] shares, CancellationToken ct = default)
     {

@@ -26,7 +26,7 @@ public sealed record MeshPeerRevoked(string PeerId, long NewRevocationEpoch) : S
 
 [NeuronAlias("mesh"), DefaultNeuronType(ModuleId), DefaultNeuronKey(DefaultKey)]
 [Description("Zero-trust peer-to-peer Mesh device pairing, trust pinning, and capability revocation epochs.")]
-public interface IMesh
+public interface IMesh : Orleans.IGrainWithStringKey
 {
     const string ModuleId = "mesh";
     const string DefaultKey = "mesh";

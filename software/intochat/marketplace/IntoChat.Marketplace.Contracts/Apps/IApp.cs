@@ -3,7 +3,7 @@ using IntoChat.Access;
 namespace IntoChat.Modules.Apps;
 
 [IntoChat.Contracts.NeuronAlias("apps.app2"), IntoChat.Contracts.DefaultNeuronType("apps.app2")]
-public interface IApp
+public interface IApp : Orleans.IGrainWithStringKey
 {
     [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<AppSnapshot> Read();
     [Orleans.ResponseTimeout("00:10:00")] Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections);

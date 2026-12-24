@@ -58,30 +58,6 @@ internal sealed class NeuronIdSurrogateConverter : IConverter<NeuronId, NeuronId
         => new() { Value = value.ToString() };
 }
 
-[GenerateSerializer, Alias("db.json-element")]
-internal struct JsonElementSurrogate
-{
-    [Id(0)] public byte[]? Utf8;
-}
-
-[RegisterCopier]
-internal sealed class JsonElementCopier : IDeepCopier<JsonElement>
-{
-    public JsonElement DeepCopy(JsonElement input, CopyContext context) => input;
-}
-
-[RegisterConverter]
-internal sealed class JsonElementSurrogateConverter : IConverter<JsonElement, JsonElementSurrogate>
-{
-    public JsonElement ConvertFromSurrogate(in JsonElementSurrogate surrogate) => Parse(surrogate.Utf8);
-
-    public JsonElementSurrogate ConvertToSurrogate(in JsonElement value) => new() { Utf8 = Utf8(value) };
-
-    internal static byte[]? Utf8(JsonElement value) => value.ValueKind == JsonValueKind.Undefined ? null : JsonMarshal.GetRawUtf8Value(value).ToArray();
-
-    internal static JsonElement Parse(byte[]? utf8) => utf8 is null ? default : JsonElement.Parse(utf8);
-}
-
 [GenerateSerializer, Alias("db.runtime-invocation")]
 internal struct RuntimeInvocationSurrogate
 {
@@ -104,7 +80,7 @@ internal sealed class RuntimeInvocationSurrogateConverter : IConverter<RuntimeIn
 {
     public RuntimeInvocation ConvertFromSurrogate(in RuntimeInvocationSurrogate surrogate)
         => new(surrogate.Behavior ?? string.Empty, surrogate.Contract ?? string.Empty, surrogate.Key ?? string.Empty, surrogate.Method ?? string.Empty,
-            surrogate.Arguments is null ? [] : [.. surrogate.Arguments.Select(JsonElementSurrogateConverter.Parse)])
+            surrogate.Arguments is null ? [] : [.. surrogate.Arguments.Select(IntoChat.UI.JsonElementSurrogateConverter.Parse)])
         {
             DeclaredInterleaved = surrogate.DeclaredInterleaved,
         };
@@ -115,7 +91,7 @@ internal sealed class RuntimeInvocationSurrogateConverter : IConverter<RuntimeIn
         Contract = value.Contract,
         Key = value.Key,
         Method = value.Method,
-        Arguments = value.Arguments is null ? [] : [.. value.Arguments.Select(JsonElementSurrogateConverter.Utf8)],
+        Arguments = value.Arguments is null ? [] : [.. value.Arguments.Select(IntoChat.UI.JsonElementSurrogateConverter.Utf8)],
         DeclaredInterleaved = value.DeclaredInterleaved,
     };
 }

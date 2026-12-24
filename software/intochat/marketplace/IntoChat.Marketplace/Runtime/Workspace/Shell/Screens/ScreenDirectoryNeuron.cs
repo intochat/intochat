@@ -12,11 +12,10 @@ using Orleans.Runtime;
 
 namespace IntoChat.UI.Protocol.Screens;
 
-internal interface IScreenDirectoryGrain : IScreenDirectory, IGrainWithStringKey;
 
 [GrainType(IScreenDirectory.TypeName)]
 [IntoChat.Access.OwnerSurface]
-internal sealed partial class ScreenDirectoryNeuron : UiNeuron<ScreenDirectoryState>, IScreenDirectoryGrain
+internal sealed partial class ScreenDirectoryNeuron : UiNeuron<ScreenDirectoryState>, IScreenDirectory
 {
     private readonly INeuronProxies? proxies;
     private readonly ILogger<ScreenDirectoryNeuron>? logger;

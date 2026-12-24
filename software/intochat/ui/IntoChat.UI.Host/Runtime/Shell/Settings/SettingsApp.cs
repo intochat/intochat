@@ -18,12 +18,11 @@ using Orleans.Runtime;
 
 namespace IntoChat.Apps.Settings;
 
-internal interface ISettingsAppGrain : IScreen, IGrainWithStringKey;
 
 [GrainType("app.settings")]
 [OwnerSurface]
 [Screen("app.settings", Title = "Settings", Icon = "settings", Category = "System", Dock = 5)]
-public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>, ISettingsAppGrain
+public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
 {
     public const string DefaultMunclyCrmUrl = SettingsRules.DefaultMunclyCrmUrl;
     public const string MunclyMcpServerName = SettingsRules.MunclyMcpServerName;

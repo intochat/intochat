@@ -4,11 +4,12 @@ using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Kernel;
 using IntoChat.Units;
+using Orleans;
 
 namespace IntoChat.UI;
 
 [Shareable, NeuronAlias("screen")]
-public interface IScreen
+public interface IScreen : IGrainWithStringKey
 {
     [Orleans.Concurrency.ReadOnly]
     Task<PublishedView?> Open();

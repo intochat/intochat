@@ -22,7 +22,7 @@ public sealed record CallArchiveItem(
     string Media, string[] Participants, int LineCount, string? Summary);
 
 [NeuronAlias(ICallArchive.Type), DefaultNeuronType(ICallArchive.Type), DefaultNeuronKey(DefaultKey), Shareable]
-public interface ICallArchive
+public interface ICallArchive : Orleans.IGrainWithStringKey
 {
     const string Type = "ai.call-archive";
     const string DefaultKey = "default";

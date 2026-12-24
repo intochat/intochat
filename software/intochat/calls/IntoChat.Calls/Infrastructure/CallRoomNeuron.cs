@@ -22,10 +22,8 @@ internal sealed record CallRoomPersistedState
     [Id(9)] public CallRoomInvite[] Invites { get; init; } = [];
 }
 
-internal interface ICallRoomGrain : ICallRoom, IGrainWithStringKey;
-
 [GrainType(ICallRoom.Type)]
-internal sealed class CallRoomNeuron : AggregateGrainBase<CallRoomPersistedState>, ICallRoomGrain
+internal sealed class CallRoomNeuron : AggregateGrainBase<CallRoomPersistedState>, ICallRoom
 {
     private static readonly CallAuthority UnrosteredAuthority = new();
     private readonly IServiceProvider? _services;

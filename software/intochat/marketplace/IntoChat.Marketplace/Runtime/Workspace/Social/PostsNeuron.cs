@@ -6,12 +6,11 @@ using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps.Social;
 
-internal interface IPostsGrain : IPosts, IGrainWithStringKey;
 
 [GrainType(PostsType)]
 internal sealed partial class PostsNeuron(
     [PersistentState("social-posts", "brain-state")] IPersistentState<PostsState> state,
-    IFriendCheck? friends = null) : AggregateGrainBase<PostsState>(state), IPostsGrain
+    IFriendCheck? friends = null) : AggregateGrainBase<PostsState>(state), IPosts
 {
     public const string PostsType = "social.posts";
     public const int MaxRecentPosts = 200;

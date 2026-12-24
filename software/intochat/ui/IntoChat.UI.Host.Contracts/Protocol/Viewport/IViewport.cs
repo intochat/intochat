@@ -4,7 +4,7 @@ using IntoChat.UI.Protocol.Workspace;
 namespace IntoChat.UI.Protocol.Viewport;
 
 [NeuronAlias("viewport"), DefaultNeuronType("viewport")]
-public interface IViewport
+public interface IViewport : Orleans.IGrainWithStringKey
 {
     Task Set(WorkspaceViewRef? target, long expectedRevision);
     [Orleans.Concurrency.ReadOnly] Task<ViewportState> Read();

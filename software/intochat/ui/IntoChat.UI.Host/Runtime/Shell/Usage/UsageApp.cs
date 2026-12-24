@@ -65,10 +65,9 @@ public sealed partial record UsageAppState(
     }
 }
 
-internal interface IUsageAppGrain : IScreen, IGrainWithStringKey;
 
 [GrainType("app.usage"), Screen("app.usage", Title = "Usage", Icon = "wallet", Category = "System")]
-public sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>, IUsageAppGrain
+public sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
 {
     private readonly ILogger _logger;
 

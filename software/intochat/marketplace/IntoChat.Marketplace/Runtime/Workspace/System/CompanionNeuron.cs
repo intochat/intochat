@@ -5,12 +5,11 @@ using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps;
 
-internal interface ICompanionGrain : ICompanion, IGrainWithStringKey;
 
 [GrainType("os.companion"), OwnerSurface]
 public sealed partial class CompanionNeuron(
     [PersistentState("os-companion", "brain-state")] IPersistentState<CompanionConfig> state)
-    : AggregateGrainBase<CompanionConfig>(state), ICompanionGrain
+    : AggregateGrainBase<CompanionConfig>(state), ICompanion
 {
     private static readonly HashSet<string> ValidMascotIds = new(StringComparer.OrdinalIgnoreCase)
     {

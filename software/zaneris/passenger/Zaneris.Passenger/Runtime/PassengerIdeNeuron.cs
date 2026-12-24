@@ -18,10 +18,8 @@ internal sealed record PassengerIdeState(
     public PassengerIdeState() : this(null, null) { }
 }
 
-internal interface IPassengerIdeGrain : IPassengerIde, IGrainWithStringKey;
-
 [GrainType(IPassengerIde.TypeName)]
-internal sealed class PassengerIdeNeuron : AggregateGrainBase<PassengerIdeState>, IPassengerIdeGrain
+internal sealed class PassengerIdeNeuron : AggregateGrainBase<PassengerIdeState>, IPassengerIde
 {
     private readonly PassengerBinary _binary;
     private readonly IConfiguration? _configuration;

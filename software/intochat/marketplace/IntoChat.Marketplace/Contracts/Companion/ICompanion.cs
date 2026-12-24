@@ -15,7 +15,7 @@ public sealed record CompanionConfig
 public sealed record CompanionChanged(CompanionConfig Config) : DigitalBrain.Signal;
 
 [NeuronAlias("os.companion"), DefaultNeuronType("os.companion"), DefaultNeuronKey(DefaultKey)]
-public interface ICompanion
+public interface ICompanion : Orleans.IGrainWithStringKey
 {
     const string DefaultKey = "companion";
 
