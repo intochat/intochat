@@ -14,6 +14,14 @@ internal sealed partial class PostsNeuron(
     IFriendCheck? friends = null) : AggregateGrainBase<PostsState>(state), IPostsGrain
 {
     public const string PostsType = "social.posts";
+    public const int MaxRecentPosts = 200;
+    public const int MaxCommentsPerPost = 200;
+
+    private static SocialPost[] AppendBoundedPosts(SocialPost[] existing, SocialPost? replaced, SocialPost next)
+    {
+        var kept = existing.Where(p => !ReferenceEquals(p, replaced)).Append(next).ToArray();
+        return kept.Length <= MaxRecentPosts ? kept : kept[^MaxRecentPosts..];
+    }
 
     public async Task<string> Publish(PostDraft draft, CancellationToken ct = default)
     {
@@ -36,7 +44,7 @@ internal sealed partial class PostsNeuron(
             string.IsNullOrWhiteSpace(draft.Title) ? null : draft.Title.Trim(),
             string.IsNullOrWhiteSpace(draft.AttachmentCid) ? null : draft.AttachmentCid.Trim());
 
-        await Store(new PostsState([.. State.Posts.Where(existing => !ReferenceEquals(existing, replaced)), post], sequence));
+        await Store(new PostsState(AppendBoundedPosts(State.Posts, replaced, post), sequence));
         return postId;
     }
 
@@ -85,8 +93,11 @@ internal sealed partial class PostsNeuron(
         var commentId = Guid.NewGuid().ToString("N");
         var comment = new PostComment(commentId, account, text.Trim(), Clock.GetUtcNow());
 
+        var updatedComments = post.Comments.Length < MaxCommentsPerPost
+            ? [.. post.Comments, comment]
+            : (PostComment[])[.. post.Comments.Skip(post.Comments.Length - (MaxCommentsPerPost - 1)), comment];
         var updatedPosts = State.Posts.ToArray();
-        updatedPosts[index] = post with { Comments = [.. post.Comments, comment] };
+        updatedPosts[index] = post with { Comments = updatedComments };
         await Store(State with { Posts = updatedPosts });
         return commentId;
     }

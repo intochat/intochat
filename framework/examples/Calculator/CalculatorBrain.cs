@@ -26,7 +26,7 @@ public sealed record DivideByZeroVetoSynapse(
             : ResonanceSynapseEffect.None;
 }
 
-public sealed class CalculatorNeuron(NeuronId id) : INeuron
+public sealed class CalculatorNeuron(NeuronId id) : ILocalNeuron
 {
     public NeuronId Id { get; } = id;
 
@@ -60,7 +60,10 @@ public static class CalculatorBrainWiring
     {
         ArgumentNullException.ThrowIfNull(brain);
         var neuronId = new NeuronId(brain.Id, "calculator", "default");
-        await brain.MountAsync(new CalculatorNeuron(neuronId), ct);
+        if (brain is Brain localBrain)
+        {
+            await localBrain.MountAsync(new CalculatorNeuron(neuronId), ct);
+        }
 
         await brain.ConnectAsync(
             WeightedSynapse.For<CalculateRequested>(

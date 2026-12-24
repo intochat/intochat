@@ -2,6 +2,7 @@ using IntoChat.Host.Kernel;
 using IntoChat.Kernel;
 using IntoChat.State;
 using Microsoft.Extensions.Options;
+using Orleans.Concurrency;
 using IntoChatOSNames = IntoChat.Host.Configuration.IntoChatOSNames;
 
 namespace IntoChat.BrainHost.Kernel;
@@ -11,6 +12,7 @@ internal interface IInstanceDirectory : IGrainWithStringKey
 {
     Task Register(string key, string? creator);
     Task Retire(string key);
+    [ReadOnly]
     Task<BrainInstance[]> List();
 }
 
@@ -18,12 +20,14 @@ internal interface IInstanceDirectory : IGrainWithStringKey
 internal interface IInstanceTypes : IGrainWithStringKey
 {
     Task Add(string type);
+    [ReadOnly]
     Task<string[]> List();
 }
 
 [Alias("kernel.compiled-types")]
 internal interface ICompiledTypeTable : IGrainWithStringKey
 {
+    [ReadOnly]
     Task<BrainType[]> List();
 }
 
@@ -90,6 +94,7 @@ internal sealed class InstanceTypesGrain(
     public Task<string[]> List() => Task.FromResult(store.State.Types);
 }
 
+[StatelessWorker]
 [GrainType("kernel.compiledtypes")]
 internal sealed class CompiledTypeTableGrain(CompiledTypes compiled) : Grain, ICompiledTypeTable
 {
@@ -99,7 +104,9 @@ internal sealed class CompiledTypeTableGrain(CompiledTypes compiled) : Grain, IC
 [Alias("kernel.type-table")]
 internal interface ITypeTable : IGrainWithStringKey
 {
+    [ReadOnly]
     Task<BrainType[]> List();
+    [ReadOnly]
     Task<Feature[]> Features();
     Task Load(Feature feature, BrainType[] types);
     Task Unload(string name);

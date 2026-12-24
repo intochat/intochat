@@ -71,6 +71,8 @@ public sealed class HostCallerWire
     public bool AgencyOwnerPresentOrigin;
     public string[]? AgencyActs;
     public bool RemoteVerified;
+
+    public HostCallerWire Clone() => (HostCallerWire)MemberwiseClone();
 }
 
 public static class HostInProcessCallerScope

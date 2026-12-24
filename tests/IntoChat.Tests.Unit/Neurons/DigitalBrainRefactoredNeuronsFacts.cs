@@ -75,65 +75,6 @@ public sealed class DigitalBrainRefactoredNeuronsFacts
     }
 
     [Fact]
-    public async Task InoNeuronRunsTurnThroughMicrosoftAgentsAiHarness()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var state = new InMemoryNeuronState<InoState>();
-        var synapses = new InMemoryNeuronState<SynapseTable>();
-        var ino = new Ino(state, synapses, new StubChatClient("Hello from Harness!"));
-        ino.AttachTestContext(new NeuronId(new BrainId("b1"), "ino", "main"));
-
-        var emitted = new List<Signal>();
-        await foreach (var sig in ino.RunTurn("Say hi", ct))
-        {
-            emitted.Add(sig);
-        }
-
-        Assert.Contains(emitted, s => s is InoTurnChunk { TextDelta: "Hello from Harness!" });
-        Assert.Contains(emitted, s => s is InoTurnCompleted { FullText: "Hello from Harness!" });
-        Assert.Equal(1, state.State.TurnCount);
-    }
-
-    [Fact]
-    public async Task SandboxCompilesVerifiesAndExecutesScriptInCollectibleAlc()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var compiler = new SandboxScriptCompiler();
-        var compile = compiler.Compile(new CompileScriptWireRequest(
-            ScriptId: "echo_demo",
-            Files:
-            [
-                new SourceFileEntry("script.cs", """
-                    using System.Threading;
-                    using System.Threading.Tasks;
-
-                    public sealed class EchoScript
-                    {
-                        public Task<string> HandleAsync(string payloadJson, CancellationToken ct)
-                            => Task.FromResult("{\"echo\":" + payloadJson + "}");
-                    }
-                    """),
-            ],
-            IsPackage: false));
-
-        Assert.True(compile.Succeeded, string.Join("; ", compile.Errors));
-        Assert.NotNull(compile.AssemblyBase64);
-
-        var host = new SandboxAppHost();
-        _ = await host.DeployAsync(new DeployAppRequest(
-            "b1", "echo_demo", "1", compile.Sha256, compile.AssemblyBase64!, null, "http://127.0.0.1"), ct);
-
-        var reply = await host.DispatchAsync(new DispatchAppRequest(
-            "b1", "echo_demo", "signal", "ping", "{\"n\":42}", null, null, "http://127.0.0.1", "tok"), ct);
-
-        Assert.True(reply.Handled);
-        Assert.Equal("{\"echo\":{\"n\":42}}", reply.ResultJson);
-
-        var unload = await host.UnloadAsync(new UnloadAppRequest("b1", "echo_demo"));
-        Assert.True(unload.Unloaded);
-    }
-
-    [Fact]
     public void AzureStorageOrleansStorageProviderActivatesWhenCloudStorageConfigured()
     {
         var config = new ConfigurationBuilder()

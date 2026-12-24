@@ -60,7 +60,7 @@ public sealed class ArchitectureFacts
     [Fact]
     public void DigitalBrainAnalyzersHasNoGeneratorsAndNoInternalsVisibleTo()
     {
-        var assemblyPath = typeof(DigitalBrain.Analyzers.PillarPurityAnalyzer).Assembly.Location;
+        var assemblyPath = typeof(DigitalBrain.Analyzers.TurnContinuationAnalyzer).Assembly.Location;
         using var stream = File.OpenRead(assemblyPath);
         using var pe = new PEReader(stream);
         var md = pe.GetMetadataReader();
