@@ -9,7 +9,7 @@ internal sealed class ResourceGrantGrainFilter(
 {
     public async Task Invoke(IIncomingGrainCallContext context)
     {
-        if (context.Grain is INeuron target &&
+        if (context.Grain is Neuron target &&
             callers.Current is { } caller &&
             caller.Brain != target.Id.Brain &&
             !target.Id.Brain.IsSystem &&

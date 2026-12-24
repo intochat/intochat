@@ -76,14 +76,15 @@ internal static class AppInstallerHelpers
         await AppIn(plain!, scope, name).Delete().ConfigureAwait(true);
     }
 
-    public static async Task RecordAppInstallationAsync(
+    public static Task RecordAppInstallationAsync(
         IServiceProvider plain, string scope, SoftwareAppPackage bundle, AppOrigin origin, Dictionary<string, string>? bindings, CancellationToken ct)
     {
+        _ = plain;
+        _ = scope;
+        _ = bundle;
         _ = origin;
         _ = bindings;
-        if (plain.GetService(typeof(IBrainCasStore)) is IBrainCasStore cas)
-        {
-            _ = await cas.PutContentAsync(new BrainId(scope), JsonSerializer.SerializeToUtf8Bytes(bundle, WorkspaceJsonContext.Default.SoftwareAppPackage), ct).ConfigureAwait(true);
-        }
+        _ = ct;
+        return Task.CompletedTask;
     }
 }

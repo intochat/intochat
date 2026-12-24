@@ -18,11 +18,11 @@ internal static class AppearanceSettingsBridgeRegistration
 }
 
 [Neuron("os.appearance"), StatelessNeuron]
-internal sealed class AppearanceSettingsNeuron(NeuronId id, IServiceProvider services) : INeuron, IAppearanceSettings
+internal sealed class AppearanceSettingsNeuron(NeuronId id, IServiceProvider services) : Neuron, IAppearanceSettings
 {
-    public NeuronId Id => id;
+    public new NeuronId Id => id;
 
-    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
         => EmptySignals();
 
     private static async IAsyncEnumerable<Signal> EmptySignals()

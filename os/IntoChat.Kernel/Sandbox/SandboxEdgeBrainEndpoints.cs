@@ -131,7 +131,7 @@ internal static partial class SandboxEdgeEndpoints
     {
         var parsed = ParseBrainId(brainId);
         var factory = services.GetRequiredService<OrleansBrainFactory>();
-        return factory.OpenBrainAsync(parsed, options: null, ct);
+        return factory.OpenBrainAsync(parsed, ct);
     }
 
     private static bool TryScopeKnowledgeId(VerifiedAppToken identity, string? requested, out string? scoped)

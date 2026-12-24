@@ -1,6 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Apps.Marketplace;
-using IntoChat.State;
 
 namespace IntoChat.Modules.Apps;
 
@@ -9,10 +8,9 @@ internal sealed class MarketplaceCore(
     FeatureCatalog? catalog = null,
     ICallerAmbient? callerAmbient = null,
     TimeProvider? time = null,
-    IBrainCasStore? cas = null,
     IEnumerable<BuiltInSkillRegistration>? shippedSkills = null)
 {
-    private MarketplaceBlobStore Blobs => new(cas);
+    private MarketplaceBlobStore Blobs => new();
     private MarketplaceState State => store.State;
 
     public async Task OnActivateAsync()

@@ -2,9 +2,9 @@ using System.Runtime.CompilerServices;
 
 namespace DigitalBrain.Engine;
 
-public sealed class BrainNeuron : INeuron
+public sealed class BrainNeuron : ILocalNeuron
 {
-    public BrainNeuron(NeuronId id, IBrain region)
+    public BrainNeuron(NeuronId id, Brain region)
     {
         if (id.IsEmpty) { throw new ArgumentException("BrainNeuron requires a valid NeuronId.", nameof(id)); }
         ArgumentNullException.ThrowIfNull(region);
@@ -13,7 +13,7 @@ public sealed class BrainNeuron : INeuron
     }
 
     public NeuronId Id { get; }
-    public IBrain Region { get; }
+    public Brain Region { get; }
 
     public async IAsyncEnumerable<Signal> ProcessAsync(
         ReadOnlyMemory<Signal> signals,

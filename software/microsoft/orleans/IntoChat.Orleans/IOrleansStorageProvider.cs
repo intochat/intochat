@@ -23,6 +23,7 @@ public sealed class InMemoryOrleansStorageProvider : IOrleansStorageProvider
         ArgumentNullException.ThrowIfNull(silo);
         silo.UseLocalhostClustering()
             .AddMemoryGrainStorageAsDefault()
+            .AddMemoryGrainStorage(BrainStorage.Store)
             .AddMemoryGrainStorage("brain-state")
             .AddMemoryGrainStorage(IntoChatOSNames.ClusterGrainStorage)
             .AddMemoryGrainStorage(IntoChatOSNames.PlatformGrainStorage)

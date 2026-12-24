@@ -5,14 +5,6 @@ namespace DigitalBrain.Analyzers;
 
 internal static class Rules
 {
-    public static readonly DiagnosticDescriptor PillarPurity = new(
-        "DB0003",
-        "Transport serialization attribute on a DigitalBrain domain type",
-        "'{0}' carries '{1}'; keep Signal, INeuron, and ISynapse contracts free of Orleans transport attributes",
-        "DigitalBrain",
-        DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
-
     public static readonly DiagnosticDescriptor TurnContinuation = new(
         "DB0050",
         "ConfigureAwait(false) inside a neuron or grain turn",

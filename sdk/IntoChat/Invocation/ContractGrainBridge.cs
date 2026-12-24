@@ -77,7 +77,6 @@ public static class ContractGrainBridge
 
         ByContractAndAlias[(typeof(TContract), alias)] = reg;
         ByContract.TryAdd(typeof(TContract), reg);
-        NeuronProxies.Register<TContract>(static (brain, id) => ResolveForBrain<TContract>(brain, id));
     }
 
     public static void RegisterStateless<TContract>(
@@ -94,7 +93,6 @@ public static class ContractGrainBridge
 
         ByContractAndAlias[(typeof(TContract), alias)] = reg;
         ByContract.TryAdd(typeof(TContract), reg);
-        NeuronProxies.Register<TContract>(static (brain, id) => ResolveForBrain<TContract>(brain, id));
     }
 
     public static bool IsRegistered(string alias)

@@ -73,7 +73,7 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
         return casHash;
     }
 
-    private MarketplaceBlobStore Store => new(services.GetService<IBrainCasStore>());
+    private MarketplaceBlobStore Store => new();
 
     private async Task WriteAsync(Func<IMarketplace, Task> write, CancellationToken ct)
     {

@@ -33,13 +33,13 @@ internal sealed class WebReadNeuron(
     IHttpClientFactory? clients = null,
     IEgress? egress = null,
     IOptions<WebModuleOptions>? options = null,
-    ILogger<WebReadNeuron>? logger = null) : INeuron, IWebRead
+    ILogger<WebReadNeuron>? logger = null) : Neuron, IWebRead
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<WebReadNeuron>.Instance;
 
-    public NeuronId Id => id;
+    public new NeuronId Id => id;
 
-    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
         => EmptySignals();
 
     private static async IAsyncEnumerable<Signal> EmptySignals()

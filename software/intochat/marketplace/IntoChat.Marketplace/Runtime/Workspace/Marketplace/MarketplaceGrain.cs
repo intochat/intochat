@@ -1,6 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Graph;
-using IntoChat.State;
 
 namespace IntoChat.Modules.Apps;
 
@@ -9,11 +8,10 @@ internal sealed class MarketplaceGrain(
     FeatureCatalog? catalog = null,
     ICallerAmbient? callerAmbient = null,
     TimeProvider? time = null,
-    IBrainCasStore? cas = null,
     IEnumerable<BuiltInSkillRegistration>? shippedSkills = null)
     : IMarketplace
 {
-    private readonly MarketplaceCore _core = new(store, catalog, callerAmbient, time, cas, shippedSkills);
+    private readonly MarketplaceCore _core = new(store, catalog, callerAmbient, time, shippedSkills);
 
     public Task<MarketplaceListing[]> List() => _core.List();
     public Task<MarketplaceListing?> Read(string publisher, string name) => _core.Read(publisher, name);

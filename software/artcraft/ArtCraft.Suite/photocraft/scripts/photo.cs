@@ -7,9 +7,9 @@ public sealed record ImageEditRequested(string ImagePath, string Operation) : Si
 
 public sealed record ImageEditCompleted(string ImagePath, string LayerName) : Signal;
 
-public sealed class PhotoCraftNeuron(NeuronId id) : INeuron
+public sealed class PhotoCraftNeuron(NeuronId id) : Neuron
 {
-    public NeuronId Id { get; } = id;
+    public new NeuronId Id { get; } = id;
 
     public async IAsyncEnumerable<Signal> ProcessAsync(
         ReadOnlyMemory<Signal> signals,

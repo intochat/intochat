@@ -217,8 +217,6 @@ public sealed partial class NamespacePurityFacts
             "Microsoft.Data.Sqlite",
             "Ambystech.Relate",
             "Microsoft.Extensions.AI",
-            "Microsoft.Orleans",
-            "DigitalBrain.Runtime.Orleans",
             "IntoChat.Orleans",
             "IntoChat.Persistence",
             "IntoChat.BrainHost",

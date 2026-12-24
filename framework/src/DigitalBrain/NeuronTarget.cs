@@ -1,5 +1,8 @@
+using Orleans;
+
 namespace DigitalBrain;
 
+[GenerateSerializer, Immutable]
 public readonly record struct NeuronTarget
 {
     public NeuronTarget(string? type, string? key = null)
@@ -18,8 +21,10 @@ public readonly record struct NeuronTarget
         Key = key;
     }
 
+    [Id(0)]
     public string? Type { get; }
 
+    [Id(1)]
     public string? Key { get; }
 
     public static NeuronTarget All => default;

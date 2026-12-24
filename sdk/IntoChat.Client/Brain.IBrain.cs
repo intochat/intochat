@@ -18,12 +18,6 @@ public sealed partial class Brain
         return protos.Select(p => (ISynapse)FromSynapseProto(Id, p)).ToArray();
     }
 
-    ValueTask IBrain.MountAsync(INeuron neuron, CancellationToken ct)
-        => throw new NotSupportedException("External CLI scripts cannot mount neurons directly.");
-
-    ValueTask IBrain.UnmountAsync(NeuronId id, CancellationToken ct)
-        => throw new NotSupportedException("External CLI scripts cannot unmount neurons directly.");
-
     async ValueTask IBrain.ConnectAsync(ISynapse synapse, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(synapse);
@@ -32,6 +26,17 @@ public sealed partial class Brain
 
     ValueTask IBrain.DisconnectAsync(SynapseId id, CancellationToken ct)
         => _edge.DisconnectSynapseAsync(id.Value, ct);
+
+    ValueTask<CauseId> IBrain.SendAsync(NeuronId target, Signal signal, CancellationToken ct)
+        => ((IBrain)this).SendAsync(signal, ct);
+
+    ValueTask<Impulse<TReply>> IBrain.AskAsync<TReply>(NeuronId target, Signal request, CancellationToken ct)
+        => ((IBrain)this).AskAsync<TReply>(request, ct);
+
+    IAsyncEnumerable<Impulse<Signal>> IBrain.PropagateAsync(NeuronId target, Signal signal, CancellationToken ct)
+        => ((IBrain)this).PropagateAsync(signal, ct);
+
+    T IBrain.Get<T>(NeuronId id) => Get<T>(id);
 
     async ValueTask<CauseId> IBrain.SendAsync(Signal signal, CancellationToken ct)
     {
@@ -78,12 +83,6 @@ public sealed partial class Brain
     IAsyncEnumerable<Impulse<TSignal>> IBrain.On<TSignal>(NeuronTarget source, CancellationToken ct)
         => FollowImpulsesAsync<TSignal>(source, ct);
 
-    IAsyncEnumerable<Impulse<TSignal>> IBrain.On<TSignal>(INeuron source, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        return FollowImpulsesAsync<TSignal>(source.Id, ct);
-    }
-
     ValueTask IBrain.LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct)
         => _edge.LearnOutcomeAsync(cause.ToString(), outcome.Valence, ct);
 
@@ -122,8 +121,6 @@ public sealed partial class Brain
                 return (id.ToString(), null, null);
             case NeuronTarget target:
                 return (ResolveTargetPublisher(target), target, null);
-            case INeuron neuron:
-                return (neuron.Id.ToString(), null, null);
             case NeuronProxy proxy:
                 return (proxy.Target.ToString(), null, null);
             case string text:

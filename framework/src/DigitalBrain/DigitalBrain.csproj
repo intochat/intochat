@@ -7,4 +7,8 @@
     <PackageId>DigitalBrain</PackageId>
     <Description>Pure 4-pillar Decentralized General Intelligence kernel: IBrain, INeuron, ISynapse, and Signal.</Description>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

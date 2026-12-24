@@ -8,7 +8,6 @@ using IntoChat.Capabilities.Compute;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Configuration;
-using IntoChat.State;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
@@ -111,99 +110,32 @@ internal sealed class PrincipalCredentialState
 [JsonSerializable(typeof(PrincipalCredentialState))]
 internal sealed partial class PrincipalCredentialJson : JsonSerializerContext;
 
-internal sealed class StateStorePrincipalCredentialStore(IBrainStateStore? stateStore = null)
+internal sealed class StateStorePrincipalCredentialStore
 {
-    private const string StoreName = "identity";
-    private const string StateName = "principal-credential";
     private readonly ConcurrentDictionary<string, string> _fallback = new(StringComparer.Ordinal);
-    private readonly SemaphoreSlim _gate = new(1, 1);
 
     public IPrincipalCredential For(string principalId) => new BoundCredential(this, principalId);
 
-    private async Task<string?> ReadHashAsync(string principalId)
-    {
-        if (stateStore is null)
-        {
-            return _fallback.TryGetValue(principalId, out var h) ? h : null;
-        }
+    private Task<string?> ReadHashAsync(string principalId)
+        => Task.FromResult(_fallback.TryGetValue(principalId, out var h) ? h : null);
 
-        var record = await stateStore.ReadRecordAsync(BrainId.Kernel, StoreName, principalId, StateName, CancellationToken.None).ConfigureAwait(false);
-        if (record is null) { return null; }
-        return JsonSerializer.Deserialize(record.Bytes, PrincipalCredentialJson.Default.PrincipalCredentialState)?.Hash;
-    }
-
-    private async Task<bool> TryCreateAsync(string principalId, string hash)
+    private Task<bool> TryCreateAsync(string principalId, string hash)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hash);
-        if (stateStore is null)
-        {
-            return _fallback.TryAdd(principalId, hash);
-        }
-
-        await _gate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            var existing = await stateStore.ReadRecordAsync(BrainId.Kernel, StoreName, principalId, StateName, CancellationToken.None).ConfigureAwait(false);
-            if (existing is not null && JsonSerializer.Deserialize(existing.Bytes, PrincipalCredentialJson.Default.PrincipalCredentialState)?.Hash is not null)
-            {
-                return false;
-            }
-
-            var payload = JsonSerializer.SerializeToUtf8Bytes(new PrincipalCredentialState { Hash = hash }, PrincipalCredentialJson.Default.PrincipalCredentialState);
-            await stateStore.WriteRecordAsync(
-                BrainId.Kernel, StoreName, principalId, StateName, payload, nameof(PrincipalCredentialState),
-                existing?.Stamp ?? new BrainRecordStamp(false, 0, null), CancellationToken.None).ConfigureAwait(false);
-            return true;
-        }
-        finally { _gate.Release(); }
+        return Task.FromResult(_fallback.TryAdd(principalId, hash));
     }
 
-    private async Task RehashAsync(string principalId, string hash)
+    private Task RehashAsync(string principalId, string hash)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hash);
-        if (stateStore is null)
-        {
-            _fallback.AddOrUpdate(principalId, static (_, h) => h, static (_, _, h) => h, hash);
-            return;
-        }
-
-        await _gate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            var existing = await stateStore.ReadRecordAsync(BrainId.Kernel, StoreName, principalId, StateName, CancellationToken.None).ConfigureAwait(false);
-            if (existing is null || JsonSerializer.Deserialize(existing.Bytes, PrincipalCredentialJson.Default.PrincipalCredentialState)?.Hash is null)
-            {
-                return;
-            }
-
-            var payload = JsonSerializer.SerializeToUtf8Bytes(new PrincipalCredentialState { Hash = hash }, PrincipalCredentialJson.Default.PrincipalCredentialState);
-            await stateStore.WriteRecordAsync(
-                BrainId.Kernel, StoreName, principalId, StateName, payload, nameof(PrincipalCredentialState),
-                existing.Stamp, CancellationToken.None).ConfigureAwait(false);
-        }
-        finally { _gate.Release(); }
+        _fallback.AddOrUpdate(principalId, static (_, h) => h, static (_, _, h) => h, hash);
+        return Task.CompletedTask;
     }
 
-    private async Task RemoveAsync(string principalId, string hash)
+    private Task RemoveAsync(string principalId, string hash)
     {
-        if (stateStore is null)
-        {
-            _fallback.TryRemove(new KeyValuePair<string, string>(principalId, hash));
-            return;
-        }
-
-        await _gate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            var existing = await stateStore.ReadRecordAsync(BrainId.Kernel, StoreName, principalId, StateName, CancellationToken.None).ConfigureAwait(false);
-            if (existing is null || JsonSerializer.Deserialize(existing.Bytes, PrincipalCredentialJson.Default.PrincipalCredentialState)?.Hash != hash)
-            {
-                return;
-            }
-
-            await stateStore.ClearRecordAsync(BrainId.Kernel, StoreName, principalId, StateName, existing.Stamp, CancellationToken.None).ConfigureAwait(false);
-        }
-        finally { _gate.Release(); }
+        _fallback.TryRemove(new KeyValuePair<string, string>(principalId, hash));
+        return Task.CompletedTask;
     }
 
     private sealed class BoundCredential(StateStorePrincipalCredentialStore store, string principalId) : IPrincipalCredential

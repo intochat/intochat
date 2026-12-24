@@ -8,6 +8,7 @@ public sealed class SandboxAdmittedReferencesFacts
     [InlineData("IntoChat", true)]
     [InlineData("IntoChat.UI", true)]
     [InlineData("DigitalBrain", true)]
+    [InlineData("Orleans.Core.Abstractions", true)]
     [InlineData("System.Runtime", true)]
     [InlineData("System.Collections", true)]
     [InlineData("Microsoft.Extensions.Logging.Abstractions", true)]

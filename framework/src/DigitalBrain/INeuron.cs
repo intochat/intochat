@@ -1,14 +1,22 @@
+using Orleans;
+using Orleans.Concurrency;
+
 namespace DigitalBrain;
 
-public interface INeuron
+public interface INeuron : IGrainWithStringKey
 {
-    NeuronId Id { get; }
+    [OneWay]
+    Task Fire(Impulse<Signal> impulse);
 
-    ValueTask OnActivatedAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
+    [AlwaysInterleave]
+    IAsyncEnumerable<Impulse<Signal>> Propagate(Impulse<Signal> impulse, CancellationToken ct = default);
 
-    ValueTask OnDeactivatedAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
+    Task Connect(SynapseEdge synapse, CancellationToken ct = default);
 
-    IAsyncEnumerable<Signal> ProcessAsync(
-        ReadOnlyMemory<Signal> signals,
-        CancellationToken ct = default);
+    Task Disconnect(SynapseId id, CancellationToken ct = default);
+
+    [ReadOnly]
+    ValueTask<SynapseEdge[]> Synapses();
+
+    Task Reinforce(CauseId cause, Outcome outcome, CancellationToken ct = default);
 }

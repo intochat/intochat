@@ -1,5 +1,8 @@
+using Orleans;
+
 namespace DigitalBrain;
 
+[GenerateSerializer, Immutable]
 public readonly record struct Outcome
 {
     public Outcome(float valence)
@@ -12,6 +15,7 @@ public readonly record struct Outcome
         Valence = valence;
     }
 
+    [Id(0)]
     public float Valence { get; }
 
     public static Outcome Success => new(1f);

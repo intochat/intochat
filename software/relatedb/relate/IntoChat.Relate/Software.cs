@@ -1,9 +1,7 @@
 using Azure.Storage.Blobs;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.Infrastructure.Storage;
 using IntoChat.Modules.RelateDb;
 using IntoChat.Software;
-using IntoChat.State;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -42,10 +40,6 @@ public sealed class RelateSoftware : ISoftware
             services.AddLogging();
             services.TryAddSingleton<IRelateGraphs>(sp => CreateGraphs(sp, configuration));
         }
-
-        services.TryAddSingleton<IBrainGraphStore>(static sp =>
-            sp.GetService<RelateDbBrainGraphStore>()
-            ?? new RelateDbBrainGraphStore(sp.GetRequiredService<IRelateGraphs>(), fallback: null));
     }
 
     private static RelateGraphs CreateGraphs(IServiceProvider sp, IConfiguration fallbackConfig)

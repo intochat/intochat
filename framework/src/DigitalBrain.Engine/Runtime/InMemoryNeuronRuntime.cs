@@ -7,7 +7,7 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
 {
     private readonly ConcurrentDictionary<NeuronId, MountedSlot> _slots = new();
 
-    public bool TryGetMountedNeuron(NeuronId id, [NotNullWhen(true)] out INeuron? neuron)
+    public bool TryGetMountedNeuron(NeuronId id, [NotNullWhen(true)] out ILocalNeuron? neuron)
     {
         if (_slots.TryGetValue(id, out var slot))
         {
@@ -19,7 +19,7 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
         return false;
     }
 
-    public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
+    public async ValueTask MountAsync(ILocalNeuron neuron, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(neuron);
         if (neuron.Id.IsEmpty) { throw new ArgumentException("Neuron must have a valid NeuronId.", nameof(neuron)); }
@@ -84,11 +84,11 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
         }
     }
 
-    private sealed class MountedSlot(INeuron neuron) : IDisposable
+    private sealed class MountedSlot(ILocalNeuron neuron) : IDisposable
     {
         private readonly SemaphoreSlim _gate = new(1, 1);
 
-        public INeuron Neuron { get; } = neuron;
+        public ILocalNeuron Neuron { get; } = neuron;
 
         public ValueTask<TurnLease> AcquireAsync(CancellationToken ct)
             => _gate.Wait(0, CancellationToken.None) ? ValueTask.FromResult(new TurnLease(_gate)) : AcquireSlowAsync(ct);

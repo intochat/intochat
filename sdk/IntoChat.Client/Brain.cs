@@ -89,7 +89,7 @@ public sealed partial class Brain : IBrain, IBrainContractBridge, IDisposable
     public IAsyncEnumerable<ScriptEvent<T>> On<T>(INeuron from, CancellationToken ct = default) where T : Signal
     {
         ArgumentNullException.ThrowIfNull(from);
-        return OnCore<T>(from.Id.ToString(), null, ct);
+        return OnCore<T>(from.GetPrimaryKeyString(), null, ct);
     }
 
     public IAsyncEnumerable<ScriptEvent<T>> On<T>(object? from, CancellationToken ct = default) where T : Signal

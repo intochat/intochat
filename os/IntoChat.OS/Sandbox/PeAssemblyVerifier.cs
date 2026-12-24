@@ -17,6 +17,7 @@ public static class PeAssemblyVerifier
         "IntoChat.Sdk.Wire",
         "IntoChat.UI",
         "DigitalBrain",
+        "Orleans.Core.Abstractions",
         "Microsoft.Extensions.Logging.Abstractions",
         "netstandard",
         "mscorlib",

@@ -7,9 +7,9 @@ public sealed record LinearIssueSyncRequested(string TeamKey, string IssueId) : 
 
 public sealed record LinearBoardUpdated(string TeamKey, string IssueId) : Signal;
 
-public sealed class LinearBoardNeuron(NeuronId id) : INeuron
+public sealed class LinearBoardNeuron(NeuronId id) : Neuron
 {
-    public NeuronId Id { get; } = id;
+    public new NeuronId Id { get; } = id;
 
     public async IAsyncEnumerable<Signal> ProcessAsync(
         ReadOnlyMemory<Signal> signals,

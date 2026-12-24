@@ -7,9 +7,9 @@ public sealed record DesignFrameRequested(string DocumentPath, string FrameName)
 
 public sealed record DesignFrameReady(string DocumentPath, string FrameName) : Signal;
 
-public sealed class FigCraftNeuron(NeuronId id) : INeuron
+public sealed class FigCraftNeuron(NeuronId id) : Neuron
 {
-    public NeuronId Id { get; } = id;
+    public new NeuronId Id { get; } = id;
 
     public async IAsyncEnumerable<Signal> ProcessAsync(
         ReadOnlyMemory<Signal> signals,
