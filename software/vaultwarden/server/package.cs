@@ -7,6 +7,7 @@ public sealed class VaultwardenPackage : ISoftware
     {
         Title = "Vaultwarden",
         Description = "Self-hosted Bitwarden-compatible password and secret vault server.",
+        ProvidedCapabilities = ["os.secrets.backend@1"],
         Isolation = SoftwareIsolation.DevContainer,
         AllowOsNativeFallback = false,
         OciImage = "vaultwarden/server:latest",

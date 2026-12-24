@@ -6,7 +6,8 @@ public sealed class PinVaultPackage : ISoftware
     public static SoftwareDescriptor Descriptor => new(new SoftwareId("hanzhad", "pin-vault"), "2.1.0")
     {
         Title = "Pin Vault",
-        Description = "Hardware-backed secret custody companion for API keys, signing keys, and SlotProxyAuthBridge credentials.",
+        Description = "Hardware-backed secret custody companion for API keys and signing keys.",
+        ProvidedCapabilities = ["os.secrets.backend@1"],
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = false,
         Binaries =
