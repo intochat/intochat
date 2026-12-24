@@ -5,7 +5,6 @@
     <RootNamespace>IntoChat.Orleans</RootNamespace>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;CA1812;IDE0058;IDE0290;IDE0059;IDE0051;CA1031;CA2007</NoWarn>
   </PropertyGroup>

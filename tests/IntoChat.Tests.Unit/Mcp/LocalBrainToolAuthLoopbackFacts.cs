@@ -19,7 +19,7 @@ public sealed class LocalBrainToolAuthLoopbackFacts
     [Fact]
     public async Task AuthorizeBrain_LoopbackOwner_WithoutProxyHeaders_Succeeds()
     {
-        await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
+        await using var os = RingZeroTestHarness.Create(defaultBrain: OwnerBrain);
         var (caller, accessor) = CreateLoopbackCaller(os, os.Edge.Person("owner", "owner", OwnerBrain), IPAddress.Loopback);
 
         Assert.True(LocalBrainToolAuth.IsValidLocalPresenceSession(accessor.HttpContext));
@@ -30,7 +30,7 @@ public sealed class LocalBrainToolAuthLoopbackFacts
     [Fact]
     public async Task AuthorizeBrain_LoopbackOwner_WithForwardedHeader_IsRejected()
     {
-        await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
+        await using var os = RingZeroTestHarness.Create(defaultBrain: OwnerBrain);
         var (caller, accessor) = CreateLoopbackCaller(
             os,
             os.Edge.Person("owner", "owner", OwnerBrain),
@@ -45,7 +45,7 @@ public sealed class LocalBrainToolAuthLoopbackFacts
     [Fact]
     public async Task AuthorizeBrain_LoopbackOwner_WithNonLoopbackIp_IsRejected()
     {
-        await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
+        await using var os = RingZeroTestHarness.Create(defaultBrain: OwnerBrain);
         var (caller, accessor) = CreateLoopbackCaller(
             os,
             os.Edge.Person("owner", "owner", OwnerBrain),
@@ -59,7 +59,7 @@ public sealed class LocalBrainToolAuthLoopbackFacts
     [Fact]
     public async Task AuthorizeBrain_LoopbackNonOwnerPrincipal_IsRejected()
     {
-        await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
+        await using var os = RingZeroTestHarness.Create(defaultBrain: OwnerBrain);
         var nonOwner = os.Edge.Person("guest-1", "guest-1", new BrainId("guest-1"));
         var (caller, accessor) = CreateLoopbackCaller(os, nonOwner, IPAddress.Loopback);
 
@@ -70,7 +70,7 @@ public sealed class LocalBrainToolAuthLoopbackFacts
     [Fact]
     public async Task AuthorizeBrain_LoopbackTryGuest_IsRejected()
     {
-        await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
+        await using var os = RingZeroTestHarness.Create(defaultBrain: OwnerBrain);
         var guest = os.Edge.Guest("try-guest1", "try-guest1", new BrainId("try-guest1"));
         var (caller, accessor) = CreateLoopbackCaller(os, guest, IPAddress.Loopback);
 
@@ -79,7 +79,7 @@ public sealed class LocalBrainToolAuthLoopbackFacts
     }
 
     private static (McpCaller Caller, IHttpContextAccessor Http) CreateLoopbackCaller(
-        TestHost os,
+        RingZeroTestHarness os,
         Caller sessionCaller,
         IPAddress remoteIp,
         string? forwardedFor = null)
@@ -97,7 +97,7 @@ public sealed class LocalBrainToolAuthLoopbackFacts
 
         CallerSession.Set(ctx, new CallerSession(sessionCaller, CallerProofKinds.Loopback));
         var accessor = new HttpContextAccessor { HttpContext = ctx };
-        var caller = new McpCaller(accessor, Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), os, os.Edge);
+        var caller = new McpCaller(accessor, Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), EmptyBrainObserver.Instance, os.Edge);
         return (caller, accessor);
     }
 }

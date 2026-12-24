@@ -120,19 +120,19 @@ public static class StagedKernelArtifacts
         var fallbackLower = fallbackConfig.ToLowerInvariant();
         return
         [
-            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Software", configLower),
+            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel", configLower),
             .. EnumerateMatchingPublishDirectories(repoRoot, configLower),
-            Path.Combine(repoRoot, "software", "bin", configuration.Trim()),
-            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Software", fallbackLower),
+            Path.Combine(repoRoot, "os", "IntoChat.Kernel", "bin", configuration.Trim()),
+            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel", fallbackLower),
             .. EnumerateMatchingPublishDirectories(repoRoot, fallbackLower),
-            Path.Combine(repoRoot, "software", "bin", fallbackConfig),
-            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Software"),
+            Path.Combine(repoRoot, "os", "IntoChat.Kernel", "bin", fallbackConfig),
+            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel"),
         ];
     }
 
     private static IEnumerable<string> EnumerateMatchingPublishDirectories(string repoRoot, string configLower)
     {
-        var publishRoot = Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Software");
+        var publishRoot = Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Kernel");
         if (!Directory.Exists(publishRoot))
         {
             yield break;

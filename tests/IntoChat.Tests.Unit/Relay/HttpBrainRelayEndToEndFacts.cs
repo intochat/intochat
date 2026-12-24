@@ -40,13 +40,12 @@ public sealed class HttpBrainRelayEndToEndFacts
         using var bobHttp = new HttpClient();
         HttpBrainRelayClient aliceClient = CreateRelayClient(aliceHttp, relayServer.BaseUri, aliceBrain), bobClient = CreateRelayClient(bobHttp, relayServer.BaseUri, bobBrain);
 
-        await using var aliceOS = TestHost.Local();
-        aliceOS.Register<RemoteSecretNoteNeuron>();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = CreateReceiver(aliceBrain, aliceKeys, directory, aliceOS);
 
-        TestHost? bobOSRef = null;
+        RingZeroTestHarness? bobOSRef = null;
         var transport = new SealedRelayBrainTransport(bobBrain, bobKeys, b => directory.GetValueOrDefault(b), new DelegatingCallerAmbient(() => bobOSRef!.Callers), bobClient.SendAndWaitReplyAsync);
-        await using var bobOS = TestHost.Local(o => o.Services = new SingleServiceProvider(typeof(IBrainTransport), transport));
+        await using var bobOS = RingZeroTestHarness.Create(services: new SingleServiceProvider(typeof(IBrainTransport), transport));
         bobOSRef = bobOS;
 
         var noteId = new NeuronId(aliceBrain, "facts.transport.note", "http-note-1");
@@ -59,7 +58,7 @@ public sealed class HttpBrainRelayEndToEndFacts
         BrainId aliceBrain,
         BrainKeyPair aliceKeys,
         Dictionary<BrainId, BrainPublicKeys> directory,
-        TestHost aliceOS) =>
+        RingZeroTestHarness aliceOS) =>
         new(
             aliceBrain,
             aliceKeys,
@@ -69,7 +68,7 @@ public sealed class HttpBrainRelayEndToEndFacts
             (target, call) => aliceOS.PostLocalAsync(target, call));
 
     private static async Task SeedNoteAsync(
-        TestHost aliceOS,
+        RingZeroTestHarness aliceOS,
         BrainId aliceBrain,
         NeuronId noteId,
         string secretText)
@@ -83,7 +82,7 @@ public sealed class HttpBrainRelayEndToEndFacts
     private static async Task ExerciseRemoteCallOverRelayAsync(
         HttpBrainRelayClient aliceClient,
         BrainEnvelopeReceiver receiver,
-        TestHost bobOS,
+        RingZeroTestHarness bobOS,
         BrainId bobBrain,
         NeuronId noteId,
         string secretText,

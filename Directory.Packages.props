@@ -7,17 +7,12 @@
   <ItemGroup>
     <!-- Pin patched transitive dependencies; keep NuGet auditing enabled.
          MessagePack 2.5.302 is NU1902 (GHSA-qhrr-8q5h-9q3h); 3.1.12+ is the patched 3.x release. -->
-    <PackageVersion Include="MessagePack" Version="3.1.12" />
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
-    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageVersion Include="System.Numerics.Tensors" Version="11.0.1" />
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
     <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.Google" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
     <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
@@ -26,14 +21,9 @@
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
     <PackageVersion Include="Grpc.Net.Client.Web" Version="2.85.0" />
     <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
-    <PackageVersion Include="Microsoft.Build.Locator" Version="1.11.2" />
-    <PackageVersion Include="Microsoft.Build.Framework" Version="18.12.2" />
-    <PackageVersion Include="Microsoft.NET.StringTools" Version="18.12.2" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.13.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.Common" Version="5.13.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" Version="5.13.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="Aspire.Hosting" Version="$(AspireVersion)" />
@@ -47,51 +37,28 @@
     <PackageVersion Include="Aspire.Azure.Data.Tables" Version="$(AspireVersion)" />
     <PackageVersion Include="Aspire.Azure.Storage.Blobs" Version="$(AspireVersion)" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
-    <PackageVersion Include="Azure.Storage.Queues" Version="12.28.2" />
     <PackageVersion Include="Azure.Extensions.AspNetCore.Configuration.Secrets" Version="1.5.2" />
     <PackageVersion Include="Npgsql" Version="11.0.0" />
     <PackageVersion Include="Ambystech.Relate" Version="1.1.0" />
     <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Ollama" Version="17.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.CommandLine" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Options.DataAnnotations" Version="11.0.1" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="QRCoder" Version="1.10.0" />
-    <PackageVersion Include="Azure.Security.KeyVault.Secrets" Version="4.12.0" />
-    <PackageVersion Include="Azure.ResourceManager" Version="1.14.0" />
-    <PackageVersion Include="Azure.ResourceManager.AppContainers" Version="1.6.0" />
-    <PackageVersion Include="Azure.ResourceManager.Authorization" Version="1.1.7" />
-    <PackageVersion Include="Azure.ResourceManager.KeyVault" Version="1.5.0" />
-    <PackageVersion Include="Azure.ResourceManager.ManagedServiceIdentities" Version="1.4.1" />
-    <PackageVersion Include="Azure.ResourceManager.Network" Version="1.18.0" />
-    <PackageVersion Include="Azure.ResourceManager.OperationalInsights" Version="1.4.0" />
-    <PackageVersion Include="Azure.ResourceManager.ContainerRegistry" Version="1.4.0" />
-    <PackageVersion Include="Azure.ResourceManager.PostgreSql" Version="2.0.0" />
-    <PackageVersion Include="Azure.ResourceManager.Resources" Version="1.12.0" />
-    <PackageVersion Include="Azure.ResourceManager.Storage" Version="1.9.0" />
     <PackageVersion Include="Microsoft.Extensions.ApiDescription.Server" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <PackageVersion Include="Polly.Core" Version="8.9.1" />
-    <PackageVersion Include="Awaitility.NET" Version="1.0.2" />
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.29.0" />
-    <PackageVersion Include="Microsoft.Agents.AI.Hosting.AGUI.AspNetCore" Version="1.28.0-preview.261106.1" />
-    <PackageVersion Include="Microsoft.Agents.AI.Workflows" Version="1.29.0" />
-    <PackageVersion Include="Microsoft.Agents.AI.DevUI" Version="1.28.0-preview.261106.1" />
-    <PackageVersion Include="Microsoft.Agents.AI.Hosting" Version="1.28.0-preview.261106.1" />
-    <PackageVersion Include="Microsoft.Agents.AI.Hosting.OpenAI" Version="1.28.0-alpha.261106.1" />
     <PackageVersion Include="Microsoft.Playwright" Version="1.66.1" />
     <PackageVersion Include="OllamaSharp" Version="5.5.7" />
-    <PackageVersion Include="OpenTelemetry.Api" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
@@ -104,14 +71,12 @@
     <PackageVersion Include="Microsoft.Orleans.Persistence.AzureStorage" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Reminders.AdoNet" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Reminders.AzureStorage" Version="10.4.2" />
-    <PackageVersion Include="Microsoft.Orleans.BroadcastChannel" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Journaling" Version="10.4.2-alpha.1" />
     <PackageVersion Include="Microsoft.Orleans.Journaling.AzureStorage" Version="10.4.2-alpha.1" />
     <PackageVersion Include="Microsoft.Orleans.Dashboard" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Reminders" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Sdk" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Server" Version="10.4.2" />
-    <PackageVersion Include="Microsoft.Orleans.Streaming" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.TestingHost" Version="10.4.2" />
     <PackageVersion Include="Microsoft.AI.Foundry.Local" Version="2.5.0" />
     <PackageVersion Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
@@ -120,19 +85,12 @@
     <PackageVersion Include="Livekit.Rtc.Dotnet" Version="1.0.0" />
     <PackageVersion Include="NAudio" Version="3.4.0" />
     <PackageVersion Include="NLayer" Version="3.1.1" />
-    <PackageVersion Include="MimeKit.Core" Version="5.2.0" />
-    <PackageVersion Include="Pulumi" Version="3.122.1" />
-    <PackageVersion Include="Pulumi.Automation" Version="3.122.1" />
-    <PackageVersion Include="Pulumi.AzureNative" Version="3.32.2" />
-    <PackageVersion Include="QuikGraph" Version="2.5.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />
     <PackageVersion Include="CsCheck" Version="5.0.2" />
-    <PackageVersion Include="Reqnroll" Version="3.3.4" />
     <PackageVersion Include="Reqnroll.xunit.v3" Version="3.3.4" />
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
-    <PackageVersion Include="Microsoft.TemplateEngine.Authoring.Tasks" Version="11.0.101" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.assert" Version="4.0.4" />
     <!-- Restored, never referenced for assemblies: hosted tests read DCP and dashboard paths

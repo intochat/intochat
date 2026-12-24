@@ -5,7 +5,6 @@
     <RootNamespace>IntoChat.Cloud.Connector</RootNamespace>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>

@@ -60,16 +60,16 @@
        [assembly: AssemblyMetadata("IntoChat.ContractsHost", "true")] in Directory.Build.targets
        so the sandbox compiler, PE verifier, and architecture facts discover contracts by metadata. -->
 
-  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.Generators' And '$(MSBuildProjectName)' != 'IntoChat.Modules.AI.Generators'">
+  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.Generators'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)framework/src/DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" IsAspireProjectResource="false" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
   </ItemGroup>
-  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.Generators' And '$(MSBuildProjectName)' != 'IntoChat.Modules.AI.Generators'">
+  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.Generators'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)sdk/IntoChat.Generators/IntoChat.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" IsAspireProjectResource="false" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
   </ItemGroup>
 
   <!-- Every test project in the repo, replacing the boilerplate that used to be copied into each
        .csproj. This is repository convention only: package consumers choose their own test runner
-       and project shape. Module tests host on DigitalBrain.Testing (TestOS, SiloHost). -->
+       and project shape. Software tests host on IntoChat.Testing (SoftwareTestHarness). -->
   <PropertyGroup Condition="($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.Contains('.Tests.'))) And !$(MSBuildProjectName.EndsWith('.Tests.Support'))">
     <OutputType>Exe</OutputType>
     <IsTestProject>true</IsTestProject>

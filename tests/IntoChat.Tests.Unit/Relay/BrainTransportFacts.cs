@@ -77,12 +77,11 @@ public sealed class BrainTransportFacts
         using var bobKeys = BrainKeyPair.Generate();
         Dictionary<BrainId, BrainPublicKeys> directory = new() { [aliceBrain] = aliceKeys.ExportPublicKeys(), [bobBrain] = bobKeys.ExportPublicKeys() };
 
-        await using var aliceOS = TestHost.Local();
-        aliceOS.Register<RemoteSecretNoteNeuron>();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var captured = new List<BrainEnvelope>();
-        TestHost? bobOSRef = null;
+        RingZeroTestHarness? bobOSRef = null;
         var bobTransport = BuildRelayPair(aliceBrain, bobBrain, aliceKeys, bobKeys, directory, aliceOS, captured, () => bobOSRef!.Callers);
-        await using var bobOS = TestHost.Local(o => o.Services = new SingleServiceProvider(typeof(IBrainTransport), bobTransport));
+        await using var bobOS = RingZeroTestHarness.Create(services: new SingleServiceProvider(typeof(IBrainTransport), bobTransport));
         bobOSRef = bobOS;
 
         var noteId = new NeuronId(aliceBrain, "facts.transport.note", "customer-1");
@@ -93,7 +92,7 @@ public sealed class BrainTransportFacts
 
     private static SealedRelayBrainTransport BuildRelayPair(
         BrainId aliceBrain, BrainId bobBrain, BrainKeyPair aliceKeys, BrainKeyPair bobKeys,
-        Dictionary<BrainId, BrainPublicKeys> directory, TestHost aliceOS, List<BrainEnvelope> captured, Func<ICallerAmbient> getBobCallers)
+        Dictionary<BrainId, BrainPublicKeys> directory, RingZeroTestHarness aliceOS, List<BrainEnvelope> captured, Func<ICallerAmbient> getBobCallers)
     {
         var aliceReceiver = new BrainEnvelopeReceiver(aliceBrain, aliceKeys, b => directory.GetValueOrDefault(b), aliceOS.Edge,
             aliceOS.InvokeLocalAsync, (t, c) => aliceOS.PostLocalAsync(t, c));
@@ -101,7 +100,7 @@ public sealed class BrainTransportFacts
             async (req, tok) => { captured.Add(req); Assert.Equal(aliceBrain, req.To); var res = await aliceReceiver.DeliverAsync(req, tok).ConfigureAwait(false); captured.Add(res); return res; });
     }
 
-    private static async Task SeedSharedSecretNoteAsync(TestHost aliceOS, BrainId aliceBrain, NeuronId noteId, string secretText)
+    private static async Task SeedSharedSecretNoteAsync(RingZeroTestHarness aliceOS, BrainId aliceBrain, NeuronId noteId, string secretText)
     {
         using (aliceOS.Edge.Enter(aliceOS.Edge.Person("alice", "alice", aliceBrain)))
         {
@@ -110,7 +109,7 @@ public sealed class BrainTransportFacts
     }
 
     private static async Task AssertBobReadsSealedEnvelopesAndCannotWriteAsync(
-        TestHost bobOS, BrainId bobBrain, NeuronId noteId, string secretText, List<BrainEnvelope> captured)
+        RingZeroTestHarness bobOS, BrainId bobBrain, NeuronId noteId, string secretText, List<BrainEnvelope> captured)
     {
         using (bobOS.Edge.Enter(bobOS.Edge.Person("bob", "bob", bobBrain)))
         {
@@ -166,7 +165,7 @@ public sealed class BrainTransportFacts
         BrainEnvelope tamperedEnvelope, BrainEnvelope forgedEnvelope, CancellationToken ct)
     {
         var targetInvoked = false;
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = new BrainEnvelopeReceiver(aliceBrain, aliceKeys, b => b == bobBrain ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge,
             (t, c, tok) => { targetInvoked = true; return aliceOS.InvokeLocalAsync(t, c, tok); });
         await Assert.ThrowsAsync<CryptographicException>(() => receiver.DeliverAsync(tamperedEnvelope, ct));

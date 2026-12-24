@@ -55,7 +55,7 @@ public sealed class BrainRelayTransportKernelFacts
     [Fact]
     public async Task KernelDiResolvesTransportAndReceiverAndDegradesCleanlyWhenRelayUnconfigured()
     {
-        await using var os = TestHost.Local();
+        await using var os = RingZeroTestHarness.Create();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(TimeProvider.System);
@@ -91,7 +91,7 @@ public sealed class BrainRelayTransportKernelFacts
         var aliceBrain = new BrainId("alice");
         var bobBrain = new BrainId("bob");
 
-        TestHost? osRef = null;
+        RingZeroTestHarness? osRef = null;
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<TimeProvider>(clock);
@@ -109,9 +109,8 @@ public sealed class BrainRelayTransportKernelFacts
         });
 
         await using var provider = services.BuildServiceProvider();
-        await using var os = osRef = TestHost.Local(options => options.Services = provider);
+        await using var os = osRef = RingZeroTestHarness.Create(services: provider);
         os.Register(typeof(IdentityModule).Assembly);
-        os.Register<KernelRelayEchoNeuron>();
 
         var signer = provider.GetRequiredService<IBrainKeySigner>();
         var directory = provider.GetRequiredService<IBrainKeyDirectory>();

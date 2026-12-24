@@ -13,7 +13,7 @@ public sealed class ConnectionStorageCallerFacts
     [Fact]
     public async Task ACallWithNoCallerIsRefused()
     {
-        await using var os = TestHost.Local();
+        await using var os = RingZeroTestHarness.Create();
         var storage = new ConnectionStorage(new InMemoryStorage(), Key, edge: os.Edge);
 
         Assert.Null(os.Callers.Current);
@@ -23,7 +23,7 @@ public sealed class ConnectionStorageCallerFacts
     [Fact]
     public async Task ABoundConnectionWithoutAnEdgeFails()
     {
-        await using var os = TestHost.Local();
+        await using var os = RingZeroTestHarness.Create();
         var storage = new ConnectionStorage(new InMemoryStorage(), Key);
 
         using (os.Edge.Enter(os.Edge.Person("alice", "alice", new BrainId("alice"))))
@@ -35,7 +35,7 @@ public sealed class ConnectionStorageCallerFacts
     [Fact]
     public async Task APersonCallsTheProviderAsThemselves()
     {
-        await using var os = TestHost.Local();
+        await using var os = RingZeroTestHarness.Create();
         var storage = new ConnectionStorage(new InMemoryStorage(), Key, edge: os.Edge);
 
         using (os.Edge.Enter(os.Edge.Person("alice", "alice", new BrainId("alice"))))
@@ -47,7 +47,7 @@ public sealed class ConnectionStorageCallerFacts
     [Fact]
     public async Task AnAppCallerIsPreservedAndNotElevatedToKernel()
     {
-        await using var os = TestHost.Local();
+        await using var os = RingZeroTestHarness.Create();
         Caller? observed = null;
         var backing = new InMemoryStorage();
         var spy = new CallerCapturingStorage(backing, () => observed = os.Callers.Current);
@@ -69,7 +69,7 @@ public sealed class ConnectionStorageCallerFacts
     [Fact]
     public async Task BrokerBoundAppReadsSucceedAndUnapprovedAppWritesCannotBypassConfirmation()
     {
-        await using var os = TestHost.Local();
+        await using var os = RingZeroTestHarness.Create();
         var brain = new BrainId("alice");
         var neuronId = new NeuronId(brain, "local-cloud", "main");
         var connectionKey = "alice/local-cloud/main";

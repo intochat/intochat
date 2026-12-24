@@ -58,7 +58,7 @@ public sealed class BrainRelayStreamFallbackFacts
         var ct = TestContext.Current.CancellationToken;
         var clock = BrainRelayStreamTestKit.NewClock();
         using var aliceKeys = BrainKeyPair.Generate();
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = BrainRelayStreamTestKit.CreateReceiver(new BrainId("alice"), aliceKeys, aliceOS, clock);
         int httpPollCount = 0, wsAttempts = 0;
         TaskCompletionSource secondAttempt = new(TaskCreationOptions.RunContinuationsAsynchronously), thirdAttempt = new(TaskCreationOptions.RunContinuationsAsynchronously);

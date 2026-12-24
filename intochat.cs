@@ -217,7 +217,7 @@ static async Task<int> RunProjectAsync(string projectPath, IReadOnlyList<string>
 
 static void StopStaleLocalKernelProcesses()
 {
-    foreach (var name in new[] { "IntoChat.OS", "IntoChat.Software", "IntoChat.Runtime", "IntoChat.Aspire", "IntoChat.Kernel", "IntoChat.AppHost" })
+    foreach (var name in new[] { "IntoChat.OS", "IntoChat.Kernel", "IntoChat.Sandbox", "IntoChat.Aspire" })
     {
         foreach (var proc in Process.GetProcessesByName(name))
         {

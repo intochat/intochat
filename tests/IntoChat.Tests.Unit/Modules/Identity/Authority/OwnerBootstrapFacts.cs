@@ -25,7 +25,7 @@ public sealed class OwnerBootstrapFacts
             """, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
 
         var store = new InMemoryIdentityDirectoryStore(initial);
-        await using var os = TestHost.Local();
+        await using var os = RingZeroTestHarness.Create();
         var edge = os.Edge;
         var identity = new OsIdentityDirectory(store, TimeProvider.System, edge: edge, auth: Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), observer: new AuthorityMirror());
         IIdentityClient client = identity;
@@ -51,7 +51,7 @@ public sealed class OwnerBootstrapFacts
     public async Task OpenOwnerManagesGrantsThroughMembershipOnly()
     {
         var store = new InMemoryIdentityDirectoryStore();
-        await using var os = TestHost.Local();
+        await using var os = RingZeroTestHarness.Create();
         var edge = os.Edge;
         var identity = new OsIdentityDirectory(store, TimeProvider.System, edge: edge, auth: Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), observer: new AuthorityMirror());
         IIdentityClient client = identity;

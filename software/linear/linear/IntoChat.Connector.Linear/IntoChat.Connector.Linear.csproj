@@ -5,7 +5,6 @@
     <RootNamespace>IntoChat.Connector.Linear</RootNamespace>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <IntoChatOSContractsHost>true</IntoChatOSContractsHost>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

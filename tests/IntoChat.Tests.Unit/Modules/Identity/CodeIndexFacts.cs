@@ -19,9 +19,7 @@ public sealed class CodeIndexFacts
         var record = JsonSerializer.Deserialize(legacyJson, CodesJson.Default.CodeIndexRecord)!;
         Assert.Equal(("circle-1", "inv-1", CodePurpose.Legacy), (record.Brain, record.Reference, record.Purpose));
 
-        await using var os = TestHost.Local();
-        os.Register<CodeIndexNeuron>();
-        os.Register<CodeKeyNeuron>();
+        await using var os = RingZeroTestHarness.Create();
         var id = new NeuronId(new BrainId("system"), "circles.invite-code", "legacy-h1");
         os.SeedStoredState(id, legacyJson);
 
@@ -34,9 +32,7 @@ public sealed class CodeIndexFacts
     [Fact]
     public async Task ABoundCodeResolvesOnceForItsPurposeOnly()
     {
-        await using var os = TestHost.Local();
-        os.Register<CodeIndexNeuron>();
-        os.Register<CodeKeyNeuron>();
+        await using var os = RingZeroTestHarness.Create();
 
         using var kernel = IntoChat.Tests.TestEdge.Authority.EnterKernel(new BrainId("system"));
         var index = os.Get<ICodeIndex>(new NeuronId(new BrainId("system"), "circles.invite-code", "h1"));
@@ -51,9 +47,7 @@ public sealed class CodeIndexFacts
     [Fact]
     public async Task AnExpiredBoundCodeResolvesToNothing()
     {
-        await using var os = TestHost.Local();
-        os.Register<CodeIndexNeuron>();
-        os.Register<CodeKeyNeuron>();
+        await using var os = RingZeroTestHarness.Create();
 
         using var kernel = IntoChat.Tests.TestEdge.Authority.EnterKernel(new BrainId("system"));
         var index = os.Get<ICodeIndex>(new NeuronId(new BrainId("system"), "circles.invite-code", "h-exp"));
@@ -84,7 +78,7 @@ public sealed class CodeIndexFacts
                 [ICodeKey.Configuration] = Convert.ToBase64String(new byte[16]),
             })
             .Build());
-        await using var os = TestHost.Local(o => o.Services = services.BuildServiceProvider())
+        await using var os = RingZeroTestHarness.Create(services: services.BuildServiceProvider())
             .Register<CodeIndexNeuron>()
             .Register<CodeKeyNeuron>();
 

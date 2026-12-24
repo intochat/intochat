@@ -110,7 +110,7 @@ public sealed class BrainTransportSecurityFacts
         using var bobKeys = BrainKeyPair.Generate();
         var clock = new ManualTimeProvider(FixedNow);
         var invokeCount = 0;
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = CreateCountingReceiver(aliceBrain, aliceKeys, bobBrain, bobKeys, aliceOS, clock, () => invokeCount++);
 
         var request = CreateRequest(aliceBrain, bobBrain);
@@ -135,7 +135,7 @@ public sealed class BrainTransportSecurityFacts
         using var attackerKeys = BrainKeyPair.Generate();
         var clock = new ManualTimeProvider(FixedNow);
         var invokeCount = 0;
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = CreateCountingReceiver(aliceBrain, aliceKeys, bobBrain, bobKeys, aliceOS, clock, () => invokeCount++);
 
         const string sharedMessageId = "msg-poison-attempt";
@@ -155,7 +155,7 @@ public sealed class BrainTransportSecurityFacts
         BrainKeyPair aliceKeys,
         BrainId bobBrain,
         BrainKeyPair bobKeys,
-        TestHost aliceOS,
+        RingZeroTestHarness aliceOS,
         TimeProvider clock,
         Action onInvoke) =>
         new(

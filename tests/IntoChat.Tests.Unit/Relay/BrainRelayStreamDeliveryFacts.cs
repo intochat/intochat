@@ -17,8 +17,7 @@ public sealed class BrainRelayStreamDeliveryFacts
         BrainId aliceBrain = new("alice"), bobBrain = new("bob");
         using var aliceKeys = BrainKeyPair.Generate();
         using var bobKeys = BrainKeyPair.Generate();
-        await using var aliceOS = TestHost.Local();
-        aliceOS.Register<RemoteSecretNoteNeuron>();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var noteId = new NeuronId(aliceBrain, "facts.transport.note", "ws-oneway-1");
 
         var aliceReceiver = BrainRelayStreamTestKit.CreateReceiver(aliceBrain, aliceKeys, aliceOS, clock, b => b == bobBrain ? bobKeys.ExportPublicKeys() : null);
@@ -97,7 +96,7 @@ public sealed class BrainRelayStreamDeliveryFacts
         Assert.Equal("lease-42", ackFrame.LeaseId);
     }
 
-    private static async Task AssertNoteUpdatedAsync(TestHost aliceOS, BrainId aliceBrain, NeuronId noteId, CancellationToken ct)
+    private static async Task AssertNoteUpdatedAsync(RingZeroTestHarness aliceOS, BrainId aliceBrain, NeuronId noteId, CancellationToken ct)
     {
         using (aliceOS.Edge.Enter(aliceOS.Edge.Person("alice", "alice", aliceBrain)))
         {
@@ -116,7 +115,7 @@ public sealed class BrainRelayStreamDeliveryFacts
         var aliceBrain = new BrainId("alice");
         using var aliceKeys = BrainKeyPair.Generate();
         using var rogueKeys = BrainKeyPair.Generate();
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var aliceReceiver = BrainRelayStreamTestKit.CreateReceiver(aliceBrain, aliceKeys, aliceOS, clock);
         var untrustedEnvelope = BrainEnvelopeSealer.Seal(new BrainId("rogue"), aliceBrain, "msg-untrusted", "{}"u8, rogueKeys, aliceKeys.ExportPublicKeys(), sentAtUtc: clock.GetUtcNow(), oneWay: true);
 
@@ -144,7 +143,7 @@ public sealed class BrainRelayStreamDeliveryFacts
         var ct = TestContext.Current.CancellationToken;
         var clock = BrainRelayStreamTestKit.NewClock();
         using var aliceKeys = BrainKeyPair.Generate();
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = BrainRelayStreamTestKit.CreateReceiver(new BrainId("alice"), aliceKeys, aliceOS, clock);
 
         var socket = new FakeWebSocket();
@@ -175,7 +174,7 @@ public sealed class BrainRelayStreamDeliveryFacts
         var ct = TestContext.Current.CancellationToken;
         var clock = BrainRelayStreamTestKit.NewClock();
         using var aliceKeys = BrainKeyPair.Generate();
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = BrainRelayStreamTestKit.CreateReceiver(new BrainId("alice"), aliceKeys, aliceOS, clock);
         var socket = new FakeWebSocket { HangCloseOutput = true };
         socket.EnqueueTextFragment(new byte[128], endOfMessage: false);

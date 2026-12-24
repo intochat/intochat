@@ -159,7 +159,7 @@ public static class RuntimeHostExtensions
         IntoChat.Software.SoftwareDescriptor[] modules)
     {
         CustodyHosting.AddIntoChatCustody(silo.Services, silo.Configuration);
-        _ = silo.UseDigitalBrainOrleans(static registry =>
+        _ = silo.UseDigitalBrainOrleans(configureRegistry: static registry =>
         {
             if (RuntimeProtocol.Json.TypeInfoResolver is { } resolver)
             {

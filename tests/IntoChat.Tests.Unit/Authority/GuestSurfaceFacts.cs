@@ -209,7 +209,7 @@ public sealed class GuestSurfaceFacts
     [InlineData("screen_act")]
     public async Task Mcp_StampsAGuestAsTheAgent_ForAGuestTool(string tool)
     {
-        await using var os = IntoChat.Testing.TestHost.Local();
+        await using var os = IntoChat.Testing.RingZeroTestHarness.Create();
 
         var stamped = GuestMcp(os).Stamp(tool);
 
@@ -230,7 +230,7 @@ public sealed class GuestSurfaceFacts
     [InlineData("")]
     public async Task Mcp_RefusesAGuest_AnyOtherTool(string tool)
     {
-        await using var os = IntoChat.Testing.TestHost.Local();
+        await using var os = IntoChat.Testing.RingZeroTestHarness.Create();
 
         var refused = Assert.Throws<UnauthorizedAccessException>(() => GuestMcp(os).Stamp(tool));
         Assert.StartsWith("A guest session cannot use", refused.Message, StringComparison.Ordinal);
