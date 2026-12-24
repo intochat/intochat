@@ -1,10 +1,10 @@
 #:project ../../sdk/IntoChat.Client/IntoChat.Client.csproj
-#:project ../../software/IntoChat.Software.csproj
+#:project ../../software/intochat/ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj
 #:property PublishAot=false
+using DigitalBrain;
 using IntoChat.Client;
+using IntoChat.Contracts;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.Apps.Tasks;
-using TaskStatus = IntoChat.Modules.Apps.Tasks.TaskStatus;
 
 // When a task whose title mentions "poem" is created, an agent writes a short poem and this script saves it as a text file.
 using var brain = new Brain("poems");
@@ -13,7 +13,7 @@ var tasks = brain.Get<ITasks>();
 
 await foreach (var e in brain.On<TasksChanged>())
 {
-    if (e.Signal.Status != TaskStatus.Queued) { continue; }
+    if (e.Signal.Status != ScriptTaskStatus.Queued) { continue; }
     var task = await tasks.Read(e.Signal.TaskId);
     if (task is null || !task.Title.Contains("poem", StringComparison.OrdinalIgnoreCase)) { continue; }
 
@@ -24,4 +24,17 @@ await foreach (var e in brain.On<TasksChanged>())
     File.WriteAllText(file + ".tmp", poem);
     File.Move(file + ".tmp", file, overwrite: true);                   // the file appears whole or not at all
     Console.WriteLine($"{Path.GetFileName(file)}: {task.Title}");
+}
+
+internal enum ScriptTaskStatus { Queued, Running, Completed }
+
+internal sealed record ScriptTaskItem(string TaskId, string Title, ScriptTaskStatus Status);
+
+[IntoChat.Signal("tasks.changed")]
+internal sealed record TasksChanged(string TaskId, ScriptTaskStatus Status) : Signal;
+
+[NeuronAlias("tasks.board"), DefaultNeuronType("tasks.board"), DefaultNeuronKey("default")]
+internal interface ITasks
+{
+    Task<ScriptTaskItem?> Read(string taskId, CancellationToken ct = default);
 }
