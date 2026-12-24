@@ -144,43 +144,6 @@ public sealed class MeshZeroTrustSecurityFacts
     }
 
     [Fact]
-    public async Task FileSystemMeshShardStoreConfinesPathsEnforcesQuotaAndMonotonicManifests()
-    {
-        var tempDir = Directory.CreateTempSubdirectory("mesh-shards-test-").FullName;
-        try
-        {
-            using var store = new FileSystemMeshShardStore(tempDir, hostMaxBytesPerOwner: 1024);
-            var masterKey = RandomNumberGenerator.GetBytes(32);
-            var brain = new BrainId("brain-alice");
-            var (cid1, cipher1) = ZeroKnowledgeShardSealer.SealShard(masterKey, brain, 0, new byte[400]);
-            var (cid2, cipher2) = ZeroKnowledgeShardSealer.SealShard(masterKey, brain, 1, new byte[700]);
-
-            await store.PutShardAsync(brain.Value, cid1, cipher1, quotaBytes: 1024, TestContext.Current.CancellationToken);
-            Assert.True(await store.HasShardAsync(brain.Value, cid1, TestContext.Current.CancellationToken));
-            Assert.Equal(cipher1, await store.GetShardAsync(brain.Value, cid1, TestContext.Current.CancellationToken));
-
-            // Idempotent re-put of same CID does not double-count quota.
-            await store.PutShardAsync(brain.Value, cid1, cipher1, quotaBytes: 1024, TestContext.Current.CancellationToken);
-
-            // Second shard exceeds 1024-byte cap -> throws MeshQuotaExceededException.
-            await Assert.ThrowsAsync<MeshQuotaExceededException>(async () =>
-                await store.PutShardAsync(brain.Value, cid2, cipher2, quotaBytes: 1024, TestContext.Current.CancellationToken));
-
-            using var ownerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            var m1 = ZeroKnowledgeShardSealer.SignManifest(brain, 1, [cid1], cipher1.Length, FixedNow, ownerKey);
-            var m1Replay = ZeroKnowledgeShardSealer.SignManifest(brain, 1, [cid1], cipher1.Length, FixedNow, ownerKey);
-            await store.PutManifestAsync(brain.Value, m1, TestContext.Current.CancellationToken);
-
-            await Assert.ThrowsAsync<MeshManifestSequenceConflictException>(async () =>
-                await store.PutManifestAsync(brain.Value, m1Replay, TestContext.Current.CancellationToken));
-        }
-        finally
-        {
-            Directory.Delete(tempDir, recursive: true);
-        }
-    }
-
-    [Fact]
     public void EgressMeshPeerHandlerAllowsLoopbackSocks5AndRejectsNonLoopbackProxies()
     {
         using var peerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -205,11 +168,11 @@ public sealed class MeshZeroTrustSecurityFacts
     }
 
     [Fact]
-    public void KernelDiscoversMeshModuleInComponentCatalog()
+    public void KernelDiscoversMeshSoftwareInComponentCatalog()
     {
         var mesh = Assert.Single(RuntimeModules.All, m => m.RuntimeId.ToString() == "mesh");
-        Assert.Equal(typeof(MeshModule), mesh.SoftwareType);
-        Assert.Contains(typeof(MeshModule).Assembly, RuntimeModules.ComponentAssemblies);
+        Assert.Equal(typeof(MeshSoftware), mesh.SoftwareType);
+        Assert.Contains(typeof(MeshSoftware).Assembly, RuntimeModules.ComponentAssemblies);
     }
 
     private sealed class ManualClock(DateTimeOffset initial) : TimeProvider

@@ -187,39 +187,8 @@ public sealed class NodeBasedGiBenchmarksAndSyncFacts
     }
 
     [Fact]
-    public void FastCdcShardSealing_AndVoiceDefaults_WorkEndToEnd()
+    public void VoiceDefaults_HaveEmptyLiveKitServerUrl()
     {
         Assert.Equal(string.Empty, new LiveKitOptions().ServerUrl);
-
-        var rng = new Random(2026);
-        var baseSnapshot = new byte[512 * 1024];
-        rng.NextBytes(baseSnapshot);
-
-        var prefixEdit = new byte[256 + baseSnapshot.Length];
-        rng.NextBytes(prefixEdit.AsSpan(0, 256));
-        baseSnapshot.CopyTo(prefixEdit.AsSpan(256));
-
-        var scopeKey = RandomNumberGenerator.GetBytes(32);
-        var baseCids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (offset, len) in FastCdcChunker.Chunk(baseSnapshot, 4096, 16384, 65536))
-        {
-            var (cid, _) = FastCdcMerkleSyncEngine.SealChunkEnvelope(scopeKey, "brain:owner", baseSnapshot.AsSpan(offset, len));
-            baseCids.Add(cid.Value);
-        }
-
-        var editRanges = FastCdcChunker.Chunk(prefixEdit, 4096, 16384, 65536);
-        var newlyUploaded = 0;
-        using var restored = new MemoryStream(prefixEdit.Length);
-        foreach (var (offset, len) in editRanges)
-        {
-            var (cid, env) = FastCdcMerkleSyncEngine.SealChunkEnvelope(scopeKey, "brain:owner", prefixEdit.AsSpan(offset, len));
-            if (baseCids.Add(cid.Value)) { newlyUploaded++; }
-            var plain = FastCdcMerkleSyncEngine.OpenChunkEnvelope(scopeKey, "brain:owner", cid, env);
-            restored.Write(plain, 0, plain.Length);
-        }
-
-        var dedupRatio = 1.0 - ((double)newlyUploaded / editRanges.Count);
-        Assert.True(dedupRatio >= 0.90, $"Expected >=90% FastCDC shard deduplication after prefix insert, got {dedupRatio:P1} ({newlyUploaded}/{editRanges.Count} uploaded)");
-        Assert.Equal(prefixEdit, restored.ToArray());
     }
 }

@@ -1,10 +1,11 @@
+using IntoChat.Capabilities;
 using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Host.Custody;
-using IntoChat.Modules;
-using IntoChat.Modules.Configuration;
 using IntoChat.Host.Mesh;
 using IntoChat.Mesh.Domain;
+using IntoChat.Modules;
+using IntoChat.Modules.Configuration;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,16 +15,34 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.Mesh;
 
 [SoftwarePackage("intochat", IMesh.ModuleId, "1.0.0")]
-public sealed partial class MeshModule : ISoftware
+public sealed partial class MeshSoftware : ISoftware<MeshOptions>
 {
     public const string ManifestName = IMesh.ModuleId;
 
-    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", ManifestName), "1.0.0")
+    public static readonly SoftwareId PackageId = new("intochat", ManifestName);
+
+    public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
-        SoftwareType = typeof(MeshModule),
+        Title = "Direct Peer Transport",
+        Description = "Optional direct mTLS (:7443) peer-to-peer envelope transport and device pairing.",
+        Isolation = SoftwareIsolation.HostTrusted,
+        AllowOsNativeFallback = true,
+        SoftwareType = typeof(MeshSoftware),
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IMesh).Assembly,
         Settings = [Setting.Of<MeshOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
+        Provides = [new CapabilityId("mesh", 1)],
+        Hosting = new SoftwareHosting(
+            ResourceName: ManifestName,
+            Endpoints: [new(ManifestName, TargetPort: 7443, HostPort: 7443)],
+            Environment: new Dictionary<string, string>
+            {
+                ["IntoChatOS__Modules__mesh__Options__Enabled"] = "true",
+                ["IntoChatOS__Modules__mesh__Options__MeshPort"] = "7443",
+                ["IntoChatOS__Modules__mesh__Options__Tls13Only"] = "true",
+            },
+            ExplicitStart: true,
+            OptionsSection: ModuleConfiguration.ModuleOptionsSection(ManifestName)),
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -33,19 +52,6 @@ public sealed partial class MeshModule : ISoftware
         var section = ModuleConfiguration.ModuleOptionsSection(ManifestName);
         _ = services.AddOptions<MeshOptions>().BindConfiguration(section);
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<MeshOptions>>().Value);
-        RegisterShardAndTrustServices(services);
-        RegisterSyncClientServices(services);
-    }
-
-    private static void RegisterShardAndTrustServices(IServiceCollection services)
-    {
-        services.TryAddSingleton<IMeshShardStore>(sp =>
-        {
-            var opts = sp.GetRequiredService<MeshOptions>();
-            return !string.IsNullOrWhiteSpace(opts.ShardStorageDirectory)
-                ? new FileSystemMeshShardStore(opts.ShardStorageDirectory, opts.MaxHostedBytesPerPeer)
-                : new InMemoryMeshShardStore(opts.MaxHostedBytesPerPeer);
-        });
 
         services.TryAddSingleton(sp => new DynamicMeshTrustStore(
             sp.GetService<TimeProvider>() ?? TimeProvider.System,
@@ -63,10 +69,7 @@ public sealed partial class MeshModule : ISoftware
                 issuerTrustPredicate: trust.IsTrustedGrantIssuer,
                 minimumRevocationEpochLookup: trust.GetMinimumRevocationEpoch);
         });
-    }
 
-    private static void RegisterSyncClientServices(IServiceCollection services)
-    {
         _ = MeshEgress.AddMeshEgressClient(services, MeshPeerClient.DefaultEgressName, sp =>
         {
             var opts = sp.GetRequiredService<MeshOptions>();
@@ -77,8 +80,6 @@ public sealed partial class MeshModule : ISoftware
         });
 
         services.TryAddSingleton(sp => new MeshPeerClient(sp.GetRequiredService<IEgress>()));
-        services.TryAddSingleton<MeshBrainReplicator>();
-        services.TryAddSingleton<ContinuousMeshBackupCoordinator>();
         services.TryAddSingleton<MeshDirectEnvelopeTransport>();
         services.TryAddSingleton<IntoChat.Relay.IDirectBrainEnvelopeTransport>(static sp => sp.GetRequiredService<MeshDirectEnvelopeTransport>());
     }

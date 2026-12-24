@@ -1,33 +1,22 @@
 using IntoChat.Access;
-using IntoChat.Capabilities.Http;
+using IntoChat.Mesh.Domain;
 using IntoChat.Neurons;
 using IntoChat.State;
-using IntoChat.Mesh.Domain;
-using IntoChat.Mesh.Neurons;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Mesh;
 
 [ExportableState]
 internal sealed record MeshNeuronState(
     long RevocationEpoch,
-    long LastReplicatedSequence,
-    MeshPeerTarget[] Peers,
-    MeshSharedSkillCard[]? SharedSkills = null)
+    MeshPeerTarget[] Peers)
 {
-    public MeshNeuronState() : this(0, 0, [], []) { }
+    public MeshNeuronState() : this(0, []) { }
 }
 
-[Neuron(MeshModule.ManifestName)]
+[Neuron(MeshSoftware.ManifestName)]
 internal sealed partial class MeshNeuron(
-    ILogger<MeshNeuron> logger,
-    DynamicMeshTrustStore? trustStore = null,
-    IEgress? egress = null,
-    TimeProvider? clock = null) : Neuron<MeshNeuronState>, IMesh
+    DynamicMeshTrustStore? trustStore = null) : Neuron<MeshNeuronState>, IMesh
 {
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private readonly ILogger _logger = logger;
-
     protected override Task OnActivate(CancellationToken cancellationToken)
     {
         SyncTrustStore(State);
@@ -79,85 +68,24 @@ internal sealed partial class MeshNeuron(
         return next.RevocationEpoch;
     }
 
-    public async Task RecordReplication(long sequence)
-    {
-        RequireOwnerOrModule();
-        if (sequence > State.LastReplicatedSequence)
-        {
-            var next = State with { LastReplicatedSequence = sequence };
-            await Save(next, new MeshBrainReplicated("self", sequence, 0, 0));
-            SyncTrustStore(next);
-        }
-    }
-
-    public Task<MeshSharedSkillCard[]> ListSharedSkills() => Task.FromResult(State.SharedSkills ?? []);
-
-    public async Task<MeshSharedSkillReceipt> ShareSkillToPeer(string peerId, MeshSharedSkillCard card)
-    {
-        RequireOwnerOrModule();
-        ArgumentException.ThrowIfNullOrWhiteSpace(peerId);
-        ArgumentNullException.ThrowIfNull(card);
-        var (normalizedCard, rawBundleBytes) = MeshSkillSharingService.ValidateSharedSkillCard(card);
-        if (rawBundleBytes is null or { Length: 0 }) { throw new InvalidOperationException($"Cannot share skill '{normalizedCard.SkillId}' without a verifiable signed bundle payload."); }
-
-        var normalizedPeerId = peerId.Trim();
-        var peer = State.Peers.FirstOrDefault(p => string.Equals(p.PeerId, normalizedPeerId, StringComparison.OrdinalIgnoreCase));
-        var now = _clock.GetUtcNow();
-        var (deliveredDirect, casHash, note) = await MeshSkillSharingService.TryPushDirectToPeerAsync(
-            Id.Brain, peer, rawBundleBytes, normalizedCard.BundleCasHash, State.RevocationEpoch, trustStore, egress, now);
-        var storedCard = normalizedCard with { SourcePeerId = string.IsNullOrWhiteSpace(normalizedCard.SourcePeerId) ? Id.Brain.Value : normalizedCard.SourcePeerId, BundleCasHash = casHash, SharedAtUtc = normalizedCard.SharedAtUtc ?? now };
-        var nextSeq = await CommitSharedCardAsync(normalizedPeerId, storedCard);
-        return new MeshSharedSkillReceipt(normalizedPeerId, storedCard.SkillId, storedCard.Sha256, deliveredDirect, nextSeq, storedCard.SharedAtUtc!.Value, note);
-    }
-
-    public async Task<MeshSharedSkillReceipt> ReceiveSharedSkill(MeshSharedSkillCard card)
-    {
-        RequireOwnerOrModule();
-        ArgumentNullException.ThrowIfNull(card);
-        var (normalizedCard, rawBundleBytes) = MeshSkillSharingService.ValidateSharedSkillCard(card);
-        var now = _clock.GetUtcNow();
-        var (resolvedCard, deliveredDirect, note) = rawBundleBytes is { Length: > 0 }
-            ? (normalizedCard, false, null)
-            : await MeshSkillSharingService.TryFetchOutOfBandAsync(Id.Brain, State.Peers, normalizedCard, State.RevocationEpoch, trustStore, egress, now);
-
-        if (rawBundleBytes is null or { Length: 0 } && !deliveredDirect)
-        {
-            throw new InvalidOperationException($"Cannot accept shared skill '{resolvedCard.SkillId}' without a verifiable signed bundle payload (inline or downloaded from :7443 /mesh/v1/skills/{{sha256}}).");
-        }
-
-        var sourcePeerId = resolvedCard.SourcePeerId?.Trim() ?? string.Empty;
-        var storedCard = resolvedCard with { SharedAtUtc = resolvedCard.SharedAtUtc ?? now };
-        var nextSeq = await CommitSharedCardAsync(sourcePeerId, storedCard);
-        LogSharedSkillReceived(_logger, storedCard.SkillId, storedCard.Sha256, sourcePeerId);
-        return new MeshSharedSkillReceipt(sourcePeerId, storedCard.SkillId, storedCard.Sha256, deliveredDirect, nextSeq, storedCard.SharedAtUtc!.Value, note ?? "Verified shared skill card stored cleanly.");
-    }
-
-    private async Task<long> CommitSharedCardAsync(string peerId, MeshSharedSkillCard storedCard)
-    {
-        var nextSeq = State.LastReplicatedSequence + 1;
-        var nextState = State with { LastReplicatedSequence = nextSeq, SharedSkills = MeshSkillSharingService.UpsertSharedCard(State.SharedSkills, storedCard) };
-        await Save(nextState, new MeshSkillShared(peerId, storedCard.SkillId, storedCard.Sha256));
-        SyncTrustStore(nextState);
-        return nextSeq;
-    }
-
     private void SyncTrustStore(MeshNeuronState state)
     {
-        if (trustStore is not null && !Id.Brain.IsSystem && !string.IsNullOrWhiteSpace(Id.Brain.Value)) { trustStore.UpdateMeshStateOnly(Id.Brain, ToSnapshot(state)); }
+        if (trustStore is not null && !Id.Brain.IsSystem && !string.IsNullOrWhiteSpace(Id.Brain.Value))
+        {
+            trustStore.UpdateMeshStateOnly(Id.Brain, ToSnapshot(state));
+        }
     }
 
     private void RequireOwnerOrModule()
     {
         var caller = Context.Caller ?? throw new UnauthorizedAccessException("Mesh mutations require an authenticated owner or module caller.");
-        if (caller.Actor is Actor.Kernel or Actor.Module { Id: MeshModule.ManifestName }) { return; }
+        if (caller.Actor is Actor.Kernel or Actor.Module { Id: MeshSoftware.ManifestName }) { return; }
         if (!caller.IsOwnerPresent || caller.Brain != Id.Brain)
         {
             throw new UnauthorizedAccessException("Only the present brain owner may mutate Mesh peer trust or revocation epochs.");
         }
     }
 
-    private static MeshStatusSnapshot ToSnapshot(MeshNeuronState state) => new(state.RevocationEpoch, state.Peers, state.LastReplicatedSequence);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Verified and stored shared skill '{SkillId}' ({Sha256}) from peer '{SourcePeerId}'.")]
-    private static partial void LogSharedSkillReceived(ILogger logger, string skillId, string sha256, string sourcePeerId);
+    private static MeshStatusSnapshot ToSnapshot(MeshNeuronState state) =>
+        new(state.RevocationEpoch, state.Peers);
 }

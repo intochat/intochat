@@ -259,7 +259,7 @@ public static class RuntimeHostExtensions
 
     private static MeshOptions? ResolveAndApplyMeshIsolation(WebApplication app)
     {
-        var meshSection = app.Configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName));
+        var meshSection = app.Configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(MeshSoftware.ManifestName));
         var meshOptions = app.Services.GetService<MeshOptions>();
         if (meshSection["Enabled"] is null)
         {
@@ -295,11 +295,5 @@ public static class RuntimeHostExtensions
         RuntimeShutdownEndpoints.Map(app);
         SandboxEdgeEndpoints.Map(app);
         MarketplaceSkillEndpoints.Map(app);
-        if (meshOptions is { Enabled: true })
-        {
-            var meshClock = app.Services.GetService<TimeProvider>();
-            _ = MeshHttpEndpoints.MapBrainMesh(app, MeshHttpEndpoints.DefaultPrefix, meshClock, meshOptions.MaxShardBytes);
-            MeshSkillEndpoints.Map(app, meshClock, meshOptions.MaxShardBytes);
-        }
     }
 }

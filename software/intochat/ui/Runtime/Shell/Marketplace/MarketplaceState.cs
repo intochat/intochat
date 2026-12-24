@@ -35,7 +35,6 @@ public sealed record MarketplaceAppState(
     string[]? InhibitedSkillIds = null,
     string[]? BoundEntities = null,
     string[]? MissingEntities = null,
-    MeshSharedSkillCard[]? SharedSkillCards = null,
     string? ShareTargetPeerId = null,
     bool ShowVerificationDrawer = false,
     string SkillFilter = "all",
@@ -76,8 +75,6 @@ public sealed record MarketplaceAppState(
 [JsonSerializable(typeof(KnowledgePackManifest))]
 [JsonSerializable(typeof(KnowledgePackManifest[]))]
 [JsonSerializable(typeof(SkillSharePayload))]
-[JsonSerializable(typeof(MeshSharedSkillCard))]
-[JsonSerializable(typeof(MeshSharedSkillCard[]))]
 [JsonSerializable(typeof(MarketplaceOpen))]
 [JsonSerializable(typeof(MarketplaceRefresh))]
 [JsonSerializable(typeof(MarketplaceSearch))]

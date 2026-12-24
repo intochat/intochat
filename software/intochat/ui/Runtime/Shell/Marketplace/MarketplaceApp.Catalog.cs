@@ -10,7 +10,6 @@ public sealed partial class MarketplaceApp
     {
         var skills = OrderSkills(DeduplicateSkills(await LoadDirectoryListingsAsync(basis)));
         var (installedIds, inhibitedIds, installedPackCids) = await LoadSkillInstallStatesAsync(basis);
-        var sharedCards = await TryReadSharedCardsAsync(basis.SharedSkillCards ?? []);
         var apps = await TryReadAppsAsync(basis.Apps ?? []);
         var (packs, packScores) = await TryReadRankedKnowledgePacksAsync(basis.KnowledgePacks ?? []);
 
@@ -20,7 +19,6 @@ public sealed partial class MarketplaceApp
             Skills = skills,
             InstalledSkillIds = installedIds,
             InhibitedSkillIds = inhibitedIds,
-            SharedSkillCards = sharedCards,
             KnowledgePacks = packs,
             KnowledgePackTrustScores = packScores,
             InstalledKnowledgePackCids = installedPackCids,
@@ -87,13 +85,6 @@ public sealed partial class MarketplaceApp
         Array.Fill(preTrust, 1.0 / packs.Length);
         var ranked = RankKnowledgePacksByTrust(packs, [], [], new HashSet<int>(), preTrust);
         return ([.. ranked.Select(static r => r.Pack)], [.. ranked.Select(static r => r.TrustScore)]);
-    }
-
-    private async Task<MeshSharedSkillCard[]> TryReadSharedCardsAsync(MeshSharedSkillCard[] fallback)
-    {
-        if (MeshDirectory is not { } mesh) { return fallback; }
-        try { return await mesh.ListSharedSkills(); }
-        catch (Exception error) when (error is not OperationCanceledException) { LogOptionalSkipped(_logger, error, "Mesh.ListSharedSkills"); return fallback; }
     }
 
     private async Task<GalleryEntry[]> TryReadAppsAsync(GalleryEntry[] fallback)

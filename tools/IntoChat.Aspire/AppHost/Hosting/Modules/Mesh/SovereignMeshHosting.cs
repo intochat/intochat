@@ -2,7 +2,7 @@ using System.Globalization;
 using IntoChat.Modules.Configuration;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Software;
-using IntoChat.Software.IntoChat.Mesh;
+using IntoChat.Mesh;
 
 namespace IntoChat.Mesh.Hosting;
 
@@ -10,7 +10,7 @@ public static class SovereignMeshHosting
 {
     public const int DefaultMeshPort = 7443;
 
-    public static SoftwareDescriptor DefaultDescriptor => MeshPackage.Descriptor;
+    public static SoftwareDescriptor DefaultDescriptor => MeshSoftware.Descriptor;
 
     public static IResourceBuilder<TResource> WithSovereignMesh<TResource>(
         this IResourceBuilder<TResource> target,
@@ -24,7 +24,7 @@ public static class SovereignMeshHosting
         ArgumentNullException.ThrowIfNull(target);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(meshPort, 0);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(meshPort, 65535);
-        var section = ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName);
+        var section = ModuleConfiguration.ModuleOptionsSection(MeshSoftware.ManifestName);
         var builder = target
             .WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:Enabled"), "true")
             .WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:MeshPort"), meshPort.ToString(CultureInfo.InvariantCulture))
@@ -42,8 +42,8 @@ public static class SovereignMeshHosting
             : builder.WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:{key}"), value.Trim());
 }
 
-public sealed class MeshModuleHosting : ModuleHosting<IntoChat.Modules.Infrastructure.InfrastructureModule>
+public sealed class MeshModuleHosting : ModuleHosting<MeshSoftware>
 {
-    public override IntoChat.Modules.Options.ModuleId Module { get; } = new(MeshModule.ManifestName);
+    public override IntoChat.Modules.Options.ModuleId Module { get; } = new(MeshSoftware.ManifestName);
     public override void Configure(IntoChatOSBuilder brain) => ArgumentNullException.ThrowIfNull(brain);
 }

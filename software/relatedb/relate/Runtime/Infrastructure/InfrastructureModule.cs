@@ -2,7 +2,6 @@ using System.Reflection;
 using IntoChat.Capabilities;
 using IntoChat.Host.Devices;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Mesh;
 using IntoChat.Modules;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
@@ -35,13 +34,12 @@ public sealed class InfrastructureModule : ISoftware
         ContractsAssembly = Contracts,
         Provides = [Capability.Storage.V1],
         Needs = [Need.Reminders, Need.State("postgres")],
-        SubModuleIds = ["postgres", "relate", "cloud", "local-disk", "notifications", "time", MeshModule.ManifestName],
+        SubModuleIds = ["postgres", "relate", "cloud", "local-disk", "notifications", "time"],
         Settings =
         [
             Setting.Of<PostgresModuleOptions>(ModuleConfiguration.ModuleOptionsSection(PostgresHosting.ConnectionName)),
             Setting.Of<NotificationsOptions>(ModuleConfiguration.ModuleOptionsSection(NotificationsHosting.ManifestName)),
             Setting.Of<TimeModuleOptions>(ModuleConfiguration.ModuleOptionsSection(TimeHosting.ModuleName)),
-            Setting.Of<MeshOptions>(ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName)),
         ],
         Integrations = [PostgresHosting.Integration],
         Connectors = [PostgresHosting.Connector],
@@ -56,7 +54,6 @@ public sealed class InfrastructureModule : ISoftware
 
         RelateDbHosting.ConfigureServices(services, configuration);
         NotificationsHosting.ConfigureServices(services, configuration);
-        MeshModule.ConfigureServices(services, configuration);
 
         if (ModuleConfiguration.IsEnabled(configuration, PostgresHosting.ConnectionName))
         {
