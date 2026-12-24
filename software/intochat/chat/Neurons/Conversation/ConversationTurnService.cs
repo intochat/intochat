@@ -123,19 +123,6 @@ internal sealed class ConversationTurnService(ConversationNeuron grain, ChatThre
         }
 
         if (!startTurn) { return; }
-        var trimmed = signal.Text.Trim();
-        if (trimmed.StartsWith("/experience ", StringComparison.OrdinalIgnoreCase))
-        {
-            var rest = trimmed["/experience ".Length..].Trim();
-            var sp = rest.IndexOf(' ', StringComparison.Ordinal);
-            var expId = (sp > 0 ? rest[..sp] : rest).Trim().TrimStart('@');
-            if (expId.Length > 0)
-            {
-                await grain.PublishSignalAsync(new ExperienceRequestRouted(grain.ConvId, signal.EntryId, expId, sp > 0 ? rest[(sp + 1)..].Trim() : rest));
-                return;
-            }
-        }
-
         if (coordinator.FindResponderSeat(signal.TargetAgentHandle, isShared: false) is { } directResponder)
         {
             await coordinator.ParkResponderRunAsync(signal, directResponder, isShared: false);

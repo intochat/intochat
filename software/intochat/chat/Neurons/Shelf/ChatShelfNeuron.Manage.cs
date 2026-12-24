@@ -188,41 +188,12 @@ internal sealed partial class ChatShelfNeuron
         catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogDebug(ex, "Reaction read skipped."); return; }
         if (targetSaid is null) { return; }
 
-        var cleanThread = string.IsNullOrWhiteSpace(threadId) ? ChatWorkspaceDomain.MainThreadId : threadId.Trim();
         if ((isPositive || isNegative) && targetSaid.By is Participant.Assistant)
         {
             var turnId = targetSaid.GiReceipt?.TurnId is { Length: > 0 } t ? t : (EntryIds.RunOf(targetId) ?? targetId.Value);
             var baseReceipt = targetSaid.GiReceipt ?? new GiTurnReceipt { TurnId = turnId, TimestampUtc = Context.Time.GetUtcNow(), Confidence = isPositive ? 1.0 : 0.1 };
             try { await SendThreadAsync(convId, new AttachGiReceiptInternal(turnId, baseReceipt with { OutcomeStatus = isPositive ? "ConfirmedPositive" : "InhibitedNegative" }), ct); }
             catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogDebug(ex, "AttachGiReceipt skipped."); }
-
-            if (OptionalResonanceField is { } resonance)
-            {
-                await TryObserveResonanceAsync(resonance, baseReceipt, cleanThread, turnId, targetId, targetSaid.Text, emoji, isPositive ? 1.0f : -1.0f, isNegative, ct);
-            }
         }
-
-        if (isMemoryPin && !string.IsNullOrWhiteSpace(targetSaid.Text) && OptionalBrainMemory is { } memory)
-        {
-            try { await memory.RememberFactOrRule($"chat:{cleanThread}", targetSaid.Text.Trim(), "fact", "owner", 8, ct: ct); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogDebug(ex, "BrainMemory pin skipped."); }
-        }
-    }
-
-    private async Task TryObserveResonanceAsync(
-        IResonanceField resonance, GiTurnReceipt baseReceipt, string cleanThread, string turnId,
-        EntryId targetId, string text, string emoji, float score, bool isNegative, CancellationToken ct)
-    {
-        try
-        {
-            var tied = baseReceipt.WokenZettelIds is { Length: > 0 } z ? z : baseReceipt.ActiveSkillIds;
-            var primaryKnot = $"turn:{cleanThread}:{turnId}";
-            await resonance.Observe(new KnotObservation(primaryKnot, KnotModality.Text, null, $"conversations/{cleanThread}", tied ?? [], OutcomeScore: score, Summary: text.Length <= 240 ? text : text[..240]), ct);
-            if (isNegative && tied is { Length: > 0 })
-            {
-                await resonance.Inhibit(new KnotInhibition(primaryKnot, tied, -1.0f, $"User reacted {emoji} on entry {targetId.Value}."), ct);
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogDebug(ex, "Resonance feedback skipped."); }
     }
 }
