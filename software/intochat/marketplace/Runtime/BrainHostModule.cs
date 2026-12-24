@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using IntoChat.Apps;
-using IntoChat.Browser;
 using IntoChat.Chat;
 using IntoChat.CiRunners;
 using IntoChat.Host.Observability;
@@ -59,7 +58,6 @@ public sealed class BrainHostModule : ISoftware
             ShellModule.ManifestName,
             WebHosting.ManifestName,
             CiRunnersModule.ManifestName,
-            BrowserModule.ManifestName,
             PassengerHosting.ManifestName,
             "apps", "flutter", "ui", "os-apps",
         ],
@@ -93,7 +91,6 @@ public sealed class BrainHostModule : ISoftware
         ShellModule.ConfigureServices(services, configuration);
         if (ModuleConfiguration.IsEnabled(configuration, WebHosting.ManifestName)) { WebHosting.ConfigureServices(services, configuration); }
         if (ModuleConfiguration.IsEnabled(configuration, CiRunnersModule.ManifestName)) { CiRunnersModule.ConfigureServices(services, configuration); }
-        if (ModuleConfiguration.IsEnabled(configuration, BrowserModule.ManifestName)) { BrowserModule.ConfigureServices(services, configuration); }
         if (ModuleConfiguration.IsEnabled(configuration, PassengerHosting.ManifestName)) { PassengerHosting.ConfigureServices(services, configuration); }
     }
 
