@@ -16,7 +16,7 @@ public sealed record MeshPeerOptions(
     bool AllowWireGuardUlaAndPrivateLan = true,
     bool Tls13Only = true);
 
-internal static class MeshEgress
+public static class MeshEgress
 {
     public static SocketsHttpHandler MeshPeerHandler(MeshPeerOptions options)
     {

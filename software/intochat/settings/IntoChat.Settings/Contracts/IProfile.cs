@@ -1,0 +1,55 @@
+using System.Text.Json.Serialization;
+using IntoChat.Contracts;
+
+namespace IntoChat.Modules.Apps;
+
+public sealed record PostEmbeddedApp(
+    string Slot,
+    string AppId,
+    string Title,
+    string TargetNeuronUri);
+
+public sealed record ProfilePostItem(
+    string Id,
+    string Content,
+    DateTimeOffset CreatedAt,
+    string Circle,
+    string Title = "",
+    string TemplateAppId = "friends.post-template",
+    string TemplateSource = "",
+    PostEmbeddedApp[]? EmbeddedApps = null,
+    string? ForkedFrom = null,
+    IReadOnlyDictionary<string, string>? UnitFiles = null,
+    string AuthorBrainId = "")
+{
+    public Audience? Audience { get; init; }
+
+    [JsonIgnore]
+    public Audience Seen => Audience ?? Audience.FromLegacy(Circle);
+}
+
+public sealed record ProfileState(
+    string Handle,
+    string Bio,
+    string[] PinnedApps,
+    ProfilePostItem[] Posts,
+    string DisplayName = "",
+    string AvatarUrl = "",
+    string[]? SharedApps = null)
+{
+    public ProfileState() : this("user", "", [], [], "User", "", []) { }
+}
+
+[IntoChat.Signal("os.profile.changed")]
+public sealed record ProfileChanged(string Handle, int PostCount) : DigitalBrain.Signal;
+
+[NeuronAlias("os.profile"), DefaultNeuronType("os.profile")]
+public interface IProfile
+{
+    [Orleans.Concurrency.ReadOnly]
+    Task<ProfileState> Read();
+
+    Task<ProfileState> SetBio(string handle, string bio, string[] pinnedApps);
+
+    Task<ProfileState> UpdateProfile(string handle, string displayName, string bio, string[] pinnedApps, string avatarUrl = "");
+}

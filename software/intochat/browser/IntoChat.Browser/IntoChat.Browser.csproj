@@ -13,13 +13,17 @@
   <ItemGroup>
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
+    <Using Include="IntoChat.Capabilities.Secrets" />
     <Using Include="IntoChat.Software" />
+    <Using Include="System.Text.Json" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
+    <ProjectReference Include="../../../../os/IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../../settings/IntoChat.Settings/IntoChat.Settings.csproj" />
   </ItemGroup>
 </Project>

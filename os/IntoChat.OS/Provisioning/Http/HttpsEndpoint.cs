@@ -1,6 +1,6 @@
 namespace IntoChat.Modules.Plugins.ConnectorKit;
 
-internal static class HttpsEndpoint
+public static class HttpsEndpoint
 {
     public static bool IsValid(Uri? url, bool requireHttps, bool allowLoopbackHttp = false)
     {

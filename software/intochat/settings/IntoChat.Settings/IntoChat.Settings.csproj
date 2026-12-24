@@ -21,5 +21,6 @@
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../../ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
   </ItemGroup>
 </Project>
