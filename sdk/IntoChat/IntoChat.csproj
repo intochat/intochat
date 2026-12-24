@@ -27,13 +27,8 @@
     <InternalsVisibleTo Include="IntoChat.UI" />
     <InternalsVisibleTo Include="IntoChat.OS" />
     <InternalsVisibleTo Include="IntoChat.Software" />
-    <InternalsVisibleTo Include="IntoChat.Software.Chat" />
-    <InternalsVisibleTo Include="IntoChat.Software.Aspire" />
     <InternalsVisibleTo Include="IntoChat.Aspire" />
-    <InternalsVisibleTo Include="IntoChat.Host" />
-    <InternalsVisibleTo Include="IntoChat.Kernel" />
     <InternalsVisibleTo Include="IntoChat.Client" />
-    <InternalsVisibleTo Include="IntoChat.SkillVerifier" />
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
     <InternalsVisibleTo Include="IntoChat.Tests.E2E" />

@@ -7,6 +7,7 @@ public sealed class OnePasswordConnectPackage : ISoftware
     {
         Title = "1Password Connect",
         Description = "Self-hosted 1Password Connect API server for secret injection.",
+        ProvidedCapabilities = ["os.secrets.backend@1"],
         Isolation = SoftwareIsolation.DevContainer,
         AllowOsNativeFallback = false,
         OciImage = "1password/connect-api:latest",
