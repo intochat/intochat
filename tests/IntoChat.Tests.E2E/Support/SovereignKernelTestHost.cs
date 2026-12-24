@@ -17,8 +17,6 @@ using IntoChat.Testing;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Screens;
 using IntoChat.Mesh;
-using IntoChat.Mesh.Domain;
-using IntoChat.Apps.Skills;
 using IntoChat.Boot.Contracts;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody.Ephemeral;
@@ -229,46 +227,6 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
         }
     }
 
-    public async Task<(IModelRoleClient Chat, int GemmaRawDim, int AlignedDim)> VerifyLiveQwen14BAndEmbeddingGemmaAsync(
-        BrainId brain,
-        CancellationToken ct,
-        bool verifyHybridCompasses = false)
-    {
-        var roleClients = Services.GetRequiredService<IModelRoleClients>();
-        var decision = await roleClients.DecideAsync(brain, ModelRole.Chat, ct).ConfigureAwait(false);
-        Assert.NotNull(decision);
-        Assert.Equal(DefaultLocalChatModelId, decision!.Model);
-
-        var chatClient = await roleClients.ResolveAsync(brain, ModelRole.Chat, ct: ct).ConfigureAwait(false);
-        Assert.Equal(DefaultLocalChatModelId, chatClient.Model.Model);
-        var warmup = await chatClient.GenerateAsync(
-            new InferenceRequest([new AiMessage("user", [new AiText("Reply with ONLY the word READY.")])]),
-            ct).ConfigureAwait(false);
-        var warmupText = string.Concat(warmup.Messages.SelectMany(static m => m.Content.OfType<AiText>()).Select(static t => t.Text));
-        Assert.False(string.IsNullOrWhiteSpace(warmupText), "Live Local Qwen 14B returned empty warmup response.");
-        WriteMetric($"[Qwen 14B Live] Provider={chatClient.Model.Provider} Model={chatClient.Model.Model} Reply='{warmupText.Trim()}' Tokens={warmup.Usage?.TotalTokens}");
-
-        var ollama = Services.GetServices<ILocalRuntime>().FirstOrDefault(static r => r.Id == RuntimeId.Ollama);
-        Assert.NotNull(ollama);
-        var gemmaEmbedder = ollama!.Embed(KnownModels.EmbeddingGemma.Id);
-        Assert.NotNull(gemmaEmbedder);
-        var rawGemma = await gemmaEmbedder!.GenerateAsync(["Codebase Guardian DDD Orleans DB0050 PublishAot"], cancellationToken: ct).ConfigureAwait(false);
-        Assert.Single(rawGemma);
-        Assert.Equal(768, rawGemma[0].Vector.Length);
-
-        var embedder = Services.GetRequiredService<IMemoryEmbedder>();
-        var compass = await embedder.EmbedAsync("Codebase Guardian DDD Orleans DB0050 PublishAot", ct).ConfigureAwait(false);
-        Assert.Equal(HybridMemoryEmbedder.LocalDimension, compass.Length);
-        if (verifyHybridCompasses)
-        {
-            Assert.Contains(compass, static v => Math.Abs(v) > 1e-6f);
-            var parallelCompasses = await embedder.EmbedParallelCompassesAsync("MS Learn preflight verification for .NET 11 DDD grain architecture", ct).ConfigureAwait(false);
-            WriteMetric($"[Ollama {DefaultEmbedModelId} Live] RawDim={rawGemma[0].Vector.Length}, AlignedDim={compass.Length}, Compasses=[{string.Join(", ", parallelCompasses.Select(c => $"{c.ModelId}:{c.Vector.Length}"))}]");
-        }
-
-        return (chatClient, rawGemma[0].Vector.Length, compass.Length);
-    }
-
     public static void WriteMetric(string line)
     {
         TestContext.Current.TestOutputHelper?.WriteLine(line);
@@ -329,144 +287,6 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
         await proc.WaitForExitAsync(ct).ConfigureAwait(false);
         await stdoutTask.ConfigureAwait(false);
         return (proc.ExitCode, ms.ToArray(), await stderrTask.ConfigureAwait(false));
-    }
-
-    public static async Task<SoftwareSkillPackage> ExchangeBundleOverMesh7443Async(
-        SoftwareSkillPackage bundle,
-        byte[] bundleBytes,
-        CancellationToken ct)
-    {
-        var brainA = new BrainId("m10-peer-a");
-        var brainB = new BrainId("m10-peer-b");
-        var ownerPortA = ReserveLoopbackPort();
-        var meshPortA = ReserveLoopbackPort();
-        var ownerPortB = ReserveLoopbackPort();
-        var meshPortB = ReserveLoopbackPort();
-
-        var now = DateTimeOffset.UtcNow;
-        using var keyA = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var keyB = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var peerACert = PinnedPeerCertificateTools.CreateSelfSignedPeerCertificate(keyA, brainA.Value, now, TimeSpan.FromDays(1), [IPAddress.Loopback]);
-        using var peerBCert = PinnedPeerCertificateTools.CreateSelfSignedPeerCertificate(keyB, brainB.Value, now, TimeSpan.FromDays(1), [IPAddress.Loopback]);
-        var peerASpkiBytes = keyA.ExportSubjectPublicKeyInfo();
-        var peerBSpkiBytes = keyB.ExportSubjectPublicKeyInfo();
-        var peerASpki = Convert.ToBase64String(peerASpkiBytes);
-        var peerBSpki = Convert.ToBase64String(peerBSpkiBytes);
-
-        using var trustA = new DynamicMeshTrustStore();
-        using var trustB = new DynamicMeshTrustStore();
-        trustA.SetExplicitLocalNodeIdentity(keyA, peerACert);
-        trustB.SetExplicitLocalNodeIdentity(keyB, peerBCert);
-
-        var peerBTargetOnA = new MeshPeerTarget(brainB.Value, $"https://127.0.0.1:{meshPortB}", peerBSpki, [MeshScopes.ShardRead, MeshScopes.ShardReadWrite], 64L * 1024 * 1024, 120);
-        var peerATargetOnB = new MeshPeerTarget(brainA.Value, $"https://127.0.0.1:{meshPortA}", peerASpki, [MeshScopes.ShardRead, MeshScopes.ShardReadWrite], 64L * 1024 * 1024, 120);
-        trustA.ApplySnapshot(brainA, peerASpkiBytes, new MeshStatusSnapshot(0, [peerBTargetOnA], 0));
-        trustB.ApplySnapshot(brainB, peerBSpkiBytes, new MeshStatusSnapshot(0, [peerATargetOnB], 0));
-
-        var shardDirA = Path.Combine(Path.GetTempPath(), $"ic-m10-mesh-a-{Guid.NewGuid():N}");
-        var shardDirB = Path.Combine(Path.GetTempPath(), $"ic-m10-mesh-b-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(shardDirA);
-        Directory.CreateDirectory(shardDirB);
-
-        try
-        {
-            using var shardStoreA = new FileSystemMeshShardStore(shardDirA, hostMaxBytesPerOwner: 64L * 1024 * 1024);
-            using var shardStoreB = new FileSystemMeshShardStore(shardDirB, hostMaxBytesPerOwner: 64L * 1024 * 1024);
-            await using var hostA = BuildMeshSkillWebHost(ownerPortA, meshPortA, peerACert, trustA, shardStoreA);
-            await using var hostB = BuildMeshSkillWebHost(ownerPortB, meshPortB, peerBCert, trustB, shardStoreB);
-            await hostA.StartAsync(ct).ConfigureAwait(false);
-            await hostB.StartAsync(ct).ConfigureAwait(false);
-
-            try
-            {
-                var egressA = Egress.StandaloneMeshPeer(new MeshPeerOptions(peerACert, new PinnedPeerCertificateValidator(trustA.IsTrustedPeerSpki).Validate, AllowLoopbackDirect: true, Tls13Only: true));
-                var egressB = Egress.StandaloneMeshPeer(new MeshPeerOptions(peerBCert, new PinnedPeerCertificateValidator(trustB.IsTrustedPeerSpki).Validate, AllowLoopbackDirect: true, Tls13Only: true));
-
-                var spA = new ServiceCollection().AddSingleton(trustA).AddSingleton(egressA).AddSingleton(TimeProvider.System).BuildServiceProvider();
-                var spB = new ServiceCollection().AddSingleton(trustB).AddSingleton(egressB).AddSingleton(TimeProvider.System).BuildServiceProvider();
-
-                await using var osA = TestHost.Local(o => { o.DefaultBrain = brainA; o.Services = spA; });
-                await using var osB = TestHost.Local(o => { o.DefaultBrain = brainB; o.Services = spB; });
-                osA.Register<MeshNeuron>();
-                osB.Register<MeshNeuron>();
-
-                var wireCasHash = Convert.ToHexStringLower(SHA256.HashData(bundleBytes));
-                var card = new MeshSharedSkillCard(
-                    SkillId: bundle.Manifest.SkillId,
-                    Publisher: bundle.Manifest.Publisher,
-                    Title: bundle.Manifest.Title,
-                    Summary: bundle.Manifest.Summary,
-                    Version: bundle.Manifest.Version,
-                    Icon: bundle.Manifest.Icon,
-                    CompiledHeadCount: bundle.Manifest.CompiledHeadCount,
-                    ZettelCount: bundle.Manifest.ZettelCount,
-                    RuleCount: bundle.Manifest.RuleCount,
-                    HeldOutPassAt1: bundle.EvalCertificate.HeldOutPassAt1,
-                    ExpectedCalibrationError: bundle.EvalCertificate.ExpectedCalibrationError,
-                    BundleSizeBytes: bundleBytes.LongLength,
-                    RequiredEntityContracts: bundle.Manifest.RequiredEntityContracts,
-                    Sha256: bundle.Sha256,
-                    BundleCasHash: wireCasHash,
-                    BundleJsonBase64: Convert.ToBase64String(bundleBytes),
-                    SourcePeerId: brainA.Value,
-                    SharedAtUtc: now);
-
-                using (osA.Edge.Enter(TestCallers.Stand(osA.Edge.Person("alice", "acct-alice", brainA), Standing.Owner)))
-                {
-                    var meshA = osA.Get<IMesh>(new NeuronId(brainA, MeshModule.ManifestName, IMesh.DefaultKey));
-                    await meshA.RegisterPeer(peerBTargetOnA);
-                    var shareReceipt = await meshA.ShareSkillToPeer(brainB.Value, card);
-                    Assert.True(shareReceipt.DeliveredDirect, shareReceipt.Note);
-                }
-
-                Assert.True(ShardCid.TryParse(wireCasHash, out var shardCid));
-                await shardStoreA.PutShardAsync(brainB.Value, shardCid, bundleBytes, 32L * 1024 * 1024, ct).ConfigureAwait(false);
-
-                using (osB.Edge.Enter(TestCallers.Stand(osB.Edge.Person("bob", "acct-bob", brainB), Standing.Owner)))
-                {
-                    var meshB = osB.Get<IMesh>(new NeuronId(brainB, MeshModule.ManifestName, IMesh.DefaultKey));
-                    await meshB.RegisterPeer(peerATargetOnB);
-                    var receiveReceipt = await meshB.ReceiveSharedSkill(card with { BundleJsonBase64 = null });
-                    Assert.True(receiveReceipt.DeliveredDirect, receiveReceipt.Note);
-                    var stored = Assert.Single(await meshB.ListSharedSkills());
-                    var decoded = JsonSerializer.Deserialize(Convert.FromBase64String(stored.BundleJsonBase64!), MarketplaceContractsJson.Default.SoftwareSkillPackage);
-                    Assert.NotNull(decoded);
-                    return decoded!;
-                }
-            }
-            finally
-            {
-                await hostA.StopAsync(CancellationToken.None).ConfigureAwait(false);
-                await hostB.StopAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            TempDirectory.DeleteIfPresent(shardDirA);
-            TempDirectory.DeleteIfPresent(shardDirB);
-        }
-    }
-
-    private static WebApplication BuildMeshSkillWebHost(
-        int ownerPort,
-        int meshPort,
-        X509Certificate2 cert,
-        DynamicMeshTrustStore trust,
-        FileSystemMeshShardStore shardStore)
-    {
-        var certValidator = new PinnedPeerCertificateValidator(trust.IsTrustedPeerSpki);
-        var grantVerifier = new CapabilityGrantVerifier(TimeProvider.System, trust.IsTrustedGrantIssuer, trust.GetMinimumRevocationEpoch);
-        var builder = WebApplication.CreateBuilder();
-        builder.Logging.ClearProviders();
-        builder.WebHost.ConfigureKestrel(kestrel =>
-            kestrel.ConfigureIsolatedMeshEndpoints(ownerPort, meshPort, cert, certValidator, IPAddress.Loopback, tls13Only: true));
-        builder.Services.AddSingleton<IMeshShardStore>(shardStore);
-        builder.Services.AddSingleton(grantVerifier);
-        var app = builder.Build();
-        app.UseMeshPortIsolation(meshPort);
-        app.MapBrainMesh(maxShardBytes: SoftwareSkillPackage.MaxBundleBytes);
-        MeshSkillEndpoints.Map(app, TimeProvider.System, SoftwareSkillPackage.MaxBundleBytes);
-        return app;
     }
 
     public async ValueTask DisposeAsync()

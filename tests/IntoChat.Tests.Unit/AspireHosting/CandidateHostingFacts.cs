@@ -19,8 +19,8 @@ public sealed class CandidateHostingFacts
             DisableDashboard = true,
         });
         os = builder.AddIntoChatOS("Modules");
-        _ = builder.AddIntoChatKernel(os, DeploymentSnapshot.ProjectPath("IntoChat.Software"));
-        _ = builder.AddIntoChatKernelCandidate(os, DeploymentSnapshot.ProjectPath("IntoChat.Software"));
+        _ = builder.AddIntoChatKernel(os, DeploymentSnapshot.ProjectPath("IntoChat.Kernel"));
+        _ = builder.AddIntoChatKernelCandidate(os, DeploymentSnapshot.ProjectPath("IntoChat.Kernel"));
         return builder;
     }
 
