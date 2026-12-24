@@ -59,7 +59,7 @@ internal sealed class SovereignRollingOperator(
             && staged.TryGetValue("os-b", out var osBBin))
         {
             var dir = Path.GetDirectoryName(osBBin)!;
-            var runtimeConfig = Path.Combine(dir, "IntoChat.Runtime.runtimeconfig.json");
+            var runtimeConfig = Path.Combine(dir, "IntoChat.Software.runtimeconfig.json");
             File.WriteAllText(runtimeConfig, "{ corrupt poisoned runtimeconfig");
         }
 
@@ -184,14 +184,14 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
 
     public static string ResolveKernelBuildDirectory(string repoRoot)
     {
-        var artifactsDir = Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Runtime", "release");
+        var artifactsDir = Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Software", "release");
         if (Directory.Exists(artifactsDir) && File.Exists(Path.Combine(artifactsDir, StagedKernelStore.KernelAssemblyName)))
         {
             return artifactsDir;
         }
 
         return StagedKernelStore.FindDefaultBuildOutputDirectory(repoRoot)
-            ?? throw new DirectoryNotFoundException("Could not resolve IntoChat.Runtime build output directory.");
+            ?? throw new DirectoryNotFoundException("Could not resolve IntoChat.Software build output directory.");
     }
 
     public static async Task<McpLoadMetrics> RunContinuousMcpLoadAsync(HttpClient client, int workerCount, CancellationToken ct)

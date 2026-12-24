@@ -10,7 +10,7 @@
        README and icon were never packed and pack failed with NU5039. -->
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
     <!-- No Exists guard: a missing icon must fail the pack (NU5039), not silently ship without it. -->
-    <None Include="$(MSBuildThisFileDirectory)src/Assets/nuget/icon.png" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)eng/assets/nuget/icon.png" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(IntoChatOSContractsHost)' == 'true'">

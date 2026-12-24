@@ -37,6 +37,31 @@ public interface IBrainStateStore
     ValueTask WriteKeyRingEntryAsync(string scope, string friendlyName, ReadOnlyMemory<byte> payload, CancellationToken ct = default);
 }
 
+public sealed record BrainJournalMetadataRecord(
+    string FormatKey,
+    string ETag,
+    IReadOnlyDictionary<string, string> Properties);
+
+public interface IBrainJournalMetadataStore
+{
+    ValueTask<bool> CreateJournalMetadataIfNotExistsAsync(
+        string rawKey,
+        string formatKey,
+        IReadOnlyDictionary<string, string>? metadata,
+        CancellationToken ct = default);
+
+    ValueTask<BrainJournalMetadataRecord?> GetJournalMetadataAsync(string rawKey, CancellationToken ct = default);
+
+    ValueTask<BrainJournalMetadataRecord?> UpdateJournalMetadataAsync(
+        string rawKey,
+        IReadOnlyDictionary<string, string>? set = null,
+        IEnumerable<string>? remove = null,
+        string? expectedETag = null,
+        CancellationToken ct = default);
+
+    ValueTask DeleteJournalAsync(string rawKey, CancellationToken ct = default);
+}
+
 public sealed record GraphNodeRecord(
     string NodeId,
     IReadOnlyList<string> Labels,

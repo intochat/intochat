@@ -7,7 +7,7 @@ void main() {
   final coreDir = scriptDir.parent;
   Directory.current = coreDir;
 
-  final protoDir = Directory('../src/IntoChat.Runtime/Edge');
+  final protoDir = Directory('../os/IntoChat.OS/Bus/Edge');
   if (!protoDir.existsSync()) {
     stderr.writeln('Proto directory not found at ${protoDir.path}');
     exit(1);

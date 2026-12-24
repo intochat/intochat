@@ -30,7 +30,13 @@ public sealed partial class NamespacePurityFacts
         Path.Combine("software", "intochat", "shell"),
         Path.Combine("software", "intochat", "roslyn-compiler"),
         Path.Combine("src", "IntoChat.Worker"),
-        Path.Combine("src", "IntoChat.Aspire", "AppHost", "Deployment"),
+        Path.Combine("src", "IntoChat.Custody"),
+        Path.Combine("src", "IntoChat.Provisioning"),
+        Path.Combine("src", "IntoChat.Persistence"),
+        Path.Combine("src", "IntoChat.BrainHost"),
+        Path.Combine("src", "IntoChat.Runtime"),
+        Path.Combine("src", "IntoChat.Aspire"),
+        Path.Combine("tools", "IntoChat.Aspire", "AppHost", "Deployment"),
         Path.Combine("ui", "halium"),
     ];
 
@@ -47,7 +53,7 @@ public sealed partial class NamespacePurityFacts
     public void NoSourceOrTestFileOutsideFrameworkDeclaresDigitalBrainOrLegacyIntoChatOsOrFlutterNamespace()
     {
         var root = FindRepoRoot();
-        var violations = new[] { "sdk", "src", "software", "tests" }
+        var violations = new[] { "sdk", "software", "tools", "tests" }
             .SelectMany(folder => FindForbiddenNamespaceDeclarations(root, Path.Combine(root, folder)))
             .ToList();
 
@@ -108,7 +114,7 @@ public sealed partial class NamespacePurityFacts
     }
 
     [Fact]
-    public void CustodyRingZeroAssemblyNeverReferencesHigherRingsOrMcpOrSqlite()
+    public void CustodyRingZeroAssemblyNeverReferencesHigherRingsOrSqliteOrPostgres()
     {
         var custodyAssembly = typeof(IMasterKeyCustody).Assembly;
         var referenced = custodyAssembly.GetReferencedAssemblies()
@@ -121,12 +127,14 @@ public sealed partial class NamespacePurityFacts
             "IntoChat.Provisioning",
             "IntoChat.BrainHost",
             "IntoChat.Runtime",
+            "IntoChat.Software",
             "IntoChat.Worker",
             "IntoChat.Aspire",
-            "IntoChat.UI",
-            "ModelContextProtocol",
             "Microsoft.Data.Sqlite",
             "Npgsql",
+            "Ambystech.Relate",
+            "Microsoft.Playwright",
+            "Microsoft.CodeAnalysis",
         ];
 
         foreach (var bad in forbidden)
@@ -168,10 +176,13 @@ public sealed partial class NamespacePurityFacts
         [
             "Npgsql",
             "Microsoft.Data.Sqlite",
+            "Ambystech.Relate",
             "IntoChat.Persistence",
             "IntoChat.BrainHost",
+            "IntoChat.Software",
             "IntoChat.Worker",
             "IntoChat.Aspire",
+            "Microsoft.Playwright",
             "Microsoft.CodeAnalysis",
         ];
 

@@ -29,6 +29,12 @@ public sealed class SoftwareCatalogGenerator : IIncrementalGenerator
 
     private static SoftwarePackageEntry? Inspect(GeneratorSyntaxContext context, CancellationToken ct)
     {
+        if (context.Node.SyntaxTree.FilePath is { Length: > 0 } filePath
+            && !filePath.EndsWith("package.cs", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
         if (context.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)context.Node, ct) is not INamedTypeSymbol symbol
             || symbol.IsAbstract
             || symbol.IsGenericType)

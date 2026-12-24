@@ -142,7 +142,7 @@ public sealed class RollingKernelZeroDowntimeFacts
     public void StagedKernelStore_FindDefaultBuildOutputDirectory_ResolvesArtifactsBuildOutput()
     {
         var repoRoot = TestHome.RepoRoot();
-        var artifactsRelease = Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Runtime", "release");
+        var artifactsRelease = Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Software", "release");
         Assert.True(Directory.Exists(artifactsRelease), $"Expected Release artifacts directory at '{artifactsRelease}'.");
 
         var resolved = StagedKernelStore.FindDefaultBuildOutputDirectory(repoRoot, "Release");

@@ -28,13 +28,13 @@ cmake --build /tmp/intochat_drm_build
 ctest --test-dir /tmp/intochat_drm_build --output-on-failure
 cp /tmp/intochat_drm_build/intochat_drm_shell "${OUT_STAGE}/intochat_drm_shell"
 
-echo "=== [3/4] Publishing Native AOT IntoChat.OS & IntoChat.Runtime (${RID}) ==="
+echo "=== [3/4] Publishing Native AOT IntoChat.OS & IntoChat.Software (${RID}) ==="
 dotnet publish "${REPO_ROOT}/os/IntoChat.OS/IntoChat.OS.csproj" \
   -c Release -r "${RID}" -p:IntoChatOSAot=true \
   -o "${REPO_ROOT}/artifacts/publish/IntoChat.OS/release_${RID}"
-dotnet publish "${REPO_ROOT}/src/IntoChat.Runtime/IntoChat.Runtime.csproj" \
+dotnet publish "${REPO_ROOT}/software/IntoChat.Software.csproj" \
   -c Release -r "${RID}" -p:IntoChatOSAot=true \
-  -o "${REPO_ROOT}/artifacts/publish/IntoChat.Runtime/release_${RID}"
+  -o "${REPO_ROOT}/artifacts/publish/IntoChat.Software/release_${RID}"
 
 if [[ "${BUILD_LINUX_KERNEL:-0}" == "1" ]]; then
   echo "=== [4/4] Building Hardened Linux 6.12.23 LTS Kernel (${ARCH}) ==="

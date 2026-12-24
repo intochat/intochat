@@ -9,5 +9,3 @@ public interface IDeviceChatRoute
 
     Task<IChatClient?> Chat(BrainId owner, DeviceModelRef model, CancellationToken ct);
 }
-
-public sealed class DeviceUnavailableException(string reason) : Exception(reason);

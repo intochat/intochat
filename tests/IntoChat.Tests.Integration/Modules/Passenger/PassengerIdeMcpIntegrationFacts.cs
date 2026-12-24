@@ -59,8 +59,13 @@ public sealed class PassengerIdeMcpIntegrationFacts
             .EnumerateArray()
             .Select(static p => p.GetProperty("name").GetString())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Assert.Contains("IntoChat.Runtime", projectNames);
+        Assert.Contains("IntoChat.Software", projectNames);
         Assert.Contains("IntoChat.OS", projectNames);
+        Assert.DoesNotContain("IntoChat.Runtime", projectNames);
+        Assert.DoesNotContain("IntoChat.BrainHost", projectNames);
+        Assert.DoesNotContain("IntoChat.Persistence", projectNames);
+        Assert.DoesNotContain("IntoChat.Custody", projectNames);
+        Assert.DoesNotContain("IntoChat.Provisioning", projectNames);
         Assert.DoesNotContain("IntoChat.Worker", projectNames);
         Assert.DoesNotContain("IntoChat.Roslyn", projectNames);
     }

@@ -22,10 +22,7 @@
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Client/IntoChat.Client.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Custody/IntoChat.Custody.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Persistence/IntoChat.Persistence.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Provisioning/IntoChat.Provisioning.csproj" />
-    <ProjectReference Include="../../src/IntoChat.BrainHost/IntoChat.BrainHost.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Runtime/IntoChat.Runtime.csproj" />
+    <ProjectReference Include="../../os/IntoChat.OS/IntoChat.OS.csproj" />
+    <ProjectReference Include="../../software/IntoChat.Software.csproj" />
   </ItemGroup>
 </Project>

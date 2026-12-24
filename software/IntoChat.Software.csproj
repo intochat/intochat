@@ -1,25 +1,158 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <IsPackable>false</IsPackable>
+    <AssemblyName>IntoChat.Software</AssemblyName>
+    <DefaultItemExcludes>$(DefaultItemExcludes);.intochat-os/**;**/.last_build_id</DefaultItemExcludes>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
+    <IsIntoChatOSModule>true</IsIntoChatOSModule>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>IntoChat.Software</PackageId>
-    <Description>Owner-namespaced IntoChat software integrations (software/&lt;owner&gt;/&lt;name&gt;): typed ISoftware descriptors, reactive DigitalBrain scripts, and knowledge packs.</Description>
-    <NoWarn>$(NoWarn);CA1812;CS1591</NoWarn>
+    <Description>Owner-namespaced IntoChat software integrations (software/&lt;owner&gt;/&lt;name&gt;): typed ISoftware descriptors, Postgres/Relate/Mesh persistence, Ino Turn Engine, UI reactor host, and composed software runtime.</Description>
+    <NoWarn>$(NoWarn);CA1812;CA2007;CS1591;MEAI001;MAAI001;OPENAI001;OPENAI002;ORLEANSEXP005</NoWarn>
+    <IntoChatOSBundleAzureStorage Condition="'$(IntoChatOSBundleAzureStorage)' == '' And '$(PublishAot)' == 'true'">false</IntoChatOSBundleAzureStorage>
+    <IntoChatOSBundleAzureStorage Condition="'$(IntoChatOSBundleAzureStorage)' == ''">true</IntoChatOSBundleAzureStorage>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(IntoChatOSBundleAzureStorage)' == 'true'">
+    <DefineConstants>$(DefineConstants);INTOCHAT_OS_AZURE_STORAGE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(IntoChatOSAot)' == 'true'">
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <IntoChatOSAot>true</IntoChatOSAot>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <IlcOptimizationPreference>Speed</IlcOptimizationPreference>
+    <IlcFoldIdenticalMethodBodies>false</IlcFoldIdenticalMethodBodies>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053;IL3000;IL3002</WarningsNotAsErrors>
+    <DefineConstants>$(DefineConstants);INTOCHAT_OS_AOT</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' And '$(RuntimeIdentifier)' == 'linux-arm64'">
+    <CppCompilerAndLinker Condition="'$(CppCompilerAndLinker)' == ''">clang</CppCompilerAndLinker>
+    <ObjCopyName Condition="'$(ObjCopyName)' == '' And '$(HostOS)' != 'linux-arm64'">aarch64-linux-gnu-objcopy</ObjCopyName>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true' And '$(RuntimeIdentifier)' == 'linux-arm64'">
+    <LinkerArg Include="-Wl,-z,max-page-size=16384" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(PublishAot)' != 'true'">
+    <OpenApiGenerateDocuments Condition="'$(OpenApiGenerateDocuments)' == ''">false</OpenApiGenerateDocuments>
+    <OpenApiDocumentsDirectory>$(ArtifactsPath)/openapi</OpenApiDocumentsDirectory>
+    <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
+    <DefineConstants>$(DefineConstants);INTOCHAT_OS_OPENAPI</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' != 'true'">
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Orleans.Dashboard" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(IntoChatOSBundleAzureStorage)' == 'true'">
+    <PackageReference Include="Aspire.Azure.Data.Tables" />
+    <PackageReference Include="Aspire.Azure.Storage.Blobs" />
+    <PackageReference Include="Azure.Extensions.AspNetCore.Configuration.Secrets" />
+    <PackageReference Include="Microsoft.Orleans.Clustering.AzureStorage" />
+    <PackageReference Include="Microsoft.Orleans.Journaling.AzureStorage" />
+    <PackageReference Include="Microsoft.Orleans.Persistence.AzureStorage" />
+    <PackageReference Include="Microsoft.Orleans.Reminders.AzureStorage" />
+  </ItemGroup>
   <ItemGroup>
     <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
     <Using Include="IntoChat.Software" />
     <Using Include="IntoChat.Sdk.Wire" />
-    <None Include="**/*.json" />
+    <Using Include="Orleans" />
+    <Using Include="Orleans.Hosting" />
+    <Using Include="Orleans.Runtime" />
+    <Content Remove="**/*.json" />
+    <None Include="**/*.json" Exclude="intochat/host/appsettings.json" />
+    <Content Include="intochat/host/appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Compile Remove="intochat/ui/Runtime/Shell/Experiences/**/*.cs" />
+    <Compile Remove="intochat/ui/Runtime/Shell/Skills/Scripts/lottie-creator.cs" />
+    <EmbeddedResource Include="intochat/ino/Runtime/AI/Prompts/ConstitutionZettels.json" LogicalName="IntoChat.Modules.AI.Prompts.ConstitutionZettels.json" />
+    <EmbeddedResource Include="intochat/ui/Runtime/Shell/Experiences/**/*.cs" />
+    <EmbeddedResource Include="intochat/ui/Runtime/Shell/Skills/Scripts/lottie-creator.cs" />
+    <EmbeddedResource Include="intochat/ui/Runtime/Shell/Skills/lottie-creator.feature" />
+    <EmbeddedResource Include="intochat/marketplace/Runtime/Workspace/Endpoints/Assets/**" Condition="Exists('intochat/marketplace/Runtime/Workspace/Endpoints/Assets')" />
+    <EmbeddedResource Include="intochat/marketplace/Runtime/Workspace/UI/Controls/CanvasSchema.json" Condition="Exists('intochat/marketplace/Runtime/Workspace/UI/Controls/CanvasSchema.json')" />
+    <AdditionalFiles Include="**/*.spec.md" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
+    <ProjectReference Include="../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../sdk/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../os/IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Ambystech.Relate" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.Security.KeyVault.Secrets" />
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <PackageReference Include="Azure.Storage.Queues" />
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Concentus" />
+    <PackageReference Include="Concentus.Oggfile" />
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="Grpc.AspNetCore.Web" />
+    <PackageReference Include="Livekit.Rtc.Dotnet" />
+    <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.AI.Foundry.Local" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" />
+    <PackageReference Include="Microsoft.Orleans.Clustering.AdoNet" />
+    <PackageReference Include="Microsoft.Orleans.Journaling" />
+    <PackageReference Include="Microsoft.Orleans.Persistence.AdoNet" />
+    <PackageReference Include="Microsoft.Orleans.Reminders" />
+    <PackageReference Include="Microsoft.Orleans.Reminders.AdoNet" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Orleans.Server" />
+    <PackageReference Include="MimeKit.Core" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <PackageReference Include="NAudio" />
+    <PackageReference Include="NLayer" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="OllamaSharp" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx" />
+    <PackageReference Include="Polly.Core" />
+    <PackageReference Include="QuikGraph" />
+    <PackageReference Include="System.Numerics.Tensors" />
+    <PackageReference Include="Yarp.ReverseProxy" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.Aspire" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Support" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
+    <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
+    <InternalsVisibleTo Include="IntoChat.Architecture.Tests.Unit" />
+  </ItemGroup>
+  <Target Name="UnrollFirstPartyIlcWarnings"
+          BeforeTargets="WriteIlcRspFileForCompilation"
+          Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <_IlcManagedInputAssemblies Condition="$([System.String]::Copy('%(Filename)').StartsWith('IntoChat')) Or $([System.String]::Copy('%(Filename)').StartsWith('DigitalBrain'))">
+        <TrimmerSingleWarn>false</TrimmerSingleWarn>
+      </_IlcManagedInputAssemblies>
+    </ItemGroup>
+  </Target>
+  <Target Name="IncludeKernelDepsJsonInPublish"
+          Condition="'$(PublishAot)' != 'true'"
+          DependsOnTargets="GenerateBuildDependencyFile"
+          BeforeTargets="GetCopyToPublishDirectoryItems">
+    <ItemGroup Condition="Exists('$(ProjectDepsFilePath)')">
+      <AllPublishItemsFullPathWithTargetPath Include="$(ProjectDepsFilePath)" TargetPath="$(ProjectDepsFileName)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

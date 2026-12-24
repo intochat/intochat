@@ -28,13 +28,8 @@
   <Folder Name="/software/">
     <Project Path="software/IntoChat.Software.csproj" />
   </Folder>
-  <Folder Name="/src/">
-    <Project Path="src/IntoChat.Aspire/IntoChat.Aspire.csproj" />
-    <Project Path="src/IntoChat.BrainHost/IntoChat.BrainHost.csproj" />
-    <Project Path="src/IntoChat.Custody/IntoChat.Custody.csproj" />
-    <Project Path="src/IntoChat.Persistence/IntoChat.Persistence.csproj" />
-    <Project Path="src/IntoChat.Provisioning/IntoChat.Provisioning.csproj" />
-    <Project Path="src/IntoChat.Runtime/IntoChat.Runtime.csproj" />
+  <Folder Name="/tools/">
+    <Project Path="tools/IntoChat.Aspire/IntoChat.Aspire.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj" />
