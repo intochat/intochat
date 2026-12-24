@@ -22,6 +22,7 @@ public sealed class OrleansAotRegistrationCompletenessFacts
     {
         var services = new ServiceCollection();
         services.AddIntoChatDigitalBrainRuntime();
+        RegisterPerAssemblyOrleansAotCodecs(services);
 
         var registeredCodecs = new HashSet<Type>();
         var registeredCopiers = new HashSet<Type>();
@@ -156,6 +157,45 @@ public sealed class OrleansAotRegistrationCompletenessFacts
         Assert.True(
             missing.Count == 0,
             "Unregistered value-type or enum for Orleans Native AOT serialization:\n" + string.Join('\n', missing));
+    }
+
+    private static void RegisterPerAssemblyOrleansAotCodecs(IServiceCollection services)
+    {
+        foreach (var assembly in ProductionArchitecture.Assemblies)
+        {
+            Type[] types;
+            try
+            {
+                types = assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException ex)
+            {
+                types = ex.Types.OfType<Type>().ToArray();
+            }
+
+            foreach (var type in types)
+            {
+                if (!type.IsClass || !type.IsAbstract || !type.IsSealed)
+                {
+                    continue;
+                }
+
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                {
+                    if (!method.Name.StartsWith("Add", StringComparison.Ordinal)
+                        || !method.Name.EndsWith("OrleansAotCodecs", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var parameters = method.GetParameters();
+                    if (parameters.Length == 1 && parameters[0].ParameterType == typeof(IServiceCollection))
+                    {
+                        _ = method.Invoke(null, [services]);
+                    }
+                }
+            }
+        }
     }
 
     private static void CollectMethodValueTypes(MethodInfo method, HashSet<Type> into)
