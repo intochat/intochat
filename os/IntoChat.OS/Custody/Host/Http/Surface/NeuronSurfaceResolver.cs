@@ -94,8 +94,7 @@ internal static class NeuronSurfaceResolver
 
     public static NeuronId ResolveId(BrainType? entry, Type contract, string fullKey)
     {
-        if (string.Equals(contract.FullName, "IntoChat.UI.IScreen", StringComparison.Ordinal)
-            || string.Equals(contract.FullName, "IntoChat.UI.IScreen", StringComparison.Ordinal))
+        if (string.Equals(contract.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias, "screen", StringComparison.Ordinal))
         {
             if (NeuronId.TryParse(fullKey, out var screenId)) { return screenId; }
             if (entry is not null && !string.IsNullOrWhiteSpace(entry.Alias) && !string.Equals(entry.Alias, "screen", StringComparison.Ordinal))

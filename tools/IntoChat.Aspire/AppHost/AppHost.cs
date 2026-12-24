@@ -20,7 +20,7 @@ if (IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:ci-runners:Enabl
 
 var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis);
 var replicas = ResolveReplicas(builder.Configuration, out var isCluster);
-var kernels = builder.AddIntoChatKernelCluster(brain.Os, "../../software/IntoChat.Software.csproj", replicas)
+var kernels = builder.AddIntoChatKernelCluster(brain.Os, "../../os/IntoChat.Kernel/IntoChat.Kernel.csproj", replicas)
     .Select(k => AttachOptionalReferences(k, postgres, qdrant, livekit))
     .ToArray();
 
@@ -41,7 +41,7 @@ if (string.Equals(builder.Configuration["IntoChatOS:Dev:PeerLab"], "true", Strin
 if (CandidateHosting.ShouldStartCandidate(builder))
 {
     _ = AttachOptionalReferences(
-        builder.AddIntoChatKernelCandidate(brain.Os, "../../software/IntoChat.Software.csproj"),
+        builder.AddIntoChatKernelCandidate(brain.Os, "../../os/IntoChat.Kernel/IntoChat.Kernel.csproj"),
         postgres,
         qdrant,
         livekit);

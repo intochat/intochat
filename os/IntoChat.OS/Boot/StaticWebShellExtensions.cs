@@ -9,7 +9,6 @@ namespace IntoChat.Runtime.Hosting;
 public static partial class StaticWebShellExtensions
 {
     private const string ArtCraftPath = "/artcraft";
-    private static readonly SoftwareId UiSoftwareId = new("intochat", "ui");
 
     public static WebApplication UseStaticWebShell(this WebApplication app)
     {
@@ -23,8 +22,10 @@ public static partial class StaticWebShellExtensions
         contentTypes.Mappings[".wasm"] = "application/wasm";
 
         var softwareHost = app.Services.GetService<ISoftwareWebBundleHost>();
-        var softwareDescriptor = app.Services.GetService<ISoftwareRegistry>()?.Find(UiSoftwareId);
-        if (softwareHost is not null && softwareDescriptor?.Hosting?.WebBundle is { ReleaseZipUrl.Length: > 0 })
+        var softwareDescriptor = app.Services.GetService<ISoftwareRegistry>()?.All
+            .Select(static entry => entry.Descriptor)
+            .FirstOrDefault(static descriptor => descriptor.Hosting?.WebBundle is { ReleaseZipUrl.Length: > 0 });
+        if (softwareHost is not null && softwareDescriptor is not null)
         {
             _ = app.UseWhen(
                 static context => !context.Request.Path.StartsWithSegments(ArtCraftPath),

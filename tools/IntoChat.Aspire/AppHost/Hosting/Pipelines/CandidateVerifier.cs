@@ -95,7 +95,7 @@ public sealed class CandidateVerifier(IConfiguration configuration, IEgress? egr
 
     private async Task<int> BuildCandidateAsync(string repoRoot, CancellationToken ct)
     {
-        var project = Path.Combine(repoRoot, "software", "IntoChat.Software.csproj");
+        var project = Path.Combine(repoRoot, "os", "IntoChat.Kernel", "IntoChat.Kernel.csproj");
         _logger.LogInformation("Building the candidate kernel {Project}...", project);
         var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = repoRoot, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var arg in (string[])["build", project, "-c", "Release", "--nologo", "-v", "q"]) { psi.ArgumentList.Add(arg); }

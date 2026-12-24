@@ -74,7 +74,7 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="IntoChat.Software" />
+    <InternalsVisibleTo Include="IntoChat.Kernel" />
     <InternalsVisibleTo Include="IntoChat.Aspire" />
     <InternalsVisibleTo Include="IntoChat.Tests.Support" />
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />

@@ -1,6 +1,6 @@
 #!/usr/bin/env -S dotnet --
 #:project os/IntoChat.OS/IntoChat.OS.csproj
-#:project software/IntoChat.Software.csproj
+#:project os/IntoChat.Kernel/IntoChat.Kernel.csproj
 #:property AssemblyName=IntoChat.Launcher
 #:property PackageId=IntoChat.Launcher
 #:property JsonSerializerIsReflectionEnabledByDefault=true
@@ -13,7 +13,7 @@ using IntoChat.Software;
 
 var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
 var osProject = Path.Combine(root, "os", "IntoChat.OS", "IntoChat.OS.csproj");
-var runtimeProject = Path.Combine(root, "software", "IntoChat.Software.csproj");
+var runtimeProject = Path.Combine(root, "os", "IntoChat.Kernel", "IntoChat.Kernel.csproj");
 var appHost = Path.Combine(root, "tools", "IntoChat.Aspire", "IntoChat.Aspire.csproj");
 
 Task<int>? directStep = args switch

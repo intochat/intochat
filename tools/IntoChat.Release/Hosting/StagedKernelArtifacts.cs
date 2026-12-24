@@ -5,9 +5,9 @@ namespace IntoChat.Release.Hosting;
 
 public static class StagedKernelArtifacts
 {
-    public const string KernelAssemblyName = "IntoChat.Software.dll";
-    public const string KernelExecutableName = "IntoChat.Software.exe";
-    public const string KernelUnixExecutableName = "IntoChat.Software";
+    public const string KernelAssemblyName = "IntoChat.Kernel.dll";
+    public const string KernelExecutableName = "IntoChat.Kernel.exe";
+    public const string KernelUnixExecutableName = "IntoChat.Kernel";
 
     public static Dictionary<string, string> StageRevision(
         string repoRoot,
