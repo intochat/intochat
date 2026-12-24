@@ -37,10 +37,12 @@
   </Folder>
   <Folder Name="/software/">
     <Project Path="software/relatedb/relate/IntoChat.Data/IntoChat.Data.csproj" />
+    <Project Path="software/intochat/memory/IntoChat.Memory/IntoChat.Memory.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="software/relatedb/relate/IntoChat.Data.Tests.Integration/IntoChat.Data.Tests.Integration.csproj" />
     <Project Path="software/relatedb/relate/IntoChat.Data.Tests.Unit/IntoChat.Data.Tests.Unit.csproj" />
+    <Project Path="software/intochat/memory/IntoChat.Memory.Tests.Unit/IntoChat.Memory.Tests.Unit.csproj" />
     <Project Path="tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj" />
     <Project Path="tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj" />
     <Project Path="tests/IntoChat.Tests.Integration/IntoChat.Tests.Integration.csproj" />
