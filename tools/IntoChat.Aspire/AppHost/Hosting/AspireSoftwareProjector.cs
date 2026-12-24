@@ -77,6 +77,42 @@ public static class AspireSoftwareProjector
             : null;
     }
 
+    public static void AddEnabledSoftwareContainers(
+        this IDistributedApplicationBuilder builder,
+        IConfiguration configuration,
+        string? softwareRoot = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var root = softwareRoot ?? ResolveSoftwareRoot();
+        foreach (var item in SoftwareCatalog.Discover(root))
+        {
+            var descriptor = item.Descriptor;
+            if (string.IsNullOrWhiteSpace(descriptor.OciImage))
+            {
+                continue;
+            }
+
+            var enabled = configuration[$"IntoChatOS:Software:{descriptor.Id.FullName}:Enabled"]
+                ?? configuration[$"IntoChatOS:Modules:{descriptor.Id.Name}:Enabled"];
+            if (!string.Equals(enabled?.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var resourceName = string.IsNullOrWhiteSpace(descriptor.Hosting?.ResourceName)
+                ? descriptor.Id.Name
+                : descriptor.Hosting.ResourceName;
+            if (builder.Resources.Any(r => string.Equals(r.Name, resourceName, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            _ = builder.AddSoftwareContainer(descriptor);
+        }
+    }
+
     public static void ProjectWebSearchSoftware(IntoChatOSBuilder brain, WebModuleOptions options)
     {
         ArgumentNullException.ThrowIfNull(brain);
