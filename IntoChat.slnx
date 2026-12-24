@@ -5,7 +5,6 @@
     <Project Path="framework/examples/Calculator/Calculator.csproj" />
   </Folder>
   <Folder Name="/framework/src/">
-    <Project Path="framework/src/DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" />
     <Project Path="framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
     <Project Path="framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <Project Path="framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />

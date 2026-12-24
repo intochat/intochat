@@ -60,10 +60,7 @@
        [assembly: AssemblyMetadata("IntoChat.ContractsHost", "true")] in Directory.Build.targets
        so the sandbox compiler, PE verifier, and architecture facts discover contracts by metadata. -->
 
-  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.Generators'">
-    <ProjectReference Include="$(MSBuildThisFileDirectory)framework/src/DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" IsAspireProjectResource="false" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
-  </ItemGroup>
-  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.Generators'">
+  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain')) And '$(MSBuildProjectName)' != 'IntoChat.Generators'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)sdk/IntoChat.Generators/IntoChat.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" IsAspireProjectResource="false" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
   </ItemGroup>
 
