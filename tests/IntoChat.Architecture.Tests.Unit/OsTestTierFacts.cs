@@ -40,33 +40,46 @@ public sealed class OsTestTierFacts
     public async Task EveryOsTestClassWithFactsOrTheoriesIsSealedOrAbstract()
     {
         var root = FindRepoRoot();
-        var testsRoot = Path.Combine(root, "tests");
+        var testRoots = new List<string> { Path.Combine(root, "tests") };
+        var softwareRoot = Path.Combine(root, "software");
+        if (Directory.Exists(softwareRoot))
+        {
+            testRoots.AddRange(
+                Directory.EnumerateFiles(softwareRoot, "IntoChat.*.Tests*.csproj", SearchOption.AllDirectories)
+                    .Where(static p => !IsBuildArtifact(p))
+                    .Select(static p => Path.GetDirectoryName(p)!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase));
+        }
+
         var unsealed = new List<string>();
 
-        foreach (var file in Directory.EnumerateFiles(testsRoot, "*.cs", SearchOption.AllDirectories))
+        foreach (var testRoot in testRoots)
         {
-            if (IsBuildArtifact(file))
+            foreach (var file in Directory.EnumerateFiles(testRoot, "*.cs", SearchOption.AllDirectories))
             {
-                continue;
-            }
-
-            var ct = TestContext.Current.CancellationToken;
-            var tree = CSharpSyntaxTree.ParseText(await File.ReadAllTextAsync(file, ct), cancellationToken: ct);
-            var rootNode = tree.GetCompilationUnitRoot(ct);
-
-            foreach (var cls in rootNode.DescendantNodes().OfType<ClassDeclarationSyntax>())
-            {
-                if (!HasFactOrTheoryMember(cls))
+                if (IsBuildArtifact(file))
                 {
                     continue;
                 }
 
-                var isSealedOrAbstract = cls.Modifiers.Any(static m =>
-                    m.IsKind(SyntaxKind.SealedKeyword) || m.IsKind(SyntaxKind.AbstractKeyword));
+                var ct = TestContext.Current.CancellationToken;
+                var tree = CSharpSyntaxTree.ParseText(await File.ReadAllTextAsync(file, ct), cancellationToken: ct);
+                var rootNode = tree.GetCompilationUnitRoot(ct);
 
-                if (!isSealedOrAbstract)
+                foreach (var cls in rootNode.DescendantNodes().OfType<ClassDeclarationSyntax>())
                 {
-                    unsealed.Add($"{Path.GetRelativePath(root, file)}: {cls.Identifier.Text}");
+                    if (!HasFactOrTheoryMember(cls))
+                    {
+                        continue;
+                    }
+
+                    var isSealedOrAbstract = cls.Modifiers.Any(static m =>
+                        m.IsKind(SyntaxKind.SealedKeyword) || m.IsKind(SyntaxKind.AbstractKeyword));
+
+                    if (!isSealedOrAbstract)
+                    {
+                        unsealed.Add($"{Path.GetRelativePath(root, file)}: {cls.Identifier.Text}");
+                    }
                 }
             }
         }
@@ -82,19 +95,35 @@ public sealed class OsTestTierFacts
             .Descendants("Project")
             .Select(p => p.Attribute("Path")?.Value.Replace('\\', '/'))
             .OfType<string>()
-            .Where(p => p.StartsWith("tests/", StringComparison.OrdinalIgnoreCase))
             .Select(p => Path.GetFullPath(Path.Combine(root, p)))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var onDiskTestProjects = Directory.EnumerateFiles(Path.Combine(root, "tests"), "*.csproj", SearchOption.AllDirectories)
-            .Where(p => !IsBuildArtifact(p))
+            .Where(static p => !IsBuildArtifact(p))
             .Select(Path.GetFullPath)
             .ToList();
+
+        var softwareRoot = Path.Combine(root, "software");
+        if (Directory.Exists(softwareRoot))
+        {
+            onDiskTestProjects.AddRange(
+                Directory.EnumerateFiles(softwareRoot, "IntoChat.*.Tests*.csproj", SearchOption.AllDirectories)
+                    .Where(static p => !IsBuildArtifact(p))
+                    .Select(Path.GetFullPath));
+        }
 
         Assert.NotEmpty(onDiskTestProjects);
         foreach (var csproj in onDiskTestProjects)
         {
+            var projectName = Path.GetFileNameWithoutExtension(csproj);
             Assert.True(slnxProjects.Contains(csproj), $"{Path.GetRelativePath(root, csproj)} is missing from {SolutionFile}.");
+
+            if (!projectName.EndsWith(".Tests.Support", StringComparison.OrdinalIgnoreCase))
+            {
+                Assert.True(
+                    HasValidTestTierSuffix(projectName),
+                    $"{Path.GetRelativePath(root, csproj)} falls into Legacy test tier; rename to *.Tests.Unit, *.Tests.Integration, *.Tests.E2E, *.Tests.Browser, or *.Tests.Hosting.");
+            }
 
             var projectRefs = XDocument.Load(csproj)
                 .Descendants("ProjectReference")
@@ -112,6 +141,14 @@ public sealed class OsTestTierFacts
             Assert.True(duplicates.Count == 0, $"Duplicate ProjectReference in {Path.GetFileName(csproj)}: {string.Join(", ", duplicates)}");
         }
     }
+
+    private static bool HasValidTestTierSuffix(string projectName)
+        => projectName.EndsWith(".Tests.Unit", StringComparison.OrdinalIgnoreCase)
+            || projectName.EndsWith(".Tests.Integration", StringComparison.OrdinalIgnoreCase)
+            || projectName.EndsWith(".Tests.E2E", StringComparison.OrdinalIgnoreCase)
+            || projectName.EndsWith(".Tests.E2E.Aspire", StringComparison.OrdinalIgnoreCase)
+            || projectName.EndsWith(".Tests.Browser", StringComparison.OrdinalIgnoreCase)
+            || projectName.EndsWith(".Tests.Hosting", StringComparison.OrdinalIgnoreCase);
 
     private static bool HasFactOrTheoryMember(ClassDeclarationSyntax cls)
     {

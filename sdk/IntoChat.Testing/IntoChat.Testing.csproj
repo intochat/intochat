@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>OS-free test harness for IntoChat ISoftware packages (in-memory DigitalBrain and Orleans TestCluster).</Description>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
+    <ProjectReference Include="../IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../software/intochat/ui/IntoChat.UI/IntoChat.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <PackageReference Include="Microsoft.Orleans.TestingHost" />
+    <PackageReference Include="Reqnroll.xunit.v3" />
+  </ItemGroup>
+</Project>

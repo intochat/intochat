@@ -121,6 +121,12 @@ public sealed record Caller
         _ => null,
     };
 
+    public static Caller OfPerson(BrainId brain, string handle)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(handle);
+        return new(new Actor.Person(handle, handle), brain, standing: Standing.Owner);
+    }
+
     internal static Caller OfKernel(BrainId brain, NeuronId? via = null) => new(new Actor.Kernel(), brain, null, via, inside: true);
 
     internal static Caller OfScheduler(BrainId brain) => new(new Actor.Scheduler(), brain, inside: true);

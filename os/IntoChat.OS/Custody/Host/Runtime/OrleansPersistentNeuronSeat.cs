@@ -6,7 +6,7 @@ using IntoChat.Neurons;
 
 namespace IntoChat.Host.Runtime;
 
-public sealed class InMemoryNeuronStateStore
+public sealed class InMemoryNeuronStateStore : INeuronStateStore
 {
     private readonly ConcurrentDictionary<NeuronId, string> _states = new();
 
