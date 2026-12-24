@@ -36,7 +36,6 @@ public sealed record CallTranscriptLine(
     DateTimeOffset At,
     bool IsFinal = true);
 
-[Immutable]
 public sealed record CallRoomStateChanged(
     string RoomId,
     string ConversationId,

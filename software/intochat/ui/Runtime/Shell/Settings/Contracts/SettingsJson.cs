@@ -74,8 +74,6 @@ namespace IntoChat.Apps.Settings;
 [JsonSerializable(typeof(SettingsMigratePinVaultLegacy))]
 [JsonSerializable(typeof(SettingsGenerateSovereignMeshInvite))]
 [JsonSerializable(typeof(SettingsAcceptSovereignMeshInvite))]
-[JsonSerializable(typeof(SettingsConfigureIntoChatCloudMode))]
-[JsonSerializable(typeof(SettingsSyncIntoChatCloud))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class SettingsJson : JsonSerializerContext;
 

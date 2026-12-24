@@ -16,7 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
-    <ProjectReference Include="../IntoChat.UI/IntoChat.UI.csproj" />
     <ProjectReference Include="../IntoChat/IntoChat.csproj" />
   </ItemGroup>
 </Project>

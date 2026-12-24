@@ -1,5 +1,4 @@
 using IntoChat.Rules;
-using IntoChat.Modules.Infrastructure.Cloud;
 
 namespace IntoChat.Apps.Settings;
 
@@ -51,11 +50,3 @@ public sealed record SettingsActionResult(
 [Signal("settings.pinvault.migrate-legacy")] public sealed record SettingsMigratePinVaultLegacy(string? EntryName = null) : Signal;
 [Signal("settings.mesh.generate-invite")] public sealed record SettingsGenerateSovereignMeshInvite(string DisplayName = "") : Signal;
 [Signal("settings.mesh.accept-invite")] public sealed record SettingsAcceptSovereignMeshInvite(string InviteUri = "") : Signal;
-
-[Signal("settings.cloud-vfs.configure-mode")]
-public sealed record SettingsConfigureIntoChatCloudMode(
-    IntoChatCloudMode Mode = IntoChatCloudMode.PrivateMeshOnly,
-    DeviceReplicaPolicy ReplicaPolicy = DeviceReplicaPolicy.SmartLruCache,
-    long? CacheLimitBytes = null) : Signal;
-
-[Signal("settings.cloud-vfs.sync-now")] public sealed record SettingsSyncIntoChatCloud(string? BackendId = null) : Signal;
