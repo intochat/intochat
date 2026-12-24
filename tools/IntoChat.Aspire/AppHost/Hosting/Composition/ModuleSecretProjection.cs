@@ -15,7 +15,8 @@ internal sealed class ModuleSecretProjection : IntoChatOSModuleProjection
     {
         ArgumentNullException.ThrowIfNull(brain);
         ArgumentNullException.ThrowIfNull(moduleType);
-        Project(brain, SoftwareDescriptorResolver.Resolve(moduleType));
+        var descriptor = IntoChat.Kernel.RuntimeModules.All.FirstOrDefault(d => d.SoftwareType == moduleType);
+        if (descriptor is not null) { Project(brain, descriptor); }
     }
 
     public static void Project(IntoChatOSBuilder brain, SoftwareDescriptor descriptor)

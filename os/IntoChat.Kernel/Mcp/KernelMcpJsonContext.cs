@@ -5,18 +5,15 @@ using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Confirmation;
 using IntoChat.Host.Http.Surface;
-using IntoChat.UI;
-using IntoChat.Units;
-using IntoChat.CiRunners;
 using IntoChat.Kernel.Mcp.Tools;
 using IntoChat.Kernel.Sandbox;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
-using IntoChat.UI.Protocol;
-using IntoChat.UI.Protocol.Screens;
 using IntoChat.Modules.Tools;
 using IntoChat.Sdk;
+using IntoChat.UI;
+using IntoChat.UI.Protocol;
+using IntoChat.Units;
 
 namespace IntoChat.Kernel.Mcp;
 
@@ -34,11 +31,6 @@ internal sealed record RelateQueryWireRequest(string? Cypher, Dictionary<string,
 [JsonSerializable(typeof(IReadOnlyList<NeuronTypeHit>))]
 [JsonSerializable(typeof(NeuronTypeHit[]))]
 [JsonSerializable(typeof(NeuronTypeHit))]
-[JsonSerializable(typeof(IReadOnlyList<ScreenSummary>))]
-[JsonSerializable(typeof(ScreenSummary[]))]
-[JsonSerializable(typeof(ScreenSummary))]
-[JsonSerializable(typeof(ScreenSnapshot))]
-[JsonSerializable(typeof(ScreenActionResult))]
 [JsonSerializable(typeof(IReadOnlyList<string>))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(JsonObject))]
@@ -52,58 +44,21 @@ internal sealed record RelateQueryWireRequest(string? Cypher, Dictionary<string,
 [JsonSerializable(typeof(Grant))]
 [JsonSerializable(typeof(Grant[]))]
 [JsonSerializable(typeof(IReadOnlyList<Grant>))]
-[JsonSerializable(typeof(AppPackage))]
-[JsonSerializable(typeof(AppInstallRequest))]
-[JsonSerializable(typeof(SoftwareAppPackage))]
-[JsonSerializable(typeof(NotificationRequest))]
 [JsonSerializable(typeof(ConfirmationRequested))]
 [JsonSerializable(typeof(ConfirmationRequested[]))]
 [JsonSerializable(typeof(ConfirmationRequest))]
 [JsonSerializable(typeof(ConfirmationAnswer))]
 [JsonSerializable(typeof(ConfirmationDecisionResult))]
-[JsonSerializable(typeof(ArtCraftStudiosListResult))]
-[JsonSerializable(typeof(ArtCraftStudioSummary))]
-[JsonSerializable(typeof(ArtCraftStudioSummary[]))]
-[JsonSerializable(typeof(ArtCraftStudioToolsResult))]
-[JsonSerializable(typeof(ArtCraftToolCallResult))]
 [JsonSerializable(typeof(ToolDescriptor))]
 [JsonSerializable(typeof(ToolDescriptor[]))]
 [JsonSerializable(typeof(ToolBlob))]
 [JsonSerializable(typeof(ToolBlob[]))]
-[JsonSerializable(typeof(ArtCraftWorkspaceListResult))]
-[JsonSerializable(typeof(ArtCraftWorkspaceEntry))]
-[JsonSerializable(typeof(ArtCraftWorkspaceEntry[]))]
-[JsonSerializable(typeof(ArtCraftWorkspaceWriteResult))]
-[JsonSerializable(typeof(ArtCraftWorkspaceReadResult))]
 [JsonSerializable(typeof(IntoChat.Kernel.RuntimeShutdownEndpoints.RuntimeStatusPayload))]
 [JsonSerializable(typeof(IntoChat.Kernel.RuntimeShutdownEndpoints.RuntimeShutdownPayload))]
-[JsonSerializable(typeof(McpOrchestrationAwaitResult))]
-[JsonSerializable(typeof(McpChatTurnAwaitResult))]
 [JsonSerializable(typeof(IntoChat.Signals.WorkUpdated))]
 [JsonSerializable(typeof(IntoChat.Signals.WorkUpdated[]))]
 [JsonSerializable(typeof(IntoChat.Sdk.Wire.WorkStatus))]
-[JsonSerializable(typeof(GiTurnReceipt))]
-[JsonSerializable(typeof(GiTurnReceipt[]))]
 [JsonSerializable(typeof(DecisionOutcomeResult))]
-[JsonSerializable(typeof(CompiledHeadBlobRef))]
-[JsonSerializable(typeof(CompiledHeadBlobRef[]))]
-[JsonSerializable(typeof(EvalCertificate))]
-[JsonSerializable(typeof(SoftwareSkillManifest))]
-[JsonSerializable(typeof(SoftwareSkillManifest[]))]
-[JsonSerializable(typeof(SkillWeightBlob))]
-[JsonSerializable(typeof(SkillWeightBlob[]))]
-[JsonSerializable(typeof(SoftwareSkillPackage))]
-[JsonSerializable(typeof(SkillSharePayload))]
-[JsonSerializable(typeof(SkillSafetyScanReport))]
-[JsonSerializable(typeof(SkillMasteryReport))]
-[JsonSerializable(typeof(CiRunnerPoolSnapshot))]
-[JsonSerializable(typeof(CiRunnerTierBudget))]
-[JsonSerializable(typeof(CiRunnerTierBudget[]))]
-[JsonSerializable(typeof(CiRunnerPodStatus))]
-[JsonSerializable(typeof(CiRunnerPodStatus[]))]
-[JsonSerializable(typeof(CiRunnerStatusResult))]
-[JsonSerializable(typeof(CiRunnerLogsResult))]
-[JsonSerializable(typeof(CiRunnerDispatchResult))]
 [JsonSerializable(typeof(BrainSynapseDto))]
 [JsonSerializable(typeof(BrainSynapseDto[]))]
 [JsonSerializable(typeof(BrainSynapseInputDto))]

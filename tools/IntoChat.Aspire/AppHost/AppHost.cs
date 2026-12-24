@@ -1,7 +1,6 @@
 using IntoChat.Aspire.Hosting;
 using IntoChat.AppHost;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Software.Hanzhad.CiRunners;
 using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -12,11 +11,6 @@ var qdrant = TryAddQdrant(builder);
 var livekit = TryAddLiveKit(builder);
 
 builder.AddEnabledSoftwareContainers(builder.Configuration);
-
-if (IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:ci-runners:Enabled", "IntoChatOS:CiRunners:Enabled"))
-{
-    _ = builder.AddSoftwareFromPackage<CiRunnersPackage>();
-}
 
 var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis);
 var replicas = ResolveReplicas(builder.Configuration, out var isCluster);

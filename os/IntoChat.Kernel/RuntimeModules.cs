@@ -1,12 +1,14 @@
 using System.Reflection;
+using IntoChat.Chat;
 using IntoChat.Data;
+using IntoChat.Ino;
 using IntoChat.Kernel.Composition.Capabilities;
-using IntoChat.Mesh;
-using IntoChat.Modules.AI;
+using IntoChat.Knowledge;
+using IntoChat.Memory;
 using IntoChat.Modules.Identity;
 using IntoChat.Provisioning;
+using IntoChat.ShellApps;
 using IntoChat.Software;
-using IntoChat.Software.IntoChat.Memory;
 
 namespace IntoChat.Kernel;
 
@@ -21,10 +23,12 @@ public static class RuntimeModules
             IdentityModule.Descriptor,
             PostgresSoftware.Descriptor,
             RelateSoftware.Descriptor,
+            ChatSoftware.Descriptor,
             MemorySoftware.Descriptor,
-            MeshSoftware.Descriptor,
-            ProvisioningModule.Descriptor,
+            ShellAppsSoftware.Descriptor,
+            KnowledgeSoftware.Descriptor,
             InoSoftware.Descriptor,
+            ProvisioningModule.Descriptor,
             HttpConnectionHosting.Descriptor,
         }.OrderBy(static m => m.Order).ThenBy(static m => m.Id.Name, StringComparer.Ordinal)
     ];

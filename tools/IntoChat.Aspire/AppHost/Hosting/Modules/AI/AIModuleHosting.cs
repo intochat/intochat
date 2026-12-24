@@ -5,7 +5,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Modules.AI.Aspire.Hosting;
 
-public sealed class AIModuleHosting : ModuleHosting<IntoChat.BrainHost.BrainHostModule>
+public sealed class AIModuleHosting : ModuleHosting<IntoChat.Ino.InoSoftware>
 {
     public override ModuleId Module { get; } = new("ai");
     public override void Configure(IntoChatOSBuilder brain)

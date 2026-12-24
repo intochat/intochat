@@ -193,10 +193,9 @@ public sealed partial class NamespacePurityFacts
         var softwareTypes = ProductionArchitecture.Types
             .Where(static t => t is { IsClass: true, IsAbstract: false } && typeof(ISoftware).IsAssignableFrom(t))
             .ToList();
-        Assert.NotEmpty(softwareTypes);
-        foreach (var type in softwareTypes)
+        Assert.NotEmpty(IntoChat.Kernel.RuntimeModules.All);
+        foreach (var descriptor in IntoChat.Kernel.RuntimeModules.All)
         {
-            var descriptor = SoftwareDescriptorResolver.Resolve(type);
             Assert.False(string.IsNullOrWhiteSpace(descriptor.Id.Owner));
             Assert.False(string.IsNullOrWhiteSpace(descriptor.Id.Name));
         }

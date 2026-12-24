@@ -36,10 +36,6 @@ public sealed class AspireModule : ISoftware
         Settings = [IntoChat.Modules.Setting.Of<AspireOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
         Integrations = [Integration],
         Connectors = [Connector],
-        Screens =
-        [
-            new(typeof(Screens.AspireApp), "app.aspire", "aspire", ".NET Aspire", "", "activity", "Developer", null, 1, false, static () => Screens.AspireApp.Bundle),
-        ],
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -54,8 +50,4 @@ public sealed class AspireModule : ISoftware
         services.TryAddSingleton(sp => new Domain.CandidateReportSelfUpgradeLeaseVerifier(configuration, sp.GetService<TimeProvider>()));
         _ = services.AddSingleton<IMcpConnectionSeedProvider, Bridge.AspireMcpSeedProvider>();
     }
-
-    [ModuleInitializer]
-    internal static void RegisterBuiltInScreens()
-        => IntoChat.Modules.Apps.FeatureCatalog.RegisterDescriptor(Descriptor);
 }

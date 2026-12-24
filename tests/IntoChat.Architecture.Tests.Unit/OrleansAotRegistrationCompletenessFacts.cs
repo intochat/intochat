@@ -22,7 +22,6 @@ public sealed class OrleansAotRegistrationCompletenessFacts
     {
         var services = new ServiceCollection();
         services.AddIntoChatDigitalBrainRuntime();
-        OrleansAotResponses.Register(services);
 
         var registeredCodecs = new HashSet<Type>();
         var registeredCopiers = new HashSet<Type>();

@@ -1,6 +1,6 @@
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Strategies;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.Knowledge;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.LocalSetup;
@@ -59,20 +59,8 @@ public static class GiScorecardCommand
         }
 
         _ = masterKeyBase64;
-        var coordinator = new BrainResonanceCoordinator(csrStore: new IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore());
-        await coordinator.EnsureHydratedAsync(new BrainId(brainId)).ConfigureAwait(false);
-        var score = coordinator.GetReadinessScorecard(new BrainId(brainId));
-        await WriteMetricsAsync(score, output).ConfigureAwait(false);
+        var info = new FileInfo(csrPath);
+        await output.WriteLineAsync($"  CSR Size    : {info.Length:N0} bytes").ConfigureAwait(false);
         return 0;
-    }
-
-    private static async Task WriteMetricsAsync(JarvisReadinessScorecard score, TextWriter output)
-    {
-        await output.WriteLineAsync($"  Nodes / Edges         : {score.KnotCount:N0} nodes / {score.EdgeCount:N0} synapses").ConfigureAwait(false);
-        await output.WriteLineAsync($"  Consolidated Patterns : {score.ConsolidatedPatternCount:N0}").ConfigureAwait(false);
-        await output.WriteLineAsync($"  Promoted C# Rules     : {score.PromotedRuleCount:N0} (rejected foils: {score.RejectedPoisonedRuleCount:N0})").ConfigureAwait(false);
-        await output.WriteLineAsync($"  Fractal Dimension D_B : {score.FractalDimension:F3} (healthy band [1.20, 1.80])").ConfigureAwait(false);
-        await output.WriteLineAsync($"  System-1 Offload %    : {score.System1OffloadPercent:F1}% ({score.System1FastPathHits} S1 / {score.System2TeacherEscalations} S2)").ConfigureAwait(false);
-        await output.WriteLineAsync($"  Head Merkle Commit    : {score.HeadMerkleCommitCid ?? "(none)"}").ConfigureAwait(false);
     }
 }

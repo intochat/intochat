@@ -31,7 +31,7 @@
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../os/IntoChat.OS/IntoChat.OS.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../../software/IntoChat.Software.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../os/IntoChat.Kernel/IntoChat.Kernel.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.Release/IntoChat.Release.csproj" IsAspireProjectResource="false" />
   </ItemGroup>
   <ItemGroup>

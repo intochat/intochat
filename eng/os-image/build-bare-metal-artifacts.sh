@@ -32,7 +32,7 @@ echo "=== [3/4] Publishing Native AOT IntoChat.OS & IntoChat.Software (${RID}) =
 dotnet publish "${REPO_ROOT}/os/IntoChat.OS/IntoChat.OS.csproj" \
   -c Release -r "${RID}" -p:IntoChatOSAot=true \
   -o "${REPO_ROOT}/artifacts/publish/IntoChat.OS/release_${RID}"
-dotnet publish "${REPO_ROOT}/software/IntoChat.Software.csproj" \
+dotnet publish "${REPO_ROOT}/os/IntoChat.Kernel/IntoChat.Kernel.csproj" \
   -c Release -r "${RID}" -p:IntoChatOSAot=true \
   -o "${REPO_ROOT}/artifacts/publish/IntoChat.Software/release_${RID}"
 

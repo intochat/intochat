@@ -10,7 +10,7 @@ public static class SovereignMeshHosting
 {
     public const int DefaultMeshPort = 7443;
 
-    public static SoftwareDescriptor DefaultDescriptor => MeshSoftware.Descriptor;
+    public static SoftwareDescriptor DefaultDescriptor { get; } = new(new SoftwareId("intochat", "mesh"), "1.0.0");
 
     public static IResourceBuilder<TResource> WithSovereignMesh<TResource>(
         this IResourceBuilder<TResource> target,
@@ -24,7 +24,7 @@ public static class SovereignMeshHosting
         ArgumentNullException.ThrowIfNull(target);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(meshPort, 0);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(meshPort, 65535);
-        var section = ModuleConfiguration.ModuleOptionsSection(MeshSoftware.ManifestName);
+        var section = ModuleConfiguration.ModuleOptionsSection("mesh");
         var builder = target
             .WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:Enabled"), "true")
             .WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:MeshPort"), meshPort.ToString(CultureInfo.InvariantCulture))
@@ -40,10 +40,4 @@ public static class SovereignMeshHosting
         => string.IsNullOrWhiteSpace(value)
             ? builder
             : builder.WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:{key}"), value.Trim());
-}
-
-public sealed class MeshModuleHosting : ModuleHosting<MeshSoftware>
-{
-    public override IntoChat.Modules.Options.ModuleId Module { get; } = new(MeshSoftware.ManifestName);
-    public override void Configure(IntoChatOSBuilder brain) => ArgumentNullException.ThrowIfNull(brain);
 }

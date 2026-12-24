@@ -18,7 +18,6 @@
     <ProjectReference Include="../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../os/IntoChat.OS/IntoChat.OS.csproj" />
-    <ProjectReference Include="../../software/IntoChat.Software.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.Aspire" />

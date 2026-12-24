@@ -30,7 +30,6 @@ public static class OperatingSystemHosting
         os = os
             .WithHosting<OrleansModuleHosting, OrleansOptions>(profile.Orleans)
             .WithHosting<AspireModuleHosting>()
-            .WithHosting<MeshModuleHosting>()
             .WithHttpIdentity();
         if (profile.ShellEnabled && os.ShowsShortNames)
         {

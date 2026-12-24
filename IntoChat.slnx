@@ -63,5 +63,4 @@
   <Project Path="os/IntoChat.OS/IntoChat.OS.csproj" />
   <Project Path="os/IntoChat.Kernel/IntoChat.Kernel.csproj" />
   <Project Path="os/IntoChat.Sandbox/IntoChat.Sandbox.csproj" />
-  <Project Path="software/IntoChat.Software.csproj" />
 </Solution>

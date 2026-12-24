@@ -23,7 +23,6 @@ public static class McpHosting
     public static void AddIntoChatOSMcp(this IServiceCollection services, IConfiguration? configuration = null)
     {
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeCapabilitySource, IntoChat.Modules.Tools.ToolCapabilitySource>());
-        services.AddIntoChatOSConnections();
         services.AddIdentity();
         services.AddLocalPlatformClients();
         RegisterSignalWatch(services);
@@ -69,10 +68,6 @@ public static class McpHosting
 
         _ = services.AddMcpServer().WithHttpTransport(options => options.Stateless = true)
             .WithTools<Tools.NeuronTools>(mcpSerializerOptions)
-            .WithTools<Tools.ReactiveWaitTools>(mcpSerializerOptions)
-            .WithTools<Tools.ScreenTools>(mcpSerializerOptions)
-            .WithTools<Tools.ArtCraftTools>(mcpSerializerOptions)
-            .WithTools<Tools.CiRunnerTools>(mcpSerializerOptions)
             .WithTools<Tools.BrainEngineTools>(mcpSerializerOptions)
             .WithTools<McpCaller>(mcpSerializerOptions);
     }
