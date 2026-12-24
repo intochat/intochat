@@ -29,13 +29,13 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         return await CompleteInstallAsync(scope, name, bundle, origin, receipt, request, exact, ct).ConfigureAwait(true);
     }
 
-    public async Task<AppInstallOutcome> Import(AppBundle bundle, string? consent, CancellationToken ct)
+    public async Task<AppInstallOutcome> Import(SoftwareAppPackage bundle, string? consent, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         ArgumentException.ThrowIfNullOrWhiteSpace(bundle.Name);
         if (bundle.Manifest is null) { throw new InvalidDataException("App manifest is required."); }
         var scope = RequirePerson("Only you can import apps.");
-        if (ShippedApps.Roots.Contains(bundle.Name)) { throw new UnauthorizedAccessException($"{bundle.Name} is part of IntoChat and is not replaced."); }
+        if (BuiltInSoftware.Roots.Contains(bundle.Name)) { throw new UnauthorizedAccessException($"{bundle.Name} is part of IntoChat and is not replaced."); }
         var requires = bundle.Manifest.Requires ?? new AppRequirements();
         if ((consent ?? AppConsent.Of(null)) != AppConsent.Of(requires)) { return AppInstallOutcome.NeedsConsent(requires); }
         if (requires.SemanticTypes is { Length: > 0 } && !await IsOwner(scope, Caller).ConfigureAwait(true)) { return AppInstallOutcome.Refused(OwnerOnly); }
@@ -50,7 +50,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var scope = RequirePerson("Only you can remove apps.");
-        if (ShippedApps.Roots.Contains(name)) { throw new UnauthorizedAccessException($"{name} is part of IntoChat and stays installed."); }
+        if (BuiltInSoftware.Roots.Contains(name)) { throw new UnauthorizedAccessException($"{name} is part of IntoChat and stays installed."); }
         var app = AppIn(scope, name);
         var snapshot = await app.Read().WaitAsync(ct).ConfigureAwait(true);
         if (snapshot.Manifest.Title.Length == 0) { return false; }
@@ -73,7 +73,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         return await ApplyUpdateAsync(scope, name, bundle, origin, current, request.Consent, ct).ConfigureAwait(true);
     }
 
-    public async Task<AppBundle> Bundle(AppSource source, string publisher, string name, CancellationToken ct)
+    public async Task<SoftwareAppPackage> Bundle(AppSource source, string publisher, string name, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(source);
         return source switch
@@ -84,38 +84,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         };
     }
 
-    [PersonOnly("Installing an Experience requires a signed-in person.")]
-    public async Task<ExperienceInstallOutcome> InstallExperience(string experienceId, string approvedSha256, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
-        var normalizedId = experienceId.Trim();
-        _ = RequirePerson("Installing an Experience requires a signed-in person.");
-        var bundle = await marketplace.ReadExperience(normalizedId, ct).ConfigureAwait(true)
-            ?? throw new KeyNotFoundException($"Experience '{normalizedId}' is not in the Marketplace.");
-        return await InstallExperience(bundle, approvedSha256, ct).ConfigureAwait(true);
-    }
-
-    [PersonOnly("Installing an Experience requires a signed-in person.")]
-    public Task<ExperienceInstallOutcome> InstallExperience(ExperienceBundle bundle, string approvedSha256, CancellationToken ct = default, Caller? explicitCaller = null)
-    {
-        ArgumentNullException.ThrowIfNull(bundle);
-        ArgumentNullException.ThrowIfNull(bundle.Manifest);
-        ArgumentException.ThrowIfNullOrWhiteSpace(bundle.Manifest.ExperienceId);
-        var activeCaller = explicitCaller ?? Caller;
-        var scope = RequirePerson("Installing an Experience requires a signed-in person.", activeCaller);
-        return AppInstallerHelpers.WriteExperienceInstallationAsync(plain, directory, scope, bundle, approvedSha256, activeCaller, OwnerOnly, ct);
-    }
-
-    [PersonOnly("Uninstalling an Experience requires a signed-in person.")]
-    public Task<bool> UninstallExperience(string experienceId, InstalledExperienceRecord? record = null, CancellationToken ct = default, Caller? explicitCaller = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
-        ct.ThrowIfCancellationRequested();
-        _ = RequirePerson("Only you can uninstall Experiences.", explicitCaller ?? Caller);
-        return Task.FromResult(record is not null);
-    }
-
-    internal async Task CheckCapabilities(string scope, AppManifest manifest, CancellationToken ct)
+    internal async Task CheckCapabilities(string scope, SoftwareScreenSpec manifest, CancellationToken ct)
     {
         foreach (var capability in manifest.Requires?.Capabilities ?? [])
         {
@@ -124,10 +93,10 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         }
     }
 
-    internal Task<(Dictionary<string, string>? Canonical, string? Refusal)> ResolveBindings(string scope, AppManifest manifest, Dictionary<string, string>? bindings, CancellationToken ct)
+    internal Task<(Dictionary<string, string>? Canonical, string? Refusal)> ResolveBindings(string scope, SoftwareScreenSpec manifest, Dictionary<string, string>? bindings, CancellationToken ct)
         => AppInstallerHelpers.ResolveBindingsAsync(plain, scope, manifest, bindings, ct);
 
-    internal async Task<string?> Unbound(string scope, AppManifest manifest, Dictionary<string, string>? bindings, CancellationToken ct)
+    internal async Task<string?> Unbound(string scope, SoftwareScreenSpec manifest, Dictionary<string, string>? bindings, CancellationToken ct)
         => (await ResolveBindings(scope, manifest, bindings, ct).ConfigureAwait(true)).Refusal;
 
     internal Task<bool> IsOwner(string scope, Caller? caller) => AppInstallerHelpers.IsOwnerAsync(directory, scope, caller);
@@ -138,7 +107,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     internal static bool Unconfirmed(AppStatus status) => status is AppStatus.Deploying or AppStatus.Failed;
 
     private async Task<AppInstallOutcome> CompleteInstallAsync(
-        string scope, string name, AppBundle bundle, AppOrigin origin, AppInstallReceipt? receipt, AppInstallRequest request, bool exact, CancellationToken ct)
+        string scope, string name, SoftwareAppPackage bundle, AppOrigin origin, AppInstallReceipt? receipt, AppInstallRequest request, bool exact, CancellationToken ct)
     {
         var caller = Caller;
         var requires = bundle.Manifest.Requires ?? new AppRequirements();
@@ -162,7 +131,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         return AppInstallOutcome.Installed(name);
     }
 
-    private async Task<(AppBundle, AppOrigin, AppInstallReceipt?)> PrepareExactInstallAsync(AppRef r, string name, string scope, Guid opId, AppSource.Brain? source, CancellationToken ct)
+    private async Task<(SoftwareAppPackage, AppOrigin, AppInstallReceipt?)> PrepareExactInstallAsync(AppRef r, string name, string scope, Guid opId, AppSource.Brain? source, CancellationToken ct)
     {
         var account = Caller?.For?.Account ?? throw new UnauthorizedAccessException("Sign in to fork an app.");
         var listing = await marketplace.Read(r.Publisher, r.App, ct).ConfigureAwait(true);
@@ -174,7 +143,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         return (bundle, release.CreateOrigin(account), release.CreateInstallReceipt(opId, name, account));
     }
 
-    private async Task<(AppBundle, AppOrigin, AppInstallReceipt?)> PrepareLatestInstallAsync(AppRef r, string name, string scope, CancellationToken ct)
+    private async Task<(SoftwareAppPackage, AppOrigin, AppInstallReceipt?)> PrepareLatestInstallAsync(AppRef r, string name, string scope, CancellationToken ct)
     {
         var listing = await marketplace.Read(r.Publisher, r.App, ct).ConfigureAwait(true) ?? throw new KeyNotFoundException($"{r.Publisher}/{r.App} is not in the Marketplace.");
         if (listing.Source.Scope() == scope) { throw new InvalidOperationException($"{name} is already yours: you published it."); }
@@ -184,7 +153,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         return (bundle, new(listing.Publisher, listing.Source, r.App, bundle.Version), null);
     }
 
-    private async Task<AppInstallOutcome> ApplyUpdateAsync(string scope, string name, AppBundle bundle, AppOrigin origin, AppSnapshot current, string? consent, CancellationToken ct)
+    private async Task<AppInstallOutcome> ApplyUpdateAsync(string scope, string name, SoftwareAppPackage bundle, AppOrigin origin, AppSnapshot current, string? consent, CancellationToken ct)
     {
         var key = IntoChat.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
         var requires = bundle.Manifest.Requires ?? new AppRequirements();
@@ -213,7 +182,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         if (exact && operationId == Guid.Empty) { throw new ArgumentException("An exact release installs with a nonempty operation ID."); }
     }
 
-    private async Task PrecompileAsync(AppBundle bundle, CancellationToken ct)
+    private async Task PrecompileAsync(SoftwareAppPackage bundle, CancellationToken ct)
     {
         if (plain.GetService(typeof(IBehaviorScriptCompiler)) is IBehaviorScriptCompiler compiler
             && AppPackageExtensions.TryFromFiles(bundle.Name, bundle.Version, bundle.Files, bundle.Manifest.Title, bundle.Manifest.Description, logger: _logger) is { } package)

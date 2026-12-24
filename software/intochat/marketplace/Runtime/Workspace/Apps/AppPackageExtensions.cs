@@ -9,7 +9,7 @@ internal static partial class AppPackageExtensions
 {
     public const string PackageManifestFile = "package.json";
 
-    public static AppBundle ToAppBundle(this AppPackage package)
+    public static SoftwareAppPackage ToAppBundle(this AppPackage package)
     {
         ArgumentNullException.ThrowIfNull(package);
         var files = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -18,13 +18,13 @@ internal static partial class AppPackageExtensions
         };
         foreach (var file in package.SourceFiles) { files[file.Path] = file.Code; }
         var ops = package.Needs.Commands.Select(cmd => new AppOperation(cmd.Name, string.IsNullOrWhiteSpace(cmd.Description) ? cmd.Name : cmd.Description)).ToArray();
-        return new AppBundle(package.Key, package.Version, new AppManifest(package.Title, package.Summary, ops, [], [], Icon: package.Icon), package.Summary, files);
+        return new SoftwareAppPackage(package.Key, package.Version, new SoftwareScreenSpec(package.Title, package.Summary, ops, [], [], Icon: package.Icon), package.Summary, files);
     }
 
     public static MarketplaceListing ToMarketplaceListing(this AppPackage package, AppSource? source = null)
     {
         ArgumentNullException.ThrowIfNull(package);
-        var publisher = string.IsNullOrWhiteSpace(package.Author) ? ShippedApps.Publisher : package.Author;
+        var publisher = string.IsNullOrWhiteSpace(package.Author) ? BuiltInSoftware.Publisher : package.Author;
         return new MarketplaceListing(publisher, source ?? new AppSource.Shipped(), package.Key, package.Title, package.Summary, package.Version, package.Icon, Package: package);
     }
 

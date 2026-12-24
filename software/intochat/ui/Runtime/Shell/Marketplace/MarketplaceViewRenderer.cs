@@ -7,13 +7,13 @@ internal static class MarketplaceViewRenderer
     public static Node Render(MarketplaceAppState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var (skills, experiences, apps, packs) = MarketplaceCatalogItemBuilders.DeduplicateCatalog(state);
-        var (installedMap, installedSkillSet, inhibitedSkillSet) = MarketplaceCatalogItemBuilders.BuildMembershipSets(state);
-        var catalogItems = MarketplaceCatalogItemBuilders.BuildCatalogItems(state, skills, experiences, apps, packs, installedMap, installedSkillSet, inhibitedSkillSet);
+        var (skills, apps, packs) = MarketplaceCatalogItemBuilders.DeduplicateCatalog(state);
+        var (installedSkillSet, inhibitedSkillSet) = MarketplaceCatalogItemBuilders.BuildMembershipSets(state);
+        var catalogItems = MarketplaceCatalogItemBuilders.BuildCatalogItems(state, skills, apps, packs, installedSkillSet, inhibitedSkillSet);
         var masterNodes = new List<Node>
         {
             BuildSearchNode(state),
-            BuildTabsNode(state, apps.Length, packs.Length, skills.Length + experiences.Length),
+            BuildTabsNode(state, apps.Length, packs.Length, skills.Length),
         };
         if (string.Equals(NormalizeActiveTab(state.Tab), "skills", StringComparison.Ordinal))
         {
@@ -22,7 +22,7 @@ internal static class MarketplaceViewRenderer
         masterNodes.Add(BuildCatalogListNode(state, catalogItems, SelectedCompositeId(state)));
 
         var master = VStack(Space.Md, [.. masterNodes]);
-        var detail = MarketplaceCatalogItemBuilders.RenderDetailPane(state, installedMap, installedSkillSet, inhibitedSkillSet);
+        var detail = MarketplaceCatalogItemBuilders.RenderDetailPane(state, installedSkillSet, inhibitedSkillSet);
         var header = HStack(
             Space.Sm,
             new Heading("Marketplace", 2, "Install apps, knowledge packs, and skills."),
@@ -38,7 +38,7 @@ internal static class MarketplaceViewRenderer
     internal static string NormalizeActiveTab(string? tab) => tab?.Trim().ToLowerInvariant() switch
     {
         "knowledge packs" or "knowledge-packs" or "knowledgepacks" or "packs" => "knowledge packs",
-        "skills" or "micro-models" or "experiences" => "skills",
+        "skills" or "micro-models" => "skills",
         _ => "apps",
     };
 
@@ -112,7 +112,6 @@ internal static class MarketplaceViewRenderer
         => string.IsNullOrEmpty(state.SelectedId) ? null : state.SelectedKind switch
         {
             "skill" => $"marketplace:skill:{state.SelectedId}",
-            "experience" => $"marketplace:exp:{state.SelectedId}",
             "knowledge-pack" => $"marketplace:pack:{state.SelectedId}",
             "app" => $"marketplace:app:{state.SelectedId}",
             _ => null,

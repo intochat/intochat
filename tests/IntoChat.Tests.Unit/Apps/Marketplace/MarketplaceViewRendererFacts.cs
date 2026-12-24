@@ -15,10 +15,10 @@ public sealed class MarketplaceViewRendererFacts
             Category: category,
             SearchQuery: search,
             SkillFilter: skillFilter,
-            Experiences:
+            Skills:
             [
-                new ExperienceManifest("alice/standup-digest", "alice", "1.0.0", "Standup Digest", "Daily standup summaries", "sparkles", "Productivity", [], [], "abc123", 1, 1, 0),
-                new ExperienceManifest("bob/issue-triager", "bob", "1.0.0", "Issue Triager", "Triages GitHub issues", "git-branch", "Developer", [], [], "def456", 0, 1, 0),
+                new SoftwareSkillManifest("alice/standup-digest", "alice", "1.0.0", "Standup Digest", "Daily standup summaries", "sparkles", "Productivity", [], 0, 0, 0, 1, 1, 1024L, "abc123", DateTimeOffset.UtcNow),
+                new SoftwareSkillManifest("bob/issue-triager", "bob", "1.0.0", "Issue Triager", "Triages GitHub issues", "git-branch", "Developer", [], 0, 1, 0, 0, 1, 1024L, "def456", DateTimeOffset.UtcNow),
             ],
             Apps:
             [
@@ -58,40 +58,45 @@ public sealed class MarketplaceViewRendererFacts
         Assert.Contains("marketplace:skill-filter:micro-model", skillButtons);
         Assert.Contains("marketplace:skill-filter:playbook", skillButtons);
 
-        Assert.Equal(["marketplace:exp:alice/standup-digest"], RowKeys(MarketplaceViewRenderer.Render(SampleState(tab: "skills", skillFilter: "reactive"))));
-        Assert.Equal(["marketplace:exp:bob/issue-triager"], RowKeys(MarketplaceViewRenderer.Render(SampleState(tab: "skills", skillFilter: "playbook"))));
+        Assert.Equal(["marketplace:skill:alice/standup-digest"], RowKeys(MarketplaceViewRenderer.Render(SampleState(tab: "skills", skillFilter: "reactive"))));
+        Assert.Equal(["marketplace:skill:bob/issue-triager"], RowKeys(MarketplaceViewRenderer.Render(SampleState(tab: "skills", skillFilter: "playbook"))));
     }
 
     [Fact]
-    public void Render_ExperienceDetail_ShowsSingleSelectedFileInsteadOfStackedCodeWall()
+    public void Render_SkillSourceDrawer_ShowsSingleSelectedFileInsteadOfStackedCodeWall()
     {
-        var bundle = new ExperienceBundle(
-            new ExperienceManifest("into-chat/software-engineering", "into-chat", "1.0.0", "Software Engineering", "Autonomous SWE skills", "code-2", "Experience", ["engineer"], ["IOrchestrator"], "abcdef0123456789", 2, 2, 0),
-            [new ExperienceBehaviorScript("swe/intake", "// intake script", "111"), new ExperienceBehaviorScript("swe/architect", "// architect script", "222")],
-            [new ExperienceFeatureFile("swe-intake.feature", "Feature: Intake"), new ExperienceFeatureFile("swe-delivery.feature", "Feature: Delivery")],
-            []);
+        var manifest = new SoftwareSkillManifest("intochat/software-engineering", "intochat", "1.0.0", "Software Engineering", "Autonomous SWE skills", "code-2", "Skill", ["IOrchestrator"], 0, 0, 0, 2, 2, 2048L, "abcdef0123456789", DateTimeOffset.UtcNow, ["engineer"]);
+        var bundle = new SoftwareSkillPackage(
+            manifest,
+            [],
+            [],
+            null,
+            [new SoftwareBehaviorScript("swe/intake", "// intake script", "111"), new SoftwareBehaviorScript("swe/architect", "// architect script", "222")],
+            [new SoftwareFeatureFile("swe-intake.feature", "Feature: Intake"), new SoftwareFeatureFile("swe-delivery.feature", "Feature: Delivery")],
+            new EvalCertificate("abcdef0123456789", 1, 0.95, 0.60, 0.70, 0.01, 0, 2, 2, DateTimeOffset.UtcNow, string.Empty, string.Empty),
+            string.Empty,
+            "abcdef0123456789");
 
-        var collapsedRender = MarketplaceViewRenderer.Render(SampleState(tab: "skills") with { SelectedKind = "experience", SelectedId = bundle.Manifest.ExperienceId, SelectedExperience = bundle, ShowVerificationDrawer = false });
+        var collapsedRender = MarketplaceViewRenderer.Render(SampleState(tab: "skills") with { SelectedKind = "skill", SelectedId = bundle.Manifest.SkillId, SelectedSkill = bundle, ShowVerificationDrawer = false });
         Assert.DoesNotContain(AllNodes(collapsedRender).OfType<CodeBlockNode>(), static _ => true);
 
-        var defaultRender = MarketplaceViewRenderer.Render(SampleState(tab: "skills") with { SelectedKind = "experience", SelectedId = bundle.Manifest.ExperienceId, SelectedExperience = bundle, ShowVerificationDrawer = true });
+        var defaultRender = MarketplaceViewRenderer.Render(SampleState(tab: "skills") with { SelectedKind = "skill", SelectedId = bundle.Manifest.SkillId, SelectedSkill = bundle, ShowVerificationDrawer = true });
         var singleDefault = Assert.Single(AllNodes(defaultRender).OfType<CodeBlockNode>());
         Assert.Equal("intake.cs", singleDefault.AutomationName);
 
-        var featureRender = MarketplaceViewRenderer.Render(SampleState(tab: "skills") with { SelectedKind = "experience", SelectedId = bundle.Manifest.ExperienceId, SelectedExperience = bundle, SelectedFile = "feature:swe-delivery.feature", ShowVerificationDrawer = true });
+        var featureRender = MarketplaceViewRenderer.Render(SampleState(tab: "skills") with { SelectedKind = "skill", SelectedId = bundle.Manifest.SkillId, SelectedSkill = bundle, SelectedFile = "feature:swe-delivery.feature", ShowVerificationDrawer = true });
         var singleFeature = Assert.Single(AllNodes(featureRender).OfType<CodeBlockNode>());
         Assert.Equal("swe-delivery.feature", singleFeature.AutomationName);
     }
 
     [Fact]
-    public void Render_DeduplicatesSkillsExperiencesAndApps_AndReportsExactUnifiedTabCounts()
+    public void Render_DeduplicatesSkillsAndApps_AndReportsExactUnifiedTabCounts()
     {
         var state = CreateDuplicateCatalogState();
         var rendered = MarketplaceViewRenderer.Render(state);
         var rows = RowKeys(rendered);
         Assert.Equal(rows.Length, rows.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Equal(7, rows.Count(static k => k.StartsWith("marketplace:skill:", StringComparison.OrdinalIgnoreCase)));
-        Assert.Equal(2, rows.Count(static k => k.StartsWith("marketplace:exp:", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(9, rows.Count(static k => k.StartsWith("marketplace:skill:", StringComparison.OrdinalIgnoreCase)));
         Assert.Equal("Apps (2)", AllNodes(rendered).OfType<Button>().Single(static b => b.Key == "marketplace:tab:apps").Label);
         Assert.Equal("Knowledge Packs (1)", AllNodes(rendered).OfType<Button>().Single(static b => b.Key == "marketplace:tab:knowledge packs").Label);
         Assert.Equal("Skills (9)", AllNodes(rendered).OfType<Button>().Single(static b => b.Key == "marketplace:tab:skills").Label);
@@ -113,8 +118,8 @@ public sealed class MarketplaceViewRendererFacts
                 MeetingZettelkastenSkill.Bundle.Manifest, SalesIcpQualifierSkill.Bundle.Manifest,
                 creativeStudio, creativeStudio with { SkillId = "IntoChat/Lottie-Creator" },
                 swePack, swePack with { SkillId = "SoftwareEngineering" },
+                baseSample.Skills![0], baseSample.Skills[0] with { SkillId = "Alice/Standup-Digest" }, baseSample.Skills[1],
             ],
-            Experiences = [baseSample.Experiences![0], baseSample.Experiences[0] with { ExperienceId = "Alice/Standup-Digest" }, baseSample.Experiences[1]],
             Apps = [baseSample.Apps![0], baseSample.Apps[0] with { Publisher = "ALICE", Name = "Tasks" }, baseSample.Apps[1]],
         };
     }

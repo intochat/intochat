@@ -17,7 +17,7 @@ public sealed class SkillDirectoryPackagerFacts
         Assert.NotNull(authored.Skill);
         var bundle = authored.Skill!;
         Assert.Equal("intochat/remove-background", bundle.Manifest.SkillId);
-        Assert.True(bundle.Manifest.TotalSizeBytes > 0 && bundle.Manifest.TotalSizeBytes <= SkillBundle.MaxBundleBytes);
+        Assert.True(bundle.Manifest.TotalSizeBytes > 0 && bundle.Manifest.TotalSizeBytes <= SoftwareSkillPackage.MaxBundleBytes);
         Assert.True(SkillBundleSigning.VerifyBundleSignature(bundle, out var err), err);
         Assert.NotEmpty(bundle.Scripts);
         Assert.NotEmpty(bundle.FeatureFiles);
@@ -47,7 +47,7 @@ public sealed class SkillDirectoryPackagerFacts
             await Assert.ThrowsAsync<InvalidDataException>(() => SkillDirectoryPackager.PackDirectoryAsync(tempDir, ct: Ct));
 
             await File.WriteAllTextAsync(Path.Combine(tempDir, "skill.json"), "{\"skillId\":\"local/oversized\"}", Ct);
-            await File.WriteAllTextAsync(Path.Combine(scriptsDir, "run.cs"), new string('a', SkillBundle.MaxBundleBytes + 128), Ct);
+            await File.WriteAllTextAsync(Path.Combine(scriptsDir, "run.cs"), new string('a', SoftwareSkillPackage.MaxBundleBytes + 128), Ct);
             await Assert.ThrowsAsync<InvalidDataException>(() => SkillDirectoryPackager.PackDirectoryAsync(tempDir, ct: Ct));
         }
         finally

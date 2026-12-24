@@ -103,6 +103,23 @@ public sealed class TestOS : IAsyncDisposable
             configure,
             ct);
 
+    public static ValueTask<TestOS> BootAsync<TSoftware1, TSoftware2, TSoftware3, TSoftware4>(
+        Action<TestOSOptions>? configure = null,
+        CancellationToken ct = default)
+        where TSoftware1 : ISoftware
+        where TSoftware2 : ISoftware
+        where TSoftware3 : ISoftware
+        where TSoftware4 : ISoftware
+        => BootCoreAsync(
+            [
+                SoftwareRegistration.Of<TSoftware1>(),
+                SoftwareRegistration.Of<TSoftware2>(),
+                SoftwareRegistration.Of<TSoftware3>(),
+                SoftwareRegistration.Of<TSoftware4>(),
+            ],
+            configure,
+            ct);
+
     public ValueTask<CauseId> SendAsync(Signal signal, CancellationToken ct = default)
         => Brain.SendAsync(signal, ct);
 

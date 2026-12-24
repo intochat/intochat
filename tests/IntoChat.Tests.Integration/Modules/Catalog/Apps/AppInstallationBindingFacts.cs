@@ -23,7 +23,7 @@ public sealed class AppInstallationBindingFacts
 
         var legacyState = new AppState
         {
-            Manifest = new AppManifest(
+            Manifest = new SoftwareScreenSpec(
                 "Bookmarks",
                 "Saved links",
                 [],
@@ -66,8 +66,8 @@ public sealed class AppInstallationBindingFacts
         var ada = os.Person("ada");
         var appRef = HostAppRef.Of(ada.Brain, "notes");
         var app = ada.Get<IApp>(appRef.Neuron);
-        var manifest = new AppManifest("Notes", "Personal notes", [], [], [new AppSlot("tables", "postgres")]);
-        var bundle = new AppBundle("notes", "1.0.0", manifest, "Notes app", new Dictionary<string, string>(StringComparer.Ordinal));
+        var manifest = new SoftwareScreenSpec("Notes", "Personal notes", [], [], [new AppSlot("tables", "postgres")]);
+        var bundle = new SoftwareAppPackage("notes", "1.0.0", manifest, "Notes app", new Dictionary<string, string>(StringComparer.Ordinal));
 
         await app.Import(bundle);
         await app.Configure(

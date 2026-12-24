@@ -8,7 +8,7 @@ public sealed class ToolPolicyFacts
     [Fact]
     public void SourcesForReturnsOrderedDistinctBoundKeysForEveryDeclaredSlotAndExplicitToolSources()
     {
-        var manifest = new AppManifest(
+        var manifest = new SoftwareScreenSpec(
             Title: "Treg",
             Description: "Treg helper",
             Operations: [],
@@ -44,10 +44,10 @@ public sealed class ToolPolicyFacts
     [Fact]
     public void SourcesForReturnsEmptyForNonAgentOrUnboundManifest()
     {
-        var nonAgent = new AppManifest("Notes", "Notes", [], [], []);
+        var nonAgent = new SoftwareScreenSpec("Notes", "Notes", [], [], []);
         Assert.Empty(ToolPolicy.SourcesFor(nonAgent, new Dictionary<string, string> { ["x"] = "brain/connection/mcp/x" }));
 
-        var agent = new AppManifest(
+        var agent = new SoftwareScreenSpec(
             "Treg",
             "Treg",
             [],
@@ -61,7 +61,7 @@ public sealed class ToolPolicyFacts
     [Fact]
     public void SourcesForRejectsMalformedBoundKeysFailClosed()
     {
-        var manifest = new AppManifest(
+        var manifest = new SoftwareScreenSpec(
             "Treg",
             "Treg",
             [],

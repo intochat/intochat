@@ -24,7 +24,7 @@ public sealed class AppManifestDigestFacts
     [Fact]
     public void WindowedLaunchIsOmittedFromSerializedJsonAndPreservesDigest()
     {
-        var manifest = new AppManifest(
+        var manifest = new SoftwareScreenSpec(
             Title: "Notes",
             Description: "d",
             Operations: [new("add", "Adds")],
@@ -45,13 +45,13 @@ public sealed class AppManifestDigestFacts
             Dock: 2,
             Category: "Workspace");
 
-        var currentJson = RuntimeProtocol.SerializeToElement(manifest, typeof(AppManifest)).GetRawText();
+        var currentJson = RuntimeProtocol.SerializeToElement(manifest, typeof(SoftwareScreenSpec)).GetRawText();
         var legacyJson = RuntimeProtocol.SerializeToElement(legacy, typeof(LegacyAppManifest)).GetRawText();
 
         Assert.Equal(legacyJson, currentJson);
         Assert.DoesNotContain("launch", currentJson, StringComparison.OrdinalIgnoreCase);
 
-        var defaultBundle = new AppBundle("notes", "1.0.0", manifest, "spec", new() { ["a.cs"] = "A" });
+        var defaultBundle = new SoftwareAppPackage("notes", "1.0.0", manifest, "spec", new() { ["a.cs"] = "A" });
         var explicitWindowed = defaultBundle with { Manifest = manifest with { Launch = AppLaunch.Windowed } };
         Assert.Equal(AppPublicationDigest.Of(defaultBundle), AppPublicationDigest.Of(explicitWindowed));
     }
@@ -59,7 +59,7 @@ public sealed class AppManifestDigestFacts
     [Fact]
     public void MaximizedLaunchRoundTripsAndChangesDigest()
     {
-        var baseManifest = new AppManifest(
+        var baseManifest = new SoftwareScreenSpec(
             Title: "Canvas",
             Description: "Full viewport canvas.",
             Operations: [new("open", "Open canvas.")],
@@ -70,25 +70,22 @@ public sealed class AppManifestDigestFacts
 
         var maximizedManifest = baseManifest with { Launch = AppLaunch.Maximized };
 
-        var element = RuntimeProtocol.SerializeToElement(maximizedManifest, typeof(AppManifest));
-        var roundTripped = RuntimeProtocol.Deserialize(element, typeof(AppManifest)) as AppManifest;
+        var element = RuntimeProtocol.SerializeToElement(maximizedManifest, typeof(SoftwareScreenSpec));
+        var roundTripped = RuntimeProtocol.Deserialize(element, typeof(SoftwareScreenSpec)) as SoftwareScreenSpec;
 
         Assert.NotNull(roundTripped);
         Assert.Equal(AppLaunch.Maximized, roundTripped.Launch);
 
-        var windowedBundle = new AppBundle("canvas", "1.0.0", baseManifest, "spec", new());
-        var maximizedBundle = new AppBundle("canvas", "1.0.0", maximizedManifest, "spec", new());
+        var windowedBundle = new SoftwareAppPackage("canvas", "1.0.0", baseManifest, "spec", new());
+        var maximizedBundle = new SoftwareAppPackage("canvas", "1.0.0", maximizedManifest, "spec", new());
         Assert.NotEqual(AppPublicationDigest.Of(windowedBundle), AppPublicationDigest.Of(maximizedBundle));
     }
 
     [Fact]
-    public void CompiledAppsUsesScreenComponentManifestAsBase()
+    public void FeatureCatalogUsesScreenComponentManifestAsBase()
     {
-        System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(
-            typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
-
-        var compiled = CompiledApps.Of(typeof(SettingsApp).Assembly);
-        var settings = compiled.Single(static c => c.Bundle.Name == "settings");
+        var discovered = FeatureCatalog.DiscoverScreens(typeof(SettingsApp).Assembly);
+        var settings = discovered.Single(static c => c.Bundle.Name == "settings");
 
         Assert.Equal("Settings", settings.Bundle.Manifest.Title);
         Assert.NotEmpty(settings.Bundle.Manifest.Operations);

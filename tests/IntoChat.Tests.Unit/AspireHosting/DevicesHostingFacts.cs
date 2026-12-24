@@ -83,7 +83,7 @@ public sealed class DevicesHostingFacts
     }
 
     [Fact]
-    public void WithShellFrontWithoutShellHostReturnsNullPresenceToken()
+    public void WithUiFrontWithoutUiHostReturnsNullPresenceToken()
     {
         var tempHome = Directory.CreateTempSubdirectory("intochat-devices-presence-").FullName;
         try
@@ -92,9 +92,9 @@ public sealed class DevicesHostingFacts
             builder.Configuration["IntoChatOS:Home"] = tempHome;
             var front = builder.AddExecutable("front", "unused", ".").WithHttpEndpoint(name: "http");
             var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions())
-                .WithShellFront(front);
+                .WithUiFront(front);
 
-            Assert.Null(ShellDevHosting.TryGetPresenceToken(brain));
+            Assert.Null(UiDevHosting.TryGetPresenceToken(brain));
             Assert.Null(DevicesHostingExtensions.ResolvePresenceToken(brain));
         }
         finally
@@ -122,9 +122,9 @@ public sealed class DevicesHostingFacts
             builder.Configuration["IntoChatOS:Home"] = tempHome;
             var front = builder.AddExecutable("front", "unused", ".").WithHttpEndpoint(name: "http");
             var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions())
-                .WithShellFront(front);
+                .WithUiFront(front);
 
-            Assert.Null(ShellDevHosting.TryGetPresenceToken(brain));
+            Assert.Null(UiDevHosting.TryGetPresenceToken(brain));
             var token = DevicesHostingExtensions.ResolvePresenceToken(brain);
             Assert.Equal(Base64Url.EncodeToString(rawBytes), token);
             Assert.Equal(PresenceProof.ComputeTokenHash(rawBytes), PresenceProof.ComputeTokenHash(token!));

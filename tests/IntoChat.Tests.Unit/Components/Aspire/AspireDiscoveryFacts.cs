@@ -17,7 +17,7 @@ public sealed class AspireDiscoveryFacts
         Assert.Equal("IntoChat.Aspire", aspire.SoftwareType!.Assembly.GetName().Name);
         Assert.True(RuntimeModules.DeclaresModule(aspire.SoftwareType.Assembly));
         Assert.Same(typeof(IAspire).Assembly, aspire.ContractsAssembly);
-        Assert.Equal("IntoChat", aspire.ContractsAssembly!.GetName().Name);
+        Assert.Equal("IntoChat.Software", aspire.ContractsAssembly!.GetName().Name);
         Assert.True(aspire.SupportsTopology("local"));
         Assert.False(aspire.RequiresContainer);
     }
@@ -30,7 +30,7 @@ public sealed class AspireDiscoveryFacts
 
         var entry = Assert.Single(compiled.Entries, entry => entry.Alias == alias);
         Assert.Equal(contract.FullName, entry.Name);
-        Assert.Equal("infrastructure", entry.Origin);
+        Assert.Equal("aspire", entry.Origin);
         Assert.Same(contract, compiled.Contract(entry.Name));
     }
 

@@ -15,7 +15,7 @@ internal sealed class AppSlotBindingService(
     Func<CancellationToken, Task<Dictionary<string, string>>> readConnections)
 {
     public async Task<(Dictionary<string, string>? Canonical, string? Refusal)> ResolveAsync(
-        AppManifest manifest, IReadOnlyDictionary<string, string> requested, CancellationToken ct)
+        SoftwareScreenSpec manifest, IReadOnlyDictionary<string, string> requested, CancellationToken ct)
     {
         var canonical = new Dictionary<string, string>(requested.Count, StringComparer.Ordinal);
         ConnectionSummary[]? cached = null;

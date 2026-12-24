@@ -12,36 +12,44 @@ public sealed class MarketplaceAuthorizationFacts
 {
     private static readonly NeuronId MarketplaceId = new(new BrainId("system"), "apps.marketplace", "main");
 
-    private static ExperienceBundle CreateExperienceBundle(string publisher, string experienceId, string title = "Sample Experience")
+    private static SoftwareSkillPackage CreateSkillBundle(string publisher, string skillId, string title = "Sample Skill")
     {
-        var manifest = new ExperienceManifest(
-            ExperienceId: experienceId,
+        SoftwareBehaviorScript[] scripts = [new("sample/script", "await Task.CompletedTask;")];
+        var manifest = new SoftwareSkillManifest(
+            SkillId: skillId,
             Publisher: publisher,
             Version: "1.0.0",
             Title: title,
-            Summary: "Test experience bundle",
+            Summary: "Test skill package",
             Icon: "sparkles",
-            Category: "Experience",
-            ScreenAppKeys: [],
-            RequiredContracts: ["conversation"],
-            Sha256: string.Empty,
-            ScriptCount: 1,
+            Category: "Skill",
+            RequiredEntityContracts: ["conversation"],
+            CompiledHeadCount: 0,
+            ZettelCount: 0,
+            RuleCount: 0,
+            ScriptCount: scripts.Length,
             FeatureCount: 0,
-            OwnerRuleCount: 0,
-            IsPublic: true);
-
-        return new ExperienceBundle(
-            Manifest: manifest,
-            Scripts: [new ExperienceBehaviorScript("sample/script", "await Task.CompletedTask;")],
+            TotalSizeBytes: 0L,
+            Sha256: string.Empty,
+            PublishedAt: DateTimeOffset.UtcNow);
+        var digest = SoftwareSkillPackage.ComputeDigest(manifest, [], [], null, scripts, [], null);
+        return new SoftwareSkillPackage(
+            Manifest: manifest with { Sha256 = digest },
+            CompiledHeads: [],
+            WeightBlobs: [],
+            Expertise: null,
+            Scripts: scripts,
             FeatureFiles: [],
-            OwnerRules: []).WithComputedDigest();
+            EvalCertificate: new EvalCertificate(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, 0, 0, DateTimeOffset.UtcNow, string.Empty, string.Empty),
+            PublisherSignatureBase64: string.Empty,
+            Sha256: digest);
     }
 
     private static (ServiceProvider Services, TestHost Os, IMarketplace Marketplace) CreateHarness()
     {
         var services = new ServiceCollection()
             .AddSingleton(new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly]))
-            .AddSingleton(new ShippedSkillRegistration(LottieCreatorSkill.Bundle))
+            .AddSingleton(new BuiltInSkillRegistration(LottieCreatorSkill.Bundle))
             .BuildServiceProvider();
 
         var os = TestHost.Local(o => o.Services = services).RegisterCatalog();
@@ -50,53 +58,47 @@ public sealed class MarketplaceAuthorizationFacts
     }
 
     [Fact]
-    public async Task UpsertExperience_EnforcesFailClosedCallerAndPublisherOwnership()
+    public async Task UpsertSkill_EnforcesFailClosedCallerAndPublisherOwnership()
     {
         var (services, os, marketplace) = CreateHarness();
         await using var _ = os;
         using var __ = services;
 
-        var aliceBundle = CreateExperienceBundle("acct-alice", "acct-alice/my-exp");
+        var aliceBundle = CreateSkillBundle("acct-alice", "acct-alice/my-skill");
 
-        // Null caller (unentered) must be rejected.
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertExperience(aliceBundle));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertSkill(aliceBundle));
 
-        // Blank-account Actor.Person must be rejected (no unauthenticated bypass).
         using (os.Edge.Enter(os.Edge.Person("alice", "", new BrainId("alice"))))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertExperience(aliceBundle));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertSkill(aliceBundle));
         }
 
-        // Actor.App must be rejected.
         using (os.Edge.Enter(os.Edge.App("my-app", new Actor.Person("alice", "acct-alice"), new BrainId("alice"))))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertExperience(aliceBundle));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertSkill(aliceBundle));
         }
 
-        // Actor.Agent must be rejected.
         using (os.Edge.Enter(os.Edge.Agent(new Actor.Person("alice", "acct-alice"), new BrainId("alice"))))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertExperience(aliceBundle));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertSkill(aliceBundle));
         }
 
-        // Spoofing reserved "into-chat" or shipped "os" publisher as a person must be rejected.
         using (os.Edge.Enter(os.Edge.Person("alice", "acct-alice", new BrainId("alice"))))
         {
-            var intoChatSpoof = CreateExperienceBundle("into-chat", "into-chat/spoofed");
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertExperience(intoChatSpoof));
+            var intoChatSpoof = CreateSkillBundle("into-chat", "into-chat/spoofed");
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertSkill(intoChatSpoof));
 
-            var intoChatPrefixSpoof = CreateExperienceBundle("acct-alice", "into-chat/spoofed-id");
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertExperience(intoChatPrefixSpoof));
+            var intoChatPrefixSpoof = CreateSkillBundle("acct-alice", "into-chat/spoofed-id");
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertSkill(intoChatPrefixSpoof));
 
-            var osSpoof = CreateExperienceBundle(ShippedApps.Publisher, $"{ShippedApps.Publisher}/spoofed");
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertExperience(osSpoof));
+            var osSpoof = CreateSkillBundle(BuiltInSoftware.Publisher, $"{BuiltInSoftware.Publisher}/spoofed");
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertSkill(osSpoof));
 
-            var otherPublisher = CreateExperienceBundle("acct-bob", "acct-bob/not-mine");
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertExperience(otherPublisher));
+            var otherPublisher = CreateSkillBundle("acct-bob", "acct-bob/not-mine");
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertSkill(otherPublisher));
 
-            // Real authenticated Actor.Person publishing under their own account succeeds.
-            await marketplace.UpsertExperience(aliceBundle);
-            var stored = await marketplace.ReadExperience("acct-alice/my-exp");
+            await marketplace.UpsertSkill(aliceBundle);
+            var stored = await marketplace.ReadSkill("acct-alice/my-skill");
             Assert.NotNull(stored);
             Assert.Equal("acct-alice", stored!.Manifest.Publisher);
             Assert.Equal(64, stored.Sha256.Length);
@@ -104,49 +106,46 @@ public sealed class MarketplaceAuthorizationFacts
     }
 
     [Fact]
-    public async Task RemoveExperience_EnforcesFailClosedCallerAndReservedPublisherImmutability()
+    public async Task RemoveSkill_EnforcesFailClosedCallerAndReservedPublisherImmutability()
     {
         var (services, os, marketplace) = CreateHarness();
         await using var _ = os;
         using var __ = services;
 
-        var aliceBundle = CreateExperienceBundle("acct-alice", "acct-alice/removable");
+        var aliceBundle = CreateSkillBundle("acct-alice", "acct-alice/removable");
         using (os.Edge.Enter(os.Edge.Person("alice", "acct-alice", new BrainId("alice"))))
         {
-            await marketplace.UpsertExperience(aliceBundle);
+            await marketplace.UpsertSkill(aliceBundle);
         }
 
-        // Unauthenticated, blank account, App, Agent, and other Person cannot remove it.
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveExperience("acct-alice/removable"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveSkill("acct-alice/removable"));
 
         using (os.Edge.Enter(os.Edge.Person("alice", "", new BrainId("alice"))))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveExperience("acct-alice/removable"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveSkill("acct-alice/removable"));
         }
 
         using (os.Edge.Enter(os.Edge.App("my-app", new Actor.Person("alice", "acct-alice"), new BrainId("alice"))))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveExperience("acct-alice/removable"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveSkill("acct-alice/removable"));
         }
 
         using (os.Edge.Enter(os.Edge.Agent(new Actor.Person("alice", "acct-alice"), new BrainId("alice"))))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveExperience("acct-alice/removable"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveSkill("acct-alice/removable"));
         }
 
         using (os.Edge.Enter(os.Edge.Person("bob", "acct-bob", new BrainId("bob"))))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveExperience("acct-alice/removable"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveSkill("acct-alice/removable"));
         }
 
-        // Reserved shipped Experiences/Skills cannot be removed by a person caller.
         using (os.Edge.Enter(os.Edge.Person("alice", "acct-alice", new BrainId("alice"))))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveExperience(LottieCreatorSkill.SkillId));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveSkill(LottieCreatorSkill.SkillId));
 
-            // Owner removes their own Experience cleanly.
-            await marketplace.RemoveExperience("acct-alice/removable");
-            Assert.Null(await marketplace.ReadExperience("acct-alice/removable"));
+            await marketplace.RemoveSkill("acct-alice/removable");
+            Assert.Null(await marketplace.ReadSkill("acct-alice/removable"));
         }
     }
 
@@ -159,16 +158,13 @@ public sealed class MarketplaceAuthorizationFacts
 
         var aliceProfile = new PublicProfileMetadata("alice", "alice", "Alice", "Builder", string.Empty, []);
 
-        // Null caller must be rejected.
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertPublicProfile(aliceProfile));
 
-        // Blank-account Actor.Person must be rejected.
         using (os.Edge.Enter(os.Edge.Person("alice", "", new BrainId("alice"))))
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertPublicProfile(aliceProfile));
         }
 
-        // Actor.App and Actor.Agent must be rejected even with matching BrainId.
         using (os.Edge.Enter(os.Edge.App("my-app", new Actor.Person("alice", "acct-alice"), new BrainId("alice"))))
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertPublicProfile(aliceProfile));
@@ -179,22 +175,19 @@ public sealed class MarketplaceAuthorizationFacts
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.UpsertPublicProfile(aliceProfile));
         }
 
-        // Reserved handles cannot be claimed.
         using (os.Edge.Enter(os.Edge.Person("alice", "acct-alice", new BrainId("alice"))))
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 marketplace.UpsertPublicProfile(aliceProfile with { Handle = "into-chat" }));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-                marketplace.UpsertPublicProfile(aliceProfile with { Handle = ShippedApps.Publisher }));
+                marketplace.UpsertPublicProfile(aliceProfile with { Handle = BuiltInSoftware.Publisher }));
 
-            // Legitimate owner claims handle "alice".
             await marketplace.UpsertPublicProfile(aliceProfile);
             var stored = await marketplace.ReadPublicProfile("alice");
             Assert.NotNull(stored);
             Assert.Equal("alice", stored!.BrainId);
         }
 
-        // Another brain cannot spoof Alice's BrainId or hijack Alice's handle under Bob's BrainId.
         using (os.Edge.Enter(os.Edge.Person("bob", "acct-bob", new BrainId("bob"))))
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
@@ -232,7 +225,7 @@ public sealed class MarketplaceAuthorizationFacts
     }
 
     [Fact]
-    public async Task MarketplaceWriteGuard_BlocksReservedExperienceWritesForNonKernelNonModuleCallers()
+    public async Task MarketplaceWriteGuard_BlocksReservedSkillWritesForNonKernelNonModuleCallers()
     {
         RuntimeProtocol.Register(MarketplaceContractsJson.Default);
         var catalog = new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly]);
@@ -243,12 +236,11 @@ public sealed class MarketplaceAuthorizationFacts
         using var _ = sp;
 
         var guard = new MarketplaceWriteGuard(catalog, sp);
-        var reservedBundle = CreateExperienceBundle("into-chat", "into-chat/software-engineering");
+        var reservedBundle = CreateSkillBundle("into-chat", "into-chat/software-engineering");
         var targetGrainId = GrainId.Create("apps.marketplace", IMarketplace.Key);
-        var upsertMethod = typeof(IMarketplace).GetMethod(nameof(IMarketplace.UpsertExperience))!;
-        var removeMethod = typeof(IMarketplace).GetMethod(nameof(IMarketplace.RemoveExperience))!;
+        var upsertMethod = typeof(IMarketplace).GetMethod(nameof(IMarketplace.UpsertSkill))!;
+        var removeMethod = typeof(IMarketplace).GetMethod(nameof(IMarketplace.RemoveSkill))!;
 
-        // Non-kernel / non-module (person or null) caller is blocked by MarketplaceWriteGuard.
         ambient.Current = null;
         var nullCtx = new MarketplaceGrainCallContext(targetGrainId, upsertMethod, [reservedBundle]);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => guard.Invoke(nullCtx));
@@ -263,13 +255,11 @@ public sealed class MarketplaceAuthorizationFacts
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => guard.Invoke(removeCtx));
         Assert.False(removeCtx.Invoked);
 
-        // Kernel caller is allowed through.
         ambient.Current = IntoChat.Tests.TestEdge.Authority.Kernel(new BrainId("system"));
         var kernelCtx = new MarketplaceGrainCallContext(targetGrainId, upsertMethod, [reservedBundle]);
         await guard.Invoke(kernelCtx);
         Assert.True(kernelCtx.Invoked);
 
-        // Module caller is allowed through.
         ambient.Current = IntoChat.Tests.TestEdge.Authority.Module("apps.marketplace", new BrainId("system"));
         var moduleCtx = new MarketplaceGrainCallContext(targetGrainId, removeMethod, ["into-chat/software-engineering"]);
         await guard.Invoke(moduleCtx);
@@ -321,10 +311,6 @@ public sealed class MarketplaceAuthorizationFacts
         public Task<MarketplaceListing?> Read(string publisher, string name) => Task.FromResult<MarketplaceListing?>(null);
         public Task Upsert(MarketplaceListing listing) => Task.CompletedTask;
         public Task Remove(string publisher, string name) => Task.CompletedTask;
-        public Task<ExperienceManifest[]> ListExperiences() => Task.FromResult<ExperienceManifest[]>([]);
-        public Task<ExperienceBundle?> ReadExperience(string experienceId) => Task.FromResult<ExperienceBundle?>(null);
-        public Task UpsertExperience(ExperienceBundle bundle) => Task.CompletedTask;
-        public Task RemoveExperience(string experienceId) => Task.CompletedTask;
         public Task<PublicProfileMetadata?> ReadPublicProfile(string handle) => Task.FromResult<PublicProfileMetadata?>(null);
         public Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10) => Task.FromResult(Array.Empty<PublicProfileMetadata>());
         public Task UpsertPublicProfile(PublicProfileMetadata profile) => Task.CompletedTask;

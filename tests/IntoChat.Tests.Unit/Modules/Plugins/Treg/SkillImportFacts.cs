@@ -105,8 +105,8 @@ public sealed class SkillImportFacts
         Assert.Null(manifest.Agent.ToolSources);
 
         // Digest must be deterministic across repeated imports.
-        var digest1 = AppPublicationDigest.Of(new AppBundle(appId, "1.0.0", manifest, string.Empty, new()));
-        var digest2 = AppPublicationDigest.Of(new AppBundle(appId, "1.0.0", SkillImport.ToApp(file), string.Empty, new()));
+        var digest1 = AppPublicationDigest.Of(new SoftwareAppPackage(appId, "1.0.0", manifest, string.Empty, new()));
+        var digest2 = AppPublicationDigest.Of(new SoftwareAppPackage(appId, "1.0.0", SkillImport.ToApp(file), string.Empty, new()));
         Assert.Equal(digest1, digest2);
     }
 
@@ -257,20 +257,20 @@ public sealed class SkillImportFacts
         using var person = os.Edge.Enter(IntoChat.Testing.TestCallers.Stand(os.Edge.Person("local", "local", Brain), IntoChat.Access.Standing.Owner));
 
         var firstApp = os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, "apps/first-bot"));
-        var firstManifest = AppManifest.ForSpecialist(
+        var firstManifest = SoftwareScreenSpec.ForSpecialist(
             "First Bot",
             "First specialist",
             new AppAgent("Be first.", Handle: "@unique-bot"));
-        var created = await firstApp.Import(new AppBundle("first-bot", "0.1.0", firstManifest, "", new Dictionary<string, string>(StringComparer.Ordinal)));
+        var created = await firstApp.Import(new SoftwareAppPackage("first-bot", "0.1.0", firstManifest, "", new Dictionary<string, string>(StringComparer.Ordinal)));
         Assert.Equal(AppStatus.Live, created.Status);
 
         // Creating a second AppNeuron claiming the same @handle must fail closed.
         var secondApp = os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, "apps/second-bot"));
-        var duplicateManifest = AppManifest.ForSpecialist(
+        var duplicateManifest = SoftwareScreenSpec.ForSpecialist(
             "Second Bot",
             "Duplicate handle",
             new AppAgent("Be second.", Handle: "@unique-bot"));
-        var dupEx = await Assert.ThrowsAsync<InvalidOperationException>(() => secondApp.Import(new AppBundle("second-bot", "0.1.0", duplicateManifest, "", new Dictionary<string, string>(StringComparer.Ordinal))));
+        var dupEx = await Assert.ThrowsAsync<InvalidOperationException>(() => secondApp.Import(new SoftwareAppPackage("second-bot", "0.1.0", duplicateManifest, "", new Dictionary<string, string>(StringComparer.Ordinal))));
         Assert.Contains("@unique-bot", dupEx.Message, StringComparison.Ordinal);
         Assert.Contains("first-bot", dupEx.Message, StringComparison.Ordinal);
     }
@@ -292,7 +292,7 @@ public sealed class SkillImportFacts
         var manifest = SkillImport.ToApp(file);
 
         var app = os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, $"apps/{appId}"));
-        var created = await app.Import(new AppBundle(appId, "0.1.0", manifest, "", new Dictionary<string, string>(StringComparer.Ordinal)));
+        var created = await app.Import(new SoftwareAppPackage(appId, "0.1.0", manifest, "", new Dictionary<string, string>(StringComparer.Ordinal)));
         Assert.Equal(AppStatus.Live, created.Status);
 
         const string tregConnectionKey = "local/connection/mcp/treg";

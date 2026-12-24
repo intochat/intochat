@@ -44,18 +44,18 @@ public static class LottieCreatorSkill
             "Verify every exported .lottie animation with EffectCraft render_frame PNG QA over #0D1117 dark-mode canvas before delivery.",
         ]);
 
-    private static readonly Lazy<SkillBundle> Cached = new(Build);
+    private static readonly Lazy<SoftwareSkillPackage> Cached = new(Build);
 
-    public static SkillBundle Bundle => Cached.Value;
+    public static SoftwareSkillPackage Bundle => Cached.Value;
 
-    private static SkillBundle Build()
+    private static SoftwareSkillPackage Build()
     {
-        ExperienceBehaviorScript[] scripts =
+        SoftwareBehaviorScript[] scripts =
         [
             new(ScriptId, ReadEmbeddedResource(ScriptFileName), string.Empty),
         ];
 
-        ExperienceFeatureFile[] features =
+        SoftwareFeatureFile[] features =
         [
             new(FeatureFileName, ReadEmbeddedResource(FeatureFileName)),
         ];
@@ -78,7 +78,7 @@ public static class LottieCreatorSkill
                 1.25f),
         ];
 
-        ExperienceOwnerRule[] ownerRules =
+        SoftwareOwnerRule[] ownerRules =
         [
             new(
                 "Universal Lottie Creator Production Spec",

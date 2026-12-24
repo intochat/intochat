@@ -51,7 +51,7 @@ public sealed class LinearApp : MasterDetailScreen<LinearAppState>
         _logger = (ILogger?)logger ?? NullLogger<LinearApp>.Instance;
     }
 
-    public static AppBundle Bundle => AppBundle.FromScreen<LinearApp>(
+    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<LinearApp>(
         AppName,
         "1.0.0",
         description: "Linear issues from your connected workspace; Ino works on them through the Linear aggregate twins and MCP tools.",

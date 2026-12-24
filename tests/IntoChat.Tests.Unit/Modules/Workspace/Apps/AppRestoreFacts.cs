@@ -34,7 +34,7 @@ public sealed class AppRestoreFacts
         await using var os = TestHost.Local(o => o.Services = services.BuildServiceProvider()).Register<AppNeuron>();
         var id = new NeuronId(new BrainId("owner"), IntoChat.Host.Primitives.AppGrainType.Name, IntoChat.Host.Primitives.AppRef.Of(new BrainId("owner"), "notes").Key);
         var app = os.Get<IApp>(id);
-        var bundle = new AppBundle("notes", "1.0.0", new AppManifest("Notes", "Keep notes", [], [], []), "spec", [], "Missing.Notes, Missing");
+        var bundle = new SoftwareAppPackage("notes", "1.0.0", new SoftwareScreenSpec("Notes", "Keep notes", [], [], []), "spec", [], "Missing.Notes, Missing");
         try { await app.Import(bundle); }
         catch (InvalidOperationException) { /* the first deploy fails here too; the record is what the reactivation restores */ }
 
@@ -66,8 +66,8 @@ public sealed class AppRestoreFacts
 
         var id = new NeuronId(new BrainId("owner"), IntoChat.Host.Primitives.AppGrainType.Name, IntoChat.Host.Primitives.AppRef.Of(new BrainId("owner"), "uikit").Key);
         var app = os.Get<IApp>(id);
-        var bundle = new AppBundle("uikit", "1.0.0", new AppManifest("UI Kit", "Retired UI Kit", [], [], []), "spec", [], "IntoChat.Apps.UiKit.UiKitApp, IntoChat.Apps");
-        var origin = new AppOrigin(ShippedApps.Publisher, new AppSource.Shipped(), "uikit", "1.0.0");
+        var bundle = new SoftwareAppPackage("uikit", "1.0.0", new SoftwareScreenSpec("UI Kit", "Retired UI Kit", [], [], []), "spec", [], "IntoChat.Apps.UiKit.UiKitApp, IntoChat.Apps");
+        var origin = new AppOrigin(BuiltInSoftware.Publisher, new AppSource.Shipped(), "uikit", "1.0.0");
         try { await app.Import(bundle, origin); }
         catch (InvalidOperationException) { /* persisted state before retirement */ }
 
@@ -101,10 +101,10 @@ public sealed class AppRestoreFacts
         await using var os = TestHost.Local(o => o.Services = services.BuildServiceProvider()).Register<AppNeuron>();
 
         // 1. Active shipped root app ("ino") with missing compiled type must still fail restore loudly.
-        var rootId = new NeuronId(new BrainId("owner"), IntoChat.Host.Primitives.AppGrainType.Name, IntoChat.Host.Primitives.AppRef.Of(new BrainId("owner"), ShippedApps.Ino).Key);
+        var rootId = new NeuronId(new BrainId("owner"), IntoChat.Host.Primitives.AppGrainType.Name, IntoChat.Host.Primitives.AppRef.Of(new BrainId("owner"), BuiltInSoftware.Ino).Key);
         var rootApp = os.Get<IApp>(rootId);
-        var rootBundle = new AppBundle(ShippedApps.Ino, "1.0.0", new AppManifest("Ino", "Root agent", [], [], []), "spec", [], "Missing.InoApp, Missing");
-        var rootOrigin = new AppOrigin(ShippedApps.Publisher, new AppSource.Shipped(), ShippedApps.Ino, "1.0.0");
+        var rootBundle = new SoftwareAppPackage(BuiltInSoftware.Ino, "1.0.0", new SoftwareScreenSpec("Ino", "Root agent", [], [], []), "spec", [], "Missing.InoApp, Missing");
+        var rootOrigin = new AppOrigin(BuiltInSoftware.Publisher, new AppSource.Shipped(), BuiltInSoftware.Ino, "1.0.0");
         try { await rootApp.Import(rootBundle, rootOrigin); }
         catch (InvalidOperationException) { /* persisted state */ }
 
@@ -124,8 +124,8 @@ public sealed class AppRestoreFacts
         // 2. User-edited os-origin app with missing compiled type must still fail restore loudly.
         var editedId = new NeuronId(new BrainId("owner"), IntoChat.Host.Primitives.AppGrainType.Name, IntoChat.Host.Primitives.AppRef.Of(new BrainId("owner"), "uikit").Key);
         var editedApp = os.Get<IApp>(editedId);
-        var editedBundle = new AppBundle("uikit", "1.0.0", new AppManifest("UI Kit", "Edited copy", [], [], []), "spec", [], "IntoChat.Apps.UiKit.UiKitApp, IntoChat.Apps");
-        var editedOrigin = new AppOrigin(ShippedApps.Publisher, new AppSource.Shipped(), "uikit", "1.0.0");
+        var editedBundle = new SoftwareAppPackage("uikit", "1.0.0", new SoftwareScreenSpec("UI Kit", "Edited copy", [], [], []), "spec", [], "IntoChat.Apps.UiKit.UiKitApp, IntoChat.Apps");
+        var editedOrigin = new AppOrigin(BuiltInSoftware.Publisher, new AppSource.Shipped(), "uikit", "1.0.0");
         try { await editedApp.Import(editedBundle, editedOrigin); }
         catch (InvalidOperationException) { /* persisted state */ }
         try { await editedApp.Rollback("1.0.0"); }

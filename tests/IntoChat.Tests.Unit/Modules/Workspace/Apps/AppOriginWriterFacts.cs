@@ -6,9 +6,9 @@ namespace IntoChat.Modules.Apps.Tests.Unit.Apps;
 // ShippedApps.Is trusts Origin and Edited: an app-kind caller can never set either through Import or Replace.
 public sealed class AppOriginWriterFacts
 {
-    private static readonly AppOrigin Shipped = new(ShippedApps.Publisher, new AppSource.Shipped(), "notes", "1.0.0");
+    private static readonly AppOrigin Shipped = new(BuiltInSoftware.Publisher, new AppSource.Shipped(), "notes", "1.0.0");
 
-    private static AppBundle Bundle() => new("notes", "1.0.0", new AppManifest("Notes", "Keep notes", [], [], []), "spec", [], "Missing.Notes, Missing");
+    private static SoftwareAppPackage Bundle() => new("notes", "1.0.0", new SoftwareScreenSpec("Notes", "Keep notes", [], [], []), "spec", [], "Missing.Notes, Missing");
 
     [Theory]
     [InlineData("import")]

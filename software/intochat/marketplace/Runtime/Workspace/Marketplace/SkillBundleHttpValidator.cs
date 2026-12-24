@@ -20,14 +20,14 @@ internal static class SkillBundleHttpValidator
         return buffer.ToArray();
     }
 
-    internal static (SkillBundle? Bundle, string? ExpectedDigest, IResult? Error) DeserializeAndVerify(byte[] payload)
+    internal static (SoftwareSkillPackage? Bundle, string? ExpectedDigest, IResult? Error) DeserializeAndVerify(byte[] payload)
     {
-        SkillBundle? bundle;
-        try { bundle = JsonSerializer.Deserialize(payload, MarketplaceContractsJson.Default.SkillBundle); }
+        SoftwareSkillPackage? bundle;
+        try { bundle = JsonSerializer.Deserialize(payload, MarketplaceContractsJson.Default.SoftwareSkillPackage); }
         catch (JsonException) { return (null, null, Results.BadRequest("Malformed SkillBundle JSON.")); }
 
         if (bundle?.Manifest is null) { return (null, null, Results.BadRequest("SkillBundle or Manifest is missing.")); }
-        var expectedDigest = SkillBundle.ComputeDigest(
+        var expectedDigest = SoftwareSkillPackage.ComputeDigest(
             bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs,
             bundle.Expertise, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules);
         if (string.IsNullOrWhiteSpace(bundle.Sha256)

@@ -11,9 +11,9 @@ internal sealed partial class PublishedRelease
 
     public AppPublicationRef Reference { get; }
     public DateTimeOffset PublishedAt { get; }
-    public AppManifest Manifest { get; }
+    public SoftwareScreenSpec Manifest { get; }
     public string? Preview { get; }
-    public AppBundle Bundle { get; }
+    public SoftwareAppPackage Bundle { get; }
 
     public string Publisher => Reference.Publisher;
     public AppSource.Brain Source => Reference.Source;
@@ -21,7 +21,7 @@ internal sealed partial class PublishedRelease
     public string Version => Reference.Version;
     public string Digest => Reference.Digest;
 
-    public PublishedRelease(AppPublication publication, AppBundle bundle)
+    public PublishedRelease(AppPublication publication, SoftwareAppPackage bundle)
     {
         ArgumentNullException.ThrowIfNull(publication);
         ArgumentNullException.ThrowIfNull(bundle);
@@ -33,7 +33,7 @@ internal sealed partial class PublishedRelease
         Bundle = bundle with { Files = new Dictionary<string, string>(bundle.Files, StringComparer.Ordinal) };
     }
 
-    private static void ValidatePublication(AppPublication publication, AppBundle bundle)
+    private static void ValidatePublication(AppPublication publication, SoftwareAppPackage bundle)
     {
         if (!IsValidDigest(publication.Reference.Digest))
         {
@@ -56,14 +56,14 @@ internal sealed partial class PublishedRelease
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(appName);
 
-        var bundle = new AppBundle(appName, version.Version, version.Manifest, version.Spec, new Dictionary<string, string>(version.Files, StringComparer.Ordinal));
+        var bundle = new SoftwareAppPackage(appName, version.Version, version.Manifest, version.Spec, new Dictionary<string, string>(version.Files, StringComparer.Ordinal));
         var digest = AppPublicationDigest.Of(bundle);
         var preview = TruncatePreview(bundle.Files.GetValueOrDefault("preview.txt"));
         var reference = new AppPublicationRef(publisher, source, appName, version.Version, digest);
         return new PublishedRelease(new AppPublication(reference, version.SavedAt, version.Manifest, preview), bundle);
     }
 
-    public static PublishedRelease FromBundle(AppBundle bundle, string publisher, AppSource.Brain source, DateTimeOffset publishedAt)
+    public static PublishedRelease FromBundle(SoftwareAppPackage bundle, string publisher, AppSource.Brain source, DateTimeOffset publishedAt)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         ArgumentException.ThrowIfNullOrWhiteSpace(publisher);
@@ -117,7 +117,7 @@ internal sealed partial class PublishedRelease
     }
 
     public static bool IsReceiptMatching(
-        AppInstallReceipt receipt, AppOrigin? origin, AppBundle bundle, string expectedTargetName, string expectedAccountId)
+        AppInstallReceipt receipt, AppOrigin? origin, SoftwareAppPackage bundle, string expectedTargetName, string expectedAccountId)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         ArgumentNullException.ThrowIfNull(bundle);

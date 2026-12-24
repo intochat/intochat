@@ -16,9 +16,9 @@ public sealed record AuthoredCapability(
     string AppId,
     string? Handle,
     string Title,
-    AppManifest Manifest,
-    AppBundle Bundle,
-    SkillBundle? Skill = null)
+    SoftwareScreenSpec Manifest,
+    SoftwareAppPackage Bundle,
+    SoftwareSkillPackage? Skill = null)
 {
     public CapabilityArtifactRef Artifact() => new($"authored/{AppId}", Kind, Bundle.Version);
 }
@@ -34,7 +34,7 @@ public static class AppAuthoringService
         if (!result.Succeeded) { throw new InvalidDataException(result.Error ?? "Invalid specialist."); }
         var manifest = result.Manifest!;
         var id = result.AppId!;
-        var bundle = new AppBundle(id, "1.0.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
+        var bundle = new SoftwareAppPackage(id, "1.0.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
         return new(AuthoredCapabilityKind.Specialist, id, result.Handle, result.Title ?? manifest.Title, manifest, bundle);
     }
 
@@ -46,14 +46,14 @@ public static class AppAuthoringService
         if (!result.Succeeded) { throw new InvalidDataException(result.Error ?? "Invalid SKILL.md."); }
         var manifest = result.Manifest!;
         var id = result.AppId!;
-        var bundle = new AppBundle(id, "1.0.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
+        var bundle = new SoftwareAppPackage(id, "1.0.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
         var pub = (brainId ?? "local").Trim().ToLowerInvariant();
         var skillId = $"{pub}/{id.Trim().ToLowerInvariant()}";
-        ExperienceBehaviorScript[] scripts = [new(id, "// SKILL.md authored instructions are represented by the agent manifest.")];
-        var skillManifest = new SkillManifest(skillId, pub, "1.0.0", manifest.Title, manifest.Description, manifest.Icon ?? "sparkles",
+        SoftwareBehaviorScript[] scripts = [new(id, "// SKILL.md authored instructions are represented by the agent manifest.")];
+        var skillManifest = new SoftwareSkillManifest(skillId, pub, "1.0.0", manifest.Title, manifest.Description, manifest.Icon ?? "sparkles",
             manifest.Category ?? "Skills", [], 0, 0, 0, scripts.Length, 0, 0L, string.Empty, DateTimeOffset.UtcNow);
-        var digest = SkillBundle.ComputeDigest(skillManifest, [], [], new GiExportedExpertisePack(skillId, 0, [], []), scripts, []);
-        var skill = new SkillBundle(skillManifest with { Sha256 = digest }, [], [], new(skillId, 0, [], []), scripts, [],
+        var digest = SoftwareSkillPackage.ComputeDigest(skillManifest, [], [], new GiExportedExpertisePack(skillId, 0, [], []), scripts, []);
+        var skill = new SoftwareSkillPackage(skillManifest with { Sha256 = digest }, [], [], new(skillId, 0, [], []), scripts, [],
             new(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, 0, 0, DateTimeOffset.UtcNow, string.Empty, string.Empty), string.Empty, digest);
         return new(AuthoredCapabilityKind.Skill, id, result.Handle, result.Title ?? manifest.Title, manifest, bundle, skill);
     }
@@ -64,18 +64,18 @@ public static class AppAuthoringService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(skillId);
         var id = skillId.Contains('/', StringComparison.Ordinal) ? skillId[(skillId.LastIndexOf('/') + 1)..] : skillId;
-        var manifest = new AppManifest(string.IsNullOrWhiteSpace(title) ? id : title, summary ?? string.Empty, [], [], [], Category: "Skills",
+        var manifest = new SoftwareScreenSpec(string.IsNullOrWhiteSpace(title) ? id : title, summary ?? string.Empty, [], [], [], Category: "Skills",
             Agent: new AppAgent(summary ?? string.Empty));
-        var bundle = new AppBundle(id, "1.0.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
+        var bundle = new SoftwareAppPackage(id, "1.0.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
         var cleanPub = publisher.Trim().ToLowerInvariant();
         var canonicalSkillId = $"{cleanPub}/{id.Trim().ToLowerInvariant()}";
-        ExperienceBehaviorScript[] scripts = [new(skillId, csharpSource)];
-        ExperienceFeatureFile[] features = string.IsNullOrWhiteSpace(featureText) ? [] : [new("scenario.feature", featureText)];
-        var skillManifest = new SkillManifest(canonicalSkillId, cleanPub, "1.0.0", manifest.Title, manifest.Description, "sparkles", "Skills",
+        SoftwareBehaviorScript[] scripts = [new(skillId, csharpSource)];
+        SoftwareFeatureFile[] features = string.IsNullOrWhiteSpace(featureText) ? [] : [new("scenario.feature", featureText)];
+        var skillManifest = new SoftwareSkillManifest(canonicalSkillId, cleanPub, "1.0.0", manifest.Title, manifest.Description, "sparkles", "Skills",
             requiredContracts ?? [], 0, 0, 0, scripts.Length, features.Length, 0L, string.Empty, DateTimeOffset.UtcNow,
             screenAppKeys is { Length: > 0 } ? screenAppKeys : null, 0);
-        var digest = SkillBundle.ComputeDigest(skillManifest, [], [], null, scripts, features);
-        var skill = new SkillBundle(skillManifest with { Sha256 = digest }, [], [], null, scripts, features,
+        var digest = SoftwareSkillPackage.ComputeDigest(skillManifest, [], [], null, scripts, features);
+        var skill = new SoftwareSkillPackage(skillManifest with { Sha256 = digest }, [], [], null, scripts, features,
             new(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, features.Length, features.Length, DateTimeOffset.UtcNow, string.Empty, string.Empty),
             string.Empty, digest);
         return new(AuthoredCapabilityKind.Skill, id, null, manifest.Title, manifest, bundle, skill);
@@ -83,10 +83,11 @@ public static class AppAuthoringService
 
     public static async Task<AuthoredCapability> AuthorFromDirectoryAsync(
         string directoryPath, string? publisherOverride = null, string? versionOverride = null,
-        ISkillPackager? verifier = null, CancellationToken ct = default)
+        CancellationToken ct = default)
     {
         var skill = await SkillDirectoryPackager.PackDirectoryAsync(directoryPath, publisherOverride, versionOverride, ct).ConfigureAwait(false);
-        if (verifier is not null && await verifier.VerifyAsync(skill, ct).ConfigureAwait(false) is { Passed: false } scan)
+        var scan = IntoChat.Modules.Apps.BundlePrivacyAndSafetyScanner.Scan(skill, requireSigned: false, requireFeatureFiles: false);
+        if (!scan.Passed)
         {
             throw new InvalidDataException($"Skill directory '{directoryPath}' failed verification: {string.Join("; ", scan.Findings)}");
         }
@@ -94,9 +95,9 @@ public static class AppAuthoringService
         var id = skill.Manifest.SkillId.Contains('/', StringComparison.Ordinal)
             ? skill.Manifest.SkillId[(skill.Manifest.SkillId.LastIndexOf('/') + 1)..]
             : skill.Manifest.SkillId;
-        var manifest = new AppManifest(skill.Manifest.Title, skill.Manifest.Summary, [], [], [], skill.Manifest.Icon,
+        var manifest = new SoftwareScreenSpec(skill.Manifest.Title, skill.Manifest.Summary, [], [], [], skill.Manifest.Icon,
             Category: skill.Manifest.Category, Agent: new AppAgent(skill.Manifest.Summary));
-        var bundle = new AppBundle(id, skill.Manifest.Version, manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
+        var bundle = new SoftwareAppPackage(id, skill.Manifest.Version, manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
         return new(AuthoredCapabilityKind.Skill, id, null, skill.Manifest.Title, manifest, bundle, skill);
     }
 
@@ -121,13 +122,13 @@ public static class AppAuthoringService
             ops = [new AppOperation("open", "Open the app screen."), new AppOperation("act", "Handle an interactive UI signal.")];
         }
 
-        var manifest = new AppManifest(cleanTitle, cleanDescription, ops, [], [], Icon: "sparkles", Category: "Apps");
+        var manifest = new SoftwareScreenSpec(cleanTitle, cleanDescription, ops, [], [], Icon: "sparkles", Category: "Apps");
         var scriptCode = string.IsNullOrWhiteSpace(csharpSource) ? BuildReactiveAppScript(slug, cleanTitle, cleanDescription) : csharpSource;
         var files = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [$"scripts/{slug}.cs"] = scriptCode,
         };
-        var bundle = new AppBundle(slug, "1.0.0", manifest, cleanDescription, files);
+        var bundle = new SoftwareAppPackage(slug, "1.0.0", manifest, cleanDescription, files);
         return new(AuthoredCapabilityKind.App, slug, null, cleanTitle, manifest, bundle);
     }
 

@@ -69,7 +69,7 @@ internal static class CoreScreenToolFactory
                     var authored = AppAuthoringService.AuthorApp(appId, title, csharpSource, description, operations);
                     var resolvedBrain = string.IsNullOrWhiteSpace(brainId) ? new BrainId("owner") : new BrainId(brainId);
                     var appKey = IntoChat.Host.Primitives.AppRef.Of(resolvedBrain, authored.AppId).Key;
-                    var bundleJson = RuntimeProtocol.SerializeToElement(authored.Bundle, typeof(AppBundle)).GetRawText();
+                    var bundleJson = RuntimeProtocol.SerializeToElement(authored.Bundle, typeof(SoftwareAppPackage)).GetRawText();
                     var importArgs = $"{{\"bundle\":{bundleJson}}}";
                     try
                     {

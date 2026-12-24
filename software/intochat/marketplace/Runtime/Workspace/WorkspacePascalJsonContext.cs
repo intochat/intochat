@@ -32,5 +32,4 @@ internal sealed record FlutterJsonRpcParamsWire(
 [JsonSerializable(typeof(StudioDocumentUpdatedWire))]
 [JsonSerializable(typeof(FlutterJsonRpcWire))]
 [JsonSerializable(typeof(LivePoint), TypeInfoPropertyName = "UiLivePoint")]
-[JsonSerializable(typeof(ExperienceStoreState))]
 internal sealed partial class WorkspacePascalJsonContext : JsonSerializerContext;

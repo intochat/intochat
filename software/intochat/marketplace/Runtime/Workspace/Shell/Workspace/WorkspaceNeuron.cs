@@ -182,7 +182,7 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
         if (matchedName is null) { return false; }
 
         var appKey = AppRef.Of(Id.Brain, matchedName).Key;
-        return ShippedApps.Is(await (proxies is not null ? proxies.Get<IApp>(PlainNeuronContracts.IdOf(typeof(IApp), appKey)) : Brain.Get<IApp>(PlainNeuronContracts.IdOf(typeof(IApp), appKey))).Read(), matchedName);
+        return BuiltInSoftware.Is(await (proxies is not null ? proxies.Get<IApp>(PlainNeuronContracts.IdOf(typeof(IApp), appKey)) : Brain.Get<IApp>(PlainNeuronContracts.IdOf(typeof(IApp), appKey))).Read(), matchedName);
     }
 
     private void ValidateApplyInput(WorkspaceUpdate next, string operationId)

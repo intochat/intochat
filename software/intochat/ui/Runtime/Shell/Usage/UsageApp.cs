@@ -71,7 +71,7 @@ public sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
 
     private ICompute? Compute => Context.ClassOf("ui.compute") is not null ? Brain.Get<ICompute>("compute") : null;
 
-    public static AppBundle Bundle => AppBundle.FromScreen<UsageApp>(
+    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<UsageApp>(
         "usage",
         "1.0.0",
         description: "This brain's compute spending over the last 30 days.",

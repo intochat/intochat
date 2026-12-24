@@ -26,7 +26,7 @@ public sealed class OnboardingScreen : WorkbenchScreenBase<OnboardingState>
             services?.GetService<IEnumerable<ILocalRuntime>>());
     }
 
-    public static AppBundle Bundle => AppBundle.FromScreen<OnboardingScreen>(
+    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<OnboardingScreen>(
         AppName,
         "1.0.0",
         description: "Configure intelligence providers, local models, and personal mesh or cloud sync.",

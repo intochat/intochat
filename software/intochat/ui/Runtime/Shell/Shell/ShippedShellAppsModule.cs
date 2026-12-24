@@ -29,7 +29,7 @@ public sealed partial class ShellModule
 
     private sealed class ShippedInoBehaviorSeeder(
         ILogger<ShippedInoBehaviorSeeder> logger,
-        IEnumerable<ShippedSkillRegistration>? extraSkills = null) : IDefaultBehaviorSeeder
+        IEnumerable<BuiltInSkillRegistration>? extraSkills = null) : IDefaultBehaviorSeeder
     {
         private static readonly string[] AutoMountedSkillIds =
         [
@@ -126,7 +126,7 @@ public sealed partial class ShellModule
         private async Task MountBundleScriptsAsync(
             IBehaviorHost host,
             Dictionary<string, BehaviorScriptManifest> mounted,
-            SkillBundle bundle,
+            SoftwareSkillPackage bundle,
             Func<string, ISkill?>? skillResolver,
             CancellationToken ct)
         {

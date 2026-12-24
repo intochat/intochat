@@ -56,7 +56,7 @@ public sealed class AppOpenFacts
     {
         var id = new NeuronId(new BrainId("owner"), IntoChat.Host.Primitives.AppGrainType.Name, IntoChat.Host.Primitives.AppRef.Of(new BrainId("owner"), "notes").Key);
         var app = os.Get<IApp>(id);
-        var bundle = new AppBundle("notes", "1.0.0", new AppManifest("Notes", "Keep notes", [], [], []), "spec", [], "Missing.Notes, Missing");
+        var bundle = new SoftwareAppPackage("notes", "1.0.0", new SoftwareScreenSpec("Notes", "Keep notes", [], [], []), "spec", [], "Missing.Notes, Missing");
         try { await app.Import(bundle); }
         catch (InvalidOperationException) { /* the unit host has no program runtime; the record the request reads is still written */ }
         return app;

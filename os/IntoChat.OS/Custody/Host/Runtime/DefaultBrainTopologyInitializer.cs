@@ -1,8 +1,7 @@
+using System.Collections.Concurrent;
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.Chat;
 using IntoChat.Host.Client;
-using IntoChat.Invocation;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,7 +9,8 @@ namespace IntoChat.Host.Runtime;
 
 public sealed class DefaultBrainTopologyInitializer(
     OsNeuronTypeCatalog catalog,
-    IServiceProvider services)
+    IServiceProvider services,
+    IEnumerable<IBrainTopologySeed>? seeds = null)
 {
     private sealed class WiringNode(BrainId brainId, WiringNode? parent)
     {
@@ -18,13 +18,29 @@ public sealed class DefaultBrainTopologyInitializer(
         public WiringNode? Parent { get; } = parent;
     }
 
+    private static readonly ConcurrentDictionary<string, IBrainTopologySeed> DefaultSeeds = new(StringComparer.Ordinal);
     private static readonly AsyncLocal<WiringNode?> s_wiringBrains = new();
     private readonly Lock _wiringLock = new();
     private readonly Dictionary<BrainId, Task> _orleansWireTasks = new();
 
-    static DefaultBrainTopologyInitializer()
+    public static void RegisterDefaultSeed(IBrainTopologySeed seed)
     {
-        RuntimeProtocol.Register(ChatJsonContext.Default);
+        ArgumentNullException.ThrowIfNull(seed);
+        DefaultSeeds[seed.RootNeuronType] = seed;
+    }
+
+    private IReadOnlyCollection<IBrainTopologySeed> ResolveSeeds()
+    {
+        var list = new Dictionary<string, IBrainTopologySeed>(DefaultSeeds, StringComparer.Ordinal);
+        if (seeds is not null)
+        {
+            foreach (var s in seeds)
+            {
+                if (s is not null) { list[s.RootNeuronType] = s; }
+            }
+        }
+
+        return list.Values;
     }
 
     public async ValueTask<IBrain> OpenAndWireOrleansBrainAsync(
@@ -114,18 +130,21 @@ public sealed class DefaultBrainTopologyInitializer(
 
     private async Task EnsureOrleansWiredCoreAsync(IBrain brain)
     {
-        var shelfId = ChatDefaults.ShelfId(brain.Id);
-        if (catalog.ResolveClass(ChatDefaults.ShelfNeuronType) is { } shelfClrType)
+        foreach (var seed in ResolveSeeds())
         {
-            var existing = await brain.GetSynapsesAsync(CancellationToken.None).ConfigureAwait(false);
-            var expected = ChatDefaults.SystemSynapses(brain.Id);
-            if (!HasAllSystemSynapses(existing, expected))
+            var rootId = seed.RootId(brain.Id);
+            if (catalog.ResolveClass(seed.RootNeuronType) is { } rootClrType)
             {
-                var hosted = catalog.CreateHostedNeuron(services, shelfId, shelfClrType);
-                await brain.MountAsync(hosted, CancellationToken.None).ConfigureAwait(false);
-                for (var i = 0; i < expected.Length; i++)
+                var existing = await brain.GetSynapsesAsync(CancellationToken.None).ConfigureAwait(false);
+                var expected = seed.SystemSynapses(brain.Id);
+                if (!HasAllSystemSynapses(existing, expected))
                 {
-                    await brain.ConnectAsync(expected[i], CancellationToken.None).ConfigureAwait(false);
+                    var hosted = catalog.CreateHostedNeuron(services, rootId, rootClrType);
+                    await brain.MountAsync(hosted, CancellationToken.None).ConfigureAwait(false);
+                    for (var i = 0; i < expected.Length; i++)
+                    {
+                        await brain.ConnectAsync(expected[i], CancellationToken.None).ConfigureAwait(false);
+                    }
                 }
             }
         }
@@ -136,11 +155,8 @@ public sealed class DefaultBrainTopologyInitializer(
         ArgumentNullException.ThrowIfNull(engineBrain);
         ArgumentNullException.ThrowIfNull(runtime);
 
-        var shelfId = ChatDefaults.ShelfId(engineBrain.Id);
-        if (catalog.ResolveClass(ChatDefaults.ShelfNeuronType) is not { } shelfClrType)
-        {
-            return;
-        }
+        var activeSeeds = ResolveSeeds();
+        if (activeSeeds.Count == 0) { return; }
 
         var previousSyncContext = SynchronizationContext.Current;
         if (previousSyncContext is not null)
@@ -150,20 +166,29 @@ public sealed class DefaultBrainTopologyInitializer(
 
         try
         {
-            if (!runtime.TryGetMountedNeuron(shelfId, out _))
+            foreach (var seed in activeSeeds)
             {
-                var hosted = catalog.CreateHostedNeuron(services, shelfId, shelfClrType);
-                engineBrain.MountAsync(hosted, CancellationToken.None).AsTask().GetAwaiter().GetResult();
-            }
-            else
-            {
-                engineBrain.RestoreNeuron(shelfId);
-            }
+                var rootId = seed.RootId(engineBrain.Id);
+                if (catalog.ResolveClass(seed.RootNeuronType) is not { } rootClrType)
+                {
+                    continue;
+                }
 
-            var synapses = ChatDefaults.SystemSynapses(engineBrain.Id);
-            for (var i = 0; i < synapses.Length; i++)
-            {
-                engineBrain.ConnectAsync(synapses[i], CancellationToken.None).AsTask().GetAwaiter().GetResult();
+                if (!runtime.TryGetMountedNeuron(rootId, out _))
+                {
+                    var hosted = catalog.CreateHostedNeuron(services, rootId, rootClrType);
+                    engineBrain.MountAsync(hosted, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+                }
+                else
+                {
+                    engineBrain.RestoreNeuron(rootId);
+                }
+
+                var synapses = seed.SystemSynapses(engineBrain.Id);
+                for (var i = 0; i < synapses.Length; i++)
+                {
+                    engineBrain.ConnectAsync(synapses[i], CancellationToken.None).AsTask().GetAwaiter().GetResult();
+                }
             }
         }
         finally

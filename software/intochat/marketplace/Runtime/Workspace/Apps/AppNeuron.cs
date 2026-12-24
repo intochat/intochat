@@ -85,9 +85,9 @@ internal sealed partial class AppNeuron(
     }
 
     public Task<AppSnapshot> Read() => Snapshot();
-    public Task<AppSnapshot> Create(AppManifest manifest, string spec) => Lifecycle.CreateAsync(manifest, spec);
+    public Task<AppSnapshot> Create(SoftwareScreenSpec manifest, string spec) => Lifecycle.CreateAsync(manifest, spec);
     internal Task<AppSnapshot> SaveSpec(string spec, Guid operationId) => Lifecycle.SaveSpecAsync(spec, operationId);
-    internal Task<AppSnapshot> SaveManifest(AppManifest manifest, Guid operationId) => Lifecycle.SaveManifestAsync(manifest, operationId);
+    internal Task<AppSnapshot> SaveManifest(SoftwareScreenSpec manifest, Guid operationId) => Lifecycle.SaveManifestAsync(manifest, operationId);
     public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => Lifecycle.ConfigureAsync(settings, connections);
 
     [IntoChat.Neurons.On]
@@ -215,12 +215,12 @@ internal sealed partial class AppNeuron(
     internal static bool IsParameterlessOpen(string operation, string input)
         => string.Equals(operation, OpenOperation, StringComparison.Ordinal) && input.Trim() is "" or "{}" or "null" or "\"\"";
 
-    public Task<AppSnapshot> Import(AppBundle bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => Installer.ImportAsync(bundle, origin, installation);
-    public Task<AppSnapshot> Replace(AppBundle bundle, AppOrigin? origin = null) => Installer.ReplaceAsync(bundle, origin);
-    public Task<AppBundle> Export() => Publisher.ExportAsync();
+    public Task<AppSnapshot> Import(SoftwareAppPackage bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => Installer.ImportAsync(bundle, origin, installation);
+    public Task<AppSnapshot> Replace(SoftwareAppPackage bundle, AppOrigin? origin = null) => Installer.ReplaceAsync(bundle, origin);
+    public Task<SoftwareAppPackage> Export() => Publisher.ExportAsync();
     public Task<AppSnapshot> Publish() => Publisher.PublishAsync();
-    public Task<AppBundle> ExportPublished() => Publisher.ExportPublishedAsync();
-    public Task<AppBundle> ExportRelease(string version, string digest) => Publisher.ExportReleaseAsync(version, digest);
+    public Task<SoftwareAppPackage> ExportPublished() => Publisher.ExportPublishedAsync();
+    public Task<SoftwareAppPackage> ExportRelease(string version, string digest) => Publisher.ExportReleaseAsync(version, digest);
 
     private bool IsOwnerInPerson() => Context.Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
     private AppPublisher? CapturePublisher() => Context.Caller is { For: { } person } caller && CallerRules.ActsFor(caller) is not null ? new AppPublisher(person.Account, caller.Brain.Value) : null;

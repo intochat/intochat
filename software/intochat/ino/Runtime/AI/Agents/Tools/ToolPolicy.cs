@@ -4,7 +4,7 @@ namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static class ToolPolicy
 {
-    public static string[] SourcesFor(AppManifest app, IReadOnlyDictionary<string, string>? boundSlots)
+    public static string[] SourcesFor(SoftwareScreenSpec app, IReadOnlyDictionary<string, string>? boundSlots)
     {
         ArgumentNullException.ThrowIfNull(app);
         if (app.Agent is null)
@@ -104,7 +104,7 @@ internal static class ToolPolicy
         return null;
     }
 
-    private static void AddBoundSlotSources(AppManifest app, IReadOnlyDictionary<string, string>? boundSlots, List<string> sources, HashSet<string> seen)
+    private static void AddBoundSlotSources(SoftwareScreenSpec app, IReadOnlyDictionary<string, string>? boundSlots, List<string> sources, HashSet<string> seen)
     {
         if (boundSlots is not { Count: > 0 })
         {

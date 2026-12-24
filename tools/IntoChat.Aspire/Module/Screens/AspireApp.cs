@@ -38,7 +38,7 @@ public sealed partial class AspireApp : Screen<AspireAppState>
         Clock = time ?? TimeProvider.System;
     }
 
-    public static AppBundle Bundle => AppBundle.FromScreen<AspireApp>(
+    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<AspireApp>(
         AppName,
         "1.0.0",
         description: "Built-in .NET Aspire operator dashboard for resources, distributed traces, structured logs, console logs, metrics, and Sovereign OS telemetry.",

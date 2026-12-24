@@ -23,7 +23,7 @@ internal static partial class MeshSkillBundleVerifier
 
     public static void VerifyDownloadedBundleBytes(byte[] rawBytes, string? expectedCasSha256, string expectedBundleSha256)
     {
-        if (rawBytes.LongLength == 0 || rawBytes.LongLength > SkillBundle.MaxBundleBytes)
+        if (rawBytes.LongLength == 0 || rawBytes.LongLength > SoftwareSkillPackage.MaxBundleBytes)
         {
             throw new InvalidDataException($"Skill bundle payload length {rawBytes.LongLength} violates (0, 20 MiB].");
         }
@@ -37,7 +37,7 @@ internal static partial class MeshSkillBundleVerifier
             }
         }
 
-        var bundle = JsonSerializer.Deserialize(rawBytes, MarketplaceContractsJson.Default.SkillBundle)
+        var bundle = JsonSerializer.Deserialize(rawBytes, MarketplaceContractsJson.Default.SoftwareSkillPackage)
             ?? throw new InvalidDataException("Shared skill bundle JSON deserialized to null.");
         if (bundle.Manifest is null) { throw new InvalidDataException("Shared skill bundle manifest is missing."); }
 
@@ -46,9 +46,9 @@ internal static partial class MeshSkillBundleVerifier
         ScanBundleSafety(bundle);
     }
 
-    private static void VerifyDigest(SkillBundle bundle, string expectedBundleSha256)
+    private static void VerifyDigest(SoftwareSkillPackage bundle, string expectedBundleSha256)
     {
-        var computed = SkillBundle.ComputeDigest(
+        var computed = SoftwareSkillPackage.ComputeDigest(
             bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs, bundle.Expertise, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules);
         var expected = expectedBundleSha256.Trim();
         if (!string.Equals(computed, expected, StringComparison.OrdinalIgnoreCase)
@@ -59,7 +59,7 @@ internal static partial class MeshSkillBundleVerifier
         }
     }
 
-    private static void VerifyEd25519Signatures(SkillBundle bundle)
+    private static void VerifyEd25519Signatures(SoftwareSkillPackage bundle)
     {
         var cert = bundle.EvalCertificate;
         if (cert is null || !string.Equals(cert.BundleSha256, bundle.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -85,7 +85,7 @@ internal static partial class MeshSkillBundleVerifier
         }
     }
 
-    private static (byte[] Pub, byte[] CertSig, byte[] BundleSig) DecodeSignatureBytes(SkillBundle bundle, EvalCertificate cert)
+    private static (byte[] Pub, byte[] CertSig, byte[] BundleSig) DecodeSignatureBytes(SoftwareSkillPackage bundle, EvalCertificate cert)
     {
         try
         {
@@ -120,7 +120,7 @@ internal static partial class MeshSkillBundleVerifier
         return verifier.VerifySignature(signature);
     }
 
-    private static void ScanBundleSafety(SkillBundle bundle)
+    private static void ScanBundleSafety(SoftwareSkillPackage bundle)
     {
         var findings = new List<string>();
         if (string.IsNullOrWhiteSpace(bundle.Manifest.SkillId) || !bundle.Manifest.SkillId.Contains('/', StringComparison.Ordinal))
@@ -138,7 +138,7 @@ internal static partial class MeshSkillBundleVerifier
         }
     }
 
-    private static void ScanExpertiseAndRules(SkillBundle bundle, List<string> findings)
+    private static void ScanExpertiseAndRules(SoftwareSkillPackage bundle, List<string> findings)
     {
         if (bundle.Expertise is { } exp)
         {
@@ -154,7 +154,7 @@ internal static partial class MeshSkillBundleVerifier
         }
     }
 
-    private static void ScanScriptsAndFeatures(SkillBundle bundle, List<string> findings)
+    private static void ScanScriptsAndFeatures(SoftwareSkillPackage bundle, List<string> findings)
     {
         foreach (var script in bundle.Scripts ?? [])
         {

@@ -6,32 +6,32 @@ internal static class MarketplaceAuthHelpers
 {
     public static Caller EnsureAuthenticatedCaller(ICallerAmbient? callerAmbient, string action)
     {
-        var caller = callerAmbient?.Current ?? throw new UnauthorizedAccessException($"Caller authentication is required to {action} Experiences.");
+        var caller = callerAmbient?.Current ?? throw new UnauthorizedAccessException($"Caller authentication is required to {action} Skills.");
         if (caller.Actor is Actor.Kernel or Actor.Module) { return caller; }
         if (caller.Actor is not Actor.Person person || string.IsNullOrWhiteSpace(person.Account) || string.IsNullOrWhiteSpace(caller.Brain.Value))
         {
-            throw new UnauthorizedAccessException($"Caller may not {action} Experiences.");
+            throw new UnauthorizedAccessException($"Caller may not {action} Skills.");
         }
         return caller;
     }
 
-    public static async Task EnsureExperienceWriteAuthorizedAsync(
-        ICallerAmbient? callerAmbient, FeatureCatalog? catalog, MarketplaceState state, string publisher, string experienceId, string action)
+    public static async Task EnsureSkillWriteAuthorizedAsync(
+        ICallerAmbient? callerAmbient, FeatureCatalog? catalog, MarketplaceState state, string publisher, string skillId, string action)
     {
         var caller = EnsureAuthenticatedCaller(callerAmbient, action);
         if (caller.Actor is Actor.Kernel or Actor.Module) { return; }
         if (await IsReservedPublisherAsync(catalog, publisher))
         {
-            throw new UnauthorizedAccessException($"{publisher} is a reserved publisher; only the platform kernel or module may {action} its Experiences.");
+            throw new UnauthorizedAccessException($"{publisher} is a reserved publisher; only the platform kernel or module may {action} its Skills.");
         }
-        if (experienceId.Trim().IndexOf('/') is > 0 and var slash && await IsReservedPublisherAsync(catalog, experienceId.Trim()[..slash]))
+        if (skillId.Trim().IndexOf('/') is > 0 and var slash && await IsReservedPublisherAsync(catalog, skillId.Trim()[..slash]))
         {
-            throw new UnauthorizedAccessException($"Experience '{experienceId}' targets a reserved publisher; only the platform kernel or module may {action} it.");
+            throw new UnauthorizedAccessException($"Skill '{skillId}' targets a reserved publisher; only the platform kernel or module may {action} it.");
         }
         if (caller.Actor is not Actor.Person person || !OwnsPublisher(state, person, caller.Brain.Value, publisher))
         {
             var account = (caller.Actor as Actor.Person)?.Account ?? string.Empty;
-            throw new UnauthorizedAccessException($"Caller '{account}' may not {action} Experiences under publisher '{publisher}'.");
+            throw new UnauthorizedAccessException($"Caller '{account}' may not {action} Skills under publisher '{publisher}'.");
         }
     }
 
@@ -40,7 +40,7 @@ internal static class MarketplaceAuthHelpers
         var normalized = publisher.Trim().TrimStart('@');
         if (string.Equals(normalized, "into-chat", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalized, "intochat", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(normalized, ShippedApps.Publisher, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(normalized, BuiltInSoftware.Publisher, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -87,7 +87,7 @@ internal static class MarketplaceAuthHelpers
             DisplayName = string.IsNullOrWhiteSpace(profile.DisplayName) ? normalizedHandle : profile.DisplayName.Trim(),
             Bio = profile.Bio ?? string.Empty,
             AvatarUrl = profile.AvatarUrl ?? string.Empty,
-            PublishedExperiences = profile.PublishedExperiences ?? [],
+            PublishedSkills = profile.PublishedSkills ?? [],
         };
         var next = (state.PublicProfiles ?? []).Where(p => !string.Equals(p.Handle, normalizedHandle, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(p.BrainId, clean.BrainId, StringComparison.Ordinal)).Append(clean)

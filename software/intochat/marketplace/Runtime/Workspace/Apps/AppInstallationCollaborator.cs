@@ -31,7 +31,7 @@ internal sealed partial class AppInstallationCollaborator(
 {
     private readonly AppSandboxDeployer _deployer = new(services, logger, clock, readState, appName, brainId, fullKey, isOwnerInPerson);
 
-    public async Task<AppSnapshot> ImportAsync(AppBundle bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null)
+    public async Task<AppSnapshot> ImportAsync(SoftwareAppPackage bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         if (bundle.Manifest is null) { throw new InvalidDataException("App manifest is required."); }
@@ -47,18 +47,18 @@ internal sealed partial class AppInstallationCollaborator(
     }
 
     private async Task<AppSnapshot?> TryResumeInstalledAsync(
-        AppState current, AppBundle bundle, AppOrigin? origin, AppInstallReceipt installation)
+        AppState current, SoftwareAppPackage bundle, AppOrigin? origin, AppInstallReceipt installation)
     {
         await ValidateInstallationAsync("Import", bundle, origin, installation).ConfigureAwait(true);
         if (current.Manifest is null || current.Installation != installation) { return null; }
         if (current.Edited || current.Status == AppStatus.Live) { return await snapshot().ConfigureAwait(true); }
-        var held = new AppBundle(appName(), current.Version, current.Manifest, current.Spec, new(current.Files, StringComparer.Ordinal));
+        var held = new SoftwareAppPackage(appName(), current.Version, current.Manifest, current.Spec, new(current.Files, StringComparer.Ordinal));
         await checkRules("Import", [new InstalledCopyIsUnchanged(held, installation)]).ConfigureAwait(true);
         return await LandAsync(current.Clone()).ConfigureAwait(true);
     }
 
     private async Task<AppSnapshot> PerformFreshImportAsync(
-        AppState current, AppBundle bundle, AppOrigin? origin, AppInstallReceipt? installation)
+        AppState current, SoftwareAppPackage bundle, AppOrigin? origin, AppInstallReceipt? installation)
     {
         await checkRules("Import", [new AppNameIsFree(appName(), current.Manifest)]).ConfigureAwait(true);
         var manifest = bundle.Manifest.Validated();
@@ -79,7 +79,7 @@ internal sealed partial class AppInstallationCollaborator(
         return await LandAsync(next).ConfigureAwait(true);
     }
 
-    public async Task<AppSnapshot> ReplaceAsync(AppBundle bundle, AppOrigin? origin = null)
+    public async Task<AppSnapshot> ReplaceAsync(SoftwareAppPackage bundle, AppOrigin? origin = null)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         if (bundle.Manifest is null) { throw new InvalidDataException("App manifest is required."); }
@@ -121,7 +121,7 @@ internal sealed partial class AppInstallationCollaborator(
     }
 
     private async Task<AppSnapshot> ApplyReplacementBundleAsync(
-        AppState current, AppBundle bundle, string spec, Dictionary<string, string> files, AppOrigin? origin)
+        AppState current, SoftwareAppPackage bundle, string spec, Dictionary<string, string> files, AppOrigin? origin)
     {
         var manifest = bundle.Manifest.Validated();
         var next = current.Clone();
@@ -177,7 +177,7 @@ internal sealed partial class AppInstallationCollaborator(
         return await snapshot().ConfigureAwait(true);
     }
 
-    private Task RequireBundleForAsync(string operation, AppBundle bundle)
+    private Task RequireBundleForAsync(string operation, SoftwareAppPackage bundle)
         => checkRules(operation, [new BundleNameIsValid(bundle.Name, appName()), new BundleVersionIsSemantic(bundle.Version)]);
 
     public async Task RestoreAsync()
@@ -234,7 +234,7 @@ internal sealed partial class AppInstallationCollaborator(
 
     public Task RemoveAppPrincipalAsync() => _deployer.RemoveAppPrincipalAsync();
 
-    private Task ValidateInstallationAsync(string operation, AppBundle bundle, AppOrigin? origin, AppInstallReceipt installation)
+    private Task ValidateInstallationAsync(string operation, SoftwareAppPackage bundle, AppOrigin? origin, AppInstallReceipt installation)
     {
         if (currentCaller() is not { For.Account: var account } caller || account != installation.AccountId || caller.Brain.Value != brainId())
         {

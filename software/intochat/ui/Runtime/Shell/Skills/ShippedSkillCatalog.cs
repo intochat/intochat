@@ -14,9 +14,9 @@ public static class ShippedSkillCatalog
             FindById(id) ?? All.FirstOrDefault(b => b.Manifest.SkillId.EndsWith("/" + id.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
-    private static readonly Lazy<IReadOnlyList<SkillBundle>> SeedBundlesCached = new(LoadSignedSeedBundles);
+    private static readonly Lazy<IReadOnlyList<SoftwareSkillPackage>> SeedBundlesCached = new(LoadSignedSeedBundles);
 
-    private static readonly Lazy<IReadOnlyList<SkillBundle>> MicroModelsCached = new(static () => MergeBundles(
+    private static readonly Lazy<IReadOnlyList<SoftwareSkillPackage>> MicroModelsCached = new(static () => MergeBundles(
         SeedBundlesCached.Value.Where(static b => b.CompiledHeads.Length > 0),
         LoadSafe(
             static () => CodebaseGuardianSkill.Bundle,
@@ -24,12 +24,12 @@ public static class ShippedSkillCatalog
             static () => MeetingZettelkastenSkill.Bundle,
             static () => SalesIcpQualifierSkill.Bundle)));
 
-    private static readonly Lazy<IReadOnlyList<SkillBundle>> CapabilityPacksCached = new(static () => MergeBundles(
+    private static readonly Lazy<IReadOnlyList<SoftwareSkillPackage>> CapabilityPacksCached = new(static () => MergeBundles(
         SeedBundlesCached.Value.Where(static b => b.CompiledHeads.Length == 0),
         LoadSafe(
             static () => LottieCreatorSkill.Bundle)));
 
-    private static IReadOnlyList<SkillBundle> LoadSignedSeedBundles()
+    private static IReadOnlyList<SoftwareSkillPackage> LoadSignedSeedBundles()
     {
         var skillsRoot = LocateSkillsRoot();
         if (skillsRoot is null)
@@ -37,7 +37,7 @@ public static class ShippedSkillCatalog
             return [];
         }
 
-        var loaded = new List<SkillBundle>();
+        var loaded = new List<SoftwareSkillPackage>();
         foreach (var seedFile in Directory.EnumerateFiles(skillsRoot, "*.skillbundle.json", SearchOption.AllDirectories)
             .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
         {
@@ -48,12 +48,12 @@ public static class ShippedSkillCatalog
         return loaded;
     }
 
-    private static void TryAddVerifiedSeed(string seedFile, List<SkillBundle> loaded)
+    private static void TryAddVerifiedSeed(string seedFile, List<SoftwareSkillPackage> loaded)
     {
         try
         {
             var json = File.ReadAllText(seedFile);
-            var bundle = JsonSerializer.Deserialize(json, MarketplaceContractsJson.Default.SkillBundle);
+            var bundle = JsonSerializer.Deserialize(json, MarketplaceContractsJson.Default.SoftwareSkillPackage);
             if (bundle?.Manifest is not null && SkillBundleSigning.VerifyBundleSignature(bundle, out _))
             {
                 loaded.Add(bundle);
@@ -65,7 +65,7 @@ public static class ShippedSkillCatalog
         }
     }
 
-    private static void AddUnseededDirectoryBundles(string skillsRoot, List<SkillBundle> loaded)
+    private static void AddUnseededDirectoryBundles(string skillsRoot, List<SoftwareSkillPackage> loaded)
     {
         var seen = new HashSet<string>(loaded.Select(static b => SkillSigningAndWeightCodec.NormalizeSkillId(b.Manifest.SkillId)), StringComparer.OrdinalIgnoreCase);
         foreach (var manifestFile in Directory.EnumerateFiles(skillsRoot, "skill.json", SearchOption.AllDirectories)
@@ -107,9 +107,9 @@ public static class ShippedSkillCatalog
         return null;
     }
 
-    private static IReadOnlyList<SkillBundle> MergeBundles(IEnumerable<SkillBundle> primary, IEnumerable<SkillBundle> fallback)
+    private static IReadOnlyList<SoftwareSkillPackage> MergeBundles(IEnumerable<SoftwareSkillPackage> primary, IEnumerable<SoftwareSkillPackage> fallback)
     {
-        var byId = new Dictionary<string, SkillBundle>(StringComparer.OrdinalIgnoreCase);
+        var byId = new Dictionary<string, SoftwareSkillPackage>(StringComparer.OrdinalIgnoreCase);
         foreach (var bundle in primary.Concat(fallback))
         {
             var id = SkillSigningAndWeightCodec.NormalizeSkillId(bundle.Manifest.SkillId);
@@ -122,9 +122,9 @@ public static class ShippedSkillCatalog
         return [.. byId.Values];
     }
 
-    private static IReadOnlyList<SkillBundle> LoadSafe(params Func<SkillBundle>[] factories)
+    private static IReadOnlyList<SoftwareSkillPackage> LoadSafe(params Func<SoftwareSkillPackage>[] factories)
     {
-        var loaded = new List<SkillBundle>(factories.Length);
+        var loaded = new List<SoftwareSkillPackage>(factories.Length);
         foreach (var factory in factories)
         {
             try
@@ -144,19 +144,19 @@ public static class ShippedSkillCatalog
         return loaded;
     }
 
-    private static readonly Lazy<IReadOnlyList<SkillBundle>> AllCached = new(static () =>
+    private static readonly Lazy<IReadOnlyList<SoftwareSkillPackage>> AllCached = new(static () =>
     [
         .. MicroModelsCached.Value,
         .. CapabilityPacksCached.Value,
     ]);
 
-    public static IReadOnlyList<SkillBundle> MicroModels => MicroModelsCached.Value;
+    public static IReadOnlyList<SoftwareSkillPackage> MicroModels => MicroModelsCached.Value;
 
-    public static IReadOnlyList<SkillBundle> CapabilityPacks => CapabilityPacksCached.Value;
+    public static IReadOnlyList<SoftwareSkillPackage> CapabilityPacks => CapabilityPacksCached.Value;
 
-    public static IReadOnlyList<SkillBundle> All => AllCached.Value;
+    public static IReadOnlyList<SoftwareSkillPackage> All => AllCached.Value;
 
-    public static SkillBundle? FindById(string skillId)
+    public static SoftwareSkillPackage? FindById(string skillId)
     {
         if (string.IsNullOrWhiteSpace(skillId))
         {
@@ -177,7 +177,7 @@ public static class ShippedSkillCatalog
         }
     }
 
-    public static void RegisterSkill(IServiceCollection services, SkillBundle bundle)
+    public static void RegisterSkill(IServiceCollection services, SoftwareSkillPackage bundle)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(bundle);
@@ -188,12 +188,12 @@ public static class ShippedSkillCatalog
         }
 
         var exists = services.Any(d =>
-            d.ServiceType == typeof(ShippedSkillRegistration)
-            && d.ImplementationInstance is ShippedSkillRegistration existing
+            d.ServiceType == typeof(BuiltInSkillRegistration)
+            && d.ImplementationInstance is BuiltInSkillRegistration existing
             && string.Equals(SkillSigningAndWeightCodec.NormalizeSkillId(existing.Bundle.Manifest.SkillId), skillId, StringComparison.OrdinalIgnoreCase));
         if (!exists)
         {
-            services.AddSingleton(new ShippedSkillRegistration(bundle));
+            services.AddSingleton(new BuiltInSkillRegistration(bundle));
         }
     }
 }

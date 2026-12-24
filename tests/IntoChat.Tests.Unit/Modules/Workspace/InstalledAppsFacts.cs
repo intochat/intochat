@@ -72,7 +72,7 @@ public sealed class InstalledAppsFacts
         }
     }
 
-    private static AppSnapshot SnapshotFor(string name, AppManifest manifest)
+    private static AppSnapshot SnapshotFor(string name, SoftwareScreenSpec manifest)
         => new(name, manifest, "", new(), new(), new(), "1.0.0", default, [], []);
 
     [Fact]
@@ -85,7 +85,7 @@ public sealed class InstalledAppsFacts
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly.ManifestModule.ModuleHandle);
 
         var brainId = new BrainId("local");
-        var (notesAppProxy, notesApp) = FakeAppProxy.Create(SnapshotFor("notes", new AppManifest(
+        var (notesAppProxy, notesApp) = FakeAppProxy.Create(SnapshotFor("notes", new SoftwareScreenSpec(
             Title: "Quick Notes",
             Description: "Personal scratchpad",
             Operations: [],
@@ -94,14 +94,14 @@ public sealed class InstalledAppsFacts
             Icon: "file-text",
             Category: "Workspace",
             Launch: AppLaunch.Windowed)));
-        var (headlessAppProxy, _) = FakeAppProxy.Create(SnapshotFor("bg-sync", new AppManifest(
+        var (headlessAppProxy, _) = FakeAppProxy.Create(SnapshotFor("bg-sync", new SoftwareScreenSpec(
             Title: "Background Sync",
             Description: "Headless worker",
             Operations: [],
             Settings: [],
             Slots: [],
             Headless: true)));
-        var (compiledInoAppProxy, compiledInoApp) = FakeAppProxy.Create(SnapshotFor("ino", new AppManifest(
+        var (compiledInoAppProxy, compiledInoApp) = FakeAppProxy.Create(SnapshotFor("ino", new SoftwareScreenSpec(
             Title: "Should Not Be Read",
             Description: "",
             Operations: [],

@@ -36,7 +36,7 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
 
     public TimeProvider? Time { get; set; }
 
-    public static AppBundle Bundle => AppBundle.FromScreen<TasksApp>(
+    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<TasksApp>(
         AppName,
         "2.0.0",
         description: "Plan and follow workspace tasks across Kanban board, list, and stage stepper.",

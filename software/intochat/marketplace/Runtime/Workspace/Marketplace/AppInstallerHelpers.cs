@@ -23,7 +23,7 @@ internal static class AppInstallerHelpers
            && (await directory.Membership(scope, person.Principal).ConfigureAwait(true))?.Role == Idn.MemberRole.Owner;
 
     public static async Task<(Dictionary<string, string>? Canonical, string? Refusal)> ResolveBindingsAsync(
-        IServiceProvider plain, string scope, AppManifest manifest, Dictionary<string, string>? bindings, CancellationToken ct)
+        IServiceProvider plain, string scope, SoftwareScreenSpec manifest, Dictionary<string, string>? bindings, CancellationToken ct)
     {
         if (bindings is not { Count: > 0 }) { return (null, null); }
         var connections = await SiloNeurons.Get<IConnectionRequests>(plain, IConnectionRequests.Key(scope)).ListConnections().WaitAsync(ct).ConfigureAwait(true);
@@ -77,35 +77,13 @@ internal static class AppInstallerHelpers
     }
 
     public static async Task RecordAppInstallationAsync(
-        IServiceProvider plain, string scope, AppBundle bundle, AppOrigin origin, Dictionary<string, string>? bindings, CancellationToken ct)
+        IServiceProvider plain, string scope, SoftwareAppPackage bundle, AppOrigin origin, Dictionary<string, string>? bindings, CancellationToken ct)
     {
         _ = origin;
         _ = bindings;
         if (plain.GetService(typeof(IBrainCasStore)) is IBrainCasStore cas)
         {
-            _ = await cas.PutContentAsync(new BrainId(scope), JsonSerializer.SerializeToUtf8Bytes(bundle, WorkspaceJsonContext.Default.AppBundle), ct).ConfigureAwait(true);
+            _ = await cas.PutContentAsync(new BrainId(scope), JsonSerializer.SerializeToUtf8Bytes(bundle, WorkspaceJsonContext.Default.SoftwareAppPackage), ct).ConfigureAwait(true);
         }
-    }
-
-    public static async Task<ExperienceInstallOutcome> WriteExperienceInstallationAsync(
-        IServiceProvider plain, Idn.IIdentity? directory, string scope, ExperienceBundle bundle, string approvedSha256,
-        Caller? activeCaller, string ownerOnlyMsg, CancellationToken ct)
-    {
-        var experienceId = bundle.Manifest.ExperienceId;
-        var computedSha = bundle.ComputeSha256();
-        if (!string.Equals(bundle.Sha256, computedSha, StringComparison.OrdinalIgnoreCase) || !string.Equals(bundle.Manifest.Sha256, computedSha, StringComparison.OrdinalIgnoreCase))
-        { return ExperienceInstallOutcome.Refused(experienceId, $"Experience bundle '{experienceId}' failed SHA-256 integrity verification."); }
-        if (string.IsNullOrWhiteSpace(approvedSha256)) { return ExperienceInstallOutcome.NeedsConsent(experienceId, computedSha, bundle.RequiredContracts ?? []); }
-        if (!string.Equals(approvedSha256.Trim(), computedSha, StringComparison.OrdinalIgnoreCase))
-        { return ExperienceInstallOutcome.Refused(experienceId, $"SHA-256 digest mismatch for '{experienceId}': approved '{approvedSha256}', expected '{computedSha}'."); }
-        if (directory is not null && !await IsOwnerAsync(directory, scope, activeCaller).ConfigureAwait(true))
-        { return ExperienceInstallOutcome.Refused(experienceId, ownerOnlyMsg); }
-        if (plain.GetService(typeof(IBrainCasStore)) is IBrainCasStore cas)
-        {
-            _ = await cas.PutContentAsync(new BrainId(scope), JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.ExperienceBundle), ct).ConfigureAwait(true);
-        }
-        return ExperienceInstallOutcome.Installed(experienceId, computedSha,
-            [.. (bundle.Scripts ?? []).Where(static s => !string.IsNullOrWhiteSpace(s.ScriptId)).Select(static s => s.ScriptId)],
-            [.. bundle.ScreenAppKeys ?? []], []);
     }
 }

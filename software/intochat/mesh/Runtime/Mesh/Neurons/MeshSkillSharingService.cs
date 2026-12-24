@@ -14,9 +14,9 @@ internal static class MeshSkillSharingService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(card.SkillId);
         ArgumentException.ThrowIfNullOrWhiteSpace(card.Sha256);
-        if (card.BundleSizeBytes < 0 || card.BundleSizeBytes > SkillBundle.MaxBundleBytes)
+        if (card.BundleSizeBytes < 0 || card.BundleSizeBytes > SoftwareSkillPackage.MaxBundleBytes)
         {
-            throw new InvalidDataException($"Shared skill '{card.SkillId}' exceeds the {SkillBundle.MaxBundleBytes}-byte (20 MiB) limit ({card.BundleSizeBytes} bytes).");
+            throw new InvalidDataException($"Shared skill '{card.SkillId}' exceeds the {SoftwareSkillPackage.MaxBundleBytes}-byte (20 MiB) limit ({card.BundleSizeBytes} bytes).");
         }
 
         if (string.IsNullOrWhiteSpace(card.BundleJsonBase64)) { return (card, null); }
@@ -34,7 +34,7 @@ internal static class MeshSkillSharingService
         byte[] rawBytes;
         try { rawBytes = Convert.FromBase64String(card.BundleJsonBase64!); }
         catch (FormatException ex) { throw new InvalidDataException($"Shared skill '{card.SkillId}' carries invalid Base64 bundle JSON: {ex.Message}", ex); }
-        if (rawBytes.LongLength > SkillBundle.MaxBundleBytes)
+        if (rawBytes.LongLength > SoftwareSkillPackage.MaxBundleBytes)
         {
             throw new InvalidDataException($"Shared skill '{card.SkillId}' decoded bundle exceeds 20 MiB ({rawBytes.LongLength} bytes).");
         }
@@ -105,7 +105,7 @@ internal static class MeshSkillSharingService
         using var localKey = trustStore.ExportLocalSigningKeyCopy();
         return CapabilityGrantVerifier.MintGrant(
             grantId, localBrain, localKey, peer.PeerId, Convert.FromBase64String(peer.PeerSigningSpkiBase64),
-            scopes, Math.Max(peer.MaxStorageBytes, SkillBundle.MaxBundleBytes), Math.Max(60, peer.MaxRequestsPerMinute),
+            scopes, Math.Max(peer.MaxStorageBytes, SoftwareSkillPackage.MaxBundleBytes), Math.Max(60, peer.MaxRequestsPerMinute),
             now.AddMinutes(-1), now.AddMinutes(10), Math.Max(0, revocationEpoch));
     }
 

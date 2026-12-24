@@ -42,7 +42,7 @@ internal static partial class BundleSafetyRules
         }
     }
 
-    public static void ScanScript(ExperienceBehaviorScript script, string[] requiredContracts, List<string> findings)
+    public static void ScanScript(SoftwareBehaviorScript script, string[] requiredContracts, List<string> findings)
     {
         var label = $"script:{script.ScriptId}";
         var src = script.Source ?? string.Empty;

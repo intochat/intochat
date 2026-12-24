@@ -4,7 +4,6 @@ using IntoChat.Contracts;
 using IntoChat.Host.Orleans;
 using IntoChat.Kernel;
 using IntoChat.Modules.Mcp;
-using IntoChat.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

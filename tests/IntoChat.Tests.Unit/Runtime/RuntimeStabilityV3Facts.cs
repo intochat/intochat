@@ -10,16 +10,16 @@ namespace IntoChat.Tests.Unit.Runtime;
 public sealed class RuntimeStabilityV3Facts
 {
     [Fact]
-    public void ExperienceIndexEntry_has_Orleans_GenerateSerializer_and_property_Ids()
+    public void SkillIndexEntry_has_Orleans_GenerateSerializer_and_property_Ids()
     {
-        var type = typeof(ExperienceIndexEntry);
+        var type = typeof(SkillIndexEntry);
         Assert.NotNull(type.GetCustomAttribute<GenerateSerializerAttribute>());
 
         var props = new[]
         {
-            (nameof(ExperienceIndexEntry.Manifest), 0u),
-            (nameof(ExperienceIndexEntry.CasHash), 1u),
-            (nameof(ExperienceIndexEntry.Digest), 2u),
+            (nameof(SkillIndexEntry.Manifest), 0u),
+            (nameof(SkillIndexEntry.CasHash), 1u),
+            (nameof(SkillIndexEntry.Digest), 2u),
         };
 
         foreach (var (name, expectedId) in props)

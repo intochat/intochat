@@ -34,7 +34,7 @@ public static class OperatingSystemHosting
             .WithHttpIdentity();
         if (profile.ShellEnabled && os.ShowsShortNames)
         {
-            os = os.AddDevShell();
+            os = os.AddDevUi();
         }
 
         return os.Resource;
@@ -88,7 +88,7 @@ public static class OperatingSystemHosting
             front.WithRollKernelCommand(builder, [.. kernels.Select(static k => k.Resource.Name)]);
         }
 
-        os.WithShellFront(builder.CreateResourceBuilder<IResourceWithEndpoints>(front.Resource));
+        os.WithUiFront(builder.CreateResourceBuilder<IResourceWithEndpoints>(front.Resource));
         return front;
     }
 

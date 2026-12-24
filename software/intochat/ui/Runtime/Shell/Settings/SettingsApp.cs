@@ -23,7 +23,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
     public const string DefaultMunclyCrmUrl = SettingsRules.DefaultMunclyCrmUrl;
     public const string MunclyMcpServerName = SettingsRules.MunclyMcpServerName;
     public const string FriendGrantsVariable = SettingsRules.FriendGrantsVariable;
-    public const string AppName = ShippedApps.Settings;
+    public const string AppName = BuiltInSoftware.Settings;
     public const string TogglePrefix = "app-toggle-";
     internal const string ConsentRefused = DevicesSettingsDomain.ConsentRefused;
 
@@ -80,7 +80,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
     internal static string SubScreenOf(string section, string? subPage) => SettingsCommandRouter.SubScreenOf(section, subPage);
     internal static (string? Section, string? SubPage) SplitSectionPath(string? raw) => SettingsCommandRouter.SplitSectionPath(raw);
 
-    public static AppBundle Bundle => AppBundle.FromScreen<SettingsApp>("settings", "2.1.0",
+    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<SettingsApp>("settings", "2.1.0",
         description: "Your preferences, AI models, connections, and workspace controls.",
         operations: [
             new("open", "Show Settings on the section requested (General when empty or unknown)."), new("read", "Publish the current preferences to {app}/preferences."),

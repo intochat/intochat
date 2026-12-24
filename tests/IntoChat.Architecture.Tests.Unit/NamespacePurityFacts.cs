@@ -37,6 +37,18 @@ public sealed partial class NamespacePurityFacts
         Path.Combine("src", "IntoChat.Runtime"),
         Path.Combine("src", "IntoChat.Aspire"),
         Path.Combine("tools", "IntoChat.Aspire", "AppHost", "Deployment"),
+        Path.Combine("tools", "IntoChat.Aspire", "Release"),
+        Path.Combine("tools", "IntoChat.Aspire", "AppHost", "Hosting", "Modules", "ArtCraft"),
+        Path.Combine("tools", "IntoChat.Aspire", "AppHost", "Hosting", "Modules", "CiRunners"),
+        Path.Combine("tools", "IntoChat.Aspire", "AppHost", "Hosting", "Modules", "DevContainers"),
+        Path.Combine("tools", "IntoChat.Aspire", "AppHost", "Hosting", "Modules", "Secrets"),
+        Path.Combine("tools", "IntoChat.Aspire", "AppHost", "Hosting", "Modules", "Web"),
+        Path.Combine("sdk", "IntoChat", "ModuleContracts"),
+        Path.Combine("sdk", "IntoChat", "Chat"),
+        Path.Combine("sdk", "IntoChat", "Memory"),
+        Path.Combine("os", "IntoChat.OS", "Provisioning", "Browser"),
+        Path.Combine("os", "IntoChat.OS", "Provisioning", "CiRunners"),
+        Path.Combine("os", "IntoChat.OS", "Provisioning", "Mcp", "Passenger"),
         Path.Combine("ui", "halium"),
     ];
 
@@ -151,6 +163,32 @@ public sealed partial class NamespacePurityFacts
         Assert.Null(sdkAssembly.GetType("IntoChat.Modules.ModuleDescriptor"));
         Assert.Null(sdkAssembly.GetType("IntoChat.Modules.ModuleAttribute"));
         Assert.Null(typeof(IMasterKeyCustody).Assembly.GetType("IntoChat.Host.Configuration.LocalRunDefaults"));
+
+        string[] retiredBundleAndAppTypes =
+        [
+            "IntoChat.Modules.Apps.ExperienceBundle",
+            "IntoChat.Modules.Apps.ExperienceManifest",
+            "IntoChat.Modules.Apps.IExperienceStore",
+            "IntoChat.Modules.Apps.SkillPackagerNeuron",
+            "IntoChat.Modules.Apps.ISkillPackager",
+            "IntoChat.Modules.Apps.CompiledApps",
+            "IntoChat.Modules.Apps.ICompiledApps",
+            "IntoChat.Modules.Apps.ShippedApps",
+            "IntoChat.Modules.Apps.AppBundle",
+            "IntoChat.Modules.Apps.AppManifest",
+            "IntoChat.Modules.Apps.SkillBundle",
+            "IntoChat.Modules.Apps.SkillManifest",
+            "IntoChat.Modules.ArtCraft.Aspire.Hosting.ArtCraftModuleHosting",
+            "IntoChat.Modules.Web.Aspire.Hosting.WebModuleHosting",
+            "IntoChat.CiRunners.Hosting.CiRunnerModuleHosting",
+            "IntoChat.AppHost.Hosting.Modules.Secrets.SecretsHostingExtensions",
+            "IntoChat.Aspire.Hosting.ShellDevHosting",
+        ];
+
+        foreach (var retired in retiredBundleAndAppTypes)
+        {
+            Assert.DoesNotContain(ProductionArchitecture.Types, t => string.Equals(t.FullName, retired, StringComparison.Ordinal));
+        }
 
         var softwareTypes = ProductionArchitecture.Types
             .Where(static t => t is { IsClass: true, IsAbstract: false } && typeof(ISoftware).IsAssignableFrom(t))

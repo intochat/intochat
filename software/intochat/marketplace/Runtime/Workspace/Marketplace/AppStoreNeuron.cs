@@ -96,7 +96,7 @@ internal sealed partial class AppStoreNeuron(
         return bundle is null && installed is null ? null : CatalogEntry.FromDetail(reference, listing, bundle, local).ToAppDetail(bundle is not null);
     }
 
-    private async Task<AppBundle?> TryReadReleaseBundleAsync(AppRef reference, bool exact, MarketplaceListing? listing)
+    private async Task<SoftwareAppPackage?> TryReadReleaseBundleAsync(AppRef reference, bool exact, MarketplaceListing? listing)
     {
         try
         {

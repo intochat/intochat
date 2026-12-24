@@ -104,14 +104,14 @@ public sealed class MarketplaceAndMeshSkillEndpointsIntegrationFacts
 
             // 3. Direct POST with unsigned or secret-leaking bundle is rejected (400) before UpsertSkill
             var raw = await File.ReadAllBytesAsync(outFile, Ct);
-            var parsed = JsonSerializer.Deserialize(raw, MarketplaceContractsJson.Default.SkillBundle)!;
+            var parsed = JsonSerializer.Deserialize(raw, MarketplaceContractsJson.Default.SoftwareSkillPackage)!;
             var unsignedBytes = JsonSerializer.SerializeToUtf8Bytes(
                 parsed with
                 {
                     PublisherSignatureBase64 = string.Empty,
                     EvalCertificate = parsed.EvalCertificate with { SignatureBase64 = string.Empty },
                 },
-                MarketplaceContractsJson.Default.SkillBundle);
+                MarketplaceContractsJson.Default.SoftwareSkillPackage);
             var (unsignedStatus, _) = await RealHttpPost($"{baseUrl}/api/marketplace/skills", unsignedBytes, "cli-secret-token", Ct);
             Assert.Equal(400, unsignedStatus);
             Assert.Single(marketplace.Upserted);
@@ -173,7 +173,7 @@ public sealed class MarketplaceAndMeshSkillEndpointsIntegrationFacts
 
         await using var app = builder.Build();
         app.UseMeshPortIsolation(meshPort);
-        MeshSkillEndpoints.Map(app, TimeProvider.System, SkillBundle.MaxBundleBytes);
+        MeshSkillEndpoints.Map(app, TimeProvider.System, SoftwareSkillPackage.MaxBundleBytes);
         await app.StartAsync(Ct);
 
         try
@@ -218,7 +218,7 @@ public sealed class MarketplaceAndMeshSkillEndpointsIntegrationFacts
                     PublisherSignatureBase64 = string.Empty,
                     EvalCertificate = guardian.EvalCertificate with { SignatureBase64 = string.Empty },
                 },
-                MarketplaceContractsJson.Default.SkillBundle);
+                MarketplaceContractsJson.Default.SoftwareSkillPackage);
             var unsignedCid = ShardCid.Compute(unsignedBytes);
             using (var resp = await PutSkillAsync(unsignedBytes))
             {
@@ -238,7 +238,7 @@ public sealed class MarketplaceAndMeshSkillEndpointsIntegrationFacts
             Assert.False(await shardStore.HasShardAsync(issuerBrain.Value, leakedCid, Ct));
 
             // 3. Valid signed safe bundle succeeds (201) and is stored in IMeshShardStore
-            var validBytes = JsonSerializer.SerializeToUtf8Bytes(guardian, MarketplaceContractsJson.Default.SkillBundle);
+            var validBytes = JsonSerializer.SerializeToUtf8Bytes(guardian, MarketplaceContractsJson.Default.SoftwareSkillPackage);
             var validCid = ShardCid.Compute(validBytes);
             using (var resp = await PutSkillAsync(validBytes))
             {
@@ -252,7 +252,7 @@ public sealed class MarketplaceAndMeshSkillEndpointsIntegrationFacts
         }
     }
 
-    private static byte[] CreateSignedSecretLeakingBundleBytes(SkillBundle baseBundle)
+    private static byte[] CreateSignedSecretLeakingBundleBytes(SoftwareSkillPackage baseBundle)
     {
         var (privKey, pubKey) = SkillBundleSigning.GenerateRandomKeyPair();
         var leakedUnsigned = baseBundle with
@@ -262,7 +262,7 @@ public sealed class MarketplaceAndMeshSkillEndpointsIntegrationFacts
                 Summary = "Leaked token sk-proj-secret1234567890abcdef and local path C:\\Users\\alice\\secrets.txt",
             },
         };
-        var leakedDigest = SkillBundle.ComputeDigest(
+        var leakedDigest = SoftwareSkillPackage.ComputeDigest(
             leakedUnsigned.Manifest,
             leakedUnsigned.CompiledHeads,
             leakedUnsigned.WeightBlobs,
@@ -278,7 +278,7 @@ public sealed class MarketplaceAndMeshSkillEndpointsIntegrationFacts
             },
             privKey,
             pubKey);
-        return JsonSerializer.SerializeToUtf8Bytes(leakedSigned, MarketplaceContractsJson.Default.SkillBundle);
+        return JsonSerializer.SerializeToUtf8Bytes(leakedSigned, MarketplaceContractsJson.Default.SoftwareSkillPackage);
     }
 
     private static int ReserveLoopbackPort()
@@ -326,20 +326,16 @@ public sealed class MarketplaceAndMeshSkillEndpointsIntegrationFacts
 
     private sealed class CapturingMarketplaceGrain : IMarketplace
     {
-        public List<SkillBundle> Upserted { get; } = [];
+        public List<SoftwareSkillPackage> Upserted { get; } = [];
 
         public Task<MarketplaceListing[]> List() => Task.FromResult<MarketplaceListing[]>([]);
         public Task<MarketplaceListing?> Read(string publisher, string name) => Task.FromResult<MarketplaceListing?>(null);
         public Task Upsert(MarketplaceListing listing) => Task.CompletedTask;
         public Task Remove(string publisher, string name) => Task.CompletedTask;
-        public Task<ExperienceManifest[]> ListExperiences() => Task.FromResult<ExperienceManifest[]>([]);
-        public Task<ExperienceBundle?> ReadExperience(string experienceId) => Task.FromResult<ExperienceBundle?>(null);
-        public Task UpsertExperience(ExperienceBundle bundle) => Task.CompletedTask;
-        public Task RemoveExperience(string experienceId) => Task.CompletedTask;
-        public Task<SkillManifest[]> ListSkills() => Task.FromResult(Upserted.Select(static b => b.Manifest).ToArray());
-        public Task<SkillBundle?> ReadSkill(string skillId) => Task.FromResult(Upserted.FirstOrDefault(b => b.Manifest.SkillId == skillId));
+        public Task<SoftwareSkillManifest[]> ListSkills() => Task.FromResult(Upserted.Select(static b => b.Manifest).ToArray());
+        public Task<SoftwareSkillPackage?> ReadSkill(string skillId) => Task.FromResult(Upserted.FirstOrDefault(b => b.Manifest.SkillId == skillId));
 
-        public Task UpsertSkill(SkillBundle bundle)
+        public Task UpsertSkill(SoftwareSkillPackage bundle)
         {
             Upserted.Add(bundle);
             return Task.CompletedTask;

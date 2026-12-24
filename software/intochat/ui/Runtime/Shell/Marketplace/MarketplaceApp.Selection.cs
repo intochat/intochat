@@ -22,7 +22,7 @@ public sealed partial class MarketplaceApp
     {
         if (TryMapTabToken(token, out var tab)) { return await LoadCatalogAsync(next with { Tab = tab }); }
         if (token.Contains(':', StringComparison.Ordinal)) { return await OpenPrefixedTokenAsync(next, token); }
-        if (token.Contains('/', StringComparison.Ordinal)) { return await SelectSkillOrExperienceAsync(await LoadCatalogAsync(next), token); }
+        if (token.Contains('/', StringComparison.Ordinal)) { return await SelectSkillCoreAsync(await LoadCatalogAsync(next), SkillIdentityMigration.NormalizeId(token)); }
         return await LoadCatalogAsync(next);
     }
 
@@ -31,7 +31,7 @@ public sealed partial class MarketplaceApp
         tab = token.Trim().ToLowerInvariant() switch
         {
             "apps" => "apps",
-            "skills" or "experiences" or "micro-models" => "skills",
+            "skills" or "micro-models" => "skills",
             "knowledge packs" or "knowledge-packs" or "knowledgepacks" or "packs" => "knowledge packs",
             _ => string.Empty,
         };
@@ -53,10 +53,6 @@ public sealed partial class MarketplaceApp
         if (token.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
         {
             return await SelectSkillCoreAsync(await LoadCatalogAsync(next with { Tab = "skills" }), SkillIdentityMigration.NormalizeId(token["skill:".Length..].Trim()));
-        }
-        if (token.StartsWith("experience:", StringComparison.OrdinalIgnoreCase))
-        {
-            return await SelectSkillOrExperienceAsync(await LoadCatalogAsync(next with { Tab = "skills" }), SkillIdentityMigration.NormalizeId(token["experience:".Length..].Trim()));
         }
         if (token.StartsWith("pack:", StringComparison.OrdinalIgnoreCase))
         {
@@ -81,11 +77,6 @@ public sealed partial class MarketplaceApp
             return await SelectSkillCoreAsync(basis with { SelectedFile = null }, SkillIdentityMigration.NormalizeId(id["marketplace:skill:".Length..]));
         }
 
-        if (id.StartsWith("marketplace:exp:", StringComparison.OrdinalIgnoreCase))
-        {
-            return await SelectSkillOrExperienceAsync(basis with { SelectedFile = null }, SkillIdentityMigration.NormalizeId(id["marketplace:exp:".Length..]));
-        }
-
         if (id.StartsWith("marketplace:pack:", StringComparison.OrdinalIgnoreCase))
         {
             return await SelectKnowledgePackCoreAsync(basis, id["marketplace:pack:".Length..].Trim());
@@ -101,24 +92,16 @@ public sealed partial class MarketplaceApp
         return basis;
     }
 
-    private Task<MarketplaceAppState> SelectSkillOrExperienceAsync(MarketplaceAppState state, string id)
-    {
-        var canonical = SkillIdentityMigration.NormalizeId(id);
-        return (state.Skills ?? []).Any(s => string.Equals(s.SkillId, canonical, StringComparison.OrdinalIgnoreCase))
-            ? SelectSkillCoreAsync(state, canonical)
-            : SelectExperienceCoreAsync(state, id, openConsentSha256: null);
-    }
-
     private async Task<MarketplaceAppState> SelectSkillCoreAsync(MarketplaceAppState basis, string skillId)
     {
         var bundle = await ReadSkillBundleAsync(skillId);
         if (bundle is null)
         {
-            return basis with { SelectedKind = "skill", SelectedId = skillId, SelectedSkill = null, SelectedExperience = null, SelectedApp = null, BoundEntities = [], MissingEntities = [], Error = $"Skill '{skillId}' was not found in the Marketplace." };
+            return basis with { SelectedKind = "skill", SelectedId = skillId, SelectedSkill = null, SelectedApp = null, BoundEntities = [], MissingEntities = [], Error = $"Skill '{skillId}' was not found in the Marketplace." };
         }
 
         var (bound, missing) = await CheckSkillEntityCompatibilityAsync(bundle.Manifest.RequiredEntityContracts ?? []);
-        return basis with { SelectedKind = "skill", SelectedId = bundle.Manifest.SkillId, SelectedSkill = bundle, SelectedExperience = null, SelectedApp = null, BoundEntities = bound, MissingEntities = missing };
+        return basis with { SelectedKind = "skill", SelectedId = bundle.Manifest.SkillId, SelectedSkill = bundle, SelectedApp = null, BoundEntities = bound, MissingEntities = missing };
     }
 
     private async Task<(string[] Bound, string[] Missing)> CheckSkillEntityCompatibilityAsync(string[] requiredContracts)
@@ -151,36 +134,6 @@ public sealed partial class MarketplaceApp
         };
     }
 
-    private async Task<MarketplaceAppState> SelectExperienceCoreAsync(MarketplaceAppState basis, string experienceId, string? openConsentSha256, bool forceOpenConsent = false)
-    {
-        ExperienceBundle? bundle = null;
-        if (MarketplaceDirectory is { } dir)
-        {
-            try { bundle = await dir.ReadExperience(experienceId); }
-            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Optional ReadExperience skipped."); }
-        }
-
-        if (bundle is null)
-        {
-            return basis with { SelectedKind = "experience", SelectedId = experienceId, SelectedExperience = null, Error = $"Experience '{experienceId}' was not found in the Marketplace." };
-        }
-
-        var installed = (basis.InstalledExperiences ?? []).FirstOrDefault(e => string.Equals(e.ExperienceId, bundle.Manifest.ExperienceId, StringComparison.OrdinalIgnoreCase));
-        var isUpdate = installed is not null && !string.Equals(installed.Sha256, bundle.Sha256, StringComparison.OrdinalIgnoreCase);
-        var sheet = basis.ConsentSheet;
-        if (forceOpenConsent || !string.IsNullOrWhiteSpace(openConsentSha256))
-        {
-            if (!string.IsNullOrWhiteSpace(openConsentSha256) && !string.Equals(openConsentSha256.Trim(), bundle.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                return basis with { SelectedKind = "experience", SelectedId = bundle.Manifest.ExperienceId, SelectedExperience = bundle, ConsentSheet = null, Error = $"Shared Experience SHA-256 '{openConsentSha256}' does not match Marketplace bundle '{bundle.Sha256}'." };
-            }
-
-            sheet = new MarketplaceConsentSheet("experience", bundle.Manifest.ExperienceId, bundle.Manifest.Title, bundle.Manifest.Publisher, bundle.Manifest.Version, bundle.Sha256, bundle.RequiredContracts, [.. bundle.Scripts.Select(static s => s.ScriptId)], bundle.ScreenAppKeys, bundle.OwnerRules.Length, isUpdate);
-        }
-
-        return basis with { SelectedKind = "experience", SelectedId = bundle.Manifest.ExperienceId, SelectedExperience = bundle, SelectedApp = null, ConsentSheet = sheet };
-    }
-
     private async Task<MarketplaceAppState> SelectAppCoreAsync(MarketplaceAppState basis, string publisher, string name)
     {
         AppDetail? detail = null;
@@ -190,7 +143,7 @@ public sealed partial class MarketplaceApp
             catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Optional AppStore.Describe skipped."); }
         }
 
-        return basis with { SelectedKind = "app", SelectedId = $"{publisher}/{name}", SelectedApp = detail, SelectedExperience = null };
+        return basis with { SelectedKind = "app", SelectedId = $"{publisher}/{name}", SelectedApp = detail };
     }
 
     private async Task<MarketplaceAppState> SelectKnowledgePackCoreAsync(MarketplaceAppState basis, string cid)
@@ -204,13 +157,13 @@ public sealed partial class MarketplaceApp
 
         return pack is null
             ? basis with { SelectedKind = "knowledge-pack", SelectedId = cid, SelectedKnowledgePack = null, Error = $"Knowledge pack '{cid}' was not found." }
-            : basis with { SelectedKind = "knowledge-pack", SelectedId = pack.PackCid.Value, SelectedKnowledgePack = pack, SelectedSkill = null, SelectedExperience = null, SelectedApp = null };
+            : basis with { SelectedKind = "knowledge-pack", SelectedId = pack.PackCid.Value, SelectedKnowledgePack = pack, SelectedSkill = null, SelectedApp = null };
     }
 
     private static string NormalizeTab(string? tab) => tab?.Trim().ToLowerInvariant() switch
     {
         "knowledge packs" or "knowledge-packs" or "knowledgepacks" or "packs" => "knowledge packs",
-        "skills" or "micro-models" or "experiences" => "skills",
+        "skills" or "micro-models" => "skills",
         _ => "apps",
     };
 }

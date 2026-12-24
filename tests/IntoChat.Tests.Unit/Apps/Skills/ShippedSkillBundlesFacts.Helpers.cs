@@ -5,7 +5,7 @@ namespace IntoChat.Tests.Unit.Apps.Skills;
 
 public sealed partial class ShippedSkillBundlesFacts
 {
-    private static void AssertExpectedMicroModelIds(IReadOnlyList<SkillBundle> all)
+    private static void AssertExpectedMicroModelIds(IReadOnlyList<SoftwareSkillPackage> all)
     {
         string[] expectedIds =
         [
@@ -21,9 +21,9 @@ public sealed partial class ShippedSkillBundlesFacts
         }
     }
 
-    private static void AssertValidMicroModelBundle(SkillBundle bundle)
+    private static void AssertValidMicroModelBundle(SoftwareSkillPackage bundle)
     {
-        Assert.True(bundle.Manifest.TotalSizeBytes <= SkillBundle.MaxBundleBytes, $"{bundle.Manifest.SkillId} exceeded 20 MiB.");
+        Assert.True(bundle.Manifest.TotalSizeBytes <= SoftwareSkillPackage.MaxBundleBytes, $"{bundle.Manifest.SkillId} exceeded 20 MiB.");
         Assert.True(SkillBundleSigning.VerifyBundleSignature(bundle, out var sigErr), $"{bundle.Manifest.SkillId}: {sigErr}");
 
         var scan = BundlePrivacyAndSafetyScanner.Scan(bundle, requireSigned: true, requireFeatureFiles: true);
@@ -37,7 +37,7 @@ public sealed partial class ShippedSkillBundlesFacts
         AssertScriptsCompileSafely(bundle);
     }
 
-    private static void AssertScriptsCompileSafely(SkillBundle bundle)
+    private static void AssertScriptsCompileSafely(SoftwareSkillPackage bundle)
     {
         Assert.NotEmpty(bundle.Scripts);
         foreach (var script in bundle.Scripts)
@@ -60,7 +60,7 @@ public sealed partial class ShippedSkillBundlesFacts
         }
     }
 
-    private static void AssertValidCapabilityPackBundle(SkillBundle pack)
+    private static void AssertValidCapabilityPackBundle(SoftwareSkillPackage pack)
     {
         Assert.True(SkillBundleSigning.VerifyBundleSignature(pack, out var packSigErr), $"{pack.Manifest.SkillId}: {packSigErr}");
         if (!string.Equals(pack.Manifest.SkillId, LottieCreatorSkill.SkillId, StringComparison.Ordinal))
@@ -74,10 +74,10 @@ public sealed partial class ShippedSkillBundlesFacts
     private static void AssertGuardianDigestBackwardCompatibility()
     {
         var guardian = CodebaseGuardianSkill.Bundle;
-        var legacyDigest = SkillBundle.ComputeDigest(
+        var legacyDigest = SoftwareSkillPackage.ComputeDigest(
             guardian.Manifest, guardian.CompiledHeads, guardian.WeightBlobs,
             guardian.Expertise, guardian.Scripts, guardian.FeatureFiles);
-        var unifiedEmptyDigest = SkillBundle.ComputeDigest(
+        var unifiedEmptyDigest = SoftwareSkillPackage.ComputeDigest(
             guardian.Manifest with { ScreenAppKeys = [], OwnerRuleCount = 0 },
             guardian.CompiledHeads, guardian.WeightBlobs, guardian.Expertise,
             guardian.Scripts, guardian.FeatureFiles, ownerRules: []);

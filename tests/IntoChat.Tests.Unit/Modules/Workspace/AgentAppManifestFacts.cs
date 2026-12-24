@@ -5,7 +5,7 @@ namespace IntoChat.Tests.Unit.Modules.Catalog;
 
 public sealed class AgentAppManifestFacts
 {
-    private static AppManifest ValidAgentManifest(
+    private static SoftwareScreenSpec ValidAgentManifest(
         AppAgent? agent = null,
         AppOperation[]? operations = null,
         AppSlot[]? slots = null,
@@ -82,26 +82,26 @@ public sealed class AgentAppManifestFacts
     [Fact]
     public void NonAgentManifestOmitsAgentInJsonAndAgentManifestChangesDigest()
     {
-        var plain = new AppManifest(
+        var plain = new SoftwareScreenSpec(
             Title: "Notes",
             Description: "Plain app",
             Operations: [],
             Settings: [],
             Slots: []);
 
-        var json = RuntimeProtocol.SerializeToElement(plain, typeof(AppManifest)).GetRawText();
+        var json = RuntimeProtocol.SerializeToElement(plain, typeof(SoftwareScreenSpec)).GetRawText();
         Assert.DoesNotContain("\"agent\"", json, StringComparison.OrdinalIgnoreCase);
 
         var withAgent = plain with { Agent = new AppAgent("Be helpful.") };
         var roundTripped = RuntimeProtocol.Deserialize(
-            RuntimeProtocol.SerializeToElement(withAgent, typeof(AppManifest)),
-            typeof(AppManifest)) as AppManifest;
+            RuntimeProtocol.SerializeToElement(withAgent, typeof(SoftwareScreenSpec)),
+            typeof(SoftwareScreenSpec)) as SoftwareScreenSpec;
 
         Assert.NotNull(roundTripped?.Agent);
         Assert.Equal("Be helpful.", roundTripped.Agent.Instructions);
 
-        var plainBundle = new AppBundle("notes", "1.0.0", plain, "spec", new());
-        var agentBundle = new AppBundle("notes", "1.0.0", withAgent, "spec", new());
+        var plainBundle = new SoftwareAppPackage("notes", "1.0.0", plain, "spec", new());
+        var agentBundle = new SoftwareAppPackage("notes", "1.0.0", withAgent, "spec", new());
         Assert.NotEqual(AppPublicationDigest.Of(plainBundle), AppPublicationDigest.Of(agentBundle));
     }
 
@@ -138,7 +138,7 @@ public sealed class AgentAppManifestFacts
     [Fact]
     public void SpecialistAgentFieldsNormalizeValidateAndRoundTripAsConcreteArrays()
     {
-        var manifest = new AppManifest(
+        var manifest = new SoftwareScreenSpec(
             Title: "Code Reviewer",
             Description: "Reviews PRs",
             Operations: [],
@@ -155,8 +155,8 @@ public sealed class AgentAppManifestFacts
         Assert.Equal(MemoryScope.IsolatedBotScope, manifest.Agent.MemoryScope);
 
         var roundTripped = RuntimeProtocol.Deserialize(
-            RuntimeProtocol.SerializeToElement(manifest, typeof(AppManifest)),
-            typeof(AppManifest)) as AppManifest;
+            RuntimeProtocol.SerializeToElement(manifest, typeof(SoftwareScreenSpec)),
+            typeof(SoftwareScreenSpec)) as SoftwareScreenSpec;
 
         Assert.NotNull(roundTripped);
         Assert.Equal(manifest.Title, roundTripped.Title);

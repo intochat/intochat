@@ -36,7 +36,7 @@ public static class CatalogFamily
             var catalog = services?.GetService<FeatureCatalog>();
             var time = services?.GetService<TimeProvider>();
             var cas = services?.GetService<IBrainCasStore>();
-            var shippedSkills = services?.GetService<IEnumerable<ShippedSkillRegistration>>();
+            var shippedSkills = services?.GetService<IEnumerable<BuiltInSkillRegistration>>();
             _grain = new MarketplaceGrain(new InMemoryMarketplaceState(), catalog, _callerAmbient, time, cas, shippedSkills);
         }
 
@@ -50,13 +50,10 @@ public static class CatalogFamily
         public Task<MarketplaceListing?> Read(string publisher, string name) => WithCaller().Read(publisher, name);
         public Task Upsert(MarketplaceListing listing) => WithCaller().Upsert(listing);
         public Task Remove(string publisher, string name) => WithCaller().Remove(publisher, name);
-        public Task<ExperienceManifest[]> ListExperiences() => WithCaller().ListExperiences();
-        public Task<ExperienceBundle?> ReadExperience(string experienceId) => WithCaller().ReadExperience(experienceId);
-        public Task UpsertExperience(ExperienceBundle bundle) => WithCaller().UpsertExperience(bundle);
-        public Task RemoveExperience(string experienceId) => WithCaller().RemoveExperience(experienceId);
-        public Task<SkillManifest[]> ListSkills() => WithCaller().ListSkills();
-        public Task<SkillBundle?> ReadSkill(string skillId) => WithCaller().ReadSkill(skillId);
-        public Task UpsertSkill(SkillBundle bundle) => WithCaller().UpsertSkill(bundle);
+        public Task<SoftwareSkillManifest[]> ListSkills() => WithCaller().ListSkills();
+        public Task<SoftwareSkillPackage?> ReadSkill(string skillId) => WithCaller().ReadSkill(skillId);
+        public Task UpsertSkill(SoftwareSkillPackage bundle) => WithCaller().UpsertSkill(bundle);
+        public Task RemoveSkill(string skillId) => WithCaller().RemoveSkill(skillId);
         public Task<KnowledgePackManifest[]> ListKnowledgePacks() => WithCaller().ListKnowledgePacks();
         public Task<KnowledgePackManifest?> ReadKnowledgePack(string packCid) => WithCaller().ReadKnowledgePack(packCid);
         public Task UpsertKnowledgePack(KnowledgePackManifest manifest) => WithCaller().UpsertKnowledgePack(manifest);

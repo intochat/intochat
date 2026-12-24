@@ -11,7 +11,7 @@ public sealed class ManifestAndStateSchemaFacts
     {
         var installed = new AppSnapshot(
             Name: "tasks",
-            Manifest: new AppManifest(
+            Manifest: new SoftwareScreenSpec(
                 Title: "Tasks",
                 Description: "Task tracker",
                 Operations: [new AppOperation("add", "Add task")],
@@ -31,7 +31,7 @@ public sealed class ManifestAndStateSchemaFacts
 
         var dynamicApp = new AppSnapshot(
             Name: "vibe-calc",
-            Manifest: new AppManifest(
+            Manifest: new SoftwareScreenSpec(
                 Title: "Calculator",
                 Description: "Dynamic VibeOS app",
                 Operations: [],

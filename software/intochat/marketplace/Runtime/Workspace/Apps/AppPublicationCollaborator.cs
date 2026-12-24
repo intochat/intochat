@@ -17,12 +17,12 @@ internal sealed class AppPublicationCollaborator(
     Func<AppState, Signal, Signal, Task> saveSignals,
     Func<Task<AppSnapshot>> snapshot)
 {
-    public async Task<AppBundle> ExportAsync()
+    public async Task<SoftwareAppPackage> ExportAsync()
     {
         var current = readState();
         await checkRules("Export", [new AppExists(appName(), current.Manifest)]).ConfigureAwait(true);
         var manifest = current.Manifest!;
-        return new AppBundle(appName(), current.Version, manifest, current.Spec, new(current.Files, StringComparer.Ordinal));
+        return new SoftwareAppPackage(appName(), current.Version, manifest, current.Spec, new(current.Files, StringComparer.Ordinal));
     }
 
     public async Task<AppSnapshot> PublishAsync()
@@ -83,15 +83,15 @@ internal sealed class AppPublicationCollaborator(
         }
     }
 
-    public async Task<AppBundle> ExportPublishedAsync()
+    public async Task<SoftwareAppPackage> ExportPublishedAsync()
     {
         var current = readState();
         await checkRules("ExportPublished", [new HasPublishedVersion(current.Published)]).ConfigureAwait(true);
         var published = current.Published!;
-        return new AppBundle(appName(), published.Version, published.Manifest, published.Spec, new(published.Files, StringComparer.Ordinal));
+        return new SoftwareAppPackage(appName(), published.Version, published.Manifest, published.Spec, new(published.Files, StringComparer.Ordinal));
     }
 
-    public Task<AppBundle> ExportReleaseAsync(string version, string digest)
+    public Task<SoftwareAppPackage> ExportReleaseAsync(string version, string digest)
     {
         var name = appName();
         var release = Releases(readState(), name).FirstOrDefault(item => item.Publication.Reference.Version == version

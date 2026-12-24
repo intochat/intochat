@@ -349,12 +349,12 @@ public sealed class ActReachesEveryHostFacts
         public Task<AppSnapshot> Read() => throw new NotSupportedException();
         public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => throw new NotSupportedException();
         public Task<AppSnapshot> Rollback(string version) => throw new NotSupportedException();
-        public Task<AppBundle> Export() => throw new NotSupportedException();
+        public Task<SoftwareAppPackage> Export() => throw new NotSupportedException();
         public Task<AppSnapshot> Publish() => throw new NotSupportedException();
-        public Task<AppBundle> ExportPublished() => throw new NotSupportedException();
-        public Task<AppBundle> ExportRelease(string version, string digest) => throw new NotSupportedException();
-        public Task<AppSnapshot> Import(AppBundle bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => throw new NotSupportedException();
-        public Task<AppSnapshot> Replace(AppBundle bundle, AppOrigin? origin = null) => throw new NotSupportedException();
+        public Task<SoftwareAppPackage> ExportPublished() => throw new NotSupportedException();
+        public Task<SoftwareAppPackage> ExportRelease(string version, string digest) => throw new NotSupportedException();
+        public Task<AppSnapshot> Import(SoftwareAppPackage bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => throw new NotSupportedException();
+        public Task<AppSnapshot> Replace(SoftwareAppPackage bundle, AppOrigin? origin = null) => throw new NotSupportedException();
         public Task Delete() => throw new NotSupportedException();
 
         public Task<Guid> Request(string operation, string input)

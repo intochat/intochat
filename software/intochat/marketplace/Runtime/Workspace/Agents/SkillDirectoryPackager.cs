@@ -6,7 +6,7 @@ namespace IntoChat.Treg;
 
 public static class SkillDirectoryPackager
 {
-    public static Task<SkillBundle> PackDirectoryAsync(
+    public static Task<SoftwareSkillPackage> PackDirectoryAsync(
         string directoryPath,
         string? publisherOverride = null,
         string? versionOverride = null,
@@ -16,7 +16,7 @@ public static class SkillDirectoryPackager
         return Task.FromResult(PackDirectory(directoryPath, publisherOverride, versionOverride));
     }
 
-    public static SkillBundle PackDirectory(
+    public static SoftwareSkillPackage PackDirectory(
         string directoryPath,
         string? publisherOverride = null,
         string? versionOverride = null)
@@ -36,9 +36,9 @@ public static class SkillDirectoryPackager
         return BuildSignedBundle(root, meta, scripts, features, zettels, rules, ownerRules, publisherOverride, versionOverride);
     }
 
-    private static SkillBundle BuildSignedBundle(
-        string root, SkillDirectoryMetadata? meta, ExperienceBehaviorScript[] scripts, ExperienceFeatureFile[] features,
-        GiExportedZettel[] zettels, GiExportedRule[] rules, ExperienceOwnerRule[]? ownerRules,
+    private static SoftwareSkillPackage BuildSignedBundle(
+        string root, SkillDirectoryMetadata? meta, SoftwareBehaviorScript[] scripts, SoftwareFeatureFile[] features,
+        GiExportedZettel[] zettels, GiExportedRule[] rules, SoftwareOwnerRule[]? ownerRules,
         string? publisherOverride, string? versionOverride)
     {
         var (heads, blobs) = ReadHeads(root);
@@ -48,12 +48,12 @@ public static class SkillDirectoryPackager
         var now = meta?.PublishedAt ?? new DateTimeOffset(2026, 12, 16, 0, 0, 0, TimeSpan.Zero);
         var expertise = new GiExportedExpertisePack(skillId, now.ToUnixTimeMilliseconds(), zettels, rules);
         var manifest = BuildManifest(root, slug, skillId, publisher, version, meta, heads.Length, zettels.Length, rules.Length, scripts.Length, features.Length, ownerRules?.Length ?? 0, now);
-        var unsigned = new SkillBundle(manifest, heads, blobs, expertise, scripts, features, BuildEvalCert(meta, heads, features, now), string.Empty, string.Empty, ownerRules);
+        var unsigned = new SoftwareSkillPackage(manifest, heads, blobs, expertise, scripts, features, BuildEvalCert(meta, heads, features, now), string.Empty, string.Empty, ownerRules);
         var (priv, pub) = ResolveKeys(publisher);
         var signed = SkillBundleSigning.SignBundle(unsigned, priv, pub);
-        if (signed.Manifest.TotalSizeBytes <= 0 || signed.Manifest.TotalSizeBytes > SkillBundle.MaxBundleBytes)
+        if (signed.Manifest.TotalSizeBytes <= 0 || signed.Manifest.TotalSizeBytes > SoftwareSkillPackage.MaxBundleBytes)
         {
-            throw new InvalidDataException($"Skill bundle '{skillId}' size {signed.Manifest.TotalSizeBytes} exceeds allowed bounds (1..{SkillBundle.MaxBundleBytes} bytes).");
+            throw new InvalidDataException($"Skill bundle '{skillId}' size {signed.Manifest.TotalSizeBytes} exceeds allowed bounds (1..{SoftwareSkillPackage.MaxBundleBytes} bytes).");
         }
         return signed;
     }
@@ -76,14 +76,14 @@ public static class SkillDirectoryPackager
             : null;
     }
 
-    private static ExperienceBehaviorScript[] ReadScripts(string root)
+    private static SoftwareBehaviorScript[] ReadScripts(string root)
     {
         var files = SkillDirectoryPackagerGuards.EnumerateSafeFiles(root, "scripts", "*.cs");
         if (files.Length == 0) { return []; }
-        var scripts = new List<ExperienceBehaviorScript>(files.Length);
+        var scripts = new List<SoftwareBehaviorScript>(files.Length);
         foreach (var path in files)
         {
-            if (new FileInfo(path).Length > SkillBundle.MaxBundleBytes)
+            if (new FileInfo(path).Length > SoftwareSkillPackage.MaxBundleBytes)
             {
                 throw new InvalidDataException($"Script '{Path.GetFileName(path)}' exceeds maximum bundle size limit.");
             }
@@ -92,14 +92,14 @@ public static class SkillDirectoryPackager
             {
                 throw new InvalidDataException($"Script '{Path.GetFileName(path)}' cannot be empty.");
             }
-            scripts.Add(new ExperienceBehaviorScript(Path.GetFileNameWithoutExtension(path), source, CanonicalSha256.Hex(source)));
+            scripts.Add(new SoftwareBehaviorScript(Path.GetFileNameWithoutExtension(path), source, CanonicalSha256.Hex(source)));
         }
         return [.. scripts];
     }
 
-    private static ExperienceFeatureFile[] ReadFeatures(string root)
+    private static SoftwareFeatureFile[] ReadFeatures(string root)
         => [.. SkillDirectoryPackagerGuards.EnumerateSafeFiles(root, "features", "*.feature")
-            .Select(static p => new ExperienceFeatureFile(Path.GetFileName(p), File.ReadAllText(p)))];
+            .Select(static p => new SoftwareFeatureFile(Path.GetFileName(p), File.ReadAllText(p)))];
 
     private static (CompiledHeadBlobRef[] Heads, SkillWeightBlob[] Blobs) ReadHeads(string root)
     {
@@ -109,7 +109,7 @@ public static class SkillDirectoryPackager
         var blobs = new List<SkillWeightBlob>();
         foreach (var file in files)
         {
-            if (new FileInfo(file).Length > SkillBundle.MaxBundleBytes)
+            if (new FileInfo(file).Length > SoftwareSkillPackage.MaxBundleBytes)
             {
                 throw new InvalidDataException($"Head asset '{Path.GetFileName(file)}' exceeds maximum bundle size limit.");
             }
@@ -126,7 +126,7 @@ public static class SkillDirectoryPackager
         => !string.IsNullOrWhiteSpace(versionOverride) ? versionOverride.Trim()
             : !string.IsNullOrWhiteSpace(meta?.Version) ? meta.Version.Trim() : "1.0.0";
 
-    private static SkillManifest BuildManifest(
+    private static SoftwareSkillManifest BuildManifest(
         string root, string slug, string skillId, string publisher, string version, SkillDirectoryMetadata? meta,
         int headCount, int zettelCount, int ruleCount, int scriptCount, int featureCount, int ownerRuleCount, DateTimeOffset now)
     {
@@ -140,7 +140,7 @@ public static class SkillDirectoryPackager
             headCount, zettelCount, ruleCount, scriptCount, featureCount, 0L, string.Empty, now, screens, ownerRuleCount);
     }
 
-    private static EvalCertificate BuildEvalCert(SkillDirectoryMetadata? meta, CompiledHeadBlobRef[] heads, ExperienceFeatureFile[] features, DateTimeOffset now)
+    private static EvalCertificate BuildEvalCert(SkillDirectoryMetadata? meta, CompiledHeadBlobRef[] heads, SoftwareFeatureFile[] features, DateTimeOffset now)
     {
         var bddCount = features.Sum(static f => IntoChat.Apps.Skills.SkillSigningAndWeightCodec.CountGherkinScenarios(f.Content));
         var pass = meta?.HeldOutPassAt1 ?? (heads.Length > 0 ? 0.95 : 1.0);
@@ -161,7 +161,7 @@ internal sealed record SkillDirectoryMetadata(
     string? SkillId = null, string? Publisher = null, string? Version = null, string? Title = null,
     string? Summary = null, string? Icon = null, string? Category = null,
     string[]? RequiredEntityContracts = null, string[]? ScreenAppKeys = null,
-    GiExportedZettel[]? Zettels = null, GiExportedRule[]? Rules = null, ExperienceOwnerRule[]? OwnerRules = null,
+    GiExportedZettel[]? Zettels = null, GiExportedRule[]? Rules = null, SoftwareOwnerRule[]? OwnerRules = null,
     DateTimeOffset? PublishedAt = null, int? Epoch = null,
     double? HeldOutPassAt1 = null, double? BaselinePassAt1 = null, double? OffloadRatio = null);
 

@@ -61,6 +61,6 @@ public sealed class AppsSettingsDomain
 
     private static async Task<AppTile[]> TryListAppsAsync(SettingsTurn turn, AppsSettingsState current)
         => await turn.ReadOptionalAsync<IInstalledApps, AppTile[]>(IInstalledApps.DefaultKey,
-            async i => [.. (await i.List()).Where(static t => !ShippedApps.Services.Contains(t.Id)).OrderBy(static t => t.Title, StringComparer.OrdinalIgnoreCase)],
+            async i => [.. (await i.List()).Where(static t => !BuiltInSoftware.Services.Contains(t.Id)).OrderBy(static t => t.Title, StringComparer.OrdinalIgnoreCase)],
             "IInstalledApps") ?? current.Apps ?? [];
 }

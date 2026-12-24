@@ -34,12 +34,12 @@ internal static class SkillBundleSigning
     public static byte[] BuildBundlePayload(string bundleSha256, string certSignatureBase64)
         => Encoding.UTF8.GetBytes($"intochat-skill-bundle-v1|{bundleSha256.ToLowerInvariant()}|{certSignatureBase64}");
 
-    public static SkillBundle SignBundle(SkillBundle unsignedBundle, ReadOnlySpan<byte> privateKey32, ReadOnlySpan<byte> publicKey32)
+    public static SoftwareSkillPackage SignBundle(SoftwareSkillPackage unsignedBundle, ReadOnlySpan<byte> privateKey32, ReadOnlySpan<byte> publicKey32)
     {
         ArgumentNullException.ThrowIfNull(unsignedBundle);
         if (privateKey32.Length != PrivateKeyBytes) { throw new ArgumentException($"Ed25519 private key must be {PrivateKeyBytes} bytes.", nameof(privateKey32)); }
         if (publicKey32.Length != PublicKeyBytes) { throw new ArgumentException($"Ed25519 public key must be {PublicKeyBytes} bytes.", nameof(publicKey32)); }
-        var digest = SkillBundle.ComputeDigest(unsignedBundle.Manifest, unsignedBundle.CompiledHeads, unsignedBundle.WeightBlobs,
+        var digest = SoftwareSkillPackage.ComputeDigest(unsignedBundle.Manifest, unsignedBundle.CompiledHeads, unsignedBundle.WeightBlobs,
             unsignedBundle.Expertise, unsignedBundle.Scripts, unsignedBundle.FeatureFiles, unsignedBundle.OwnerRules);
         var privParams = new Ed25519PrivateKeyParameters(privateKey32.ToArray(), 0);
         var certUnsigned = unsignedBundle.EvalCertificate with { BundleSha256 = digest, SignerPublicKey = Convert.ToHexStringLower(publicKey32) };
@@ -52,11 +52,11 @@ internal static class SkillBundleSigning
             PublisherSignatureBase64 = bundleSigB64,
             Sha256 = digest,
         };
-        var totalBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(provisional, MarketplaceContractsJson.Default.SkillBundle).LongLength;
+        var totalBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(provisional, MarketplaceContractsJson.Default.SoftwareSkillPackage).LongLength;
         return totalBytes != provisional.Manifest.TotalSizeBytes ? provisional with { Manifest = provisional.Manifest with { TotalSizeBytes = totalBytes } } : provisional;
     }
 
-    public static bool VerifyBundleSignature(SkillBundle bundle, out string? error)
+    public static bool VerifyBundleSignature(SoftwareSkillPackage bundle, out string? error)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         if (!TryValidateDigestAndCertHeader(bundle, out error)) { return false; }
@@ -79,7 +79,7 @@ internal static class SkillBundleSigning
         return true;
     }
 
-    private static SkillManifest FinalizeManifest(SkillBundle b, string digest) => b.Manifest with
+    private static SoftwareSkillManifest FinalizeManifest(SoftwareSkillPackage b, string digest) => b.Manifest with
     {
         CompiledHeadCount = b.CompiledHeads.Length,
         ZettelCount = b.Expertise?.Zettels?.Length ?? 0,
@@ -90,7 +90,7 @@ internal static class SkillBundleSigning
         Sha256 = digest,
     };
 
-    private static bool TryValidateDigestAndCertHeader(SkillBundle bundle, out string? error)
+    private static bool TryValidateDigestAndCertHeader(SoftwareSkillPackage bundle, out string? error)
     {
         if (string.IsNullOrWhiteSpace(bundle.Sha256) || string.IsNullOrWhiteSpace(bundle.Manifest.Sha256)
             || !string.Equals(bundle.Sha256, bundle.Manifest.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -98,7 +98,7 @@ internal static class SkillBundleSigning
             error = "SkillBundle manifest SHA-256 does not match bundle SHA-256.";
             return false;
         }
-        var expectedDigest = SkillBundle.ComputeDigest(bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs,
+        var expectedDigest = SoftwareSkillPackage.ComputeDigest(bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs,
             bundle.Expertise, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules);
         if (!string.Equals(expectedDigest, bundle.Sha256, StringComparison.OrdinalIgnoreCase))
         {

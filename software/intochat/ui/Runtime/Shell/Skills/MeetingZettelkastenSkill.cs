@@ -8,11 +8,11 @@ internal static class MeetingZettelkastenSkill
     public const string SkillId = "intochat/meeting-zettelkasten";
     public const string Domain = "meeting.zettel-classifier";
 
-    private static readonly Lazy<SkillBundle> Cached = new(Build);
+    private static readonly Lazy<SoftwareSkillPackage> Cached = new(Build);
 
-    public static SkillBundle Bundle => Cached.Value;
+    public static SoftwareSkillPackage Bundle => Cached.Value;
 
-    private static SkillBundle Build()
+    private static SoftwareSkillPackage Build()
     {
         return ShippedSkillBuilder.CreateDecisionSkill(new DecisionSkillSpec(
             SkillId,
@@ -35,7 +35,7 @@ internal static class MeetingZettelkastenSkill
         new("zettel:meeting-quote-provenance", "Every promoted meeting Zettel must preserve exact HH:MM:SS speaker timestamp provenance and tie to co-activated project and owner knots in Graph B.", KnotModality.StablePattern, "skill:intochat/meeting-zettelkasten", ["knot:provenance", "knot:timestamp", "knot:graph-b"], 1.20f),
     ];
 
-    private static ExperienceBehaviorScript[] BuildScripts() =>
+    private static SoftwareBehaviorScript[] BuildScripts() =>
     [
         new("meeting/zettel-promoter", DecisionGateBehaviorTemplate.Render(new DecisionGateScriptSpec(
             "meeting/zettel-promoter",
@@ -101,7 +101,7 @@ internal static class MeetingZettelkastenSkill
         }
         """;
 
-    private static ExperienceFeatureFile[] BuildFeatures() =>
+    private static SoftwareFeatureFile[] BuildFeatures() =>
     [
         new("meeting-zettelkasten.feature", """
             Feature: Meeting Zettelkasten 8-Type Verbatim Extractor

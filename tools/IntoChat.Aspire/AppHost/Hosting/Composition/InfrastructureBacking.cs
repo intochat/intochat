@@ -1,8 +1,6 @@
 using IntoChat.Modules.Configuration;
-using IntoChat.AppHost.Hosting.Modules.Secrets;
 using IntoChat.Host.Cluster;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.ArtCraft.Aspire.Hosting;
 using IntoChat.Modules.Infrastructure;
 using IntoChat.Modules.Microsoft.Orleans;
 using IntoChat.Modules.Postgres;
@@ -78,7 +76,7 @@ public sealed class InfrastructureBackingBuilder
         os = ApplyPlaywrightAndSandbox(os, profile);
         os = ApplyArtCraft(os, profile);
         ApplyAzurite(os, profile);
-        os.AddProjection(new SecretsVaultProjection(os));
+        AspireSoftwareProjector.ProjectVaultSoftware(os);
         return os;
     }
 
@@ -124,32 +122,16 @@ public sealed class InfrastructureBackingBuilder
 
     private IntoChatOSBuilder ApplyArtCraft(IntoChatOSBuilder os, DeploymentProfile profile)
     {
-        if (!_policies.TryGetValue("artcraft", out var ac) || !ShouldProvision(profile, "artcraft", ac.Backing))
-        {
-            return os;
-        }
-
-        if (ac.Backing == ResourceBacking.Embedded)
+        if (_policies.TryGetValue("artcraft", out var ac) && ShouldProvision(profile, "artcraft", ac.Backing))
         {
             ProjectLocalEnablement(os, profile, "artcraft", ac.Backing);
-            return os;
+            if (ac.Backing is ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart)
+            {
+                AspireSoftwareProjector.ProjectArtCraftSoftware(os);
+            }
         }
 
-        if (ac.Backing is not (ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart))
-        {
-            return os;
-        }
-
-        ProjectLocalEnablement(os, profile, "artcraft", ac.Backing);
-        var explicitStart = ac.Backing == ResourceBacking.ExplicitStart;
-        var artcraftPrefix = ModuleConfiguration.ModuleOptionsSection(ArtCraftModuleHosting.ModuleName);
-        var settings = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-        {
-            [$"{artcraftPrefix}:Host"] = "true",
-            [$"{artcraftPrefix}:ImageRegistry"] = ArtCraftModuleHosting.PrebuiltRegistry,
-            [$"{artcraftPrefix}:ExplicitStartAll"] = explicitStart ? "true" : "false",
-        };
-        return os.WithHosting(new ArtCraftModuleHosting(), settings);
+        return os;
     }
 
     private void ApplyAzurite(IntoChatOSBuilder os, DeploymentProfile profile)

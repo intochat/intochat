@@ -12,7 +12,7 @@ internal static class MeshSkillEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         var time = clock ?? TimeProvider.System;
-        var maxSkillBytes = Math.Clamp(maxShardBytes, 1L, SkillBundle.MaxBundleBytes);
+        var maxSkillBytes = Math.Clamp(maxShardBytes, 1L, SoftwareSkillPackage.MaxBundleBytes);
         var prefix = MeshHttpEndpoints.DefaultPrefix.TrimEnd('/');
         var group = endpoints.MapGroup(prefix).AllowAnonymous();
         _ = group.MapMethods("/skills/{sha256}", ["HEAD"], (string sha256, HttpContext http, IMeshShardStore store, CapabilityGrantVerifier verifier, CancellationToken ct)

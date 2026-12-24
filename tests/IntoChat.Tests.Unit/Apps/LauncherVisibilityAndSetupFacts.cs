@@ -67,9 +67,9 @@ public sealed class LauncherVisibilityAndSetupFacts
             IntoChat.Tests.TestEdge.Authority.Person("local", "local", OwnerBrain));
         RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly.ManifestModule.ModuleHandle);
-        CompiledApps.Register(typeof(DependentProbeScreen), static () => DependentProbeScreen.Bundle);
-        CompiledApps.Register(typeof(ConcreteDependentProbeScreen), static () => ConcreteDependentProbeScreen.Bundle);
-        CompiledApps.Register(typeof(BareContractProbeScreen), static () => BareContractProbeScreen.Bundle);
+        FeatureCatalog.RegisterScreen(typeof(DependentProbeScreen), static () => DependentProbeScreen.Bundle);
+        FeatureCatalog.RegisterScreen(typeof(ConcreteDependentProbeScreen), static () => ConcreteDependentProbeScreen.Bundle);
+        FeatureCatalog.RegisterScreen(typeof(BareContractProbeScreen), static () => BareContractProbeScreen.Bundle);
 
         // When a dependency contract is unhosted, dependent compiled apps (DependentProbeScreen, BareContractProbeScreen) are excluded.
         var unhostedDepCatalog = new FeatureCatalog(
@@ -222,10 +222,10 @@ public sealed class LauncherVisibilityAndSetupFacts
     [Reacts(typeof(IProbeDependency), typeof(ProbeSignal))]
     private sealed class DependentProbeScreen : Screen<ProbeState>
     {
-        public static AppBundle Bundle => new(
+        public static SoftwareAppPackage Bundle => new(
             "dependent-probe",
             "1.0.0",
-            new AppManifest("Dependent Probe", "Probe", [], [], [], Category: "Workspace"),
+            new SoftwareScreenSpec("Dependent Probe", "Probe", [], [], [], Category: "Workspace"),
             string.Empty,
             new Dictionary<string, string>(StringComparer.Ordinal));
 
@@ -237,10 +237,10 @@ public sealed class LauncherVisibilityAndSetupFacts
     [Reacts(typeof(ProbeConcreteDependencyNeuron), typeof(ProbeSignal))]
     private sealed class ConcreteDependentProbeScreen : Screen<ProbeState>
     {
-        public static AppBundle Bundle => new(
+        public static SoftwareAppPackage Bundle => new(
             "concrete-dependent-probe",
             "1.0.0",
-            new AppManifest("Concrete Dependent Probe", "Probe", [], [], [], Category: "Workspace"),
+            new SoftwareScreenSpec("Concrete Dependent Probe", "Probe", [], [], [], Category: "Workspace"),
             string.Empty,
             new Dictionary<string, string>(StringComparer.Ordinal));
 
@@ -252,10 +252,10 @@ public sealed class LauncherVisibilityAndSetupFacts
     [Reacts(typeof(IBareProbeContract), typeof(ProbeSignal))]
     private sealed class BareContractProbeScreen : Screen<ProbeState>
     {
-        public static AppBundle Bundle => new(
+        public static SoftwareAppPackage Bundle => new(
             "bare-contract-probe",
             "1.0.0",
-            new AppManifest("Bare Contract Probe", "Probe", [], [], [], Category: "Workspace"),
+            new SoftwareScreenSpec("Bare Contract Probe", "Probe", [], [], [], Category: "Workspace"),
             string.Empty,
             new Dictionary<string, string>(StringComparer.Ordinal));
 

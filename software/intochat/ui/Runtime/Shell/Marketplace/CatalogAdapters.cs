@@ -82,13 +82,13 @@ internal static class CatalogAdapters
 internal sealed class SkillCatalogAdapter(
     HashSet<string> installedIds,
     HashSet<string> inhibitedIds,
-    bool isMicroModel) : ICatalogItemAdapter<SkillManifest>
+    bool isMicroModel) : ICatalogItemAdapter<SoftwareSkillManifest>
 {
-    public bool Matches(SkillManifest s, string q, string category, bool allCategories)
+    public bool Matches(SoftwareSkillManifest s, string q, string category, bool allCategories)
         => (allCategories || string.Equals(s.Category, category, StringComparison.OrdinalIgnoreCase))
             && CatalogAdapters.ContainsAny(q, s.Title, s.Summary, s.SkillId, s.Publisher, s.Category);
 
-    public ListBoxItem ToListBoxItem(SkillManifest skill, string groupLabel)
+    public ListBoxItem ToListBoxItem(SoftwareSkillManifest skill, string groupLabel)
     {
         var isInstalled = installedIds.Contains(skill.SkillId);
         var isInhibited = inhibitedIds.Contains(skill.SkillId);
@@ -108,29 +108,6 @@ internal sealed class SkillCatalogAdapter(
             Icon: icon,
             Badge: badgeText,
             BadgeTone: badgeTone);
-    }
-}
-
-internal sealed class ExperienceCatalogAdapter(
-    IReadOnlyDictionary<string, InstalledExperienceRecord> installedMap) : ICatalogItemAdapter<ExperienceManifest>
-{
-    public bool Matches(ExperienceManifest e, string q, string category, bool allCategories)
-        => (allCategories || string.Equals(e.Category, category, StringComparison.OrdinalIgnoreCase))
-            && CatalogAdapters.ContainsAny(q, e.Title, e.Summary, e.ExperienceId, e.Publisher, e.Category);
-
-    public ListBoxItem ToListBoxItem(ExperienceManifest exp, string groupLabel)
-    {
-        var isInstalled = installedMap.TryGetValue(exp.ExperienceId, out var inst);
-        var hasUpdate = isInstalled && (!string.Equals(inst!.Sha256, exp.Sha256, StringComparison.OrdinalIgnoreCase)
-            || AppVersions.Compare(exp.Version, inst.Version) > 0);
-        return new ListBoxItem(
-            Id: $"marketplace:exp:{exp.ExperienceId}",
-            Title: exp.Title,
-            Subtitle: !string.IsNullOrWhiteSpace(exp.Summary) ? exp.Summary : "Verified workspace skill.",
-            Group: groupLabel,
-            Icon: CatalogAdapters.ResolveCapabilityIcon(exp.ExperienceId, exp.Icon),
-            Badge: hasUpdate ? "Update" : isInstalled ? "Installed" : $"v{exp.Version}",
-            BadgeTone: hasUpdate ? "accent" : isInstalled ? "done" : "neutral");
     }
 }
 

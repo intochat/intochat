@@ -52,7 +52,7 @@ internal sealed partial class InstalledAppsNeuron(
         var bundles = await catalog.Bundles().ConfigureAwait(true);
         foreach (var ((owner, name), bundle) in bundles.OrderBy(static p => p.Key.Name, StringComparer.Ordinal))
         {
-            if (string.IsNullOrWhiteSpace(name) || ShippedApps.Services.Contains(name)) { continue; }
+            if (string.IsNullOrWhiteSpace(name) || BuiltInSoftware.Services.Contains(name)) { continue; }
             if (bundle.Manifest.Headless || await catalog.Availability(owner, name).ConfigureAwait(true) is not AppAvailability.Ready)
             {
                 seen.Add(name);
@@ -63,12 +63,12 @@ internal sealed partial class InstalledAppsNeuron(
         }
     }
 
-    private static AppTile CreateCompiledTile(string name, AppBundle bundle)
+    private static AppTile CreateCompiledTile(string name, SoftwareAppPackage bundle)
     {
         var m = bundle.Manifest;
         return new AppTile(
             name, string.IsNullOrWhiteSpace(m.Title) ? FormatTitle(name) : m.Title, NormalizeIcon(m.Icon), m.Category, m.Dock,
-            m.Launch, "compiled", string.IsNullOrWhiteSpace(m.Description) ? null : m.Description, ShippedApps.Publisher,
+            m.Launch, "compiled", string.IsNullOrWhiteSpace(m.Description) ? null : m.Description, BuiltInSoftware.Publisher,
             string.IsNullOrWhiteSpace(bundle.Version) ? null : bundle.Version,
             CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0));
     }
@@ -81,7 +81,7 @@ internal sealed partial class InstalledAppsNeuron(
             var runtimeApps = await InstalledApps.Read(proxies, observer, scope, CancellationToken.None, skipNames: seen).ConfigureAwait(true);
             foreach (var (name, snapshot) in runtimeApps)
             {
-                if (string.IsNullOrWhiteSpace(name) || ShippedApps.Services.Contains(name)
+                if (string.IsNullOrWhiteSpace(name) || BuiltInSoftware.Services.Contains(name)
                     || AppAliases.IsRetired(name) || snapshot.Manifest.Headless
                     || string.IsNullOrWhiteSpace(snapshot.Manifest.Title) || !seen.Add(name))
                 {
