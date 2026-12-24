@@ -36,12 +36,25 @@
     <Project Path="tools/IntoChat.Release/IntoChat.Release.csproj" />
   </Folder>
   <Folder Name="/software/">
+    <Project Path="software/intochat/browser/IntoChat.Browser/IntoChat.Browser.csproj" />
+    <Project Path="software/intochat/calls/IntoChat.Calls/IntoChat.Calls.csproj" />
     <Project Path="software/intochat/chat/IntoChat.Chat/IntoChat.Chat.csproj" />
     <Project Path="software/relatedb/relate/IntoChat.Data/IntoChat.Data.csproj" />
-    <Project Path="software/intochat/memory/IntoChat.Memory/IntoChat.Memory.csproj" />
-    <Project Path="software/intochat/knowledge/IntoChat.Knowledge/IntoChat.Knowledge.csproj" />
     <Project Path="software/intochat/ino/IntoChat.Ino/IntoChat.Ino.csproj" />
+    <Project Path="software/intochat/knowledge/IntoChat.Knowledge/IntoChat.Knowledge.csproj" />
+    <Project Path="software/intochat/marketplace/IntoChat.Marketplace/IntoChat.Marketplace.csproj" />
+    <Project Path="software/intochat/memory/IntoChat.Memory/IntoChat.Memory.csproj" />
+    <Project Path="software/intochat/mesh/IntoChat.Mesh/IntoChat.Mesh.csproj" />
+    <Project Path="software/intochat/settings/IntoChat.Settings/IntoChat.Settings.csproj" />
     <Project Path="software/intochat/shell-apps/IntoChat.ShellApps/IntoChat.ShellApps.csproj" />
+    <Project Path="software/intochat/ui/IntoChat.UI.Host/IntoChat.UI.Host.csproj" />
+  </Folder>
+  <Folder Name="/connectors/">
+    <Project Path="software/artcraft/ArtCraft.Suite/ArtCraft.Suite.csproj" />
+    <Project Path="software/hanzhad/Hanzhad.DevTools/Hanzhad.DevTools.csproj" />
+    <Project Path="software/github/github/IntoChat.Connector.GitHub/IntoChat.Connector.GitHub.csproj" />
+    <Project Path="software/linear/linear/IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />
+    <Project Path="software/zaneris/passenger/Zaneris.Passenger/Zaneris.Passenger.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="software/intochat/chat/IntoChat.Chat.Tests.Integration/IntoChat.Chat.Tests.Integration.csproj" />
