@@ -62,27 +62,6 @@ internal static class ChatRuntimeDispatcher
         return await AskNeuronAsync<TReply>(services, threadNeuronId, request, ct).ConfigureAwait(false);
     }
 
-    public static void DispatchDetached(IServiceProvider? services, NeuronId from, Type? fromClass, NeuronId target, Signal signal)
-    {
-        if (services is null) { return; }
-        var ambient = services.GetService<ICallerAmbient>() ?? OrleansCallerAmbient.Instance;
-        var carrier = ambient as ICallerCarrier ?? OrleansCallerAmbient.Instance;
-        var caller = ambient.Current ?? OrleansCallerAmbient.Instance.Current;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                using var restoreCaller = caller is not null ? carrier.Enter(caller) : null;
-                using var hop = EnterHop(services, from, fromClass);
-                _ = await DispatchAsync(services, target, signal).ConfigureAwait(false);
-            }
-            catch (Exception error) when (error is OperationCanceledException or InvalidOperationException or TimeoutException or IOException or Orleans.Runtime.OrleansException)
-            {
-                System.Diagnostics.Trace.TraceWarning("Detached signal dispatch to {0} failed: {1}", target, error.Message);
-            }
-        });
-    }
-
     public static IDisposable? EnterHop(IServiceProvider? services, NeuronId from, Type? fromClass)
     {
         var ambient = services?.GetService<ICallerAmbient>() ?? OrleansCallerAmbient.Instance;
