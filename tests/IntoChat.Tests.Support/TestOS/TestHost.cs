@@ -46,27 +46,13 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
             .AddSingleton(Edge)
             .AddSingleton<ISignalStream>(_journaledSignals)
             .AddSingleton(Signals)
+            .AddSingleton<InMemoryNeuronRuntime>()
+            .AddSingleton<IntoChat.State.IBrainStateStore, IntoChat.Runtime.Hosting.InMemoryBrainStateStore>()
             .AddSingleton<Func<BrainId, IBrain>>(ForBrain)
-            .AddSingleton<DefaultBrainTopologyInitializer>()
+            .AddSingleton<IGrainBrainResolver>(new TestHostGrainBrainResolver(this))
+            .AddSingleton<IGrainSignalSink>(new TestHostGrainSignalSink(_journaledSignals))
+            .AddSingleton<INeuronProxies>(_ => new IntoChat.Host.Orleans.OrleansNeuronProxies(Services))
             .AddNeuronProxies();
-        _serviceCollection.Replace(ServiceDescriptor.Singleton(_ =>
-        {
-            var assemblies = _pendingAssemblies
-                .Concat(_pendingNeurons.Select(static n => n.ClrType.Assembly))
-                .Append(typeof(TestHost).Assembly)
-                .Distinct()
-                .ToArray();
-            return new IntoChat.Units.SynapseCatalogSource(IntoChat.Units.SynapseCatalog.Scan(assemblies));
-        }));
-        _serviceCollection.Replace(ServiceDescriptor.Singleton<IntoChat.Units.ISynapseCatalogSource>(static sp => sp.GetRequiredService<IntoChat.Units.SynapseCatalogSource>()));
-        _serviceCollection.Replace(ServiceDescriptor.Singleton<IOrleansNeuronInvoker>(sp =>
-                new TrackingOrleansNeuronInvoker(
-                    new LocalDigitalBrainNeuronInvoker(
-                        Services,
-                        sp.GetRequiredService<OsNeuronTypeCatalog>(),
-                        sp.GetRequiredService<InMemoryNeuronRuntime>(),
-                        _journaledSignals),
-                    _trackedNeurons)));
     }
 
     public TestHostOptions Options { get; }
@@ -78,8 +64,6 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
     public IServiceProvider Services => EnsureProvider();
     public INeuronProxies Proxies => OwnedServices.GetRequiredService<INeuronProxies>();
     public InMemoryNeuronRuntime Runtime => OwnedServices.GetRequiredService<InMemoryNeuronRuntime>();
-    public InMemoryNeuronStateStore StateStore => OwnedServices.GetRequiredService<InMemoryNeuronStateStore>();
-    public OsNeuronTypeCatalog Catalog => OwnedServices.GetRequiredService<OsNeuronTypeCatalog>();
     public TestBrainHost BrainHost => _brainHost ??= TestBrainHost.Create(Options.DefaultBrain.Value, neuronRuntime: Runtime, signalStream: _journaledSignals);
     public Brain EngineBrain => BrainHost.Brain;
     public TestHostBrain Brain
@@ -188,21 +172,13 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
     public TestHost RegisterAssembly(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
-        if (_ownedProvider is not null)
-        {
-            Catalog.RegisterAssemblies([assembly]);
-        }
-        else
-        {
-            _pendingAssemblies.Add(assembly);
-        }
-
+        _pendingAssemblies.Add(assembly);
         return this;
     }
 
     public TestHost Register(Assembly assembly) => RegisterAssembly(assembly);
 
-    public TestHost Register<TNeuron>() where TNeuron : Neuron
+    public TestHost Register<TNeuron>() where TNeuron : class
         => Register(typeof(TNeuron));
 
     public TestHost Register(Type neuronType)
@@ -210,15 +186,7 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
         ArgumentNullException.ThrowIfNull(neuronType);
         var attr = neuronType.GetCustomAttribute<NeuronAttribute>(inherit: false);
         var name = attr?.Type ?? neuronType.Name;
-        if (_ownedProvider is not null)
-        {
-            Catalog.RegisterNeuron(name, neuronType);
-        }
-        else
-        {
-            _pendingNeurons.Add((name, neuronType));
-        }
-
+        _pendingNeurons.Add((name, neuronType));
         return this;
     }
 
@@ -276,10 +244,10 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
     }
 
     public Task<System.Text.Json.JsonElement?> InvokeLocalAsync(NeuronId target, RuntimeInvocation call, CancellationToken ct = default)
-        => OwnedServices.GetRequiredService<IInvocationSink>().Invoke(target, call, ct);
+        => IntoChat.Runtime.Relay.ContractBridgeRuntimeInvoker.InvokeLocalAsync(Services, target, call, ct);
 
     public Task PostLocalAsync(NeuronId target, RuntimeInvocation call)
-        => OwnedServices.GetRequiredService<IInvocationSink>().Post(target, call);
+        => IntoChat.Runtime.Relay.ContractBridgeRuntimeInvoker.InvokeLocalAsync(Services, target, call, CancellationToken.None);
 
     public Task Idle() => WaitUntilQuietAsync(CancellationToken.None).AsTask();
 
@@ -301,26 +269,28 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
         if (_effectiveServices is not null) { return _effectiveServices; }
 
         _ownedProvider = _serviceCollection.BuildServiceProvider();
-        var catalog = _ownedProvider.GetRequiredService<OsNeuronTypeCatalog>();
-        if (_pendingAssemblies.Count > 0)
-        {
-            catalog.RegisterAssemblies(_pendingAssemblies);
-        }
-
-        foreach (var (name, clrType) in _pendingNeurons)
-        {
-            catalog.RegisterNeuron(name, clrType);
-        }
-
-        var store = _ownedProvider.GetRequiredService<InMemoryNeuronStateStore>();
-        foreach (var (id, json) in _seededState)
-        {
-            store.Write(id, json);
-        }
-
         _effectiveServices = Options.Services is { } overrides
             ? new CompositeServiceProvider(overrides, _ownedProvider)
             : _ownedProvider;
         return _effectiveServices;
+    }
+
+    private sealed class TestHostGrainBrainResolver(TestHost host) : IGrainBrainResolver
+    {
+        public IBrain ResolveBrain(BrainId brainId)
+        {
+            var brain = host.ForBrain(brainId);
+            ContractGrainBridge.BindBrain(brain, host.Services);
+            return brain;
+        }
+    }
+
+    private sealed class TestHostGrainSignalSink(ISignalStream stream) : IGrainSignalSink
+    {
+        public Task PublishAsync(NeuronId source, Signal signal, bool ephemeral = false, CancellationToken ct = default)
+        {
+            if (ephemeral) { return Task.CompletedTask; }
+            return stream.PublishAsync(source.Brain, new Impulse<Signal>(CauseId.New(), source, signal), ct).AsTask();
+        }
     }
 }

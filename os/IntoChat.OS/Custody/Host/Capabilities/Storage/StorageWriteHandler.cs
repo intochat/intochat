@@ -21,7 +21,7 @@ public sealed class StorageWriteHandler(IStorageOwnerSource ownerSource, Storage
         return new OperationApproval(question, guard);
     }
 
-    public async Task<OperationResult> Run(WritePlan plan, IOperationNeuron operation, OperationScope scope, CancellationToken ct)
+    public async Task<OperationResult> Run(WritePlan plan, IOperation operation, OperationScope scope, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(operation);
@@ -41,8 +41,7 @@ public sealed class StorageWriteHandler(IStorageOwnerSource ownerSource, Storage
         using var authorizer = (scope.Services.GetService(typeof(IStorageWriteAuthorizer)) as IStorageWriteAuthorizer)?.BeginApproved(scope.Brain, scope.Origin);
         var resultHandler = _writeResult ?? (scope.Services.GetService(typeof(StorageWriteResult)) as StorageWriteResult) ?? Awaited(scope);
         var runner = new StorageWriteRunner(owner, resultHandler);
-        var adapter = new NeuronOperationAdapter(operation, ct);
-        return await runner.Run(plan, adapter).ConfigureAwait(false);
+        return await runner.Run(plan, operation).ConfigureAwait(false);
     }
 
     private static async Task<string?> Stamp(StorageOwner owner, ItemId item, CancellationToken ct)
@@ -65,15 +64,4 @@ public sealed class StorageWriteHandler(IStorageOwnerSource ownerSource, Storage
 
     private static Task<OperationResult> DefaultResult(IStorage storage, OperationId id, CancellationToken ct) =>
         throw new Unsupported(null, new NotSupportedException($"Storage connection {storage.GetType().Name} has no write result handler."));
-
-    private sealed class NeuronOperationAdapter(IOperationNeuron neuron, CancellationToken ct) : IOperation
-    {
-        public OperationId Id => default;
-
-        public CancellationToken Cancellation => ct;
-
-        public async ValueTask Report(double fraction) => await neuron.Progress(fraction).ConfigureAwait(false);
-
-        public async ValueTask Complete(OperationResult result) => await neuron.Complete(result).ConfigureAwait(false);
-    }
 }

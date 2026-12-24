@@ -94,8 +94,8 @@ public static class ScreenSignals
 
     private static bool IsDirectScreenBase(Type baseType)
         => baseType == typeof(object)
-            || baseType == typeof(Neuron)
-            || (baseType.IsGenericType && baseType.Namespace == "IntoChat.UI" && baseType.Name == "Screen`1");
+            || baseType == typeof(AggregateGrainBase)
+            || (baseType.IsGenericType && baseType.Namespace == "IntoChat.UI" && baseType.Name is "ScreenGrainBase`1" or "AggregateGrainBase`1");
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Screen classes and [On] signal methods are preserved at compile time by AotPreservationGenerator.")]
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Screen classes and [On] signal methods are preserved at compile time by AotPreservationGenerator.")]

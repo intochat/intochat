@@ -1,20 +1,47 @@
+using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
+using IntoChat.Invocation;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Plugins.ConnectorKit;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Web.Search;
 
+internal static class WebSearchBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IWebSearch>(
+            "web.search",
+            static (sp, id) => new WebSearchNeuron(
+                id,
+                sp.GetService<IHttpClientFactory>(),
+                sp.GetService<IEgress>(),
+                sp.GetService<IOptions<WebModuleOptions>>(),
+                sp,
+                sp.GetService<CallerAuthority>(),
+                sp.GetService<IConfiguration>(),
+                sp.GetServices<ISearchAdapter>(),
+                sp.GetServices<SearchAdapterRegistration>(),
+                sp.GetService<ILogger<WebSearchNeuron>>()));
+    }
+}
+
 [Neuron("web.search"), StatelessNeuron]
 internal sealed partial class WebSearchNeuron(
+    NeuronId id,
     IHttpClientFactory? clients = null,
     IEgress? egress = null,
     IOptions<WebModuleOptions>? options = null,
@@ -23,10 +50,30 @@ internal sealed partial class WebSearchNeuron(
     IConfiguration? configuration = null,
     IEnumerable<ISearchAdapter>? adapters = null,
     IEnumerable<SearchAdapterRegistration>? adapterRegistrations = null,
-    ILogger<WebSearchNeuron>? logger = null) : Neuron, IWebSearch
+    ILogger<WebSearchNeuron>? logger = null) : INeuron, IWebSearch
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<WebSearchNeuron>.Instance;
-    private IUserSettings UserSettings => Brain.Get<IUserSettings>(IUserSettings.DefaultKey);
+
+    public NeuronId Id => id;
+
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+        => EmptySignals();
+
+    private static async IAsyncEnumerable<Signal> EmptySignals()
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
+
+    private IUserSettings? TryUserSettings()
+    {
+        if (services is null) { return null; }
+        var alias = IntoChat.Contracts.DefaultNeuronTypeAttribute.Of(typeof(IUserSettings)) ?? "user.settings";
+        var target = new NeuronId(Id.Brain, alias, IUserSettings.DefaultKey);
+        return ContractGrainBridge.TryResolve(services, typeof(IUserSettings), target, out var resolved) && resolved is IUserSettings typed
+            ? typed
+            : services.GetService<INeuronProxies>()?.Get<IUserSettings>(target);
+    }
     internal const string ProviderVariable = "web.search.provider";
     internal const string SearxngUrlVariable = "web.search.searxng-url";
 
@@ -78,8 +125,11 @@ internal sealed partial class WebSearchNeuron(
         var searxngUrl = configured?.SearxngUrl;
         try
         {
-            var settings = await UserSettings.Read().ConfigureAwait(true);
-            ApplySettingsOverrides(settings, ref provider, ref searxngUrl);
+            if (TryUserSettings() is { } userSettings)
+            {
+                var settings = await userSettings.Read().ConfigureAwait(true);
+                ApplySettingsOverrides(settings, ref provider, ref searxngUrl);
+            }
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

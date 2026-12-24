@@ -1,24 +1,60 @@
+using System.Runtime.CompilerServices;
 using IntoChat.Access;
+using IntoChat.Invocation;
 using IntoChat.Kernel;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;
 
-[Neuron("apps.installed")]
+internal static class InstalledAppsBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IInstalledApps>(
+            "apps.installed",
+            static (sp, id) => new InstalledAppsNeuron(
+                id,
+                sp.GetRequiredService<ILogger<InstalledAppsNeuron>>(),
+                sp.GetService<FeatureCatalog>(),
+                sp.GetService<INeuronProxies>(),
+                sp.GetService<IBrainObserver>(),
+                sp.GetService<IConfiguration>(),
+                sp.GetService<ICallerAmbient>()));
+    }
+}
+
+[Neuron("apps.installed"), StatelessNeuron]
 internal sealed partial class InstalledAppsNeuron(
+    NeuronId id,
     ILogger<InstalledAppsNeuron> logger,
     FeatureCatalog? catalog = null,
     INeuronProxies? proxies = null,
     IBrainObserver? observer = null,
-    IConfiguration? configuration = null) : IntoChat.Neurons.Neuron, IInstalledApps
+    IConfiguration? configuration = null,
+    ICallerAmbient? callerAmbient = null) : INeuron, IInstalledApps
 {
     private readonly AppVisibilityPolicy _visibility = new(configuration);
+
+    public NeuronId Id => id;
+
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+        => EmptySignals();
+
+    private static async IAsyncEnumerable<Signal> EmptySignals()
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
 
     public async Task<AppTile[]> List()
     {
         var scope = Id.Brain.Value;
-        var caller = Context.Caller;
+        var caller = callerAmbient?.Current;
         if (caller is not null && caller.Actor is not Actor.Kernel && !string.Equals(caller.Brain.Value, scope, StringComparison.Ordinal))
         {
             throw new UnauthorizedAccessException($"Caller from brain '{caller.Brain.Value}' may not read apps.installed for brain '{scope}'.");

@@ -1,14 +1,20 @@
 using IntoChat.Access;
 using IntoChat.Invocation;
+using IntoChat.UI;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps.Scripts;
 
-[Neuron("behavior.host")]
+internal interface IBehaviorHostGrain : IBehaviorHost, IGrainWithStringKey;
+
+[GrainType("behavior.host")]
 [OwnerSurface]
 internal sealed class BehaviorHostNeuron(
+    [PersistentState("behavior-host", "brain-state")] IPersistentState<BehaviorHostState> state,
     IBehaviorScriptCompiler? compiler = null,
     IBehaviorSandboxExecutor? executor = null,
-    IBehaviorGrantPort? grants = null) : Neuron<BehaviorHostState>, IBehaviorHost
+    IBehaviorGrantPort? grants = null) : AggregateGrainBase<BehaviorHostState>(state), IBehaviorHostGrain
 {
     static BehaviorHostNeuron() => RuntimeProtocol.Register(BehaviorHostJsonContext.Default);
 
@@ -27,7 +33,7 @@ internal sealed class BehaviorHostNeuron(
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
-        RequireMountAuthority(Context.Caller);
+        RequireMountAuthority(Caller);
         var normalizedId = IScriptCursor.Name(scriptId.Trim());
         var source = csharpSource ?? string.Empty;
         if (!VerifyApprovedDigest(normalizedId, source, approvedSha256, out var digestError))
@@ -47,7 +53,7 @@ internal sealed class BehaviorHostNeuron(
     public async Task<bool> Unmount(string scriptId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
-        RequireMountAuthority(Context.Caller);
+        RequireMountAuthority(Caller);
         var normalizedId = IScriptCursor.Name(scriptId.Trim());
         if (executor is not null)
         {
@@ -71,7 +77,7 @@ internal sealed class BehaviorHostNeuron(
     public async Task<bool> RefreshGrants(string scriptId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
-        RequireMountAuthority(Context.Caller);
+        RequireMountAuthority(Caller);
         var normalizedId = IScriptCursor.Name(scriptId.Trim());
         if (State.Find(normalizedId) is not { } persisted)
         {
@@ -121,8 +127,8 @@ internal sealed class BehaviorHostNeuron(
         var entry = new PersistedBehaviorScript(
             normalizedId, compilation.Capabilities.Sha256, source,
             compilation.Capabilities.ScopedContracts, compilation.Capabilities.SubscribedSignals,
-            BehaviorMountStatus.Running, [], experienceId, Context.Time.GetUtcNow(),
-            null, 0, Context.Caller?.For?.Principal, Context.Caller?.For?.Account);
+            BehaviorMountStatus.Running, [], experienceId, Clock.GetUtcNow(),
+            null, 0, Caller?.For?.Principal, Caller?.For?.Account);
         await Store(State.Upsert(entry)).ConfigureAwait(true);
         return new BehaviorMountResult(true, entry.ToManifest(), []);
     }

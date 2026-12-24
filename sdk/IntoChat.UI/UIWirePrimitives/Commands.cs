@@ -4,7 +4,12 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.UI;
 
-public sealed record Command(string Target, string Signal, JsonElement? Args = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Props = null)
+[GenerateSerializer, Alias("ui.command")]
+public sealed record Command(
+    [property: Id(0)] string Target,
+    [property: Id(1)] string Signal,
+    [property: Id(2)] JsonElement? Args = null,
+    [property: Id(3), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Props = null)
 {
     [JsonConstructor]
     [SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Bound by System.Text.Json deserialization.")]

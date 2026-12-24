@@ -1,36 +1,73 @@
-﻿using IntoChat.Access;
+﻿using System.Runtime.CompilerServices;
+using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Invocation;
 using IntoChat.Neurons;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.RelateDb;
 
-[Neuron(IRelateGraph.TypeName)]
-internal sealed class RelateGraphNeuron(IRelateGraphs graphs, IIdentityClient? identity = null) : Neuron, IRelateGraph
+internal static class RelateGraphBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IRelateGraph>(
+            IRelateGraph.TypeName,
+            static (sp, id) => new RelateGraphNeuron(
+                id,
+                sp.GetRequiredService<IRelateGraphs>(),
+                sp.GetService<IIdentityClient>(),
+                sp.GetService<ICallerAmbient>(),
+                sp.GetService<IGrainSignalSink>()));
+    }
+}
+
+[Neuron(IRelateGraph.TypeName), StatelessNeuron]
+internal sealed class RelateGraphNeuron(
+    NeuronId id,
+    IRelateGraphs graphs,
+    IIdentityClient? identity = null,
+    ICallerAmbient? callerAmbient = null,
+    IGrainSignalSink? signalSink = null) : INeuron, IRelateGraph
 {
     internal static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan CheckpointInterval = TimeSpan.FromSeconds(30);
-    private const string CheckpointTimer = "relate.checkpoint";
     private const int MaxBoundedRows = 10_000;
     private const int MaxSnapshotNodes = 2_000;
     private const int MaxSnapshotRelationships = 5_000;
 
+    public NeuronId Id => id;
+
     private IRelateGraphStore Graph => graphs.For(Id.Brain);
 
-    protected override Task OnActivate(CancellationToken cancellationToken)
+    public ValueTask OnDeactivatedAsync(CancellationToken ct = default)
+        => graphs is RelateGraphs rg ? new ValueTask(rg.FlushCheckpointAsync(Id.Brain, ct)) : ValueTask.CompletedTask;
+
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+        => EmptySignals();
+
+    private static async IAsyncEnumerable<Signal> EmptySignals()
     {
-        if (graphs is RelateGraphs) { Context.Timers.Start(CheckpointTimer, CheckpointInterval, CheckpointInterval); }
-        return Task.CompletedTask;
+        await Task.CompletedTask;
+        yield break;
     }
 
-    protected override async Task OnReminder(string name, CancellationToken cancellationToken)
+    private Caller RequireSameBrain()
     {
-        if (name == CheckpointTimer && graphs is RelateGraphs rg) { await rg.FlushCheckpointAsync(Id.Brain, cancellationToken).ConfigureAwait(true); }
+        if (callerAmbient?.Current is not { } caller)
+        {
+            throw new UnauthorizedAccessException($"{Id}: the call carries no caller.");
+        }
+
+        return caller.Brain == Id.Brain
+            ? caller
+            : throw new UnauthorizedAccessException($"{Id}: a caller of brain {caller.Brain} may not call this.");
     }
 
-    protected override async Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
-    {
-        if (graphs is RelateGraphs rg) { await rg.FlushCheckpointAsync(Id.Brain, cancellationToken).ConfigureAwait(true); }
-    }
+    private Task Publish(Signal signal)
+        => signalSink?.PublishAsync(Id, signal, ephemeral: false) ?? Task.CompletedTask;
 
     public Task<RelateQueryResult> QueryRead(
         string cypher, IReadOnlyDictionary<string, object?>? parameters = null, int maxRows = 1000, CancellationToken ct = default)

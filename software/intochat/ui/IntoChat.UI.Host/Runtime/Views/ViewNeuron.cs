@@ -4,12 +4,18 @@ using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.State;
 using IntoChat.Units;
+using Orleans;
+using Orleans.Runtime;
 using AppRef = IntoChat.Host.Primitives.AppRef;
 
 namespace IntoChat.UI.Protocol.Views;
 
-[Neuron(UIVocabulary.ViewType)]
-internal sealed class ViewNeuron : UiNeuron<ViewState>, IView, IScreen
+internal interface IViewGrain : IView, IScreen, IGrainWithStringKey;
+
+[GrainType(UIVocabulary.ViewType)]
+internal sealed class ViewNeuron(
+    [PersistentState("ui-view", "brain-state")] IPersistentState<ViewState> state)
+    : UiNeuron<ViewState>(state), IViewGrain
 {
     public async Task Publish(long generation, View view)
     {
@@ -49,7 +55,7 @@ internal sealed class ViewNeuron : UiNeuron<ViewState>, IView, IScreen
         {
             throw new ActivationRefusedException(ActivationRefusedException.NoEmit, $"The view of {FullKey} sends no '{command.Signal}'.");
         }
-        await Emit(command.Signal, command.Args, Context.Caller?.For?.Principal);
+        await Emit(command.Signal, command.Args, Caller?.For?.Principal);
     }
 
     private NeuronId ResolveChildId(string path)
@@ -115,7 +121,7 @@ internal sealed class ViewNeuron : UiNeuron<ViewState>, IView, IScreen
 
     private void RequireWriter()
     {
-        var caller = Context.Caller ?? throw new UnauthorizedAccessException("No caller was stamped on this call; a view is published only by a stamped one.");
+        var caller = Caller ?? throw new UnauthorizedAccessException("No caller was stamped on this call; a view is published only by a stamped one.");
         if (!Writes(caller, FullKey)) { throw new UnauthorizedAccessException("Only the owning brain and app may publish this view."); }
     }
 }

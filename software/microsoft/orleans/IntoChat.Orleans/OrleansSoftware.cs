@@ -1,3 +1,5 @@
+using DigitalBrain.Engine;
+using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Runtime;
 using IntoChat.Invocation;
@@ -8,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Orleans.Serialization;
 
 namespace IntoChat.Orleans;
 
@@ -27,6 +30,7 @@ public sealed class OrleansSoftware : ISoftware
         ArgumentNullException.ThrowIfNull(configuration);
 
         HostAmbientContext.Store = OrleansRequestContextStore.Instance;
+        ContractGrainBridge.SetSiloDetector(static sp => sp.GetService<IGrainFactory>() is not null);
 
         var section = configuration.GetSection(SoftwareConfiguration.Section(Descriptor.Id));
         services.AddOptions<OrleansOptions>().Configure(opts =>
@@ -47,11 +51,13 @@ public sealed class OrleansSoftware : ISoftware
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IOutgoingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, SiloAccessCallFilter>());
 
-        services.TryAddSingleton<IInvocationSink, OrleansNeuronInvocationSink>();
+        services.AddHostCapabilitiesAndCallerPropagation();
         services.AddNeuronProxies();
-        services.AddIntoChatDigitalBrainRuntime();
+        services.TryAddSingleton<IOptions<BrainOptions>>(
+            Options.Create(new BrainOptions { Learning = new LearningOptions { EnableCausalShortcuts = true } }));
         services.TryAddSingleton<IHostBrainOpener, OrleansHostBrainOpener>();
-        services.TryAddSingleton<IHostNeuronTypeResolver>(static sp => sp.GetRequiredService<OsNeuronTypeCatalog>());
+        services.TryAddSingleton<IGrainSignalSink, OrleansGrainSignalSink>();
+        services.TryAddSingleton<IGrainBrainResolver, OrleansGrainBrainResolver>();
         services.AddIntoChatOSValueTypeOrleansAotCodecs();
     }
 
@@ -59,6 +65,7 @@ public sealed class OrleansSoftware : ISoftware
     {
         ArgumentNullException.ThrowIfNull(builder);
         HostAmbientContext.Store = OrleansRequestContextStore.Instance;
+        ContractGrainBridge.SetSiloDetector(static sp => sp.GetService<IGrainFactory>() is not null);
         ConfigureServices(builder.Services, builder.Configuration);
     }
 

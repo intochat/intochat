@@ -96,7 +96,8 @@ public sealed class TestHostBrain : IBrain, IBrainContractBridge
     }
 
     internal void EnsureWired()
-        => _os.Services.GetService<IntoChat.Host.Runtime.DefaultBrainTopologyInitializer>()?.EnsureInMemoryWired(_engine, _os.Runtime);
+    {
+    }
 
     public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(CancellationToken ct = default) where TSignal : Signal
         => _engine.On<TSignal>(ct);

@@ -1,9 +1,16 @@
 using IntoChat.Access;
+using IntoChat.UI;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps;
 
-[IntoChat.Neurons.Neuron("os.companion"), OwnerSurface]
-public sealed partial class CompanionNeuron : IntoChat.Neurons.Neuron<CompanionConfig>, ICompanion
+internal interface ICompanionGrain : ICompanion, IGrainWithStringKey;
+
+[GrainType("os.companion"), OwnerSurface]
+public sealed partial class CompanionNeuron(
+    [PersistentState("os-companion", "brain-state")] IPersistentState<CompanionConfig> state)
+    : AggregateGrainBase<CompanionConfig>(state), ICompanionGrain
 {
     private static readonly HashSet<string> ValidMascotIds = new(StringComparer.OrdinalIgnoreCase)
     {

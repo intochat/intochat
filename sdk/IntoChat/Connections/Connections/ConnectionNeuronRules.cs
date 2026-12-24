@@ -3,7 +3,7 @@ using IntoChat.Rules;
 
 namespace IntoChat.Capabilities.Connections;
 
-internal static class ConnectionCredentialGuard
+public static class ConnectionCredentialGuard
 {
     public static void AssertZeroTokenReturnType<T>()
     {

@@ -147,22 +147,46 @@ public sealed class CompiledTypes
     private static bool IsScreenNeuron(Type type, out string screenType, out Type screenContract)
     {
         if (type.IsClass && !type.IsAbstract
-            && !type.IsDefined(typeof(IntoChat.Access.InternalAttribute), inherit: false)
-            && type.GetCustomAttribute<NeuronAttribute>(inherit: false) is { Type.Length: > 0 } neuron)
+            && !type.IsDefined(typeof(IntoChat.Access.InternalAttribute), inherit: false))
         {
-            var iface = type.GetInterfaces().FirstOrDefault(static i =>
-                string.Equals(i.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias, "screen", StringComparison.Ordinal));
-            if (iface is not null)
+            var resolvedType = type.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type;
+            if (string.IsNullOrWhiteSpace(resolvedType))
             {
-                screenType = neuron.Type;
-                screenContract = iface;
-                return true;
+                resolvedType = ScreenAliasOf(type);
+            }
+
+            if (!string.IsNullOrWhiteSpace(resolvedType))
+            {
+                var iface = type.GetInterfaces().FirstOrDefault(static i =>
+                    string.Equals(i.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias, "screen", StringComparison.Ordinal));
+                if (iface is not null)
+                {
+                    screenType = resolvedType!;
+                    screenContract = iface;
+                    return true;
+                }
             }
         }
 
         screenType = string.Empty;
         screenContract = typeof(object);
         return false;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "ScreenAttribute.Alias is preserved on IntoChat.UI.ScreenAttribute.")]
+    private static string? ScreenAliasOf(Type screenClass)
+    {
+        foreach (var attribute in screenClass.GetCustomAttributes(inherit: false))
+        {
+            var attributeType = attribute.GetType();
+            if (!string.Equals(attributeType.Name, "ScreenAttribute", StringComparison.Ordinal)) { continue; }
+            if (attributeType.GetProperty("Alias", BindingFlags.Public | BindingFlags.Instance)?.GetValue(attribute) is string alias
+                && !string.IsNullOrWhiteSpace(alias))
+            {
+                return alias;
+            }
+        }
+        return null;
     }
 
     private static bool IsSignal(Type type)

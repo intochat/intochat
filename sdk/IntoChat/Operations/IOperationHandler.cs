@@ -19,14 +19,14 @@ public interface IOperationHandler<in TPlan> where TPlan : OperationPlan
 {
     Task<OperationApproval?> Describe(TPlan plan, OperationScope scope, CancellationToken ct);
 
-    Task<OperationResult> Run(TPlan plan, IOperationNeuron operation, OperationScope scope, CancellationToken ct);
+    Task<OperationResult> Run(TPlan plan, IOperation operation, OperationScope scope, CancellationToken ct);
 }
 
 public interface IOperationExecution
 {
     Task<OperationApproval?> Describe(OperationPlan plan, OperationScope scope, CancellationToken ct);
 
-    Task<OperationResult> Run(OperationPlan plan, IOperationNeuron operation, OperationScope scope, CancellationToken ct);
+    Task<OperationResult> Run(OperationPlan plan, IOperation operation, OperationScope scope, CancellationToken ct);
 
     OperationPlan Deserialize(string planJson);
 }
@@ -63,7 +63,7 @@ public sealed class OperationHandlers
         public Task<OperationApproval?> Describe(OperationPlan plan, OperationScope scope, CancellationToken ct) =>
             handler.Describe((TPlan)plan, scope, ct);
 
-        public Task<OperationResult> Run(OperationPlan plan, IOperationNeuron operation, OperationScope scope, CancellationToken ct) =>
+        public Task<OperationResult> Run(OperationPlan plan, IOperation operation, OperationScope scope, CancellationToken ct) =>
             handler.Run((TPlan)plan, operation, scope, ct);
 
         public OperationPlan Deserialize(string planJson) =>

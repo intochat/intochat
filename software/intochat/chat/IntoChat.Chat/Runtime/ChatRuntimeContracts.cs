@@ -38,7 +38,7 @@ public interface IConversationTurnRunner
 {
     Task<AgentTurnOutcome> ExecuteTurnAsync(
         IBrain brain,
-        INeuronContext context,
+        IServiceProvider services,
         NeuronId threadNeuronId,
         AgentTurnRequest request,
         CancellationToken ct = default);

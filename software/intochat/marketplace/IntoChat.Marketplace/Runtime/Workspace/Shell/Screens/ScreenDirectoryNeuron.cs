@@ -5,26 +5,43 @@ using IntoChat.State;
 using IntoChat.Units;
 using IntoChat.Modules.Apps.Approvals;
 using IntoChat.UI.Protocol.Views;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.UI.Protocol.Screens;
 
-[Neuron(IScreenDirectory.TypeName, State = "screens")]
+internal interface IScreenDirectoryGrain : IScreenDirectory, IGrainWithStringKey;
+
+[GrainType(IScreenDirectory.TypeName)]
 [IntoChat.Access.OwnerSurface]
-internal sealed partial class ScreenDirectoryNeuron(
-    INeuronProxies? proxies = null,
-    ILogger<ScreenDirectoryNeuron>? logger = null,
-    IScreenTargetResolver? targetResolver = null)
-    : UiNeuron<ScreenDirectoryState>, IScreenDirectory
+internal sealed partial class ScreenDirectoryNeuron : UiNeuron<ScreenDirectoryState>, IScreenDirectoryGrain
 {
+    private readonly INeuronProxies? proxies;
+    private readonly ILogger<ScreenDirectoryNeuron>? logger;
+    private readonly IScreenTargetResolver? targetResolver;
     private readonly string? _brainOverride;
+
+    [ActivatorUtilitiesConstructor]
+    public ScreenDirectoryNeuron(
+        [PersistentState("screens", "brain-state")] IPersistentState<ScreenDirectoryState> state,
+        INeuronProxies? proxies = null,
+        ILogger<ScreenDirectoryNeuron>? logger = null,
+        IScreenTargetResolver? targetResolver = null)
+        : base(state)
+    {
+        this.proxies = proxies;
+        this.logger = logger;
+        this.targetResolver = targetResolver;
+    }
 
     internal ScreenDirectoryNeuron(
         INeuronProxies? proxies,
         string? brainOverride,
         ILogger<ScreenDirectoryNeuron>? logger = null,
         IScreenTargetResolver? targetResolver = null)
-        : this(proxies, logger, targetResolver)
+        : this(new IntoChat.UI.InMemoryPersistentState<ScreenDirectoryState>(), proxies, logger, targetResolver)
         => _brainOverride = brainOverride;
 
     private ScreenTreeNavigator Navigator => new(
@@ -89,7 +106,7 @@ internal sealed partial class ScreenDirectoryNeuron(
 
         var helpers = Helpers;
         var (viewObject, viewJson, generation, kind) = await helpers.TryReadConfirmationOrScreenAsync(
-            brainId, normalizedApp, resolved, () => ResolveNeuron<IConfirmations>(IConfirmations.Key(brainId)), Context.Caller);
+            brainId, normalizedApp, resolved, () => ResolveNeuron<IConfirmations>(IConfirmations.Key(brainId)), Caller);
 
         if (viewObject is null && viewJson is null) { (viewJson, generation) = await helpers.TryReadViewAsync(brainId, appId, normalizedApp, generation); }
         if (viewObject is null && viewJson is null) { (viewJson, generation, kind) = await helpers.TryReadUnitViewReaderAsync(brainId, normalizedApp, generation, kind); }

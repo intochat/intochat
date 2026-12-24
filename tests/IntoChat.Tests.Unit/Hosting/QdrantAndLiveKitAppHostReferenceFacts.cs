@@ -72,7 +72,7 @@ public sealed class QdrantAndLiveKitAppHostReferenceFacts
     public void UseProfile_WithExplicitArtCraftOptIn_AddsArtCraftContainer()
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
-        builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"] = "true";
+        builder.Configuration["IntoChatOS:Software:artcraft:suite:Enabled"] = "true";
         _ = IntoChat.AppHost.AppHostProfiles.AddIntoChatOS(builder, "os", IntoChat.Modules.AI.Models.AIProfile.Local);
 
         Assert.Contains(builder.Resources.OfType<ContainerResource>(), static r => r.Name.EndsWith("artcraft-mcp", StringComparison.Ordinal));

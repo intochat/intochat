@@ -1,8 +1,21 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat.Invocation;
+using IntoChat.UI;
 
 namespace IntoChat.Testing.Scenarios
 {
+    internal static class RunNeuronBridgeRegistration
+    {
+#pragma warning disable CA2255
+        [ModuleInitializer]
+#pragma warning restore CA2255
+        internal static void Register()
+        {
+            ContractGrainBridge.Register<IRun>("test.run", null, static (_, _) => new RunNeuron());
+        }
+    }
     public sealed record UiScenario(string Name, string AppId, IReadOnlyList<ScenarioStep> Steps);
 
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "step")]
@@ -35,7 +48,7 @@ namespace IntoChat.Testing.Scenarios
     }
 
     [IntoChat.Neurons.Neuron("test.run")]
-    public sealed class RunNeuron : IntoChat.Neurons.Neuron<ScenarioRunState>, IRun
+    public sealed class RunNeuron : AggregateGrainBase<ScenarioRunState>, IRun
     {
         public Task Start(string scenario, string driver)
             => Store(new ScenarioRunState(scenario, driver, 0, null));

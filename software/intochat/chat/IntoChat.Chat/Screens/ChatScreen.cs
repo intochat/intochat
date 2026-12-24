@@ -1,11 +1,11 @@
 using System.Globalization;
-using IntoChat.Chat;
-using IntoChat.Modules.AI.Conversations;
-using IntoChat.Modules.Apps;
+using IntoChat.Chat.Contracts;
 using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Orleans;
+using Orleans.Runtime;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Chat;
@@ -38,16 +38,25 @@ public sealed record ChatScreenState(
     }
 }
 
-[Neuron("app.chat"), Screen("app.chat", Title = "Chat", Icon = "message-square", Category = "Social", Dock = 1)]
-public sealed class ChatScreen : Screen<ChatScreenState>
+internal interface IChatScreenGrain : IScreen, IGrainWithStringKey;
+
+[GrainType("app.chat"), Screen("app.chat", Title = "Chat", Icon = "message-square", Category = "Social", Dock = 1)]
+public sealed class ChatScreen : ScreenGrainBase<ChatScreenState>, IChatScreenGrain
 {
-    private readonly IServiceProvider? _services;
     private readonly ILogger _logger;
 
-    [ActivatorUtilitiesConstructor]
-    public ChatScreen(IServiceProvider? services = null, ILogger<ChatScreen>? logger = null)
+    public ChatScreen()
+        : base()
     {
-        _services = services;
+        _logger = NullLogger<ChatScreen>.Instance;
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public ChatScreen(
+        [PersistentState("chat-screen", "brain-state")] IPersistentState<ChatScreenState> state,
+        ILogger<ChatScreen>? logger = null)
+        : base(state)
+    {
         _logger = (ILogger?)logger ?? NullLogger<ChatScreen>.Instance;
     }
 
@@ -58,7 +67,6 @@ public sealed class ChatScreen : Screen<ChatScreenState>
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        await Context.Wires.EnsureBrainWide(typeof(ChatShelfChanged), typeof(ConversationChanged));
         await SyncFromShelfAsync(State.ActiveThreadId, "Chat workspace synced.", cancellationToken);
     }
 
@@ -88,21 +96,11 @@ public sealed class ChatScreen : Screen<ChatScreenState>
     }
 
     [On]
-    public async Task SelectThread(ChatScreenSelectThread req, CancellationToken ct)
+    public Task SelectThread(ChatScreenSelectThread req, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(req);
         ArgumentException.ThrowIfNullOrWhiteSpace(req.ThreadId);
-        var target = req.ThreadId.Trim();
-        if (_services is not null && Context.ClassOf(ChatDefaults.ShelfNeuronType) is not null)
-        {
-            _ = await ChatRuntimeDispatcher.DispatchAsync(
-                _services,
-                ChatDefaults.ShelfId(Id.Brain),
-                new ManageChatThread(target, ChatThreadAction.Open),
-                ct);
-        }
-
-        await SyncFromShelfAsync(target, $"Selected thread '{target}'.", ct);
+        return SyncFromShelfAsync(req.ThreadId.Trim(), $"Selected thread '{req.ThreadId.Trim()}'.", ct);
     }
 
     [On]
@@ -111,13 +109,10 @@ public sealed class ChatScreen : Screen<ChatScreenState>
         ArgumentNullException.ThrowIfNull(req);
         ArgumentException.ThrowIfNullOrWhiteSpace(req.Text);
         var target = string.IsNullOrWhiteSpace(req.ThreadId) ? State.ActiveThreadId : req.ThreadId.Trim();
-        if (_services is not null && Context.ClassOf(ChatDefaults.ShelfNeuronType) is not null)
+        if (IsAttached)
         {
-            _ = await ChatRuntimeDispatcher.AskNeuronAsync<ChatMessageSent>(
-                _services,
-                ChatDefaults.ShelfId(Id.Brain),
-                new SendChatMessage(target, req.Text.Trim(), StartTurn: false),
-                ct);
+            var shelf = Brain.Get<IChatShelf>(new NeuronId(Id.Brain, IChatShelf.TypeName, IChatShelf.DefaultKey));
+            _ = await shelf.SendMessageAsync(target, req.Text.Trim(), ct);
         }
 
         await SyncFromShelfAsync(target, "Message sent.", ct);
@@ -125,7 +120,7 @@ public sealed class ChatScreen : Screen<ChatScreenState>
 
     private async Task SyncFromShelfAsync(string preferredThreadId, string status, CancellationToken ct)
     {
-        if (_services is null || Context.ClassOf(ChatDefaults.ShelfNeuronType) is null)
+        if (!IsAttached)
         {
             await Show(State with { ActiveThreadId = preferredThreadId, Status = status });
             return;
@@ -133,29 +128,18 @@ public sealed class ChatScreen : Screen<ChatScreenState>
 
         try
         {
-            var shelfId = ChatDefaults.ShelfId(Id.Brain);
-            var shelfSnap = await ChatRuntimeDispatcher.AskNeuronAsync<ChatShelfSnapshot>(
-                _services,
-                shelfId,
-                new ReadChatShelf(IncludeArchived: false),
-                ct);
-            var shelf = shelfSnap.Shelf;
-            var sessions = shelf.Pinned.Concat(shelf.Today).DistinctBy(static t => t.Id).ToArray();
-            var allThreads = sessions.Concat(shelf.FriendsAndRooms).DistinctBy(static t => t.Id).ToArray();
+            var shelf = Brain.Get<IChatShelf>(new NeuronId(Id.Brain, IChatShelf.TypeName, IChatShelf.DefaultKey));
+            var allThreads = await shelf.ListThreadsAsync(includeArchived: false, ct);
             var activeId = !string.IsNullOrWhiteSpace(preferredThreadId)
                 ? preferredThreadId
-                : (!string.IsNullOrWhiteSpace(shelf.ActiveThreadId) ? shelf.ActiveThreadId : ChatDefaults.MainThreadId);
-            var threadSnap = await ChatRuntimeDispatcher.AskNeuronAsync<ChatThreadSnapshot>(
-                _services,
-                shelfId,
-                new ReadChatThread(activeId),
-                ct);
-            var page = threadSnap.Page;
+                : (allThreads.FirstOrDefault()?.Id ?? ChatDefaults.MainThreadId);
+            var conv = Brain.Get<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, activeId));
+            var page = await conv.ReadPageAsync(ct: ct);
             await Show(new ChatScreenState(
                 ActiveThreadId: page.Thread.Id,
                 ActiveTitle: page.Thread.Title,
-                SessionCount: sessions.Length,
-                RoomCount: shelf.FriendsAndRooms.Length,
+                SessionCount: allThreads.Count(static t => t.Kind == ThreadKind.DirectAssistant),
+                RoomCount: allThreads.Count(static t => t.Kind != ThreadKind.DirectAssistant),
                 Threads: allThreads,
                 Messages: page.Messages,
                 Status: status));

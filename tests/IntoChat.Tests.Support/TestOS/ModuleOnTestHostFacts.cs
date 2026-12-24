@@ -20,6 +20,6 @@ public abstract class ModuleOnTestHostFacts<TModule> where TModule : class
     {
         await using var os = BootModule();
         Assert.NotNull(os.Services);
-        Assert.NotNull(os.Catalog);
+        Assert.NotNull(os.Runtime);
     }
 }

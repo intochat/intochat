@@ -127,16 +127,11 @@ internal static partial class SandboxEdgeEndpoints
                 ? NeuronTarget.OfType(type)
                 : new NeuronId(brain, type, key);
 
-    private static async ValueTask<IBrain> OpenBrainAsync(string brainId, IServiceProvider services, CancellationToken ct)
+    private static ValueTask<IBrain> OpenBrainAsync(string brainId, IServiceProvider services, CancellationToken ct)
     {
         var parsed = ParseBrainId(brainId);
         var factory = services.GetRequiredService<OrleansBrainFactory>();
-        if (services.GetService<IntoChat.Host.Runtime.DefaultBrainTopologyInitializer>() is { } initializer)
-        {
-            return await initializer.OpenAndWireOrleansBrainAsync(factory, parsed, ct).ConfigureAwait(false);
-        }
-
-        return await factory.OpenBrainAsync(parsed, options: null, ct).ConfigureAwait(false);
+        return factory.OpenBrainAsync(parsed, options: null, ct);
     }
 
     private static bool TryScopeKnowledgeId(VerifiedAppToken identity, string? requested, out string? scoped)

@@ -122,8 +122,8 @@ public static class BrainRelayTransportHosting
             sp.GetRequiredService<IBrainKeySigner>(),
             relayDirectory is not null ? relayDirectory.GetPinnedKeysForAsync : (_, sender, ct) => directory.GetPinnedKeysAsync(sender, ct),
             sp.GetRequiredService<CallerAuthority>(),
-            (target, call, ct) => sp.GetRequiredService<IOrleansNeuronInvoker>().InvokeAsync(target, call, ct),
-            (target, call) => sp.GetRequiredService<IOrleansNeuronInvoker>().InvokeAsync(target, call, CancellationToken.None),
+            (target, call, ct) => ContractBridgeRuntimeInvoker.InvokeLocalAsync(sp, target, call, ct),
+            (target, call) => ContractBridgeRuntimeInvoker.InvokeLocalAsync(sp, target, call, CancellationToken.None),
             sp.GetService<TimeProvider>() ?? TimeProvider.System,
             skew,
             relayDirectory is not null ? relayDirectory.VerifyCallerAccountForAsync : static (_, _, _, _) => ValueTask.FromResult(false),
@@ -159,5 +159,45 @@ public static class BrainRelayTransportHosting
         {
             return false;
         }
+    }
+}
+
+public static class ContractBridgeRuntimeInvoker
+{
+    public static async Task<JsonElement?> InvokeLocalAsync(
+        IServiceProvider services,
+        NeuronId target,
+        RuntimeInvocation call,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(call);
+
+        var assemblies = services.GetService<IntoChat.Host.Http.Surface.IContractAssemblySource>();
+        var contractType = ContractGrainBridge.FindContractType(call.Contract)
+            ?? ContractGrainBridge.FindContractType(target.Type)
+            ?? IntoChat.Host.Http.Surface.LoadedContracts.TryFind(call.Contract, assemblies)
+            ?? IntoChat.Host.Http.Surface.LoadedContracts.TryFindInterface(call.Contract, assemblies)
+            ?? throw new NotSupportedException($"Contract '{call.Contract}' is not registered in ContractGrainBridge.");
+
+        var catalog = IntoChat.Kernel.CallCatalog.GetOrCreate(contractType);
+        var descriptor = catalog.Descriptors.FirstOrDefault(d =>
+            string.Equals(d.MethodName, call.Method, StringComparison.Ordinal)
+            && d.Arity == call.Arguments.Length)
+            ?? catalog.Descriptors.FirstOrDefault(d => string.Equals(d.MethodName, call.Method, StringComparison.Ordinal))
+            ?? throw new NotSupportedException($"Method '{call.Method}' was not found on contract '{contractType.FullName}'.");
+
+        var gate = services.GetService<AccessGate>()
+            ?? new AccessGate(
+                services.GetService<ICallerAmbient>() ?? IntoChat.Host.Runtime.OrleansCallerAmbient.Instance,
+                services.GetService<IAppGrantStore>());
+        await gate.Admit(target, descriptor, cancellationToken).ConfigureAwait(false);
+
+        if (!ContractGrainBridge.TryResolve(services, contractType, target, out var instance) || instance is null)
+        {
+            throw new NotSupportedException($"No bridged grain or service is registered for '{contractType.FullName}' ({target}).");
+        }
+
+        return await descriptor.InvokeAsync(instance, call.Arguments, cancellationToken).ConfigureAwait(false);
     }
 }

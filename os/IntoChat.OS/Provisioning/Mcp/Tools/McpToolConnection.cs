@@ -1,11 +1,13 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Http;
 using IntoChat.Confirmation;
+using IntoChat.Invocation;
 using IntoChat.Modules.Tools;
-using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,19 +15,46 @@ using ModelContextProtocol.Client;
 
 namespace IntoChat.Modules.Mcp;
 
-[Neuron(IMcpToolConnection.TypeName, State = "mcp.tool")]
-internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnectionState>, IMcpToolConnection
+internal static class McpToolConnectionBridgeRegistration
+{
+    private static readonly ConditionalWeakTable<IServiceProvider, ConcurrentDictionary<NeuronId, McpToolConnection>> Cache = new();
+
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IMcpToolConnection>(
+            IMcpToolConnection.TypeName,
+            static (sp, id) => Cache.GetOrCreateValue(sp).GetOrAdd(
+                id,
+                key => new McpToolConnection(
+                    key,
+                    sp,
+                    sp.GetService<IEgress>(),
+                    sp.GetService<IHttpClientFactory>(),
+                    sp.GetService<ILogger<McpToolConnection>>())));
+    }
+}
+
+internal sealed partial class McpToolConnection : OsConnectionServiceBase<McpToolConnectionState>, IMcpToolConnection
 {
     private readonly ILogger _log;
     private readonly McpClientSession _session;
 
     private IConfirmations? Confirmations
-        => Context.ClassOf(IConfirmations.NeuronType) is not null
-            ? Brain.Get<IConfirmations>(IConfirmations.NeuronKey)
+        => HasContract(IConfirmations.NeuronType)
+            ? Get<IConfirmations>(new NeuronId(Id.Brain, IConfirmations.NeuronType, IConfirmations.NeuronKey))
             : null;
 
     [ActivatorUtilitiesConstructor]
-    public McpToolConnection(IEgress? egress = null, IHttpClientFactory? clients = null, ILogger<McpToolConnection>? logger = null)
+    public McpToolConnection(
+        NeuronId id,
+        IServiceProvider services,
+        IEgress? egress = null,
+        IHttpClientFactory? clients = null,
+        ILogger<McpToolConnection>? logger = null)
+        : base(id, services, "mcp.tool")
     {
         _log = (ILogger?)logger ?? NullLogger<McpToolConnection>.Instance;
         _session = new McpClientSession(egress, _log, clients);
@@ -106,11 +135,11 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
         var gate = await McpConfirmationGate.CheckAsync(
             Snapshot,
             Id,
-            Context?.Caller,
+            Caller,
             Confirmations,
             tool,
             next => McpToolLifecycle.SaveServerStateAsync(this, next, false),
-            (Context as INeuronSeat)?.Services.GetService<CallerAuthority>()).ConfigureAwait(true);
+            Services.GetService<CallerAuthority>()).ConfigureAwait(true);
         if (gate is not null) { return gate; }
         var endpoint = McpClientSession.ValidateEndpoint(Snapshot.Url, Snapshot.Command);
         var clock = Stopwatch.StartNew();
@@ -175,11 +204,7 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
         await Commit(disconnected, new ConnectionUpdated(Key.Connector, Key.Connection), new McpServerChanged(McpToolStateMapper.ToServerState(disconnected))).ConfigureAwait(true);
     }
 
-    protected override async Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
-    {
-        await _session.DropAsync().ConfigureAwait(true);
-        await base.OnDeactivate(cause, cancellationToken).ConfigureAwait(true);
-    }
+    public ValueTask DisposeAsync() => new(_session.DropAsync());
 
     private async Task<ToolDescriptor[]> ProbeServerForConnectAsync(McpConnectionConfig config, Uri endpoint, McpNormalizedConfig normalized, CancellationToken ct)
     {
@@ -218,7 +243,7 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
     internal (string Brain, string Connector, string Connection) KeyRef => Key;
     internal ILogger LogRef => _log;
     internal McpClientSession Session => _session;
-    internal DateTimeOffset NowUtc() => Context?.Time.GetUtcNow() ?? default;
+    internal DateTimeOffset NowUtc() => Clock.GetUtcNow();
     internal Task CommitStateAsync(McpToolConnectionState state, params Signal[] signals) => Commit(state, signals);
     internal Task RecordStateAsync(McpToolConnectionState state, Signal signal) => Record(state, signal);
     internal Task PublishEventAsync(Signal signal) => PublishAsync(signal);

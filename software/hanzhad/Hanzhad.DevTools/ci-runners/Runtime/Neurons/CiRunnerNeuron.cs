@@ -1,27 +1,32 @@
 using IntoChat.Access;
-using IntoChat.Neurons;
 using IntoChat.State;
+using IntoChat.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Orleans;
+using Orleans.Runtime;
 
 namespace Hanzhad.DevTools;
 
-[ExportableState]
+[GenerateSerializer, Alias("devtools.ci-runner-state"), ExportableState]
 internal sealed record CiRunnerNeuronState(
-    string[] MonitoredRepositories,
-    bool Paused,
-    bool PausedAutomatically,
-    string? PauseReason)
+    [property: Id(0)] string[] MonitoredRepositories,
+    [property: Id(1)] bool Paused,
+    [property: Id(2)] bool PausedAutomatically,
+    [property: Id(3)] string? PauseReason)
 {
     public CiRunnerNeuronState() : this([], false, false, null) { }
 }
 
-[Neuron(ICiRunnerPool.ModuleId)]
+internal interface ICiRunnerPoolGrain : ICiRunnerPool, IGrainWithStringKey;
+
+[GrainType(ICiRunnerPool.ModuleId)]
 internal sealed class CiRunnerNeuron(
+    [PersistentState("ci-runner", "brain-state")] IPersistentState<CiRunnerNeuronState> state,
     CiRunnerControlClient? controlClient = null,
     CiRunnerSchedulePolicy? schedulePolicy = null,
     TimeProvider? clock = null,
-    ILogger<CiRunnerNeuron>? logger = null) : Neuron<CiRunnerNeuronState>, ICiRunnerPool
+    ILogger<CiRunnerNeuron>? logger = null) : AggregateGrainBase<CiRunnerNeuronState>(state), ICiRunnerPoolGrain
 {
     private readonly CiRunnerControlClient _client = controlClient ?? new CiRunnerControlClient();
     private readonly CiRunnerSchedulePolicy _policy = schedulePolicy ?? new CiRunnerSchedulePolicy();
@@ -151,7 +156,7 @@ internal sealed class CiRunnerNeuron(
     private void RequireOwnerOrModule()
     {
         Caller? caller;
-        try { caller = Context.Caller; }
+        try { caller = Caller; }
         catch (InvalidOperationException) { return; }
 
         if (caller is null) { throw new UnauthorizedAccessException("CiRunnerPool mutations require an authenticated owner caller."); }

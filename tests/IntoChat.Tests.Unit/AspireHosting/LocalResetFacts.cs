@@ -80,13 +80,13 @@ public sealed class LocalResetFacts
 
         var (planReset, _, planDocker, _) = Make();
         Assert.Equal(
-            ["directory:" + WorkDir, "directory:" + Runtime, "container:Modules-storage-5ef44d53",
+            ["directory:" + WorkDir, "directory:" + Runtime,
              "volume:intochat.os.apphost-5ef44d53ff-Modules-storage-data", "volume:intochat-os-csharp-cache"],
             (await planReset.BuildPlanAsync(false, false, ct)).Select(t => t.Kind + ":" + t.Reference));
 
-        planDocker.Containers.AddRange(["Modules-ollama-5ef44d53", "ai-ollama-5ef44d53", "ai-ollama-aaaaaaaa", "Modules-searxng-5ef44d53", "Modules-ollama-openwebui-5ef44d53", "web-searxng-5ef44d53", "ai-ollama-openwebui-5ef44d53", "web-searxng-aaaaaaaa"]);
+        planDocker.Containers.AddRange(["ai-ollama-5ef44d53", "ai-ollama-aaaaaaaa", "ai-ollama-openwebui-5ef44d53", "web-searxng-5ef44d53", "web-searxng-aaaaaaaa"]);
         var containers = (await planReset.BuildPlanAsync(false, false, ct)).Where(t => t.Kind == "container").Select(t => t.Reference).ToArray();
-        Assert.All(["Modules-ollama-5ef44d53", "ai-ollama-5ef44d53", "Modules-searxng-5ef44d53", "Modules-ollama-openwebui-5ef44d53", "web-searxng-5ef44d53", "ai-ollama-openwebui-5ef44d53"], n => Assert.Contains(n, containers));
+        Assert.All(["ai-ollama-5ef44d53", "ai-ollama-openwebui-5ef44d53", "web-searxng-5ef44d53"], n => Assert.Contains(n, containers));
         Assert.DoesNotContain("ai-ollama-aaaaaaaa", containers);
         Assert.DoesNotContain("web-searxng-aaaaaaaa", containers);
 
@@ -104,7 +104,7 @@ public sealed class LocalResetFacts
         var (ok, okFs, okDocker, _) = Make();
         Assert.Equal(0, await ok.RunAsync([], ct));
         Assert.Equal([WorkDir, Runtime], okFs.Deleted);
-        Assert.Equal(["container:Modules-storage-5ef44d53", "volume:intochat.os.apphost-5ef44d53ff-Modules-storage-data", "volume:intochat-os-csharp-cache"], okDocker.Removed);
+        Assert.Equal(["volume:intochat.os.apphost-5ef44d53ff-Modules-storage-data", "volume:intochat-os-csharp-cache"], okDocker.Removed);
         Assert.DoesNotContain(Secrets, okFs.Deleted);
         Assert.DoesNotContain(okFs.Deleted, p => p.EndsWith("machine-id"));
         Assert.DoesNotContain(okDocker.Removed, r => r.Contains("aaaaaaaa") || r.Contains("1111111111") || r.Contains("other") || r.Contains("unrelated"));

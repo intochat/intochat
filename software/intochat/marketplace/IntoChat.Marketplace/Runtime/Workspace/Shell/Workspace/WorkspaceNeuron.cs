@@ -3,13 +3,19 @@ using IntoChat.Access;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.UI.Protocol.Workspace.Signals;
+using Orleans;
+using Orleans.Runtime;
 using AppRef = IntoChat.Host.Primitives.AppRef;
 
 namespace IntoChat.UI.Protocol.Workspace;
 
-[Neuron("ui.workspace", State = "workspace")]
-internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
-    : UiNeuron<WorkspaceStorage>, IWorkspace
+internal interface IWorkspaceGrain : IWorkspace, IGrainWithStringKey;
+
+[GrainType("ui.workspace")]
+internal sealed partial class WorkspaceNeuron(
+    [PersistentState("workspace", "brain-state")] IPersistentState<WorkspaceStorage> state,
+    INeuronProxies? proxies = null)
+    : UiNeuron<WorkspaceStorage>(state), IWorkspaceGrain
 {
     private string BrainId => Id.Brain.Value;
 
@@ -169,7 +175,7 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
 
     private async Task<bool> ShippedCaller(params string[] names)
     {
-        var contextCaller = Context.Caller;
+        var contextCaller = Caller;
         string? matchedName = null;
         if (CallerRules.IsApp(contextCaller, out var callerAppKey) && contextCaller!.Brain == Id.Brain)
         {

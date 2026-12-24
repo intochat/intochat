@@ -1,198 +1,251 @@
-using IntoChat.Access;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
-using IntoChat.Modules.AI.Resonance;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
+using IntoChat.Chat.Contracts;
+using IntoChat.UI;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.AI.Conversations;
 
-[Neuron(ChatDefaults.ThreadNeuronType)]
-internal sealed partial class ConversationNeuron(
-    IServiceProvider? services = null,
-    ISecretRedactor? redactor = null,
-    TimeProvider? clock = null,
-    IConversationTurnRunner? turnRunner = null,
-    ILogger<ConversationNeuron>? logger = null)
-    : Neuron<ConversationState>
+[GenerateSerializer, Alias("chat.conversation-grain-state")]
+internal sealed record ConversationGrainState
 {
-    internal const int CurrentStateSchemaVersion = 1;
+    [Id(0)] public long Revision { get; init; }
+    [Id(1)] public ChatMessageDto[] Messages { get; init; } = [];
+    [Id(2)] public string? ActiveReplyId { get; init; }
+    [Id(3)] public string? ActiveAgentHandle { get; init; }
+    [Id(4)] public string ActiveReplyBuffer { get; init; } = string.Empty;
+    [Id(5)] public string? ActiveInReplyTo { get; init; }
+}
 
-    private ConversationSupport? _sup;
-    private ChatThreadTurnCoordinator? _coordinator;
-    private ConversationTurnService? _turnService;
-    private ConversationMembershipHandler? _membership;
-    private string? _announcedLine;
+internal interface IConversationGrain : IConversation, IGrainWithStringKey;
 
-    internal Dictionary<string, DateTimeOffset> Presence { get; } = new(StringComparer.Ordinal);
-    internal Dictionary<string, ConversationReplyBuffer> Replies { get; } = new(StringComparer.Ordinal);
-    internal Dictionary<string, GiTurnReceipt> PendingGiReceipts { get; } = new(StringComparer.Ordinal);
-    internal ILogger Logger { get; } = (ILogger?)logger ?? NullLogger<ConversationNeuron>.Instance;
-    internal IServiceProvider? Services => services;
-    internal TimeProvider Clock { get; } = clock ?? services?.GetService<TimeProvider>() ?? TimeProvider.System;
-    internal ConversationId ConvId => ConversationSupport.ParseConvId(Id);
-    internal ConversationSupport Sup => _sup ??= new(services, Context, Brain, Id, redactor, Clock, Logger);
-    internal ConversationState StateValue => State;
-    internal INeuronContext NeuronContextValue => Context;
-    internal DigitalBrain.IBrain BrainValue => Brain;
-    internal NeuronId NeuronIdValue => Id;
-
-    private IConversationTurnRunner? ResolvedTurnRunner
-        => turnRunner ?? services?.GetService<IConversationTurnRunner>();
-
-    private ChatThreadTurnCoordinator Coordinator => _coordinator ??= new(this);
-    private ConversationTurnService TurnService => _turnService ??= new(this, Coordinator);
-    private ConversationMembershipHandler Membership => _membership ??= new(this, TurnService);
-
-    internal AccountId CallerAccountId() => Context.Caller?.For?.Account is { Length: > 0 } a ? new AccountId(a) : new AccountId(Id.Brain.Value);
-    internal void RequireSameBrainAccess() => RequireSameBrain();
-    internal bool IsSameBrain() => IsSameBrainCaller();
-    internal Caller RequireCallerIdentity() => RequireCaller();
-    internal string RequireSameBrainOwner() { RequireSameBrain(); return CallerAccountId().Value; }
-    internal Task StoreStateAsync(ConversationState next) => Store(next);
-    internal Task PublishSignalAsync<TSignal>(TSignal signal) where TSignal : Signal => Publish(signal);
-    internal Task PublishEphemeralSignalAsync<TSignal>(TSignal signal) where TSignal : Signal => PublishEphemeral(signal);
-
-    internal static ConversationState MigrateState(ConversationState state)
+[GrainType(IConversation.TypeName)]
+internal sealed class ConversationNeuron(
+    [PersistentState("chat-conversation", "brain-state")] IPersistentState<ConversationGrainState> state)
+    : AggregateGrainBase<ConversationGrainState>(state), IConversationGrain
+{
+    public Task<ChatThreadPageDto> ReadPageAsync(long sinceRevision = 0, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(state);
-        return state.SchemaVersion >= CurrentStateSchemaVersion ? state : state with { SchemaVersion = CurrentStateSchemaVersion };
+        ct.ThrowIfCancellationRequested();
+        _ = sinceRevision;
+
+        var summary = new ChatThreadSummaryDto(
+            Id: Id.Key,
+            Title: Id.Key,
+            Kind: ThreadKind.DirectAssistant,
+            TrustPosture: ThreadTrustPosture.OwnerTrusted,
+            UpdatedAt: State.Messages.Length > 0 ? State.Messages[^1].At : Clock.GetUtcNow(),
+            Preview: State.Messages.Length > 0 ? State.Messages[^1].Text : null,
+            UnreadCount: 0,
+            IsPinned: false,
+            IsFavourite: false,
+            Archived: false,
+            Folder: null,
+            IsHost: true,
+            ModelChoice: null,
+            HostBrainId: Id.Brain.Value,
+            CanCall: false,
+            ActiveCallRoomId: null,
+            IsMain: false,
+            IncludeIno: true,
+            Thread: Id.Key);
+
+        return Task.FromResult(new ChatThreadPageDto(
+            Thread: summary,
+            Revision: State.Revision,
+            Messages: State.Messages,
+            HasActiveRun: State.ActiveReplyId is not null,
+            ActiveRunId: State.ActiveReplyId,
+            Blocked: false,
+            BlockedReason: null,
+            SeatedAgents: [],
+            Presence: [],
+            ActiveModelId: null));
     }
 
-    protected override Task OnActivate(CancellationToken cancellationToken) => TurnService.OnActivateAsync(cancellationToken);
-
-    protected override async Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
+    public async Task<ChatMessageDto> AppendUserMessageAsync(string authorId, string text, CancellationToken ct = default)
     {
-        await TurnService.OnDeactivateAsync();
-        await base.OnDeactivate(cause, cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(authorId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        ct.ThrowIfCancellationRequested();
+
+        var entry = new ChatMessageDto(
+            EntryId: $"m-{State.Messages.Length + 1}",
+            Role: "user",
+            AuthorId: authorId,
+            AuthorName: authorId,
+            Text: text,
+            At: Clock.GetUtcNow(),
+            ModelId: null,
+            ReplyToEntryId: null,
+            Attachments: [],
+            Reactions: [],
+            EditedAt: null,
+            Deleted: false,
+            IsSelf: true);
+
+        await Store(State with
+        {
+            Revision = State.Revision + 1,
+            Messages = [.. State.Messages, entry],
+        }).ConfigureAwait(true);
+
+        return entry;
     }
 
-    protected override Task OnReminder(string name, CancellationToken cancellationToken) => Coordinator.OnReminderAsync(name);
-
-    internal void CancelActiveTurn(string runId)
+    public async Task<string> BeginReplyAsync(string agentHandle, string? inReplyToEntryId = null, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(runId))
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentHandle);
+        ct.ThrowIfCancellationRequested();
+
+        var replyId = $"r-{Guid.NewGuid():N}";
+        await Store(State with
+        {
+            Revision = State.Revision + 1,
+            ActiveReplyId = replyId,
+            ActiveAgentHandle = agentHandle,
+            ActiveReplyBuffer = string.Empty,
+            ActiveInReplyTo = inReplyToEntryId,
+        }).ConfigureAwait(true);
+
+        return replyId;
+    }
+
+    public async Task StreamDeltaAsync(string replyId, string chunk, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
+        ct.ThrowIfCancellationRequested();
+
+        if (!string.Equals(State.ActiveReplyId, replyId, StringComparison.Ordinal))
         {
             return;
         }
 
-        ResolvedTurnRunner?.CancelTurn(Id, runId);
-        _ = Publish(new AgentTurnCancelled(Id, runId));
-    }
-
-    internal void LaunchBackgroundTurn(AgentTurnRequest request)
-    {
-        _ = Publish(new AgentTurnRequested(
-            Id,
-            request.AgentHandle,
-            request.UserMessage,
-            request.MessageId,
-            request.ModelId,
-            request.OriginPersonAccount));
-    }
-
-    internal Task<AgentTurnOutcome> ExecuteTurnDeduplicatedAsync(AgentTurnRequest request, CancellationToken ct)
-    {
-        var runner = ResolvedTurnRunner
-            ?? throw new InvalidOperationException("No IConversationTurnRunner is configured on this host.");
-        return runner.ExecuteTurnAsync(Brain, Context, Id, request, ct);
-    }
-
-    internal async Task CommitStateAsync(ConversationState next, bool announce, string? activityText = null, bool appendNewToStore = true)
-    {
-        using var moduleScope = Sup.OwnModuleIfForeign();
-        var committed = next with
+        await Store(State with
         {
-            SchemaVersion = next.SchemaVersion < CurrentStateSchemaVersion ? CurrentStateSchemaVersion : next.SchemaVersion,
-            Revision = announce ? State.Revision + 1 : State.Revision,
-        };
-        var toPersist = committed;
-        if (services?.GetService<IConversationStore>() is { } convStore)
+            Revision = State.Revision + 1,
+            ActiveReplyBuffer = State.ActiveReplyBuffer + chunk,
+        }).ConfigureAwait(true);
+    }
+
+    public async Task CompleteReplyAsync(string replyId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
+        ct.ThrowIfCancellationRequested();
+
+        if (!string.Equals(State.ActiveReplyId, replyId, StringComparison.Ordinal))
         {
-            if (appendNewToStore && committed.Log.Length > State.Log.Length)
+            return;
+        }
+
+        var agent = State.ActiveAgentHandle ?? "ino";
+        var message = new ChatMessageDto(
+            EntryId: $"m-{State.Messages.Length + 1}",
+            Role: "assistant",
+            AuthorId: agent,
+            AuthorName: agent,
+            Text: State.ActiveReplyBuffer.Trim(),
+            At: Clock.GetUtcNow(),
+            ModelId: null,
+            ReplyToEntryId: State.ActiveInReplyTo,
+            Attachments: [],
+            Reactions: [],
+            EditedAt: null,
+            Deleted: false,
+            IsSelf: false);
+
+        await Store(State with
+        {
+            Revision = State.Revision + 1,
+            Messages = [.. State.Messages, message],
+            ActiveReplyId = null,
+            ActiveAgentHandle = null,
+            ActiveReplyBuffer = string.Empty,
+            ActiveInReplyTo = null,
+        }).ConfigureAwait(true);
+    }
+
+    public async Task StopActiveTurnAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (State.ActiveReplyId is null)
+        {
+            return;
+        }
+
+        await Store(State with
+        {
+            Revision = State.Revision + 1,
+            ActiveReplyId = null,
+            ActiveAgentHandle = null,
+            ActiveReplyBuffer = string.Empty,
+            ActiveInReplyTo = null,
+        }).ConfigureAwait(true);
+    }
+
+    public async Task ReactAsync(string entryId, string emoji, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(entryId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(emoji);
+        ct.ThrowIfCancellationRequested();
+
+        var index = Array.FindIndex(State.Messages, m => string.Equals(m.EntryId, entryId, StringComparison.Ordinal));
+        if (index < 0)
+        {
+            throw new KeyNotFoundException($"Message '{entryId}' not found.");
+        }
+
+        var target = State.Messages[index];
+        var reactions = new List<ChatReactionDto>(target.Reactions);
+        var existingIdx = reactions.FindIndex(r => string.Equals(r.Emoji, emoji, StringComparison.Ordinal));
+        if (existingIdx >= 0)
+        {
+            var existing = reactions[existingIdx];
+            if (!existing.Accounts.Contains(Id.Brain.Value, StringComparer.Ordinal))
             {
-                for (var i = State.Log.Length; i < committed.Log.Length; i++)
-                {
-                    await convStore.AppendAsync(Id.Brain, ConvId, committed.Log[i].Revision, committed.Log[i].Entry);
-                }
-            }
-
-            toPersist = committed with { Log = [] };
-        }
-        await Store(toPersist);
-        if (!announce) { return; }
-
-        var latest = committed.ActiveRun is null
-            && ConversationSupport.LatestPreview(committed) is var line
-            && !string.Equals(line, _announcedLine ?? string.Empty, StringComparison.Ordinal)
-                ? (_announcedLine = line)
-                : null;
-        var changed = new ConversationChanged(ConvId, committed.Revision)
-        {
-            ActivityText = activityText is null ? null : ConversationSupport.ClipActivity(activityText),
-            LatestLine = latest,
-        };
-        await Publish(changed);
-        if (committed.TrustPosture != ThreadTrustPosture.CrossBrainShared && Context.ClassOf(ChatDefaults.ShelfNeuronType) is not null && services is not null)
-        {
-            await RelayToShelfAsync(ChatDefaults.ShelfId(Id.Brain), changed);
-        }
-        else if (committed.TrustPosture == ThreadTrustPosture.CrossBrainShared
-                 && committed.Members.Length > 0
-                 && Context.ClassOf(ChatDefaults.ShelfNeuronType) is not null
-                 && services is not null)
-        {
-            var preview = latest ?? activityText;
-            var relayChanged = new RelayChatRevisionChanged(
-                Id,
-                committed.Revision,
-                preview is null ? null : ConversationSupport.ClipActivity(preview));
-            foreach (var member in committed.Members)
-            {
-                if (member.Brain == Id.Brain) { continue; }
-                await RelayToMemberShelfAsync(member.Brain, relayChanged);
+                reactions[existingIdx] = existing with { Accounts = [.. existing.Accounts, Id.Brain.Value] };
             }
         }
+        else
+        {
+            reactions.Add(new ChatReactionDto(emoji, [Id.Brain.Value]));
+        }
+
+        var messages = (ChatMessageDto[])State.Messages.Clone();
+        messages[index] = target with { Reactions = [.. reactions] };
+        await Store(State with { Revision = State.Revision + 1, Messages = messages }).ConfigureAwait(true);
     }
 
-    private async Task RelayToShelfAsync(NeuronId shelfId, Signal signal)
+    public async Task EditMessageAsync(string entryId, string newText, CancellationToken ct = default)
     {
-        if (ChatRuntimeDispatcher.CurrentCaller(services)?.Via == shelfId)
+        ArgumentException.ThrowIfNullOrWhiteSpace(entryId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newText);
+        ct.ThrowIfCancellationRequested();
+
+        var index = Array.FindIndex(State.Messages, m => string.Equals(m.EntryId, entryId, StringComparison.Ordinal));
+        if (index < 0)
         {
-            return;
+            throw new KeyNotFoundException($"Message '{entryId}' not found.");
         }
 
-        try
-        {
-            using var hop = ChatRuntimeDispatcher.EnterHop(services, Id, GetType());
-            await ChatRuntimeDispatcher.DispatchAsync(services, shelfId, signal);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Logger.LogDebug(ex, "Shelf relay '{SignalType}' from {Thread} to {TargetShelf} skipped.", signal.GetType().Name, Id, shelfId);
-        }
+        var messages = (ChatMessageDto[])State.Messages.Clone();
+        messages[index] = messages[index] with { Text = newText, EditedAt = Clock.GetUtcNow() };
+        await Store(State with { Revision = State.Revision + 1, Messages = messages }).ConfigureAwait(true);
     }
 
-    internal async Task RelayToMemberShelfAsync(BrainId targetBrain, Signal signal)
+    public async Task DeleteMessageAsync(string entryId, CancellationToken ct = default)
     {
-        if (targetBrain == Id.Brain || services is null || Context.ClassOf(ChatDefaults.ShelfNeuronType) is null)
+        ArgumentException.ThrowIfNullOrWhiteSpace(entryId);
+        ct.ThrowIfCancellationRequested();
+
+        var index = Array.FindIndex(State.Messages, m => string.Equals(m.EntryId, entryId, StringComparison.Ordinal));
+        if (index < 0)
         {
-            return;
+            throw new KeyNotFoundException($"Message '{entryId}' not found.");
         }
 
-        await RelayToShelfAsync(ChatDefaults.ShelfId(targetBrain), signal);
-    }
-
-    private async Task GuardedAsync(Func<Task> action)
-    {
-        try
-        {
-            await action();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            await Publish(new ChatOperationFaulted(ex.GetType().FullName ?? ex.GetType().Name, ex.Message));
-        }
+        var messages = (ChatMessageDto[])State.Messages.Clone();
+        messages[index] = messages[index] with { Deleted = true, Text = string.Empty };
+        await Store(State with { Revision = State.Revision + 1, Messages = messages }).ConfigureAwait(true);
     }
 }

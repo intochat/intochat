@@ -284,7 +284,7 @@ public sealed partial class MarketplaceApp
 
     private void RequirePersonCaller()
     {
-        if (Context.Caller is { } caller && (caller.Actor is not Actor.Person || caller.IsApp || !caller.CanInvokePersonOnly(Id.Brain)))
+        if (Caller is { } caller && (caller.Actor is not Actor.Person || caller.IsApp || !caller.CanInvokePersonOnly(Id.Brain)))
         {
             throw new UnauthorizedAccessException("Marketplace install and uninstall actions require a signed-in person.");
         }

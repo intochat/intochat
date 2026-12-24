@@ -1,11 +1,16 @@
 using System.Reflection;
 using IntoChat.Contracts;
+using IntoChat.UI;
+using Orleans.Runtime;
 
 namespace IntoChat.Apps;
 
-public abstract class EmbeddedWebConsoleBase<TState> : Screen<TState>
+public abstract class EmbeddedWebConsoleBase<TState> : ScreenGrainBase<TState>
     where TState : class, new()
 {
+    protected EmbeddedWebConsoleBase(IPersistentState<TState> state) : base(state) { }
+    protected EmbeddedWebConsoleBase() { }
+
     protected virtual string Title => GetType().GetCustomAttribute<ScreenAttribute>(inherit: false)?.Title ?? GetType().Name;
     protected abstract Node RenderNode(TState state);
     protected sealed override View Render(TState state) => new(Title, RenderNode(state));
@@ -16,7 +21,7 @@ public abstract class EmbeddedWebConsoleBase<TState> : Screen<TState>
     protected T? TryNeuron<T>(string key) where T : class
     {
         var type = DefaultNeuronTypeAttribute.Of(typeof(T));
-        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+        return type is not null && HasContract(type) ? Brain.Get<T>(key) : null;
     }
 
     protected static Node RenderEmbeddedSurface(

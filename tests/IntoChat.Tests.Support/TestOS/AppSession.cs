@@ -26,7 +26,10 @@ public sealed class AppSession : IAsyncDisposable
         var neuronType = typeof(TScreen).GetCustomAttributes(typeof(IntoChat.Neurons.NeuronAttribute), inherit: false)
             .OfType<IntoChat.Neurons.NeuronAttribute>()
             .FirstOrDefault()?.Type
-            ?? throw new InvalidOperationException($"{typeof(TScreen).Name} does not declare [Neuron].");
+            ?? typeof(TScreen).GetCustomAttributes(typeof(IntoChat.UI.ScreenAttribute), inherit: false)
+                .OfType<IntoChat.UI.ScreenAttribute>()
+                .FirstOrDefault()?.Alias
+            ?? throw new InvalidOperationException($"{typeof(TScreen).Name} does not declare [Neuron] or [Screen].");
         var session = new AppSession(targetBrain.Get<IScreen>(new NeuronId(targetBrain.Id, neuronType, key)));
         return OpenInternalAsync(session, ct);
     }

@@ -1,8 +1,12 @@
+using Orleans.Runtime;
+
 namespace IntoChat.Apps;
 
 public abstract class MasterDetailScreen<TState> : WorkbenchScreenBase<TState>
     where TState : class, new()
 {
+    protected MasterDetailScreen(IPersistentState<TState> state) : base(state) { }
+    protected MasterDetailScreen() { }
     protected static Node BuildMasterDetailShell(
         string shellKey,
         string masterDetailKey,

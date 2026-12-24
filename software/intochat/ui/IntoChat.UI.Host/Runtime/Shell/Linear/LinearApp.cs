@@ -2,9 +2,12 @@ using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Catalog;
 using IntoChat.Connector.Linear;
 using IntoChat.Apps;
+using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Linear.Screens;
 
@@ -14,27 +17,30 @@ public sealed record LinearSelectIssue(string? IssueId = null) : Signal;
 [Signal("linear.submit-api-key")]
 public sealed record LinearSubmitApiKey(string? Value = null) : Signal;
 
+[GenerateSerializer, Alias("app.linear.state")]
 public sealed record LinearAppState(
-    string? ConnectionId = null,
-    ConnectionStatus Status = ConnectionStatus.Disconnected,
-    string? Workspace = null,
-    string? Viewer = null,
-    LinearIssueSummary[]? Issues = null,
-    DateTimeOffset? SyncedAt = null,
-    string? Notice = null,
-    string? SignInUrl = null,
-    bool RevokePending = false,
-    string[]? RevokeByHand = null,
-    string? SelectedIssueId = null)
+    [property: Id(0)] string? ConnectionId = null,
+    [property: Id(1)] ConnectionStatus Status = ConnectionStatus.Disconnected,
+    [property: Id(2)] string? Workspace = null,
+    [property: Id(3)] string? Viewer = null,
+    [property: Id(4)] LinearIssueSummary[]? Issues = null,
+    [property: Id(5)] DateTimeOffset? SyncedAt = null,
+    [property: Id(6)] string? Notice = null,
+    [property: Id(7)] string? SignInUrl = null,
+    [property: Id(8)] bool RevokePending = false,
+    [property: Id(9)] string[]? RevokeByHand = null,
+    [property: Id(10)] string? SelectedIssueId = null)
 {
     public LinearAppState() : this(ConnectionId: null) { }
 
     public bool Connected => Status == ConnectionStatus.Connected && ConnectionId is { Length: > 0 };
 }
 
-[Neuron("app.linear")]
+internal interface ILinearAppGrain : IScreen, IGrainWithStringKey;
+
+[GrainType("app.linear")]
 [Screen("app.linear", Title = "Linear", Icon = "list-checks", Category = "Business")]
-public sealed class LinearApp : MasterDetailScreen<LinearAppState>
+public sealed class LinearApp : MasterDetailScreen<LinearAppState>, ILinearAppGrain
 {
     public const string AppName = "linear";
     public const string ApiKeyFormKey = "linear-api-key";
@@ -43,10 +49,19 @@ public sealed class LinearApp : MasterDetailScreen<LinearAppState>
     private readonly ILogger _logger;
     private IConnectionSecretBinder? Binder { get; }
 
-    public LinearApp() : this(null, null) { }
+    public LinearApp() : this(new InMemoryPersistentState<LinearAppState>(), null, null) { }
+
+    public LinearApp(IConnectionSecretBinder? binder, ILogger<LinearApp>? logger = null)
+        : this(new InMemoryPersistentState<LinearAppState>(), binder, logger)
+    {
+    }
 
     [ActivatorUtilitiesConstructor]
-    public LinearApp(IConnectionSecretBinder? binder = null, ILogger<LinearApp>? logger = null)
+    public LinearApp(
+        [PersistentState("app-linear", "brain-state")] IPersistentState<LinearAppState> state,
+        IConnectionSecretBinder? binder = null,
+        ILogger<LinearApp>? logger = null)
+        : base(state)
     {
         Binder = binder;
         _logger = (ILogger?)logger ?? NullLogger<LinearApp>.Instance;
@@ -206,7 +221,7 @@ public sealed class LinearApp : MasterDetailScreen<LinearAppState>
 
     private async Task<LinearTeamState[]> ReadTeamStatesAsync(CancellationToken ct)
     {
-        if (Context.ClassOf(LinearKeys.TeamNeuronType) is null) { return []; }
+        if (!HasContract(LinearKeys.TeamNeuronType)) { return []; }
         try
         {
             var state = await Brain.Get<ILinearTeam>(LinearKeys.NormalizeTeamKey(LinearKeys.DefaultTeamKey)).State(ct);

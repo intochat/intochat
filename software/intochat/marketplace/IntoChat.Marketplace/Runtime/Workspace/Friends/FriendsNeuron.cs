@@ -5,34 +5,42 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Invocation;
 using IntoChat.Modules.Invites.Contracts;
 using IntoChat.State;
+using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps;
 
+[GenerateSerializer, Alias("friends.record")]
 [ExportableState]
 internal sealed class FriendsRecord
 {
-    public PendingFriendCode[] Pending { get; set; } = [];
-    public int Refused { get; set; }
-    public Friend[]? Friends { get; set; }
-    public int Misses { get; set; }
-    public DateTimeOffset MissesSince { get; set; }
+    [Id(0)] public PendingFriendCode[] Pending { get; set; } = [];
+    [Id(1)] public int Refused { get; set; }
+    [Id(2)] public Friend[]? Friends { get; set; }
+    [Id(3)] public int Misses { get; set; }
+    [Id(4)] public DateTimeOffset MissesSince { get; set; }
 }
 
+[GenerateSerializer, Alias("friends.pending-code")]
 internal sealed record PendingFriendCode(
-    string Hash,
-    DateTimeOffset ExpiresAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CloudCodeHash = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Code = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsShortCode = false);
+    [property: Id(0)] string Hash,
+    [property: Id(1)] DateTimeOffset ExpiresAt,
+    [property: Id(2), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CloudCodeHash = null,
+    [property: Id(3), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Code = null,
+    [property: Id(4), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsShortCode = false);
 
-[Neuron(FriendsDefaults.TypeName)]
+internal interface IFriendsGrain : IFriends, IGrainWithStringKey;
+
+[GrainType(FriendsDefaults.TypeName)]
 internal sealed partial class FriendsNeuron(
+    [PersistentState("friends", "brain-state")] IPersistentState<FriendsRecord> state,
     IServiceProvider services,
     IBrainOwners owners,
     ICodeBook codeBook,
-    ILogger<FriendsNeuron> logger) : Neuron<FriendsRecord>, IFriends
+    ILogger<FriendsNeuron> logger) : AggregateGrainBase<FriendsRecord>(state), IFriendsGrain
 {
     private const string FriendsModule = "apps.friends";
 
@@ -64,7 +72,7 @@ internal sealed partial class FriendsNeuron(
     public async Task<Friend> Redeem(Code code)
     {
         var owner = await RequireOwnerAsync();
-        var now = Context.Time.GetUtcNow();
+        var now = Clock.GetUtcNow();
         var roster = new FriendRoster(State);
         roster.EnsureNotLockedOut(now);
 
@@ -81,11 +89,11 @@ internal sealed partial class FriendsNeuron(
 
     public async Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null, string? avatarUrl = null)
     {
-        var (account, brain) = await FriendRelay.Require(Context.Caller, FriendsDefaults.TypeName, owners, ResolveFriendAccountAsync, allowVerifiedRemoteHandshake: true, logger: logger);
+        var (account, brain) = await FriendRelay.Require(Caller, FriendsDefaults.TypeName, owners, ResolveFriendAccountAsync, allowVerifiedRemoteHandshake: true, logger: logger);
         if (brain == Id.Brain) { throw PersonActs.Refused(); }
         if (publicKeys is not null) { BrainPublicKeyValidation.ValidateNistP256(publicKeys); }
 
-        var now = Context.Time.GetUtcNow();
+        var now = Clock.GetUtcNow();
         var roster = new FriendRoster(State);
         var match = roster.TryConsumeCode(codeHash, now);
         if (match is null)
@@ -117,13 +125,13 @@ internal sealed partial class FriendsNeuron(
 
         await Save(roster.Snapshot(), signals);
         if (ResourceGrants is { } grants) { await grants.RevokeAllForGranteeAsync(Id.Brain, friend); }
-        try { await Context.Get<IFriends>(FriendsDefaults.Id(removed.Brain.Value)).Unfriended(); }
+        try { await GetAnyBrain<IFriends>(FriendsDefaults.Id(removed.Brain.Value)).Unfriended(); }
         catch (UnauthorizedAccessException refused) { LogPeerUnfriendRefused(logger, refused, removed.Brain.Value); }
     }
 
     public async Task Unfriended()
     {
-        var (account, brain) = await FriendRelay.Require(Context.Caller, FriendsDefaults.TypeName, owners, ResolveFriendAccountAsync, logger: logger);
+        var (account, brain) = await FriendRelay.Require(Caller, FriendsDefaults.TypeName, owners, ResolveFriendAccountAsync, logger: logger);
         if (brain == Id.Brain) { throw PersonActs.Refused(); }
 
         var target = new AccountId(account);
@@ -149,7 +157,7 @@ internal sealed partial class FriendsNeuron(
     {
         await RequireOwnerAsync();
         await KeySigner.GetPublicKeysAsync(Id.Brain);
-        var now = Context.Time.GetUtcNow();
+        var now = Clock.GetUtcNow();
         var code = Code.New();
         var expires = now + validity;
         var hash = await codeBook.Bind(code, CodePurpose.Friend, Id.Brain, "", expires);
@@ -199,7 +207,7 @@ internal sealed partial class FriendsNeuron(
         using var transientScope = bundleKeys is not null && KeyDirectory is { } dir
             ? await dir.BeginTransientHandshakeKeyAsync(Id.Brain, targetBrain, bundleKeys)
             : null;
-        try { return await Context.Get<IFriends>(FriendsDefaults.Id(targetBrain.Value)).Accepted(acceptedHash, myName, myKeys, RelayHint, myAvatar); }
+        try { return await GetAnyBrain<IFriends>(FriendsDefaults.Id(targetBrain.Value)).Accepted(acceptedHash, myName, myKeys, RelayHint, myAvatar); }
         catch (UnauthorizedAccessException) { await RecordMissAsync(roster, now); throw; }
     }
 
@@ -242,7 +250,7 @@ internal sealed partial class FriendsNeuron(
 
     private async Task<(string Name, string? Avatar)> ReadSelfProfileAsync(string fallback)
     {
-        if (Context.ClassOf("os.profile") is null) { return (fallback, null); }
+        if (!HasContract("os.profile")) { return (fallback, null); }
         using var _ = AsFriendsModule();
         var me = await Get<IProfile>(new NeuronId(Id.Brain, "os.profile", "profile")).Read();
         var name = !string.IsNullOrWhiteSpace(me.DisplayName) ? me.DisplayName : !string.IsNullOrWhiteSpace(me.Handle) ? me.Handle : fallback;
@@ -267,7 +275,7 @@ internal sealed partial class FriendsNeuron(
 
     private async Task<string> RequireOwnerAsync()
     {
-        var (account, brain) = await PersonActs.Require(Context.Caller, owners, logger);
+        var (account, brain) = await PersonActs.Require(Caller, owners, logger);
         return brain == Id.Brain ? account : throw PersonActs.Refused();
     }
 

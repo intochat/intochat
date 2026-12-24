@@ -11,7 +11,8 @@ public interface IViewReader
     Task<PublishedView?> Read(string alias);
 }
 
-public sealed record PublishedView(string Alias, long Generation, JsonElement View);
+[GenerateSerializer, Alias("ui.published-view")]
+public sealed record PublishedView([property: Id(0)] string Alias, [property: Id(1)] long Generation, [property: Id(2)] JsonElement View);
 
 public sealed class ActivationRefusedException : InvalidOperationException
 {

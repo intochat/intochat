@@ -87,14 +87,10 @@ internal sealed partial class ScreenDirectoryNeuron
         }
     }
 
-    private async Task Faulted(string operation, Exception error)
+    private Task Faulted(string operation, Exception error)
     {
-        var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
-        try { await Publish(new OperationFaulted(operation, "screen.directory.read", Retryable: true, detail)).ConfigureAwait(true); }
-        catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
-        {
-            if (logger is not null) { WarnPublishingFault(logger, publishError, operation); }
-        }
+        if (logger is not null) { WarnPublishingFault(logger, error, operation); }
+        return Task.CompletedTask;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {Operation} fault")]

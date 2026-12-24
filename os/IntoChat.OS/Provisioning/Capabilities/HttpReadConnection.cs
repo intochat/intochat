@@ -1,10 +1,11 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
-using IntoChat.Neurons;
 using IntoChat.Host.Orleans;
+using IntoChat.Invocation;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,9 +50,26 @@ public sealed record HttpConnectionState : ConnectionState
     public string[] AllowedHosts { get; set; } = [];
 }
 
-[Neuron(IHttpConnection.TypeName, State = "http")]
+internal static class HttpReadConnectionBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IHttpRead>(
+            IHttpConnection.TypeName,
+            static (sp, id) => new HttpReadConnection(id, sp, sp.GetService<IHttpClientFactory>()));
+        ContractGrainBridge.RegisterStateless<IHttpConnection>(
+            IHttpConnection.TypeName,
+            static (sp, id) => new HttpReadConnection(id, sp, sp.GetService<IHttpClientFactory>()));
+    }
+}
+
 internal sealed class HttpReadConnection(
-    IHttpClientFactory? clients = null) : ConnectionNeuron<HttpConnectionState>, IHttpRead, IHttpConnection
+    NeuronId id,
+    IServiceProvider services,
+    IHttpClientFactory? clients = null) : OsConnectionServiceBase<HttpConnectionState>(id, services, "http"), IHttpRead, IHttpConnection
 {
     public Task<string[]> AllowedHosts() => Task.FromResult<string[]>([.. Snapshot.AllowedHosts]);
 

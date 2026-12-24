@@ -75,7 +75,7 @@ public sealed partial class GalleryApp
             SignalChild ?? typeof(TSignal).Name,
             (typeof(TSignal).GetCustomAttributes(typeof(SignalAttribute), inherit: false).FirstOrDefault() as SignalAttribute)?.Alias ?? typeof(TSignal).Name,
             RuntimeProtocol.SerializeToElement(signal, typeof(TSignal)).GetRawText(),
-            Context.Time.GetUtcNow()));
+            Clock.GetUtcNow()));
     }
 
     private Task ShowPage(string page, GalleryState basis)

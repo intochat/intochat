@@ -2,6 +2,13 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.Operations;
 
+public enum OperationPhase
+{
+    Running = 0,
+    PendingApproval = 1,
+    Completed = 2,
+}
+
 public readonly record struct OperationId(string Value)
 {
     public override string ToString() => Value ?? string.Empty;

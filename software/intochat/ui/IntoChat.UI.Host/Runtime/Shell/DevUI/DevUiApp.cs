@@ -1,15 +1,20 @@
 using IntoChat.Host.Configuration;
+using IntoChat.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Orleans;
+using Orleans.Runtime;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.DevUI;
 
-[Neuron("app.devui")]
+internal interface IDevUiAppGrain : IScreen, IGrainWithStringKey;
+
+[GrainType("app.devui")]
 [Screen("app.devui", Title = "DevUI", Icon = "terminal", Category = "Developer", Launch = AppLaunch.Maximized)]
-public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
+public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>, IDevUiAppGrain
 {
     public const string AppName = "devui";
 
@@ -18,11 +23,21 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
     private IHostEnvironment? Environment { get; }
 
     [ActivatorUtilitiesConstructor]
-    public DevUiApp(ILogger<DevUiApp> logger, IConfiguration? configuration = null, IHostEnvironment? environment = null)
+    public DevUiApp(
+        [PersistentState("app-devui", "brain-state")] IPersistentState<DevUiAppState> state,
+        ILogger<DevUiApp> logger,
+        IConfiguration? configuration = null,
+        IHostEnvironment? environment = null)
+        : base(state)
     {
         Log = logger;
         Configuration = configuration;
         Environment = environment;
+    }
+
+    public DevUiApp(ILogger<DevUiApp> logger, IConfiguration? configuration = null, IHostEnvironment? environment = null)
+        : this(new InMemoryPersistentState<DevUiAppState>(), logger, configuration, environment)
+    {
     }
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<DevUiApp>(

@@ -1,18 +1,22 @@
 ﻿using IntoChat.Capabilities.Connections;
 using IntoChat.Modules.Postgres.Tables;
-using IntoChat.Neurons;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Postgres;
 
 [GenerateSerializer, Alias("postgres.connection-state")]
 internal sealed record PostgresConnectionState : ConnectionState;
 
-[Neuron(GrainType, State = "postgres")]
+internal interface IPostgresServerGrain : IPostgresServer, IPostgresTableHost, IConnection, IConnectionInbound, IGrainWithStringKey;
+
+[GrainType(GrainType)]
 internal sealed class PostgresServerNeuron(
+    [PersistentState("postgres-connection", "brain-state")] IPersistentState<PostgresConnectionState> state,
     IPostgresProvider platform,
     ConnectionPostgresProviderFactory connections,
     ConnectionTableStores tables)
-    : ConnectionNeuron<PostgresConnectionState>, IPostgresServer, IPostgresTableHost
+    : ConnectionGrainBase<PostgresConnectionState>(state), IPostgresServerGrain
 {
     internal const string GrainType = "postgres";
 

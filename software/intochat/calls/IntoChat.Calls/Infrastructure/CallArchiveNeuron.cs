@@ -1,13 +1,22 @@
+using IntoChat.UI;
+using Orleans;
+using Orleans.Runtime;
+
 namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
+[GenerateSerializer, Alias("calls.archive-state")]
 internal sealed record CallArchiveState
 {
-    public CallRecordDto[] Records { get; init; } = [];
-    public CallShareDto[] Shares { get; init; } = [];
+    [Id(0)] public CallRecordDto[] Records { get; init; } = [];
+    [Id(1)] public CallShareDto[] Shares { get; init; } = [];
 }
 
-[Neuron(ICallArchive.Type)]
-internal sealed class CallArchiveNeuron : Neuron<CallArchiveState>, ICallArchive
+internal interface ICallArchiveGrain : ICallArchive, IGrainWithStringKey;
+
+[GrainType(ICallArchive.Type)]
+internal sealed class CallArchiveNeuron(
+    [PersistentState("call-archive", "brain-state")] IPersistentState<CallArchiveState> state)
+    : AggregateGrainBase<CallArchiveState>(state), ICallArchiveGrain
 {
     public async Task SaveHostedAsync(CallRecordDto record, CallShareDto[] shares, CancellationToken ct = default)
     {
@@ -57,7 +66,7 @@ internal sealed class CallArchiveNeuron : Neuron<CallArchiveState>, ICallArchive
     {
         var share = State.Shares.FirstOrDefault(s => string.Equals(s.ShareId, shareId, StringComparison.Ordinal));
         if (share is null) { return; }
-        if (Context.Caller is { } caller
+        if (Caller is { } caller
             && !string.Equals(caller.Brain.Value, Id.Brain.Value, StringComparison.Ordinal)
             && !string.Equals(caller.Brain.Value, share.ToBrain, StringComparison.Ordinal))
         {
@@ -98,7 +107,7 @@ internal sealed class CallArchiveNeuron : Neuron<CallArchiveState>, ICallArchive
 
     private void RequireSelf()
     {
-        if (Context.Caller is { } caller && !string.Equals(caller.Brain.Value, Id.Brain.Value, StringComparison.Ordinal))
+        if (Caller is { } caller && !string.Equals(caller.Brain.Value, Id.Brain.Value, StringComparison.Ordinal))
         {
             throw new UnauthorizedAccessException($"Call archive '{Id.Brain.Value}' admits only its own brain or its module scope.");
         }
@@ -106,7 +115,7 @@ internal sealed class CallArchiveNeuron : Neuron<CallArchiveState>, ICallArchive
 
     private void RequireSelfOr(BrainId participant)
     {
-        if (Context.Caller is not { } caller) { return; }
+        if (Caller is not { } caller) { return; }
         if (string.Equals(caller.Brain.Value, Id.Brain.Value, StringComparison.Ordinal)
             || string.Equals(caller.Brain.Value, participant.Value, StringComparison.Ordinal))
         {

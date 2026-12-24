@@ -3,10 +3,13 @@ using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Neurons;
 using IntoChat.Sdk;
+using IntoChat.UI;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Notifications;
 
@@ -33,9 +36,13 @@ internal static class NotificationsEndpoints
         => brain.Get<INotificationsInbox>(INotificationsInbox.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()));
 }
 
-[Neuron(INotificationsInbox.TypeName)]
-internal sealed class NotificationsNeuron(IOptions<NotificationsOptions>? options = null)
-    : Neuron<NotificationsState>, INotificationsInbox
+internal interface INotificationsInboxGrain : INotificationsInbox, IGrainWithStringKey;
+
+[GrainType(INotificationsInbox.TypeName)]
+internal sealed class NotificationsNeuron(
+    [PersistentState("notifications", "brain-state")] IPersistentState<NotificationsState> state,
+    IOptions<NotificationsOptions>? options = null)
+    : AggregateGrainBase<NotificationsState>(state), INotificationsInboxGrain
 {
     private const int DefaultMaxItems = 200;
 
@@ -50,7 +57,7 @@ internal sealed class NotificationsNeuron(IOptions<NotificationsOptions>? option
             return new NotificationReceipt(existing.Item.Id, Deduplicated: true, existing.Item.CreatedUtc);
         }
 
-        var now = Context.Time.GetUtcNow();
+        var now = Clock.GetUtcNow();
         var item = BuildItem(request, now);
         var maxItems = Math.Max(1, options?.Value.MaxItems ?? DefaultMaxItems);
         StoredNotification[] nextItems = [new StoredNotification { Item = item, DedupeKey = dedupeKey }, .. State.Items];
@@ -90,7 +97,7 @@ internal sealed class NotificationsNeuron(IOptions<NotificationsOptions>? option
         ArgumentException.ThrowIfNullOrWhiteSpace(notificationId);
         var index = Array.FindIndex(State.Items, e => string.Equals(e.Item.Id, notificationId, StringComparison.Ordinal));
         if (index < 0 || State.Items[index].Item.Read) { return; }
-        var now = Context.Time.GetUtcNow();
+        var now = Clock.GetUtcNow();
         var nextItems = (StoredNotification[])State.Items.Clone();
         var current = nextItems[index];
         nextItems[index] = current with { Item = current.Item with { Read = true, ReadUtc = now } };
@@ -101,7 +108,7 @@ internal sealed class NotificationsNeuron(IOptions<NotificationsOptions>? option
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!Array.Exists(State.Items, static e => !e.Item.Read)) { return; }
-        var now = Context.Time.GetUtcNow();
+        var now = Clock.GetUtcNow();
         var nextItems = State.Items.Select(e => e.Item.Read ? e : e with { Item = e.Item with { Read = true, ReadUtc = now } }).ToArray();
         await Store(new NotificationsState { Items = nextItems }).ConfigureAwait(true);
     }
@@ -119,7 +126,7 @@ internal sealed class NotificationsNeuron(IOptions<NotificationsOptions>? option
         return Task.FromResult(State.Items.Count(static e => !e.Item.Read));
     }
 
-    private string ResolveSourceApp() => Context.Caller?.Actor switch
+    private string ResolveSourceApp() => Caller?.Actor switch
     {
         Actor.App app when !string.IsNullOrWhiteSpace(app.Key) => app.Key,
         Actor.Agent => "assistant",

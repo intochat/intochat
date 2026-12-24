@@ -16,10 +16,16 @@ public sealed class PilotCounterGrain : Grain, IPilotCounterGrain
 
 public sealed class OrleansTestClusterPilotFacts
 {
+    private sealed class PilotSoftware : IntoChat.Software.ISoftware
+    {
+        public static IntoChat.Software.SoftwareDescriptor Descriptor { get; } = new(new IntoChat.Software.SoftwareId("test", "pilot"), "1.0.0");
+    }
+
     [Fact]
     public async Task OfficialTestCluster_ActivatesAndPersistsGrainStateInProcess()
     {
         var builder = new TestClusterBuilder();
+        _ = builder.AddSiloBuilderConfigurator<IntoChat.Testing.SoftwareSiloConfigurator<PilotSoftware>>();
         await using var cluster = builder.Build();
         await cluster.DeployAsync(TestContext.Current.CancellationToken);
 

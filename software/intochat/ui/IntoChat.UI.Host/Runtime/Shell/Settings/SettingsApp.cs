@@ -8,17 +8,22 @@ using IntoChat.Apps.Settings.Sections;
 using IntoChat.Modules.Devices;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Apps.Settings;
 
-[Neuron("app.settings")]
+internal interface ISettingsAppGrain : IScreen, IGrainWithStringKey;
+
+[GrainType("app.settings")]
 [OwnerSurface]
 [Screen("app.settings", Title = "Settings", Icon = "settings", Category = "System", Dock = 5)]
-public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>, IScreen
+public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>, ISettingsAppGrain
 {
     public const string DefaultMunclyCrmUrl = SettingsRules.DefaultMunclyCrmUrl;
     public const string MunclyMcpServerName = SettingsRules.MunclyMcpServerName;
@@ -30,10 +35,40 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
     private SettingsCommandRouter Router { get; }
     private ILogger Log { get; }
 
-    public SettingsApp() : this(preferenceStore: null) { }
+    public SettingsApp() : this(new InMemoryPersistentState<SettingsAppState>()) { }
+
+    public SettingsApp(
+        BrainPreferenceStore? preferenceStore,
+        IConfiguration? configuration = null,
+        IPendingDeviceEnrollmentStore? pendingStore = null,
+        IConnectedComputeRouter? computeRouter = null,
+        IClientCodeSandboxConsent? codeSandboxConsent = null,
+        IClientResourceConsent? resourceConsent = null,
+        IClientEngineeringConsent? engineeringConsent = null,
+        Action<Uri>? openBrowser = null,
+        IBrainOwners? brainOwners = null,
+        IConnectionCommands? connectionCommands = null,
+        IOAuthDeviceFlow? deviceFlow = null,
+        IConnectionSecretBinder? secretBinder = null,
+        IReadOnlyList<ConnectorDefinition>? connectorDefinitions = null,
+        MachineId? machineId = null,
+        IServiceProvider? services = null,
+        ISecretVaultPort? secretVaultPort = null,
+        IEnumerable<ICredentialVault>? credentialVaults = null,
+        ILogger<SettingsApp>? logger = null,
+        IHostHardwareStatusPort? hostHardwarePort = null,
+        IMeshSettingsPort? meshSettingsPort = null)
+        : this(
+            new InMemoryPersistentState<SettingsAppState>(),
+            preferenceStore, configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent,
+            engineeringConsent, openBrowser, brainOwners, connectionCommands, deviceFlow, secretBinder,
+            connectorDefinitions, machineId, services, secretVaultPort, credentialVaults, logger, hostHardwarePort, meshSettingsPort)
+    {
+    }
 
     [ActivatorUtilitiesConstructor]
     public SettingsApp(
+        [PersistentState("app-settings", "brain-state")] IPersistentState<SettingsAppState> state,
         BrainPreferenceStore? preferenceStore = null,
         IConfiguration? configuration = null,
         IPendingDeviceEnrollmentStore? pendingStore = null,
@@ -54,6 +89,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
         ILogger<SettingsApp>? logger = null,
         IHostHardwareStatusPort? hostHardwarePort = null,
         IMeshSettingsPort? meshSettingsPort = null)
+        : base(state)
     {
         _ = brainOwners;
         Router = new SettingsCommandRouter(
@@ -97,7 +133,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
     public Rejected? LastRejection => State.LastRejection;
     public View Render() => PreviewView(State);
     private SettingsHost Sections { get; } = SettingsHost.Default;
-    private SettingsTurn Turn => new(Context, Brain, ResolveBrainId(), Log);
+    private SettingsTurn Turn => new(Caller, Clock, Brain, ResolveBrainId(), Log);
     private SettingsChildren ChildBuilders => new(
         static (key, label, isOn, cmd, enabled) => new Toggle(key, label, isOn, cmd ?? Sends(new SettingsSetToggle(key, isOn)), enabled),
         static (key, label, selectedId, options, cmd, enabled) => new Select(key, label, selectedId, options, cmd ?? Sends(new SettingsSelect(key)), enabled),

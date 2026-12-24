@@ -1,8 +1,23 @@
+using System.Runtime.CompilerServices;
 using IntoChat.Access;
-using IntoChat.Neurons;
+using IntoChat.Host;
+using IntoChat.Invocation;
 using IntoChat.State;
 
 namespace IntoChat.Confirmation;
+
+internal static class ConfirmationsBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IConfirmations>(
+            IConfirmations.NeuronType,
+            static (sp, id) => new ConfirmationsNeuron(id, sp));
+    }
+}
 
 [ExportableState]
 public sealed record ConfirmationsState
@@ -18,8 +33,8 @@ public sealed record ConfirmationSlot(
     ConfirmationRequested Requested,
     ConfirmationAnswer? Answer = null);
 
-[Neuron("runtime.confirmations")]
-public sealed class ConfirmationsNeuron : Neuron<ConfirmationsState>, IConfirmations
+public sealed class ConfirmationsNeuron(NeuronId id, IServiceProvider services)
+    : OsStateServiceBase<ConfirmationsState>(id, services), IConfirmations
 {
     public const string NeuronType = IConfirmations.NeuronType;
     private static readonly TimeSpan MaxTimeout = TimeSpan.FromDays(7);
@@ -28,7 +43,7 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationsState>, IConfirmat
     {
         Validate(request);
         RequireCaller();
-        var now = Context.Time.GetUtcNow();
+        var now = Clock.GetUtcNow();
         if (State.Entries.Any(e => e.Requested.Request.Id == request.Id)) { return; }
         if (State.Entries.Count(e => e.Answer is null && e.Requested.ExpiresAt > now) >= ConfirmationsState.PendingLimit)
         {
@@ -43,7 +58,7 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationsState>, IConfirmat
 
     public Task<ConfirmationAnswer?> Get(string id)
     {
-        var now = Context.Time.GetUtcNow();
+        var now = Clock.GetUtcNow();
         var slot = State.Entries.FirstOrDefault(e => e.Requested.Request.Id == id);
         if (slot is null) { return Task.FromResult<ConfirmationAnswer?>(null); }
         if (slot.Answer is not null) { return Task.FromResult<ConfirmationAnswer?>(slot.Answer); }
@@ -59,7 +74,7 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationsState>, IConfirmat
     public Task<ConfirmationRequested[]> Pending()
     {
         RequireOwnBrain();
-        var now = Context.Time.GetUtcNow();
+        var now = Clock.GetUtcNow();
         ConfirmationRequested[] pending = [.. State.Entries.Where(e => e.Answer is null && e.Requested.ExpiresAt > now).Select(e => e.Requested)];
         return Task.FromResult(pending);
     }
@@ -67,7 +82,7 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationsState>, IConfirmat
     public async Task Answer(string id, bool approved, int? selectedOption = null)
     {
         RequireOwnerInPerson();
-        var now = Context.Time.GetUtcNow();
+        var now = Clock.GetUtcNow();
         var slot = State.Entries.FirstOrDefault(e => e.Requested.Request.Id == id && e.Answer is null && e.Requested.ExpiresAt > now);
         if (slot is null) { return; }
 
@@ -93,7 +108,7 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationsState>, IConfirmat
 
         var entries = State.Entries.ToArray();
         entries[index] = entries[index] with { Answer = answer };
-        var signal = new ConfirmationAnswered(answer, Context.Time.GetUtcNow());
+        var signal = new ConfirmationAnswered(answer, Clock.GetUtcNow());
         await Save(State with { Revision = State.Revision + 1, Entries = Bound(entries) }, [signal]).ConfigureAwait(true);
     }
 

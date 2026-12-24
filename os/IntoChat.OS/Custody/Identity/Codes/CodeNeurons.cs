@@ -1,12 +1,31 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat.Host;
+using IntoChat.Invocation;
 using IntoChat.Modules.Invites.Contracts;
-using IntoChat.Neurons;
 using IntoChat.Rules;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Identity.Codes;
+
+internal static class CodesBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<ICodeIndex>(
+            ICodeIndex.Type,
+            static (sp, id) => new CodeIndexNeuron(id, sp));
+        ContractGrainBridge.RegisterStateless<ICodeKey>(
+            ICodeKey.Type,
+            static (sp, id) => new CodeKeyNeuron(id, sp, sp.GetService<IConfiguration>()));
+    }
+}
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(CodeIndexRecord))]
@@ -46,8 +65,9 @@ internal sealed record InviteHmacKeyIsLongEnough(int Length) : Rule("circles.inv
     public override string Message => $"{ICodeKey.Configuration} must be at least 32 bytes.";
 }
 
-[Neuron(ICodeIndex.Type)]
-internal sealed class CodeIndexNeuron : Neuron<CodeIndexRecord>, ICodeIndex
+[IntoChat.Neurons.Neuron(ICodeIndex.Type)]
+internal sealed class CodeIndexNeuron(NeuronId id, IServiceProvider services)
+    : OsStateServiceBase<CodeIndexRecord>(id, services), ICodeIndex
 {
     private CodeIndexRecord? Record => State.ExpiresAt == default ? null : State;
 
@@ -71,7 +91,7 @@ internal sealed class CodeIndexNeuron : Neuron<CodeIndexRecord>, ICodeIndex
             || record.Purpose == CodePurpose.Legacy
             || record.Purpose != purpose
             || record.Spent
-            || Context.Time.GetUtcNow() >= record.ExpiresAt)
+            || Clock.GetUtcNow() >= record.ExpiresAt)
         {
             return Task.FromResult<CodeTarget?>(null);
         }
@@ -106,8 +126,9 @@ internal sealed class CodeIndexNeuron : Neuron<CodeIndexRecord>, ICodeIndex
     }
 }
 
-[Neuron(ICodeKey.Type)]
-internal sealed class CodeKeyNeuron(IConfiguration? configuration = null) : Neuron<CodeKeyRecord>, ICodeKey
+[IntoChat.Neurons.Neuron(ICodeKey.Type)]
+internal sealed class CodeKeyNeuron(NeuronId id, IServiceProvider services, IConfiguration? configuration = null)
+    : OsStateServiceBase<CodeKeyRecord>(id, services), ICodeKey
 {
     private CodeKeyRecord Record => State;
 

@@ -25,6 +25,24 @@ internal sealed class BrainIdSurrogateConverter : IConverter<BrainId, BrainIdSur
 }
 
 [GenerateSerializer]
+internal struct FeatureSurrogate
+{
+    [Id(0)] public string Name;
+    [Id(1)] public string Version;
+    [Id(2)] public string Owner;
+}
+
+[RegisterConverter]
+internal sealed class FeatureSurrogateConverter : IConverter<IntoChat.Host.Kernel.Feature, FeatureSurrogate>
+{
+    public IntoChat.Host.Kernel.Feature ConvertFromSurrogate(in FeatureSurrogate surrogate)
+        => new(surrogate.Name ?? "", surrogate.Version ?? "", surrogate.Owner ?? "");
+
+    public FeatureSurrogate ConvertToSurrogate(in IntoChat.Host.Kernel.Feature value)
+        => new() { Name = value.Name, Version = value.Version, Owner = value.Owner };
+}
+
+[GenerateSerializer]
 internal struct NeuronIdSurrogate
 {
     [Id(0)] public string Value;

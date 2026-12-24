@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Invocation;
@@ -7,6 +8,18 @@ using IntoChat.UI;
 using IntoChat.Units;
 
 namespace IntoChat.UI.Protocol;
+
+internal static class CounterUnitBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.Register<IKicker>("kicker", null, static (_, _) => new Kicker());
+        ContractGrainBridge.Register<IScreen>("ctr", null, static (_, _) => new CounterUnit());
+    }
+}
 
 [State("ctr")]
 public sealed record Counter(int Bumps, string? Value, int Kicks, string? By = null)
@@ -26,7 +39,7 @@ public interface IKicker
 }
 
 [Neuron("kicker")]
-public sealed class Kicker : Neuron<KickerState>, IKicker
+public sealed class Kicker : AggregateGrainBase<KickerState>, IKicker
 {
     public Task Kick() => Save(State with { Kicks = State.Kicks + 1 }, new Kicked());
 }
@@ -37,7 +50,7 @@ public sealed record KickerState
 }
 
 [Neuron("ctr"), Shareable, Reacts(typeof(Kicker), typeof(Kicked))]
-public sealed class CounterUnit : Screen<Counter>, IStateReader
+public sealed class CounterUnit : ScreenGrainBase<Counter>, IStateReader
 {
     [Synapse(typeof(Kicked), "ctr")]
     public static Counter ProjectKick(Kicked _, Counter c) => c with { Kicks = c.Kicks + 1 };
@@ -72,7 +85,7 @@ public sealed record Forger(int Kicks)
 }
 
 [Neuron("forger"), Reacts(typeof(Kicker), typeof(Kicked))]
-public sealed class ForgerUnit : Neuron<Forger>, IStateReader, IViewReader
+public sealed class ForgerUnit : AggregateGrainBase<Forger>, IStateReader, IViewReader
 {
     [Synapse(typeof(Kicked), "forger")]
     public static Forger ProjectKick(Kicked _, Forger f) => f with { Kicks = f.Kicks + 1 };

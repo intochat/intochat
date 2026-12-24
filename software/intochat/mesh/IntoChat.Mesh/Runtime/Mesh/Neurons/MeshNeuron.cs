@@ -1,21 +1,26 @@
 using IntoChat.Access;
 using IntoChat.Mesh.Domain;
-using IntoChat.Neurons;
 using IntoChat.State;
+using IntoChat.UI;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Mesh;
 
-[ExportableState]
+[GenerateSerializer, Alias("mesh.neuron-state"), ExportableState]
 internal sealed record MeshNeuronState(
-    long RevocationEpoch,
-    MeshPeerTarget[] Peers)
+    [property: Id(0)] long RevocationEpoch,
+    [property: Id(1)] MeshPeerTarget[] Peers)
 {
     public MeshNeuronState() : this(0, []) { }
 }
 
-[Neuron(MeshSoftware.ManifestName)]
+internal interface IMeshGrain : IMesh, IGrainWithStringKey;
+
+[GrainType(MeshSoftware.ManifestName)]
 internal sealed partial class MeshNeuron(
-    DynamicMeshTrustStore? trustStore = null) : Neuron<MeshNeuronState>, IMesh
+    [PersistentState("mesh", "brain-state")] IPersistentState<MeshNeuronState> state,
+    DynamicMeshTrustStore? trustStore = null) : AggregateGrainBase<MeshNeuronState>(state), IMeshGrain
 {
     protected override Task OnActivate(CancellationToken cancellationToken)
     {
@@ -78,7 +83,7 @@ internal sealed partial class MeshNeuron(
 
     private void RequireOwnerOrModule()
     {
-        var caller = Context.Caller ?? throw new UnauthorizedAccessException("Mesh mutations require an authenticated owner or module caller.");
+        var caller = Caller ?? throw new UnauthorizedAccessException("Mesh mutations require an authenticated owner or module caller.");
         if (caller.Actor is Actor.Kernel or Actor.Module { Id: MeshSoftware.ManifestName }) { return; }
         if (!caller.IsOwnerPresent || caller.Brain != Id.Brain)
         {
