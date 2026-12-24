@@ -20,6 +20,7 @@
     <Project Path="sdk/IntoChat.Generators/IntoChat.Generators.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <Project Path="sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
+    <Project Path="sdk/IntoChat.UI/IntoChat.UI.csproj" />
     <Project Path="sdk/IntoChat/IntoChat.csproj" />
   </Folder>
   <Folder Name="/tools/">
@@ -35,5 +36,4 @@
   </Folder>
   <Project Path="os/IntoChat.OS/IntoChat.OS.csproj" />
   <Project Path="software/IntoChat.Software.csproj" />
-  <Project Path="software/intochat/ui/IntoChat.UI/IntoChat.UI.csproj" />
 </Solution>

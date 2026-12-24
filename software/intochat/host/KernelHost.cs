@@ -23,7 +23,7 @@ public static class KernelHost
 #if !INTOCHAT_OS_AOT
         if (IsOpenApiDocumentGeneration()) { ConfigureOpenApiBuildDefaults(builder.Configuration); }
 #endif
-        ModuleConfiguration.ApplyTopologyDefaults(builder.Configuration);
+        OsTopologyDefaults.ApplyTopologyDefaults(builder.Configuration);
         var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
         var catalog = DiscoverCatalog(topology);
         var dashboardEnabled = ResolveDashboardEnabled(builder, topology);

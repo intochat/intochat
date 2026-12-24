@@ -38,7 +38,7 @@ public sealed record DeploymentProfile
         var topology = ResolveTopology(configuration);
         var overrides = ExplicitModuleSettings(configuration, topology);
         var explicitlyDisabled = ExplicitDisabledModules(configuration);
-        ModuleConfiguration.ApplyTopologyDefaults(configuration);
+        OsTopologyDefaults.ApplyTopologyDefaults(configuration);
 
         var orleans = new OrleansOptions();
         if (topology == IntoChatOSNames.TopologyCloud) { orleans.WithAzurite(); }
@@ -63,7 +63,7 @@ public sealed record DeploymentProfile
 
     internal static IReadOnlyList<string> ExplicitModuleSettings(IConfiguration configuration, string topology)
     {
-        var defaults = ModuleConfiguration.DefaultsForTopology(topology);
+        var defaults = OsTopologyDefaults.DefaultsForTopology(topology);
         return [.. configuration.GetSection(ModuleConfiguration.ModulesSectionName).GetChildren()
             .Select(module => ModuleConfiguration.EnabledKey(module.Key))
             .Where(key => configuration[key] is { Length: > 0 } value

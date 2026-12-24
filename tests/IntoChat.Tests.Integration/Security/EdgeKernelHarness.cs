@@ -87,7 +87,7 @@ internal sealed class EdgeKernelHarness : IAsyncDisposable
                 builder.Configuration[TopologyContext.GatewayPortKey] = ports.GatewayPort.ToString(CultureInfo.InvariantCulture);
             }
 
-            ModuleConfiguration.ApplyTopologyDefaults(builder.Configuration);
+            OsTopologyDefaults.ApplyTopologyDefaults(builder.Configuration);
             if (settings is not null)
             {
                 builder.Configuration.AddInMemoryCollection(settings);
