@@ -1,9 +1,9 @@
-﻿using System.Runtime.Serialization;
+using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
 
 namespace IntoChat.Modules.Apps;
 
-[GenerateSerializer, Alias("apps.state2")]
+[GenerateSerializer]
 public sealed class AppState
 {
     internal const int RetainedReceipts = 64;
@@ -123,13 +123,13 @@ public sealed class AppState
     };
 }
 
-[GenerateSerializer, Alias("apps.pending-binding")]
+[GenerateSerializer]
 internal sealed record PendingSlotBinding(
     [property: Id(0)] string PlanId,
     [property: Id(1)] StringEntry[] Bindings,
     [property: Id(2)] DateTimeOffset RequestedAt);
 
-[GenerateSerializer, Alias("apps.version-record")]
+[GenerateSerializer]
 public sealed record AppVersionRecord(
     [property: Id(0)] string Version,
     [property: Id(1)] DateTimeOffset SavedAt,
@@ -144,12 +144,12 @@ public sealed record AppVersionRecord(
     public IReadOnlyDictionary<string, string> Files => StringEntry.ToMap(FileEntries);
 }
 
-[GenerateSerializer, Alias("apps.release-record")]
+[GenerateSerializer]
 public sealed record AppReleaseRecord(
     [property: Id(0)] AppPublication Publication,
     [property: Id(1)] SoftwareAppPackage Bundle);
 
-[GenerateSerializer, Alias("into.apps.dead-letter")]
+[GenerateSerializer]
 public sealed record DeadLetterEntry(
     [property: Id(0)] long Position,
     [property: Id(1)] string Publisher,
@@ -157,13 +157,13 @@ public sealed record DeadLetterEntry(
     [property: Id(3)] string ErrorMessage,
     [property: Id(4)] DateTimeOffset At);
 
-[GenerateSerializer, Alias("apps.retained-request")]
+[GenerateSerializer]
 public sealed record RetainedRequest([property: Id(0)] long Sequence, [property: Id(1)] Signals.AppRequested Request);
 
-[GenerateSerializer, Alias("apps.publisher")]
+[GenerateSerializer]
 internal sealed record AppPublisher([property: Id(0)] string Account, [property: Id(1)] string Brain);
 
-[GenerateSerializer, Alias("apps.stored-principal-v1")]
+[GenerateSerializer]
 internal sealed record StoredPrincipalV1(
     [property: Id(0)] string? PrincipalId,
     [property: Id(1)] string? AccountId,

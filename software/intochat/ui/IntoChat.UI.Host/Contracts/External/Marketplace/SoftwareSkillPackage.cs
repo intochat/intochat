@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -6,24 +6,24 @@ using IntoChat.Modules.AI.Resonance;
 
 namespace IntoChat.Modules.Apps;
 
-[GenerateSerializer, Alias("apps.experience-behavior-script")]
+[GenerateSerializer]
 public sealed record SoftwareBehaviorScript(
     [property: Id(0)] string ScriptId,
     [property: Id(1)] string Source,
     [property: Id(2)] string? Sha256 = null);
 
-[GenerateSerializer, Alias("apps.experience-feature-file")]
+[GenerateSerializer]
 public sealed record SoftwareFeatureFile(
     [property: Id(0)] string Path,
     [property: Id(1)] string Content);
 
-[GenerateSerializer, Alias("apps.experience-owner-rule")]
+[GenerateSerializer]
 public sealed record SoftwareOwnerRule(
     [property: Id(0)] string Subject,
     [property: Id(1)] string RuleText,
     [property: Id(2)] int Importance = 9);
 
-[GenerateSerializer, Alias("apps.compiled-head-blob")]
+[GenerateSerializer]
 public sealed record CompiledHeadBlobRef(
     [property: Id(0)] string HeadId,
     [property: Id(1)] string Domain,
@@ -43,7 +43,7 @@ public sealed record CompiledHeadBlobRef(
     public CompiledHeadBlobRef() : this("", "", "", "", 1, "", 0, [], 1.0f, 0.5f, 0d, false, "", 0L) { }
 }
 
-[GenerateSerializer, Alias("apps.eval-certificate")]
+[GenerateSerializer]
 public sealed record EvalCertificate(
     [property: Id(0)] string BundleSha256,
     [property: Id(1)] int Epoch,
@@ -61,7 +61,7 @@ public sealed record EvalCertificate(
     public EvalCertificate() : this("", 0, 0d, 0d, 0d, 0d, 0, 0, 0, DateTimeOffset.UnixEpoch, "", "") { }
 }
 
-[GenerateSerializer, Alias("apps.skill-manifest")]
+[GenerateSerializer]
 public sealed record SoftwareSkillManifest(
     [property: Id(0)] string SkillId,
     [property: Id(1)] string Publisher,
@@ -85,13 +85,13 @@ public sealed record SoftwareSkillManifest(
     public SoftwareSkillManifest() : this("", "", "1.0.0", "", "", "sparkles", "Skill", [], 0, 0, 0, 0, 0, 0L, "", DateTimeOffset.UnixEpoch, null, 0) { }
 }
 
-[GenerateSerializer, Alias("apps.skill-weight-blob")]
+[GenerateSerializer]
 public sealed record SkillWeightBlob([property: Id(0)] string CasSha256, [property: Id(1)] string BlobBase64)
 {
     public SkillWeightBlob() : this("", "") { }
 }
 
-[GenerateSerializer, Alias("apps.skill-bundle")]
+[GenerateSerializer]
 public sealed record SoftwareSkillPackage(
     [property: Id(0)] SoftwareSkillManifest Manifest,
     [property: Id(1)] CompiledHeadBlobRef[] CompiledHeads,

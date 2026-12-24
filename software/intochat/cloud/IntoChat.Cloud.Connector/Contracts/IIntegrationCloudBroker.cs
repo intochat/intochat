@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Wire.Cloud;
 
-namespace IntoChat.Software.IntoChat.Cloud;
+namespace IntoChat.Cloud.Connector;
 
 public interface IIntegrationCloudBroker
 {

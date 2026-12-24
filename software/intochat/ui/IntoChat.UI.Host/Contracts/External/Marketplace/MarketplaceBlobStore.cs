@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.State;
 
@@ -39,7 +39,7 @@ internal sealed class MarketplaceBlobStore(IBrainCasStore? cas = null)
     public static string HashOf(string text) => CanonicalSha256.Hex(text);
 }
 
-[GenerateSerializer, Alias("apps.skill-index-entry")]
+[GenerateSerializer]
 public sealed record SkillIndexEntry(
     [property: Id(0)] SoftwareSkillManifest Manifest,
     [property: Id(1)] string CasHash,

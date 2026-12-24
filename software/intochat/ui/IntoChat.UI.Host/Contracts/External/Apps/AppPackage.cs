@@ -1,10 +1,10 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Sdk;
 
 namespace IntoChat.Modules.Apps;
 
-[GenerateSerializer, Alias("apps.slot-spec")]
+[GenerateSerializer]
 public sealed record AppSlotSpec(
     [property: Id(0)] string Name,
     [property: Id(1)] string Contract,
@@ -13,12 +13,12 @@ public sealed record AppSlotSpec(
     [property: Id(4)] FolderAccess Access = FolderAccess.Read,
     [property: Id(5)] string DefaultPath = "");
 
-[GenerateSerializer, Alias("apps.command-spec")]
+[GenerateSerializer]
 public sealed record AppCommandSpec(
     [property: Id(0)] string Name,
     [property: Id(1)] string Description = "");
 
-[GenerateSerializer, Alias("apps.package-needs")]
+[GenerateSerializer]
 public sealed record AppPackageNeeds(
     [property: Id(0)] AppSlotSpec[] Slots,
     [property: Id(1)] string[] Signals,
@@ -28,12 +28,12 @@ public sealed record AppPackageNeeds(
     public static AppPackageNeeds Empty { get; } = new([], [], [], []);
 }
 
-[GenerateSerializer, Alias("apps.package-source-file")]
+[GenerateSerializer]
 public sealed record AppSourceFile(
     [property: Id(0)] string Path,
     [property: Id(1)] string Code);
 
-[GenerateSerializer, Alias("apps.package")]
+[GenerateSerializer]
 public sealed record AppPackage(
     [property: Id(0)] string Key,
     [property: Id(1)] string Version,
@@ -65,14 +65,14 @@ public sealed record AppPackage(
     }
 }
 
-[GenerateSerializer, Alias("apps.folder-binding")]
+[GenerateSerializer]
 public sealed record FolderSlotBinding(
     [property: Id(0)] string Slot,
     [property: Id(1)] string HostPath,
     [property: Id(2)] FolderAccess Access = FolderAccess.Read,
     [property: Id(3)] bool AutoSuggested = false);
 
-[GenerateSerializer, Alias("apps.missing-connector-proposal")]
+[GenerateSerializer]
 public sealed record MissingConnectorProposal(
     [property: Id(0)] string ConnectorId,
     [property: Id(1)] string Title,

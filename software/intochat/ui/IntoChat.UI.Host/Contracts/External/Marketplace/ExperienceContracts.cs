@@ -1,10 +1,10 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Modules.AI.Resonance;
 
 namespace IntoChat.Modules.Apps;
 
-[GenerateSerializer, Alias("apps.public-profile-metadata")]
+[GenerateSerializer]
 public sealed record PublicProfileMetadata(
     [property: Id(0)] string Handle,
     [property: Id(1)] string BrainId,

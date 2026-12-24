@@ -4,7 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.Software.IntoChat.Cloud;
+namespace IntoChat.Cloud.Connector;
 
 [SoftwarePackage("intochat", "cloud", "1.0.0")]
 public sealed class IntoChatCloudSoftware : ISoftware<IntoChatCloudOptions>

@@ -1,10 +1,10 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 using IntoChat.Contracts;
 using IntoChat.UI;
 
 namespace IntoChat.Modules.Apps;
 
-[GenerateSerializer, Alias("apps.tile")]
+[GenerateSerializer]
 public sealed record AppTile(
     [property: Id(0)] string Id,
     [property: Id(1)] string Title,

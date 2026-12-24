@@ -1,4 +1,4 @@
-namespace IntoChat.Software.IntoChat.Calls;
+namespace IntoChat.Calls;
 
 [SoftwarePackage("intochat", "calls", "1.0.0")]
 public sealed class CallsSoftware : ISoftware

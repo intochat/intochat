@@ -7,7 +7,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../IntoChat.ShellApps/IntoChat.ShellApps.csproj" />
+    <ProjectReference Include="../../marketplace/IntoChat.Marketplace/IntoChat.Marketplace.csproj" />
+    <ProjectReference Include="../../ui/IntoChat.UI.Host/IntoChat.UI.Host.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
   </ItemGroup>
 </Project>

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.UI.Kit;
 
-namespace IntoChat.Software.IntoChat.Chat;
+namespace IntoChat.Chat;
 
 [Signal("chat.screen.open")]
 public sealed record ChatScreenOpen(string? ThreadId = null) : Signal;

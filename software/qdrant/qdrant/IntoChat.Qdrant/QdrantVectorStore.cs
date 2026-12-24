@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -6,7 +6,7 @@ using System.Text.Json;
 using DigitalBrain;
 using IntoChat.State;
 
-namespace IntoChat.Software.Qdrant.Qdrant;
+namespace IntoChat.Software.Qdrant;
 
 public sealed class QdrantVectorStore(HttpClient http, string endpoint, string? apiKey = null) : IBrainVectorStore
 {

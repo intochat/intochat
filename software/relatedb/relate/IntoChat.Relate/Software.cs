@@ -1,4 +1,4 @@
-﻿using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.Infrastructure.Storage;
 using IntoChat.Modules.Notifications;
 using IntoChat.Modules.RelateDb;
@@ -7,7 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.Software.Relatedb.Relate;
+namespace IntoChat.Relate;
 
 [SoftwarePackage("relatedb", "relate", "1.0.0")]
 public sealed class RelateSoftware : ISoftware

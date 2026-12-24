@@ -1,4 +1,4 @@
-﻿namespace IntoChat.Software.Qdrant.Qdrant;
+namespace IntoChat.Software.Qdrant;
 
 [SoftwarePackage("qdrant", "qdrant", "1.13.4")]
 public sealed class QdrantSoftware : ISoftware

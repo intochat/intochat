@@ -3,14 +3,14 @@ using IntoChat.Modules.Apps;
 
 namespace IntoChat.UI.Protocol;
 
-[GenerateSerializer, Alias("ui.desktop-tab-projection")]
+[GenerateSerializer]
 public sealed record DesktopTabProjection(
     [property: Id(0)] string Id,
     [property: Id(1)] string AppId,
     [property: Id(2)] string Title,
     [property: Id(3)] bool Selected);
 
-[GenerateSerializer, Alias("ui.desktop-window-projection")]
+[GenerateSerializer]
 public sealed record DesktopWindowProjection(
     [property: Id(0)] string Id,
     [property: Id(1)] string AppId,
@@ -21,7 +21,7 @@ public sealed record DesktopWindowProjection(
     [property: Id(6)] bool IsPinned,
     [property: Id(7)] bool IsFavourite);
 
-[GenerateSerializer, Alias("ui.desktop-shell-projection")]
+[GenerateSerializer]
 public sealed record DesktopShellProjection(
     [property: Id(0)] DesktopWindowProjection[] Windows,
     [property: Id(1)] string? FocusedViewId,

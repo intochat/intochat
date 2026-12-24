@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Data;
+namespace IntoChat.Postgres;
 
 public sealed class PostgresDataOptions
 {

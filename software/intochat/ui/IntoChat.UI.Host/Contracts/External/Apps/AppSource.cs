@@ -1,16 +1,16 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace IntoChat.Modules.Apps;
 
-[GenerateSerializer, Alias("apps.source")]
+[GenerateSerializer]
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$source")]
 [JsonDerivedType(typeof(Brain), "brain")]
 [JsonDerivedType(typeof(Shipped), "shipped")]
 public abstract record AppSource
 {
-    [GenerateSerializer, Alias("apps.source-brain")]
+    [GenerateSerializer]
     public sealed record Brain([property: Id(0)] string AccountId, [property: Id(1)] string BrainId) : AppSource;
 
-    [GenerateSerializer, Alias("apps.source-shipped")]
+    [GenerateSerializer]
     public sealed record Shipped : AppSource;
 }

@@ -1,4 +1,4 @@
-namespace IntoChat.Software.IntoChat.Settings;
+namespace IntoChat.Settings;
 
 [SoftwarePackage("intochat", "settings", "1.0.0")]
 public sealed class SettingsPackage : ISoftware

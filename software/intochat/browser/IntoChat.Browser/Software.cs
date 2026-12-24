@@ -3,7 +3,7 @@ using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
 using IntoChat.Modules.Web;
 
-namespace IntoChat.Software.IntoChat.Browser;
+namespace IntoChat.Browser;
 
 [SoftwarePackage("intochat", "browser", "1.0.0")]
 public sealed class BrowserPackage : ISoftware

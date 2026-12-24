@@ -1,5 +1,5 @@
 using IntoChat.Capabilities.Storage;
-using IntoChat.Modules.ArtCraft;
+using ArtCraft.Suite;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;

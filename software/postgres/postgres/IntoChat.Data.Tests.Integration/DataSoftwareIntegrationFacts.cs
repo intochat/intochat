@@ -2,6 +2,7 @@ using DigitalBrain;
 using IntoChat.Data;
 using IntoChat.Memory;
 using IntoChat.Modules.AI.Resonance;
+using IntoChat.Postgres;
 using IntoChat.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

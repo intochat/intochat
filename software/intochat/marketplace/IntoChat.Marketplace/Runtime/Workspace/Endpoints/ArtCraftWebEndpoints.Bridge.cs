@@ -1,5 +1,5 @@
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.ArtCraft;
+using ArtCraft.Suite;
 using IntoChat.Modules.Microsoft.Playwright;
 using Microsoft.AspNetCore.Http;
 

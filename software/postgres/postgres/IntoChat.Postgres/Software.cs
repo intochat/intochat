@@ -1,13 +1,27 @@
-﻿using IntoChat.Software;
+using IntoChat.Capabilities;
+using IntoChat.Data;
+using IntoChat.Memory;
+using IntoChat.Modules;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Software;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
 
-namespace IntoChat.SoftwarePackages.Postgres;
+namespace IntoChat.Postgres;
 
-[SoftwarePackage("postgres", "postgres", "17.5.0")]
-public sealed class PostgresSoftware : ISoftware
+[SoftwarePackage("postgres", ManifestName, "17.5.0")]
+public sealed class PostgresSoftware : ISoftware<PostgresDataOptions, PostgresDataOptionsValidator>
 {
-    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("postgres", "postgres"), "17.5.0")
+    public const string ManifestName = "postgres";
+
+    public static string? LegacyModuleKey => "postgres";
+
+    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("postgres", ManifestName), "17.5.0")
     {
         SoftwareType = typeof(PostgresSoftware),
+        ConfigureServicesAction = ConfigureServices,
         Title = "PostgreSQL 17 Embedded Engine",
         Description = "Zero-Docker, zero-JS native embedded PostgreSQL 17 engine for local grain state, journal WAL, and DigitalBrain persistence.",
         Isolation = SoftwareIsolation.HostTrusted,
@@ -42,6 +56,31 @@ public sealed class PostgresSoftware : ISoftware
         ],
         Category = IntoChat.Sdk.Wire.SoftwareCategory.Storage,
         Delivery = IntoChat.Sdk.Wire.SoftwareDeliveryKind.NativeBinary,
+        Provides = [Capability.Storage.V1],
+        Needs = [Need.State("postgres")],
         ProvidedCapabilities = ["storage.state", "storage.sql", "storage.vector"],
     };
+
+    public static void BindOptions(PostgresDataOptions options, IConfigurationSection section)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(section);
+        section.Bind(options);
+    }
+
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.TryAddSingleton<IGraphBCsrStore>(static sp =>
+            sp.GetService<NpgsqlDataSource>() is { } ds
+                ? new GraphBCsrPostgresStore(ds)
+                : new InMemoryGraphBCsrStore());
+
+        services.TryAddSingleton<IMemoryStore>(static sp =>
+            sp.GetService<NpgsqlDataSource>() is { } ds
+                ? new PostgresMemoryStore(ds)
+                : new InMemoryMemoryStore());
+    }
 }

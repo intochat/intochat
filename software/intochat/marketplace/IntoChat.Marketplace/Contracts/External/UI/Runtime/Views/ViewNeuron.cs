@@ -120,7 +120,7 @@ internal sealed class ViewNeuron : UiNeuron<ViewState>, IView, IScreen
     }
 }
 
-[GenerateSerializer, Alias("ui.view-state.v2")]
+[GenerateSerializer]
 [ExportableState]
 internal sealed class ViewState
 {
