@@ -103,7 +103,7 @@ internal sealed class VoiceHostHarness : IAsyncDisposable
                 [TopologyContext.SiloPortKey] = ports.SiloPort.ToString(CultureInfo.InvariantCulture),
             });
 
-            ModuleConfiguration.ApplyTopologyDefaults(builder.Configuration);
+            OsTopologyDefaults.ApplyTopologyDefaults(builder.Configuration);
             builder.AddIntoChatRuntime(RuntimeModules.LocalInProcess, configureServices: static s => s.AddRuntimeApps());
             configure?.Invoke(builder);
 

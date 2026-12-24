@@ -12,8 +12,8 @@
     <Using Include="IntoChat" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
-    <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
-    <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
     <InternalsVisibleTo Include="IntoChat.OS" />
     <InternalsVisibleTo Include="IntoChat.Software" />
     <InternalsVisibleTo Include="IntoChat.Aspire" />

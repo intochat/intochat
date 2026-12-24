@@ -28,7 +28,7 @@ public sealed class DeploymentProfileFacts
 
         var configuration = new ConfigurationManager();
         configuration.AddInMemoryCollection(new Dictionary<string, string?> { [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologySovereign });
-        ModuleConfiguration.ApplyTopologyDefaults(configuration);
+        OsTopologyDefaults.ApplyTopologyDefaults(configuration);
 
         Assert.False(ModuleConfiguration.IsEnabled(configuration, "postgres"));
         Assert.False(ModuleConfiguration.IsEnabled(configuration, "artcraft"));
@@ -42,7 +42,7 @@ public sealed class DeploymentProfileFacts
     {
         var configuration = new ConfigurationManager();
         configuration.AddInMemoryCollection(new Dictionary<string, string?> { [ModuleConfiguration.EnabledKey("postgres")] = "true" });
-        ModuleConfiguration.ApplyTopologyDefaults(configuration);
+        OsTopologyDefaults.ApplyTopologyDefaults(configuration);
 
         Assert.True(ModuleConfiguration.IsEnabled(configuration, "postgres"));
         Assert.False(ModuleConfiguration.IsEnabled(configuration, "artcraft"));
@@ -57,7 +57,7 @@ public sealed class DeploymentProfileFacts
         configuration.AddJsonStream(stream);
         stream.Dispose();
 
-        ModuleConfiguration.ApplyTopologyDefaults(configuration);
+        OsTopologyDefaults.ApplyTopologyDefaults(configuration);
 
         Assert.True(ModuleConfiguration.IsEnabled(configuration, "postgres"));
         Assert.False(ModuleConfiguration.IsEnabled(configuration, "artcraft"));
@@ -66,8 +66,8 @@ public sealed class DeploymentProfileFacts
     [Fact]
     public void LocalOptInSoftwareContainsNoDeletedGhostPackages()
     {
-        Assert.DoesNotContain("qdrant", ModuleConfiguration.LocalOptInSoftware, StringComparer.OrdinalIgnoreCase);
-        Assert.DoesNotContain("supabase", ModuleConfiguration.LocalOptInSoftware, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("qdrant", OsTopologyDefaults.LocalOptInSoftware, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("supabase", OsTopologyDefaults.LocalOptInSoftware, StringComparer.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class DeploymentProfileFacts
     {
         var configuration = new ConfigurationManager();
         configuration.AddInMemoryCollection(new Dictionary<string, string?> { [IntoChatOSNames.TopologyKey] = "cloud" });
-        ModuleConfiguration.ApplyTopologyDefaults(configuration);
+        OsTopologyDefaults.ApplyTopologyDefaults(configuration);
 
         Assert.True(ModuleConfiguration.IsEnabled(configuration, "postgres"));
     }

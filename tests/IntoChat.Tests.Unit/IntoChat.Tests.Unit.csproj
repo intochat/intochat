@@ -16,7 +16,7 @@
     <ProjectReference Include="../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
-    <ProjectReference Include="../../software/intochat/ui/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Client/IntoChat.Client.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" ReferenceOutputAssembly="true" />
     <ProjectReference Include="../../os/IntoChat.OS/IntoChat.OS.csproj" />
