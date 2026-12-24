@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.OS.Sandbox</AssemblyName>
+    <RootNamespace>IntoChat.Sandbox</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CA1031;CA1812;CA2007;CS1591;IDE0058;IDE0060</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../../software/relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
+    <ProjectReference Include="../../software/intochat/memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
+    <ProjectReference Include="../../software/intochat/knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
+    <ProjectReference Include="../../software/intochat/chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
+    <ProjectReference Include="../../software/intochat/shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
+    <ProjectReference Include="../../software/intochat/ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+</Project>
