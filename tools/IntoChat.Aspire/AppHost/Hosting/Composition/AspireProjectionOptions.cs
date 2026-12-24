@@ -1,13 +1,5 @@
 namespace IntoChat.Modules.Web
 {
-    public enum SearchProvider
-    {
-        Off = 0,
-        Free = 1,
-        Brave = 2,
-        Searxng = 3,
-    }
-
     public sealed class WebModuleOptions : IntoChat.Modules.Options.IModuleOptions
     {
         public SearchProvider Provider { get; set; } = SearchProvider.Off;

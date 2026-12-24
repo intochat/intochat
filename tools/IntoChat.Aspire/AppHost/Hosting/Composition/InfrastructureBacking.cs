@@ -4,6 +4,7 @@ using IntoChat.Host.Configuration;
 using IntoChat.Modules.Infrastructure;
 using IntoChat.Modules.Microsoft.Orleans;
 using IntoChat.Data;
+using IntoChat.Postgres;
 
 namespace IntoChat.Aspire.Hosting;
 

@@ -1,6 +1,6 @@
-﻿namespace IntoChat.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
-[GenerateSerializer, Alias("apps.operation-receipt")]
+[GenerateSerializer]
 public sealed record OperationReceipt(
     [property: Id(0)] Guid OperationId,
     [property: Id(1)] string RequestHash = "",

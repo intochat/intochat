@@ -1,4 +1,4 @@
-using IntoChat.Modules.ArtCraft;
+using ArtCraft.Suite;
 
 namespace IntoChat.Modules.Apps;
 

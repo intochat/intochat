@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
-using IntoChat.Modules.ArtCraft;
+using ArtCraft.Suite;
 
 namespace IntoChat.Modules.Apps;
 

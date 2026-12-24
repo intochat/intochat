@@ -7,7 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../IntoChat.Data/IntoChat.Data.csproj" />
+    <ProjectReference Include="../IntoChat.Postgres/IntoChat.Postgres.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
   </ItemGroup>
 </Project>

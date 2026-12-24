@@ -1,14 +1,16 @@
 using System.Reflection;
 using IntoChat.Chat;
-using IntoChat.Data;
 using IntoChat.Ino;
 using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Knowledge;
+using IntoChat.Marketplace;
 using IntoChat.Memory;
 using IntoChat.Modules.Identity;
+using IntoChat.Postgres;
 using IntoChat.Provisioning;
-using IntoChat.ShellApps;
+using IntoChat.Relate;
 using IntoChat.Software;
+using IntoChat.UI.Host;
 
 namespace IntoChat.Kernel;
 
@@ -25,7 +27,8 @@ public static class RuntimeModules
             RelateSoftware.Descriptor,
             ChatSoftware.Descriptor,
             MemorySoftware.Descriptor,
-            ShellAppsSoftware.Descriptor,
+            MarketplacePackage.Descriptor,
+            UiHostPackage.Descriptor,
             KnowledgeSoftware.Descriptor,
             InoSoftware.Descriptor,
             ProvisioningModule.Descriptor,

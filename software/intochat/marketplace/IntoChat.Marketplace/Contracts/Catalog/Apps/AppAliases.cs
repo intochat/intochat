@@ -1,5 +1,5 @@
 using System.Collections.Frozen;
-using IntoChat.Modules.ArtCraft;
+using ArtCraft.Suite;
 
 namespace IntoChat.Modules.Apps;
 

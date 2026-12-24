@@ -11,10 +11,8 @@ public sealed class ContractBoundaryFacts
 
     private static readonly string[] BoundedContextImplementations =
     [
-        "IntoChat.Data",
         "IntoChat.Chat",
         "IntoChat.Memory",
-        "IntoChat.ShellApps",
         "IntoChat.Knowledge",
         "IntoChat.Ino",
     ];
@@ -52,10 +50,12 @@ public sealed class ContractBoundaryFacts
             "IntoChat.OS",
             "IntoChat.Kernel",
             "IntoChat.Software",
-            "IntoChat.Data",
+            "IntoChat.Postgres",
+            "IntoChat.Relate",
             "IntoChat.Chat",
             "IntoChat.Memory",
-            "IntoChat.ShellApps",
+            "IntoChat.Marketplace",
+            "IntoChat.UI.Host",
             "IntoChat.Knowledge",
             "IntoChat.Ino",
         ];
@@ -121,7 +121,7 @@ public sealed class ContractBoundaryFacts
 
         // Verify PeAssemblyVerifier source retains forbidden core type / member blocking.
         var root = FindRepoRoot();
-        var verifierSource = File.ReadAllText(Path.Combine(root, "os", "IntoChat.Kernel", "Sandbox", "PeAssemblyVerifier.cs"));
+        var verifierSource = File.ReadAllText(Path.Combine(root, "os", "IntoChat.OS", "Sandbox", "PeAssemblyVerifier.cs"));
         string[] requiredBlocks =
         [
             "System.AppDomain",

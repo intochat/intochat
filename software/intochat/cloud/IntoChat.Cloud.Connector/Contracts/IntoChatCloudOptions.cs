@@ -1,4 +1,4 @@
-namespace IntoChat.Software.IntoChat.Cloud;
+namespace IntoChat.Cloud.Connector;
 
 public sealed class IntoChatCloudOptions
 {

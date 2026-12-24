@@ -19,7 +19,7 @@ public interface IScreenDirectory
     Task<ScreenActionResult> Act(string appId, string key, string? value = null, long? generation = null, string instanceId = "main");
 }
 
-[GenerateSerializer, Alias("ui.screen-summary")]
+[GenerateSerializer]
 public sealed record ScreenSummary(
     [property: Id(0)] string AppId,
     [property: Id(1)] string Title,
@@ -29,14 +29,14 @@ public sealed record ScreenSummary(
     [property: Id(5)] int PendingApprovals,
     [property: Id(6)] string InstanceId = "main");
 
-[GenerateSerializer, Alias("ui.screen-control")]
+[GenerateSerializer]
 public sealed record ScreenNodeItem(
     [property: Id(0)] string Key,
     [property: Id(1)] string Kind,
     [property: Id(2)] string Label,
     [property: Id(3)] string? Value = null);
 
-[GenerateSerializer, Alias("ui.screen-approval")]
+[GenerateSerializer]
 public sealed record ScreenApprovalItem(
     [property: Id(0)] string ApprovalId,
     [property: Id(1)] string Title,
@@ -44,7 +44,7 @@ public sealed record ScreenApprovalItem(
     [property: Id(3)] string AppId,
     [property: Id(4)] string Status);
 
-[GenerateSerializer, Alias("ui.screen-snapshot")]
+[GenerateSerializer]
 public sealed record ScreenSnapshot(
     [property: Id(0)] string AppId,
     [property: Id(1)] string InstanceId,
@@ -55,7 +55,7 @@ public sealed record ScreenSnapshot(
     [property: Id(6)] ScreenNodeItem[] Controls,
     [property: Id(7)] ScreenApprovalItem[] PendingApprovals);
 
-[GenerateSerializer, Alias("ui.screen-action-result")]
+[GenerateSerializer]
 public sealed record ScreenActionResult(
     [property: Id(0)] bool Accepted,
     [property: Id(1)] string Message,

@@ -6,7 +6,7 @@ using System.Text.Json.Serialization.Metadata;
 using IntoChat.Modules.Devices.Link;
 using IntoChat.Sdk.Wire.Cloud;
 
-namespace IntoChat.Software.IntoChat.Cloud;
+namespace IntoChat.Cloud.Connector;
 
 internal sealed class CloudIntegrationBroker(HttpClient http, IDeviceLinkCredentialsProvider credentials) : IIntegrationCloudBroker
 {

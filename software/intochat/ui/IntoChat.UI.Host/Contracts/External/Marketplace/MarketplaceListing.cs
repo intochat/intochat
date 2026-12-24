@@ -1,8 +1,8 @@
-﻿using IntoChat.Capabilities.Mesh;
+using IntoChat.Capabilities.Mesh;
 
 namespace IntoChat.Modules.Apps;
 
-[GenerateSerializer, Alias("apps.marketplace-listing")]
+[GenerateSerializer]
 public sealed record MarketplaceListing(
     [property: Id(0)] string Publisher,
     [property: Id(1)] AppSource Source,

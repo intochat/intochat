@@ -1,9 +1,9 @@
-﻿using IntoChat.Access;
+using IntoChat.Access;
 using IntoChat.Contracts;
 
 namespace IntoChat.Modules.Apps;
 
-[GenerateSerializer, Alias("apps.skill-share-payload")]
+[GenerateSerializer]
 public sealed record SkillSharePayload(
     [property: Id(0)] string SkillId,
     [property: Id(1)] string Publisher,
@@ -21,7 +21,7 @@ public sealed record SkillSharePayload(
     public SkillSharePayload() : this("", "", "", "", "1.0.0", "sparkles", 0, 0, 0, 0d, [], "") { }
 }
 
-[GenerateSerializer, Alias("apps.skill-safety-scan")]
+[GenerateSerializer]
 public sealed record SkillSafetyScanReport(
     [property: Id(0)] bool Passed,
     [property: Id(1)] string[] Findings,
@@ -31,7 +31,7 @@ public sealed record SkillSafetyScanReport(
     public SkillSafetyScanReport() : this(false, [], 0L, "") { }
 }
 
-[GenerateSerializer, Alias("apps.skill-mastery-report")]
+[GenerateSerializer]
 public sealed record SkillMasteryReport(
     [property: Id(0)] bool Succeeded,
     [property: Id(1)] string SkillId,

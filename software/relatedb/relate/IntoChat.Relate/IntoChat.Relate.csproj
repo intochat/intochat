@@ -24,7 +24,6 @@
     <ProjectReference Include="../../../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
-    <ProjectReference Include="../../../../os/IntoChat.Kernel/IntoChat.Kernel.csproj" />
     <ProjectReference Include="../../../../os/IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
     <ProjectReference Include="../../../intochat/knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />

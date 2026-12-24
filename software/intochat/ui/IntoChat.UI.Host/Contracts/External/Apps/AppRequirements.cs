@@ -1,4 +1,4 @@
-﻿namespace IntoChat.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record AppOperation(string Name, string Description);
 
@@ -26,7 +26,7 @@ public sealed record AppToolbarEntry(
     double? Min = null,
     double? Max = null);
 
-[Orleans.GenerateSerializer, Orleans.Alias("apps.requirements")]
+[Orleans.GenerateSerializer]
 public sealed record AppRequirements(
     [property: Orleans.Id(0)] string[]? SemanticTypes = null,
     [property: Orleans.Id(1)] string[]? Connectors = null,
