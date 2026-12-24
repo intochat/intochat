@@ -4,19 +4,10 @@ using IntoChat.Capabilities.Http;
 using IntoChat.Modules.AI.Calls.Application;
 using IntoChat.Modules.AI.Calls.Domain;
 using IntoChat.Modules.AI.Media;
+using IntoChat.Sdk.Wire.Compute;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Modules.AI.Calls.Infrastructure;
-
-internal sealed record CloudRtcTokenWireRequest(string RoomName, string? ParticipantName, int? TtlSeconds = null);
-
-internal sealed record CloudRtcTokenWireResponse(
-    string Token,
-    string ServerUrl,
-    string RoomName,
-    string ParticipantIdentity,
-    DateTimeOffset ExpiresAtUtc,
-    bool SoftWarningReached);
 
 internal sealed class CloudRtcCallTransport(IConfiguration configuration, IEgress egress) : ICallTransport
 {
@@ -36,8 +27,8 @@ internal sealed class CloudRtcCallTransport(IConfiguration configuration, IEgres
             ?? throw new InvalidOperationException("IntoChat Cloud entitlement token is not configured.");
 
         var payload = JsonSerializer.Serialize(
-            new CloudRtcTokenWireRequest(roomId.Value, participant.DisplayName),
-            PluginsMediaJsonContext.Default.CloudRtcTokenWireRequest);
+            new RtcTokenRequest(roomId.Value, participant.DisplayName),
+            PluginsMediaJsonContext.Default.RtcTokenRequest);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/compute/v1/rtc/token")
         {
@@ -50,7 +41,7 @@ internal sealed class CloudRtcCallTransport(IConfiguration configuration, IEgres
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var wire = await JsonSerializer.DeserializeAsync(
-            stream, PluginsMediaJsonContext.Default.CloudRtcTokenWireResponse, ct).ConfigureAwait(false)
+            stream, PluginsMediaJsonContext.Default.RtcTokenResponse, ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException("IntoChat Cloud returned an empty RTC token response.");
 
         return new RoomJoinToken(wire.ServerUrl, wire.Token, wire.RoomName, wire.ParticipantIdentity);
