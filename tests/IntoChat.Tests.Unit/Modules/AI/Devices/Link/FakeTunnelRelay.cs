@@ -1,4 +1,3 @@
-using IntoChat.Modules.Apps.Flows;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
@@ -37,9 +36,6 @@ internal sealed class FakeTunnelRelay
 
     public void EnqueueResource(PcResourceRequest job, bool streaming = false)
         => Enqueue(Call(job.JobId, RemoteSynapseCapabilities.PcResource, job, DeviceWireJson.Default.PcResourceRequest, streaming));
-
-    public void EnqueueEngineering(ConnectedEngineeringRequest job, bool streaming = true)
-        => Enqueue(Call(job.JobId, RemoteSynapseCapabilities.Engineering, job, EngineeringWireJson.Default.ConnectedEngineeringRequest, streaming));
 
     public static RemoteSynapseCall Call<T>(string callId, string capability, T payload, JsonTypeInfo<T> typeInfo, bool streaming)
         => new(callId, capability, JsonSerializer.Serialize(payload, typeInfo), streaming, TargetMachineId: null);

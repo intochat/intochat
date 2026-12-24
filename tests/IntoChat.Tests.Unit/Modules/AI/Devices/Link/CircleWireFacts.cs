@@ -40,8 +40,8 @@ public sealed class CircleWireFacts
         Assert.Equal("/circle/v1/tunnel/c%2F1/stream", DeviceRoutes.TunnelStreamFor("c/1"));
 
         Assert.Equal(
-            ["chat", "sandbox", "engineering", "pc-resource"],
-            [RemoteSynapseCapabilities.Chat, RemoteSynapseCapabilities.Sandbox, RemoteSynapseCapabilities.Engineering, RemoteSynapseCapabilities.PcResource]);
+            ["chat", "sandbox", "pc-resource"],
+            [RemoteSynapseCapabilities.Chat, RemoteSynapseCapabilities.Sandbox, RemoteSynapseCapabilities.PcResource]);
     }
 
     // The cloud mirrors these three records and pins the same golden strings; a change here is a wire break.

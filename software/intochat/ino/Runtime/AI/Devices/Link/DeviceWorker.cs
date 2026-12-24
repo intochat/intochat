@@ -47,7 +47,6 @@ internal sealed partial class DeviceWorker : BackgroundService
         ILocalPcResourceExecutor? localResourceExecutor = null,
         Func<double>? jitterProvider = null,
         IClientEngineeringConsent? engineeringConsent = null,
-        ILocalEngineeringExecutor? localEngineeringExecutor = null,
         ILocalDevBoxExecutor? localDevBoxExecutor = null)
     {
         _cloud = cloud;
@@ -65,7 +64,7 @@ internal sealed partial class DeviceWorker : BackgroundService
             consentStore, resourceConsent, localResourceExecutor, engineeringConsent);
         _tunnel = new RemoteSynapseWorker(
             cloud,
-            BuildHandlers(thisMachine, logger, localSandbox, localResourceExecutor, localEngineeringExecutor, localDevBoxExecutor),
+            BuildHandlers(thisMachine, logger, localSandbox, localResourceExecutor, localDevBoxExecutor),
             logger);
 
         _consentStore?.Changed += OnSandboxConsentChanged;
@@ -78,13 +77,11 @@ internal sealed partial class DeviceWorker : BackgroundService
         ILogger logger,
         ILocalSandboxExecutor? localSandbox,
         ILocalPcResourceExecutor? localResourceExecutor,
-        ILocalEngineeringExecutor? localEngineeringExecutor,
         ILocalDevBoxExecutor? localDevBoxExecutor)
     {
-        var handlers = new List<IRemoteSynapseHandler>(5) { new ChatSynapseHandler(_capabilities, logger, _clock) };
+        var handlers = new List<IRemoteSynapseHandler>(4) { new ChatSynapseHandler(_capabilities, logger, _clock) };
         if (localSandbox is not null) { handlers.Add(new SandboxSynapseHandler(localSandbox, _capabilities, thisMachine, logger, _clock)); }
         if (localResourceExecutor is not null) { handlers.Add(new PcResourceSynapseHandler(localResourceExecutor, _capabilities, thisMachine, logger, _clock)); }
-        if (localEngineeringExecutor is not null) { handlers.Add(new EngineeringSynapseHandler(localEngineeringExecutor, _capabilities, thisMachine, logger, _clock)); }
         if (localDevBoxExecutor is not null) { handlers.Add(new DevBoxSynapseHandler(localDevBoxExecutor, _capabilities, thisMachine, logger, _clock)); }
         return handlers;
     }

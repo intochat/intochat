@@ -1,4 +1,3 @@
-using IntoChat.Modules.Apps.Flows;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.WebSockets;
@@ -65,11 +64,6 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
     public ConcurrentQueue<BrainEnvelope> CapturedEnvelopes { get; } = new();
     public ConcurrentQueue<string> PublishedCodeHashes { get; } = new();
     public ConcurrentQueue<StoredBlobRecord> CapturedBlobs { get; } = new();
-    public ConcurrentDictionary<string, ConcurrentQueue<EngineeringStreamChunk>> CapturedEngineeringStreamChunks { get; } = new(StringComparer.Ordinal);
-    public ConcurrentDictionary<string, ConnectedEngineeringResponse> CapturedEngineeringResults { get; } = new(StringComparer.Ordinal);
-
-    /// <summary>Optional test hook to mutate the <see cref="ConnectedEngineeringResponse"/> returned to the Cloud caller over HTTP.</summary>
-    public Func<ConnectedEngineeringResponse, ConnectedEngineeringResponse>? OnEngineeringResponseMutator { get; set; }
 
     public Uri BaseUri { get; }
     public string Origin => BaseUri.AbsoluteUri.TrimEnd('/');
@@ -138,14 +132,7 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
         CapturedEnvelopes = stateSource.CapturedEnvelopes;
         PublishedCodeHashes = stateSource.PublishedCodeHashes;
         CapturedBlobs = stateSource.CapturedBlobs;
-        CapturedEngineeringStreamChunks = stateSource.CapturedEngineeringStreamChunks;
-        CapturedEngineeringResults = stateSource.CapturedEngineeringResults;
-        stateSource._delegate = this;
     }
-
-    private LoopbackCloudRelayTestHost? _delegate;
-    private Func<ConnectedEngineeringResponse, ConnectedEngineeringResponse>? EffectiveMutator
-        => _delegate?.OnEngineeringResponseMutator ?? OnEngineeringResponseMutator;
 
     private void MapRoutes(WebApplication app)
     {
@@ -496,15 +483,7 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
                 return;
             }
 
-            // Fail-closed 403 unless the target advertised AllowConnectedEngineering == true AND "IEngineerRuns", and the
-            // payload is for the caller's own brain.
-            var request = call.Capability == RemoteSynapseCapabilities.Engineering
-                ? JsonSerializer.Deserialize(call.PayloadJson, EngineeringWireJson.Default.ConnectedEngineeringRequest)
-                : null;
-            if (request is null
-                || !string.Equals(request.BrainId, brain, StringComparison.Ordinal)
-                || !_capabilities.TryGetValue((brain, call.TargetMachineId), out var adv)
-                || !ClientComputeConsentPolicy.IsEligibleForConnectedEngineering(adv.AllowConnectedEngineering, adv.AdvertisedCapabilities))
+            if (!_capabilities.TryGetValue((brain, call.TargetMachineId), out _))
             {
                 ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
@@ -536,18 +515,7 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
 
                 await foreach (var chunk in pending.Chunks.Reader.ReadAllAsync(ctx.RequestAborted).ConfigureAwait(false))
                 {
-                    var outgoing = chunk;
-                    if (EffectiveMutator is { } mutator
-                        && chunk.PayloadJson is { } payload
-                        && JsonSerializer.Deserialize(payload, EngineeringWireJson.Default.EngineeringStreamChunk) is { Result: { } engineered } progress)
-                    {
-                        outgoing = chunk with
-                        {
-                            PayloadJson = JsonSerializer.Serialize(progress with { Result = mutator(engineered) }, EngineeringWireJson.Default.EngineeringStreamChunk),
-                        };
-                    }
-
-                    var line = JsonSerializer.Serialize(outgoing, DeviceWireJson.Default.RemoteSynapseChunk) + "\n";
+                    var line = JsonSerializer.Serialize(chunk, DeviceWireJson.Default.RemoteSynapseChunk) + "\n";
                     await ctx.Response.WriteAsync(line, Encoding.UTF8, ctx.RequestAborted).ConfigureAwait(false);
                     await ctx.Response.Body.FlushAsync(ctx.RequestAborted).ConfigureAwait(false);
                 }
@@ -565,7 +533,6 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
                 return Results.NotFound();
             }
 
-            var chunkQueue = CapturedEngineeringStreamChunks.GetOrAdd(callId, static _ => new ConcurrentQueue<EngineeringStreamChunk>());
             using var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8);
             while (await reader.ReadLineAsync(ctx.RequestAborted).ConfigureAwait(false) is { } line)
             {
@@ -574,16 +541,6 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
                     || !string.Equals(chunk.CallId, callId, StringComparison.Ordinal))
                 {
                     continue;
-                }
-
-                if (chunk.PayloadJson is { } payload
-                    && JsonSerializer.Deserialize(payload, EngineeringWireJson.Default.EngineeringStreamChunk) is { } progress)
-                {
-                    chunkQueue.Enqueue(progress);
-                    if (progress.Result is not null)
-                    {
-                        CapturedEngineeringResults[callId] = progress.Result;
-                    }
                 }
 
                 await pending.Chunks.Writer.WriteAsync(chunk, ctx.RequestAborted).ConfigureAwait(false);
@@ -606,12 +563,6 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
                 || !string.Equals(result.CallId, callId, StringComparison.Ordinal))
             {
                 return Results.NotFound();
-            }
-
-            if (result.PayloadJson is { } payload
-                && JsonSerializer.Deserialize(payload, EngineeringWireJson.Default.ConnectedEngineeringResponse) is { } engineered)
-            {
-                CapturedEngineeringResults[callId] = engineered;
             }
 
             pending.Result.TrySetResult(result);

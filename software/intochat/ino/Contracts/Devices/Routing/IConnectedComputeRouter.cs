@@ -9,6 +9,13 @@ public interface IClientCodeSandboxConsent
     void Set(bool allow);
 }
 
+public interface IClientEngineeringConsent
+{
+    event Action<bool>? Changed;
+    bool AllowConnectedEngineering { get; }
+    void SetAllowConnectedEngineering(bool allow);
+}
+
 public interface IConnectedComputeTransport
 {
     Task<bool> ProbeAsync(BrainId brainId, ConnectedComputeNode node, CancellationToken ct = default);

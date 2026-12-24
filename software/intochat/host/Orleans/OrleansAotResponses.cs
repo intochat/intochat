@@ -94,7 +94,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Modules.Apps.AppSettingRowKind>(services);
         AddEnum<IntoChat.Modules.Apps.DevBox.DevBoxLifecycleState>(services);
         AddEnum<IntoChat.Modules.Apps.DevBox.DevBoxPlacementKind>(services);
-        AddEnum<IntoChat.Modules.Apps.Flows.EngineeringHarnessKind>(services);
         AddEnum<IntoChat.Modules.Apps.Scripts.BehaviorMountStatus>(services);
         AddEnum<IntoChat.Modules.Apps.Tasks.TaskStatus>(services);
         AddEnum<IntoChat.Modules.Devices.ComputeConsentMode>(services);
