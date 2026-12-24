@@ -67,7 +67,8 @@
     <Content Remove="**/*.json" />
     <None Include="**/*.json" Exclude="intochat/host/appsettings.json" />
     <Content Include="intochat/host/appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Compile Remove="intochat/chat/tests/**/*.cs" />
+    <Compile Remove="intochat/chat/Tests/**/*.cs" />
+    <None Include="intochat/chat/Tests/**/*.cs" />
     <Compile Remove="intochat/ui/Runtime/Shell/Experiences/**/*.cs" />
     <Compile Remove="intochat/ui/Runtime/Shell/Skills/Scripts/lottie-creator.cs" />
     <EmbeddedResource Include="intochat/ino/Runtime/AI/Prompts/ConstitutionZettels.json" LogicalName="IntoChat.Modules.AI.Prompts.ConstitutionZettels.json" />
