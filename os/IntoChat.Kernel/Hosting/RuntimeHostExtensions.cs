@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.BrainHost.Kernel;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Host.Client;
@@ -164,6 +165,7 @@ public static class RuntimeHostExtensions
         IntoChat.Software.SoftwareDescriptor[] modules)
     {
         CustodyHosting.AddIntoChatCustody(silo.Services, silo.Configuration);
+        _ = silo.UseDigitalBrainOrleans();
         _ = silo.AddIntoChatOrleansHost();
         _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(RuntimeHostExtensions).Assembly));
         _ = silo.AddStartupTask((provider, ct) =>
@@ -184,6 +186,8 @@ public static class RuntimeHostExtensions
 #endif
         if (string.Equals(builder.Configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
         {
+            _ = silo.AddMemoryGrainStorage("brain-state");
+            _ = silo.AddMemoryGrainStorage("cluster");
             _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.State.IBrainStateStore, InMemoryBrainStateStore>());
         }
         silo.Services.TryAddSingleton<IConsentedFolderRootProvider, IntoChat.Host.Execution.HostAccessRootProvider>();
