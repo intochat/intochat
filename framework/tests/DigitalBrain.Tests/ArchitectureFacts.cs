@@ -56,26 +56,4 @@ public sealed class ArchitectureFacts
         Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(WeightedSynapse)));
         Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(WeightedSynapse[])));
     }
-
-    [Fact]
-    public void DigitalBrainAnalyzersHasNoGeneratorsAndNoInternalsVisibleTo()
-    {
-        var assemblyPath = typeof(DigitalBrain.Analyzers.TurnContinuationAnalyzer).Assembly.Location;
-        using var stream = File.OpenRead(assemblyPath);
-        using var pe = new PEReader(stream);
-        var md = pe.GetMetadataReader();
-
-        Assert.DoesNotContain(md.TypeDefinitions.SelectMany(t => md.GetTypeDefinition(t).GetInterfaceImplementations()),
-            h => GetTypeRefName(md, md.GetInterfaceImplementation(h).Interface) == "IIncrementalGenerator");
-        Assert.DoesNotContain(md.GetAssemblyDefinition().GetCustomAttributes(),
-            h => GetAttributeName(md, md.GetCustomAttribute(h)) == "InternalsVisibleToAttribute");
-    }
-
-    private static string GetTypeRefName(MetadataReader md, EntityHandle handle)
-        => handle.Kind == HandleKind.TypeReference ? md.GetString(md.GetTypeReference((TypeReferenceHandle)handle).Name) : string.Empty;
-
-    private static string GetAttributeName(MetadataReader md, CustomAttribute attr)
-        => attr.Constructor.Kind == HandleKind.MemberReference
-            ? GetTypeRefName(md, md.GetMemberReference((MemberReferenceHandle)attr.Constructor).Parent)
-            : string.Empty;
 }

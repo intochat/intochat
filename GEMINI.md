@@ -8,7 +8,7 @@ description: IntoChat workspace architecture, invariants, tooling, and verificat
 
 - **Stack**: `.NET 11` (`net11.0`, `TreatWarningsAsErrors=true`, `PublishAot=true` for Kernel, `EnableConfigurationBindingGenerator`), `Microsoft.Orleans.* 10.4.2`, frozen `DigitalBrain` kernel (`framework/src/DigitalBrain`, 0 NuGet deps), `xunit.v3.mtp-v2` + `Reqnroll.xunit.v3`, Flutter (`ui/`).
 - **Layers (`IntoChat.slnx`)**:
-  - `framework/src/` — Frozen product-agnostic `DigitalBrain` cognitive runtime (`DigitalBrain`, `DigitalBrain.Engine`, `DigitalBrain.Runtime.Orleans`, `DigitalBrain.Analyzers`, `DigitalBrain.Testing`). Zero product references.
+  - `framework/src/` — Frozen product-agnostic `DigitalBrain` cognitive runtime (`DigitalBrain`, `DigitalBrain.Engine`, `DigitalBrain.Runtime.Orleans`, `DigitalBrain.Testing`). Zero product references.
   - `sdk/` — OS-agnostic SDK (`IntoChat`, `IntoChat.UI`, `IntoChat.Sdk.Wire`, `IntoChat.Generators`, `IntoChat.Testing`, `IntoChat.Client`). Zero `DigitalBrain.Engine`, MEAI, OS, Host, or Kernel leaks.
   - `os/IntoChat.OS` — Ring-0 Native-AOT custody & supervisor. **Zero** `Microsoft.Orleans.*`, `DigitalBrain.Runtime.Orleans`, DB, AI, or `software/*` references.
   - `os/IntoChat.Kernel` — Native-AOT composition root (`CompiledSoftwareCatalog`). **Zero** Roslyn / collectible `AppLoadContext`.
@@ -20,11 +20,12 @@ description: IntoChat workspace architecture, invariants, tooling, and verificat
 ## Non-Negotiable Architectural Invariants
 
 1. **Canonical Config Grammar**: Bind strictly to `IntoChatOS:Software:<owner>:<name>` (env: `IntoChatOS__Software__<owner>__<name>__*`). Never introduce `LegacyModuleKey`, `ModuleConfiguration`, or `IntoChatOS:Modules:*`.
-2. **Pure `*.Contracts`**: Every `*.Contracts` assembly sets `<IntoChatOSContractsHost>true</IntoChatOSContractsHost>` and `IsAotCompatible=true`, exposes `[NeuronAlias]`/`[Signal]`/`[GenerateSerializer]` DTOs, and has **zero** `IGrainWithStringKey` or implementation references. Never copy-paste `Contracts/External/**` or fake `*HostShims*`.
-3. **Orleans + DigitalBrain Separation**:
+2. **Pure `*.Contracts`**: Every `*.Contracts` assembly sets `<IntoChatOSContractsHost>true</IntoChatOSContractsHost>` and `IsAotCompatible=true`, exposes `[NeuronAlias]`/`[Signal]`/`[GenerateSerializer]` DTOs and `: IGrainWithStringKey` domain contracts, and has **zero** implementation references. Never copy-paste `Contracts/External/**` or fake `*HostShims*`.
+3. **Orleans + DigitalBrain Separation & Naming**:
    - Stateful domain aggregates are native Orleans `Grain`s (`IPersistentState<TState>`, native timers/reminders) hosted via `software/microsoft/orleans` (`OrleansSoftware : ISoftware`).
+   - **Never add `Grain` postfix** to domain classes (e.g., `ArtCraftStudio`, `Conversation`, `Assistant` — never `ArtCraftStudioGrain`).
    - Reactive routing, inhibition, and plasticity live in `DigitalBrain` (`IBrain`, stateless `INeuron`, `BrainGraphGrain`, `.pe` `Brain.On<T>()` scripts).
-   - No `.ConfigureAwait(false)` inside grains/neurons (`DB0050`).
+   - No `.ConfigureAwait(false)` inside grains/neurons.
 4. **Cloud Boundary (`E:\intochat\cloud`)**: `sdk/IntoChat.Sdk.Wire` is the Published Language for the 3-container topology (`IntoChat.Cloud.Host`, `IntoChat.OS.Kernel`, `IntoChat.OS.Sandbox`). Any wire or config-key change must preserve Cloud compatibility and pass `E:\intochat\cloud` unit tests.
 5. **C# & AOT Hygiene**:
    - Never use `global::` namespace aliases; use normal `using` directives or clean `using` aliases.
@@ -33,9 +34,12 @@ description: IntoChat workspace architecture, invariants, tooling, and verificat
    - All test projects MUST end in `.Tests.Unit`, `.Tests.Integration`, `.Tests.E2E`, `.Tests.Browser`, or `.Tests.Hosting` (never bare `.Tests`, which maps to `Legacy` and is skipped in CI). Test classes must be `sealed` or `abstract`.
 6. **Zero-Trash Discipline ("New in, old out")**: Never leave unused abstractions, dead shims, or unmigrated callers behind. Delete superseded code in the same slice and report `git diff --stat`.
 
-## Tooling & Skills Routing
+## Tooling, Grilling & Skills Routing
 
-- **C# Exploration (Primary)**: Always use **Passenger MCP** (`find_symbol`, `usages`, `definition`, `outline`, `hierarchy`, `clones`, scoped `diagnostics` with explicit `path`/`project`) before editing.
+- **C# Exploration (Primary)**: Always use **Passenger MCP** (`find_symbol`, `usages`, `definition`, `outline`, `hierarchy`, `clones`, scoped `diagnostics` with explicit `path`/`project`) before grilling or editing.
+- **Grilling & Refactoring Proposal Style (Code-First, Less Text)**:
+  - Always load and apply the **`orleans`** skill + relevant **`.NET` skills** (`csharp-refactoring`, `csharp-expert`, `dotnet-breaking-changes`, `system-text-json-net11`, `dotnet-test-runner`, `dotnet-testability`) alongside Passenger MCP when grilling or proposing refactors.
+  - Keep prose minimal. Always show concrete **Deleted / Renamed / Changed** file lists and side-by-side **`Old Code -> New Code`** C# examples so every change is unambiguous before execution.
 - **Installed Skills (Load On Demand)**:
   - `intochat-refactor` — End-to-end IntoChat refactoring runbook and verification gates.
   - `csharp-refactoring` — Behavior-preserving C# refactoring safety gates.
