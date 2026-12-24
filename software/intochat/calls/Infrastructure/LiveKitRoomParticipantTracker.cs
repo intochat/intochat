@@ -97,7 +97,7 @@ internal sealed class LiveKitRoomParticipantTracker
             logger.LogDebug(ex, "Could not resolve directory owner for LiveKit host brain {BrainId}; falling back to AI module caller.", hostBrain.Value);
         }
 
-        return edge.Module(AIModule.ModuleName, hostBrain);
+        return edge.Module(InoSoftware.ModuleName, hostBrain);
     }
 
     public static CallRecordParticipantDto[] BuildRecordParticipants(

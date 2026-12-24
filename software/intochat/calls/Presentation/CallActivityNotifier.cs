@@ -44,14 +44,14 @@ internal static class CallActivityNotifier
         var callers = services.GetService<ICallerAmbient>();
         if (callers?.Current is { } current && current.Brain != hostBrain)
         {
-            return edge.Enter(edge.Module(AIModule.ModuleName, hostBrain));
+            return edge.Enter(edge.Module(InoSoftware.ModuleName, hostBrain));
         }
 
         if (callers?.Current is null)
         {
             var identity = services.GetService<IIdentityClient>();
             var stamp = await BrainOwners.ResolveOwnerStampAsync(identity, hostBrain).ConfigureAwait(false);
-            return edge.Enter(stamp is not null ? stamp.ToPersonCaller(edge) : edge.Module(AIModule.ModuleName, hostBrain));
+            return edge.Enter(stamp is not null ? stamp.ToPersonCaller(edge) : edge.Module(InoSoftware.ModuleName, hostBrain));
         }
 
         return null;

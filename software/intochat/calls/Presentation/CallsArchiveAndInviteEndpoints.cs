@@ -24,7 +24,7 @@ internal static class CallsArchiveAndInviteEndpoints
 
     private static async Task<IResult> HandleListArchiveAsync(HttpContext http, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         var archive = http.RequestServices.GetRequiredService<CallArchiveGateway>();
         var items = await archive.ListLocalAsync(caller.Brain, 50, ct).ConfigureAwait(false);
         return Results.Json(items, PluginsMediaJsonContext.Default.CallArchiveItemArray);
@@ -32,7 +32,7 @@ internal static class CallsArchiveAndInviteEndpoints
 
     private static async Task<IResult> HandleReadArchiveAsync(HttpContext http, string roomId, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         var archive = http.RequestServices.GetRequiredService<CallArchiveGateway>();
         var record = await archive.ReadLocalAsync(caller.Brain, roomId.Trim(), ct).ConfigureAwait(false);
         return record is null ? Results.NotFound() : Results.Json(record, PluginsMediaJsonContext.Default.CallRecordDto);
@@ -40,7 +40,7 @@ internal static class CallsArchiveAndInviteEndpoints
 
     private static async Task<IResult> HandleSyncAsync(HttpContext http, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         var sync = http.RequestServices.GetRequiredService<CallArchiveSync>();
         var req = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.SyncCallsRequest, ct).ConfigureAwait(false);
         var hosts = (req?.HostBrains ?? [])
@@ -54,7 +54,7 @@ internal static class CallsArchiveAndInviteEndpoints
     private static async Task<IResult> HandleTranscriptAsync(
         HttpContext http, string roomId, JoinCallHandler handler, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         if (string.IsNullOrWhiteSpace(roomId)) { return CallsEndpoints.BadError("roomId is required."); }
         if (!CallTargetResolver.TryResolveHostBrain(http.Request.Query["hostBrain"].FirstOrDefault(), caller.Brain, out var hostBrain))
         {
@@ -74,7 +74,7 @@ internal static class CallsArchiveAndInviteEndpoints
     private static async Task<IResult> HandleInviteAsync(
         HttpContext http, string roomId, JoinCallHandler handler, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         if (string.IsNullOrWhiteSpace(roomId)) { return CallsEndpoints.BadError("roomId is required."); }
         var req = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.CreateInviteRequest, ct).ConfigureAwait(false);
         if (req is null || string.IsNullOrWhiteSpace(req.ConversationId)) { return CallsEndpoints.BadError("conversationId is required."); }
@@ -96,7 +96,7 @@ internal static class CallsArchiveAndInviteEndpoints
 
     private static async Task<IResult> HandleJoinByInviteAsync(HttpContext http, JoinCallHandler handler, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller || GuestSurface.Is(caller)) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller || GuestSurface.Is(caller)) { return Results.Unauthorized(); }
         var req = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.JoinByInviteRequest, ct).ConfigureAwait(false);
         if (req is null || string.IsNullOrWhiteSpace(req.InviteCode)) { return CallsEndpoints.BadError("inviteCode is required."); }
 

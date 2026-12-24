@@ -150,7 +150,7 @@ public sealed class SpacesAndCasPaginationFacts
         });
         os.RegisterCatalog();
         os.Register<ChatShelfNeuron>();
-        os.Register(typeof(AIModule).Assembly);
+        os.Register(typeof(InoSoftware).Assembly);
         return os;
     }
 

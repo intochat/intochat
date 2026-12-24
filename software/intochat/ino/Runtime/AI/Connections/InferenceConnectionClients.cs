@@ -23,7 +23,7 @@ internal sealed partial class InferenceConnectionClients(
         if (neurons is null || brain.IsSystem || string.IsNullOrWhiteSpace(brain.Value)) { return []; }
         try
         {
-            using var _ = edge is { Current: null } ? edge.Enter(edge.Module(AIModule.ModuleName, brain)) : null;
+            using var _ = edge is { Current: null } ? edge.Enter(edge.Module(InoSoftware.ModuleName, brain)) : null;
             var view = await neurons.Get<IConnectionCatalog>(IConnectionCatalog.Id(brain.Value)).Project().WaitAsync(ct).ConfigureAwait(false);
             var aiRows = (view.Rows ?? []).Where(static r => string.Equals(r.ConnectorId, IInferenceConnection.ConnectorId, StringComparison.Ordinal)).ToArray();
             if (aiRows.Length == 0) { return []; }
@@ -86,7 +86,7 @@ internal sealed partial class InferenceConnectionClients(
             ? throw new InvalidOperationException("INeuronProxies is required to invoke an inference connection neuron.")
             : neurons.Get<IInferenceConnection>(IInferenceConnection.NeuronIdOf(brain, connectionId));
 
-        using var _ = edge is { Current: null } ? edge.Enter(edge.Module(AIModule.ModuleName, brain)) : null;
+        using var _ = edge is { Current: null } ? edge.Enter(edge.Module(InoSoftware.ModuleName, brain)) : null;
         var resolved = await proxy.ResolveEndpoint(ct).ConfigureAwait(false);
         var spec = new OpenAiEndpointSpec(
             new Uri(resolved.BaseV1Url, UriKind.Absolute),

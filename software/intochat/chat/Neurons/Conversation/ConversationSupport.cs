@@ -35,11 +35,6 @@ internal sealed class ConversationSupport(
     public IBrainCasStore? CasStore => services?.GetService<IBrainCasStore>();
     private ConversationMessagePrep Prep => _prep ??= new(clock, DefaultAgentId, Mask, Attachments);
 
-    public IPersonalMemory? PersonalMemory(BrainId targetBrain)
-        => targetBrain == id.Brain
-            ? brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
-            : Proxies?.Get<IPersonalMemory>(new NeuronId(targetBrain, "ai.personal-memory", IPersonalMemory.DefaultKey));
-
     public SharedThreadAttachments Attachments(ConversationId convId)
         => _attachments ??= new(services!, context, id, convId, Mask, OwnModuleIfForeign, logger);
 
@@ -66,7 +61,7 @@ internal sealed class ConversationSupport(
     }
 
     public IDisposable? OwnModuleIfForeign() => OwnModuleIfForeignCore(services, context, id);
-    public IDisposable? ModuleOf(BrainId targetBrain) => targetBrain == id.Brain ? null : services?.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Module(AIModule.ModuleName, targetBrain)) : null;
+    public IDisposable? ModuleOf(BrainId targetBrain) => targetBrain == id.Brain ? null : services?.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Module(InoSoftware.ModuleName, targetBrain)) : null;
 
     public string[] ActivePresence(Dictionary<string, DateTimeOffset> presence)
     {

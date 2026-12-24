@@ -35,8 +35,8 @@ public sealed class BrainHostModule : ISoftware
             Need.HttpClient(WebHosting.ManifestName, requestsPerMinute: 60),
             Need.HttpClient(PassengerBinary.HttpClientName, requestsPerMinute: 10),
         ],
-        Integrations = [.. AIModule.Integrations, .. WebHosting.Integrations],
-        Connectors = [.. AIModule.Connectors, .. WebHosting.Connectors],
+        Integrations = [.. WebHosting.Integrations],
+        Connectors = [.. WebHosting.Connectors],
         Screens =
         [
             new(typeof(IntoChat.Software.IntoChat.Chat.ChatScreen), "app.chat", ChatDefaults.AppName, "Chat", "Chat with @Ino, friends, DMs, encrypted rooms, and voice/video calls.", "message-square", "Social", 1, 0, false, static () => IntoChat.Software.IntoChat.Chat.ChatScreen.Bundle),
@@ -51,8 +51,6 @@ public sealed class BrainHostModule : ISoftware
         ],
         SubModuleIds =
         [
-            AIModule.ModuleName,
-            DevicesHosting.ManifestName,
             MediaModule.ManifestName,
             WorkspaceModule.ManifestName,
             ShellModule.ManifestName,
@@ -63,8 +61,6 @@ public sealed class BrainHostModule : ISoftware
         ],
         Settings =
         [
-            Setting.Of<AiRuntimeOptions>(AiRuntimeOptions.Section),
-            Setting.Of<DevicesOptions>(ModuleConfiguration.ModuleOptionsSection(DevicesHosting.ManifestName)),
             Setting.Of<AppsOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("apps"))),
             Setting.Of<WebModuleOptions>(ModuleConfiguration.ModuleOptionsSection(WebHosting.ManifestName)),
             Setting.Of<CiRunnerOptions>(ModuleConfiguration.ModuleOptionsSection(CiRunnersModule.ManifestName)),
@@ -85,7 +81,6 @@ public sealed class BrainHostModule : ISoftware
         services.TryAddSingleton<SignalCircuitBreaker>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IBrainTopologySeed>(ChatTopologySeed.Shared));
 
-        AIModule.ConfigureServices(services, configuration);
         MediaModule.ConfigureServices(services, configuration);
         WorkspaceModule.ConfigureServices(services, configuration);
         ShellModule.ConfigureServices(services, configuration);

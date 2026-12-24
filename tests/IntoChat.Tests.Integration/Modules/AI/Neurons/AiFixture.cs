@@ -11,7 +11,7 @@ public sealed class AiFixture : BothRuntimesFixture
 
     public GatedInference Inference { get; } = new();
 
-    protected override IReadOnlyList<Type> Modules { get; } = [typeof(AIModule), typeof(IntoChat.Modules.Identity.IdentityModule)];
+    protected override IReadOnlyList<Type> Modules { get; } = [typeof(InoSoftware), typeof(IntoChat.Modules.Identity.IdentityModule)];
 
     protected override void ConfigureTestOS(IServiceCollection services)
     {

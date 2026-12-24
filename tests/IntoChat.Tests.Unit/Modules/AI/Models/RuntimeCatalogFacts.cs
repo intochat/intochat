@@ -107,7 +107,7 @@ public sealed class RuntimeCatalogFacts
         {
             services.AddSingleton<ILocalRuntime>(runtime);
         }
-        AIModule.RegisterAiClientDefaults(services);
+        InoSoftware.RegisterAiClientDefaults(services);
         services.AddSingleton<ModelCatalog>();
 
         var provider = services.BuildServiceProvider();
@@ -212,7 +212,7 @@ public sealed class RuntimeCatalogFacts
 
     [Fact]
     public void TheProbeIsGone()
-        => Assert.Null(typeof(AIModule).Assembly.GetType("IntoChat.Modules.AI.Models.Ollama.HttpLocalOllamaProbe"));
+        => Assert.Null(typeof(InoSoftware).Assembly.GetType("IntoChat.Modules.AI.Models.Ollama.HttpLocalOllamaProbe"));
 
     [Fact]
     public async Task HybridMemoryEmbedderUsesOllamaRuntimeEmbed()
@@ -311,7 +311,7 @@ public sealed class RuntimeCatalogFacts
         services.AddOptions<AiRuntimeOptions>();
         services.AddSingleton<ICredentialResolver>(new LayeredCredentialResolver());
         services.AddSingleton<ILocalRuntime>(runtime);
-        AIModule.RegisterAiClientDefaults(services);
+        InoSoftware.RegisterAiClientDefaults(services);
         services.AddSingleton<ModelCatalog>();
 
         await using var sp = services.BuildServiceProvider();

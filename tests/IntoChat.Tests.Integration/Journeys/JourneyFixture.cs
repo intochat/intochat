@@ -17,7 +17,7 @@ public static class Journey
     /// <summary>The vertical-slice OS modules hosted by journey tests.</summary>
     public static readonly Type[] SliceModules =
     [
-        typeof(AIModule),
+        typeof(InoSoftware),
         typeof(WorkspaceModule),
         typeof(InfrastructureModule),
         typeof(IdentityModule),

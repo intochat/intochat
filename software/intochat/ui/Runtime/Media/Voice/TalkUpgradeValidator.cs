@@ -69,7 +69,7 @@ internal static class TalkUpgradeValidator
     {
         caller = null;
         ticketCallerScope = null;
-        var stampedCaller = AIModule.StampedCaller(http);
+        var stampedCaller = http.GetStampedCaller();
         var rawTicket = http.Request.Query["ticket"].ToString();
 
         if (!string.IsNullOrWhiteSpace(rawTicket))

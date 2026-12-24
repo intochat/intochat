@@ -57,7 +57,7 @@ internal static class AiMediaExtension
     private static async Task<IResult> TranscribeAsync(
         HttpContext http, IVoiceClients clients, IAudioConverter? audioConverter, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainId.IsValid(caller.Brain.Value))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);

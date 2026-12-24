@@ -19,6 +19,8 @@ using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
+using IntoChat.Modules.Options;
+using IntoChat.Software;
 using IntoChat.State;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
@@ -30,8 +32,16 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.AI;
 
-public sealed class AIModule
+[SoftwarePackage("intochat", ManifestName, "1.0.0")]
+public sealed class InoSoftware : ISoftware<AiRuntimeOptions>
 {
+    public const string ManifestName = "ino";
+    public const string ModuleName = "ai";
+
+    public static readonly SoftwareId PackageId = new("intochat", ManifestName);
+
+    public static string OptionsSection => AiRuntimeOptions.Section;
+
     public static Assembly? Contracts { get; } = typeof(IAgentContext).Assembly;
     public static IntegrationSchema[] Integrations => AiIntegrations.All;
     public static IntegrationSchema OpenAIIntegration => AiIntegrations.OpenAI;
@@ -40,12 +50,44 @@ public sealed class AIModule
     public static IntegrationSchema TypeSafeIntegration => AiIntegrations.TypeSafe;
     public static ConnectorDefinition[] Connectors => ModelConnectors.All;
 
-    public const string ModuleName = "ai";
+    public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
+    {
+        Title = "Ino Assistant",
+        Description = "Built-in IntoChat assistant persona, turn engine, model routing, and cognitive synapses.",
+        Isolation = SoftwareIsolation.SandboxScript,
+        AllowOsNativeFallback = true,
+        SoftwareType = typeof(InoSoftware),
+        ConfigureServicesAction = ConfigureServices,
+        ContractsAssembly = typeof(IAgentContext).Assembly,
+        Provides = [new CapabilityId("assistant", 1)],
+        Requires =
+        [
+            new SoftwareId("intochat", "chat"),
+            new SoftwareId("intochat", "memory"),
+        ],
+        Integrations = AiIntegrations.All,
+        Connectors = ModelConnectors.All,
+        SubModuleIds =
+        [
+            ModuleName,
+            DevicesHosting.ManifestName,
+        ],
+        Settings =
+        [
+            Setting.Of<AiRuntimeOptions>(OptionsSection),
+            Setting.Of<DevicesOptions>(ModuleConfiguration.ModuleOptionsSection(DevicesHosting.ManifestName)),
+        ],
+        Hosting = new SoftwareHosting(
+            ResourceName: ManifestName,
+            OptionsSection: OptionsSection),
+    };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
         services.AddLogging();
+        _ = services.AddOptions<AiRuntimeOptions>().BindConfiguration(OptionsSection);
         services.AddSingleton<IValidateOptions<AiRuntimeOptions>, AiRuntimeOptionsValidator>();
         RegisterProtocols();
         RegisterStorageAndMemory(services, configuration);
@@ -66,7 +108,7 @@ public sealed class AIModule
         });
     }
 
-    internal static Caller? StampedCaller(HttpContext http) => AiEndpoints.StampedCaller(http);
+    internal static Caller? StampedCaller(HttpContext http) => http.GetStampedCaller();
 
     internal static string CatalogKey(Caller? caller) => AiEndpoints.CatalogKey(caller);
 
