@@ -7,11 +7,9 @@ using Orleans.Runtime;
 
 namespace IntoChat.Ino;
 
-internal interface IAgentAskGrain : IAgentAsk, IGrainWithStringKey;
-
 [StatelessWorker]
 [GrainType("ai.ask")]
-public sealed class InoAgentAskNeuron : Grain, IAgentAskGrain
+public sealed class InoAgentAskNeuron : Grain, IAgentAsk
 {
     private readonly ResonanceTurnPipeline _pipeline;
     private readonly IChatClient? _chatClient;

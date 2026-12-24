@@ -151,4 +151,64 @@ public sealed class OrleansBrainClusterTests
             await cluster.StopAllSilosAsync(ct);
         }
     }
+
+    [Fact]
+    public async Task OrleansBrainGraphConnectsRoutesLearnsAndDisconnectsOnCluster()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var builder = new TestClusterBuilder(initialSilosCount: 2);
+        builder.AddSiloBuilderConfigurator<SiloConfig>();
+        builder.AddClientBuilderConfigurator<ClientConfig>();
+        var cluster = builder.Build();
+        await cluster.DeployAsync(ct);
+        try
+        {
+            var brainId = new BrainId("graph-brain");
+            var brain = new OrleansBrain(brainId, cluster.GrainFactory, cluster.Client);
+            var sinkId = new NeuronId(brainId, "test.sink", "s1");
+
+            // Verify native GrainId round-trip without double-encoding type
+            var grainId = sinkId.ToGrainId();
+            Assert.Equal("test.sink", grainId.Type.ToString());
+            Assert.Equal("graph-brain/s1", grainId.Key.ToString());
+            Assert.True(NeuronId.TryFromGrainId(grainId, out var roundTripped));
+            Assert.Equal(sinkId, roundTripped);
+
+            var edge = new SynapseEdge(
+                new SynapseId("in-to-sink"),
+                Source: NeuronTarget.All,
+                Target: sinkId,
+                BaseWeight: 0.8f,
+                IsPlastic: true,
+                SignalType: nameof(PongSignal));
+
+            await brain.ConnectAsync(edge, ct);
+            var listed = await brain.GetSynapsesAsync(ct);
+            Assert.Single(listed);
+
+            var cause = await brain.SendAsync(new PongSignal("via-graph"), ct);
+            var sink = cluster.GrainFactory.GetGrain<ISink>(sinkId.ToString());
+            string[] received = [];
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                received = await sink.Received();
+                if (received.Length > 0) { break; }
+                await Task.Delay(50, ct);
+            }
+
+            Assert.Contains("via-graph", received);
+
+            await brain.LearnAsync(cause, Outcome.Success, ct);
+            var afterLearn = await brain.GetSynapsesAsync(ct);
+            var updated = Assert.IsType<SynapseEdge>(Assert.Single(afterLearn));
+            Assert.True(updated.PersonalDelta > 0f);
+
+            await brain.DisconnectAsync(edge.Id, ct);
+            Assert.Empty(await brain.GetSynapsesAsync(ct));
+        }
+        finally
+        {
+            await cluster.StopAllSilosAsync(ct);
+        }
+    }
 }

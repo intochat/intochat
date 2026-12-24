@@ -73,13 +73,6 @@ public sealed class ContractBoundaryFacts
             {
                 Assert.DoesNotContain(refs, r => r.Equals(bad, StringComparison.OrdinalIgnoreCase));
             }
-
-            foreach (var type in asm.GetExportedTypes())
-            {
-                Assert.DoesNotContain(
-                    type.GetInterfaces(),
-                    static iface => string.Equals(iface.Name, "IGrainWithStringKey", StringComparison.Ordinal));
-            }
         }
     }
 

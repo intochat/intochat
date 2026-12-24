@@ -5,7 +5,7 @@ namespace IntoChat.Chat.Contracts;
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 [Description("Per-brain shelf managing chat sessions, E2EE rooms, pinning, archiving, and message dispatch.")]
-public interface IChatShelf
+public interface IChatShelf : IGrainWithStringKey
 {
     const string TypeName = "chat.shelf";
     const string DefaultKey = "default";

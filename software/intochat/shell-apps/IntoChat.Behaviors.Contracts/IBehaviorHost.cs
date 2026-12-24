@@ -53,7 +53,7 @@ public sealed record BehaviorMountResult(
     [property: Id(2)] string[] Errors);
 
 [NeuronAlias("behavior.host"), DefaultNeuronType("behavior.host"), DefaultNeuronKey(DefaultKey)]
-public interface IBehaviorHost
+public interface IBehaviorHost : IGrainWithStringKey
 {
     const string DefaultKey = "main";
 
