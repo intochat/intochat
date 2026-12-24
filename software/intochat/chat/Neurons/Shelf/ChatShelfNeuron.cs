@@ -52,39 +52,7 @@ internal sealed partial class ChatShelfNeuron(
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        if (services?.GetService(typeof(DigitalBrain.Runtime.Orleans.Hosting.OrleansBrainFactory)) is not null)
-        {
-            ScheduleDeferredBrainWideWires(
-                Context,
-                Context.Caller,
-                services?.GetService(typeof(IntoChat.Access.CallerAuthority)) as IntoChat.Access.CallerAuthority,
-                Id.Brain,
-                logger);
-            return;
-        }
-
         await EnsureBrainWideWiresAsync(Context);
-    }
-
-    private static void ScheduleDeferredBrainWideWires(
-        IntoChat.Neurons.INeuronContext context,
-        IntoChat.Access.Caller? caller,
-        IntoChat.Access.CallerAuthority? edge,
-        BrainId targetBrain,
-        ILogger logger)
-    {
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                using var _ = caller is not null ? edge?.Enter(caller) : edge?.Enter(edge.Kernel(targetBrain));
-                await EnsureBrainWideWiresAsync(context);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogDebug(ex, "Deferred brain-wide wire setup skipped for {Brain}.", targetBrain);
-            }
-        }, CancellationToken.None);
     }
 
     private static Task EnsureBrainWideWiresAsync(IntoChat.Neurons.INeuronContext context)

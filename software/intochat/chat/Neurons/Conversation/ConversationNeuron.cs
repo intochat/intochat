@@ -157,7 +157,7 @@ internal sealed partial class ConversationNeuron(
         await Publish(changed);
         if (committed.TrustPosture != ThreadTrustPosture.CrossBrainShared && Context.ClassOf(ChatDefaults.ShelfNeuronType) is not null && services is not null)
         {
-            ChatRuntimeDispatcher.DispatchDetached(services, Id, GetType(), ChatDefaults.ShelfId(Id.Brain), changed);
+            await RelayToShelfAsync(ChatDefaults.ShelfId(Id.Brain), changed);
         }
         else if (committed.TrustPosture == ThreadTrustPosture.CrossBrainShared
                  && committed.Members.Length > 0
@@ -177,17 +177,10 @@ internal sealed partial class ConversationNeuron(
         }
     }
 
-    internal async Task RelayToMemberShelfAsync(BrainId targetBrain, Signal signal)
+    private async Task RelayToShelfAsync(NeuronId shelfId, Signal signal)
     {
-        if (targetBrain == Id.Brain || services is null || Context.ClassOf(ChatDefaults.ShelfNeuronType) is null)
-        {
-            return;
-        }
-
-        var shelfId = ChatDefaults.ShelfId(targetBrain);
         if (ChatRuntimeDispatcher.CurrentCaller(services)?.Via == shelfId)
         {
-            ChatRuntimeDispatcher.DispatchDetached(services, Id, GetType(), shelfId, signal);
             return;
         }
 
@@ -198,8 +191,18 @@ internal sealed partial class ConversationNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogDebug(ex, "Cross-brain shelf relay '{SignalType}' from {Thread} to {TargetShelf} skipped.", signal.GetType().Name, Id, shelfId);
+            Logger.LogDebug(ex, "Shelf relay '{SignalType}' from {Thread} to {TargetShelf} skipped.", signal.GetType().Name, Id, shelfId);
         }
+    }
+
+    internal async Task RelayToMemberShelfAsync(BrainId targetBrain, Signal signal)
+    {
+        if (targetBrain == Id.Brain || services is null || Context.ClassOf(ChatDefaults.ShelfNeuronType) is null)
+        {
+            return;
+        }
+
+        await RelayToShelfAsync(ChatDefaults.ShelfId(targetBrain), signal);
     }
 
     private async Task GuardedAsync(Func<Task> action)
