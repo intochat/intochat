@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Graph;
 using IntoChat.Host.Strategies;
-using IntoChat.Jobs;
+using IntoChat.Signals;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance.Domain;
 using IntoChat.State;
@@ -48,8 +48,8 @@ internal static class ProjectXRayPipeline
 
     public static void LaunchBackgroundDeepDistillation(
         IBrainMindHost mind, BrainId brain, string rootPath, string? projectGoal, int maxFiles,
-        IChatClient? teacherClient, SovereignHome? home, IJobTracker? jobs, string? workId, ILogger logger)
-        => ProjectXRayDistillation.LaunchBackgroundDeepDistillation(mind, brain, rootPath, projectGoal, maxFiles, teacherClient, home, jobs, workId, logger);
+        IChatClient? teacherClient, SovereignHome? home, IBrain? signalBrain, string? workId, string title, ILogger logger)
+        => ProjectXRayDistillation.LaunchBackgroundDeepDistillation(mind, brain, rootPath, projectGoal, maxFiles, teacherClient, home, signalBrain, workId, title, logger);
 
     public static Task<GiExportedExpertisePack> ExportSanitizedExpertiseAsync(
         IBrainMindHost mind, BrainId brain, string? domainPrefix, float minQualityScore, TimeProvider clock)

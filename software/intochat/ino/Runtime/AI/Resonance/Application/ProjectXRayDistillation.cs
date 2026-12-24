@@ -1,5 +1,6 @@
 using IntoChat.Host.Strategies;
-using IntoChat.Jobs;
+using IntoChat.Sdk.Wire;
+using IntoChat.Signals;
 using IntoChat.Modules.AI.Resonance.Domain;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -10,26 +11,30 @@ internal static partial class ProjectXRayDistillation
 {
     public static void LaunchBackgroundDeepDistillation(
         IBrainMindHost mind, BrainId brain, string rootPath, string? projectGoal, int maxFiles,
-        IChatClient? teacherClient, SovereignHome? home, IJobTracker? jobs, string? workId, ILogger logger)
+        IChatClient? teacherClient, SovereignHome? home, IBrain? signalBrain, string? workId, string title, ILogger logger)
     {
         _ = projectGoal;
+        var total = Math.Clamp(maxFiles, 16, 1024);
         _ = Task.Run(async () =>
         {
             try
             {
                 _ = await mind.IngestSourceAsync(
-                    brain, rootPath, focusTopic: null, maxFiles: Math.Clamp(maxFiles, 16, 1024),
+                    brain, rootPath, focusTopic: null, maxFiles: total,
                     teacherClient: teacherClient, sovereignHome: home,
-                    onProgress: jobs is not null && workId is not null
-                        ? async done => _ = await jobs.Progress(workId, done, ct: CancellationToken.None).ConfigureAwait(false)
+                    onProgress: signalBrain is not null && workId is not null
+                        ? async done => await signalBrain.SendAsync(new WorkUpdated(workId, "ai.resonance", title, WorkStatus.Running, done, total), CancellationToken.None).ConfigureAwait(false)
                         : null,
                     ct: CancellationToken.None).ConfigureAwait(false);
-                if (jobs is not null && workId is not null) { _ = await jobs.Complete(workId, ct: CancellationToken.None).ConfigureAwait(false); }
+                if (signalBrain is not null && workId is not null)
+                {
+                    await signalBrain.SendAsync(new WorkUpdated(workId, "ai.resonance", title, WorkStatus.Completed, total, total), CancellationToken.None).ConfigureAwait(false);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 XRayDistillationFailed(logger, ex, rootPath);
-                await TryReportWorkFailureAsync(jobs, workId, ex.Message, logger).ConfigureAwait(false);
+                await TryReportWorkFailureAsync(signalBrain, workId, title, total, ex.Message, logger).ConfigureAwait(false);
             }
         });
     }
@@ -57,10 +62,10 @@ internal static partial class ProjectXRayDistillation
         return new GiExportedExpertisePack(string.IsNullOrWhiteSpace(domainPrefix) ? "general-expertise" : domainPrefix.Trim(), clock.GetUtcNow().ToUnixTimeMilliseconds(), zettels, rules);
     }
 
-    private static async Task TryReportWorkFailureAsync(IJobTracker? jobs, string? workId, string message, ILogger logger)
+    private static async Task TryReportWorkFailureAsync(IBrain? signalBrain, string? workId, string title, int total, string message, ILogger logger)
     {
-        if (jobs is null || workId is null) { return; }
-        try { _ = await jobs.Fail(workId, message, CancellationToken.None).ConfigureAwait(false); }
+        if (signalBrain is null || workId is null) { return; }
+        try { await signalBrain.SendAsync(new WorkUpdated(workId, "ai.resonance", title, WorkStatus.Failed, 0, total, message), CancellationToken.None).ConfigureAwait(false); }
         catch (Exception failEx) when (failEx is InvalidOperationException or TimeoutException or IOException or Orleans.Runtime.OrleansException) { XRayWorkFailSkipped(logger, failEx, workId); }
     }
 

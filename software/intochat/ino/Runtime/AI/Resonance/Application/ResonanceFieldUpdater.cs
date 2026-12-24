@@ -1,6 +1,7 @@
 using IntoChat.Graph;
 using IntoChat.Host.Strategies;
-using IntoChat.Jobs;
+using IntoChat.Sdk.Wire;
+using IntoChat.Signals;
 using IntoChat.Modules.AI.Agents.Signals;
 using IntoChat.Modules.AI.Resonance.Domain;
 using IntoChat.Modules.Apps.Scripts;
@@ -52,26 +53,20 @@ internal static partial class ResonanceFieldUpdater
         IBrainMindHost mindHost, IBrain brain, INeuronContext context, BrainId brainId, IServiceProvider? services, TimeProvider clock, ILogger logger,
         string rootPath, string? projectGoal, int maxFiles, bool queueTeacherDistillation, CancellationToken ct)
     {
-        var hasJobs = context.ClassOf("jobs.tracker") is not null;
-        var workId = $"xray-{Guid.NewGuid():N}";
-        IJobTracker? jobs = null;
-        if (hasJobs)
-        {
-            var title = $"Project X-Ray: {Path.GetFileName(rootPath.TrimEnd('\\', '/'))}";
-            jobs = brain.Get<IJobTracker>();
-            var id = JobId.From("ai.resonance", $"xray:{rootPath.GetHashCode():x8}:{clock.GetUtcNow().ToUnixTimeSeconds()}").Value;
-            workId = (await jobs.Start(id, "ai.resonance", title, Math.Clamp(maxFiles, 16, 1024), ct).ConfigureAwait(false)).Id;
-        }
+        var workId = WorkUpdated.IdFor("ai.resonance", $"xray:{rootPath.GetHashCode():x8}:{clock.GetUtcNow().ToUnixTimeSeconds()}");
+        var title = $"Project X-Ray: {Path.GetFileName(rootPath.TrimEnd('\\', '/'))}";
+        var total = Math.Clamp(maxFiles, 16, 1024);
+        await brain.SendAsync(new WorkUpdated(workId, "ai.resonance", title, WorkStatus.Running, 0, total), ct).ConfigureAwait(false);
 
         var outcome = await mindHost.StartProjectXRayAsync(brainId, rootPath, projectGoal, workId).ConfigureAwait(false);
         if (queueTeacherDistillation)
         {
             var teacher = await ResonanceQueryService.ResolveTeacherClientAsync(services, brainId, logger, ct).ConfigureAwait(false);
-            ProjectXRayPipeline.LaunchBackgroundDeepDistillation(mindHost, brainId, rootPath, projectGoal, maxFiles, teacher, services?.GetService<SovereignHome>(), jobs, hasJobs ? workId : null, logger);
+            ProjectXRayPipeline.LaunchBackgroundDeepDistillation(mindHost, brainId, rootPath, projectGoal, maxFiles, teacher, services?.GetService<SovereignHome>(), brain, workId, title, logger);
             return outcome with { BackgroundDistillationQueued = true };
         }
 
-        if (jobs is not null) { _ = await jobs.Complete(workId, ct: ct).ConfigureAwait(false); }
+        await brain.SendAsync(new WorkUpdated(workId, "ai.resonance", title, WorkStatus.Completed, total, total), ct).ConfigureAwait(false);
         return outcome;
     }
 
@@ -79,27 +74,22 @@ internal static partial class ResonanceFieldUpdater
         IBrainMindHost mindHost, IBrain brain, INeuronContext context, BrainId brainId, IServiceProvider? services, ILogger logger,
         string rootPath, string? focusTopic, int maxFiles, bool useTeacherModel, CancellationToken ct)
     {
-        string? workId = null;
-        IJobTracker? jobs = null;
-        if (context.ClassOf("jobs.tracker") is not null)
-        {
-            var title = $"Ingest {Path.GetFileName(rootPath.TrimEnd('\\', '/'))}";
-            jobs = brain.Get<IJobTracker>();
-            var id = JobId.From("ai.resonance", $"ingest:{rootPath.GetHashCode():x8}").Value;
-            workId = (await jobs.Start(id, "ai.resonance", title, Math.Clamp(maxFiles, 1, 4096), ct).ConfigureAwait(false)).Id;
-        }
+        var title = $"Ingest {Path.GetFileName(rootPath.TrimEnd('\\', '/'))}";
+        var workId = WorkUpdated.IdFor("ai.resonance", $"ingest:{rootPath.GetHashCode():x8}");
+        var total = Math.Clamp(maxFiles, 1, 4096);
+        await brain.SendAsync(new WorkUpdated(workId, "ai.resonance", title, WorkStatus.Running, 0, total), ct).ConfigureAwait(false);
 
         try
         {
             var teacher = useTeacherModel ? await ResonanceQueryService.ResolveTeacherClientAsync(services, brainId, logger, ct).ConfigureAwait(false) : null;
             var outcome = await mindHost.IngestSourceAsync(brainId, rootPath, focusTopic, maxFiles, teacher, services?.GetService<SovereignHome>(),
-                onProgress: jobs is null || workId is null ? null : async done => _ = await jobs.Progress(workId, done, ct: ct).ConfigureAwait(false), ct: ct).ConfigureAwait(false);
-            if (jobs is not null && workId is not null) { _ = await jobs.Complete(workId, ct: ct).ConfigureAwait(false); }
+                onProgress: async done => await brain.SendAsync(new WorkUpdated(workId, "ai.resonance", title, WorkStatus.Running, done, total), ct).ConfigureAwait(false), ct: ct).ConfigureAwait(false);
+            await brain.SendAsync(new WorkUpdated(workId, "ai.resonance", title, WorkStatus.Completed, total, total), ct).ConfigureAwait(false);
             return outcome with { WorkId = workId };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            if (jobs is not null && workId is not null) { _ = await jobs.Fail(workId, ex.Message, CancellationToken.None).ConfigureAwait(false); }
+            await brain.SendAsync(new WorkUpdated(workId, "ai.resonance", title, WorkStatus.Failed, 0, total, ex.Message), CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }

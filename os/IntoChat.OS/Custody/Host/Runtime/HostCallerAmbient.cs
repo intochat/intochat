@@ -132,7 +132,7 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
     internal static Caller? Read(HostCallerWire? wire, bool remoteVerified)
     {
         if (wire is null) { return null; }
-        var brain = BrainId.TryParseUserOrSystem(wire.Brain, out var parsed) ? parsed : new BrainId(wire.Brain);
+        var brain = BrainId.TryParse(wire.Brain, out var parsed) ? parsed : new BrainId(wire.Brain);
         var actor = ReadActor(wire);
         NeuronId? via = string.IsNullOrEmpty(wire.Via) ? null : NeuronId.Parse(wire.Via);
         SoftwareId? software = !string.IsNullOrEmpty(wire.Component) && TryParseSoftwareId(wire.Component, out var sw) ? sw : null;

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IntoChat.Chat;
-using IntoChat.Jobs;
+using IntoChat.Sdk.Wire;
+using IntoChat.Signals;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Passenger;
@@ -19,9 +20,9 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var goal = string.IsNullOrWhiteSpace(req.Text) ? "Critique current plan" : req.Text.Trim();
     var convKey = ChatDefaults.KeyOf(req.Id);
     var runKey = string.IsNullOrWhiteSpace(req.EntryId.Value) ? $"grill-{ev.Cause}" : req.EntryId.Value;
-    var runId = JobId.From("engineering:grill", runKey).Value;
-    var jobs = Brain.Get<IJobTracker>();
-    await jobs.Start(runId, "engineering:grill", $"Grill: {goal}", totalSteps: lenses.Length, ct: ct);
+    var runId = WorkUpdated.IdFor("engineering:grill", runKey);
+    var title = $"Grill: {goal}";
+    await Brain.SendAsync(new WorkUpdated(runId, "engineering:grill", title, WorkStatus.Running, 0, lenses.Length), ct);
 
     var queryJson = JsonSerializer.Serialize(new Dictionary<string, object?> { ["query"] = goal, ["limit"] = 12 });
     var symbolRes = await Brain.Get<IPassengerIde>().RunTool("find_symbol", queryJson, ct);
@@ -39,7 +40,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         var cause = await Brain.SendAsync(new OrchestrationCodeChanged(runId, $"engineering:grill:{lens}", convKey, DateTimeOffset.UtcNow, [], $"Grill {lens}"), ct);
         var grounded = !string.IsNullOrWhiteSpace(critique) && critique.Length > 20;
         await Brain.LearnAsync(cause, grounded ? Outcome.Success : new Outcome(-0.4f), ct);
-        await jobs.Progress(runId, Interlocked.Increment(ref done), lens, ct);
+        await Brain.SendAsync(new WorkUpdated(runId, "engineering:grill", title, WorkStatus.Running, Interlocked.Increment(ref done), lenses.Length, lens), ct);
         return $"### {lens}\n{critique}";
     }).ToArray();
 
@@ -50,7 +51,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         new ModelSelection("gemini-4-neon-low"),
         ct);
 
-    await jobs.Complete(runId, merged, ct);
+    await Brain.SendAsync(new WorkUpdated(runId, "engineering:grill", title, WorkStatus.Completed, lenses.Length, lenses.Length, merged), ct);
 
     await Brain.SendAsync(new PostChatAssistantReply(convKey, "grill", merged), ct);
 }

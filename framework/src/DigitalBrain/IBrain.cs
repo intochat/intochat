@@ -41,4 +41,8 @@ public interface IBrain : IAsyncDisposable
         CauseId cause,
         Outcome outcome,
         CancellationToken ct = default);
+
+    T Get<T>(NeuronId id) where T : class => NeuronProxies.Create<T>(this, id);
+
+    T Get<T>(string key = "") where T : class => NeuronProxies.Create<T>(this, new NeuronId(Id, typeof(T).Name, key));
 }

@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.Jobs;
 using IntoChat.Modules.AI.Agents.Signals;
 using IntoChat.Modules.AI.Attachments;
 using IntoChat.Modules.AI.Conversations;
@@ -20,7 +19,7 @@ namespace IntoChat.Modules.AI.Resonance.Application;
 [Reacts(typeof(IDevBox), typeof(DevBoxGitChanged))]
 [Reacts(typeof(IInoWorkbench), typeof(DevBoxWorkspaceMutated))]
 [Reacts(typeof(IInoWorkbench), typeof(DevBoxGitChanged))]
-[Reacts(typeof(IJobTracker), typeof(OrchestrationCodeChanged))]
+[Reacts(typeof(IWorkRadar), typeof(OrchestrationCodeChanged))]
 [Reacts(typeof(ConversationNeuron), typeof(TurnSettled))]
 internal sealed partial class ResonanceFieldNeuron(
     BrainResonanceCoordinator? coordinator = null,

@@ -3,7 +3,7 @@ using System.Collections.Frozen;
 using System.ComponentModel;
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage.Confinement;
-using IntoChat.Jobs;
+using IntoChat.Signals;
 using IntoChat.Contracts;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.AI.Memory;
@@ -46,9 +46,9 @@ internal static class AgentTools
         new(typeof(IFiles).FullName!, nameof(IFiles.Open)),
         new(typeof(IFiles).FullName!, nameof(IFiles.Write)),
         new(typeof(IInoWorkbench).FullName!, nameof(IInoWorkbench.DelegateMission)),
-        new(typeof(IJobTracker).FullName!, nameof(IJobTracker.List)),
-        new(typeof(IJobTracker).FullName!, nameof(IJobTracker.Get)),
-        new(typeof(IJobTracker).FullName!, nameof(IJobTracker.ProvideInput)),
+        new(typeof(IWorkRadar).FullName!, nameof(IWorkRadar.List)),
+        new(typeof(IWorkRadar).FullName!, nameof(IWorkRadar.Get)),
+        new(typeof(IWorkRadar).FullName!, nameof(IWorkRadar.ProvideInput)),
         new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Read)),
         new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Write)),
         new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Edit)),

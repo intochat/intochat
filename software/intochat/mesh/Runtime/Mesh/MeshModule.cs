@@ -80,6 +80,6 @@ public sealed partial class MeshModule : ISoftware
         services.TryAddSingleton<MeshBrainReplicator>();
         services.TryAddSingleton<ContinuousMeshBackupCoordinator>();
         services.TryAddSingleton<MeshDirectEnvelopeTransport>();
-        services.TryAddSingleton<IntoChat.Invocation.IDirectBrainEnvelopeTransport>(static sp => sp.GetRequiredService<MeshDirectEnvelopeTransport>());
+        services.TryAddSingleton<IntoChat.Relay.IDirectBrainEnvelopeTransport>(static sp => sp.GetRequiredService<MeshDirectEnvelopeTransport>());
     }
 }

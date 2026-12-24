@@ -1,4 +1,4 @@
-namespace IntoChat.Invocation;
+namespace IntoChat.Relay;
 
 public interface IDirectBrainEnvelopeTransport
 {

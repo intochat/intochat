@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IntoChat.Chat;
-using IntoChat.Jobs;
+using IntoChat.Sdk.Wire;
+using IntoChat.Signals;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Models;
 
@@ -18,7 +19,8 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var goal = string.IsNullOrWhiteSpace(req.Text) ? "Decompose engineering task" : req.Text.Trim();
     var convKey = ChatDefaults.KeyOf(req.Id);
     var runKey = string.IsNullOrWhiteSpace(req.EntryId.Value) ? $"plan-{ev.Cause}" : req.EntryId.Value;
-    var runId = JobId.From("engineering:plan", runKey).Value;
+    var runId = WorkUpdated.IdFor("engineering:plan", runKey);
+    var title = $"Plan: {goal}";
     var raw = await Brain.Get<ILLM>().ClassifyJson(
         $"Decompose into disjoint owned-path tasks: {goal}",
         planSchema,
@@ -27,14 +29,12 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         ct);
 
     var taskCount = CountTasks(raw);
-    var jobs = Brain.Get<IJobTracker>();
-    await jobs.Start(runId, "engineering:plan", $"Plan: {goal}", totalSteps: taskCount + 1, ct: ct);
-    await jobs.WaitForInput(runId, $"Approve {taskCount} disjoint tasks for '{goal}'?", ct);
+    await Brain.SendAsync(new WorkUpdated(runId, "engineering:plan", title, WorkStatus.WaitingInput, 0, taskCount + 1, $"Approve {taskCount} disjoint tasks for '{goal}'?"), ct);
     await Brain.SendAsync(new PostChatAssistantReply(convKey, "plan", $"Proposed {taskCount} disjoint task(s) for `{goal}`. Provide input `unblock` to start execution."), ct);
 
-    await foreach (var inputEv in Brain.On<JobInputProvided>(ct: ct))
+    await foreach (var inputEv in Brain.On<WorkInputProvided>(ct: ct))
     {
-        if (!string.Equals(inputEv.Signal.JobId, runId, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(inputEv.Signal.WorkId, runId, StringComparison.OrdinalIgnoreCase))
         {
             continue;
         }
@@ -46,7 +46,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 
         if (inputEv.Signal.Action.Equals("unblock", StringComparison.OrdinalIgnoreCase))
         {
-            await jobs.Progress(runId, doneSteps: 1, summary: "Approved", ct: ct);
+            await Brain.SendAsync(new WorkUpdated(runId, "engineering:plan", title, WorkStatus.Running, 1, taskCount + 1, "Approved"), ct);
             break;
         }
     }

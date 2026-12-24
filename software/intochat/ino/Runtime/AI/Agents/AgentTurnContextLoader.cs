@@ -1,6 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Modules.AI.Agents.Context;
-using IntoChat.Jobs;
+using IntoChat.Signals;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Venn;
 using IntoChat.Capabilities.Identity;
@@ -94,10 +94,10 @@ internal static class AgentTurnContextLoader
 
     public static async Task<string> LoadOrchestrationsRadarAsync(IBrain brain, INeuronContext context, ILogger logger, CancellationToken ct)
     {
-        if (context.ClassOf("jobs.tracker") is null) { return string.Empty; }
+        if (context.ClassOf("ino.work-radar") is null) { return string.Empty; }
         try
         {
-            var items = await brain.Get<IJobTracker>().List(includeRecentTerminal: false, ct: ct).ConfigureAwait(false);
+            var items = await brain.Get<IWorkRadar>().List(includeRecentTerminal: false, ct: ct).ConfigureAwait(false);
             return AgentTurnHelpers.FormatOrchestrationsRadar(items);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
