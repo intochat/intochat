@@ -2,12 +2,19 @@ using System.Text.RegularExpressions;
 using IntoChat.Contracts;
 using IntoChat.UI.Protocol.WebBrowser.Signals;
 using Microsoft.Extensions.Logging;
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 
 namespace IntoChat.UI.Protocol.WebBrowser;
 
-[Neuron(UIVocabulary.WebBrowserType), Reentrant(Justification = "All state updates and driver operations are sequenced using monotonic _generation counters and idempotent connection transitions.")]
-internal sealed partial class WebBrowserNeuron(ILogger<WebBrowserNeuron> logger)
-    : UiNeuron<WebBrowserState>, IWebBrowser, IWebBrowserConnector
+internal interface IWebBrowserGrain : IWebBrowser, IWebBrowserConnector, IGrainWithStringKey;
+
+[GrainType(UIVocabulary.WebBrowserType), global::Orleans.Concurrency.Reentrant]
+internal sealed partial class WebBrowserNeuron(
+    [PersistentState("web-browser", "brain-state")] IPersistentState<WebBrowserState> state,
+    ILogger<WebBrowserNeuron> logger)
+    : UiNeuron<WebBrowserState>(state), IWebBrowserGrain
 {
     private const int ReasonClip = 200;
 

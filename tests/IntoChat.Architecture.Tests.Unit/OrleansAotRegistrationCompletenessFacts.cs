@@ -21,7 +21,6 @@ public sealed class OrleansAotRegistrationCompletenessFacts
     public void EveryValueTypeAndEnumInGrainAndSerializerContractsIsPreRegisteredForNativeAot()
     {
         var services = new ServiceCollection();
-        services.AddIntoChatDigitalBrainRuntime();
         RegisterPerAssemblyOrleansAotCodecs(services);
 
         var registeredCodecs = new HashSet<Type>();

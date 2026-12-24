@@ -140,10 +140,10 @@ public sealed class IntegrationsAndZeroTokenFacts
         }
 
         var credential = new Credential("gho_secret_access_token_123", "ghr_secret_refresh_token_456");
-        Assert.Throws<InvalidOperationException>(ConnectionNeuron<ConnectionState>.AssertZeroTokenReturnType<Credential>);
-        Assert.Throws<InvalidOperationException>(ConnectionNeuron<ConnectionState>.AssertZeroTokenReturnType<OAuthGrant>);
-        Assert.Throws<InvalidOperationException>(() => ConnectionNeuron<ConnectionState>.AssertZeroTokenReturn("leaked: gho_secret_access_token_123", credential));
-        ConnectionNeuron<ConnectionState>.AssertZeroTokenReturn("repo: intochat/os (200 OK)", credential);
+        Assert.Throws<InvalidOperationException>(ConnectionCredentialGuard.AssertZeroTokenReturnType<Credential>);
+        Assert.Throws<InvalidOperationException>(ConnectionCredentialGuard.AssertZeroTokenReturnType<OAuthGrant>);
+        Assert.Throws<InvalidOperationException>(() => ConnectionCredentialGuard.AssertZeroTokenReturn("leaked: gho_secret_access_token_123", credential));
+        ConnectionCredentialGuard.AssertZeroTokenReturn("repo: intochat/os (200 OK)", credential);
     }
 
     [Fact]

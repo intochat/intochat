@@ -1,19 +1,35 @@
 using System.IO.Enumeration;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host;
 using IntoChat.Host.Machine;
+using IntoChat.Invocation;
 using IntoChat.Modules.Infrastructure.Workspace;
-using IntoChat.Neurons;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Host.Execution;
 
-[Neuron("fs")]
-internal sealed class WorkspaceFsNeuron(MachineId? machineId = null) : Neuron, IWorkspaceFs
+internal static class WorkspaceFsBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IWorkspaceFs>(
+            "fs",
+            static (sp, id) => new WorkspaceFsNeuron(id, sp, sp.GetService<MachineId>()));
+    }
+}
+
+internal sealed class WorkspaceFsNeuron(NeuronId id, IServiceProvider services, MachineId? machineId = null)
+    : OsServiceBase(id, services), IWorkspaceFs
 {
     private const int DefaultMaxReadLines = 400;
 
-    private IHostAccess Access => Brain.Get<IHostAccess>($"{Id.Brain.Value}:{machineId?.Value ?? "local"}");
+    private IHostAccess Access => Get<IHostAccess>(new NeuronId(Id.Brain, "host.access", $"{Id.Brain.Value}:{machineId?.Value ?? "local"}"));
 
     public async Task<WorkspaceFileReadResult> Read(
         string path,

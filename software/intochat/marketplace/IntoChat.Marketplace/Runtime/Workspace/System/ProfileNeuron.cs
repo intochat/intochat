@@ -1,9 +1,16 @@
 using IntoChat.Identity;
+using IntoChat.UI;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps;
 
-[IntoChat.Neurons.Neuron("os.profile")]
-public sealed class ProfileNeuron : IntoChat.Neurons.Neuron<ProfileState>, IProfile
+internal interface IProfileGrain : IProfile, IGrainWithStringKey;
+
+[GrainType("os.profile")]
+public sealed class ProfileNeuron(
+    [PersistentState("os-profile", "brain-state")] IPersistentState<ProfileState> state)
+    : AggregateGrainBase<ProfileState>(state), IProfileGrain
 {
     public Task<ProfileState> Read() => Task.FromResult(State);
 

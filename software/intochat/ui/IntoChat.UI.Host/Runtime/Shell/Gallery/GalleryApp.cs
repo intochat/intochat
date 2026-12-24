@@ -1,18 +1,32 @@
+using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Apps.Gallery;
 
-[Neuron("app.gallery")]
+internal interface IGalleryAppGrain : IScreen, IGrainWithStringKey;
+
+[GrainType("app.gallery")]
 [Screen("app.gallery", Title = "UI Kit", Icon = "layout-grid", Category = "Developer")]
-public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>
+public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>, IGalleryAppGrain
 {
     public const string AppName = "gallery";
 
     private readonly ILogger _logger;
 
     [ActivatorUtilitiesConstructor]
-    public GalleryApp(ILogger<GalleryApp> logger) => _logger = logger;
+    public GalleryApp(
+        [PersistentState("app-gallery", "brain-state")] IPersistentState<GalleryState> state,
+        ILogger<GalleryApp> logger)
+        : base(state)
+        => _logger = logger;
+
+    public GalleryApp(ILogger<GalleryApp> logger)
+        : this(new InMemoryPersistentState<GalleryState>(), logger)
+    {
+    }
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<GalleryApp>(
         AppName,
@@ -110,6 +124,6 @@ public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>
     public Task ShowcaseCommand(GalleryShowcaseCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return Show(State.Logged(new GalleryEvent(command.Kind ?? "(example)", command.OriginalSignal ?? "", command.ArgsJson ?? "null", Context.Time.GetUtcNow())));
+        return Show(State.Logged(new GalleryEvent(command.Kind ?? "(example)", command.OriginalSignal ?? "", command.ArgsJson ?? "null", Clock.GetUtcNow())));
     }
 }

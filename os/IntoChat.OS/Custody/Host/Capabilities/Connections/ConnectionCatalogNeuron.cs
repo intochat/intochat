@@ -1,33 +1,44 @@
+using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Requests;
-using IntoChat.Neurons;
+using IntoChat.Host;
+using IntoChat.Invocation;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Capabilities.Connections.Catalog;
 
-[Neuron(IConnectionCatalog.TypeName)]
-public sealed class ConnectionCatalogNeuron(IConnectorOffers? offers = null)
-    : Neuron<ConnectionCatalog>, IConnectionCatalog, IConnectionRequests
+internal static class ConnectionCatalogBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IConnectionCatalog>(
+            IConnectionCatalog.TypeName,
+            static (sp, id) => new ConnectionCatalogNeuron(id, sp, sp.GetService<IConnectorOffers>()));
+        ContractGrainBridge.RegisterStateless<IConnectionRequests>(
+            IConnectionCatalog.TypeName,
+            static (sp, id) => new ConnectionCatalogNeuron(id, sp, sp.GetService<IConnectorOffers>()));
+    }
+}
+
+public sealed class ConnectionCatalogNeuron(NeuronId id, IServiceProvider services, IConnectorOffers? offers = null)
+    : OsStateServiceBase<ConnectionCatalog>(id, services), IConnectionCatalog, IConnectionRequests
 {
     private IConnectorOffers? _offers = offers;
     private IConfiguration? _configuration;
 
     private string BrainId => Id.Brain.Value;
     private IConnectorOffers Offers => _offers ??= ResolveOffers();
-    private IConfiguration? Configuration => _configuration ??= Seat.Services.GetService(typeof(IConfiguration)) as IConfiguration;
+    private IConfiguration? Configuration => _configuration ??= Services.GetService(typeof(IConfiguration)) as IConfiguration;
 
     private IConnectorOffers ResolveOffers()
-        => Seat.Services.GetService(typeof(IConnectorOffers)) as IConnectorOffers
+        => Services.GetService(typeof(IConnectorOffers)) as IConnectorOffers
            ?? new DefaultConnectorOffers(
-               Seat.Services.GetService(typeof(IReadOnlyList<ConnectorDefinition>)) as IReadOnlyList<ConnectorDefinition>,
-               Seat.Services.GetService(typeof(ConnectionNeuronTypes)) as ConnectionNeuronTypes);
-
-    protected override async Task OnActivate(CancellationToken cancellationToken)
-    {
-        await Context.Wires.EnsureBrainWide(
-            typeof(ConnectionConnected), typeof(ConnectionExpired), typeof(ConnectionFailing),
-            typeof(ConnectionAdopted), typeof(ConnectionDisconnected), typeof(ConnectionDescribed)).ConfigureAwait(true);
-    }
+               Services.GetService(typeof(IReadOnlyList<ConnectorDefinition>)) as IReadOnlyList<ConnectorDefinition>,
+               Services.GetService(typeof(ConnectionNeuronTypes)) as ConnectionNeuronTypes);
 
     [On]
     public Task On(ConnectionConnected signal)

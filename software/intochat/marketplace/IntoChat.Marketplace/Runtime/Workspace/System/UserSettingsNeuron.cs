@@ -2,12 +2,19 @@ using System.Text.Json.Nodes;
 using IntoChat.Access;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Models;
+using IntoChat.UI;
 using Microsoft.Extensions.Logging;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps;
 
-[IntoChat.Neurons.Neuron("os.settings"), OwnerSurface]
-public sealed partial class UserSettingsNeuron(ILogger<UserSettingsNeuron> logger) : IntoChat.Neurons.Neuron<UserSettingsState>, IUserSettings
+internal interface IUserSettingsGrain : IUserSettings, IGrainWithStringKey;
+
+[GrainType("os.settings"), OwnerSurface]
+public sealed partial class UserSettingsNeuron(
+    [PersistentState("os-settings", "brain-state")] IPersistentState<UserSettingsState> state,
+    ILogger<UserSettingsNeuron> logger) : AggregateGrainBase<UserSettingsState>(state), IUserSettingsGrain
 {
     public Task<UserSettingsState> Read() => Task.FromResult(State);
 
@@ -158,7 +165,7 @@ public sealed partial class UserSettingsNeuron(ILogger<UserSettingsNeuron> logge
 
     private async Task SyncProfileDisplayNameAsync(string displayName)
     {
-        if (Context.ClassOf("os.profile") is null) { return; }
+        if (!HasContract("os.profile")) { return; }
         try
         {
             var profile = Get<IProfile>(new DigitalBrain.NeuronId(Id.Brain, "os.profile", "profile"));
@@ -176,7 +183,7 @@ public sealed partial class UserSettingsNeuron(ILogger<UserSettingsNeuron> logge
 
     private async Task ClearStaleInferenceModelAsync()
     {
-        if (Context.ClassOf("agent-context") is null) { return; }
+        if (!HasContract("agent-context")) { return; }
         try
         {
             var context = Get<IAgentContext>(new DigitalBrain.NeuronId(Id.Brain, "agent-context", "context/conversation.inference"));

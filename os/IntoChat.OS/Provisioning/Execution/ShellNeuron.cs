@@ -1,17 +1,33 @@
+using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host;
 using IntoChat.Host.Machine;
+using IntoChat.Invocation;
 using IntoChat.Modules.Infrastructure.Workspace;
-using IntoChat.Neurons;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Host.Execution;
 
-[Neuron("os.shell")]
-internal sealed class ShellNeuron(MachineId? machineId = null) : Neuron, IShell
+internal static class ShellBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IShell>(
+            "os.shell",
+            static (sp, id) => new ShellNeuron(id, sp, sp.GetService<MachineId>()));
+    }
+}
+
+internal sealed class ShellNeuron(NeuronId id, IServiceProvider services, MachineId? machineId = null)
+    : OsServiceBase(id, services), IShell
 {
     private const int MaxOutputChars = 20_000;
     private const int MaxTimeoutSeconds = 270;
 
-    private IHostAccess Access => Brain.Get<IHostAccess>($"{Id.Brain.Value}:{machineId?.Value ?? "local"}");
+    private IHostAccess Access => Get<IHostAccess>(new NeuronId(Id.Brain, "host.access", $"{Id.Brain.Value}:{machineId?.Value ?? "local"}"));
 
     public async Task<ShellRunResult> Run(
         string command,

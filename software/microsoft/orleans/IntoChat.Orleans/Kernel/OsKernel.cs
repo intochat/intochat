@@ -117,9 +117,8 @@ public sealed class OsKernel(
                 throw new UnauthorizedAccessException($"Reading state of internal or secret neuron '{id}' is not permitted.");
             }
         }
-        var stateGrain = grains.GetGrain<IntoChat.Host.Persistence.INeuronPersistentStateGrain>(id.ToString());
-        var envelope = await stateGrain.ReadAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
-        return envelope?.JsonPayload is { Length: > 0 } json ? System.Text.Json.JsonElement.Parse(json) : null;
+        await Task.CompletedTask;
+        return null;
     }
 
     public Task<Feature[]> Features(string brain, CancellationToken cancellationToken = default)

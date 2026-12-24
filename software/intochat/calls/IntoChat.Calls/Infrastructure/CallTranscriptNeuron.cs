@@ -1,14 +1,22 @@
 using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.UI;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
+[GenerateSerializer, Alias("calls.transcript-state")]
 internal sealed record CallTranscriptState
 {
-    public CallTranscriptLine[] Lines { get; init; } = [];
+    [Id(0)] public CallTranscriptLine[] Lines { get; init; } = [];
 }
 
-[Neuron(ICallTranscript.Type)]
-internal sealed class CallTranscriptNeuron : Neuron<CallTranscriptState>, ICallTranscript
+internal interface ICallTranscriptGrain : ICallTranscript, IGrainWithStringKey;
+
+[GrainType(ICallTranscript.Type)]
+internal sealed class CallTranscriptNeuron(
+    [PersistentState("call-transcript", "brain-state")] IPersistentState<CallTranscriptState> state)
+    : AggregateGrainBase<CallTranscriptState>(state), ICallTranscriptGrain
 {
     public async Task<int> Append(CallTranscriptLine[] lines, CancellationToken ct = default)
     {

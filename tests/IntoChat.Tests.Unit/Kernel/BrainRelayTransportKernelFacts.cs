@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -26,8 +27,19 @@ public interface IKernelRelayEcho
 
 public sealed class KernelRelayEchoState;
 
+internal static class KernelRelayEchoBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.Register<IKernelRelayEcho>("facts.kernel.relay.note", null, static (_, _) => new KernelRelayEchoNeuron());
+    }
+}
+
 [Neuron("facts.kernel.relay.note")]
-public sealed class KernelRelayEchoNeuron : Neuron<KernelRelayEchoState>, IKernelRelayEcho
+public sealed class KernelRelayEchoNeuron : IntoChat.UI.AggregateGrainBase<KernelRelayEchoState>, IKernelRelayEcho
 {
     [global::Orleans.Concurrency.ReadOnly]
     public Task<string> Echo(string text) => Task.FromResult($"echo:{text}");

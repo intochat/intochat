@@ -1,19 +1,52 @@
+using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Http;
+using IntoChat.Invocation;
 using IntoChat.Neurons;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Web.Reading;
 
+internal static class WebReadBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IWebRead>(
+            "web.read",
+            static (sp, id) => new WebReadNeuron(
+                id,
+                sp.GetService<IHttpClientFactory>(),
+                sp.GetService<IEgress>(),
+                sp.GetService<IOptions<WebModuleOptions>>(),
+                sp.GetService<ILogger<WebReadNeuron>>()));
+    }
+}
+
 [Neuron("web.read"), StatelessNeuron]
 internal sealed class WebReadNeuron(
+    NeuronId id,
     IHttpClientFactory? clients = null,
     IEgress? egress = null,
     IOptions<WebModuleOptions>? options = null,
-    ILogger<WebReadNeuron>? logger = null) : Neuron, IWebRead
+    ILogger<WebReadNeuron>? logger = null) : INeuron, IWebRead
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<WebReadNeuron>.Instance;
+
+    public NeuronId Id => id;
+
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+        => EmptySignals();
+
+    private static async IAsyncEnumerable<Signal> EmptySignals()
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
 
     public async Task<WebPage> Read(Uri url)
     {

@@ -3,6 +3,8 @@ using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Provisioning.Software;
 using IntoChat.Software;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.BrainHost.Software;
 
@@ -12,14 +14,17 @@ internal sealed record BrainSoftwareState
     [Id(0)] public Dictionary<string, BrainSoftwareEntry> Entries { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
-[Neuron("brain.software")]
+internal interface IBrainSoftwareGrain : IBrainSoftware, IGrainWithStringKey;
+
+[GrainType("brain.software")]
 [OwnerSurface]
 [Publishes(typeof(SoftwareInstalled))]
 [Publishes(typeof(SoftwareUninstalled))]
 [Publishes(typeof(SoftwareOverrideChanged))]
 internal sealed class BrainSoftwareNeuron(
+    [PersistentState("brain-software", "brain-state")] IPersistentState<BrainSoftwareState> state,
     ISoftwareRegistry registry,
-    TimeProvider clock) : Neuron<BrainSoftwareState>, IBrainSoftware
+    TimeProvider clock) : AggregateGrainBase<BrainSoftwareState>(state), IBrainSoftwareGrain
 {
     static BrainSoftwareNeuron() => RuntimeProtocol.Register(SoftwareManifestJsonContext.Default);
 

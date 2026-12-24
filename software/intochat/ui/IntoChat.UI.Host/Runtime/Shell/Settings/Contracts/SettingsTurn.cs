@@ -1,27 +1,27 @@
 using IBrain = DigitalBrain.IBrain;
 using IntoChat.Access;
 using IntoChat.Contracts;
+using IntoChat.Invocation;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings;
 
 public readonly record struct SettingsTurn(
-    INeuronContext Context,
+    Caller? Caller,
+    TimeProvider Time,
     IBrain Brain,
     BrainId? BrainId,
     ILogger Log,
     IResourceGrantStore? ResourceGrants = null)
 {
-    public Caller? Caller => Context.Caller;
-    public TimeProvider Time => Context.Time;
     public IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
     public IAppearanceSettings? OptionalAppearance => OptionalNeuron<IAppearanceSettings>(IAppearanceSettings.DefaultKey);
 
     public T? OptionalNeuron<T>(string key) where T : class
-        => DefaultNeuronTypeAttribute.Of(typeof(T)) is { } type && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+        => DefaultNeuronTypeAttribute.Of(typeof(T)) is { } type && ContractGrainBridge.IsRegistered(type) ? Brain.Get<T>(key) : null;
 
     public T? OptionalSingleton<T>() where T : class
-        => DefaultNeuronTypeAttribute.Of(typeof(T)) is { } type && Context.ClassOf(type) is not null ? Brain.Get<T>() : null;
+        => DefaultNeuronTypeAttribute.Of(typeof(T)) is { } type && ContractGrainBridge.IsRegistered(type) ? Brain.Get<T>() : null;
 
     public async Task<TResult?> ReadOptionalAsync<TNeuron, TResult>(
         string key,

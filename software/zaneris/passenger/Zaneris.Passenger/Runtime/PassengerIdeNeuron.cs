@@ -2,9 +2,11 @@ using System.Text.Json;
 using IntoChat.Capabilities.Http;
 using IntoChat.Modules.Mcp;
 using IntoChat.Modules.Tools;
-using IntoChat.Neurons;
+using IntoChat.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Orleans;
+using Orleans.Runtime;
 
 namespace Zaneris.Passenger;
 
@@ -16,17 +18,21 @@ internal sealed record PassengerIdeState(
     public PassengerIdeState() : this(null, null) { }
 }
 
-[Neuron(IPassengerIde.TypeName, State = "passenger.ide")]
-internal sealed class PassengerIdeNeuron : Neuron<PassengerIdeState>, IPassengerIde
+internal interface IPassengerIdeGrain : IPassengerIde, IGrainWithStringKey;
+
+[GrainType(IPassengerIde.TypeName)]
+internal sealed class PassengerIdeNeuron : AggregateGrainBase<PassengerIdeState>, IPassengerIdeGrain
 {
     private readonly PassengerBinary _binary;
     private readonly IConfiguration? _configuration;
 
     [ActivatorUtilitiesConstructor]
     public PassengerIdeNeuron(
+        [PersistentState("passenger-ide", "brain-state")] IPersistentState<PassengerIdeState> state,
         PassengerBinary? binary = null,
         IEgress? egress = null,
         IConfiguration? configuration = null)
+        : base(state)
     {
         _binary = binary ?? new PassengerBinary(egress);
         _configuration = configuration;

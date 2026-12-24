@@ -1,30 +1,41 @@
 using IntoChat.Access;
-using IntoChat.Neurons;
 using IntoChat.Modules.Apps;
+using IntoChat.Neurons;
 using IntoChat.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Aspire.Screens;
 
-[Neuron("app.aspire")]
+internal interface IAspireAppGrain : IScreen, IGrainWithStringKey;
+
+[GrainType("app.aspire")]
 [Screen("app.aspire", Title = ".NET Aspire", Icon = "activity", Category = "Developer", Launch = AppLaunch.Maximized)]
-public sealed partial class AspireApp : Screen<AspireAppState>
+public sealed partial class AspireApp : ScreenGrainBase<AspireAppState>, IAspireAppGrain
 {
     public const string AppName = "aspire";
 
     private ILogger Log { get; }
     private IConfiguration? Configuration { get; }
-    private TimeProvider Clock { get; }
+    private new TimeProvider Clock { get; }
 
-    public AspireApp() : this(null, null, null) { }
+    public AspireApp() : this(new InMemoryPersistentState<AspireAppState>(), null, null, null) { }
+
+    public AspireApp(IConfiguration? configuration, ILogger<AspireApp>? logger = null, TimeProvider? time = null)
+        : this(new InMemoryPersistentState<AspireAppState>(), configuration, logger, time)
+    {
+    }
 
     [ActivatorUtilitiesConstructor]
     public AspireApp(
+        [PersistentState("app-aspire", "brain-state")] IPersistentState<AspireAppState> state,
         IConfiguration? configuration = null, ILogger<AspireApp>? logger = null,
         TimeProvider? time = null)
+        : base(state)
     {
         Configuration = configuration;
         Log = (ILogger?)logger ?? NullLogger<AspireApp>.Instance;
@@ -173,14 +184,14 @@ public sealed partial class AspireApp : Screen<AspireAppState>
     private async Task<AspireAppState> RefreshObservatoryStateAsync(AspireAppState current, CancellationToken ct)
         => current.WithObservatory(await AspireAppObservatoryReader.ReadAsync(this, current.Observatory, Configuration, Clock, Log, ct));
 
-    internal object? TryGetContextClass(string id) => Context.ClassOf(id);
+    internal object? TryGetContextClass(string id) => HasContract(id) ? id : null;
     internal T GetBrainGrain<T>(NeuronId id) where T : class => Brain.Get<T>(id);
     internal ValueTask<Impulse<TReply>> AskBrainAsync<TReply>(Signal request, CancellationToken ct = default) where TReply : Signal => Brain.AskAsync<TReply>(request, ct);
     internal BrainId TryBrainIdOrDefault() { try { return Id.Brain; } catch (InvalidOperationException) { return new BrainId("owner"); } }
-    internal IAspire? OptionalAspire() { try { return Context.ClassOf("aspire") is null ? null : Brain.Get<IAspire>(IAspire.KeyPattern); } catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "IAspire", ex); return null; } }
+    internal IAspire? OptionalAspire() { try { return !HasContract("aspire") ? null : Brain.Get<IAspire>(IAspire.KeyPattern); } catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "IAspire", ex); return null; } }
     internal void LogOptionalSourceFailure(ILogger logger, string source, Exception ex) => Debug_ObservatoryReadOptional(logger, source, ex);
     private string SafeScreenLabel() { try { return Id.ToString(); } catch (InvalidOperationException ex) { Debug_NeuronIdUnavailable(Log, ex); return "app.aspire"; } }
-    private bool IsOwnerAuthorized() { try { return Context.Caller is { Standing: Standing.Owner }; } catch (InvalidOperationException ex) { Debug_ObservatoryReadOptional(Log, "Caller", ex); return false; } }
+    private bool IsOwnerAuthorized() { try { return Caller is { Standing: Standing.Owner }; } catch (InvalidOperationException ex) { Debug_ObservatoryReadOptional(Log, "Caller", ex); return false; } }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Activated AspireApp screen ({Alias}).")] private static partial void Debug_ActivatedScreen(ILogger logger, string alias);
     [LoggerMessage(Level = LogLevel.Debug, Message = "AspireApp neuron ID unavailable during standalone activation.")] private static partial void Debug_NeuronIdUnavailable(ILogger logger, Exception exception);

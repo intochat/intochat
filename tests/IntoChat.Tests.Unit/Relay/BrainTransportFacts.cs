@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Access;
@@ -25,8 +26,24 @@ public sealed record RemoteSecretNoteState(string Text)
 [Signal("facts.transport.note-changed")]
 public sealed record RemoteSecretNoteChanged(string Text) : Signal;
 
+internal static class RemoteSecretNoteBridgeRegistration
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, RemoteSecretNoteNeuron> Instances = new(StringComparer.Ordinal);
+
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.Register<IRemoteSecretNote>(
+            "facts.transport.note",
+            null,
+            static (_, id) => Instances.GetOrAdd(id.ToString(), static _ => new RemoteSecretNoteNeuron()));
+    }
+}
+
 [Neuron("facts.transport.note")]
-public sealed class RemoteSecretNoteNeuron : Neuron<RemoteSecretNoteState>, IRemoteSecretNote
+public sealed class RemoteSecretNoteNeuron : IntoChat.UI.AggregateGrainBase<RemoteSecretNoteState>, IRemoteSecretNote
 {
     [global::Orleans.Concurrency.ReadOnly]
     public Task<string> Read() => Task.FromResult(State.Text);

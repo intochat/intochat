@@ -1,27 +1,74 @@
+using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Confirmation;
+using IntoChat.Invocation;
 using IntoChat.Units;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Apps.Approvals;
 
+internal static class ApprovalsBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IApprovals>(
+            "approvals",
+            static (sp, id) => new ApprovalsNeuron(
+                id,
+                sp,
+                sp.GetService<ISynapseHost>(),
+                sp.GetService<CallerAuthority>(),
+                sp.GetService<ICallerAmbient>(),
+                sp.GetService<TimeProvider>()));
+    }
+}
+
 [Neuron("approvals"), StatelessNeuron]
-public sealed class ApprovalsNeuron(ISynapseHost? synapseHost = null, CallerAuthority? edge = null) : Neuron, IApprovals
+public sealed class ApprovalsNeuron(
+    NeuronId id,
+    IServiceProvider services,
+    ISynapseHost? synapseHost = null,
+    CallerAuthority? edge = null,
+    ICallerAmbient? callerAmbient = null,
+    TimeProvider? clock = null) : INeuron, IApprovals
 {
     private const string InstallPlanPrefix = "install:";
 
+    public NeuronId Id => id;
+
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+        => EmptySignals();
+
+    private static async IAsyncEnumerable<Signal> EmptySignals()
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
+
     public async Task<IReadOnlyList<Approval>> Pending(CancellationToken ct = default)
     {
-        var caller = RequireSameBrain(() => new UnauthorizedAccessException("Only signed-in callers within the same brain can read pending approvals."));
+        var caller = callerAmbient?.Current;
+        if (caller is null || caller.Brain != Id.Brain)
+        {
+            throw new UnauthorizedAccessException("Only signed-in callers within the same brain can read pending approvals.");
+        }
         ConfirmationRequested[] pending;
         using (caller.Actor is Actor.Scheduler ? edge?.Enter(edge.Kernel(Id.Brain)) : null)
         {
-            pending = await Context.Get<IConfirmations>(IConfirmations.Of(Id.Brain)).Pending().WaitAsync(ct);
+            var target = IConfirmations.Of(Id.Brain);
+            var confirmations = ContractGrainBridge.TryResolve(services, typeof(IConfirmations), target, out var resolved) && resolved is IConfirmations typed
+                ? typed
+                : services.GetRequiredService<INeuronProxies>().Get<IConfirmations>(target);
+            pending = await confirmations.Pending().WaitAsync(ct);
         }
         if (pending.Length == 0) { return []; }
         var staged = synapseHost is null
             ? []
             : (await synapseHost.List(Id.Brain, ct)).Where(static source => source.Status == DeployStatus.Staged).ToArray();
-        var now = Context.Time.GetUtcNow();
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
         var classified = pending
             .Where(request => request.ExpiresAt > now)
             .Select(request => Classify(request, staged))

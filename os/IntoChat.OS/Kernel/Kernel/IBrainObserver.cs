@@ -1,5 +1,9 @@
 namespace IntoChat.Kernel;
 
+public sealed record ObservedWire(NeuronId Publisher, NeuronId Subscriber, string Signal, string Kind);
+
+public sealed record SignalDelivery(long Sequence, NeuronId Publisher, string Signal, DateTimeOffset Timestamp);
+
 public interface IBrainObserver
 {
     IAsyncEnumerable<BrainInstance> Instances<T>(CancellationToken cancellationToken) where T : class;

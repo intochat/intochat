@@ -50,7 +50,7 @@ internal sealed partial class WorkspaceNeuron
 
     private void RequireSameBrain()
     {
-        if (Context.Caller is not { } caller || caller.Brain != Id.Brain)
+        if (Caller is not { } caller || caller.Brain != Id.Brain)
         {
             throw new UnauthorizedAccessException("Workspace mutations require a same-brain caller.");
         }

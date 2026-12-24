@@ -3,15 +3,20 @@ using IntoChat.Invocation;
 using IntoChat.Mesh;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps.Scripts;
+using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Apps.Marketplace;
 
-[Neuron("app.marketplace")]
+internal interface IMarketplaceAppGrain : IScreen, IGrainWithStringKey;
+
+[GrainType("app.marketplace")]
 [OwnerSurface]
 [Screen("app.marketplace", Title = "Marketplace", Icon = "store", Category = "Workspace", Dock = 3)]
-public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppState>
+public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppState>, IMarketplaceAppGrain
 {
     public const string AppName = "marketplace";
 
@@ -29,12 +34,14 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
 
     [ActivatorUtilitiesConstructor]
     public MarketplaceApp(
+        [PersistentState("app-marketplace", "brain-state")] IPersistentState<MarketplaceAppState> state,
         ILogger<MarketplaceApp> logger,
         IGrainFactory? grains = null,
         ICapabilitySatisfaction? satisfaction = null,
         IEnumerable<BuiltInSkillRegistration>? shippedSkills = null,
         TimeProvider? clock = null,
         AppInstaller? appInstaller = null)
+        : base(state)
     {
         _logger = logger;
         _grains = grains;
@@ -42,6 +49,17 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
         _shippedSkills = shippedSkills;
         _ = clock;
         _appInstaller = appInstaller;
+    }
+
+    public MarketplaceApp(
+        ILogger<MarketplaceApp> logger,
+        IGrainFactory? grains = null,
+        ICapabilitySatisfaction? satisfaction = null,
+        IEnumerable<BuiltInSkillRegistration>? shippedSkills = null,
+        TimeProvider? clock = null,
+        AppInstaller? appInstaller = null)
+        : this(new InMemoryPersistentState<MarketplaceAppState>(), logger, grains, satisfaction, shippedSkills, clock, appInstaller)
+    {
     }
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<MarketplaceApp>(

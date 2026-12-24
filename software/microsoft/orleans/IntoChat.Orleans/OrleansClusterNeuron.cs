@@ -1,14 +1,45 @@
+using System.Runtime.CompilerServices;
+using IntoChat.Invocation;
 using IntoChat.Neurons;
 using IntoChat.Orleans.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Orleans;
 
-[Neuron("orleans.cluster")]
-public sealed class OrleansClusterNeuron(
-    IOptions<OrleansOptions> options,
-    IGrainFactory? grains = null) : Neuron, IOrleansCluster
+internal static class OrleansClusterBridgeRegistration
 {
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IOrleansCluster>(
+            "orleans.cluster",
+            static (sp, id) => new OrleansClusterNeuron(
+                id,
+                sp.GetRequiredService<IOptions<OrleansOptions>>(),
+                sp.GetService<IGrainFactory>()));
+    }
+}
+
+[Neuron("orleans.cluster"), StatelessNeuron]
+public sealed class OrleansClusterNeuron(
+    NeuronId id,
+    IOptions<OrleansOptions> options,
+    IGrainFactory? grains = null) : INeuron, IOrleansCluster
+{
+    public NeuronId Id => id;
+
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+        => EmptySignals();
+
+    private static async IAsyncEnumerable<Signal> EmptySignals()
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
+
     public async Task<ClusterInfo> GetInfo(CancellationToken cancellationToken = default)
     {
         var opts = options.Value;

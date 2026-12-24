@@ -11,7 +11,6 @@ public sealed class HostInMemoryHeldSynapses : IHeldSynapses
 
     public void Record(BrainId brainId, Impulse<Signal> impulse)
     {
-        if (impulse.Signal is OsNeuronRpcInvokeSignal or OsNeuronRpcReplySignal) { return; }
         var publisher = impulse.Source ?? new NeuronId(brainId, "brain", "engine");
         var alias = SignalAliases.Of(impulse.Signal.GetType());
         var json = RuntimeProtocol.SerializeToUtf8Bytes(impulse.Signal, impulse.Signal.GetType());

@@ -64,9 +64,8 @@ internal sealed partial class NeuronsGrpcService
         {
         }
 
-        var catalog = services.GetService<IntoChat.Host.Runtime.IHostNeuronTypeResolver>();
-        if (catalog?.ResolveClass(contractOrType) is not { } neuronClass
-            || neuronClass.IsDefined(typeof(InternalAttribute), inherit: false))
+        if (!ContractGrainBridge.IsRegistered(contractOrType)
+            || IntoChat.Contracts.ContractCatalog.IsAuthority(contractOrType))
         {
             return null;
         }

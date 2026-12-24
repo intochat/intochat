@@ -5,8 +5,11 @@ using IntoChat.Errors;
 using IntoChat.Modules.Postgres.Tables.Signals;
 using IntoChat.Neurons;
 using IntoChat.State;
+using IntoChat.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Postgres.Tables;
 
@@ -29,28 +32,21 @@ internal sealed partial record TableRetired(string Table) : Signal;
 [Signal("postgres.table.placed")]
 internal sealed partial record TablePlaced(string Table) : Signal;
 
-[Neuron(GrainType)]
+internal interface ITableGrain : ITable, ITableLifetime, ITableDescriptor, IGrainWithStringKey;
+
+[GrainType(GrainType)]
 internal sealed partial class TableNeuron(
+    [PersistentState("postgres-table", "brain-state")] IPersistentState<TableState> state,
     ITableStore provider,
     ITablePlacements placements,
     ILogger<TableNeuron>? logger = null,
     CallerAuthority? edge = null)
-    : Neuron<TableState>, ITable, ITableLifetime, ITableDescriptor
+    : AggregateGrainBase<TableState>(state), ITableGrain
 {
     public const string GrainType = "postgres.table";
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<TableNeuron>.Instance;
     private string FullKey => $"{Id.Brain.Value}/{Id.Key}";
     private TablePlacement Pinned => State.Placement ?? TablePlacement.Shared;
-
-    protected override Task AdmitSynapse(IntoChat.Kernel.SynapseRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (request.Subscriber.Brain != Id.Brain) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
-        var subscriber = TableOwner.Current(Context.Caller);
-        if (!BrainId.IsValid(subscriber.BrainId)) { throw new UnauthorizedAccessException("A brain and app caller is required."); }
-        if (State.Owner is { } owner && owner != subscriber.Key) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
-        return Task.CompletedTask;
-    }
 
     private string Scope()
     {
@@ -116,7 +112,7 @@ internal sealed partial class TableNeuron(
         {
             throw new PostgresQueryException("Incompatible table redefinition; migrations are not supported.");
         }
-        var placement = State.Placement ?? await placements.Resolve(TableOwner.Current(Context.Caller), CancellationToken.None).ConfigureAwait(true);
+        var placement = State.Placement ?? await placements.Resolve(TableOwner.Current(Caller), CancellationToken.None).ConfigureAwait(true);
         await TablesForOwner(scope).Register(FullKey).ConfigureAwait(true);
         await Save(State with { Owner = scope, Placement = placement, Pending = normalized }, new TablePending(table)).ConfigureAwait(true);
         await Tables(placement ?? TablePlacement.Shared).DefineAsync(placement ?? TablePlacement.Shared, table, normalized, CancellationToken.None).ConfigureAwait(true);
@@ -163,7 +159,7 @@ internal sealed partial class TableNeuron(
 
     public async Task<TableDescription> Describe(string owner)
     {
-        if (Context.Caller is not { } caller || CallerRules.IsApp(caller, out _)) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
+        if (Caller is not { } caller || CallerRules.IsApp(caller, out _)) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
         var scope = TableOwner.Parse(owner);
         if (scope.BrainId != IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId() || State.Owner != owner) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
         await TablesForOwner(owner).RequireOpen().ConfigureAwait(true);

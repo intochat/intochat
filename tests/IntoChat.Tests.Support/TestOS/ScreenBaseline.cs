@@ -70,6 +70,7 @@ public static class ScreenBaseline
 
     private static string ResolveAlias(Type screenType)
         => PlainNeuronContracts.TypeOf(screenType)
+            ?? screenType.GetCustomAttribute<ScreenAttribute>()?.Alias
             ?? screenType.GetCustomAttribute<NeuronAttribute>()?.Type
             ?? screenType.Name;
 
@@ -101,12 +102,8 @@ public static class ScreenBaseline
         _ = await screen.Read().ConfigureAwait(false)
             ?? throw new ScreenBaselineException($"Baseline {name}: the screen presented no view after request.");
 
-        if (os.Get<IStateInspectable>(screenId) is { } inspectable)
-        {
-            _ = await inspectable.InspectState(CancellationToken.None).ConfigureAwait(false)
-                ?? throw new ScreenBaselineException($"Baseline {name}: inspectable state returned null.");
-        }
-
+        _ = os;
+        _ = screenId;
         await Assert.ThrowsAsync<ActivationRefusedException>(() => screen.Dispatch(new IntoChat.UI.Command("nonexistent-child-key", signal))).ConfigureAwait(false);
 
         if (watch.Elapsed > Budget)

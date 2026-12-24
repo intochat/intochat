@@ -1,10 +1,17 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
+using IntoChat.UI;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps.Social;
 
-[Neuron(PostsType)]
-internal sealed partial class PostsNeuron(IFriendCheck? friends = null) : Neuron<PostsState>, IPosts
+internal interface IPostsGrain : IPosts, IGrainWithStringKey;
+
+[GrainType(PostsType)]
+internal sealed partial class PostsNeuron(
+    [PersistentState("social-posts", "brain-state")] IPersistentState<PostsState> state,
+    IFriendCheck? friends = null) : AggregateGrainBase<PostsState>(state), IPostsGrain
 {
     public const string PostsType = "social.posts";
 
@@ -24,7 +31,7 @@ internal sealed partial class PostsNeuron(IFriendCheck? friends = null) : Neuron
             replaced?.Reactions ?? [],
             replaced?.Comments ?? [],
             sequence,
-            replaced?.CreatedAt ?? Context.Time.GetUtcNow(),
+            replaced?.CreatedAt ?? Clock.GetUtcNow(),
             NormalizeAudience(draft.Audience),
             string.IsNullOrWhiteSpace(draft.Title) ? null : draft.Title.Trim(),
             string.IsNullOrWhiteSpace(draft.AttachmentCid) ? null : draft.AttachmentCid.Trim());
@@ -58,7 +65,7 @@ internal sealed partial class PostsNeuron(IFriendCheck? friends = null) : Neuron
         var updatedReactions = post.Reactions
             .Where(r => !(string.Equals(r.Account, account, StringComparison.Ordinal)
                 && string.Equals(r.Kind, kind, StringComparison.Ordinal)))
-            .Append(new PostReaction(account, kind, Context.Time.GetUtcNow()))
+            .Append(new PostReaction(account, kind, Clock.GetUtcNow()))
             .ToArray();
 
         var updatedPosts = State.Posts.ToArray();
@@ -76,7 +83,7 @@ internal sealed partial class PostsNeuron(IFriendCheck? friends = null) : Neuron
         var post = State.Posts[index];
 
         var commentId = Guid.NewGuid().ToString("N");
-        var comment = new PostComment(commentId, account, text.Trim(), Context.Time.GetUtcNow());
+        var comment = new PostComment(commentId, account, text.Trim(), Clock.GetUtcNow());
 
         var updatedPosts = State.Posts.ToArray();
         updatedPosts[index] = post with { Comments = [.. post.Comments, comment] };

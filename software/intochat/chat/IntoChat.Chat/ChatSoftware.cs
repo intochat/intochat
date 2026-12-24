@@ -47,7 +47,6 @@ public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, ChatSettingsContributor>());
         RuntimeProtocol.Register(ChatContractsJsonContext.Default);
-        ChatNeuronProxies.EnsureRegistered();
 
         foreach (var descriptor in services)
         {

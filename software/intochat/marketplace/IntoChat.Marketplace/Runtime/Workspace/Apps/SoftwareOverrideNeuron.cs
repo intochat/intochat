@@ -1,14 +1,22 @@
 using IntoChat.Software;
+using IntoChat.UI;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps;
 
+[GenerateSerializer, Alias("software.override.state")]
 internal sealed record SoftwareOverrideState
 {
-    public SoftwareOverride? Value { get; set; }
+    [Id(0)] public SoftwareOverride? Value { get; set; }
 }
 
-[IntoChat.Neurons.Neuron("software.override")]
-internal sealed class SoftwareOverrideNeuron : IntoChat.Neurons.Neuron<SoftwareOverrideState>, ISoftwareOverride
+internal interface ISoftwareOverrideGrain : ISoftwareOverride, IGrainWithStringKey;
+
+[GrainType("software.override")]
+internal sealed class SoftwareOverrideNeuron(
+    [PersistentState("software-override", "brain-state")] IPersistentState<SoftwareOverrideState> state)
+    : AggregateGrainBase<SoftwareOverrideState>(state), ISoftwareOverrideGrain
 {
     public Task<SoftwareOverride> Read()
         => Task.FromResult(State.Value ?? new SoftwareOverride(ParseSoftwareId(Id.Key)));

@@ -2,14 +2,19 @@ using IntoChat.Confirmation;
 using IntoChat.Modules.Apps.Approvals;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Apps.Tasks;
+using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Apps.Tasks;
 
-[Neuron("app.tasks")]
+internal interface ITasksAppGrain : IScreen, IGrainWithStringKey;
+
+[GrainType("app.tasks")]
 [Screen("app.tasks", Title = "Tasks", Icon = "tasks", Category = "Workspace")]
-public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
+public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>, ITasksAppGrain
 {
     public const string AppName = "tasks";
     public const string AppOwner = "app.tasks";
@@ -28,10 +33,19 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
     private readonly TimeProvider? _injectedTime;
 
     [ActivatorUtilitiesConstructor]
-    public TasksApp(ILogger<TasksApp> logger, TimeProvider? time = null)
+    public TasksApp(
+        [PersistentState("app-tasks", "brain-state")] IPersistentState<TasksWorkspaceState> state,
+        ILogger<TasksApp> logger,
+        TimeProvider? time = null)
+        : base(state)
     {
         _logger = logger;
         _injectedTime = time;
+    }
+
+    public TasksApp(ILogger<TasksApp> logger, TimeProvider? time = null)
+        : this(new InMemoryPersistentState<TasksWorkspaceState>(), logger, time)
+    {
     }
 
     public TimeProvider? Time { get; set; }

@@ -7,14 +7,20 @@ using IntoChat.Host.Primitives;
 using IntoChat.Modules.Apps.Rules;
 using IntoChat.Modules.Apps.Signals;
 using IntoChat.Units;
+using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps;
 
-[IntoChat.Neurons.Neuron(AppGrainType.Name, State = "app2")]
+internal interface IAppGrain : IApp, IGrainWithStringKey;
+
+[GrainType(AppGrainType.Name)]
 internal sealed partial class AppNeuron(
+    [PersistentState("app2", "brain-state")] IPersistentState<AppState> state,
     TimeProvider clock,
     IOptions<AppsOptions> options,
     IEnumerable<IAppStorageHook> storageHooks,
@@ -22,7 +28,7 @@ internal sealed partial class AppNeuron(
     IMarketplace? marketplace = null,
     IHostedAppTypes? hostedAppTypes = null,
     IServiceProvider? services = null)
-    : IntoChat.Neurons.Neuron<AppState>, IApp
+    : AggregateGrainBase<AppState>(state), IAppGrain
 {
     private const int MaxHistory = 3;
     internal const int MaxActivity = 50;
@@ -41,8 +47,7 @@ internal sealed partial class AppNeuron(
     private IMarketplace Marketplace => marketplace ?? services?.GetService<IGrainFactory>()?.GetGrain<IMarketplace>(IMarketplace.Key) ?? throw new InvalidOperationException("No IGrainFactory");
     private CallerAuthority? Edge => services?.GetService<CallerAuthority>();
     private IInstalls Installs => Get<IInstalls>(new DigitalBrain.NeuronId(Id.Brain, "synapse.installs", "default"));
-    private IConfirmations? Confirmations => Context.ClassOf(IConfirmations.NeuronType) is not null ? Brain.Get<IConfirmations>(IConfirmations.NeuronKey) : null;
-    private IConnectionRequests? ConnectionCatalog => Context.ClassOf("integrations.accounts") is not null ? Brain.Get<IConnectionRequests>("main") : null;
+    private IConnectionRequests? ConnectionCatalog => HasContract("integrations.accounts") ? Brain.Get<IConnectionRequests>("main") : null;
     private bool Exists => State.Manifest is not null;
     private string Key => Id.FullKey();
     private string AppComponentId => "app." + Name();
@@ -50,12 +55,12 @@ internal sealed partial class AppNeuron(
     private Task CheckAgentHandleUniqueAsync(string? handle) => Lifecycle.CheckAgentHandleUniqueAsync(handle);
 
     private AppInstallationCollaborator Installer => _installer ??= new(
-        services, hostedAppTypes, logger, clock, () => State, Name, BrainId, () => Key, () => Context.Caller,
+        services, hostedAppTypes, logger, clock, () => State, Name, BrainId, () => Key, () => Caller,
         IsOwnerInPerson, CapturePublisher, Check, CheckAgentHandleUniqueAsync, ForgetConnections, Reopen,
         AdvanceProgram, Record, Persist, Snapshot, Describe, MaxActivity);
 
     private AppPublicationCollaborator Publisher => _publisher ??= new(
-        clock, Edge, () => Marketplace, () => State, Name, BrainId, () => Context.Caller,
+        clock, Edge, () => Marketplace, () => State, Name, BrainId, () => Caller,
         Check, (next, first, second) => Save(next, first, second), Snapshot);
 
     private AppSlotBindingService Slots => _slots ??= new(
@@ -70,13 +75,9 @@ internal sealed partial class AppNeuron(
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await Lifecycle.InterruptAsync().ConfigureAwait(true);
-        if (Confirmations is not null)
-        {
-            await Context.Wires.Ensure<ConfirmationAnswered>(IConfirmations.Of(Id.Brain)).ConfigureAwait(true);
-        }
         if (State.Manifest is null || State.Refused is not null) { return; }
         await MigrateLegacyConnections(cancellationToken).ConfigureAwait(true);
-        if (AppInstallationCollaborator.HasProgram(State)) { Defer(Installer.RestoreAsync); }
+        if (AppInstallationCollaborator.HasProgram(State)) { _ = Installer.RestoreAsync(); }
     }
 
     public Task<AppSnapshot> Read() => Snapshot();
@@ -217,8 +218,8 @@ internal sealed partial class AppNeuron(
     public Task<SoftwareAppPackage> ExportPublished() => Publisher.ExportPublishedAsync();
     public Task<SoftwareAppPackage> ExportRelease(string version, string digest) => Publisher.ExportReleaseAsync(version, digest);
 
-    private bool IsOwnerInPerson() => Context.Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
-    private AppPublisher? CapturePublisher() => Context.Caller is { For: { } person } caller && CallerRules.ActsFor(caller) is not null ? new AppPublisher(person.Account, caller.Brain.Value) : null;
+    private bool IsOwnerInPerson() => Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
+    private AppPublisher? CapturePublisher() => Caller is { For: { } person } caller && CallerRules.ActsFor(caller) is not null ? new AppPublisher(person.Account, caller.Brain.Value) : null;
     private string Name() => IntoChat.Host.Primitives.AppRef.TryParse(Id.Brain, Key, out var app) ? app.Name : IntoChat.Host.Primitives.AppRef.TryParse(Id.Brain, Id.Key, out var alt) ? alt.Name : Id.Key;
     private string BrainId() => Id.Brain.Value;
     private async Task Reopen() { foreach (var hook in storageHooks) { await hook.OnCreated(BrainId(), Key, CancellationToken.None).ConfigureAwait(true); } }

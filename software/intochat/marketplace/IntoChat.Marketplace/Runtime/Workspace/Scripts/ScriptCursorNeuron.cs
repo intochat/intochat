@@ -1,4 +1,7 @@
 using IntoChat.Kernel;
+using IntoChat.UI;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps.Scripts;
 
@@ -8,8 +11,12 @@ internal sealed record ScriptCursorState([property: Id(0)] long Position)
     public ScriptCursorState() : this(0) { }
 }
 
-[Neuron("script.cursor")]
-internal sealed class ScriptCursorNeuron(IHeldSynapses held) : Neuron<ScriptCursorState>, IScriptCursor
+internal interface IScriptCursorGrain : IScriptCursor, IGrainWithStringKey;
+
+[GrainType("script.cursor")]
+internal sealed class ScriptCursorNeuron(
+    [PersistentState("script-cursor", "brain-state")] IPersistentState<ScriptCursorState> state,
+    IHeldSynapses held) : AggregateGrainBase<ScriptCursorState>(state), IScriptCursorGrain
 {
     public Task Open(string[] aliases, string? from = null)
     {

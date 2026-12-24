@@ -4,14 +4,20 @@ using IntoChat.Confirmation;
 using IntoChat.Neurons;
 using IntoChat.Aspire.Bridge;
 using IntoChat.Aspire.Domain;
+using IntoChat.UI;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Aspire;
 
-[Neuron("aspire", State = "aspire")]
-internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAspireFeed
+internal interface IAspireGrain : IAspire, IAspireFeed, IGrainWithStringKey;
+
+[GrainType("aspire")]
+internal sealed partial class AspireNeuron : AggregateGrainBase<AspireTelemetryState>, IAspireGrain
 {
     internal const string CommandKind = "aspire.command";
     private const int MaxPending = 16;
@@ -26,9 +32,12 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     private readonly CandidateReportSelfUpgradeLeaseVerifier? _leaseVerifier;
     private readonly CallerAuthority? _edge;
 
+    [ActivatorUtilitiesConstructor]
     public AspireNeuron(
+        [PersistentState("aspire", "brain-state")] IPersistentState<AspireTelemetryState> state,
         AspireHostStore? store = null, IAspireRuntimeBridge? bridge = null, AspireInstance? self = null,
         IOptions<AspireOptions>? options = null, CandidateReportSelfUpgradeLeaseVerifier? leaseVerifier = null, ILogger<AspireNeuron>? logger = null, CallerAuthority? edge = null)
+        : base(state)
     {
         _store = store;
         _bridge = bridge;
@@ -40,8 +49,17 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         AspireLiveTelemetry.EnsureListener();
     }
 
-    protected override Task OnActivate(CancellationToken cancellationToken) { _store?.Register(Id.Brain); return Context.Wires.Ensure<ConfirmationAnswered>(IConfirmations.Of(Id.Brain)); }
-    protected override Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken) { _store?.Unregister(Id.Brain); return Task.CompletedTask; }
+    protected override Task OnActivate(CancellationToken cancellationToken)
+    {
+        _store?.Register(Id.Brain);
+        return Task.CompletedTask;
+    }
+
+    public override Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
+    {
+        _store?.Unregister(Id.Brain);
+        return base.OnDeactivateAsync(reason, cancellationToken);
+    }
     public Task<AspireResources> Resources() => Task.FromResult(AspireRedaction.Resources(_store?.Read() ?? new AspireResources(false, [])));
 
     public async Task<string[]> ConsoleLog(string resource, int tail = 50)
@@ -65,7 +83,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     public async Task Changed(AspireResourceChanged[] changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
-        if (Context.Caller is not { Actor: Actor.Module { Id: AspireModule.ManifestName } }) { throw new UnauthorizedAccessException("Only the aspire module may push resource change signals."); }
+        if (Caller is not { Actor: Actor.Module { Id: AspireModule.ManifestName } }) { throw new UnauthorizedAccessException("Only the aspire module may push resource change signals."); }
         foreach (var change in changes) { await Publish(change); }
     }
 
@@ -77,7 +95,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         var topology = _store?.Snapshot() ?? RuntimeTopology.Disconnected;
         var verifiedLease = _leaseVerifier?.HasVerifiedLease(command) ?? false;
         var decision = CommandPolicy.Evaluate(
-            topology, Context.Caller?.IsPersonInPerson(Id.Brain) == true, resource, command, _self, _options.PersonOnlyCommands, verifiedLease);
+            topology, Caller?.IsPersonInPerson(Id.Brain) == true, resource, command, _self, _options.PersonOnlyCommands, verifiedLease);
         if (decision is RefuseCommand refused) { return refused.ToResult(); }
         await DropStale();
         if (decision is AllowCommandNow allow) { return await RunCommand(allow.Instance.Id, allow.Command.Name, Pending(), planId: null); }
@@ -115,7 +133,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
             return new AspireCommandResult(approval.Instance.Id, approval.Command.Name, false, RefusalReasons.Declined, Message: message);
         }
 
-        var entry = new AspirePendingCommand(plan.Id, approval.ModelName, approval.Instance.Id, approval.Command.Name, Context.Time.GetUtcNow());
+        var entry = new AspirePendingCommand(plan.Id, approval.ModelName, approval.Instance.Id, approval.Command.Name, Clock.GetUtcNow());
         await Save(State with { PendingCommands = [.. Pending(), entry] }, new AspireCommandRequested(approval.Instance.Id, approval.Command.Name, plan.Id));
         return new AspireCommandResult(approval.Instance.Id, approval.Command.Name, false, RefusalReasons.Pending, Confirmation: plan.Id);
     }
@@ -200,7 +218,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
             return new AspireCommandResult(instanceId, commandName, false, reason, Message: message, Confirmation: planId);
         }
 
-        await Save(nextState, new AspireCommandExecuted(instanceId, commandName, Context.Time.GetUtcNow()));
+        await Save(nextState, new AspireCommandExecuted(instanceId, commandName, Clock.GetUtcNow()));
         return new AspireCommandResult(instanceId, commandName, true, Confirmation: planId);
     }
 
@@ -209,7 +227,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
 
     private async Task DropStale()
     {
-        var cutoff = Context.Time.GetUtcNow() - StaleAfter;
+        var cutoff = Clock.GetUtcNow() - StaleAfter;
         var stale = Pending().Where(item => item.RequestedAt < cutoff).ToArray();
         if (stale.Length == 0) { return; }
         var kept = Pending().Except(stale).ToArray();

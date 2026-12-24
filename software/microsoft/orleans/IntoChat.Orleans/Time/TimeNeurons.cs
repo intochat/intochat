@@ -1,42 +1,81 @@
 ﻿using IntoChat.Modules.Time.Reminders.Signals;
 using IntoChat.Modules.Time.Timers.Signals;
-using IntoChat.Neurons;
+using IntoChat.UI;
 using Microsoft.Extensions.Options;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Time.Reminders
 {
-    [Neuron("reminder")]
-    internal sealed class ReminderNeuron : Neuron, IReminder
+    internal interface IReminderGrain : IReminder, IGrainWithStringKey;
+
+    [GrainType("reminder")]
+    internal sealed class ReminderNeuron : AggregateGrainBase, IReminderGrain, global::Orleans.IRemindable
     {
         private const string Name = "tick";
         private const string RetiredJob = "job";
+        private bool _inMemoryActive;
 
         public async Task Start(TimeSpan dueTime, TimeSpan period)
         {
             if (dueTime < TimeSpan.Zero || dueTime > Timers.TimerNeuron.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(dueTime)); }
             if (period <= TimeSpan.Zero || period > Timers.TimerNeuron.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(period)); }
-            await Context.Reminders.Start(Name, dueTime, period).ConfigureAwait(true);
+
+            if (GrainContext is not null)
+            {
+                _ = await this.RegisterOrUpdateReminder(Name, dueTime, period).ConfigureAwait(true);
+            }
+            else
+            {
+                _inMemoryActive = true;
+            }
         }
 
-        public Task Stop() => Context.Reminders.Stop(Name);
-
-        protected override async Task OnReminder(string name, CancellationToken cancellationToken)
+        public async Task Stop()
         {
-            if (name == Name) { await Publish(new ReminderTick(Id, Context.Time.GetUtcNow())).ConfigureAwait(true); }
-            else if (name == RetiredJob) { await Context.Reminders.Stop(name).ConfigureAwait(true); }
+            if (GrainContext is not null)
+            {
+                if (await this.GetReminder(Name).ConfigureAwait(true) is { } reminder)
+                {
+                    await this.UnregisterReminder(reminder).ConfigureAwait(true);
+                }
+            }
+            else
+            {
+                _inMemoryActive = false;
+            }
+        }
+
+        public async Task ReceiveReminder(string reminderName, TickStatus status)
+        {
+            if (reminderName == Name)
+            {
+                await Publish(new ReminderTick(Id, Clock.GetUtcNow())).ConfigureAwait(true);
+            }
+            else if (reminderName == RetiredJob && GrainContext is not null)
+            {
+                if (await this.GetReminder(reminderName).ConfigureAwait(true) is { } retired)
+                {
+                    await this.UnregisterReminder(retired).ConfigureAwait(true);
+                }
+            }
+
+            _ = _inMemoryActive;
         }
     }
 }
 
 namespace IntoChat.Modules.Time.Timers
 {
-    [Neuron("timer")]
-    internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null) : Neuron, ITimer
+    internal interface ITimerGrain : ITimer, IGrainWithStringKey;
+
+    [GrainType("timer")]
+    internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null) : AggregateGrainBase, ITimerGrain
     {
-        private const string Schedule = "schedule";
         internal const int MaxConsecutiveFailures = 3;
         internal static readonly TimeSpan MaximumDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
         internal static readonly TimeSpan DefaultMinimumProductionPeriod = TimeSpan.FromSeconds(1);
+        private IGrainTimer? _grainTimer;
         private bool _running;
         private bool _once;
         private int _failures;
@@ -44,10 +83,27 @@ namespace IntoChat.Modules.Time.Timers
         public Task Start(TimeSpan dueTime, TimeSpan? period = null)
         {
             ValidateDelay(dueTime, period);
-            Context.Timers.Start(Schedule, dueTime, period);
+            _grainTimer?.Dispose();
+            _grainTimer = null;
             _running = true;
             _once = period is null;
             _failures = 0;
+
+            if (GrainContext is not null)
+            {
+                var interval = period ?? Timeout.InfiniteTimeSpan;
+                _grainTimer = this.RegisterGrainTimer(
+                    static (self, ct) => self.OnTickAsync(ct),
+                    this,
+                    new GrainTimerCreationOptions
+                    {
+                        DueTime = dueTime,
+                        Period = interval,
+                        Interleave = false,
+                        KeepAlive = false,
+                    });
+            }
+
             return Task.CompletedTask;
         }
 
@@ -66,18 +122,19 @@ namespace IntoChat.Modules.Time.Timers
         {
             _running = false;
             _failures = 0;
-            Context.Timers.Stop(Schedule);
+            _grainTimer?.Dispose();
+            _grainTimer = null;
             return Task.CompletedTask;
         }
 
-        protected override async Task OnReminder(string name, CancellationToken cancellationToken)
+        private async Task OnTickAsync(CancellationToken cancellationToken)
         {
-            if (name != Schedule || !_running || cancellationToken.IsCancellationRequested) { return; }
+            if (!_running || cancellationToken.IsCancellationRequested) { return; }
             if (options?.Value.PauseTimers == true) { return; }
             if (_once) { await Stop().ConfigureAwait(true); }
             try
             {
-                await Publish(new TimerTick(Id.FullKey(), Context.Time.GetUtcNow())).ConfigureAwait(true);
+                await Publish(new TimerTick(Id.FullKey(), Clock.GetUtcNow())).ConfigureAwait(true);
                 _failures = 0;
             }
             catch (Exception) when (!cancellationToken.IsCancellationRequested)

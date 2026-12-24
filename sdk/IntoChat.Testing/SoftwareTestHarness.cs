@@ -66,8 +66,14 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
 
         if (mode == SoftwareRuntimeMode.InMemory)
         {
-            var runtime = InMemorySoftwareRuntime.Build<TSoftware>(recorder, callerContext, secretStore, configureFakes);
-            var host = TestBrainHost.Create(brainId.Value, neuronRuntime: runtime.Runtime, signalStream: recorder);
+            TestBrainHost? host = null;
+            var runtime = InMemorySoftwareRuntime.Build<TSoftware>(recorder, callerContext, secretStore, services =>
+            {
+                services.AddSingleton<IGrainBrainResolver>(new DelegateBrainResolver(() => host!.Brain));
+                configureFakes?.Invoke(services);
+            });
+            host = TestBrainHost.Create(brainId.Value, neuronRuntime: runtime.Runtime, signalStream: recorder);
+            ContractGrainBridge.BindBrain(host.Brain, runtime.Services);
             return new SoftwareTestHarness<TSoftware>(mode, brainId, recorder, callerContext, secretStore, runtime, host, cluster: null);
         }
 
@@ -89,8 +95,12 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
     {
         if (_mode == SoftwareRuntimeMode.InMemory)
         {
-            var bridge = _inMemoryRuntime!.Services.GetRequiredService<INeuronProxyBridge>();
-            return bridge.CreateProxy<TContract>(id, _inMemoryRuntime.Sink);
+            if (ContractGrainBridge.TryResolve(_inMemoryRuntime!.Services, typeof(TContract), id, out var bridged) && bridged is TContract typed)
+            {
+                return typed;
+            }
+
+            return NeuronProxy.Create<TContract>(id, _inMemoryRuntime.Sink);
         }
 
         return GetBrain(id.Brain.Value).Get<TContract>(id);
@@ -99,11 +109,15 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
     public IBrain GetBrain(string? brain = null)
     {
         var targetBrain = brain is null ? _defaultBrain : new BrainId(brain);
-        return _mode == SoftwareRuntimeMode.InMemory
-            ? _inMemoryHost!.Brain
-            : ((InProcessSiloHandle)_cluster!.Primary!).SiloHost.Services
-                .GetRequiredService<OrleansBrainFactory>()
-                .CreateBrain(targetBrain);
+        if (_mode == SoftwareRuntimeMode.InMemory)
+        {
+            return _inMemoryHost!.Brain;
+        }
+
+        var services = ((InProcessSiloHandle)_cluster!.Primary!).SiloHost.Services;
+        var resolved = services.GetRequiredService<OrleansBrainFactory>().CreateBrain(targetBrain);
+        ContractGrainBridge.BindBrain(resolved, services);
+        return resolved;
     }
 
     public IDisposable AsPerson(string handle, string? brain = null)
@@ -121,5 +135,10 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
             await _cluster.StopAllSilosAsync().ConfigureAwait(false);
             await _cluster.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    private sealed class DelegateBrainResolver(Func<IBrain> resolve) : IGrainBrainResolver
+    {
+        public IBrain ResolveBrain(BrainId brainId) => resolve();
     }
 }

@@ -1,9 +1,12 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using IntoChat.Rules;
+using IntoChat.UI;
 using IntoChat.UI.Protocol.Compute;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Orleans;
+using Orleans.Runtime;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Usage;
@@ -17,13 +20,14 @@ public sealed partial record UsageRefresh : Signal;
 [Signal("usage.set-budget")]
 public sealed partial record UsageSetBudget(long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros) : Signal;
 
+[GenerateSerializer, Alias("app.usage.state")]
 public sealed partial record UsageAppState(
-    long SpentMicros,
-    string FormattedUsd,
-    string Status,
-    ComputeRow[] Rows,
-    long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros,
-    bool BudgetExceeded = false)
+    [property: Id(0)] long SpentMicros,
+    [property: Id(1)] string FormattedUsd,
+    [property: Id(2)] string Status,
+    [property: Id(3)] ComputeRow[] Rows,
+    [property: Id(4)] long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros,
+    [property: Id(5)] bool BudgetExceeded = false)
 {
     public UsageAppState() : this(0, "$0.00", "No compute recorded.", [], ComputeState.DefaultMonthlyBudgetMicros, false) { }
 
@@ -61,15 +65,26 @@ public sealed partial record UsageAppState(
     }
 }
 
-[Neuron("app.usage"), Screen("app.usage", Title = "Usage", Icon = "wallet", Category = "System")]
-public sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
+internal interface IUsageAppGrain : IScreen, IGrainWithStringKey;
+
+[GrainType("app.usage"), Screen("app.usage", Title = "Usage", Icon = "wallet", Category = "System")]
+public sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>, IUsageAppGrain
 {
     private readonly ILogger _logger;
 
     [ActivatorUtilitiesConstructor]
-    public UsageApp(ILogger<UsageApp> logger) => _logger = logger;
+    public UsageApp(
+        [PersistentState("app-usage", "brain-state")] IPersistentState<UsageAppState> state,
+        ILogger<UsageApp> logger)
+        : base(state)
+        => _logger = logger;
 
-    private ICompute? Compute => Context.ClassOf("ui.compute") is not null ? Brain.Get<ICompute>("compute") : null;
+    public UsageApp(ILogger<UsageApp> logger)
+        : this(new InMemoryPersistentState<UsageAppState>(), logger)
+    {
+    }
+
+    private ICompute? Compute => HasContract("ui.compute") ? Brain.Get<ICompute>("compute") : null;
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<UsageApp>(
         "usage",

@@ -1,19 +1,27 @@
 using IntoChat.Access;
+using IntoChat.UI;
 using IntoChat.UI.Protocol.Workspace;
 using IntoChat.State;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.UI.Protocol.Viewport;
 
+[GenerateSerializer, Alias("ui.viewport-storage")]
 [ExportableState]
 internal sealed record ViewportStorage
 {
-    public string? Name { get; init; }
-    public long Revision { get; init; }
-    public WorkspaceViewRef? Target { get; init; }
+    [Id(0)] public string? Name { get; init; }
+    [Id(1)] public long Revision { get; init; }
+    [Id(2)] public WorkspaceViewRef? Target { get; init; }
 }
 
-[Neuron("viewport", State = "viewport")]
-internal sealed class ViewportNeuron : Neuron<ViewportStorage>, IViewport
+internal interface IViewportGrain : IViewport, IGrainWithStringKey;
+
+[GrainType("viewport")]
+internal sealed class ViewportNeuron(
+    [PersistentState("viewport", "brain-state")] IPersistentState<ViewportStorage> state)
+    : AggregateGrainBase<ViewportStorage>(state), IViewportGrain
 {
     public Task<ViewportState> Read()
     {

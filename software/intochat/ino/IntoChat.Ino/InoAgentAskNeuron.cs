@@ -1,6 +1,7 @@
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Neurons;
+using IntoChat.UI;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Ino;
 
@@ -12,13 +13,20 @@ public sealed class InoAgentAskState
     [Id(2)] public int TurnCount { get; set; }
 }
 
-[Neuron("ai.ask")]
-public sealed class InoAgentAskNeuron : Neuron<InoAgentAskState>, IAgentAsk
+internal interface IAgentAskGrain : IAgentAsk, IGrainWithStringKey;
+
+[GrainType("ai.ask")]
+public sealed class InoAgentAskNeuron : AggregateGrainBase<InoAgentAskState>, IAgentAskGrain
 {
     private readonly ResonanceTurnPipeline _pipeline;
     private readonly IChatClient? _chatClient;
 
-    public InoAgentAskNeuron(ResonanceTurnPipeline pipeline, IChatClient? chatClient = null)
+    [ActivatorUtilitiesConstructor]
+    public InoAgentAskNeuron(
+        [PersistentState("ino-agent-ask", "brain-state")] IPersistentState<InoAgentAskState> state,
+        ResonanceTurnPipeline pipeline,
+        IChatClient? chatClient = null)
+        : base(state)
     {
         _pipeline = pipeline ?? throw new ArgumentNullException(nameof(pipeline));
         _chatClient = chatClient;
@@ -49,6 +57,7 @@ public sealed class InoAgentAskNeuron : Neuron<InoAgentAskState>, IAgentAsk
         State.LastAnswer = turn.ReplyText;
         State.LastModelId = turn.ModelId;
         State.TurnCount++;
+        await Store(State).ConfigureAwait(true);
 
         return new AgentAskResult(
             Answer: turn.ReplyText,

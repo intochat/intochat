@@ -2,8 +2,10 @@
 using IntoChat.Access;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
-using IntoChat.Neurons;
 using IntoChat.State;
+using IntoChat.UI;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.Modules.Postgres.Tables;
 
@@ -14,8 +16,12 @@ internal sealed record TableIndexState
     [Id(1)] public bool Retired { get; init; }
 }
 
-[Neuron(GrainType)]
-internal sealed class TableIndexNeuron : Neuron<TableIndexState>, ITableIndex
+internal interface ITableIndexGrain : ITableIndex, IGrainWithStringKey;
+
+[GrainType(GrainType)]
+internal sealed class TableIndexNeuron(
+    [PersistentState("postgres-table-index", "brain-state")] IPersistentState<TableIndexState> state)
+    : AggregateGrainBase<TableIndexState>(state), ITableIndexGrain
 {
     public const string GrainType = "postgres.tables";
     private readonly SemaphoreSlim _writes = new(1, 1);
@@ -59,10 +65,10 @@ internal sealed class TableIndexNeuron : Neuron<TableIndexState>, ITableIndex
         finally { _writes.Release(); }
     }
 
-    protected override Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
+    public override Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
     {
         _writes.Dispose();
-        return Task.CompletedTask;
+        return base.OnDeactivateAsync(reason, cancellationToken);
     }
 }
 

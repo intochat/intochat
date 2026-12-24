@@ -1,14 +1,34 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host;
 using IntoChat.Host.Machine;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Strategies;
+using IntoChat.Invocation;
 using IntoChat.Modules.Devices;
-using IntoChat.Neurons;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Host.Execution;
+
+internal static class HostAccessBridgeRegistration
+{
+    private static readonly ConditionalWeakTable<IServiceProvider, ConcurrentDictionary<NeuronId, HostAccessNeuron>> Cache = new();
+
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IHostAccess>(
+            "host.access",
+            static (sp, id) => Cache.GetOrCreateValue(sp).GetOrAdd(
+                id,
+                key => new HostAccessNeuron(key, sp, sp.GetService<CallerAuthority>(), sp.GetService<IConfiguration>())));
+    }
+}
 
 [Signal("host.access-changed")]
 internal sealed record HostAccessChanged(string[] Roots) : Signal;
@@ -18,9 +38,12 @@ internal sealed record HostAccessState
     public string[] Roots { get; set; } = [];
 }
 
-[Neuron("host.access", State = "host.access")]
-internal sealed class HostAccessNeuron(CallerAuthority? edge = null, IConfiguration? configuration = null)
-    : Neuron<HostAccessState>, IHostAccess
+internal sealed class HostAccessNeuron(
+    NeuronId id,
+    IServiceProvider services,
+    CallerAuthority? edge = null,
+    IConfiguration? configuration = null)
+    : OsStateServiceBase<HostAccessState>(id, services, "host.access"), IHostAccess
 {
     private readonly Dictionary<string, List<RootLease>> _leases = new(StringComparer.Ordinal);
 

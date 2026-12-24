@@ -6,6 +6,7 @@ using IntoChat.Host.Client;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Http;
+using IntoChat.Host.Machine;
 using IntoChat.Host.Mesh;
 using IntoChat.Invocation;
 using IntoChat.Kernel;
@@ -158,7 +159,13 @@ public static class RuntimeHostExtensions
         IntoChat.Software.SoftwareDescriptor[] modules)
     {
         CustodyHosting.AddIntoChatCustody(silo.Services, silo.Configuration);
-        _ = silo.UseDigitalBrainOrleans();
+        _ = silo.UseDigitalBrainOrleans(static registry =>
+        {
+            if (RuntimeProtocol.Json.TypeInfoResolver is { } resolver)
+            {
+                _ = registry.AddResolver(resolver);
+            }
+        });
         _ = silo.AddIntoChatOrleansHost();
         _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(RuntimeHostExtensions).Assembly));
         _ = silo.AddStartupTask((provider, ct) =>
@@ -177,17 +184,54 @@ public static class RuntimeHostExtensions
             IntoChat.Orleans.OrleansSoftware.AddDashboardServices(silo);
         }
 #endif
-        if (string.Equals(builder.Configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
-        {
-            _ = silo.AddMemoryGrainStorage("brain-state");
-            _ = silo.AddMemoryGrainStorage("cluster");
-            _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.State.IBrainStateStore, InMemoryBrainStateStore>());
-        }
+        silo.Services.AddMachineId();
+        silo.Services.TryAddSingleton<IntoChat.State.IBrainStateStore, InMemoryBrainStateStore>();
         silo.Services.TryAddSingleton<IConsentedFolderRootProvider, IntoChat.Host.Execution.HostAccessRootProvider>();
         foreach (var module in modules)
         {
             module.ConfigureServices(silo.Services, silo.Configuration);
         }
+
+        ConfigureOrleansStorageProvider(silo, builder.Configuration);
+    }
+
+    private static void ConfigureOrleansStorageProvider(ISiloBuilder silo, IConfiguration configuration)
+    {
+        if (string.Equals(configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            new IntoChat.Orleans.InMemoryOrleansStorageProvider().Configure(silo, configuration);
+            _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.State.IBrainStateStore, InMemoryBrainStateStore>());
+            return;
+        }
+
+        var providers = new List<IntoChat.Orleans.IOrleansStorageProvider>();
+        foreach (var descriptor in silo.Services)
+        {
+            if (descriptor.ServiceType != typeof(IntoChat.Orleans.IOrleansStorageProvider))
+            {
+                continue;
+            }
+
+            if (descriptor.ImplementationInstance is IntoChat.Orleans.IOrleansStorageProvider instance)
+            {
+                providers.Add(instance);
+            }
+            else if (descriptor.ImplementationType == typeof(IntoChat.Postgres.PostgresOrleansStorageProvider))
+            {
+                providers.Add(new IntoChat.Postgres.PostgresOrleansStorageProvider());
+            }
+            else if (descriptor.ImplementationType == typeof(IntoChat.Orleans.InMemoryOrleansStorageProvider))
+            {
+                providers.Add(new IntoChat.Orleans.InMemoryOrleansStorageProvider());
+            }
+        }
+
+        var selected = providers
+            .OrderByDescending(static p => p.Priority)
+            .FirstOrDefault(p => p.CanConfigure(configuration))
+            ?? new IntoChat.Orleans.InMemoryOrleansStorageProvider();
+
+        selected.Configure(silo, configuration);
     }
 
     private static void ConfigureSingleSiloTimeouts(ISiloBuilder silo, IHostApplicationBuilder builder)
@@ -239,7 +283,6 @@ public static class RuntimeHostExtensions
             });
         builder.Services.TryAddSingleton<IMasterKeyCustody>(provider => new ConfiguredMasterKeyCustody(
             System.Text.Encoding.UTF8.GetBytes(provider.GetRequiredService<IOptions<MasterKeyOptions>>().Value.MasterKey)));
-        builder.Services.TryAddSingleton<IInvocationSink>(static sp => OrleansInvocationSink.For(sp, string.Empty));
         _ = builder.Services.AddGrpc(static options => options.Interceptors.Add<BrainCallInterceptor>());
         builder.Services.TryAddSingleton<IntoChat.Host.Http.Surface.NeuronSurface>();
         _ = builder.Services.AddKernelBrainRelayTransport();

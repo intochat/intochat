@@ -1,24 +1,38 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage;
+using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Orleans;
+using Orleans.Runtime;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.MediaGallery;
 
-[Neuron("app.media"), OwnerSurface]
+internal interface IMediaGalleryAppGrain : IScreen, IGrainWithStringKey;
+
+[GrainType("app.media"), OwnerSurface]
 [Screen("app.media", Title = "Gallery", Icon = "image", Category = "Workspace", Launch = AppLaunch.Maximized)]
-public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>
+public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>, IMediaGalleryAppGrain
 {
     public const string AppName = "media";
     private readonly ILogger<MediaGalleryApp> _logger;
     private readonly IStorageMounts? _mounts;
 
     [ActivatorUtilitiesConstructor]
-    public MediaGalleryApp(ILogger<MediaGalleryApp> logger, IStorageMounts? mounts = null)
+    public MediaGalleryApp(
+        [PersistentState("app-media", "brain-state")] IPersistentState<MediaGalleryState> state,
+        ILogger<MediaGalleryApp> logger,
+        IStorageMounts? mounts = null)
+        : base(state)
     {
         _logger = logger;
         _mounts = mounts;
+    }
+
+    public MediaGalleryApp(ILogger<MediaGalleryApp> logger, IStorageMounts? mounts = null)
+        : this(new InMemoryPersistentState<MediaGalleryState>(), logger, mounts)
+    {
     }
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<MediaGalleryApp>(

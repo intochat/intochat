@@ -1,7 +1,10 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
+using IntoChat.Access;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
+using IntoChat.Relay;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -25,8 +28,25 @@ public static class SiloNeurons
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(contract);
-        var sink = services.GetRequiredService<IInvocationSink>();
-        return NeuronProxy.Create(contract, id, sink);
+
+        if (services.GetService<ICallerAmbient>()?.Current is not { RemoteVerified: true }
+            && services.GetService<IBrainTransport>() is { } transport
+            && transport.IsRemote(id.Brain))
+        {
+            return NeuronProxy.Create(contract, id, new RemoteBrainTransportSink(transport));
+        }
+
+        if (ContractGrainBridge.TryResolve(services, contract, id, out var bridged) && bridged is not null)
+        {
+            return bridged;
+        }
+
+        if (services.GetService<IInvocationSink>() is { } sink)
+        {
+            return NeuronProxy.Create(contract, id, sink);
+        }
+
+        throw new InvalidOperationException($"No grain or service contract bridge is registered for '{contract.FullName}' ({id}).");
     }
 }
 
@@ -40,12 +60,28 @@ public static class OrleansNeuronProxyExtensions
     }
 }
 
-public sealed class OrleansNeuronProxies(IInvocationSink sink) : INeuronProxies
+public sealed class OrleansNeuronProxies(IServiceProvider services) : INeuronProxies
 {
-    public T Get<T>(NeuronId id) where T : class => NeuronProxy.Create<T>(id, sink);
+    public T Get<T>(NeuronId id) where T : class => (T)SiloNeurons.Get(services, typeof(T), id);
 }
 
-public interface IOrleansNeuronInvoker
+internal sealed class RemoteBrainTransportSink(IBrainTransport transport) : IInvocationSink
 {
-    Task<JsonElement?> InvokeAsync(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken);
+    public Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
+        => transport.InvokeRemoteAsync(target, call, cancellationToken);
+
+    public Task Post(NeuronId target, RuntimeInvocation call)
+        => transport.PostRemoteAsync(target, call);
+
+    public async IAsyncEnumerable<JsonElement> Stream(
+        NeuronId target,
+        RuntimeInvocation call,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var result = await transport.InvokeRemoteAsync(target, call, cancellationToken).ConfigureAwait(false);
+        if (result is { } element)
+        {
+            yield return element;
+        }
+    }
 }

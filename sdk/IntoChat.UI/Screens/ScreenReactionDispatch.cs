@@ -41,20 +41,20 @@ internal static class ReactionTable
             : Reactions.GetOrAdd((neuronClass, signal), Lookup);
     }
 
-    public static async Task<bool> React(Neuron neuron, Signal signal, CancellationToken cancellationToken)
+    public static async Task<bool> React(object target, Signal signal, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(neuron);
+        ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(signal);
 
-        if (Find(neuron.GetType(), signal.GetType()) is not { } reaction) { return false; }
-        await Invoke(reaction, neuron, signal, cancellationToken).ConfigureAwait(true);
+        if (Find(target.GetType(), signal.GetType()) is not { } reaction) { return false; }
+        await Invoke(reaction, target, signal, cancellationToken).ConfigureAwait(true);
         return true;
     }
 
-    public static async Task Invoke(MethodInfo reaction, Neuron neuron, Signal signal, CancellationToken cancellationToken)
+    public static async Task Invoke(MethodInfo reaction, object target, Signal signal, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reaction);
-        ArgumentNullException.ThrowIfNull(neuron);
+        ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(signal);
 
         var arguments = reaction.GetParameters().Length == 2
@@ -64,7 +64,7 @@ internal static class ReactionTable
         object? returned;
         try
         {
-            returned = reaction.Invoke(neuron, arguments);
+            returned = reaction.Invoke(target, arguments);
         }
         catch (TargetInvocationException error) when (error.InnerException is not null)
         {

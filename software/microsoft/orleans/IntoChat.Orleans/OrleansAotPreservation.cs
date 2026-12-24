@@ -99,6 +99,8 @@ public static class IntoChatOSOrleansAotCodecs
         services.AddSerializer(static _ => { });
         AddValue<CapabilityGrantDecision>(services);
         AddNullableValue<CapabilityGrantDecision>(services);
+        AddValue<System.Text.Json.JsonElement>(services);
+        AddNullableValue<System.Text.Json.JsonElement>(services);
     }
 
     private static void AddValue<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TValue>(IServiceCollection services)

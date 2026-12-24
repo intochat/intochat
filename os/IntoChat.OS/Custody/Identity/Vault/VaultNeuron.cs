@@ -1,16 +1,39 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using IntoChat.Capabilities.Secrets;
+using IntoChat.Host;
 using IntoChat.Host.Custody;
-using IntoChat.Neurons;
+using IntoChat.Invocation;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Host.Vault;
 
-[Neuron(IVault.Type, State = "mydata.state")]
+internal static class VaultBridgeRegistration
+{
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        ContractGrainBridge.RegisterStateless<IVault>(
+            IVault.Type,
+            static (sp, id) => new VaultNeuron(
+                id,
+                sp,
+                sp.GetRequiredService<IMasterKeyCustody>(),
+                sp.GetService<SecretEnvelope>(),
+                sp.GetService<CachingSecretValueSource>(),
+                sp.GetService<TimeProvider>()));
+    }
+}
+
 public sealed class VaultNeuron(
+    NeuronId id,
+    IServiceProvider services,
     IMasterKeyCustody custody,
     SecretEnvelope? envelope = null,
     CachingSecretValueSource? redactionCache = null,
-    TimeProvider? clock = null) : Neuron<VaultState>, IVault
+    TimeProvider? clock = null) : OsStateServiceBase<VaultState>(id, services, "mydata.state"), IVault
 {
     private const int SecretFieldKind = 1;
     private readonly SecretEnvelope _envelope = envelope ?? new SecretEnvelope(custody);
@@ -21,7 +44,7 @@ public sealed class VaultNeuron(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
-        if (!VaultPolicy.CanStore(Context.Caller, Principal())) { throw new InvalidOperationException("Only the owner can store a secret."); }
+        if (!VaultPolicy.CanStore(Caller, Principal())) { throw new InvalidOperationException("Only the owner can store a secret."); }
 
         var resolvedLabel = label ?? "";
         var next = NextState();
@@ -46,7 +69,7 @@ public sealed class VaultNeuron(
     public async Task Remove(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (!VaultPolicy.CanRemove(Context.Caller, Principal())) { throw new InvalidOperationException("Only the owner or platform can remove a secret."); }
+        if (!VaultPolicy.CanRemove(Caller, Principal())) { throw new InvalidOperationException("Only the owner or platform can remove a secret."); }
 
         if (!State.Fields.ContainsKey(name)) { return; }
         var next = NextState();
@@ -57,7 +80,7 @@ public sealed class VaultNeuron(
 
     public Task<SecretMetadata[]> List()
     {
-        if (!VaultPolicy.CanList(Context.Caller, Principal())) { throw new UnauthorizedAccessException("Only the owner can list vault secrets."); }
+        if (!VaultPolicy.CanList(Caller, Principal())) { throw new UnauthorizedAccessException("Only the owner can list vault secrets."); }
         return Task.FromResult<SecretMetadata[]>([.. State.Fields.Values
             .Where(f => f.IsSecret && f.IsSet)
             .OrderBy(f => f.FieldPath, StringComparer.Ordinal)
@@ -68,7 +91,7 @@ public sealed class VaultNeuron(
 
     public Task<string> Resolve(SecretRef secret)
     {
-        if (!VaultPolicy.CanResolve(Context.Caller, Principal())) { throw new UnauthorizedAccessException("Only a trusted outbound call can resolve a secret."); }
+        if (!VaultPolicy.CanResolve(Caller, Principal())) { throw new UnauthorizedAccessException("Only a trusted outbound call can resolve a secret."); }
         ArgumentNullException.ThrowIfNull(secret);
         var prefix = $"secret://{Principal()}/";
         if (secret.Reference is null || !secret.Reference.StartsWith(prefix, StringComparison.Ordinal)) { throw new InvalidOperationException("The secret belongs to another owner."); }
@@ -81,7 +104,7 @@ public sealed class VaultNeuron(
 
     public Task<string[]> Values()
     {
-        if (!VaultPolicy.CanReadValues(Context.Caller)) { throw new UnauthorizedAccessException("Only the platform's secret redactor lists a vault's values."); }
+        if (!VaultPolicy.CanReadValues(Caller)) { throw new UnauthorizedAccessException("Only the platform's secret redactor lists a vault's values."); }
         return Task.FromResult<string[]>([.. State.Fields
             .Where(f => f.Value.IsSecret && !string.IsNullOrEmpty(f.Value.SealedSecret))
             .Select(f => OpenRecord(f.Key, f.Value.SealedSecret))]);
@@ -95,7 +118,7 @@ public sealed class VaultNeuron(
         return Encoding.UTF8.GetString(_envelope.OpenContext(Principal(), FieldContext(name), secret));
     }
 
-    private string Principal() => Context.Id.Key;
+    private string Principal() => Id.Key;
     private string FieldContext(string name) => $"vault/{name}";
 
     private VaultState NextState() => new()
