@@ -1,4 +1,6 @@
-namespace IntoChat.Modules.Integrations;
+using IntoChat.Sdk.Wire.Cloud;
+
+namespace IntoChat.Software.IntoChat.Cloud;
 
 public interface IIntegrationCloudBroker
 {

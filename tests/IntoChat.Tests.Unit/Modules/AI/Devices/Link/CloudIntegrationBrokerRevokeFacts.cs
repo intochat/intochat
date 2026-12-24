@@ -4,7 +4,8 @@ using System.Text;
 using IntoChat.Host.Custody;
 using IntoChat.Testing;
 using IntoChat.Modules.Devices.Link;
-using IntoChat.Modules.Integrations;
+using IntoChat.Sdk.Wire.Cloud;
+using IntoChat.Software.IntoChat.Cloud;
 using Microsoft.Extensions.Time.Testing;
 
 namespace IntoChat.Modules.Devices.Tests.Unit.Link;
