@@ -10,11 +10,10 @@ namespace IntoChat.Modules.Time.Reminders
     internal interface IReminderGrain : IReminder, IGrainWithStringKey;
 
     [GrainType("reminder")]
-    internal sealed class ReminderNeuron : AggregateGrainBase, IReminderGrain, global::Orleans.IRemindable
+    internal sealed class ReminderNeuron : AggregateGrainBase, IReminderGrain, IRemindable
     {
         private const string Name = "tick";
         private const string RetiredJob = "job";
-        private bool _inMemoryActive;
 
         public async Task Start(TimeSpan dueTime, TimeSpan period)
         {
@@ -24,10 +23,6 @@ namespace IntoChat.Modules.Time.Reminders
             if (GrainContext is not null)
             {
                 _ = await this.RegisterOrUpdateReminder(Name, dueTime, period).ConfigureAwait(true);
-            }
-            else
-            {
-                _inMemoryActive = true;
             }
         }
 
@@ -39,10 +34,6 @@ namespace IntoChat.Modules.Time.Reminders
                 {
                     await this.UnregisterReminder(reminder).ConfigureAwait(true);
                 }
-            }
-            else
-            {
-                _inMemoryActive = false;
             }
         }
 
@@ -59,8 +50,6 @@ namespace IntoChat.Modules.Time.Reminders
                     await this.UnregisterReminder(retired).ConfigureAwait(true);
                 }
             }
-
-            _ = _inMemoryActive;
         }
     }
 }

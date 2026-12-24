@@ -87,7 +87,7 @@ public sealed class SoftwareSiloConfigurator<TSoftware> : ISiloConfigurator
         {
             var brain = factory.CreateBrain(brainId);
             ContractGrainBridge.BindBrain(brain, services);
-            return brain;
+            return new SoftwareTestHarness<TSoftware>.ContractResolvingBrain(brain, services);
         }
     }
 

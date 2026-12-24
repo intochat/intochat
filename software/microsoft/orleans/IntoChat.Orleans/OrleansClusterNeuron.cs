@@ -27,9 +27,9 @@ internal static class OrleansClusterBridgeRegistration
 public sealed class OrleansClusterNeuron(
     NeuronId id,
     IOptions<OrleansOptions> options,
-    IGrainFactory? grains = null) : Neuron, IOrleansCluster
+    IGrainFactory? grains = null) : IOrleansCluster
 {
-    public new NeuronId Id => id;
+    public NeuronId Id => id;
 
     public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
         => EmptySignals();

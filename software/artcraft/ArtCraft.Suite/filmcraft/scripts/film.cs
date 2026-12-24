@@ -7,9 +7,9 @@ public sealed record SequenceRenderRequested(string ProjectPath, string Sequence
 
 public sealed record SequencePreviewReady(string ProjectPath, string SequenceId) : Signal;
 
-public sealed class FilmCraftNeuron(NeuronId id) : Neuron
+public sealed class FilmCraftNeuron(NeuronId id)
 {
-    public new NeuronId Id { get; } = id;
+    public NeuronId Id { get; } = id;
 
     public async IAsyncEnumerable<Signal> ProcessAsync(
         ReadOnlyMemory<Signal> signals,

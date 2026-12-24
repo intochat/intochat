@@ -1,3 +1,4 @@
+using System.Text;
 using IntoChat.Chat;
 using IntoChat.Chat.Contracts;
 using IntoChat.UI;
@@ -9,12 +10,15 @@ namespace IntoChat.Modules.AI.Conversations;
 [GenerateSerializer, Alias("chat.conversation-grain-state")]
 internal sealed record ConversationGrainState
 {
+    public const int MaxRecentMessages = 200;
+
     [Id(0)] public long Revision { get; init; }
     [Id(1)] public ChatMessageDto[] Messages { get; init; } = [];
     [Id(2)] public string? ActiveReplyId { get; init; }
     [Id(3)] public string? ActiveAgentHandle { get; init; }
     [Id(4)] public string ActiveReplyBuffer { get; init; } = string.Empty;
     [Id(5)] public string? ActiveInReplyTo { get; init; }
+    [Id(6)] public int TotalMessageCount { get; init; }
 }
 
 internal interface IConversationGrain : IConversation, IGrainWithStringKey;
@@ -24,6 +28,30 @@ internal sealed class ConversationNeuron(
     [PersistentState("chat-conversation", "brain-state")] IPersistentState<ConversationGrainState> state)
     : AggregateGrainBase<ConversationGrainState>(state), IConversationGrain
 {
+    // Ephemeral activation-only streaming buffer: never persisted per token.
+    private string? _activeReplyId;
+    private string? _activeAgentHandle;
+    private string? _activeInReplyTo;
+    private readonly StringBuilder _activeReplyBuffer = new();
+    private long _ephemeralRevision;
+
+    private long CurrentRevision => Math.Max(State.Revision, _ephemeralRevision);
+
+    private int NextMessageNumber => Math.Max(State.TotalMessageCount, State.Messages.Length) + 1;
+
+    private static ChatMessageDto[] AppendBounded(ChatMessageDto[] existing, ChatMessageDto entry)
+    {
+        if (existing.Length < ConversationGrainState.MaxRecentMessages)
+        {
+            return [.. existing, entry];
+        }
+
+        var trimmed = new ChatMessageDto[ConversationGrainState.MaxRecentMessages];
+        Array.Copy(existing, existing.Length - (ConversationGrainState.MaxRecentMessages - 1), trimmed, 0, ConversationGrainState.MaxRecentMessages - 1);
+        trimmed[^1] = entry;
+        return trimmed;
+    }
+
     public Task<ChatThreadPageDto> ReadPageAsync(long sinceRevision = 0, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -52,10 +80,10 @@ internal sealed class ConversationNeuron(
 
         return Task.FromResult(new ChatThreadPageDto(
             Thread: summary,
-            Revision: State.Revision,
+            Revision: CurrentRevision,
             Messages: State.Messages,
-            HasActiveRun: State.ActiveReplyId is not null,
-            ActiveRunId: State.ActiveReplyId,
+            HasActiveRun: _activeReplyId is not null,
+            ActiveRunId: _activeReplyId,
             Blocked: false,
             BlockedReason: null,
             SeatedAgents: [],
@@ -69,8 +97,9 @@ internal sealed class ConversationNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         ct.ThrowIfCancellationRequested();
 
+        var nextTotal = NextMessageNumber;
         var entry = new ChatMessageDto(
-            EntryId: $"m-{State.Messages.Length + 1}",
+            EntryId: $"m-{nextTotal}",
             Role: "user",
             AuthorId: authorId,
             AuthorName: authorId,
@@ -84,48 +113,46 @@ internal sealed class ConversationNeuron(
             Deleted: false,
             IsSelf: true);
 
+        var nextRev = CurrentRevision + 1;
+        _ephemeralRevision = nextRev;
         await Store(State with
         {
-            Revision = State.Revision + 1,
-            Messages = [.. State.Messages, entry],
+            Revision = nextRev,
+            Messages = AppendBounded(State.Messages, entry),
+            TotalMessageCount = nextTotal,
         }).ConfigureAwait(true);
 
         return entry;
     }
 
-    public async Task<string> BeginReplyAsync(string agentHandle, string? inReplyToEntryId = null, CancellationToken ct = default)
+    public Task<string> BeginReplyAsync(string agentHandle, string? inReplyToEntryId = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(agentHandle);
         ct.ThrowIfCancellationRequested();
 
         var replyId = $"r-{Guid.NewGuid():N}";
-        await Store(State with
-        {
-            Revision = State.Revision + 1,
-            ActiveReplyId = replyId,
-            ActiveAgentHandle = agentHandle,
-            ActiveReplyBuffer = string.Empty,
-            ActiveInReplyTo = inReplyToEntryId,
-        }).ConfigureAwait(true);
+        _activeReplyId = replyId;
+        _activeAgentHandle = agentHandle;
+        _activeInReplyTo = inReplyToEntryId;
+        _activeReplyBuffer.Clear();
+        _ephemeralRevision = CurrentRevision + 1;
 
-        return replyId;
+        return Task.FromResult(replyId);
     }
 
-    public async Task StreamDeltaAsync(string replyId, string chunk, CancellationToken ct = default)
+    public Task StreamDeltaAsync(string replyId, string chunk, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
         ct.ThrowIfCancellationRequested();
 
-        if (!string.Equals(State.ActiveReplyId, replyId, StringComparison.Ordinal))
+        if (!string.Equals(_activeReplyId, replyId, StringComparison.Ordinal))
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        await Store(State with
-        {
-            Revision = State.Revision + 1,
-            ActiveReplyBuffer = State.ActiveReplyBuffer + chunk,
-        }).ConfigureAwait(true);
+        _activeReplyBuffer.Append(chunk);
+        _ephemeralRevision = CurrentRevision + 1;
+        return Task.CompletedTask;
     }
 
     public async Task CompleteReplyAsync(string replyId, CancellationToken ct = default)
@@ -133,31 +160,42 @@ internal sealed class ConversationNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
         ct.ThrowIfCancellationRequested();
 
-        if (!string.Equals(State.ActiveReplyId, replyId, StringComparison.Ordinal))
+        if (!string.Equals(_activeReplyId, replyId, StringComparison.Ordinal))
         {
             return;
         }
 
-        var agent = State.ActiveAgentHandle ?? "ino";
+        var agent = _activeAgentHandle ?? "ino";
+        var inReplyTo = _activeInReplyTo;
+        var finalText = _activeReplyBuffer.ToString().Trim();
+        _activeReplyId = null;
+        _activeAgentHandle = null;
+        _activeInReplyTo = null;
+        _activeReplyBuffer.Clear();
+
+        var nextTotal = NextMessageNumber;
         var message = new ChatMessageDto(
-            EntryId: $"m-{State.Messages.Length + 1}",
+            EntryId: $"m-{nextTotal}",
             Role: "assistant",
             AuthorId: agent,
             AuthorName: agent,
-            Text: State.ActiveReplyBuffer.Trim(),
+            Text: finalText,
             At: Clock.GetUtcNow(),
             ModelId: null,
-            ReplyToEntryId: State.ActiveInReplyTo,
+            ReplyToEntryId: inReplyTo,
             Attachments: [],
             Reactions: [],
             EditedAt: null,
             Deleted: false,
             IsSelf: false);
 
+        var nextRev = CurrentRevision + 1;
+        _ephemeralRevision = nextRev;
         await Store(State with
         {
-            Revision = State.Revision + 1,
-            Messages = [.. State.Messages, message],
+            Revision = nextRev,
+            Messages = AppendBounded(State.Messages, message),
+            TotalMessageCount = nextTotal,
             ActiveReplyId = null,
             ActiveAgentHandle = null,
             ActiveReplyBuffer = string.Empty,
@@ -165,22 +203,20 @@ internal sealed class ConversationNeuron(
         }).ConfigureAwait(true);
     }
 
-    public async Task StopActiveTurnAsync(CancellationToken ct = default)
+    public Task StopActiveTurnAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (State.ActiveReplyId is null)
+        if (_activeReplyId is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        await Store(State with
-        {
-            Revision = State.Revision + 1,
-            ActiveReplyId = null,
-            ActiveAgentHandle = null,
-            ActiveReplyBuffer = string.Empty,
-            ActiveInReplyTo = null,
-        }).ConfigureAwait(true);
+        _activeReplyId = null;
+        _activeAgentHandle = null;
+        _activeInReplyTo = null;
+        _activeReplyBuffer.Clear();
+        _ephemeralRevision = CurrentRevision + 1;
+        return Task.CompletedTask;
     }
 
     public async Task ReactAsync(string entryId, string emoji, CancellationToken ct = default)

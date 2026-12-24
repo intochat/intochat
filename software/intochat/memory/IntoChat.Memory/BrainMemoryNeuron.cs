@@ -35,14 +35,14 @@ public sealed class BrainMemoryNeuron(
     IMemoryEmbedder? embedder = null,
     IMemoryScopeAuthorizer? authorizer = null,
     IOptions<MemoryOptions>? options = null,
-    TimeProvider? clock = null) : Neuron, IBrainMemory
+    TimeProvider? clock = null) : IBrainMemory
 {
     private readonly IMemoryStore _store = store ?? new InMemoryMemoryStore();
     private readonly IMemoryScopeAuthorizer _authorizer = authorizer ?? new OwnerOnlyMemoryScopeAuthorizer();
     private readonly MemoryOptions _options = options?.Value ?? new MemoryOptions();
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
-    public new NeuronId Id => id;
+    public NeuronId Id => id;
 
     public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
         => EmptySignals();

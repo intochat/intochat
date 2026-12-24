@@ -7,9 +7,9 @@ public sealed record SymbolEditRequested(string SymbolName, string FilePath) : S
 
 public sealed record SymbolInspectionPlanReady(string SymbolName, string FilePath, string[] OrderedSteps) : Signal;
 
-public sealed class PassengerEngineeringNeuron(NeuronId id) : Neuron
+public sealed class PassengerEngineeringNeuron(NeuronId id)
 {
-    public new NeuronId Id { get; } = id;
+    public NeuronId Id { get; } = id;
 
     public async IAsyncEnumerable<Signal> ProcessAsync(
         ReadOnlyMemory<Signal> signals,

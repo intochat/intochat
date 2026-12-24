@@ -35,7 +35,7 @@ public abstract class ScreenGrainBase<TState> : AggregateGrainBase<TState>, IScr
 
     protected static Command Sends<TSignal>(TSignal signal) where TSignal : Signal => ScreenCommands.Sends(signal);
 
-    protected new T Get<T>(string key) where T : class => Get<T>(IdOf(typeof(T), key));
+    protected T Get<T>(string key) where T : class => Get<T>(IdOf(typeof(T), key));
 
     protected Task Follow<TSource, TSignal>(string key)
     {

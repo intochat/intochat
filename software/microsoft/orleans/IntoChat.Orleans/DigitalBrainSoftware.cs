@@ -32,7 +32,7 @@ public sealed class DigitalBrainSoftware : ISoftware
         ArgumentNullException.ThrowIfNull(silo);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        // Storage providers are configured centrally by IOrleansStorageProvider; do not hardcode memory storage here.
         _ = silo.UseDigitalBrainOrleans();
-        _ = silo.AddMemoryGrainStorage(BrainStorage.Store);
     }
 }

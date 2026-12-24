@@ -169,17 +169,30 @@ public static class ContractGrainBridge
         if (reg.InMemoryFactory is not null)
         {
             var cache = InMemoryInstances.GetOrCreateValue(services);
-            resolved = cache.GetOrAdd((contractType, id), _ =>
+            var created = false;
+            var instance = cache.GetOrAdd((contractType, id), _ =>
             {
-                var instance = reg.InMemoryFactory(services, id);
-                if (instance is IInMemoryGrainAttachable attachable)
+                created = true;
+                var value = reg.InMemoryFactory(services, id);
+                if (value is IInMemoryGrainAttachable attachable)
                 {
                     attachable.AttachInMemory(id, services);
-                    attachable.ActivateInMemoryAsync(CancellationToken.None).GetAwaiter().GetResult();
                 }
 
-                return instance;
+                return value;
             });
+
+            if (created && instance is IInMemoryGrainAttachable newlyAttached)
+            {
+                // Avoid blocking inside ConcurrentDictionary.GetOrAdd (sync-over-async deadlock risk).
+                var activation = newlyAttached.ActivateInMemoryAsync(CancellationToken.None);
+                if (activation.IsFaulted && activation.Exception is { } fault)
+                {
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(fault.GetBaseException()).Throw();
+                }
+            }
+
+            resolved = instance;
             return true;
         }
 

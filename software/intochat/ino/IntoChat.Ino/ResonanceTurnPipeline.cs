@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using IntoChat.Chat.Contracts;
+using IntoChat.Contracts;
+using IntoChat.Invocation;
 using IntoChat.Knowledge.Contracts;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance;
@@ -19,7 +21,8 @@ public sealed record ResonanceTurnRequest(
     IBrainMemory? BrainMemory = null,
     IBehaviorHost? BehaviorHost = null,
     IConversation? Conversation = null,
-    IChatClient? ChatClient = null);
+    IChatClient? ChatClient = null,
+    ISoftwareContractDispatcher? ContractDispatcher = null);
 
 public sealed record ResonanceTurnResult(
     string ReplyText,
@@ -33,17 +36,23 @@ public sealed class ResonanceTurnPipeline
     private readonly CapabilityGapAdvisor _advisor;
     private readonly IOptions<InoOptions> _options;
     private readonly TimeProvider _time;
+    private readonly ISoftwareContractDispatcher? _contractDispatcher;
+    private readonly IGrainSignalSink? _signalSink;
 
     public ResonanceTurnPipeline(
         CognitiveTurnPreflight preflight,
         CapabilityGapAdvisor advisor,
         IOptions<InoOptions> options,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        ISoftwareContractDispatcher? contractDispatcher = null,
+        IGrainSignalSink? signalSink = null)
     {
         _preflight = preflight ?? throw new ArgumentNullException(nameof(preflight));
         _advisor = advisor ?? throw new ArgumentNullException(nameof(advisor));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _time = time ?? TimeProvider.System;
+        _contractDispatcher = contractDispatcher;
+        _signalSink = signalSink;
     }
 
     public async Task<ResonanceTurnResult> ExecuteTurnAsync(
@@ -82,19 +91,32 @@ public sealed class ResonanceTurnPipeline
         string replyText;
         string? modelId;
         bool usedFastPath;
+        string[] toolsCalled = [];
+        var dispatcher = request.ContractDispatcher ?? _contractDispatcher;
 
         if (request.ChatClient is not null)
         {
+            SoftwareContractToolset? toolset = dispatcher is not null
+                ? new SoftwareContractToolset(dispatcher, request.BrainId)
+                : null;
+            var chatOptions = toolset is not null
+                ? new ChatOptions { Tools = toolset.BuildTools() }
+                : null;
+
+            IChatClient innerClient = toolset is not null
+                ? new FunctionInvokingChatClient(request.ChatClient)
+                : request.ChatClient;
             using var fastPathClient = new SystemOneFastPathChatClient(
-                request.ChatClient,
+                innerClient,
                 preflightResult,
                 opts.EnableSystemOneFastPath);
             var response = await fastPathClient
-                .GetResponseAsync(messages, cancellationToken: cancellationToken)
+                .GetResponseAsync(messages, chatOptions, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             replyText = response.Text ?? string.Empty;
             modelId = response.ModelId;
             usedFastPath = fastPathClient.UsedSystemOneFastPath;
+            toolsCalled = toolset?.ToolsCalled ?? [];
         }
         else if (opts.EnableSystemOneFastPath && preflightResult.CanUseSystemOneFastPath && preflightResult.FastPathReply is not null)
         {
@@ -120,8 +142,23 @@ public sealed class ResonanceTurnPipeline
             await request.Conversation.CompleteReplyAsync(replyId, cancellationToken).ConfigureAwait(false);
         }
 
+        var turnId = Guid.NewGuid().ToString("N");
+        var combinedSkills = toolsCalled.Length == 0
+            ? preflightResult.ActiveSkillIds
+            : [.. preflightResult.ActiveSkillIds, .. toolsCalled];
+
+        if (_signalSink is not null)
+        {
+            var source = new NeuronId(new BrainId(request.BrainId), "ai.ask", "default");
+            await _signalSink.PublishAsync(
+                source,
+                new InoTurnCompletedSignal(turnId, request.BrainId, replyText, toolsCalled),
+                ephemeral: false,
+                ct: cancellationToken).ConfigureAwait(false);
+        }
+
         var receipt = new GiTurnReceipt(
-            TurnId: Guid.NewGuid().ToString("N"),
+            TurnId: turnId,
             TimestampUtc: _time.GetUtcNow(),
             UsedSystemOneFastPath: usedFastPath,
             ExecutionPath: usedFastPath ? "system-1-fast-path" : "system-2-assisted",
@@ -134,7 +171,7 @@ public sealed class ResonanceTurnPipeline
             WokenZettelIds: preflightResult.WokenZettelIds,
             StoredEntityIds: [],
             EstimatedTokensOffloaded: usedFastPath ? Math.Max(256, replyText.Length / 4) : 0,
-            ActiveSkillIds: preflightResult.ActiveSkillIds,
+            ActiveSkillIds: combinedSkills,
             OutcomeStatus: "Completed",
             TriggeredRecompile: false,
             AutoCompileVersion: 1);

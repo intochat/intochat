@@ -9,18 +9,18 @@ using Orleans.Runtime;
 
 namespace IntoChat.UI;
 
-public abstract class AggregateGrainBase : Neuron, IInMemoryGrainAttachable
+public abstract class AggregateGrainBase : Grain, IInMemoryGrainAttachable
 {
     private NeuronId? _inMemoryId;
     private IServiceProvider? _inMemoryServices;
     private NeuronId? _parsedId;
     private IBrain? _brain;
 
-    protected new bool IsAttached => _inMemoryServices is not null || GrainContext is not null;
+    protected bool IsAttached => _inMemoryServices is not null || GrainContext is not null;
 
-    protected new IServiceProvider Services => _inMemoryServices ?? base.Services;
+    protected IServiceProvider Services => _inMemoryServices ?? base.ServiceProvider;
 
-    protected new NeuronId Id
+    protected NeuronId Id
     {
         get
         {
@@ -51,7 +51,7 @@ public abstract class AggregateGrainBase : Neuron, IInMemoryGrainAttachable
 
     protected Caller? Caller => Services.GetService<ICallerAmbient>()?.Current;
 
-    protected new TimeProvider Clock => Services.GetService<TimeProvider>() ?? TimeProvider.System;
+    protected TimeProvider Clock => Services.GetService<TimeProvider>() ?? TimeProvider.System;
 
     void IInMemoryGrainAttachable.AttachInMemory(NeuronId id, IServiceProvider services)
     {
@@ -113,7 +113,7 @@ public abstract class AggregateGrainBase : Neuron, IInMemoryGrainAttachable
     protected bool Implements<TContract>(NeuronId id) where TContract : class
         => id.Brain == Id.Brain && ContractGrainBridge.IsRegistered<TContract>(id.Type);
 
-    protected new T Get<T>(NeuronId id) where T : class
+    protected T Get<T>(NeuronId id) where T : class
     {
         if (id.Brain != Id.Brain)
         {

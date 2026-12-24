@@ -36,11 +36,11 @@ internal sealed partial class InstalledAppsNeuron(
     INeuronProxies? proxies = null,
     IBrainObserver? observer = null,
     IConfiguration? configuration = null,
-    ICallerAmbient? callerAmbient = null) : Neuron, IInstalledApps
+    ICallerAmbient? callerAmbient = null) : IInstalledApps
 {
     private readonly AppVisibilityPolicy _visibility = new(configuration);
 
-    public new NeuronId Id => id;
+    public NeuronId Id => id;
 
     public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
         => EmptySignals();

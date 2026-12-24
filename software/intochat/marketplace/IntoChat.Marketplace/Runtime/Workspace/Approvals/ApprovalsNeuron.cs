@@ -33,11 +33,11 @@ public sealed class ApprovalsNeuron(
     ISynapseHost? synapseHost = null,
     CallerAuthority? edge = null,
     ICallerAmbient? callerAmbient = null,
-    TimeProvider? clock = null) : Neuron, IApprovals
+    TimeProvider? clock = null) : IApprovals
 {
     private const string InstallPlanPrefix = "install:";
 
-    public new NeuronId Id => id;
+    public NeuronId Id => id;
 
     public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
         => EmptySignals();
