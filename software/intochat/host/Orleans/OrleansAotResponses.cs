@@ -51,8 +51,8 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Modules.AI.Models.Tier>(services);
         AddEnum<IntoChat.Modules.AI.Models.ModelRole>(services);
         AddEnum<IntoChat.Modules.AI.Voice.TranscriptionFormats>(services);
-        AddEnum<IntoChat.Jobs.JobStatus>(services);
-        AddNullableValue<IntoChat.Jobs.JobStatus>(services);
+        AddEnum<IntoChat.Sdk.Wire.WorkStatus>(services);
+        AddNullableValue<IntoChat.Sdk.Wire.WorkStatus>(services);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]
@@ -169,7 +169,7 @@ internal static partial class OrleansAotResponses
         Add<IntoChat.Modules.AI.Resonance.GiTurnReceipt>(services);
         Add<IntoChat.Modules.AI.Resonance.GiTurnReceipt[]>(services);
         Add<IntoChat.Modules.AI.Decisions.DecisionOutcomeResult>(services);
-        Add<IntoChat.Jobs.Job>(services);
-        Add<IntoChat.Jobs.Job[]>(services);
+        Add<IntoChat.Signals.WorkUpdated>(services);
+        Add<IntoChat.Signals.WorkUpdated[]>(services);
     }
 }

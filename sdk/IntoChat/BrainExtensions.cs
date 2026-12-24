@@ -16,13 +16,13 @@ public static class BrainExtensions
     extension(IBrain brain)
     {
         public T Get<T>() where T : class
-            => RequireBridge(brain).Get<T>();
+            => brain is IBrainContractBridge bridge ? bridge.Get<T>() : brain.Get<T>("");
 
         public T Get<T>(string key) where T : class
-            => RequireBridge(brain).Get<T>(key);
+            => brain is IBrainContractBridge bridge ? bridge.Get<T>(key) : NeuronProxies.Create<T>(brain, new NeuronId(brain.Id, typeof(T).Name, key));
 
         public T Get<T>(NeuronId id) where T : class
-            => RequireBridge(brain).Get<T>(id);
+            => brain is IBrainContractBridge bridge ? bridge.Get<T>(id) : NeuronProxies.Create<T>(brain, id);
 
         public ValueTask<CauseId> Publish<TSignal>(TSignal signal, CancellationToken ct = default)
             where TSignal : Signal

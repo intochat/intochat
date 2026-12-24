@@ -7,7 +7,7 @@
   "icon": "code-2",
   "category": "Engineering",
   "requiredEntityContracts": [
-    "jobs.tracker",
+    "ino.work-radar",
     "ai.llm",
     "ai.ask",
     "passenger.ide",

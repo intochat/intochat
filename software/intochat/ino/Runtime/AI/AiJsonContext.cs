@@ -56,9 +56,9 @@ internal sealed partial class AiModulePascalJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(PortableKnowledgeGraph))]
 [JsonSerializable(typeof(GiReadinessSnapshot))]
 [JsonSerializable(typeof(KnotObservation[]))]
-[JsonSerializable(typeof(IntoChat.Jobs.Job))]
-[JsonSerializable(typeof(IntoChat.Jobs.Job[]))]
-[JsonSerializable(typeof(IntoChat.Jobs.JobStatus))]
+[JsonSerializable(typeof(IntoChat.Signals.WorkUpdated))]
+[JsonSerializable(typeof(IntoChat.Signals.WorkUpdated[]))]
+[JsonSerializable(typeof(IntoChat.Sdk.Wire.WorkStatus))]
 [JsonSerializable(typeof(Dictionary<string, string>), TypeInfoPropertyName = "DictionaryStringString")]
 [JsonSerializable(typeof(string[]))]
 internal sealed partial class AiModuleWebJsonContext : JsonSerializerContext;

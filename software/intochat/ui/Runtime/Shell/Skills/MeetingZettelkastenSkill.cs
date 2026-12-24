@@ -55,7 +55,8 @@ internal static class MeetingZettelkastenSkill
         using DigitalBrain;
         using IntoChat.Chat;
         using IntoChat.Graph;
-        using IntoChat.Jobs;
+        using IntoChat.Sdk.Wire;
+        using IntoChat.Signals;
         using IntoChat.Modules.AI.Resonance;
 
         await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
@@ -65,15 +66,15 @@ internal static class MeetingZettelkastenSkill
             if (target is not ("meeting-zettelkasten" or "intochat/meeting-zettelkasten" or "call-summary" or "codebase-onboarding")) { continue; }
 
             var text = string.IsNullOrWhiteSpace(req.Text) ? "Distill session knowledge" : req.Text.Trim();
-            var runId = JobId.From("meeting.distiller", $"{target}:{req.EntryId.Value}").Value;
-            var jobs = Brain.Get<IJobTracker>();
-            await jobs.Start(runId, "meeting.distiller", $"Distill {target}", totalSteps: 2, ct: ct);
+            var runId = WorkUpdated.IdFor("meeting.distiller", $"{target}:{req.EntryId.Value}");
+            var title = $"Distill {target}";
+            await Brain.SendAsync(new WorkUpdated(runId, "meeting.distiller", title, WorkStatus.Running, 0, 2), ct);
             var field = Brain.Get<IResonanceField>();
 
             if (target == "codebase-onboarding")
             {
                 var xray = await field.StartProjectXRay(text, "Codebase onboarding knowledge pack", 256, queueTeacherDistillation: false, ct);
-                await jobs.Complete(runId, ct: ct);
+                await Brain.SendAsync(new WorkUpdated(runId, "meeting.distiller", title, WorkStatus.Completed, 2, 2), ct);
                 await Brain.SendAsync(new PostChatAssistantReply(
                     ChatDefaults.KeyOf(req.Id),
                     "ino",
@@ -93,7 +94,7 @@ internal static class MeetingZettelkastenSkill
                     1.22f,
                     text),
                 ct);
-            await jobs.Complete(runId, ct: ct);
+            await Brain.SendAsync(new WorkUpdated(runId, "meeting.distiller", title, WorkStatus.Completed, 2, 2), ct);
             await Brain.SendAsync(new PostChatAssistantReply(
                 ChatDefaults.KeyOf(req.Id),
                 "ino",

@@ -11,7 +11,6 @@ using IntoChat.CiRunners;
 using IntoChat.Kernel.Mcp.Tools;
 using IntoChat.Kernel.Sandbox;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Jobs;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
 using IntoChat.UI.Protocol;
@@ -80,9 +79,9 @@ internal sealed record RelateQueryWireRequest(string? Cypher, Dictionary<string,
 [JsonSerializable(typeof(IntoChat.Kernel.RuntimeShutdownEndpoints.RuntimeShutdownPayload))]
 [JsonSerializable(typeof(McpOrchestrationAwaitResult))]
 [JsonSerializable(typeof(McpChatTurnAwaitResult))]
-[JsonSerializable(typeof(Job))]
-[JsonSerializable(typeof(Job[]))]
-[JsonSerializable(typeof(JobStatus))]
+[JsonSerializable(typeof(IntoChat.Signals.WorkUpdated))]
+[JsonSerializable(typeof(IntoChat.Signals.WorkUpdated[]))]
+[JsonSerializable(typeof(IntoChat.Sdk.Wire.WorkStatus))]
 [JsonSerializable(typeof(GiTurnReceipt))]
 [JsonSerializable(typeof(GiTurnReceipt[]))]
 [JsonSerializable(typeof(DecisionOutcomeResult))]

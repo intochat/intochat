@@ -2,7 +2,9 @@ using System.ComponentModel;
 using System.Diagnostics;
 using IntoChat.Chat;
 using IntoChat.Host.Runtime;
-using IntoChat.Jobs;
+using IntoChat.Modules.AI;
+using IntoChat.Sdk.Wire;
+using IntoChat.Signals;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Models;
@@ -16,7 +18,7 @@ namespace IntoChat.Kernel.Mcp.Tools;
 
 public sealed partial record McpOrchestrationAwaitResult(
     string OrchestrationId, string Phase, bool Settled, bool TimedOut, int DoneTasks, int TotalTasks,
-    string? Error, string? BlockedQuestion, long ElapsedMs, Job? Snapshot);
+    string? Error, string? BlockedQuestion, long ElapsedMs, WorkUpdated? Snapshot);
 
 public sealed partial record McpChatTurnAwaitResult(
     string ThreadId, string? RunId, string Status, bool Settled, bool TimedOut, string ReplyText,
@@ -45,8 +47,8 @@ internal sealed partial class ReactiveWaitTools(
             ArgumentException.ThrowIfNullOrWhiteSpace(orchestrationId);
             var cleanId = orchestrationId.Trim();
             var stamp = Stamp(OrchestrationAwaitName);
-            var jobs = brain.Get<IJobTracker>(new NeuronId(stamp.Brain, "jobs.tracker", IJobTracker.DefaultKey));
-            var result = await AwaitOrchestrationCoreAsync(jobs, watch, cleanId, timeoutSeconds, stopOnBlocked, Logger, cancellationToken).ConfigureAwait(false);
+            var radar = brain.Get<IWorkRadar>(new NeuronId(stamp.Brain, "ino.work-radar", IWorkRadar.DefaultKey));
+            var result = await AwaitOrchestrationCoreAsync(radar, watch, cleanId, timeoutSeconds, stopOnBlocked, Logger, cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(result, KernelMcpJsonContext.Default.McpOrchestrationAwaitResult);
         });
 
@@ -91,21 +93,21 @@ internal sealed partial class ReactiveWaitTools(
         });
 
     internal static async Task<McpOrchestrationAwaitResult> AwaitOrchestrationCoreAsync(
-        IJobTracker jobs, ISignalWatch watch, string orchestrationId, int timeoutSeconds, bool stopOnBlocked, ILogger logger, CancellationToken ct)
+        IWorkRadar radar, ISignalWatch watch, string orchestrationId, int timeoutSeconds, bool stopOnBlocked, ILogger logger, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
-        return await ReactiveWaitCore.AwaitSignalStreamAsync<JobUpdated, McpOrchestrationAwaitResult>(
-            jobs, watch, timeoutSeconds,
-            sig => string.Equals(sig.Job.Id, orchestrationId, StringComparison.Ordinal),
+        return await ReactiveWaitCore.AwaitSignalStreamAsync<WorkUpdated, McpOrchestrationAwaitResult>(
+            radar, watch, timeoutSeconds,
+            sig => string.Equals(sig.WorkId, orchestrationId, StringComparison.Ordinal),
             _ => Task.FromResult<McpOrchestrationAwaitResult?>(null),
             async waitCt =>
             {
-                var snap = await jobs.Get(orchestrationId, waitCt).ConfigureAwait(false)
-                    ?? throw new KeyNotFoundException($"Job '{orchestrationId}' was not found.");
+                var snap = await radar.Get(orchestrationId, waitCt).ConfigureAwait(false)
+                    ?? throw new KeyNotFoundException($"Work '{orchestrationId}' was not found.");
                 return IsOrchestrationSettled(snap, stopOnBlocked) ? ToOrchestrationResult(snap, true, false, sw.ElapsedMilliseconds) : null;
             },
-            async (elapsed, token) => BuildOrchestrationFallback(await jobs.Get(orchestrationId, token).ConfigureAwait(false), orchestrationId, stopOnBlocked, true, elapsed, "Timed out waiting for job."),
-            async (elapsed, token) => BuildOrchestrationFallback(await jobs.Get(orchestrationId, token).ConfigureAwait(false), orchestrationId, stopOnBlocked, false, elapsed, "Signal stream ended."),
+            async (elapsed, token) => BuildOrchestrationFallback(await radar.Get(orchestrationId, token).ConfigureAwait(false), orchestrationId, stopOnBlocked, true, elapsed, "Timed out waiting for work."),
+            async (elapsed, token) => BuildOrchestrationFallback(await radar.Get(orchestrationId, token).ConfigureAwait(false), orchestrationId, stopOnBlocked, false, elapsed, "Signal stream ended."),
             ex => Warn_watching_OrchestrationChanged_signals(logger, ex),
             ct).ConfigureAwait(false);
     }
@@ -146,11 +148,11 @@ internal sealed partial class ReactiveWaitTools(
         return new ChatThreadHandle(services, convId);
     }
 
-    private static bool IsOrchestrationSettled(Job snap, bool haltOnBlocked)
-        => snap.IsTerminal || (haltOnBlocked && snap.IsWaitingInput);
+    private static bool IsOrchestrationSettled(WorkUpdated snap, bool haltOnBlocked)
+        => WorkRadarState.IsTerminal(snap.Status) || (haltOnBlocked && snap.Status == WorkStatus.WaitingInput);
 
     private static McpOrchestrationAwaitResult BuildOrchestrationFallback(
-        Job? latest, string orchestrationId, bool stopOnBlocked, bool timedOut, long elapsedMs, string missingReason)
+        WorkUpdated? latest, string orchestrationId, bool stopOnBlocked, bool timedOut, long elapsedMs, string missingReason)
     {
         if (latest is not null && IsOrchestrationSettled(latest, stopOnBlocked)) { return ToOrchestrationResult(latest, settled: true, timedOut: false, elapsedMs); }
         return latest is not null
@@ -203,8 +205,11 @@ internal sealed partial class ReactiveWaitTools(
             : [];
     }
 
-    private static McpOrchestrationAwaitResult ToOrchestrationResult(Job snap, bool settled, bool timedOut, long elapsedMs)
-        => new(snap.Id, snap.Status.ToString().ToLowerInvariant(), settled, timedOut, snap.DoneSteps, snap.TotalSteps, snap.Error, snap.Prompt, elapsedMs, snap);
+    private static McpOrchestrationAwaitResult ToOrchestrationResult(WorkUpdated snap, bool settled, bool timedOut, long elapsedMs)
+        => new(snap.WorkId, snap.Status.ToString().ToLowerInvariant(), settled, timedOut, snap.Done, snap.Total,
+            snap.Status is WorkStatus.Failed or WorkStatus.Cancelled ? snap.Detail : null,
+            snap.Status == WorkStatus.WaitingInput ? snap.Detail : null,
+            elapsedMs, snap);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "watching OrchestrationChanged signals in orchestration_await")]
     private static partial void Warn_watching_OrchestrationChanged_signals(ILogger logger, Exception exception);

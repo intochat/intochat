@@ -1,7 +1,8 @@
 using System.Text.Json;
 using IntoChat.Chat;
 using IntoChat.Graph;
-using IntoChat.Jobs;
+using IntoChat.Sdk.Wire;
+using IntoChat.Signals;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.ArtCraft;
@@ -58,15 +59,15 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         : routed.Text.Trim();
 
     var (archetype, width, height) = ResolveArchetype(brief);
-    var runId = JobId.From("intochat/lottie-creator", $"{archetype}:{routed.EntryId.Value}").Value;
-    var jobs = Brain.Get<IJobTracker>();
-    await jobs.Start(runId, "intochat/lottie-creator", $"Lottie Creator ({archetype})", totalSteps: 4, ct: ct);
+    var runId = WorkUpdated.IdFor("intochat/lottie-creator", $"{archetype}:{routed.EntryId.Value}");
+    var title = $"Lottie Creator ({archetype})";
+    await Brain.SendAsync(new WorkUpdated(runId, "intochat/lottie-creator", title, WorkStatus.Running, 0, 4), ct);
 
     var plan = await Brain.Get<ILLM>().Ask(
         $"Design a {width}x{height} @ 60fps {archetype} .lottie animation plan for EffectCraft (comp.new + batch commands + file.exportLottie) for: {brief}",
         "You are @lottie-creator. Produce a concise layer breakdown, palette, and 60fps EffectCraft batch animation spec.",
         cancellationToken: ct);
-    await jobs.Progress(runId, doneSteps: 1, ct: ct);
+    await Brain.SendAsync(new WorkUpdated(runId, "intochat/lottie-creator", title, WorkStatus.Running, 1, 4), ct);
 
     var studio = Brain.Get<IArtCraftStudio>();
     await studio.Open("effectcraft", ct);
@@ -104,7 +105,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         },
         JsonSerializerOptions.Web);
     var batchResult = await studio.RunTool("effectcraft", "batch", batchArgs, ct);
-    await jobs.Progress(runId, doneSteps: 2, ct: ct);
+    await Brain.SendAsync(new WorkUpdated(runId, "intochat/lottie-creator", title, WorkStatus.Running, 2, 4), ct);
 
     var exportArgs = JsonSerializer.Serialize(
         new
@@ -135,6 +136,6 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
             Summary: summary),
         ct);
 
-    _ = allOk ? await jobs.Complete(runId, summary, ct) : await jobs.Fail(runId, summary, ct);
+    await Brain.SendAsync(new WorkUpdated(runId, "intochat/lottie-creator", title, allOk ? WorkStatus.Completed : WorkStatus.Failed, allOk ? 4 : 2, 4, summary), ct);
     await Brain.SendAsync(new PostChatAssistantReply(ChatDefaults.KeyOf(routed.Id), "lottie-creator", summary), ct);
 }

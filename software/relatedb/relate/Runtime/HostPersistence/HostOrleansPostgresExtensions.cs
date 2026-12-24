@@ -89,7 +89,6 @@ public static class HostOrleansPostgresExtensions
             _ = services.Replace(ServiceDescriptor.Singleton<IResourceGrantStore>(new PostgresResourceGrantStore(dataSource)));
             _ = services.Replace(ServiceDescriptor.Singleton<IBrainPersistenceStore>(new PostgresBrainPersistenceStore(dataSource)));
             _ = services.Replace(ServiceDescriptor.Singleton<IntoChat.Chat.IConversationStore>(new PostgresConversationStore(dataSource)));
-            _ = services.Replace(ServiceDescriptor.Singleton<IntoChat.Jobs.IJobStore>(new PostgresJobStore(dataSource)));
             foreach (var name in SharedStorageNames)
             {
                 _ = services.AddKeyedSingleton<IGrainStorage>(

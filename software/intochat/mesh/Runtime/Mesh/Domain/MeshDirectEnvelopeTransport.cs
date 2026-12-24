@@ -1,5 +1,5 @@
 using IntoChat.Capabilities.Mesh;
-using IntoChat.Invocation;
+using IntoChat.Relay;
 using IntoChat.Host.Mesh;
 
 namespace IntoChat.Mesh.Domain;

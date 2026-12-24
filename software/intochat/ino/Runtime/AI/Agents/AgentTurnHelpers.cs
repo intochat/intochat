@@ -1,7 +1,8 @@
 using System.Text;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Inference;
-using IntoChat.Jobs;
+using IntoChat.Sdk.Wire;
+using IntoChat.Signals;
 using IntoChat.Modules.AI.Models;
 
 namespace IntoChat.Modules.AI.Agents;
@@ -95,16 +96,16 @@ internal static class AgentTurnHelpers
         return prompt;
     }
 
-    internal static string FormatOrchestrationsRadar(Job[] items)
+    internal static string FormatOrchestrationsRadar(WorkUpdated[] items)
     {
         if (items.Length == 0) { return string.Empty; }
-        var sb = new StringBuilder().AppendLine("Active jobs:");
+        var sb = new StringBuilder().AppendLine("Active work:");
         foreach (var j in items.Take(8))
         {
-            sb.AppendLine($"- [{j.Id}] {j.Status}: {j.Title} [{j.DoneSteps}/{j.TotalSteps}]");
-            if (j.IsWaitingInput && !string.IsNullOrWhiteSpace(j.Prompt))
+            sb.AppendLine($"- [{j.WorkId}] {j.Status}: {j.Title} [{j.Done}/{j.Total}]");
+            if (j.Status == WorkStatus.WaitingInput && !string.IsNullOrWhiteSpace(j.Detail))
             {
-                sb.AppendLine($"  * WAITING: {j.Prompt}");
+                sb.AppendLine($"  * WAITING: {j.Detail}");
             }
         }
         return sb.ToString().Trim();
