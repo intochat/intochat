@@ -62,9 +62,9 @@ public sealed class AppTokenScopingFacts
         Assert.DoesNotContain(contracts, c => c.FullName == typeof(IApprovals).FullName);
 
         // Real OS contracts (github.repo, ai.memory) are discoverable and filterable by alias.
-        var scoped = ContractCatalog.Discover(filterAliases: ["github.repo", "ai.memory"]);
+        var scoped = ContractCatalog.Discover(filterAliases: ["github.repo", IBrainMemory.NeuronType]);
         Assert.Contains(scoped, c => c.FullName == typeof(IGitHubRepo).FullName);
-        Assert.Contains(scoped, c => c.FullName == typeof(IMemory).FullName);
+        Assert.Contains(scoped, c => c.FullName == typeof(IBrainMemory).FullName);
         Assert.DoesNotContain(scoped, c => c.FullName == typeof(IFiles).FullName);
     }
 
@@ -123,14 +123,14 @@ public sealed class AppTokenScopingFacts
     public async Task SandboxEdgeEndpointsRejectsOutOfScopeContractsWith403AndAllowsGrantedScope()
     {
         var tokens = CreateTokens();
-        var token = tokens.IssueScoped(new BrainId("brain-scope"), "orch-run-1", ["github.repo", "ai.memory"]);
+        var token = tokens.IssueScoped(new BrainId("brain-scope"), "orch-run-1", ["github.repo", IBrainMemory.NeuronType]);
         Assert.True(tokens.TryVerify(token, out var identity));
         Assert.NotNull(identity);
 
         // In-scope contracts pass scope enforcement.
-        SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(IMemory).FullName!);
+        SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(IBrainMemory).FullName!);
         SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(IGitHubRepo).FullName!);
-        SandboxEdgeEndpoints.EnforceTokenScope(identity, "ai.memory");
+        SandboxEdgeEndpoints.EnforceTokenScope(identity, IBrainMemory.NeuronType);
         SandboxEdgeEndpoints.EnforceTokenScope(identity, "github.repo");
 
         // Out-of-scope contracts are rejected with 403 Forbidden by InvokeEdgeAsync.
@@ -162,7 +162,7 @@ public sealed class AppTokenScopingFacts
         Assert.True(tokens.TryVerify(emptyToken, out var emptyIdentity));
         var emptyOutcome = await SandboxEdgeEndpoints.InvokeEdgeAsync(
             emptyIdentity!,
-            new SandboxInvokeRequest(typeof(IMemory).FullName!, nameof(IMemory.Read), null, "[]"),
+            new SandboxInvokeRequest(typeof(IBrainMemory).FullName!, nameof(IBrainMemory.SearchMemory), null, "[]"),
             services,
             TestContext.Current.CancellationToken);
         Assert.Equal(StatusCodes.Status403Forbidden, emptyOutcome.StatusCode);

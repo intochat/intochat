@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using InoMemory = IntoChat.Modules.AI.Memory.IMemory;
 using IntoChat.Modules.Apps.Approvals;
 using IntoChat.Contracts;
 
@@ -64,7 +63,6 @@ public sealed class AuthorityMetadataParityFacts
         // Contracts scripts legitimately use stay outside the authority set (Ai.Memory is script-facing via ai.memory).
         Type[] ordinary =
         [
-            typeof(InoMemory),
             typeof(IntoChat.Modules.AI.Memory.IBrainMemory),
             typeof(IntoChat.Modules.Web.IWebSearch),
             typeof(IntoChat.Modules.AI.Agents.IAgentAsk),

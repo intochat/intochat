@@ -7,9 +7,11 @@ namespace IntoChat.Modules.AI.Memory;
 [Neuron(IBrainMemory.NeuronType), StatelessNeuron]
 internal sealed class BrainMemoryNeuron(
     IMemoryStore? store = null,
-    IMemoryEmbedder? embedder = null) : Neuron, IBrainMemory
+    IMemoryEmbedder? embedder = null,
+    IMemoryScopeAuthorizer? authorizer = null) : Neuron, IBrainMemory
 {
     private readonly IMemoryStore _store = store ?? new IntoChat.Persistence.Memory.InMemoryMemoryStore();
+    private readonly IMemoryScopeAuthorizer _authorizer = authorizer ?? new OwnerOnlyMemoryScopeAuthorizer();
 
     public async Task<BrainMemoryHit[]> SearchMemory(
         string query, string? person = null, string? fromIso = null, string? toIso = null, int limit = 8, CancellationToken ct = default)

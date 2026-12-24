@@ -95,7 +95,7 @@ public sealed class RelateGraphReadFacts
     }
 
     [Theory]
-    [InlineData(typeof(IPersonalMemory), "main")]
+    [InlineData(typeof(IBrainMemory), "main")]
     [InlineData(typeof(IBehaviorAuthoring), "main")]
     [InlineData(typeof(ILiveChartWriter), "default")]
     [InlineData(typeof(IRelateGraphRead), "default")]

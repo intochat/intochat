@@ -19,7 +19,7 @@ public sealed class BrainAndPresenceFacts
     {
         using var brain = new Brain("facts", new Uri("http://127.0.0.1:9"), "owner");
 
-        Assert.Equal(IMemory.DefaultKey, TargetOf(brain.Get<IMemory>()).Key);
+        Assert.Equal(IBrainMemory.DefaultKey, TargetOf(brain.Get<IBrainMemory>()).Key);
         Assert.Equal(ITasks.DefaultKey, TargetOf(brain.Get<ITasks>()).Key);
     }
 

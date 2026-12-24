@@ -77,16 +77,6 @@ namespace IntoChat.Apps.Settings;
 [JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class SettingsJson : JsonSerializerContext;
 
-internal sealed record FullMemoryExportBundle(
-    long Revision,
-    MemoryNote[] Notes,
-    MemoryFact[] Facts,
-    MemoryEpisode[] Episodes,
-    MemoryGraphEdge[] Edges,
-    MemoryCatalogHeader[] GrainEntries);
-
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true)]
-[JsonSerializable(typeof(MemorySnapshot))]
-[JsonSerializable(typeof(FullMemoryExportBundle))]
 [JsonSerializable(typeof(BrainMemoryHit[]))]
 internal sealed partial class SettingsMemoryJson : JsonSerializerContext;

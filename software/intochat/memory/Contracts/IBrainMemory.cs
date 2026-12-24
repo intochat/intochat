@@ -19,6 +19,11 @@ public sealed record BrainMemoryDetail(
     [property: Id(0)] string Id, [property: Id(1)] string Kind, [property: Id(2)] string Title,
     [property: Id(3)] string Body, [property: Id(4)] string[] Decisions, [property: Id(5)] string[] ActionItems);
 
+[GenerateSerializer, Alias("ai.brain-memory.person-brief")]
+public sealed record PersonBriefResult(
+    [property: Id(0)] string Name, [property: Id(1)] string? Email, [property: Id(2)] string? Organization,
+    [property: Id(3)] int SharedMeetingCount, [property: Id(4)] string[] RecentMeetings, [property: Id(5)] string[] OpenCommitments);
+
 [NeuronAlias(NeuronType), DefaultNeuronType(NeuronType), DefaultNeuronKey(DefaultKey)]
 [MemoryScoped]
 [Description("Unified brain memory: search episodes/calls/meetings/facts, open memory details, save facts or standing rules, manage working notes, and fetch collaborator briefs.")]
