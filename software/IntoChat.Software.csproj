@@ -73,9 +73,19 @@
     <None Include="intochat/chat/Features/**/*.feature.cs" />
     <Compile Remove="intochat/ui/Runtime/Shell/Experiences/**/*.cs" />
     <Compile Remove="intochat/ui/Runtime/Shell/Skills/Scripts/lottie-creator.cs" />
+    <Compile Remove="intochat/calculator/scripts/**/*.cs" />
+    <Compile Remove="intochat/tasks/scripts/**/*.cs" />
+    <Compile Remove="intochat/data-studio/scripts/**/*.cs" />
+    <Compile Remove="intochat/markdraw/scripts/**/*.cs" />
+    <Compile Remove="intochat/spaces/scripts/**/*.cs" />
     <EmbeddedResource Include="intochat/ino/Runtime/AI/Prompts/ConstitutionZettels.json" LogicalName="IntoChat.Modules.AI.Prompts.ConstitutionZettels.json" />
     <EmbeddedResource Include="intochat/ui/Runtime/Shell/Experiences/**/*.cs" />
     <EmbeddedResource Include="intochat/ui/Runtime/Shell/Skills/Scripts/lottie-creator.cs" />
+    <EmbeddedResource Include="intochat/calculator/scripts/**/*.cs" />
+    <EmbeddedResource Include="intochat/tasks/scripts/**/*.cs" />
+    <EmbeddedResource Include="intochat/data-studio/scripts/**/*.cs" />
+    <EmbeddedResource Include="intochat/markdraw/scripts/**/*.cs" />
+    <EmbeddedResource Include="intochat/spaces/scripts/**/*.cs" />
     <EmbeddedResource Include="intochat/ui/Runtime/Shell/Skills/lottie-creator.feature" />
     <EmbeddedResource Include="intochat/marketplace/Runtime/Workspace/Endpoints/Assets/**" Condition="Exists('intochat/marketplace/Runtime/Workspace/Endpoints/Assets')" />
     <EmbeddedResource Include="intochat/marketplace/Runtime/Workspace/UI/Controls/CanvasSchema.json" Condition="Exists('intochat/marketplace/Runtime/Workspace/UI/Controls/CanvasSchema.json')" />
