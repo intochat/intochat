@@ -40,6 +40,7 @@
     <Project Path="software/relatedb/relate/IntoChat.Data/IntoChat.Data.csproj" />
     <Project Path="software/intochat/memory/IntoChat.Memory/IntoChat.Memory.csproj" />
     <Project Path="software/intochat/knowledge/IntoChat.Knowledge/IntoChat.Knowledge.csproj" />
+    <Project Path="software/intochat/ino/IntoChat.Ino/IntoChat.Ino.csproj" />
     <Project Path="software/intochat/shell-apps/IntoChat.ShellApps/IntoChat.ShellApps.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -50,6 +51,8 @@
     <Project Path="software/intochat/memory/IntoChat.Memory.Tests.Unit/IntoChat.Memory.Tests.Unit.csproj" />
     <Project Path="software/intochat/knowledge/IntoChat.Knowledge.Tests.Integration/IntoChat.Knowledge.Tests.Integration.csproj" />
     <Project Path="software/intochat/knowledge/IntoChat.Knowledge.Tests.Unit/IntoChat.Knowledge.Tests.Unit.csproj" />
+    <Project Path="software/intochat/ino/IntoChat.Ino.Tests.Integration/IntoChat.Ino.Tests.Integration.csproj" />
+    <Project Path="software/intochat/ino/IntoChat.Ino.Tests.Unit/IntoChat.Ino.Tests.Unit.csproj" />
     <Project Path="software/intochat/shell-apps/IntoChat.ShellApps.Tests.Unit/IntoChat.ShellApps.Tests.Unit.csproj" />
     <Project Path="tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj" />
     <Project Path="tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj" />
