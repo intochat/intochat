@@ -1,5 +1,6 @@
 using IntoChat.Chat.Contracts;
 using IntoChat.Invocation;
+using IntoChat.Modules.AI.Conversations;
 using IntoChat.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +28,10 @@ public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>
         [
             typeof(ChatShelfNeuron),
             typeof(ConversationNeuron),
+        ],
+        TopologySeeds =
+        [
+            ChatTopologySeed.Shared,
         ],
     };
 

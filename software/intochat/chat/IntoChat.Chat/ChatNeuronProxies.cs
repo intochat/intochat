@@ -20,15 +20,30 @@ internal static class ChatNeuronProxies
         NeuronProxies.Register<IConversation>(static (brain, id) => new ConversationProxy(brain, id, Stores.GetOrCreateValue(brain)));
     }
 
+    private sealed record ProxyShelfState
+    {
+        public Dictionary<string, ChatThreadSummaryDto> Threads { get; init; } = new(StringComparer.Ordinal);
+    }
+
+    private sealed record ProxyConversationState
+    {
+        public long Revision { get; init; }
+        public List<ChatMessageDto> Messages { get; init; } = [];
+        public string? ActiveReplyId { get; init; }
+        public string? ActiveAgentHandle { get; init; }
+        public string ActiveReplyBuffer { get; init; } = string.Empty;
+        public string? ActiveInReplyTo { get; init; }
+    }
+
     private sealed class ChatBrainStore
     {
-        public ConcurrentDictionary<NeuronId, ChatShelfState> Shelves { get; } = new();
-        public ConcurrentDictionary<NeuronId, ConversationState> Conversations { get; } = new();
+        public ConcurrentDictionary<NeuronId, ProxyShelfState> Shelves { get; } = new();
+        public ConcurrentDictionary<NeuronId, ProxyConversationState> Conversations { get; } = new();
     }
 
     private sealed class ChatShelfProxy(IBrain brain, NeuronId id, ChatBrainStore store) : IChatShelf
     {
-        private ChatShelfState Current => store.Shelves.GetOrAdd(id, static _ => new ChatShelfState());
+        private ProxyShelfState Current => store.Shelves.GetOrAdd(id, static _ => new ProxyShelfState());
 
         public Task<ChatThreadSummaryDto[]> ListThreadsAsync(bool includeArchived = false, CancellationToken ct = default)
         {
@@ -164,7 +179,7 @@ internal static class ChatNeuronProxies
 
     private sealed class ConversationProxy(IBrain brain, NeuronId id, ChatBrainStore store) : IConversation
     {
-        private ConversationState Current => store.Conversations.GetOrAdd(id, static _ => new ConversationState());
+        private ProxyConversationState Current => store.Conversations.GetOrAdd(id, static _ => new ProxyConversationState());
 
         public Task<ChatThreadPageDto> ReadPageAsync(long sinceRevision = 0, CancellationToken ct = default)
         {

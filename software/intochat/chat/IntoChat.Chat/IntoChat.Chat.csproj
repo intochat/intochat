@@ -6,13 +6,18 @@
     <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1031;CA1819;IDE0004;IDE0019;IDE0023;IDE0040;IDE0047;IDE0051;IDE0058;IDE0060;IDE0065;IDE0170;IDE0250;IDE0290;IDE0305;MEAI001;MAAI001;ORLEANSEXP005</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
+    <Using Include="IntoChat.Capabilities.Secrets" />
+    <Using Include="IntoChat.Chat.Contracts" />
+    <Using Include="IntoChat.Modules.Apps" />
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
+    <Using Include="System.Text.Json" />
   </ItemGroup>
 
   <ItemGroup>
@@ -22,6 +27,9 @@
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
     <ProjectReference Include="../IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
+    <ProjectReference Include="../../ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
+    <ProjectReference Include="../../memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
+    <ProjectReference Include="../../shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
