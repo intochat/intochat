@@ -2,9 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.Modules.Integrations;
+using IntoChat.Modules.Devices.Link;
+using IntoChat.Sdk.Wire.Cloud;
 
-namespace IntoChat.Modules.Devices.Link;
+namespace IntoChat.Software.IntoChat.Cloud;
 
 internal sealed class CloudIntegrationBroker(CloudClient cloud, DeviceCredentials credentials) : IIntegrationCloudBroker
 {

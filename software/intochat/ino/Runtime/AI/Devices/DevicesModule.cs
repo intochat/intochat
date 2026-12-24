@@ -10,7 +10,6 @@ using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
 using IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 using IntoChat.Modules.Devices.Voice;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Integrations;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -116,7 +115,6 @@ public static class DevicesHosting
         services.TryAddSingleton(static sp => new RelayDeviceChatRoute(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<IntoChat.Host.Machine.MachineId>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<RelayDeviceChatRoute>>()));
         services.TryAddSingleton<IDeviceChatRoute>(static sp => sp.GetRequiredService<RelayDeviceChatRoute>());
         services.TryAddSingleton<ICloudBrainRelayClient>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
-        services.TryAddSingleton<IIntegrationCloudBroker>(static sp => new CloudIntegrationBroker(sp.GetRequiredService<CloudClient>(), sp.GetRequiredService<DeviceCredentials>()));
         services.TryAddSingleton<IRemoteSynapseTunnel>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
         services.TryAddSingleton<IConnectedComputeTransport>(static sp => new RelayConnectedComputeTransport(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<IRemoteSynapseTunnel>(), sp.GetService<IOptionsMonitor<DevicesOptions>>(), sp.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IConnectedComputeRouter>(static sp => new ConnectedComputeRouter(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<IntoChat.Host.Machine.MachineId>(), sp.GetService<IOptionsMonitor<DevicesOptions>>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IConnectedComputeTransport>(), sp.GetRequiredService<ILogger<ConnectedComputeRouter>>()));
