@@ -1,0 +1,43 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "cloud"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Cloud",
+  "description": "IntoChat Cloud control plane (Auth, Billing, Compute, Mesh relay, Organisations, Integrations broker).",
+  "isolation": "HostTrusted",
+  "allowOsNativeFallback": false,
+  "ociImage": "ghcr.io/intochat/cloud-host:latest",
+  "hosting": {
+    "resourceName": "intochat-cloud",
+    "endpoints": [
+      {
+        "name": "https",
+        "targetPort": 8443,
+        "hostPort": null,
+        "scheme": "http"
+      }
+    ],
+    "volumes": [],
+    "explicitStart": true,
+    "optionsSection": "IntoChatOS:Modules:cloud:Options"
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [],
+  "buildRequires": [],
+  "extends": [],
+  "category": "System",
+  "delivery": "NativeBinary",
+  "requiredCapabilities": [],
+  "providedCapabilities": [
+    "cloud.control-plane",
+    "cloud.compute",
+    "cloud.mesh-relay",
+    "cloud.integrations-broker"
+  ],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

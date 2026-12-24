@@ -1,0 +1,24 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "spaces"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Spaces",
+  "description": "Group spaces, shared conversation threads, and member presence signals.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "ISpace"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [
+    "scripts/spaces.cs"
+  ],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}
