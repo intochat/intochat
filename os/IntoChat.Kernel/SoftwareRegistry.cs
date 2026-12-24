@@ -13,7 +13,7 @@ public sealed class KernelSoftwareRegistry(
     IEnumerable<ISettingsContributor> settingsContributors)
 {
     private readonly IReadOnlyList<SoftwareDescriptor> _all =
-        [.. descriptors.GroupBy(static d => d.Id).Select(static g => g.Last()).OrderBy(static d => d.Order).ThenBy(static d => d.Id.FullName, StringComparer.Ordinal)];
+        [.. descriptors.GroupBy(static d => d.Id).Select(static g => g.Last()).OrderBy(static d => d.Id.FullName, StringComparer.Ordinal)];
 
     private readonly IReadOnlyList<ISettingsContributor> _settingsContributors =
         [.. settingsContributors.OrderBy(static c => c.DescribeSettings().SectionTitle, StringComparer.Ordinal)];

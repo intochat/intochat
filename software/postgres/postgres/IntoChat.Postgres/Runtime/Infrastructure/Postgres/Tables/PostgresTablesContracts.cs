@@ -81,9 +81,9 @@ internal sealed class TablePlacements(IOptions<PostgresModuleOptions> options, B
 [NeuronAlias("postgres.table-index"), DefaultNeuronType(TableIndexNeuron.GrainType)]
 internal interface ITableIndex
 {
-    [Orleans.Concurrency.ReadOnly] Task<string[]> ReadTables();
-    [Orleans.Concurrency.AlwaysInterleave] Task Register(string tableId);
-    [Orleans.Concurrency.AlwaysInterleave] Task RequireOpen();
+    [global::Orleans.Concurrency.ReadOnly] Task<string[]> ReadTables();
+    [global::Orleans.Concurrency.AlwaysInterleave] Task Register(string tableId);
+    [global::Orleans.Concurrency.AlwaysInterleave] Task RequireOpen();
     Task Retire();
     Task Reopen();
 }
@@ -91,7 +91,7 @@ internal interface ITableIndex
 [NeuronAlias("postgres.table-lifetime"), DefaultNeuronType(TableNeuron.GrainType)]
 internal interface ITableLifetime
 {
-    [Orleans.Concurrency.OneWay] Task Retire(string owner);
+    [global::Orleans.Concurrency.OneWay] Task Retire(string owner);
 }
 
 [NeuronAlias("postgres.table-descriptor"), DefaultNeuronType(TableNeuron.GrainType)]

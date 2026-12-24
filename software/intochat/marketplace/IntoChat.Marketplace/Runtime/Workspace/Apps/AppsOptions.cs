@@ -1,8 +1,6 @@
-using IntoChat.Modules.Options;
-
 namespace IntoChat.Modules.Apps;
 
-public sealed class AppsOptions : IModuleOptions
+public sealed class AppsOptions
 {
     public string? FastPathModel { get; set; }
     public string? FastPathReasoning { get; set; } = "none";

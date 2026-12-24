@@ -1,4 +1,4 @@
-using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 
 namespace IntoChat.Host.Http.OAuth;
 
@@ -9,7 +9,7 @@ public sealed class OAuthConnectionsOptions
     public const string DefaultMeteredHttpClientName = "DigitalBrain.Connections.OAuth.Metered";
     public const string DefaultDeviceHttpClientName = "DigitalBrain.Connections.OAuthDevice";
 
-    public static string SectionName => ModuleConfiguration.ConnectionsSectionName;
+    public static string SectionName => SoftwareConfiguration.ConnectionsSectionName;
     public Uri? PublicOrigin { get; set; }
     public string ProductName { get; set; } = DefaultProductName;
     public string? ConfigHint { get; set; }
@@ -22,7 +22,7 @@ public sealed class OAuthConnectionsOptions
     public int PendingLoginCapacity { get; set; } = 128;
 
     internal string ResolvedProductName => string.IsNullOrWhiteSpace(ProductName) ? DefaultProductName : ProductName;
-    internal string ResolvedConfigHint => string.IsNullOrWhiteSpace(ConfigHint) ? ModuleConfiguration.ConnectionsPublicOriginKey : ConfigHint;
+    internal string ResolvedConfigHint => string.IsNullOrWhiteSpace(ConfigHint) ? SoftwareConfiguration.ConnectionsPublicOriginKey : ConfigHint;
     internal string ResolvedHttpClientName => string.IsNullOrWhiteSpace(HttpClientName) ? DefaultHttpClientName : HttpClientName;
     internal string ResolvedMeteredHttpClientName => string.IsNullOrWhiteSpace(MeteredHttpClientName) ? DefaultMeteredHttpClientName : MeteredHttpClientName;
     internal string ResolvedDeviceHttpClientName => string.IsNullOrWhiteSpace(DeviceHttpClientName) ? DefaultDeviceHttpClientName : DeviceHttpClientName;

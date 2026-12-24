@@ -8,13 +8,11 @@ namespace IntoChat.Aspire.Hosting;
 
 public sealed partial class IntoChatOSBuilder
 {
-    private readonly Dictionary<string, IConfiguration> _compiledConfiguration = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> _settings = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<string> _modules = [];
-    private readonly List<IntoChatOSModuleProjection> _projections = [];
+    private readonly List<string> _software = [];
+    private readonly List<ISoftwareResourceProjection> _projections = [];
     private readonly List<IResource> _startupDependencies = [];
     private readonly Dictionary<Type, object> _states = [];
-    private readonly Dictionary<string, IResourceBuilder<IntoChatOSModuleResource>> _moduleNodes = new(StringComparer.Ordinal);
 
     internal IntoChatOSBuilder(
         IDistributedApplicationBuilder builder,
@@ -45,12 +43,9 @@ public sealed partial class IntoChatOSBuilder
     public IResourceBuilder<AzureTableStorageResource>? Reminders { get; set; }
     public IdentityHostOptions? Identity { get; private set; }
     internal IReadOnlyDictionary<string, string?> Settings => _settings;
-    internal IReadOnlyList<IntoChatOSModuleProjection> Projections => _projections;
+    internal IReadOnlyList<ISoftwareResourceProjection> Projections => _projections;
     internal IReadOnlyList<IResource> StartupDependencies => _startupDependencies;
-    internal IReadOnlyList<string> Modules => _modules;
-
-    public IConfiguration GetModuleConfiguration(string id)
-        => _compiledConfiguration.TryGetValue(id, out var configuration) ? configuration : ApplicationBuilder.Configuration;
+    internal IReadOnlyList<string> Modules => _software;
 
     public IntoChatOSBuilder WithHttpIdentity()
     {
@@ -60,8 +55,8 @@ public sealed partial class IntoChatOSBuilder
 
     public string ResourceName(string name) => $"{Name}-{name}";
 
-    public string ChildName(string moduleId, string child, string legacyName)
-        => ResourceNames.ChildFor(ApplicationBuilder, moduleId, child, legacyName);
+    public string ChildName(string softwareId, string child, string fallbackName)
+        => ShowsShortNames ? ResourceNames.Child(softwareId, child) : fallbackName;
 
     public TState GetOrAddState<TState>(Func<IntoChatOSBuilder, TState> create, out bool added)
         where TState : class
@@ -79,7 +74,7 @@ public sealed partial class IntoChatOSBuilder
         return state;
     }
 
-    public void AddProjection(IntoChatOSModuleProjection projection)
+    public void AddProjection(ISoftwareResourceProjection projection)
     {
         ArgumentNullException.ThrowIfNull(projection);
         if (_projections.Any(existing => existing.GetType() == projection.GetType()))
@@ -99,28 +94,12 @@ public sealed partial class IntoChatOSBuilder
         }
     }
 
-    public IResourceBuilder<IntoChatOSModuleResource> GetOrAddModuleNode(string moduleId)
+    internal void RegisterSoftware(string softwareId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(moduleId);
-        if (_moduleNodes.TryGetValue(moduleId, out var existing))
+        if (!_software.Contains(softwareId, StringComparer.OrdinalIgnoreCase))
         {
-            return existing;
+            _software.Add(softwareId);
         }
-
-        var nodeName = ShowsShortNames ? ResourceNames.NodeFor(ApplicationBuilder, moduleId, ResourceName(moduleId)) : ResourceName(moduleId);
-        var node = ApplicationBuilder.AddResource(new IntoChatOSModuleResource(nodeName))
-            .ExcludeFromManifest()
-            .WithIconName(ResourceNames.Icon(moduleId));
-        node.WithParentRelationship(Resource);
-        node.WithInitialState(new CustomResourceSnapshot
-        {
-            ResourceType = "Component",
-            CreationTimeStamp = DateTime.UtcNow,
-            State = KnownResourceStates.Running,
-            Properties = [new(CustomResourceKnownProperties.Source, moduleId)],
-        });
-        _moduleNodes.Add(moduleId, node);
-        return node;
     }
 
     internal void SetDefaultSetting(string key, string value)

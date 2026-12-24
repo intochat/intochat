@@ -14,8 +14,6 @@ public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>
     public const string ManifestName = "chat";
     public static readonly SoftwareId PackageId = new("intochat", ManifestName);
 
-    public static string? LegacyModuleKey => "chat";
-
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(ChatSoftware),

@@ -45,10 +45,9 @@ public enum CapabilityGrantFailure
     StorageQuotaExceeded,
 }
 
-[GenerateSerializer, Immutable]
 public readonly record struct CapabilityGrantDecision(
-    [property: Id(0)] bool Allowed,
-    [property: Id(1)] CapabilityGrantFailure Failure = CapabilityGrantFailure.None)
+    bool Allowed,
+    CapabilityGrantFailure Failure = CapabilityGrantFailure.None)
 {
     public static CapabilityGrantDecision Allow() => new(true, CapabilityGrantFailure.None);
     public static CapabilityGrantDecision Deny(CapabilityGrantFailure failure) => new(false, failure);

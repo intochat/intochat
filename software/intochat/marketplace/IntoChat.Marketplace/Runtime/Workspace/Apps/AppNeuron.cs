@@ -69,11 +69,6 @@ internal sealed partial class AppNeuron(
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        if (State.LegacyPrincipal is not null)
-        {
-            var next = State.Clone();
-            if (next.MigrateLegacyPrincipal()) { await Store(next).ConfigureAwait(true); }
-        }
         await Lifecycle.InterruptAsync().ConfigureAwait(true);
         if (Confirmations is not null)
         {

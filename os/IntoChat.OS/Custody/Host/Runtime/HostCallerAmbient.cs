@@ -3,7 +3,43 @@ using IntoChat.Software;
 
 namespace IntoChat.Host.Runtime;
 
-[GenerateSerializer, Immutable, Alias("db.access.caller")]
+public interface IHostNeuronTypeResolver
+{
+    Type? ResolveClass(string contractOrType);
+}
+
+public interface IAmbientContextStore
+{
+    object? Get(string key);
+    void Set(string key, object? value);
+    void Remove(string key);
+}
+
+public static class HostAmbientContext
+{
+    public static IAmbientContextStore Store { get; set; } = AsyncLocalAmbientContextStore.Instance;
+
+    private sealed class AsyncLocalAmbientContextStore : IAmbientContextStore
+    {
+        public static readonly AsyncLocalAmbientContextStore Instance = new();
+        private static readonly AsyncLocal<System.Collections.Immutable.ImmutableDictionary<string, object?>?> Values = new();
+
+        public object? Get(string key)
+            => Values.Value is { } dict && dict.TryGetValue(key, out var value) ? value : null;
+
+        public void Set(string key, object? value)
+            => Values.Value = (Values.Value ?? System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty).SetItem(key, value);
+
+        public void Remove(string key)
+        {
+            if (Values.Value is { } dict && dict.ContainsKey(key))
+            {
+                Values.Value = dict.Remove(key);
+            }
+        }
+    }
+}
+
 public sealed class HostCallerWire
 {
     public const byte ActorPerson = 0;
@@ -13,15 +49,15 @@ public sealed class HostCallerWire
     public const byte ActorScheduler = 4;
     public const byte ActorKernel = 5;
 
-    [Id(0)] public byte Actor;
-    [Id(1)] public string? Principal;
-    [Id(2)] public string? Account;
-    [Id(3)] public string? Name;
-    [Id(4)] public string Brain = string.Empty;
-    [Id(5)] public string? Conversation;
-    [Id(6)] public string? Via;
-    [Id(7)] public bool Inside;
-    [Id(8)] public string? Component;
+    public byte Actor;
+    public string? Principal;
+    public string? Account;
+    public string? Name;
+    public string Brain = string.Empty;
+    public string? Conversation;
+    public string? Via;
+    public bool Inside;
+    public string? Component;
 
     public const byte AgencyDirect = 0;
     public const byte AgencyOwnerSurface = 1;
@@ -29,15 +65,15 @@ public sealed class HostCallerWire
     public const byte AgencyApp = 3;
     public const byte AgencyPlatform = 4;
 
-    [Id(9)] public byte Standing;
-    [Id(10)] public byte? Agency;
-    [Id(11)] public string? AgencyName;
-    [Id(12)] public bool AgencyOwnerPresentOrigin;
-    [Id(13)] public string[]? AgencyActs;
-    [Id(14)] public bool RemoteVerified;
+    public byte Standing;
+    public byte? Agency;
+    public string? AgencyName;
+    public bool AgencyOwnerPresentOrigin;
+    public string[]? AgencyActs;
+    public bool RemoteVerified;
 }
 
-internal static class HostInProcessCallerScope
+public static class HostInProcessCallerScope
 {
     private const string RequestContextKey = "db.internal.inprocess_scope";
     private const string EdgeRequestContextKey = "db.internal.edge_scope";
@@ -46,25 +82,25 @@ internal static class HostInProcessCallerScope
     private static readonly AsyncLocal<bool> LocalActive = new();
     private static readonly AsyncLocal<bool> LocalEdgeActive = new();
 
-    public static bool IsActive => string.Equals(RequestContext.Get(RequestContextKey) as string, ProcessSecretToken, StringComparison.Ordinal);
+    public static bool IsActive => string.Equals(HostAmbientContext.Store.Get(RequestContextKey) as string, ProcessSecretToken, StringComparison.Ordinal);
 
     public static bool IsEdgeActive => IsActive
-        || string.Equals(RequestContext.Get(EdgeRequestContextKey) as string, EdgeSecretToken, StringComparison.Ordinal);
+        || string.Equals(HostAmbientContext.Store.Get(EdgeRequestContextKey) as string, EdgeSecretToken, StringComparison.Ordinal);
 
     public static IDisposable Enter()
     {
-        var prior = RequestContext.Get(RequestContextKey);
+        var prior = HostAmbientContext.Store.Get(RequestContextKey);
         var priorLocal = LocalActive.Value;
-        RequestContext.Set(RequestContextKey, ProcessSecretToken);
+        HostAmbientContext.Store.Set(RequestContextKey, ProcessSecretToken);
         LocalActive.Value = true;
         return new Scope(RequestContextKey, prior, LocalActive, priorLocal);
     }
 
     public static IDisposable EnterEdge()
     {
-        var prior = RequestContext.Get(EdgeRequestContextKey);
+        var prior = HostAmbientContext.Store.Get(EdgeRequestContextKey);
         var priorLocal = LocalEdgeActive.Value;
-        RequestContext.Set(EdgeRequestContextKey, EdgeSecretToken);
+        HostAmbientContext.Store.Set(EdgeRequestContextKey, EdgeSecretToken);
         LocalEdgeActive.Value = true;
         return new Scope(EdgeRequestContextKey, prior, LocalEdgeActive, priorLocal);
     }
@@ -73,8 +109,8 @@ internal static class HostInProcessCallerScope
     {
         public void Dispose()
         {
-            if (prior is null) { RequestContext.Remove(key); }
-            else { RequestContext.Set(key, prior); }
+            if (prior is null) { HostAmbientContext.Store.Remove(key); }
+            else { HostAmbientContext.Store.Set(key, prior); }
             local.Value = priorLocal;
         }
     }
@@ -82,7 +118,7 @@ internal static class HostInProcessCallerScope
 
 public sealed class OrleansCallerAmbient : ICallerCarrier
 {
-    internal const string Key = "db.access.caller";
+    public const string Key = "db.access.caller";
 
     public static OrleansCallerAmbient Instance { get; } = new();
 
@@ -101,13 +137,13 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
         if (caller.Actor is Actor.App || caller.Brain.Value != brainId) { throw new UnauthorizedAccessException(message); }
     }
 
-    public Caller? Current => RequestContext.Get(Key) is HostCallerWire wire ? Read(wire) : null;
+    public Caller? Current => HostAmbientContext.Store.Get(Key) is HostCallerWire wire ? Read(wire) : null;
 
     public bool IsKernelActive => HostInProcessCallerScope.IsActive && Current?.Actor is null or Actor.Kernel;
 
     public IDisposable Enter(Caller? caller)
     {
-        var previous = RequestContext.Get(Key);
+        var previous = HostAmbientContext.Store.Get(Key);
         Set(caller is null ? null : Write(caller));
         IDisposable? scope = caller?.Actor is Actor.Kernel or Actor.Module or Actor.Scheduler
             ? HostInProcessCallerScope.Enter()
@@ -121,15 +157,15 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
     {
         var scope = HostInProcessCallerScope.Enter();
         if (!clearCaller) { return scope; }
-        var previous = RequestContext.Get(Key);
-        RequestContext.Remove(Key);
+        var previous = HostAmbientContext.Store.Get(Key);
+        HostAmbientContext.Store.Remove(Key);
         return new ClearRestore(scope, previous);
     }
 
-    internal static Caller? Read(HostCallerWire? wire)
+    public static Caller? Read(HostCallerWire? wire)
         => wire is null ? null : Read(wire, wire.RemoteVerified);
 
-    internal static Caller? Read(HostCallerWire? wire, bool remoteVerified)
+    public static Caller? Read(HostCallerWire? wire, bool remoteVerified)
     {
         if (wire is null) { return null; }
         var brain = BrainId.TryParse(wire.Brain, out var parsed) ? parsed : new BrainId(wire.Brain);
@@ -177,7 +213,7 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
         _ => null,
     };
 
-    internal static void ForgetAuthority(HostCallerWire wire)
+    public static void ForgetAuthority(HostCallerWire wire)
     {
         ArgumentNullException.ThrowIfNull(wire);
         wire.Standing = (byte)Standing.None;
@@ -189,7 +225,7 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
         wire.RemoteVerified = false;
     }
 
-    internal static void DelegateTo(HostCallerWire wire, string @delegate)
+    public static void DelegateTo(HostCallerWire wire, string @delegate)
     {
         ArgumentNullException.ThrowIfNull(wire);
         wire.Agency = HostCallerWire.AgencyDelegated;
@@ -198,7 +234,7 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
         wire.AgencyActs = null;
     }
 
-    internal static HostCallerWire Write(Caller caller)
+    public static HostCallerWire Write(Caller caller)
     {
         ArgumentNullException.ThrowIfNull(caller);
         var wire = new HostCallerWire
@@ -249,8 +285,8 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
 
     private static void Set(HostCallerWire? wire)
     {
-        if (wire is null) { RequestContext.Remove(Key); }
-        else { RequestContext.Set(Key, wire); }
+        if (wire is null) { HostAmbientContext.Store.Remove(Key); }
+        else { HostAmbientContext.Store.Set(Key, wire); }
     }
 
     private sealed class Restore(object? previous, IDisposable? scope) : IDisposable
@@ -258,8 +294,8 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
         public void Dispose()
         {
             scope?.Dispose();
-            if (previous is null) { RequestContext.Remove(Key); }
-            else { RequestContext.Set(Key, previous); }
+            if (previous is null) { HostAmbientContext.Store.Remove(Key); }
+            else { HostAmbientContext.Store.Set(Key, previous); }
         }
     }
 
@@ -267,8 +303,8 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
     {
         public void Dispose()
         {
-            if (previous is null) { RequestContext.Remove(Key); }
-            else { RequestContext.Set(Key, previous); }
+            if (previous is null) { HostAmbientContext.Store.Remove(Key); }
+            else { HostAmbientContext.Store.Set(Key, previous); }
             scope.Dispose();
         }
     }

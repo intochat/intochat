@@ -45,7 +45,7 @@ builder.Build().Run();
 
 static IResourceBuilder<PostgresDatabaseResource>? TryAddPostgres(IDistributedApplicationBuilder builder)
 {
-    if (!IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:postgres:Enabled", "IntoChatOS:Postgres:Enabled"))
+    if (!IsFeatureEnabled(builder.Configuration, "IntoChatOS:Software:postgres:postgres:Enabled", "IntoChatOS:Postgres:Enabled"))
     {
         return null;
     }
@@ -58,7 +58,7 @@ static IResourceBuilder<PostgresDatabaseResource>? TryAddPostgres(IDistributedAp
 
 static IResourceBuilder<QdrantResource>? TryAddQdrant(IDistributedApplicationBuilder builder)
 {
-    if (!IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:qdrant:Enabled", "IntoChatOS:Qdrant:Enabled"))
+    if (!IsFeatureEnabled(builder.Configuration, "IntoChatOS:Software:qdrant:qdrant:Enabled", "IntoChatOS:Qdrant:Enabled"))
     {
         return null;
     }
@@ -74,7 +74,7 @@ static IResourceBuilder<QdrantResource>? TryAddQdrant(IDistributedApplicationBui
 
 static IResourceBuilder<LiveKitResource>? TryAddLiveKit(IDistributedApplicationBuilder builder)
 {
-    if (!IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:livekit:Enabled", "IntoChatOS:LiveKit:Enabled"))
+    if (!IsFeatureEnabled(builder.Configuration, "IntoChatOS:Software:livekit:livekit:Enabled", "IntoChatOS:LiveKit:Enabled"))
     {
         return null;
     }
@@ -97,12 +97,12 @@ static bool IsFeatureEnabled(IConfiguration config, string primaryKey, string se
 static string[] ResolveReplicas(IConfiguration config, out bool isCluster)
 {
     isCluster = string.Equals(config["IntoChatOS:Cluster"], "true", StringComparison.OrdinalIgnoreCase);
-    var hasExplicit = !string.IsNullOrWhiteSpace(config[AspireModuleHosting.KernelReplicasKey])
-        || config.GetSection(AspireModuleHosting.KernelReplicasKey).GetChildren().Any();
+    var hasExplicit = !string.IsNullOrWhiteSpace(config[KernelGatewayHosting.KernelReplicasKey])
+        || config.GetSection(KernelGatewayHosting.KernelReplicasKey).GetChildren().Any();
     return hasExplicit
-        ? AspireModuleHosting.ResolveKernelInstances(config)
+        ? KernelGatewayHosting.ResolveKernelInstances(config)
         : isCluster
-            ? AspireModuleHosting.SovereignClusterInstances
+            ? KernelGatewayHosting.SovereignClusterInstances
             : ["a"];
 }
 

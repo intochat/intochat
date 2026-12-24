@@ -86,7 +86,7 @@ internal sealed class AspireRollingReplicaOperator(
         using var http = egress.Client(CandidateVerificationExtensions.CandidateEgressClient);
         http.Timeout = TimeSpan.FromSeconds(5);
         var deadline = _timeProvider.GetUtcNow() + timeout;
-        var readyUrl = $"{gatewayBaseUrl.TrimEnd('/')}{AspireModuleHosting.InstancePath(instanceName)}";
+        var readyUrl = $"{gatewayBaseUrl.TrimEnd('/')}{KernelGatewayHosting.InstancePath(instanceName)}";
         var presenceToken = ResolveLoopbackPresenceToken();
 
         while (_timeProvider.GetUtcNow() <= deadline)
@@ -148,8 +148,8 @@ internal sealed class AspireRollingReplicaOperator(
 
     private async Task WaitUntilRemovedFromGatewayAsync(HttpClient http, string gwBaseUrl, string instanceName, CancellationToken ct)
     {
-        var readyUrl = $"{gwBaseUrl.TrimEnd('/')}{AspireModuleHosting.InstancePath(instanceName)}";
-        var deadline = _timeProvider.GetUtcNow() + AspireModuleHosting.DrainDelay + TimeSpan.FromSeconds(2);
+        var readyUrl = $"{gwBaseUrl.TrimEnd('/')}{KernelGatewayHosting.InstancePath(instanceName)}";
+        var deadline = _timeProvider.GetUtcNow() + KernelGatewayHosting.DrainDelay + TimeSpan.FromSeconds(2);
         while (_timeProvider.GetUtcNow() <= deadline)
         {
             ct.ThrowIfCancellationRequested();

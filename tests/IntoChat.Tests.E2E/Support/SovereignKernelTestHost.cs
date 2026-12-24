@@ -10,7 +10,7 @@ using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Contracts;
 using IntoChat.Graph;
-using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 using IntoChat.Neurons;
 using IntoChat.Host.Mesh;
 using IntoChat.Testing;
@@ -150,7 +150,7 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
             var userIntoChatRoot = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 ".intochat");
-            var devicesSection = ModuleConfiguration.ModuleOptionsSection("devices");
+            var devicesSection = SoftwareConfiguration.Section("intochat", "ino") + ":Devices";
             var configMap = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
             {
                 [IntoChatOSNames.HomeKey] = homePath,
@@ -166,11 +166,11 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
                 [$"{devicesSection}:LlamaCpp:BinaryDirectory"] = Path.Combine(userIntoChatRoot, "runtimes", "llama-cpp"),
                 [$"{devicesSection}:FoundryLocal:Enabled"] = "false",
                 [$"{devicesSection}:SherpaOnnx:Enabled"] = "false",
-                [$"{ModuleConfiguration.ModuleSection("sandbox")}:Enabled"] = "false",
-                [$"{ModuleConfiguration.ModuleSection("roslyn")}:Enabled"] = "false",
-                [$"{ModuleConfiguration.ModuleSection("artcraft")}:Enabled"] = "false",
-                [$"{ModuleConfiguration.ModuleSection("playwright")}:Enabled"] = "false",
-                [$"{ModuleConfiguration.ModuleSection("postgres")}:Enabled"] = "false",
+                [$"{SoftwareConfiguration.Section("intochat", "sandbox")}:Enabled"] = "false",
+                [$"{SoftwareConfiguration.Section("intochat", "roslyn")}:Enabled"] = "false",
+                [$"{SoftwareConfiguration.Section("intochat", "artcraft")}:Enabled"] = "false",
+                [$"{SoftwareConfiguration.Section("intochat", "playwright")}:Enabled"] = "false",
+                [$"{SoftwareConfiguration.Section("intochat", "postgres")}:Enabled"] = "false",
             };
             if (!string.IsNullOrWhiteSpace(presenceFileOverride))
             {

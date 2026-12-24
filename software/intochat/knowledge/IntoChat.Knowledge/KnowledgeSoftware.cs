@@ -14,8 +14,6 @@ public sealed class KnowledgeSoftware : ISoftware<KnowledgeOptions, KnowledgeOpt
 
     public static readonly SoftwareId PackageId = new("intochat", ManifestName);
 
-    public static string? LegacyModuleKey => ManifestName;
-
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         Title = "IntoChat Knowledge",

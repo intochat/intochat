@@ -69,7 +69,7 @@ public sealed class FeatureCatalog : IHostedAppTypes
     {
         var inventory = services.GetService<IntoChat.Host.Modules.ModuleInventory>();
         var registered = (inventory?.ModuleAssemblies() ?? []).ToList();
-        if (!registered.Contains(typeof(WorkspaceModule).Assembly)) { registered.Insert(0, typeof(WorkspaceModule).Assembly); }
+        if (!registered.Contains(typeof(IntoChat.Marketplace.MarketplacePackage).Assembly)) { registered.Insert(0, typeof(IntoChat.Marketplace.MarketplacePackage).Assembly); }
         var hosted = services.GetService<IHostedNeuronTypes>();
         Func<string, bool>? isHosted = hosted is not null ? hosted.IsHosted : null;
         Func<Type, bool>? isContractHosted = hosted is not null ? hosted.IsContractHosted : null;

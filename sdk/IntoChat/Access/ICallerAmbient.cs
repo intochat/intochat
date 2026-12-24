@@ -5,7 +5,7 @@ public interface ICallerAmbient
     Caller? Current { get; }
 }
 
-internal interface ICallerCarrier : ICallerAmbient
+public interface ICallerCarrier : ICallerAmbient
 {
     bool IsKernelActive { get; }
 

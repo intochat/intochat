@@ -1,7 +1,6 @@
-using IntoChat.Modules.Configuration;
-using IntoChat.Host.Cluster;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.Microsoft.Orleans;
+using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;
@@ -21,13 +20,16 @@ public sealed record DeploymentProfile
     public bool ShellEnabled { get; init; } = true;
     public bool FrontEnabled { get; init; } = true;
     public required IReadOnlyList<string> ModuleOverrides { get; init; }
-    public required OrleansOptions Orleans { get; init; }
     private IConfiguration Configuration { get; init; } = null!;
-    private IReadOnlySet<string> ExplicitlyDisabledModules { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlySet<string> ExplicitlyDisabledSoftware { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-    public bool IsEnabled(string moduleId) => ModuleConfiguration.IsEnabled(Configuration, moduleId);
+    public bool IsEnabled(SoftwareId id) => SoftwareConfiguration.IsEnabled(Configuration, id);
 
-    public bool IsExplicitlyDisabled(string moduleId) => ExplicitlyDisabledModules.Contains(moduleId);
+    public bool IsEnabled(string owner, string name) => SoftwareConfiguration.IsEnabled(Configuration, owner, name);
+
+    public bool IsExplicitlyDisabled(SoftwareId id) => ExplicitlyDisabledSoftware.Contains(id.FullName);
+
+    public bool IsExplicitlyDisabled(string owner, string name) => ExplicitlyDisabledSoftware.Contains($"{owner}/{name}");
 
     public static DeploymentProfile From(IDistributedApplicationBuilder builder)
     {
@@ -36,12 +38,9 @@ public sealed record DeploymentProfile
         if (configuration[ConfigFileKey] is { Length: > 0 } configFile) { configuration.AddJsonFile(configFile, optional: false); }
 
         var topology = ResolveTopology(configuration);
-        var overrides = ExplicitModuleSettings(configuration, topology);
-        var explicitlyDisabled = ExplicitDisabledModules(configuration);
+        var overrides = ExplicitSoftwareSettings(configuration, topology);
+        var explicitlyDisabled = ExplicitDisabledSoftware(configuration);
         OsTopologyDefaults.ApplyTopologyDefaults(configuration);
-
-        var orleans = new OrleansOptions();
-        if (topology == IntoChatOSNames.TopologyCloud) { orleans.WithAzurite(); }
 
         return new()
         {
@@ -51,9 +50,8 @@ public sealed record DeploymentProfile
             ShellEnabled = configuration.GetValue(IntoChatOSNames.ShellEnabledKey, HasLocalShellUi(builder.AppHostDirectory)),
             FrontEnabled = configuration.GetValue(IntoChatOSNames.FrontEnabledKey, true),
             ModuleOverrides = overrides,
-            Orleans = orleans,
             Configuration = configuration,
-            ExplicitlyDisabledModules = explicitlyDisabled,
+            ExplicitlyDisabledSoftware = explicitlyDisabled,
         };
     }
 
@@ -61,24 +59,38 @@ public sealed record DeploymentProfile
         => IntoChatOSNames.CanonicalTopology(configuration[IntoChatOSNames.TopologyKey])
             ?? throw new InvalidOperationException($"{IntoChatOSNames.TopologyKey} must be one of {IntoChatOSNames.TopologyLocal}, {IntoChatOSNames.TopologyLocalCloud}, {IntoChatOSNames.TopologySovereign} or {IntoChatOSNames.TopologyCloud}.");
 
-    internal static IReadOnlyList<string> ExplicitModuleSettings(IConfiguration configuration, string topology)
+    internal static IReadOnlyList<string> ExplicitSoftwareSettings(IConfiguration configuration, string topology)
     {
         var defaults = OsTopologyDefaults.DefaultsForTopology(topology);
-        return [.. configuration.GetSection(ModuleConfiguration.ModulesSectionName).GetChildren()
-            .Select(module => ModuleConfiguration.EnabledKey(module.Key))
-            .Where(key => configuration[key] is { Length: > 0 } value
-                && !string.Equals(value, defaults.GetValueOrDefault(key) ?? "true", StringComparison.OrdinalIgnoreCase))
-            .Order(StringComparer.Ordinal)];
+        var result = new List<string>();
+        foreach (var owner in configuration.GetSection(SoftwareConfiguration.SoftwareSectionName).GetChildren())
+        {
+            foreach (var name in owner.GetChildren())
+            {
+                var key = SoftwareConfiguration.EnabledKey(owner.Key, name.Key);
+                if (configuration[key] is { Length: > 0 } value
+                    && !string.Equals(value, defaults.GetValueOrDefault(key) ?? "true", StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Add(key);
+                }
+            }
+        }
+
+        result.Sort(StringComparer.Ordinal);
+        return result;
     }
 
-    private static HashSet<string> ExplicitDisabledModules(IConfiguration configuration)
+    private static HashSet<string> ExplicitDisabledSoftware(IConfiguration configuration)
     {
         var disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var module in configuration.GetSection(ModuleConfiguration.ModulesSectionName).GetChildren())
+        foreach (var owner in configuration.GetSection(SoftwareConfiguration.SoftwareSectionName).GetChildren())
         {
-            if (string.Equals(configuration[ModuleConfiguration.EnabledKey(module.Key)], "false", StringComparison.OrdinalIgnoreCase))
+            foreach (var name in owner.GetChildren())
             {
-                disabled.Add(module.Key);
+                if (string.Equals(configuration[SoftwareConfiguration.EnabledKey(owner.Key, name.Key)], "false", StringComparison.OrdinalIgnoreCase))
+                {
+                    disabled.Add($"{owner.Key}/{name.Key}");
+                }
             }
         }
 

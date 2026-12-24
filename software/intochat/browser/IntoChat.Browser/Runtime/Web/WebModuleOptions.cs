@@ -1,9 +1,8 @@
-using IntoChat.Modules.Options;
 using IntoChat.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.Modules.Web;
 
-public sealed class WebModuleOptions : IModuleOptions
+public sealed class WebModuleOptions
 {
     public SearchProvider Provider { get; set; } = SearchProvider.Free;
 

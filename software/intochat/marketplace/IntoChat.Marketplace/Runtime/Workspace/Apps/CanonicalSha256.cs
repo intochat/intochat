@@ -3,7 +3,7 @@ using System.Text;
 
 namespace IntoChat.Modules.Apps;
 
-internal static class CanonicalSha256
+public static class CanonicalSha256
 {
     public static string Hex(ReadOnlySpan<byte> bytes)
         => Convert.ToHexStringLower(SHA256.HashData(bytes));

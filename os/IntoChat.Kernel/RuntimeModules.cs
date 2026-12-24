@@ -1,16 +1,10 @@
 using System.Reflection;
-using IntoChat.Chat;
-using IntoChat.Ino;
 using IntoChat.Kernel.Composition.Capabilities;
-using IntoChat.Knowledge;
-using IntoChat.Marketplace;
-using IntoChat.Memory;
 using IntoChat.Modules.Identity;
-using IntoChat.Postgres;
 using IntoChat.Provisioning;
-using IntoChat.Relate;
 using IntoChat.Software;
-using IntoChat.UI.Host;
+
+[assembly: ComposeSoftwareCatalog]
 
 namespace IntoChat.Kernel;
 
@@ -20,24 +14,14 @@ public static class RuntimeModules
 
     public static IReadOnlyList<SoftwareDescriptor> All { get; } =
     [
-        .. new[]
-        {
-            IdentityModule.Descriptor,
-            PostgresSoftware.Descriptor,
-            RelateSoftware.Descriptor,
-            ChatSoftware.Descriptor,
-            MemorySoftware.Descriptor,
-            MarketplacePackage.Descriptor,
-            UiHostPackage.Descriptor,
-            KnowledgeSoftware.Descriptor,
-            InoSoftware.Descriptor,
-            ProvisioningModule.Descriptor,
-            HttpConnectionHosting.Descriptor,
-        }.OrderBy(static m => m.Order).ThenBy(static m => m.Id.Name, StringComparer.Ordinal)
+        IdentityModule.Descriptor,
+        ProvisioningModule.Descriptor,
+        HttpConnectionHosting.Descriptor,
+        .. IntoChat.Generated.CompiledSoftwareCatalog_IntoChat_Kernel.All,
     ];
 
     public static IReadOnlyList<SoftwareDescriptor> LocalInProcess { get; } =
-        [.. All.Where(static module => !module.RequiresContainer && module.SupportsTopology("local"))];
+        [.. All.Where(static module => module.OciImage is null && module.Isolation != SoftwareIsolation.DevContainer)];
 
     public static IReadOnlyList<Assembly> ComponentAssemblies { get; } =
         [.. All.Select(static module => module.SoftwareType?.Assembly).OfType<Assembly>().Distinct().Where(DeclaresModule)];

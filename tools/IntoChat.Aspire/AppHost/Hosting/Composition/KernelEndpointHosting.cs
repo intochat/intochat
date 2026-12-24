@@ -1,6 +1,6 @@
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Dotnet;
-using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 using IntoChat.Host.Configuration;
 
 namespace IntoChat.Aspire.Hosting;
@@ -55,7 +55,7 @@ internal static class KernelEndpointHosting
         kernel.WithReference(brain)
             .WithOsEnvironment(IntoChatOSNames.TopologyKey, profile.Topology)
             .WithOsEnvironment(IntoChatOSNames.HomeKey, home)
-            .WithOsEnvironment(ModuleConfiguration.ConnectionsPublicOriginKey, $"http://localhost:{profile.UiPort}")
+            .WithOsEnvironment(SoftwareConfiguration.ConnectionsPublicOriginKey, $"http://localhost:{profile.UiPort}")
             .WithModuleOverrides(builder, profile);
 
         if (!kernel.Resource.Annotations.OfType<HealthCheckAnnotation>().Any())
@@ -145,7 +145,7 @@ internal static class KernelEndpointHosting
     }
 
     private static IResourceBuilder<T> WithOsEnvironment<T>(this IResourceBuilder<T> resource, string key, string value) where T : IResourceWithEnvironment
-        => resource.WithEnvironment(ModuleConfiguration.EnvironmentName(key), value);
+        => resource.WithEnvironment(SoftwareConfiguration.EnvironmentName(key), value);
 
     private static IResourceBuilder<T> WithModuleOverrides<T>(this IResourceBuilder<T> resource, IDistributedApplicationBuilder builder, DeploymentProfile profile) where T : IResourceWithEnvironment
     {

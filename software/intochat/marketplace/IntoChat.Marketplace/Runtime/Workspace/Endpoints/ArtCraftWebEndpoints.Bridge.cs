@@ -11,7 +11,7 @@ internal static partial class ArtCraftWebEndpoints
 
     static ArtCraftWebEndpoints()
     {
-        IntoChat.Modules.AI.Agents.Tools.OperationTool.RegisterStudioMountWaiter(WaitForStudioBridgeReadyAsync);
+        IntoChat.Modules.AI.Agents.Tools.StudioMountWaiterRegistry.Register(WaitForStudioBridgeReadyAsync);
     }
 
     internal static StudioMountHandshake MountHandshake => DefaultMountHandshake;

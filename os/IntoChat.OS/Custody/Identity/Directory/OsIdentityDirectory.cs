@@ -16,7 +16,6 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
     private readonly IBrainBirths? _births;
     private readonly IOptions<AuthOptions>? _auth;
     private readonly IDirectoryChangeObserver? _observer;
-    private readonly IGrainFactory? _grains;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     internal OsIdentityDirectory(
@@ -27,8 +26,7 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
         IBrainBirths? births = null,
         IOptions<AuthOptions>? auth = null,
         IDirectoryChangeObserver? observer = null,
-        ILogger<OsIdentityDirectory>? logger = null,
-        IGrainFactory? grains = null)
+        ILogger<OsIdentityDirectory>? logger = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _time = time ?? TimeProvider.System;
@@ -37,7 +35,6 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
         _births = births;
         _auth = auth;
         _observer = observer;
-        _grains = grains;
         _ = logger;
     }
 

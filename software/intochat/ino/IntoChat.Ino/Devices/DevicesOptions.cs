@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using IntoChat.Modules.Options;
 
 namespace IntoChat.Modules.Devices;
 
@@ -67,7 +66,7 @@ public sealed class ComputeCapabilityOptions
         };
 }
 
-public sealed partial class DevicesOptions : IModuleOptions
+public sealed partial class DevicesOptions
 {
     [GeneratedRegex("^[a-z0-9-]{1,32}$", RegexOptions.CultureInvariant)]
     private static partial Regex AttachNamePattern();

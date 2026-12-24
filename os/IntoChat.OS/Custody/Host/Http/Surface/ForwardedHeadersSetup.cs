@@ -1,5 +1,5 @@
 using System.Net;
-using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Hosting;
@@ -12,7 +12,7 @@ namespace IntoChat.Host.Http.Surface;
 
 public sealed class ForwardedHeadersSetup(IConfiguration configuration, string? section = null) : IStartupFilter
 {
-    public static string DefaultSection => $"{ModuleConfiguration.Root}:ForwardedHeaders";
+    public static string DefaultSection => $"{SoftwareConfiguration.Root}:ForwardedHeaders";
 
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {

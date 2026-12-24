@@ -22,9 +22,9 @@ public static class RollingKernelUpgradeExtensions
 
     internal static string[] ResolveRollingClusterInstances(IDistributedApplicationBuilder builder)
     {
-        var explicitReplicas = !string.IsNullOrWhiteSpace(builder.Configuration[AspireModuleHosting.KernelReplicasKey])
-            || builder.Configuration.GetSection(AspireModuleHosting.KernelReplicasKey).GetChildren().Any();
-        var configured = explicitReplicas ? AspireModuleHosting.ResolveKernelInstances(builder.Configuration) : AspireModuleHosting.SovereignClusterInstances;
+        var explicitReplicas = !string.IsNullOrWhiteSpace(builder.Configuration[KernelGatewayHosting.KernelReplicasKey])
+            || builder.Configuration.GetSection(KernelGatewayHosting.KernelReplicasKey).GetChildren().Any();
+        var configured = explicitReplicas ? KernelGatewayHosting.ResolveKernelInstances(builder.Configuration) : KernelGatewayHosting.SovereignClusterInstances;
         var expected = ResourceNames.OsInstances(builder, configured);
         var present = expected.Where(name => builder.Resources.Any(r => string.Equals(r.Name, name, StringComparison.Ordinal))).ToArray();
         if (present.Length > 0)

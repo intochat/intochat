@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace IntoChat.UI.Protocol;
 
-internal static class ViewArgs
+public static class ViewArgs
 {
     public const string By = "by";
     public const string Value = "value";

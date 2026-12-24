@@ -1,6 +1,6 @@
 namespace IntoChat.Apps.Marketplace;
 
-internal static class SkillIdentityMigration
+public static class SkillIdentityMigration
 {
     public const string CreativeStudioSkillId = "intochat/creative-studio";
     public const string RemoveBackgroundSkillId = "intochat/remove-background";

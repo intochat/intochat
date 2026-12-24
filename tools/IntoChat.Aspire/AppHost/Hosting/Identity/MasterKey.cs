@@ -6,7 +6,7 @@ internal static class MasterKey
 {
     internal const string ParameterName = "intochat-os-master-key";
 
-    public static IntoChatOSModuleProjection Provision(IDistributedApplicationBuilder builder, string brainName)
+    public static ISoftwareResourceProjection Provision(IDistributedApplicationBuilder builder, string brainName)
     {
         var scopedName = $"{brainName}-{ParameterName}";
         var effectiveName = builder.Configuration[$"Parameters:{scopedName}"] is null
@@ -19,9 +19,9 @@ internal static class MasterKey
         return new Projection(parameter);
     }
 
-    private sealed class Projection(IResourceBuilder<ParameterResource> masterKey) : IntoChatOSModuleProjection
+    private sealed class Projection(IResourceBuilder<ParameterResource> masterKey) : ISoftwareResourceProjection
     {
-        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
+        public void Apply<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
             => builder.WithEnvironment(IntoChatOSNames.MasterKeyEnvironmentVariable, masterKey);
     }
 }

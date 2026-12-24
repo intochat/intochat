@@ -20,7 +20,7 @@ internal static partial class ArtCraftWebEndpoints
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        OperationTool.RegisterStudioMountWaiter(WaitForStudioBridgeReadyAsync);
+        StudioMountWaiterRegistry.Register(WaitForStudioBridgeReadyAsync);
         endpoints.MapGet("/artcraft/catalog.json", static () =>
             TypedResults.Json(ArtCraftCatalog.All.Select(ToCatalogWire).ToArray(), WorkspaceJsonContext.Default.ArtCraftCatalogItemWireArray))
             .AllowAnonymous().WithOrder(-100);

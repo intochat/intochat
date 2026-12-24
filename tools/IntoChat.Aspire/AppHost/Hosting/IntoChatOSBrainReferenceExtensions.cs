@@ -1,7 +1,7 @@
 using Aspire.Hosting.Dotnet;
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Modules.Configuration;
-using IntoChat.Modules.Devices.Aspire.Hosting;
+using IntoChat.Software;
+
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;
@@ -32,7 +32,7 @@ public static partial class IntoChatOSHostingExtensions
             projection.Apply(builder);
         }
 
-        if (brain.Profile is null || (brain.Profile.UsesDevice && brain.Modules.Contains("devices", StringComparer.OrdinalIgnoreCase)))
+        if (brain.Profile is null || (brain.Profile.UsesDevice && brain.Modules.Contains("intochat/ino", StringComparer.OrdinalIgnoreCase)))
         {
             builder.WithInstallModelCommand(brain);
         }
@@ -78,14 +78,14 @@ public static partial class IntoChatOSHostingExtensions
 
         foreach (var pair in brain.Settings)
         {
-            builder.WithEnvironment(ModuleConfiguration.EnvironmentName(pair.Key), pair.Value ?? "");
+            builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(pair.Key), pair.Value ?? "");
         }
 
         foreach (var pair in brain.ApplicationBuilder.Configuration.GetSection(IntegrationSchema.SectionName).AsEnumerable())
         {
             if (!string.IsNullOrWhiteSpace(pair.Value) && !pair.Key.Equals(IntegrationSchema.SectionName, StringComparison.OrdinalIgnoreCase))
             {
-                builder.WithEnvironment(ModuleConfiguration.EnvironmentName(pair.Key), pair.Value);
+                builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(pair.Key), pair.Value);
             }
         }
 
@@ -97,7 +97,7 @@ public static partial class IntoChatOSHostingExtensions
     {
         builder.WithEnvironment(context =>
         {
-            var origin = ModuleConfiguration.EnvironmentName(ModuleConfiguration.ConnectionsPublicOriginKey);
+            var origin = SoftwareConfiguration.EnvironmentName(SoftwareConfiguration.ConnectionsPublicOriginKey);
             if (!context.EnvironmentVariables.ContainsKey(origin))
             {
                 context.EnvironmentVariables[origin] = builder.GetEndpoint("http");

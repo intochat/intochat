@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using IntoChat.Modules.Options;
 using IntoChat.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.Modules.Mcp;
@@ -16,7 +15,7 @@ public sealed class McpServerOptions
     public string? WorkingDirectory { get; set; }
 }
 
-public sealed partial class McpModuleOptions : IModuleOptions
+public sealed partial class McpModuleOptions
 {
     public Dictionary<string, McpServerOptions> Servers { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {

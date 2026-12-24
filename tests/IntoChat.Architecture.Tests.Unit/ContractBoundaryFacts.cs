@@ -49,6 +49,7 @@ public sealed class ContractBoundaryFacts
             "Ambystech.Relate",
             "IntoChat.OS",
             "IntoChat.Kernel",
+            "IntoChat.Orleans",
             "IntoChat.Software",
             "IntoChat.Postgres",
             "IntoChat.Relate",

@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../IntoChat.Postgres/IntoChat.Postgres.csproj" />
+    <ProjectReference Include="../../../relatedb/relate/IntoChat.Relate/IntoChat.Relate.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
   </ItemGroup>
 </Project>

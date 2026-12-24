@@ -4,7 +4,7 @@ using IntoChat.Modules.AI.Resonance;
 
 namespace IntoChat.Modules.Apps;
 
-internal static partial class SkillPackagerHelpers
+public static partial class SkillPackagerHelpers
 {
     public static (string NormalizedId, string Publisher, string Slug) NormalizeSkillIdentity(string rawSkillId, string defaultPublisher)
     {

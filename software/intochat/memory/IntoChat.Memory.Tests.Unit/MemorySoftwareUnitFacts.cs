@@ -20,27 +20,6 @@ public sealed class MemorySoftwareUnitFacts
     }
 
     [Fact]
-    public void MemorySoftwareDualOptionsBindingPrefersPrimaryOverLegacy()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                ["IntoChatOS:Modules:memory:Options:DefaultSearchLimit"] = "12",
-                ["IntoChatOS:Modules:memory:Options:MaxTurnSummaryLength"] = "2400",
-                ["IntoChatOS:Software:intochat:memory:DefaultSearchLimit"] = "16",
-            })
-            .Build();
-
-        var services = new ServiceCollection();
-        services.AddSoftware<MemorySoftware, MemoryOptions, MemoryOptionsValidator>(config);
-
-        using var provider = services.BuildServiceProvider();
-        var options = provider.GetRequiredService<IOptions<MemoryOptions>>().Value;
-        Assert.Equal(16, options.DefaultSearchLimit);
-        Assert.Equal(2_400, options.MaxTurnSummaryLength);
-    }
-
-    [Fact]
     public async Task MemorySoftwareBootsInMemoryHarnessAndServicesRoundTripScopedMemories()
     {
         var ct = TestContext.Current.CancellationToken;

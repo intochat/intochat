@@ -4,9 +4,9 @@ using DigitalBrain.Engine;
 
 namespace IntoChat.Host.Runtime;
 
-internal sealed class HostWireRegistry
+public sealed class HostWireRegistry
 {
-    internal const int MaxHopDepth = 16;
+    public const int MaxHopDepth = 16;
     private const string ActiveTurnRequestContextKey = "IntoChat.HostWire.ActiveTurn";
 
     private sealed class DispatchChainNode(long id, DispatchChainNode? parent)
@@ -31,11 +31,11 @@ internal sealed class HostWireRegistry
                 s_turnDepth.Value = previousDepth;
                 if (previousRequestContext is not null)
                 {
-                    RequestContext.Set(ActiveTurnRequestContextKey, previousRequestContext);
+                    HostAmbientContext.Store.Set(ActiveTurnRequestContextKey, previousRequestContext);
                 }
                 else
                 {
-                    RequestContext.Remove(ActiveTurnRequestContextKey);
+                    HostAmbientContext.Store.Remove(ActiveTurnRequestContextKey);
                 }
             }
         }
@@ -44,20 +44,20 @@ internal sealed class HostWireRegistry
     private static readonly AsyncLocal<int> s_turnDepth = new();
     private static readonly AsyncLocal<DispatchChainNode?> s_dispatchChain = new();
 
-    internal static bool IsInActiveTurn =>
+    public static bool IsInActiveTurn =>
         s_turnDepth.Value > 0
-        || RequestContext.Get(ActiveTurnRequestContextKey) is true;
+        || HostAmbientContext.Store.Get(ActiveTurnRequestContextKey) is true;
 
-    internal static IDisposable EnterTurn()
+    public static IDisposable EnterTurn()
     {
         var previousDepth = s_turnDepth.Value;
-        var previousRc = RequestContext.Get(ActiveTurnRequestContextKey);
+        var previousRc = HostAmbientContext.Store.Get(ActiveTurnRequestContextKey);
         s_turnDepth.Value = previousDepth + 1;
-        RequestContext.Set(ActiveTurnRequestContextKey, true);
+        HostAmbientContext.Store.Set(ActiveTurnRequestContextKey, true);
         return new TurnScope(previousDepth, previousRc);
     }
 
-    internal static string NameOfSignalType(Type signalType)
+    public static string NameOfSignalType(Type signalType)
     {
         ArgumentNullException.ThrowIfNull(signalType);
         return (signalType.FullName ?? signalType.Name).Replace('+', '.');
@@ -81,7 +81,7 @@ internal sealed class HostWireRegistry
         _ = Task.Run(async () =>
         {
             s_turnDepth.Value = 0;
-            RequestContext.Remove(ActiveTurnRequestContextKey);
+            HostAmbientContext.Store.Remove(ActiveTurnRequestContextKey);
             s_dispatchChain.Value = new DispatchChainNode(id, parentChain);
             try
             {

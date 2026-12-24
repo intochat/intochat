@@ -127,7 +127,7 @@ public sealed record Caller
         return new(new Actor.Person(handle, handle), brain, standing: Standing.Owner);
     }
 
-    internal static Caller OfKernel(BrainId brain, NeuronId? via = null) => new(new Actor.Kernel(), brain, null, via, inside: true);
+    public static Caller OfKernel(BrainId brain, NeuronId? via = null) => new(new Actor.Kernel(), brain, null, via, inside: true);
 
     internal static Caller OfScheduler(BrainId brain) => new(new Actor.Scheduler(), brain, inside: true);
 
@@ -137,14 +137,14 @@ public sealed record Caller
     internal Caller Through(string appKey)
         => Actor is Actor.Person or Actor.App ? new(new Actor.App(appKey, For!), Brain, Conversation, Via, Inside, Software, standing: Standing, agency: new Agency.App(appKey)) : this;
 
-    internal Caller Hop(NeuronId? via, bool inside, SoftwareId? software = null, NeuronId? from = null, Type? fromClass = null)
+    public Caller Hop(NeuronId? via, bool inside, SoftwareId? software = null, NeuronId? from = null, Type? fromClass = null)
         => new(Actor, Brain, Conversation, via, inside, software ?? Software, remoteVerified: false, Standing,
             from is null ? Agency : Agency.Hop(Agency, Brain, from, fromClass, IsOwnerPresent));
 
     internal Caller WithoutSoftware()
         => Software is null ? this : new(Actor, Brain, Conversation, Via, Inside, software: null, remoteVerified: RemoteVerified, standing: Standing, agency: Agency);
 
-    internal Caller AsReaction()
+    public Caller AsReaction()
         => Agency is Agency.Direct or Agency.OwnerSurface
             ? new(Actor, Brain, Conversation, Via, Inside, Software, RemoteVerified, Standing, Agency.Delegated.Undeclared(ReactionDelegate, IsOwnerPresent))
             : this;

@@ -33,27 +33,6 @@ public sealed class KnowledgeSoftwareUnitFacts
     }
 
     [Fact]
-    public void KnowledgeSoftwareDualOptionsBindingPrefersPrimaryOverLegacy()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                ["IntoChatOS:Modules:knowledge:Options:MaxWaveHops"] = "5",
-                ["IntoChatOS:Modules:knowledge:Options:IdleSleepDelaySeconds"] = "30",
-                ["IntoChatOS:Software:intochat:knowledge:MaxWaveHops"] = "7",
-            })
-            .Build();
-
-        var services = new ServiceCollection();
-        services.AddSoftware<KnowledgeSoftware, KnowledgeOptions, KnowledgeOptionsValidator>(config);
-
-        using var provider = services.BuildServiceProvider();
-        var options = provider.GetRequiredService<IOptions<KnowledgeOptions>>().Value;
-        Assert.Equal(7, options.MaxWaveHops);
-        Assert.Equal(30, options.IdleSleepDelaySeconds);
-    }
-
-    [Fact]
     public async Task KnowledgeSoftwareBootsInMemoryHarnessAndRoundTripsGraphBCsrAndPortablePack()
     {
         var ct = TestContext.Current.CancellationToken;

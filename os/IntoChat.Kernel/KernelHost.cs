@@ -81,7 +81,7 @@ public static class KernelHost
     }
 
     private static SoftwareDescriptor[] DiscoverCatalog(string? topology)
-        => [.. RuntimeModules.All.Where(module => module.SupportsTopology(topology))];
+        => [.. RuntimeModules.All];
 
     private static bool ResolveDashboardEnabled(WebApplicationBuilder builder, string? topology)
     {

@@ -31,7 +31,7 @@ internal sealed partial class WebSearchNeuron(
     internal const string SearxngUrlVariable = "web.search.searxng-url";
 
     internal static HttpClient CreateClient(IHttpClientFactory? clients, IEgress? egress = null)
-        => clients?.CreateClient(WebHosting.SearchHttpClientName) ?? (egress ?? Egress.PublicOnly).Client(WebHosting.SearchHttpClientName);
+        => clients?.CreateClient(IntoChat.Browser.BrowserPackage.SearchHttpClientName) ?? (egress ?? Egress.PublicOnly).Client(IntoChat.Browser.BrowserPackage.SearchHttpClientName);
 
     public async Task<SearchProvider> Provider()
     {

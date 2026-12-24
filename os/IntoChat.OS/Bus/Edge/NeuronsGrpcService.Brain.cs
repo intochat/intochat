@@ -1,10 +1,14 @@
 using System.Globalization;
 using DigitalBrain.Engine;
-using DigitalBrain.Runtime.Orleans.Hosting;
 using Grpc.Core;
 using IntoChat.Kernel.Platform.Proto;
 
 namespace IntoChat.Kernel.Platform;
+
+public interface IHostBrainOpener
+{
+    ValueTask<IBrain> OpenBrainAsync(BrainId brainId, CancellationToken cancellationToken = default);
+}
 
 internal sealed partial class NeuronsGrpcService
 {
@@ -92,16 +96,10 @@ internal sealed partial class NeuronsGrpcService
         return new LearnOutcomeReply { Learned = true };
     }
 
-    private async ValueTask<IBrain> OpenEngineBrainAsync(string brainId, CancellationToken ct)
+    private ValueTask<IBrain> OpenEngineBrainAsync(string brainId, CancellationToken ct)
     {
         var parsed = EdgeBrainWireCodec.ParseBrainId(brainId);
-        var factory = services.GetRequiredService<OrleansBrainFactory>();
-        if (services.GetService<IntoChat.Host.Runtime.DefaultBrainTopologyInitializer>() is { } initializer)
-        {
-            return await initializer.OpenAndWireOrleansBrainAsync(factory, parsed, ct);
-        }
-
-        return await factory.OpenBrainAsync(parsed, options: null, ct);
+        return services.GetRequiredService<IHostBrainOpener>().OpenBrainAsync(parsed, ct);
     }
 
     private static SynapseProto ToSynapseProto(ISynapse synapse)

@@ -17,14 +17,14 @@ public static class KernelExecutableHosting
         _ = os.Resource.Composition.Profile
             ?? throw new InvalidOperationException("AddIntoChatKernel needs the deployment from builder.AddIntoChatOS(name).");
 
-        var effectiveName = name ?? ResourceNames.OsInstances(builder, AspireModuleHosting.ResolveKernelInstances(builder.Configuration))[0];
+        var effectiveName = name ?? ResourceNames.OsInstances(builder, KernelGatewayHosting.ResolveKernelInstances(builder.Configuration))[0];
         var repoRoot = OperatingSystemHosting.FindCheckoutRoot(builder.AppHostDirectory)
             ?? Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
         var kernelBinary = builder.ExecutionContext.IsRunMode ? ResolvePrebuiltKernelBinary(builder, effectiveName, repoRoot) : null;
         var kernel = kernelBinary is not null
             ? AddKernelExecutable(builder, effectiveName, kernelBinary, projectPath, repoRoot)
             : builder.CreateResourceBuilder<ExecutableResource>(
-                AspireModuleHosting.OnDynamicPorts(builder.AddDotnetProject(effectiveName, projectPath)).Resource);
+                KernelGatewayHosting.OnDynamicPorts(builder.AddDotnetProject(effectiveName, projectPath)).Resource);
 
         return kernel
             .WithIconName(ResourceNames.OsIcon)
@@ -45,7 +45,7 @@ public static class KernelExecutableHosting
         _ = os.Resource.Composition.Profile
             ?? throw new InvalidOperationException("AddIntoChatKernelCluster needs the deployment from builder.AddIntoChatOS(name).");
 
-        var names = ResourceNames.OsInstances(builder, instances ?? AspireModuleHosting.ResolveKernelInstances(builder.Configuration));
+        var names = ResourceNames.OsInstances(builder, instances ?? KernelGatewayHosting.ResolveKernelInstances(builder.Configuration));
         return [.. names.Select(instanceName => builder.AddIntoChatKernel(os, projectPath, instanceName, options))];
     }
 
@@ -89,7 +89,7 @@ public static class KernelExecutableHosting
             : OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh";
         var exec = builder.AddExecutable(name, command, workingDir);
         exec.WithArgs(context => PopulateKernelArgs(context, repoRoot, name, kernelBinary));
-        AspireModuleHosting.OnDynamicPorts(exec);
+        KernelGatewayHosting.OnDynamicPorts(exec);
         ConfigureKernelEnvironment(builder, exec, projectPath, binaryDir);
         return exec;
     }
@@ -131,8 +131,8 @@ public static class KernelExecutableHosting
     {
         var projectDir = Path.GetDirectoryName(Path.GetFullPath(projectPath, builder.AppHostDirectory));
         var contentRoot = !string.IsNullOrWhiteSpace(projectDir) && Directory.Exists(projectDir) ? projectDir : binaryDir;
-        exec.WithEnvironment(AspireModuleHosting.AspNetCoreContentRoot, contentRoot)
-            .WithEnvironment(AspireModuleHosting.DotnetContentRoot, contentRoot)
+        exec.WithEnvironment(KernelGatewayHosting.AspNetCoreContentRoot, contentRoot)
+            .WithEnvironment(KernelGatewayHosting.DotnetContentRoot, contentRoot)
             .WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName)
             .WithEnvironment("DOTNET_ENVIRONMENT", builder.Environment.EnvironmentName)
             .WithEnvironment(context =>

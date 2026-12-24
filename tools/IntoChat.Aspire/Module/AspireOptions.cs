@@ -1,8 +1,6 @@
-using IntoChat.Modules.Options;
-
 namespace IntoChat.Aspire;
 
-public sealed class AspireOptions : IModuleOptions
+public sealed class AspireOptions
 {
     public TimeSpan CommandConfirmationExpiry { get; set; } = TimeSpan.FromMinutes(5);
     public string[] PersonOnlyCommands { get; set; } = ["reset-state", "open-devui", "open-orleans-dashboard", "open-relate-dashboard"];

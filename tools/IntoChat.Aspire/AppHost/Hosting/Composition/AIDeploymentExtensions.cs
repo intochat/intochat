@@ -1,10 +1,5 @@
-using IntoChat.Modules.Configuration;
-using IntoChat.Host.Configuration;
-using IntoChat.Modules.AI;
-using IntoChat.Modules.AI.Aspire.Hosting;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Mcp;
-using IntoChat.Modules.Web;
+using IntoChat.Software;
 
 namespace IntoChat.Aspire.Hosting;
 
@@ -28,17 +23,11 @@ public static class AIDeploymentExtensions
         configure(deployment);
 
         var plan = deployment.Resolve(profile, os.ApplicationBuilder.Configuration);
-        os = os.WithHosting<AIModuleHosting, AiRuntimeOptions>(plan.Ai);
+        AspireSoftwareProjector.ProjectInoSoftware(os, plan.Ino);
         os = ApplyDevicePlan(os, profile, plan.Devices);
-        if (plan.Web is not null && profile.IsEnabled("webtools"))
+        if (plan.Web is not null && profile.IsEnabled("intochat", "browser"))
         {
-            os = os.WithSubModule<IntoChat.Ino.InoSoftware, WebModuleOptions>("webtools", plan.Web);
             AspireSoftwareProjector.ProjectWebSearchSoftware(os, plan.Web);
-        }
-
-        if (plan.Mcp is not null && profile.IsEnabled("mcp"))
-        {
-            os = os.WithSubModule<IntoChat.Provisioning.ProvisioningModule, McpModuleOptions>("mcp", plan.Mcp);
         }
 
         return os;
@@ -46,20 +35,9 @@ public static class AIDeploymentExtensions
 
     private static IntoChatOSBuilder ApplyDevicePlan(IntoChatOSBuilder os, DeploymentProfile profile, DevicesOptions? devices)
     {
-        if (devices is not null && profile.IsEnabled("devices"))
-        {
-            if (devices.Ollama.Enabled
-                && string.Equals(devices.Ollama.Endpoint, IntoChatOSNames.LocalOllamaEndpoint, StringComparison.OrdinalIgnoreCase))
-            {
-                AIHostingExtensions.EnsureAutoOllamaContainer(os, devices.Ollama.Endpoint!);
-            }
-
-            return os.WithSubModule<IntoChat.Ino.InoSoftware, DevicesOptions>("devices", devices);
-        }
-
         if (devices is null)
         {
-            var section = ModuleConfiguration.ModuleOptionsSection("devices");
+            var section = $"{SoftwareConfiguration.Section("intochat", "ino")}:Devices";
             os.SetDefaultSetting($"{section}:Ollama:Enabled", "false");
             os.SetDefaultSetting($"{section}:FoundryLocal:Enabled", "false");
             os.SetDefaultSetting($"{section}:SherpaOnnx:Enabled", "false");

@@ -1,8 +1,5 @@
 using Aspire.Hosting.Yarp;
-using IntoChat.Mesh.Hosting;
 using IntoChat.Host.Cluster;
-using IntoChat.Modules.Devices.Aspire.Hosting;
-using IntoChat.Modules.Microsoft.Orleans;
 
 namespace IntoChat.Aspire.Hosting;
 
@@ -27,10 +24,9 @@ public static class OperatingSystemHosting
         var profile = DeploymentProfile.From(builder);
         var os = builder.AddIntoChatOSBrain(name, hosting ?? IntoChatOSHostingOptions.Named(builder.Configuration, "os"));
         os.Profile = profile;
-        os = os
-            .WithHosting<OrleansModuleHosting, OrleansOptions>(profile.Orleans)
-            .WithHosting<AspireModuleHosting>()
-            .WithHttpIdentity();
+        AspireSoftwareProjector.ProjectOrleansSoftware(os, useAzurite: profile.Cloud);
+        KernelGatewayHosting.ConfigureBridge(os);
+        os = os.WithHttpIdentity();
         if (profile.ShellEnabled && os.ShowsShortNames)
         {
             os = os.AddDevUi();
@@ -52,7 +48,7 @@ public static class OperatingSystemHosting
         var profile = brain.Profile
             ?? throw new InvalidOperationException("WithIntoChatKernel needs the deployment from builder.AddIntoChatOS(name).");
         var builder = brain.ApplicationBuilder;
-        AspireBridgeSecrets.Of(builder.Services).AddSource(() => DevicesHostingExtensions.PresenceTokens(brain));
+        AspireBridgeSecrets.Of(builder.Services).AddSource(() => InstallModelCommandHosting.PresenceTokens(brain));
         var cookieProtection = profile.Cloud ? KernelEndpointHosting.EnsureCookieProtectionContainer(builder, brain) : null;
         var isContainer = kernel.Resource is ContainerResource;
         if (!isContainer)
@@ -75,7 +71,7 @@ public static class OperatingSystemHosting
             ?? throw new InvalidOperationException("AddIntoChatGateway needs the deployment from builder.AddIntoChatOS(name).");
         if (!profile.FrontEnabled || kernels.Length == 0) { return null; }
 
-        var front = AspireModuleHosting.AddFront(
+        var front = KernelGatewayHosting.AddFront(
             builder,
             ResourceNames.OsFrontFor(builder),
             ResourceNames.OsRoleFor(builder),

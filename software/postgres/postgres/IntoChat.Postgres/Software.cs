@@ -1,12 +1,16 @@
 using IntoChat.Capabilities;
+using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Data;
 using IntoChat.Memory;
-using IntoChat.Modules;
 using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Postgres;
+using IntoChat.Modules.Postgres.Tables;
+using IntoChat.Modules.Postgres.Tables.Signals;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 
 namespace IntoChat.Postgres;
@@ -15,8 +19,19 @@ namespace IntoChat.Postgres;
 public sealed class PostgresSoftware : ISoftware<PostgresDataOptions, PostgresDataOptionsValidator>
 {
     public const string ManifestName = "postgres";
+    public const string ConnectionName = "postgres";
+    public const string ProviderName = "Npgsql";
+    public const string DataSourceKey = "IntoChat.Modules.Postgres";
 
-    public static string? LegacyModuleKey => "postgres";
+    public static IntegrationSchema Integration { get; } = IntegrationSchema.For("postgres", "Postgres")
+        .RequiresSecret("ConnectionString")
+        .OffersSecret("AdminConnection");
+
+    public static ConnectorDefinition Connector { get; } = new("postgres", "Postgres", ["connection-string"], ["postgres"])
+    {
+        Neurons = [typeof(IPostgresServer), typeof(ITable)],
+        Signals = [typeof(TableDefined), typeof(RowUpserted), typeof(RowDeleted)],
+    };
 
     public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("postgres", ManifestName), "17.5.0")
     {
@@ -57,7 +72,6 @@ public sealed class PostgresSoftware : ISoftware<PostgresDataOptions, PostgresDa
         Category = IntoChat.Sdk.Wire.SoftwareCategory.Storage,
         Delivery = IntoChat.Sdk.Wire.SoftwareDeliveryKind.NativeBinary,
         Provides = [Capability.Storage.V1],
-        Needs = [Need.State("postgres")],
         ProvidedCapabilities = ["storage.state", "storage.sql", "storage.vector"],
     };
 
@@ -82,5 +96,7 @@ public sealed class PostgresSoftware : ISoftware<PostgresDataOptions, PostgresDa
             sp.GetService<NpgsqlDataSource>() is { } ds
                 ? new PostgresMemoryStore(ds)
                 : new InMemoryMemoryStore());
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Orleans.IOrleansStorageProvider, PostgresOrleansStorageProvider>());
     }
 }

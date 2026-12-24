@@ -12,7 +12,6 @@ public sealed partial class OsIdentityDirectory
     {
         ArgumentNullException.ThrowIfNull(member);
         var caller = Stamped();
-        if (_grains is not null) { return _grains.GetGrain<IBrainAccessGrain>(member.BrainId).EnsureMemberAsync(caller, member).WaitAsync(cancellationToken); }
         return MutateAsync<Member?>(state =>
         {
             BrainAccessRules.RequireOwner(member.BrainId, state.OwnerMemberOf(member.BrainId), caller);
@@ -65,7 +64,6 @@ public sealed partial class OsIdentityDirectory
     {
         ArgumentNullException.ThrowIfNull(request);
         var caller = Stamped();
-        if (_grains is not null) { return _grains.GetGrain<IBrainAccessGrain>(caller.Brain.Value).AuthorizeAsync(caller, request).WaitAsync(cancellationToken); }
 
         return MutateAsync<CallDecision?>(state =>
         {

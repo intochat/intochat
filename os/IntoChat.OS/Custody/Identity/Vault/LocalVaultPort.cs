@@ -160,7 +160,11 @@ public sealed class LocalVaultPort(
     {
         var module = caller.Actor is Actor.Module m ? m.Id : null;
         if (_configuration is null || string.IsNullOrWhiteSpace(module) || string.IsNullOrWhiteSpace(name)) { return null; }
-        var prefix = ModuleConfiguration.ModuleSection(module) + ":Secrets:";
+        var slash = module.IndexOf('/', StringComparison.Ordinal);
+        var section = slash > 0
+            ? SoftwareConfiguration.Section(module[..slash], module[(slash + 1)..])
+            : SoftwareConfiguration.Section("intochat", module);
+        var prefix = section + ":Secrets:";
         var exact = _configuration[prefix + name];
         if (!string.IsNullOrEmpty(exact)) { return exact; }
         var colon = name.IndexOf(':', StringComparison.Ordinal);

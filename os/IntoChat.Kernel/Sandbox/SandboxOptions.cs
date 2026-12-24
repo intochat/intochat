@@ -1,9 +1,8 @@
 using System.ComponentModel.DataAnnotations;
-using IntoChat.Modules.Options;
 
 namespace IntoChat.Kernel.Sandbox;
 
-public sealed class SandboxOptions : IModuleOptions
+public sealed class SandboxOptions
 {
     public const string SectionName = "sandbox";
 

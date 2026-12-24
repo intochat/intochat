@@ -3,7 +3,6 @@ using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
-using IntoChat.Modules;
 using IntoChat.Neurons;
 using IntoChat.Host.Orleans;
 using IntoChat.Software;
@@ -31,7 +30,7 @@ public static class HttpConnectionHosting
         SoftwareType = typeof(HttpConnectionHosting),
         ConfigureServicesAction = ConfigureServices,
         Provides = [Capability.Http.V1],
-        Secrets = [Secret.Named(AuthMethod)],
+        Secrets = [new IntoChat.Secrets.SecretDeclaration(AuthMethod, AuthMethod)],
         Connectors = [Connector],
     };
 
@@ -45,10 +44,9 @@ public static class HttpConnectionHosting
     }
 }
 
-[GenerateSerializer, Alias("kernel.http.connection-state")]
 public sealed record HttpConnectionState : ConnectionState
 {
-    [Id(0)] public string[] AllowedHosts { get; set; } = [];
+    public string[] AllowedHosts { get; set; } = [];
 }
 
 [Neuron(IHttpConnection.TypeName, State = "http")]

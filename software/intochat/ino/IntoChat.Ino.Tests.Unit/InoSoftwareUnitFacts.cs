@@ -40,28 +40,6 @@ public sealed class InoSoftwareUnitFacts
     }
 
     [Fact]
-    public void InoSoftwareDualOptionsBindingPrefersPrimaryOverLegacyAiKey()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                ["IntoChatOS:Modules:ai:Options:MaxConcurrentRequests"] = "16",
-                ["IntoChatOS:Modules:ai:Options:MaxOutputTokens"] = "4096",
-                ["IntoChatOS:Software:intochat:ino:MaxConcurrentRequests"] = "64",
-            })
-            .Build();
-
-        var services = new ServiceCollection();
-        services.AddSoftware<InoSoftware, InoOptions, InoOptionsValidator>(config);
-
-        using var provider = services.BuildServiceProvider();
-        var options = provider.GetRequiredService<IOptions<InoOptions>>().Value;
-        Assert.Equal(64, options.MaxConcurrentRequests);
-        Assert.Equal(4096, options.MaxOutputTokens);
-        Assert.Equal("ai", InoSoftware.LegacyModuleKey);
-    }
-
-    [Fact]
     public async Task InoSoftwareBootsInMemoryHarnessAndExecutesSystemOneFastPathTurn()
     {
         var ct = TestContext.Current.CancellationToken;

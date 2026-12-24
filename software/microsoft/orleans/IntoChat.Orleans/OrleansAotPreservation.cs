@@ -1,0 +1,124 @@
+using System.Diagnostics.CodeAnalysis;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Host.Runtime;
+using Microsoft.Extensions.DependencyInjection;
+using Orleans.Serialization;
+using Orleans.Serialization.Activators;
+using Orleans.Serialization.Cloning;
+using Orleans.Serialization.Codecs;
+using Orleans.Serialization.Serializers;
+
+namespace IntoChat.Orleans;
+
+[GenerateSerializer, Alias("db.access.caller")]
+public struct HostCallerWireSurrogate
+{
+    [Id(0)] public byte Actor;
+    [Id(1)] public string? Principal;
+    [Id(2)] public string? Account;
+    [Id(3)] public string? Name;
+    [Id(4)] public string Brain;
+    [Id(5)] public string? Conversation;
+    [Id(6)] public string? Via;
+    [Id(7)] public bool Inside;
+    [Id(8)] public string? Component;
+    [Id(9)] public byte Standing;
+    [Id(10)] public byte? Agency;
+    [Id(11)] public string? AgencyName;
+    [Id(12)] public bool AgencyOwnerPresentOrigin;
+    [Id(13)] public string[]? AgencyActs;
+    [Id(14)] public bool RemoteVerified;
+}
+
+[RegisterConverter]
+public sealed class HostCallerWireSurrogateConverter : IConverter<HostCallerWire, HostCallerWireSurrogate>
+{
+    public HostCallerWire ConvertFromSurrogate(in HostCallerWireSurrogate surrogate) => new()
+    {
+        Actor = surrogate.Actor,
+        Principal = surrogate.Principal,
+        Account = surrogate.Account,
+        Name = surrogate.Name,
+        Brain = surrogate.Brain ?? string.Empty,
+        Conversation = surrogate.Conversation,
+        Via = surrogate.Via,
+        Inside = surrogate.Inside,
+        Component = surrogate.Component,
+        Standing = surrogate.Standing,
+        Agency = surrogate.Agency,
+        AgencyName = surrogate.AgencyName,
+        AgencyOwnerPresentOrigin = surrogate.AgencyOwnerPresentOrigin,
+        AgencyActs = surrogate.AgencyActs,
+        RemoteVerified = surrogate.RemoteVerified,
+    };
+
+    public HostCallerWireSurrogate ConvertToSurrogate(in HostCallerWire value) => new()
+    {
+        Actor = value.Actor,
+        Principal = value.Principal,
+        Account = value.Account,
+        Name = value.Name,
+        Brain = value.Brain,
+        Conversation = value.Conversation,
+        Via = value.Via,
+        Inside = value.Inside,
+        Component = value.Component,
+        Standing = value.Standing,
+        Agency = value.Agency,
+        AgencyName = value.AgencyName,
+        AgencyOwnerPresentOrigin = value.AgencyOwnerPresentOrigin,
+        AgencyActs = value.AgencyActs,
+        RemoteVerified = value.RemoteVerified,
+    };
+}
+
+[GenerateSerializer, Immutable]
+public struct CapabilityGrantDecisionSurrogate
+{
+    [Id(0)] public bool Allowed;
+    [Id(1)] public CapabilityGrantFailure Failure;
+}
+
+[RegisterConverter]
+public sealed class CapabilityGrantDecisionSurrogateConverter : IConverter<CapabilityGrantDecision, CapabilityGrantDecisionSurrogate>
+{
+    public CapabilityGrantDecision ConvertFromSurrogate(in CapabilityGrantDecisionSurrogate surrogate)
+        => new(surrogate.Allowed, surrogate.Failure);
+
+    public CapabilityGrantDecisionSurrogate ConvertToSurrogate(in CapabilityGrantDecision value)
+        => new() { Allowed = value.Allowed, Failure = value.Failure };
+}
+
+public static class IntoChatOSOrleansAotCodecs
+{
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Pre-registers closed Orleans AOT codecs, copiers, and activators for Ring-0 value types.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Pre-registers closed Orleans AOT codecs, copiers, and activators for Ring-0 value types.")]
+    public static void AddIntoChatOSValueTypeOrleansAotCodecs(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddSerializer(static _ => { });
+        AddValue<CapabilityGrantDecision>(services);
+        AddNullableValue<CapabilityGrantDecision>(services);
+    }
+
+    private static void AddValue<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TValue>(IServiceCollection services)
+        where TValue : struct
+    {
+        services.AddSingleton<IFieldCodec<TValue>>(static sp => sp.GetRequiredService<ICodecProvider>().GetCodec<TValue>());
+        services.AddSingleton<IDeepCopier<TValue>>(static sp => sp.GetRequiredService<ICodecProvider>().GetDeepCopier<TValue>());
+        services.AddSingleton<IActivator<TValue>, DefaultStructActivator<TValue>>();
+    }
+
+    private static void AddNullableValue<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TValue>(IServiceCollection services)
+        where TValue : struct
+    {
+        services.AddSingleton<IFieldCodec<TValue?>>(static sp => new NullableCodec<TValue>(sp.GetRequiredService<IFieldCodec<TValue>>()));
+        services.AddSingleton<IDeepCopier<TValue?>>(static sp => new NullableCopier<TValue>(sp.GetRequiredService<IDeepCopier<TValue>>()));
+        services.AddSingleton<IActivator<TValue?>, DefaultStructActivator<TValue?>>();
+    }
+
+    private sealed class DefaultStructActivator<T> : IActivator<T>
+    {
+        public T Create() => default!;
+    }
+}

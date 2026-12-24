@@ -1,7 +1,7 @@
-using IntoChat.Modules.Options;
+using IntoChat.Software;
 
 namespace IntoChat.Host.Modules;
 
 public enum ModuleState { Active, Unlicensed, Disabled }
 
-public sealed record ModuleStatus(ModuleId Module, ModuleState State, string? Reason);
+public sealed record ModuleStatus(SoftwareId Module, ModuleState State, string? Reason);

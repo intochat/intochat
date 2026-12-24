@@ -4,8 +4,6 @@ using IntoChat.Capabilities.Mesh;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Mesh;
 using IntoChat.Mesh.Domain;
-using IntoChat.Modules;
-using IntoChat.Modules.Configuration;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +13,7 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.Mesh;
 
 [SoftwarePackage("intochat", IMesh.ModuleId, "1.0.0")]
-public sealed partial class MeshSoftware : ISoftware<MeshOptions>
+public sealed partial class MeshSoftware : ISoftware
 {
     public const string ManifestName = IMesh.ModuleId;
 
@@ -30,26 +28,25 @@ public sealed partial class MeshSoftware : ISoftware<MeshOptions>
         SoftwareType = typeof(MeshSoftware),
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IMesh).Assembly,
-        Settings = [Setting.Of<MeshOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
         Provides = [new CapabilityId("mesh", 1)],
         Hosting = new SoftwareHosting(
             ResourceName: ManifestName,
             Endpoints: [new(ManifestName, TargetPort: 7443, HostPort: 7443)],
             Environment: new Dictionary<string, string>
             {
-                ["IntoChatOS__Modules__mesh__Options__Enabled"] = "true",
-                ["IntoChatOS__Modules__mesh__Options__MeshPort"] = "7443",
-                ["IntoChatOS__Modules__mesh__Options__Tls13Only"] = "true",
+                ["IntoChatOS__Software__intochat__mesh__Enabled"] = "true",
+                ["IntoChatOS__Software__intochat__mesh__MeshPort"] = "7443",
+                ["IntoChatOS__Software__intochat__mesh__Tls13Only"] = "true",
             },
             ExplicitStart: true,
-            OptionsSection: ModuleConfiguration.ModuleOptionsSection(ManifestName)),
+            OptionsSection: SoftwareConfiguration.Section(PackageId)),
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        var section = ModuleConfiguration.ModuleOptionsSection(ManifestName);
+        var section = SoftwareConfiguration.Section(PackageId);
         _ = services.AddOptions<MeshOptions>().BindConfiguration(section);
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<MeshOptions>>().Value);
 

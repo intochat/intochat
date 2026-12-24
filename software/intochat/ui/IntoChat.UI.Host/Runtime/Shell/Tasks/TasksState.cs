@@ -83,11 +83,6 @@ public sealed partial record TasksWorkspaceState(
 
     public EscalatedIssueLink[] EscalatedIssues { get; init; } = [];
 
-    [JsonPropertyName("tasks")]
-    public TaskWorkItem[] LegacyTasks { get; init; } = [];
-
-    public bool LegacyTasksImported { get; init; }
-
     [JsonIgnore]
     public TaskBoard ProjectedBoard { get; init; } = TaskBoard.Empty;
 

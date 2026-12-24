@@ -29,7 +29,7 @@ internal sealed class InoLiveKitSessionHost(
     object? surface = null,
     IVoiceActivityDetector? vad = null) : IInoCallAgentHost, IAsyncDisposable
 {
-    private string DefaultAgentId => ChatDefaults.DefaultAgentId;
+    private string DefaultAgentId => IntoChat.Chat.Contracts.ChatDefaults.DefaultAgentId;
     internal string EventTopic => $"{DefaultAgentId}.call.events";
     internal string ControlTopic => $"{DefaultAgentId}.call.control";
     internal string AgentIdentity => $"agent-{DefaultAgentId}";

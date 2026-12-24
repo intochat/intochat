@@ -1,11 +1,11 @@
-using IntoChat.Modules.Options;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Host.Modules;
 
 public interface ILicenseCheck
 {
-    LicenseResult Check(ModuleId module, LicenseContext context);
+    LicenseResult Check(SoftwareId module, LicenseContext context);
 }
 
 public sealed record LicenseContext(IConfiguration Configuration, string Product);

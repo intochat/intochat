@@ -1,6 +1,6 @@
 namespace IntoChat.Neurons;
 
-internal interface INeuronSeat
+public interface INeuronSeat
 {
     Task<TState?> Load<TState>() where TState : class;
 

@@ -6,18 +6,14 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.Software;
 
 /// <summary>
-/// AOT-safe software options contract supporting dual Cloud/local configuration binding:
-/// legacy <c>IntoChatOS:Modules:&lt;legacyKey&gt;:Options</c> is bound first and primary
-/// <c>IntoChatOS:Software:&lt;owner&gt;:&lt;name&gt;</c> (or <see cref="OptionsSection"/>) is bound second
-/// so primary always overrides legacy.
+/// AOT-safe software options contract binding strictly to
+/// <c>IntoChatOS:Software:&lt;owner&gt;:&lt;name&gt;</c> (or <see cref="OptionsSection"/>).
 /// </summary>
 public interface ISoftware<TOptions, TValidator> : ISoftware
     where TOptions : class, new()
     where TValidator : class, IValidateOptions<TOptions>
 {
     static virtual string? OptionsSection => null;
-
-    static virtual string? LegacyModuleKey => null;
 
     static abstract void BindOptions(TOptions options, IConfigurationSection section);
 }
@@ -38,25 +34,16 @@ public static class SoftwareHostExtensions
         var manifest = descriptor.ToManifest();
         var id = manifest.Id;
 
-        var primaryPath = TSoftware.OptionsSection ?? $"IntoChatOS:Software:{id.Owner}:{id.Name}";
-        var legacyKey = TSoftware.LegacyModuleKey ?? id.Name;
-        var legacyPath = $"IntoChatOS:Modules:{legacyKey}:Options";
-
-        var primarySection = configuration.GetSection(primaryPath);
-        var legacySection = configuration.GetSection(legacyPath);
+        var sectionPath = TSoftware.OptionsSection ?? SoftwareConfiguration.Section(id);
+        var section = configuration.GetSection(sectionPath);
 
         services.AddSingleton<IValidateOptions<TOptions>, TValidator>();
         services.AddOptions<TOptions>()
             .Configure(opts =>
             {
-                if (legacySection.Exists())
+                if (section.Exists())
                 {
-                    TSoftware.BindOptions(opts, legacySection);
-                }
-
-                if (primarySection.Exists())
-                {
-                    TSoftware.BindOptions(opts, primarySection);
+                    TSoftware.BindOptions(opts, section);
                 }
             })
             .ValidateOnStart();

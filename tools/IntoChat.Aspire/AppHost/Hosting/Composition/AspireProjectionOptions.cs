@@ -1,6 +1,6 @@
 namespace IntoChat.Modules.Web
 {
-    public sealed class WebModuleOptions : IntoChat.Modules.Options.IModuleOptions
+    public sealed class WebModuleOptions
     {
         public SearchProvider Provider { get; set; } = SearchProvider.Off;
         public string? BraveApiKey { get; set; }
@@ -22,7 +22,7 @@ namespace IntoChat.Data
         public int? Port { get; set; }
     }
 
-    public sealed class PostgresModuleOptions : IntoChat.Modules.Options.IModuleOptions
+    public sealed class PostgresModuleOptions
     {
         public const string Section = "IntoChatOS:Modules:postgres:Options";
         public string? ConnectionString { get; set; }

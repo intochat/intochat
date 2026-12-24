@@ -44,7 +44,7 @@ internal static class CallActivityNotifier
         var callers = services.GetService<ICallerAmbient>();
         if (callers?.Current is { } current && current.Brain != hostBrain)
         {
-            return edge.Enter(edge.Module(InoSoftware.ModuleName, hostBrain));
+            return edge.Enter(edge.Module("ino", hostBrain));
         }
 
         if (callers?.Current is null)
