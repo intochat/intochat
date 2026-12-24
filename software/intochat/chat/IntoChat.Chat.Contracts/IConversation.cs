@@ -14,6 +14,9 @@ public interface IConversation
     Task<ChatThreadPageDto> ReadPageAsync(long sinceRevision = 0, CancellationToken ct = default);
 
     [Shared]
+    Task<ChatMessageDto> AppendUserMessageAsync(string authorId, string text, CancellationToken ct = default);
+
+    [Shared]
     Task<string> BeginReplyAsync(string agentHandle, string? inReplyToEntryId = null, CancellationToken ct = default);
 
     [Shared]
