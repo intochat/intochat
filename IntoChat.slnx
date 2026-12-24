@@ -32,6 +32,7 @@
     <Project Path="software/artcraft/ArtCraft.Suite/ArtCraft.Suite.csproj" />
   </Folder>
   <Folder Name="/software/browser/">
+    <Project Path="software/intochat/browser/IntoChat.Browser.Contracts/IntoChat.Browser.Contracts.csproj" />
     <Project Path="software/intochat/browser/IntoChat.Browser/IntoChat.Browser.csproj" />
   </Folder>
   <Folder Name="/software/calls/">
@@ -68,6 +69,7 @@
     <Project Path="software/linear/linear/IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />
   </Folder>
   <Folder Name="/software/marketplace/">
+    <Project Path="software/intochat/marketplace/IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
     <Project Path="software/intochat/marketplace/IntoChat.Marketplace/IntoChat.Marketplace.csproj" />
   </Folder>
   <Folder Name="/software/memory/">
@@ -77,6 +79,12 @@
   </Folder>
   <Folder Name="/software/mesh/">
     <Project Path="software/intochat/mesh/IntoChat.Mesh/IntoChat.Mesh.csproj" />
+  </Folder>
+  <Folder Name="/software/orleans/">
+    <Project Path="software/microsoft/orleans/IntoChat.Orleans.Contracts/IntoChat.Orleans.Contracts.csproj" />
+    <Project Path="software/microsoft/orleans/IntoChat.Orleans/IntoChat.Orleans.csproj" />
+    <Project Path="software/microsoft/orleans/IntoChat.Orleans.Tests.Unit/IntoChat.Orleans.Tests.Unit.csproj" />
+    <Project Path="software/microsoft/orleans/IntoChat.Orleans.Tests.Integration/IntoChat.Orleans.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/software/passenger/">
     <Project Path="software/zaneris/passenger/Zaneris.Passenger/Zaneris.Passenger.csproj" />
@@ -94,6 +102,7 @@
     <Project Path="software/relatedb/relate/IntoChat.Relate/IntoChat.Relate.csproj" />
   </Folder>
   <Folder Name="/software/settings/">
+    <Project Path="software/intochat/settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
     <Project Path="software/intochat/settings/IntoChat.Settings/IntoChat.Settings.csproj" />
   </Folder>
   <Folder Name="/software/shell-apps/">
@@ -101,6 +110,7 @@
     <Project Path="software/intochat/shell-apps/IntoChat.ShellApps.Tests.Unit/IntoChat.ShellApps.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/ui/">
+    <Project Path="software/intochat/ui/IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
     <Project Path="software/intochat/ui/IntoChat.UI.Host/IntoChat.UI.Host.csproj" />
   </Folder>
   <Folder Name="/tests/">

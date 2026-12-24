@@ -75,19 +75,6 @@ public sealed partial record TasksWorkspaceState
         };
     }
 
-    public TaskWorkItem[] LegacyTasksMissingFrom(TaskRecord[] ledger)
-    {
-        ArgumentNullException.ThrowIfNull(ledger);
-        return
-        [
-            .. LegacyTasks.Where(item => item.FlowId is null
-                && !string.IsNullOrWhiteSpace(item.Title)
-                && !ledger.Any(t => string.Equals(t.Title, item.Title.Trim(), StringComparison.Ordinal)
-                    && (string.Equals(t.Description, item.Description.Trim(), StringComparison.Ordinal)
-                        || string.Equals(t.Summary, item.Description.Trim(), StringComparison.Ordinal)))),
-        ];
-    }
-
     public TasksWorkspaceState WithSource(string flowId, string? source)
         => this with { SelectedTaskId = flowId, Source = source };
 

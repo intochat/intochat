@@ -1,8 +1,6 @@
 using IntoChat.Capabilities;
 using IntoChat.Host.Devices;
 using IntoChat.Host.Execution;
-using IntoChat.Modules;
-using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Mcp;
 using IntoChat.Modules.Tools;
@@ -24,19 +22,6 @@ public sealed class ProvisioningModule : ISoftware
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IMcpToolConnection).Assembly,
         Provides = [Capability.Storage.V1, Capability.Tools.V1],
-        Needs =
-        [
-            Need.HttpClient("mcp", requestsPerMinute: 120),
-        ],
-        SubModuleIds =
-        [
-            "mcp",
-            "tools",
-        ],
-        Settings =
-        [
-            Setting.Of<McpModuleOptions>(ModuleConfiguration.ModuleOptionsSection(McpHosting.ManifestName)),
-        ],
         Connectors = [McpHosting.Connector],
     };
 
@@ -49,7 +34,7 @@ public sealed class ProvisioningModule : ISoftware
         services.TryAddSingleton<IConsentedFolderRootProvider, HostAccessRootProvider>();
         services.TryAddSingleton<IntoChat.Host.Execution.IProcessRunner, IntoChat.Host.Execution.SystemProcessRunner>();
 
-        if (ModuleConfiguration.IsEnabled(configuration, McpHosting.ManifestName)) { McpHosting.ConfigureServices(services, configuration); }
-        if (ModuleConfiguration.IsEnabled(configuration, "tools")) { ToolsHosting.ConfigureServices(services, configuration); }
+        if (SoftwareConfiguration.IsEnabled(configuration, "intochat", McpHosting.ManifestName)) { McpHosting.ConfigureServices(services, configuration); }
+        if (SoftwareConfiguration.IsEnabled(configuration, "intochat", "tools")) { ToolsHosting.ConfigureServices(services, configuration); }
     }
 }

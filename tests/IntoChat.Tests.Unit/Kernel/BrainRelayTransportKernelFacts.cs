@@ -21,7 +21,7 @@ namespace IntoChat.Tests.Unit.Kernel;
 [NeuronAlias("facts.kernel.relay.note"), DefaultNeuronType("facts.kernel.relay.note")]
 public interface IKernelRelayEcho
 {
-    [Shared, Orleans.Concurrency.ReadOnly] Task<string> Echo(string text);
+    [Shared, global::Orleans.Concurrency.ReadOnly] Task<string> Echo(string text);
 }
 
 public sealed class KernelRelayEchoState;
@@ -29,7 +29,7 @@ public sealed class KernelRelayEchoState;
 [Neuron("facts.kernel.relay.note")]
 public sealed class KernelRelayEchoNeuron : Neuron<KernelRelayEchoState>, IKernelRelayEcho
 {
-    [Orleans.Concurrency.ReadOnly]
+    [global::Orleans.Concurrency.ReadOnly]
     public Task<string> Echo(string text) => Task.FromResult($"echo:{text}");
 }
 

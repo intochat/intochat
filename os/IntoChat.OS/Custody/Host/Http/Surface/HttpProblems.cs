@@ -3,10 +3,11 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.Invocation;
-using IntoChat.Modules.Validation;
 using Microsoft.AspNetCore.Http;
 
 namespace IntoChat.Host.Http.Surface;
+
+public sealed record ValidationIssue(string Field, string Code, string Message);
 
 public static class HttpProblems
 {

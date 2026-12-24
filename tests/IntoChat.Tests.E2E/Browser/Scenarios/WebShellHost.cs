@@ -7,7 +7,7 @@ using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
-using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 using IntoChat.Aspire.Screens;
 using IntoChat.Tests.Support;
 using Microsoft.AspNetCore.Builder;
@@ -74,11 +74,11 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
                 $"--{IntoChatOSNames.TopologyKey}={IntoChatOSNames.TopologyLocal}",
                 $"--{IntoChatOSNames.ShellEnabledKey}=false",
                 $"--{IntoChatOSNames.FrontEnabledKey}=false",
-                $"--{ModuleConfiguration.ModuleSection("devices")}:ReplaceOptions=true",
-                $"--{ModuleConfiguration.ModuleSection("devices")}:Options:FoundryLocal:Enabled=false",
+                $"--{SoftwareConfiguration.Section("intochat", "devices")}:ReplaceOptions=true",
+                $"--{SoftwareConfiguration.Section("intochat", "devices")}:Options:FoundryLocal:Enabled=false",
                 $"--{AspireAppState.ConfiguredUrlKey}={aspireDashboardUrl}",
             ];
-            args.AddRange(DefaultDisabledModules.Select(module => $"--{ModuleConfiguration.ModuleSection(module)}:Enabled=false"));
+            args.AddRange(DefaultDisabledModules.Select(module => $"--{SoftwareConfiguration.Section("intochat", module)}:Enabled=false"));
 
             _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_Aspire>([.. args]);
             _builder.RemoveResources<QdrantResource>();

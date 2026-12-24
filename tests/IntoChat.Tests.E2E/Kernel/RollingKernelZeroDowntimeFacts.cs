@@ -47,7 +47,7 @@ public sealed class RollingKernelZeroDowntimeFacts
                 ["os-a", "os-b"],
                 candidateRevision: "rev-2222222",
                 replicaTimeout: TimeSpan.FromSeconds(15),
-                drainDelay: AspireModuleHosting.DrainDelay,
+                drainDelay: KernelGatewayHosting.DrainDelay,
                 cancellationToken: Ct);
         }
         finally
@@ -107,7 +107,7 @@ public sealed class RollingKernelZeroDowntimeFacts
                 ["os-a", "os-b"],
                 candidateRevision: "rev-bad9999",
                 replicaTimeout: TimeSpan.FromSeconds(15),
-                drainDelay: AspireModuleHosting.DrainDelay,
+                drainDelay: KernelGatewayHosting.DrainDelay,
                 cancellationToken: Ct);
         }
         finally

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Boot.Contracts;
-using IntoChat.Modules.Devices.Aspire.Hosting;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -68,7 +68,7 @@ internal static partial class KernelPageCommands
             return CommandResults.Failure("Run this command from the Aspire dashboard.");
         }
 
-        if (DevicesHostingExtensions.ResolvePresenceToken(os) is not { Length: > 0 } proof)
+        if (InstallModelCommandHosting.ResolvePresenceToken(os) is not { Length: > 0 } proof)
         {
             return CommandResults.Failure("This run has no presence proof to sign in with.");
         }

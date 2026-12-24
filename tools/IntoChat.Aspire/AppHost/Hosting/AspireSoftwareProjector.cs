@@ -1,4 +1,8 @@
-using IntoChat.Modules.Configuration;
+using System.Globalization;
+using Aspire.Hosting.Azure;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Host.Configuration;
+using IntoChat.Ino;
 using IntoChat.Modules.Web;
 using IntoChat.Provisioning.Software;
 using IntoChat.Software;
@@ -14,6 +18,7 @@ public static class AspireSoftwareProjector
     public const string HttpEndpointName = "http";
     public const string VaultwardenTokenParameter = "vaultwarden-api-token";
     public const string OnePasswordTokenParameter = "onepassword-connect-token";
+    public const int DefaultMeshPort = 7443;
     internal const string VaultwardenLocalContainerKey = "IntoChatOS:Secrets:Vaultwarden:LocalContainer";
     internal const string OnePasswordLocalContainerKey = "IntoChatOS:Secrets:OnePassword:LocalContainer";
     internal const string OnePasswordCredentialsFileKey = "IntoChatOS:Secrets:OnePassword:CredentialsFile";
@@ -22,10 +27,16 @@ public static class AspireSoftwareProjector
     public static string SearxngImageTag => "latest";
 
     private static readonly string WebProviderEnvironmentKey =
-        ModuleConfiguration.EnvironmentName(ModuleConfiguration.ModuleOptionsSection("webtools") + ":Provider");
+        SoftwareConfiguration.EnvironmentName($"{SoftwareConfiguration.Section("intochat", "browser")}:Provider");
 
     private static readonly string SearxngUrlEnvironmentKey =
-        ModuleConfiguration.EnvironmentName(ModuleConfiguration.ModuleOptionsSection("webtools") + ":SearxngUrl");
+        SoftwareConfiguration.EnvironmentName($"{SoftwareConfiguration.Section("intochat", "browser")}:SearxngUrl");
+
+    private static readonly string OrleansGrainStateContainerKey =
+        $"{SoftwareConfiguration.Section("microsoft", "orleans")}:GrainStateContainer";
+
+    private static readonly string InoSensitiveTelemetryEnvKey =
+        SoftwareConfiguration.EnvironmentName($"{SoftwareConfiguration.Section("intochat", "ino")}:{nameof(InoOptions.EnableSensitiveTelemetry)}");
 
     public static IResourceBuilder<ContainerResource> AddSoftwareContainer(
         this IDistributedApplicationBuilder builder,
@@ -92,8 +103,7 @@ public static class AspireSoftwareProjector
                 continue;
             }
 
-            var enabled = configuration[$"IntoChatOS:Software:{descriptor.Id.FullName}:Enabled"]
-                ?? configuration[$"IntoChatOS:Modules:{descriptor.Id.Name}:Enabled"];
+            var enabled = configuration[SoftwareConfiguration.EnabledKey(descriptor.Id)];
             if (!string.Equals(enabled?.Trim(), "true", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -111,12 +121,87 @@ public static class AspireSoftwareProjector
         }
     }
 
+    public static IResourceBuilder<TResource> WithSovereignMesh<TResource>(
+        this IResourceBuilder<TResource> target,
+        int meshPort = DefaultMeshPort,
+        string? bindAddress = "0.0.0.0",
+        string? socks5ProxyUri = null,
+        string? shardStorageDirectory = null,
+        bool tls13Only = true)
+        where TResource : IResourceWithEnvironment, IResourceWithEndpoints
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(meshPort, 0);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(meshPort, 65535);
+        var section = SoftwareConfiguration.Section("intochat", "mesh");
+        var builder = target
+            .WithEnvironment(SoftwareConfiguration.EnvironmentName($"{section}:Enabled"), "true")
+            .WithEnvironment(SoftwareConfiguration.EnvironmentName($"{section}:MeshPort"), meshPort.ToString(CultureInfo.InvariantCulture))
+            .WithEnvironment(SoftwareConfiguration.EnvironmentName($"{section}:Tls13Only"), tls13Only ? "true" : "false");
+        if (!string.IsNullOrWhiteSpace(bindAddress)) { builder = builder.WithEnvironment(SoftwareConfiguration.EnvironmentName($"{section}:BindAddress"), bindAddress.Trim()); }
+        if (!string.IsNullOrWhiteSpace(socks5ProxyUri)) { builder = builder.WithEnvironment(SoftwareConfiguration.EnvironmentName($"{section}:Socks5ProxyUri"), socks5ProxyUri.Trim()); }
+        if (!string.IsNullOrWhiteSpace(shardStorageDirectory)) { builder = builder.WithEnvironment(SoftwareConfiguration.EnvironmentName($"{section}:ShardStorageDirectory"), shardStorageDirectory.Trim()); }
+        return builder;
+    }
+
+    public static void ProjectOrleansSoftware(IntoChatOSBuilder brain, bool useAzurite = false, string? dataVolume = null)
+    {
+        ArgumentNullException.ThrowIfNull(brain);
+        brain.RegisterSoftware("microsoft/orleans");
+        if (!brain.ApplicationBuilder.Configuration.IsSoftwareOptionSet(new SoftwareId("microsoft", "orleans"), "GrainStateContainer"))
+        {
+            brain.AddProjection(new OrleansGrainStateProjection(brain.GrainStateContainer));
+        }
+
+        if (!useAzurite || brain.Storage is not null)
+        {
+            return;
+        }
+
+        var builder = brain.ApplicationBuilder;
+        var storage = builder.AddAzureStorage(brain.ResourceName(IntoChatOSNames.Storage))
+            .RunAsEmulator(emulator =>
+            {
+                emulator.WithArgs("--silent");
+                emulator.WithLifetime(ContainerLifetime.Persistent);
+                if (!string.IsNullOrWhiteSpace(dataVolume)) { emulator.WithDataVolume(dataVolume); }
+            });
+        var clustering = storage.AddTables(brain.ResourceName(IntoChatOSNames.Clustering));
+        var reminders = storage.AddTables(brain.ResourceName(IntoChatOSNames.Reminders));
+        var grainState = storage.AddBlobs(brain.ResourceName(IntoChatOSNames.GrainState));
+        brain.Storage = storage;
+        brain.GrainState = grainState;
+        brain.Clustering = clustering;
+        brain.Reminders = reminders;
+        brain.ClusteringResourceName = clustering.Resource.Name;
+        foreach (var resource in new IResource[] { storage.Resource, clustering.Resource, reminders.Resource, grainState.Resource })
+        {
+            brain.RequireHealthyBeforeStart(resource);
+        }
+
+        if (brain.Profile?.Cloud ?? true)
+        {
+            brain.AddProjection(new OrleansCloudTopologyProjection(
+                EmulatorAccountConnectionString(storage.Resource, grainState.Resource),
+                HostConfiguration.HostKey(builder.Configuration, IntoChatOSNames.CloudKeyVaultConfigurationKey)));
+        }
+    }
+
+    public static void ProjectInoSoftware(IntoChatOSBuilder brain, InoOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(brain);
+        ArgumentNullException.ThrowIfNull(options);
+        brain.RegisterSoftware("intochat/ino");
+        var enableSensitive = options.EnableSensitiveTelemetry || brain.ApplicationBuilder.ExecutionContext.IsRunMode;
+        brain.AddProjection(new InoTelemetryProjection(brain, enableSensitive));
+    }
+
     public static void ProjectWebSearchSoftware(IntoChatOSBuilder brain, WebModuleOptions options)
     {
         ArgumentNullException.ThrowIfNull(brain);
         ArgumentNullException.ThrowIfNull(options);
-        var moduleNode = brain.GetOrAddModuleNode("webtools");
-        var state = brain.GetOrAddState(b => new WebSearchSoftwareProjection(b, moduleNode), out var created);
+        brain.RegisterSoftware("intochat/browser");
+        var state = brain.GetOrAddState(b => new WebSearchSoftwareProjection(b), out var created);
         state.Configure(options);
         if (created)
         {
@@ -133,9 +218,9 @@ public static class AspireSoftwareProjector
     public static void ProjectArtCraftSoftware(IntoChatOSBuilder brain)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        var moduleConfig = brain.GetModuleConfiguration("artcraft");
-        if (string.Equals(moduleConfig["UseContainer"], "false", StringComparison.OrdinalIgnoreCase)
-            || !string.IsNullOrWhiteSpace(moduleConfig["BaseUrl"]))
+        var section = brain.ApplicationBuilder.Configuration.GetSection(SoftwareConfiguration.Section("artcraft", "suite"));
+        if (string.Equals(section["UseContainer"], "false", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrWhiteSpace(section["BaseUrl"]))
         {
             return;
         }
@@ -148,8 +233,8 @@ public static class AspireSoftwareProjector
             return;
         }
 
-        var registry = moduleConfig["ImageRegistry"];
-        var tag = moduleConfig["ImageTag"];
+        var registry = section["ImageRegistry"];
+        var tag = section["ImageTag"];
         var image = string.IsNullOrWhiteSpace(registry)
             ? $"ghcr.io/intochat/os-artcraft-mcp:{(string.IsNullOrWhiteSpace(tag) ? "v1.0.0" : tag.Trim())}"
             : $"{registry.TrimEnd('/')}/os-artcraft-mcp:{(string.IsNullOrWhiteSpace(tag) ? "v1.0.0" : tag.Trim())}";
@@ -161,12 +246,11 @@ public static class AspireSoftwareProjector
                 ResourceName: name,
                 Endpoints: [new("mcp", TargetPort: 8000)],
                 Volumes: [new("intochat-os-artcraft-work", "/work")],
-                ExplicitStart: string.Equals(moduleConfig["ExplicitStartAll"], "true", StringComparison.OrdinalIgnoreCase)),
+                ExplicitStart: string.Equals(section["ExplicitStartAll"], "true", StringComparison.OrdinalIgnoreCase)),
         };
 
         var mcp = brain.ApplicationBuilder.AddSoftwareContainer(descriptor, name)
-            .WithLifetime(ContainerLifetime.Persistent)
-            .WithParentRelationship(brain.GetOrAddModuleNode("artcraft"));
+            .WithLifetime(ContainerLifetime.Persistent);
         brain.AddProjection(new ArtCraftKernelProjection(mcp));
     }
 
@@ -190,6 +274,18 @@ public static class AspireSoftwareProjector
         throw new DirectoryNotFoundException("Could not locate the SearXNG settings.yml directory under software/searxng/searxng.");
     }
 
+    private static ReferenceExpression EmulatorAccountConnectionString(
+        AzureStorageResource storage,
+        IResourceWithConnectionString fallbackBlobAccount)
+    {
+        if (!storage.IsEmulator) { return fallbackBlobAccount.ConnectionStringExpression; }
+        var blob = storage.GetEndpoint("blob");
+        var queue = storage.GetEndpoint("queue");
+        var table = storage.GetEndpoint("table");
+        return ReferenceExpression.Create(
+            $"DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint={blob.Property(EndpointProperty.Scheme)}://127.0.0.1:{blob.Property(EndpointProperty.Port)}/devstoreaccount1;QueueEndpoint={queue.Property(EndpointProperty.Scheme)}://127.0.0.1:{queue.Property(EndpointProperty.Port)}/devstoreaccount1;TableEndpoint={table.Property(EndpointProperty.Scheme)}://127.0.0.1:{table.Property(EndpointProperty.Port)}/devstoreaccount1;");
+    }
+
     private static void ApplyHosting(
         IResourceBuilder<ContainerResource> container,
         SoftwareHosting hosting,
@@ -198,48 +294,13 @@ public static class AspireSoftwareProjector
         if (hosting.ExplicitStart) { _ = container.WithExplicitStart(); }
         if (!string.IsNullOrWhiteSpace(hosting.IconName)) { _ = container.WithIconName(hosting.IconName); }
         if (hosting.Arguments is { Count: > 0 } args) { _ = container.WithArgs([.. args]); }
-
-        foreach (var ep in hosting.Endpoints ?? [])
-        {
-            _ = container.WithHttpEndpoint(port: ep.HostPort, targetPort: ep.TargetPort, name: ep.Name);
-        }
-
-        foreach (var vol in hosting.Volumes ?? [])
-        {
-            _ = container.WithVolume(vol.Name, vol.TargetPath, vol.ReadOnly);
-        }
-
-        foreach (var mount in hosting.BindMounts ?? [])
-        {
-            _ = container.WithBindMount(mount.SourcePath, mount.TargetPath, mount.ReadOnly);
-        }
-
-        if (hosting.MountLinuxCgroup && OperatingSystem.IsLinux())
-        {
-            _ = container.WithVolume("/sys/fs/cgroup", "/sys/fs/cgroup");
-        }
-
-        ApplyEnvironment(container, hosting.Environment, extraEnvironment);
-        if (hosting.ContainerRuntimeArgs is { Count: > 0 } rtArgs)
-        {
-            _ = container.WithContainerRuntimeArgs([.. rtArgs]);
-        }
-    }
-
-    private static void ApplyEnvironment(
-        IResourceBuilder<ContainerResource> container,
-        IReadOnlyDictionary<string, string>? baseEnv,
-        IReadOnlyDictionary<string, string>? extraEnv)
-    {
-        if (baseEnv is not null)
-        {
-            foreach (var (key, value) in baseEnv) { _ = container.WithEnvironment(key, value); }
-        }
-
-        if (extraEnv is not null)
-        {
-            foreach (var (key, value) in extraEnv) { _ = container.WithEnvironment(key, value); }
-        }
+        foreach (var ep in hosting.Endpoints ?? []) { _ = container.WithHttpEndpoint(port: ep.HostPort, targetPort: ep.TargetPort, name: ep.Name); }
+        foreach (var vol in hosting.Volumes ?? []) { _ = container.WithVolume(vol.Name, vol.TargetPath, vol.ReadOnly); }
+        foreach (var mount in hosting.BindMounts ?? []) { _ = container.WithBindMount(mount.SourcePath, mount.TargetPath, mount.ReadOnly); }
+        if (hosting.MountLinuxCgroup && OperatingSystem.IsLinux()) { _ = container.WithVolume("/sys/fs/cgroup", "/sys/fs/cgroup"); }
+        if (hosting.Environment is not null) { foreach (var (key, value) in hosting.Environment) { _ = container.WithEnvironment(key, value); } }
+        if (extraEnvironment is not null) { foreach (var (key, value) in extraEnvironment) { _ = container.WithEnvironment(key, value); } }
+        if (hosting.ContainerRuntimeArgs is { Count: > 0 } rtArgs) { _ = container.WithContainerRuntimeArgs([.. rtArgs]); }
     }
 
     private static (string Image, string Tag) SplitImageAndTag(string ociImage)
@@ -247,9 +308,7 @@ public static class AspireSoftwareProjector
         var trimmed = ociImage.Trim();
         var lastSlash = trimmed.LastIndexOf('/');
         var lastColon = trimmed.LastIndexOf(':');
-        return lastColon > lastSlash
-            ? (trimmed[..lastColon], trimmed[(lastColon + 1)..])
-            : (trimmed, "latest");
+        return lastColon > lastSlash ? (trimmed[..lastColon], trimmed[(lastColon + 1)..]) : (trimmed, "latest");
     }
 
     private static string ResolveSoftwareRoot()
@@ -271,9 +330,46 @@ public static class AspireSoftwareProjector
             ? builder.CreateResourceBuilder(existing)
             : builder.AddParameter(name, secret: true);
 
-    private sealed class WebSearchSoftwareProjection(
-        IntoChatOSBuilder brain,
-        IResourceBuilder<IntoChatOSModuleResource> module) : IntoChatOSModuleProjection
+    private sealed class OrleansGrainStateProjection(string container) : ISoftwareResourceProjection
+    {
+        public void Apply<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
+            => builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(OrleansGrainStateContainerKey), container);
+    }
+
+    private sealed class OrleansCloudTopologyProjection(ReferenceExpression accountConnectionString, string? keyVault) : ISoftwareResourceProjection
+    {
+        public void Apply<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
+        {
+            builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(IntoChatOSNames.TopologyKey), IntoChatOSNames.TopologyCloud);
+            builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(IntoChatOSNames.CloudStorageConfigurationKey), accountConnectionString);
+            if (!string.IsNullOrWhiteSpace(keyVault))
+            {
+                builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(IntoChatOSNames.CloudKeyVaultConfigurationKey), keyVault);
+            }
+        }
+    }
+
+    private sealed class InoTelemetryProjection(IntoChatOSBuilder brain, bool enableSensitive) : ISoftwareResourceProjection
+    {
+        public void Apply<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
+        {
+            var flag = enableSensitive ? "true" : "false";
+            builder.WithEnvironment(InoSensitiveTelemetryEnvKey, flag)
+                .WithEnvironment("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", flag);
+
+            if (!brain.ApplicationBuilder.ExecutionContext.IsPublishMode)
+            {
+                foreach (var providerId in new[] { "openai", "openrouter" })
+                {
+                    var param = brain.ApplicationBuilder.AddOptionalParameter($"{providerId}-api-key", secret: true);
+                    builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(IntegrationSchema.Key(providerId, "ApiKey")), param);
+                    if (providerId == "openai") { builder.WithEnvironment("OpenAI__ApiKey", param); }
+                }
+            }
+        }
+    }
+
+    private sealed class WebSearchSoftwareProjection(IntoChatOSBuilder brain) : ISoftwareResourceProjection
     {
         private SearchProvider _provider = SearchProvider.Off;
         private IResourceBuilder<ContainerResource>? _searxng;
@@ -302,13 +398,11 @@ public static class AspireSoftwareProjector
 
                 _searxng = brain.ApplicationBuilder.AddSoftwareContainer(descriptor, name)
                     .WithEnvironment("SEARXNG_SECRET", secret)
-                    .WithLifetime(ContainerLifetime.Persistent)
-                    .WithLegacyContainerCleanup(brain.ApplicationBuilder)
-                    .WithParentRelationship(module);
+                    .WithLifetime(ContainerLifetime.Persistent);
             }
         }
 
-        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
+        public void Apply<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
         {
             ArgumentNullException.ThrowIfNull(builder);
             builder.WithEnvironment(WebProviderEnvironmentKey, _provider.ToString());
@@ -319,11 +413,11 @@ public static class AspireSoftwareProjector
         }
     }
 
-    private sealed class VaultSoftwareProjection(IntoChatOSBuilder brain) : IntoChatOSModuleProjection
+    private sealed class VaultSoftwareProjection(IntoChatOSBuilder brain) : ISoftwareResourceProjection
     {
         private const string ConnectCredentialsContainerPath = "/home/opuser/.op/1password-credentials.json";
 
-        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
+        public void Apply<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
         {
             ArgumentNullException.ThrowIfNull(builder);
             if (brain.ApplicationBuilder.ExecutionContext.IsPublishMode) { return; }
@@ -381,13 +475,13 @@ public static class AspireSoftwareProjector
                     .First(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)));
     }
 
-    private sealed class ArtCraftKernelProjection(IResourceBuilder<ContainerResource> mcp) : IntoChatOSModuleProjection
+    private sealed class ArtCraftKernelProjection(IResourceBuilder<ContainerResource> mcp) : ISoftwareResourceProjection
     {
-        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
+        public void Apply<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
         {
             ArgumentNullException.ThrowIfNull(builder);
-            var optionsPrefix = ModuleConfiguration.ModuleOptionsSection("artcraft");
-            builder.WithEnvironment(ModuleConfiguration.EnvironmentName(optionsPrefix + ":BaseUrl"), mcp.GetEndpoint("mcp"));
+            var section = SoftwareConfiguration.Section("artcraft", "suite");
+            builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(section + ":BaseUrl"), mcp.GetEndpoint("mcp"));
         }
     }
 }

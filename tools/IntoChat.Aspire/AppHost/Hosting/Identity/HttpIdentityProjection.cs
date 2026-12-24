@@ -1,4 +1,4 @@
-using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Configuration;
 
@@ -27,7 +27,7 @@ internal static class HttpIdentityProjection
             (nameof(IdentityHostOptions.ProtectionContainerName), identity.ProtectionContainerName),
         })
         {
-            resource.WithEnvironment(ModuleConfiguration.EnvironmentName(IdentityHostOptions.Key(name)), value);
+            resource.WithEnvironment(SoftwareConfiguration.EnvironmentName(IdentityHostOptions.Key(name)), value);
         }
     }
 }

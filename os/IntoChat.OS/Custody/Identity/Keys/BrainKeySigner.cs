@@ -4,7 +4,6 @@ using System.Text.Json.Serialization;
 using IntoChat.Host.Custody;
 using IntoChat.Invocation;
 using IntoChat.State;
-using Orleans.Storage;
 
 namespace IntoChat.Modules.Identity.Keys;
 
@@ -106,7 +105,7 @@ public sealed class BrainKeySigner(
                     ct).ConfigureAwait(false);
                 return candidate;
             }
-            catch (InconsistentStateException)
+            catch (Exception ex) when (ex.GetType().Name is "InconsistentStateException" or "InvalidOperationException")
             {
                 return await TryReadAsync(brainId, ct).ConfigureAwait(false)
                     ?? throw new CryptographicException($"Brain '{brainId.Value}' key record disappeared after write conflict.");

@@ -13,7 +13,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="IntoChat.Postgres" />
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
     <Using Include="IntoChat.Software" />
@@ -33,10 +32,6 @@
   <ItemGroup>
     <PackageReference Include="Ambystech.Relate" />
     <PackageReference Include="Azure.Storage.Blobs" />
-    <PackageReference Include="Microsoft.Orleans.Clustering.AdoNet" />
-    <PackageReference Include="Microsoft.Orleans.Persistence.AdoNet" />
-    <PackageReference Include="Microsoft.Orleans.Reminders.AdoNet" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
-    <PackageReference Include="Npgsql" />
   </ItemGroup>
 </Project>

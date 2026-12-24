@@ -58,15 +58,14 @@ public interface IDirectoryChangeObserver
     void OnBrainChanged(string brainId, DirectoryBrainSnapshot snapshot) { }
 }
 
-[GenerateSerializer, Alias("identity.directory-brain-snapshot")]
 public sealed record DirectoryBrainSnapshot
 {
-    [Id(0)] public string BrainId { get; init; } = "";
-    [Id(1)] public string? AccountId { get; init; }
-    [Id(2)] public Member[] Members { get; init; } = [];
-    [Id(3)] public Grant[] Grants { get; init; } = [];
-    [Id(4)] public bool OwnerProvisioned { get; init; }
-    [Id(5)] public BrainKind Kind { get; init; }
+    public string BrainId { get; init; } = "";
+    public string? AccountId { get; init; }
+    public Member[] Members { get; init; } = [];
+    public Grant[] Grants { get; init; } = [];
+    public bool OwnerProvisioned { get; init; }
+    public BrainKind Kind { get; init; }
 }
 
 public sealed record DirectoryState

@@ -11,7 +11,7 @@ public sealed class ModuleInventory : IContractAssemblySource
     {
         ArgumentNullException.ThrowIfNull(modules);
         Modules = Array.AsReadOnly(modules.ToArray());
-        Statuses = statuses ?? Array.AsReadOnly(Modules.Select(static module => new ModuleStatus(module.RuntimeId, ModuleState.Active, null)).ToArray());
+        Statuses = statuses ?? Array.AsReadOnly(Modules.Select(static module => new ModuleStatus(module.Id, ModuleState.Active, null)).ToArray());
         Types = Array.AsReadOnly(Modules.Select(static module => module.SoftwareType).OfType<Type>().ToArray());
     }
 

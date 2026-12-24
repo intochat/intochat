@@ -14,8 +14,6 @@ public sealed class InoSoftware : ISoftware<InoOptions, InoOptionsValidator>
 
     public static readonly SoftwareId PackageId = new("intochat", ManifestName);
 
-    public static string? LegacyModuleKey => "ai";
-
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         Title = "Ino Assistant",
@@ -50,6 +48,8 @@ public sealed class InoSoftware : ISoftware<InoOptions, InoOptionsValidator>
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.TryAddSingleton(TimeProvider.System);
+        services.Configure<IntoChat.Modules.Devices.DevicesOptions>(
+            configuration.GetSection($"{SoftwareConfiguration.Section(PackageId)}:Devices"));
         services.TryAddSingleton<CognitiveTurnPreflight>();
         services.TryAddSingleton<CapabilityGapAdvisor>();
         services.TryAddSingleton<ResonanceTurnPipeline>();

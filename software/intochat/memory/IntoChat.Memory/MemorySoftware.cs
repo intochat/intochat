@@ -1,5 +1,4 @@
 using IntoChat.Capabilities;
-using IntoChat.Modules;
 using IntoChat.Modules.AI.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,8 +12,6 @@ public sealed class MemorySoftware : ISoftware<MemoryOptions, MemoryOptionsValid
     public const string ManifestName = "memory";
 
     public static readonly SoftwareId PackageId = new("intochat", ManifestName);
-
-    public static string? LegacyModuleKey => ManifestName;
 
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {

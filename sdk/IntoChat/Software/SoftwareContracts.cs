@@ -5,8 +5,7 @@ using System.Text.Json.Serialization;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Host.Runtime;
-using IntoChat.Modules;
-using IntoChat.Modules.Options;
+using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -166,6 +165,7 @@ public sealed record SoftwareDescriptor(
     public IReadOnlyList<string> Scripts { get; init; } = [];
     public IReadOnlyList<string> Knowledge { get; init; } = [];
     public IReadOnlyList<string> AllowedEgressSniHosts { get; init; } = [];
+    public IReadOnlyList<SecretDeclaration> Secrets { get; init; } = [];
     public string? MerkleRootCid { get; init; }
     public string? PublisherEd25519Signature { get; init; }
 
@@ -188,49 +188,13 @@ public sealed record SoftwareDescriptor(
     public IReadOnlyList<CapabilityId> Provides { get; init; } = [];
 
     [JsonIgnore]
-    public IReadOnlyList<CapabilityId> RequiresCapabilities { get; init; } = [];
-
-    [JsonIgnore]
-    public IReadOnlyList<Need> Needs { get; init; } = [];
-
-    [JsonIgnore]
-    public IReadOnlyList<Setting> Settings { get; init; } = [];
-
-    [JsonIgnore]
-    public IReadOnlyList<Secret> Secrets { get; init; } = [];
-
-    [JsonIgnore]
-    public IReadOnlyList<PrivilegedGrant> Privileged { get; init; } = [];
-
-    [JsonIgnore]
     public IReadOnlyList<IntegrationSchema> Integrations { get; init; } = [];
 
     [JsonIgnore]
     public IReadOnlyList<ConnectorDefinition> Connectors { get; init; } = [];
 
     [JsonIgnore]
-    public IReadOnlyList<string> SubModuleIds { get; init; } = [];
-
-    [JsonIgnore]
-    public IReadOnlyDictionary<string, IReadOnlyList<Secret>> ScopedSecrets { get; init; }
-        = new Dictionary<string, IReadOnlyList<Secret>>(StringComparer.Ordinal);
-
-    [JsonIgnore]
     public Assembly? ContractsAssembly { get; init; }
-
-    [JsonIgnore]
-    public bool RequiresContainer { get; init; }
-
-    [JsonIgnore]
-    public int Order { get; init; }
-
-    [JsonIgnore]
-    public Func<string?, bool>? LoadsUnder { get; init; }
-
-    [JsonIgnore]
-    public ModuleId RuntimeId => new(Id.Name);
-
-    public bool SupportsTopology(string? topology) => LoadsUnder is null || LoadsUnder(topology);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -238,11 +202,6 @@ public sealed record SoftwareDescriptor(
         ArgumentNullException.ThrowIfNull(configuration);
         ConfigureServicesAction?.Invoke(services, configuration);
     }
-
-    public bool OwnsId(string id)
-        => string.Equals(Id.Name, id, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(Id.FullName, id, StringComparison.OrdinalIgnoreCase)
-            || SubModuleIds.Any(sub => string.Equals(sub, id, StringComparison.OrdinalIgnoreCase));
 
     public SoftwareManifest ToManifest() => new(Id, Version)
     {
@@ -265,7 +224,7 @@ public sealed record SoftwareDescriptor(
         Scripts = Scripts,
         Knowledge = Knowledge,
         AllowedEgressSniHosts = AllowedEgressSniHosts,
-        Secrets = Secrets.Select(static s => new IntoChat.Secrets.SecretDeclaration(s.Name, s.Name)).ToArray(),
+        Secrets = Secrets,
         MerkleRootCid = MerkleRootCid,
         PublisherEd25519Signature = PublisherEd25519Signature,
     };
@@ -277,7 +236,6 @@ public static class SoftwareDescriptorResolver
     {
         var descriptor = TSoftware.Descriptor;
         ValidateUniqueCapabilities(descriptor.Provides, $"Software '{descriptor.Id}' ({typeof(TSoftware).FullName}) Provides");
-        ValidateUniqueCapabilities(descriptor.RequiresCapabilities, $"Software '{descriptor.Id}' ({typeof(TSoftware).FullName}) RequiresCapabilities");
         return descriptor;
     }
 
@@ -340,26 +298,8 @@ public interface ISoftware
 {
     static abstract SoftwareDescriptor Descriptor { get; }
 
-    static virtual SoftwareDescriptor Manifest => TFallbackDescriptor();
-
     static virtual void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
-    }
-
-    private static SoftwareDescriptor TFallbackDescriptor()
-        => throw new NotSupportedException("Access TSoftware.Descriptor statically.");
-}
-
-public interface ISoftware<TOptions> : ISoftware
-    where TOptions : class, new()
-{
-    static virtual string OptionsSection
-        => $"IntoChatOS:Modules:{typeof(TOptions).Name.Replace("Options", string.Empty, StringComparison.Ordinal).ToLowerInvariant()}:Options";
-
-    static virtual void ValidateOptions(OptionsBuilder<TOptions> options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        _ = options.ValidateOnStart();
     }
 }
 
@@ -382,18 +322,6 @@ public static class SoftwareServiceCollectionExtensions
         descriptor.ConfigureServices(services, configuration);
         return services;
     }
-
-    public static IServiceCollection AddSoftware<TSoftware, TOptions>(this IServiceCollection services, IConfiguration configuration)
-        where TSoftware : ISoftware<TOptions>
-        where TOptions : class, new()
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        var optionsBuilder = services.AddOptions<TOptions>();
-        TSoftware.ValidateOptions(optionsBuilder);
-        return services.AddSoftware<TSoftware>(configuration);
-    }
 }
 
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
@@ -403,6 +331,9 @@ public sealed class SoftwarePackageAttribute(string owner, string name, string v
     public string Name { get; } = name;
     public string Version { get; } = version;
 }
+
+[AttributeUsage(AttributeTargets.Assembly)]
+public sealed class ComposeSoftwareCatalogAttribute : Attribute;
 
 [JsonSourceGenerationOptions(
     WriteIndented = true,

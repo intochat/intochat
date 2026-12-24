@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 
 namespace IntoChat.Capabilities.Connections.Connectors;
 
@@ -8,9 +8,9 @@ public sealed record IntegrationSchema(string Id, string DisplayName, string[] S
     private static readonly Regex SafeId = new("^[a-z][a-z0-9.-]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     private static readonly Regex SafeField = new("^[A-Za-z][A-Za-z0-9]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    public static string SectionName => ModuleConfiguration.IntegrationsSectionName;
+    public static string SectionName => SoftwareConfiguration.IntegrationsSectionName;
 
-    public static string Key(string id, string field) => ConfigurationKeyGrammar.IntegrationKey(id, field);
+    public static string Key(string id, string field) => SoftwareConfiguration.IntegrationKey(id, field);
 
     public string Key(string field) => Key(Id, field);
 

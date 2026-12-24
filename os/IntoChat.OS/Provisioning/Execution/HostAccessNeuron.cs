@@ -13,10 +13,9 @@ namespace IntoChat.Host.Execution;
 [Signal("host.access-changed")]
 internal sealed record HostAccessChanged(string[] Roots) : Signal;
 
-[GenerateSerializer, Alias("host.access-state")]
 internal sealed record HostAccessState
 {
-    [Id(0)] public string[] Roots { get; set; } = [];
+    public string[] Roots { get; set; } = [];
 }
 
 [Neuron("host.access", State = "host.access")]

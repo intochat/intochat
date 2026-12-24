@@ -18,6 +18,7 @@
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
     <Using Include="IntoChat.Sdk.Wire" />
+    <Using Include="IntoChat.UI.Views" />
     <Using Include="Microsoft.AspNetCore.Builder" />
     <Using Include="Microsoft.AspNetCore.Http" />
     <Using Include="Microsoft.AspNetCore.Routing" />
@@ -51,6 +52,11 @@
     <ProjectReference Include="../../knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
     <ProjectReference Include="../../memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
     <ProjectReference Include="../../mesh/IntoChat.Mesh/IntoChat.Mesh.csproj" />
+    <ProjectReference Include="../IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
+    <ProjectReference Include="../../browser/IntoChat.Browser.Contracts/IntoChat.Browser.Contracts.csproj" />
+    <ProjectReference Include="../../marketplace/IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
+    <ProjectReference Include="../../marketplace/IntoChat.Marketplace/IntoChat.Marketplace.csproj" />
+    <ProjectReference Include="../../settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
     <ProjectReference Include="../../settings/IntoChat.Settings/IntoChat.Settings.csproj" />
     <ProjectReference Include="../../shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
     <ProjectReference Include="../../../linear/linear/IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />

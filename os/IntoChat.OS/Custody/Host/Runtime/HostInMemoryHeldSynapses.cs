@@ -4,7 +4,7 @@ using IntoChat.Kernel;
 
 namespace IntoChat.Host.Runtime;
 
-internal sealed class HostInMemoryHeldSynapses : IHeldSynapses
+public sealed class HostInMemoryHeldSynapses : IHeldSynapses
 {
     private const int MaxBufferedSignals = 4096;
     private readonly ConcurrentDictionary<BrainId, BrainHeldBuffer> _buffers = new();

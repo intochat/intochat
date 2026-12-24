@@ -1,4 +1,4 @@
-using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Capabilities.Connections.Connectors;
@@ -33,8 +33,8 @@ public static class HostConfiguration
     public static string? Variable(this IConfiguration configuration, string name) =>
         configuration.FirstNonWhiteSpace(name);
 
-    public static bool IsModuleOptionSet(this IConfiguration configuration, string moduleId, string optionName) =>
-        configuration.FirstNonWhiteSpace($"{ModuleConfiguration.ModuleOptionsSection(moduleId)}:{optionName}") is not null;
+    public static bool IsSoftwareOptionSet(this IConfiguration configuration, SoftwareId softwareId, string optionName) =>
+        configuration.FirstNonWhiteSpace($"{SoftwareConfiguration.Section(softwareId)}:{optionName}") is not null;
 
     private static string? FirstNonWhiteSpace(this IConfiguration configuration, params string[] keys)
     {

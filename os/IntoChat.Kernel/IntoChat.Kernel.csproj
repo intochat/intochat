@@ -45,7 +45,6 @@
   <ItemGroup Condition="'$(PublishAot)' != 'true'">
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
-    <PackageReference Include="Microsoft.Orleans.Dashboard" />
   </ItemGroup>
   <ItemGroup Condition="'$(IntoChatOSBundleAzureStorage)' == 'true'">
     <PackageReference Include="Aspire.Azure.Data.Tables" />
@@ -74,13 +73,20 @@
     <ProjectReference Include="../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../../software/microsoft/orleans/IntoChat.Orleans.Contracts/IntoChat.Orleans.Contracts.csproj" />
     <ProjectReference Include="../../software/relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
+    <ProjectReference Include="../../software/intochat/browser/IntoChat.Browser.Contracts/IntoChat.Browser.Contracts.csproj" />
+    <ProjectReference Include="../../software/intochat/marketplace/IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
+    <ProjectReference Include="../../software/intochat/settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
+    <ProjectReference Include="../../software/intochat/ui/IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" />
+    <ProjectReference Include="../../software/microsoft/orleans/IntoChat.Orleans/IntoChat.Orleans.csproj" />
+    <ProjectReference Include="../../software/intochat/settings/IntoChat.Settings/IntoChat.Settings.csproj" />
     <ProjectReference Include="../../software/postgres/postgres/IntoChat.Postgres/IntoChat.Postgres.csproj" />
     <ProjectReference Include="../../software/relatedb/relate/IntoChat.Relate/IntoChat.Relate.csproj" />
     <ProjectReference Include="../../software/intochat/chat/IntoChat.Chat/IntoChat.Chat.csproj" />
@@ -95,11 +101,8 @@
     <PackageReference Include="Grpc.AspNetCore" />
     <PackageReference Include="Grpc.AspNetCore.Web" />
     <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" />
-    <PackageReference Include="Microsoft.Orleans.Clustering.AdoNet" />
     <PackageReference Include="Microsoft.Orleans.Journaling" />
-    <PackageReference Include="Microsoft.Orleans.Persistence.AdoNet" />
     <PackageReference Include="Microsoft.Orleans.Reminders" />
-    <PackageReference Include="Microsoft.Orleans.Reminders.AdoNet" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Orleans.Server" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />

@@ -217,6 +217,9 @@ public sealed partial class NamespacePurityFacts
             "Microsoft.Data.Sqlite",
             "Ambystech.Relate",
             "Microsoft.Extensions.AI",
+            "Microsoft.Orleans",
+            "DigitalBrain.Runtime.Orleans",
+            "IntoChat.Orleans",
             "IntoChat.Persistence",
             "IntoChat.BrainHost",
             "IntoChat.Software",
@@ -247,6 +250,7 @@ public sealed partial class NamespacePurityFacts
             .ToList();
         string[] forbiddenIvt =
         [
+            "IntoChat.Orleans",
             "IntoChat.Software",
             "IntoChat.Postgres",
             "IntoChat.Relate",

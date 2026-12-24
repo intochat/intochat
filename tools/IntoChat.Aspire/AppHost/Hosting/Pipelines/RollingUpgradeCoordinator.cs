@@ -42,7 +42,7 @@ public sealed class RollingKernelUpgradeCoordinator(
             return await RollbackSecondaryAsync(repoRoot, gatewayBaseUrl, secondary, revision, priorInstances[secondary], priorPointer, timeout, steps, cancellationToken).ConfigureAwait(false);
         }
 
-        return await RollPrimariesAsync(repoRoot, gatewayBaseUrl, ordered, ordered[..^1], revision, previousRevision, stagedBinaries, priorInstances, priorPointer, timeout, drainDelay ?? AspireModuleHosting.DrainDelay, steps, cancellationToken).ConfigureAwait(false);
+        return await RollPrimariesAsync(repoRoot, gatewayBaseUrl, ordered, ordered[..^1], revision, previousRevision, stagedBinaries, priorInstances, priorPointer, timeout, drainDelay ?? KernelGatewayHosting.DrainDelay, steps, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<RollingKernelUpgradeReport?> VerifyFailureAsync(string repoRoot, List<string> steps, CancellationToken ct)

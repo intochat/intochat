@@ -43,8 +43,7 @@ public static class OsDirectoryHosting
             sp.GetService<IBrainBirths>(),
             sp.GetService<IOptions<AuthOptions>>(),
             sp.GetService<IDirectoryChangeObserver>(),
-            sp.GetService<ILogger<OsIdentityDirectory>>(),
-            sp.GetService<IGrainFactory>()));
+            sp.GetService<ILogger<OsIdentityDirectory>>()));
         services.TryAddSingleton<IIdentityDirectoryPort>(sp => sp.GetRequiredService<OsIdentityDirectory>());
         services.TryAddSingleton<IIdentityClient>(sp => sp.GetRequiredService<OsIdentityDirectory>());
         return services;

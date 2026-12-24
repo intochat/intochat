@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Host.Runtime;
 
-internal static class OsNeuronMethodInvoker
+public static class OsNeuronMethodInvoker
 {
     public static async Task<OsNeuronRpcReplySignal> InvokeRpcAsync(
         Neuron target,

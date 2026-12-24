@@ -8,7 +8,7 @@ using Org.BouncyCastle.Security;
 
 namespace IntoChat.Modules.Apps;
 
-internal static class SkillBundleSigning
+public static class SkillBundleSigning
 {
     public const int PublicKeyBytes = 32;
     public const int PrivateKeyBytes = 32;

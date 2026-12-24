@@ -117,7 +117,7 @@ public static class UiDevHosting
         }
     }
 
-    private sealed class UiDevState(IntoChatOSBuilder brain) : IntoChatOSModuleProjection
+    private sealed class UiDevState(IntoChatOSBuilder brain) : ISoftwareResourceProjection
     {
         private readonly string _presenceToken = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(PresenceProof.SecretByteCount));
         private IResourceBuilder<ExecutableResource>? _ui;
@@ -142,15 +142,13 @@ public static class UiDevHosting
             var command = ResolveFlutterCommand(appHost.Configuration);
 
             List<string> args = ["run", "-d", target, WritePresenceDefinesFile(_presenceToken)];
-            if (appHost.Configuration.GetValue<bool>("IntoChatOS:Modules:ui:Hosting:ReleaseBuild"))
+            if (appHost.Configuration.GetValue<bool>("IntoChatOS:Software:intochat:ui:Hosting:ReleaseBuild"))
             {
                 args.Add("--release");
             }
 
-            var moduleNode = brain.GetOrAddModuleNode(moduleName);
             var ui = appHost.AddExecutable(executableName, command, uiDir, [.. args])
-                .WithEnvironment(static context => ChildEnvironmentPolicy.ScrubObjects(context.EnvironmentVariables))
-                .WithParentRelationship(moduleNode);
+                .WithEnvironment(static context => ChildEnvironmentPolicy.ScrubObjects(context.EnvironmentVariables));
 
             if (_front is not null)
             {
@@ -167,7 +165,7 @@ public static class UiDevHosting
             _ui?.WithAnnotation(new WaitAnnotation(front.Resource, WaitType.WaitUntilHealthy, exitCode: 0));
         }
 
-        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
+        public void Apply<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
         {
             ArgumentNullException.ThrowIfNull(builder);
             if (_ui is null)

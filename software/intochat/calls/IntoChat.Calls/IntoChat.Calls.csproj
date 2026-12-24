@@ -20,6 +20,7 @@
     <Using Include="System.Text.Json" />
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
+    <Using Include="IntoChat.Modules.Apps" />
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
   </ItemGroup>
@@ -33,6 +34,7 @@
     <ProjectReference Include="../../chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
     <ProjectReference Include="../../ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
     <ProjectReference Include="../../memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
+    <ProjectReference Include="../../settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

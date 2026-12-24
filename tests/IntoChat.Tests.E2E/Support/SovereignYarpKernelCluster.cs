@@ -81,7 +81,7 @@ internal sealed class SovereignRollingOperator(
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
         var deadline = DateTimeOffset.UtcNow + timeout;
-        var readyUrl = $"{gatewayBaseUrl.TrimEnd('/')}{AspireModuleHosting.InstancePath(instanceName)}";
+        var readyUrl = $"{gatewayBaseUrl.TrimEnd('/')}{KernelGatewayHosting.InstancePath(instanceName)}";
         var scorecardUrl = $"{gatewayBaseUrl.TrimEnd('/')}/ai/gi/scorecard";
 
         while (DateTimeOffset.UtcNow <= deadline)
@@ -305,7 +305,7 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
                 ["os-a", "os-b"],
                 candidateRevision: "rev-2222222",
                 replicaTimeout: replicaTimeout,
-                drainDelay: AspireModuleHosting.DrainDelay,
+                drainDelay: KernelGatewayHosting.DrainDelay,
                 cancellationToken: ct).ConfigureAwait(false);
         }
         finally
@@ -395,7 +395,7 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
                 {
                     try
                     {
-                        using var r = await gw.GetAsync(AspireModuleHosting.InstancePath(instanceName), ct).ConfigureAwait(false);
+                        using var r = await gw.GetAsync(KernelGatewayHosting.InstancePath(instanceName), ct).ConfigureAwait(false);
                         return r.StatusCode != HttpStatusCode.OK;
                     }
                     catch (HttpRequestException)
@@ -464,7 +464,7 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
         psi.Environment["IntoChatOS__Authority__Identity__Posture"] = "Open";
         psi.Environment["IntoChatOS__Edge__TrustLoopbackAgents"] = "true";
         psi.Environment["IntoChatOS__Kernel__Instance"] = slot.Name;
-        psi.Environment["IntoChatOS__Http__DrainDelay"] = AspireModuleHosting.DrainDelay.ToString("c");
+        psi.Environment["IntoChatOS__Http__DrainDelay"] = KernelGatewayHosting.DrainDelay.ToString("c");
         psi.Environment["IntoChatOS__OrleansDashboard__Enabled"] = "false";
         psi.Environment["OrleansDashboard__Enabled"] = "false";
         psi.Environment["IntoChatOS__Modules__sandbox__Enabled"] = "false";
@@ -518,10 +518,10 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
             Active = new ActiveHealthCheckConfig
             {
                 Enabled = true,
-                Path = AspireModuleHosting.HealthPath,
+                Path = KernelGatewayHosting.HealthPath,
                 Policy = "ConsecutiveFailures",
                 Interval = TimeSpan.FromMilliseconds(500),
-                Timeout = AspireModuleHosting.ProbeTimeout,
+                Timeout = KernelGatewayHosting.ProbeTimeout,
             },
             Passive = new PassiveHealthCheckConfig
             {
@@ -562,8 +562,8 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
         {
             new RouteConfig { RouteId = "catch-all", ClusterId = "os-all", Order = 100, Match = new RouteMatch { Path = "/{**catch-all}" } },
             new RouteConfig { RouteId = "front-ready", ClusterId = "os-all", Order = 10, Match = new RouteMatch { Path = HostProbePaths.Ready }, Transforms = [new Dictionary<string, string> { ["PathSet"] = HostProbePaths.Alive }] },
-            new RouteConfig { RouteId = "instance-os-a", ClusterId = "os-a", Order = 5, Match = new RouteMatch { Path = AspireModuleHosting.InstancePath("os-a") }, Transforms = [new Dictionary<string, string> { ["PathSet"] = HostProbePaths.Alive }] },
-            new RouteConfig { RouteId = "instance-os-b", ClusterId = "os-b", Order = 5, Match = new RouteMatch { Path = AspireModuleHosting.InstancePath("os-b") }, Transforms = [new Dictionary<string, string> { ["PathSet"] = HostProbePaths.Alive }] },
+            new RouteConfig { RouteId = "instance-os-a", ClusterId = "os-a", Order = 5, Match = new RouteMatch { Path = KernelGatewayHosting.InstancePath("os-a") }, Transforms = [new Dictionary<string, string> { ["PathSet"] = HostProbePaths.Alive }] },
+            new RouteConfig { RouteId = "instance-os-b", ClusterId = "os-b", Order = 5, Match = new RouteMatch { Path = KernelGatewayHosting.InstancePath("os-b") }, Transforms = [new Dictionary<string, string> { ["PathSet"] = HostProbePaths.Alive }] },
         };
 
         builder.Services.AddReverseProxy().LoadFromMemory(routes, clusters);

@@ -15,32 +15,6 @@ public sealed partial class TasksApp
         catch (Exception ex) when (ex is InvalidOperationException or IntoChat.Invocation.BindingException) { return null; }
     }
 
-    private async Task ImportLegacyTasksAsync()
-    {
-        if (State.LegacyTasksImported || State.LegacyTasks.Length == 0 || TasksStore is not { } store)
-        {
-            return;
-        }
-
-        try
-        {
-            foreach (var item in State.LegacyTasksMissingFrom(await store.List()))
-            {
-                var created = await store.Create(item.Title.Trim(), item.Description.Trim(), item.Tag);
-                if (TaskBoard.StatusOfColumn(item.Stage) is var status && status != created.Status)
-                {
-                    await store.Transition(created.TaskId, status);
-                }
-            }
-
-            await Store(State with { LegacyTasksImported = true });
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            WarnLegacyImportFailed(_logger, error);
-        }
-    }
-
     private static async Task<TaskBoard> ProjectBoardAsync(ITasks store)
         => TaskBoard.Project(await store.List());
 
@@ -59,7 +33,6 @@ public sealed partial class TasksApp
 
     private async Task RefreshTasksAndSyncAsync()
     {
-        await ImportLegacyTasksAsync();
         var nextBoard = await TryReadBoardAsync();
         var nextApprovals = await TryReadApprovalsAsync();
         var nextConfirmations = await TryReadConfirmationsAsync();
@@ -161,8 +134,6 @@ public sealed partial class TasksApp
     private static partial void WarnNewTaskRefused(ILogger logger, Exception exception);
     [LoggerMessage(Level = LogLevel.Warning, Message = "The task ledger refused the move; the card stays where the ledger has it.")]
     private static partial void WarnMoveRefused(ILogger logger, Exception exception);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Importing the legacy Tasks list into the task ledger failed; the next refresh tries again.")]
-    private static partial void WarnLegacyImportFailed(ILogger logger, Exception exception);
     [LoggerMessage(Level = LogLevel.Warning, Message = "The task ledger could not be read; the board keeps the tasks it last read.")]
     private static partial void WarnBoardReadFailed(ILogger logger, Exception exception);
     [LoggerMessage(Level = LogLevel.Warning, Message = "Approvals are optional when the inbox is not reachable.")]

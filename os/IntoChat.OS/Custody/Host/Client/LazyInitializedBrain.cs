@@ -4,7 +4,7 @@ using IntoChat.Neurons;
 
 namespace IntoChat.Host.Client;
 
-internal sealed class LazyInitializedBrain(
+public sealed class LazyInitializedBrain(
     BrainId id,
     Func<ValueTask<IBrain>> openAsync,
     INeuronProxies proxies) : IBrain, IBrainContractBridge

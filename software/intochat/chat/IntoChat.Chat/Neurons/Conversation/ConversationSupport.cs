@@ -62,7 +62,7 @@ internal sealed class ConversationSupport(
     }
 
     public IDisposable? OwnModuleIfForeign() => OwnModuleIfForeignCore(services, context, id);
-    public IDisposable? ModuleOf(BrainId targetBrain) => targetBrain == id.Brain ? null : services?.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Module(InoSoftware.ModuleName, targetBrain)) : null;
+    public IDisposable? ModuleOf(BrainId targetBrain) => targetBrain == id.Brain ? null : services?.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Module("ino", targetBrain)) : null;
 
     public string[] ActivePresence(Dictionary<string, DateTimeOffset> presence)
     {

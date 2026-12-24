@@ -47,7 +47,7 @@ public sealed class LocalReset(
     private string StateDirectory => Path.GetFullPath(Path.Combine(home, "state"));
     private string MachineIdFile => Path.Combine(ProductDirectory, "machine-id");
     private string Sha10 => appHostPathSha256.Length >= 10 ? appHostPathSha256[..10].ToLowerInvariant() : "";
-    private string Sha8 => ResourceNames.LegacyContainerSha8(appHostPathSha256);
+    private string Sha8 => appHostPathSha256.Length >= 10 ? appHostPathSha256[..8].ToLowerInvariant() : "";
 
     public async Task<IReadOnlyList<ResetTarget>> BuildPlanAsync(bool includeSecrets, bool includeMachineId, CancellationToken cancellationToken)
     {
@@ -104,8 +104,9 @@ public sealed class LocalReset(
             var containers = await docker.ContainerNamesAsync(cancellationToken);
             string[] exactNames =
             [
-                $"Modules-storage-{Sha8}", $"{ResourceNames.Child("ai", "ollama")}-{Sha8}", $"{ResourceNames.Child("ai", "ollama-openwebui")}-{Sha8}",
-                $"{ResourceNames.Child("webtools", "searxng")}-{Sha8}", $"{ResourceNames.LegacyResource("ollama-openwebui")}-{Sha8}", .. ResourceNames.LegacyContainerNames(Sha8),
+                $"{ResourceNames.Child("ai", "ollama")}-{Sha8}",
+                $"{ResourceNames.Child("ai", "ollama-openwebui")}-{Sha8}",
+                $"{ResourceNames.Child("webtools", "searxng")}-{Sha8}",
             ];
             foreach (var name in containers.Where(c => exactNames.Contains(c, StringComparer.Ordinal)))
             {

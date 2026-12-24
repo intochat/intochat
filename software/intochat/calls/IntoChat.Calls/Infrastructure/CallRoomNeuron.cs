@@ -183,7 +183,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         var persistedHumans = State.Participants.Count(static p => p.IsHuman);
         var humans = persistedHumans > 0 ? persistedHumans : fallbackHumanCount ?? 0;
         return Task.FromResult(CallRoomState.FromState(State, Id.Key, Id.Brain.Value).ShouldInoRespond(
-            transcript, pushToAsk, IntoChat.Chat.ChatDefaults.DefaultAgentId, humanCount: humans));
+            transcript, pushToAsk, IntoChat.Chat.Contracts.ChatDefaults.DefaultAgentId, humanCount: humans));
     }
 
     public async Task<CallTranscriptLine[]> ReadTranscriptAsync(int skip = 0, int take = 500, CancellationToken ct = default)

@@ -43,7 +43,7 @@ internal sealed partial class CallRecordRecorder(
             var participantBrain = new BrainId(share.ToBrain);
             try
             {
-                using (edge.Enter(edge.Module(InoSoftware.ModuleName, participantBrain)))
+                using (edge.Enter(edge.Module("ino", participantBrain)))
                 {
                     if (await archive.ReadLocalAsync(participantBrain, record.CallId, ct).ConfigureAwait(false) is null)
                     {

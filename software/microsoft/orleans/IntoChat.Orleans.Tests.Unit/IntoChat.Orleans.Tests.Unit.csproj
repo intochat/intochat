@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.Orleans.Tests.Unit</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../IntoChat.Orleans/IntoChat.Orleans.csproj" />
+    <ProjectReference Include="../IntoChat.Orleans.Contracts/IntoChat.Orleans.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Mcp;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
@@ -33,7 +32,6 @@ public sealed class AspireModule : ISoftware
         SoftwareType = typeof(AspireModule),
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IAspire).Assembly,
-        Settings = [IntoChat.Modules.Setting.Of<AspireOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
         Integrations = [Integration],
         Connectors = [Connector],
     };

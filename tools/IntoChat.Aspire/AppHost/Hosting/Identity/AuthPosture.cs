@@ -1,4 +1,4 @@
-using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 using IntoChat.Host.Configuration;
 using IntoChat.Capabilities.Identity;
 
@@ -12,7 +12,7 @@ internal static class AuthPosture
     public static string? Declared(IDistributedApplicationBuilder builder)
         => builder.Configuration[Key] ?? (builder.ExecutionContext.IsRunMode ? "Open" : null);
 
-    public static IntoChatOSModuleProjection? Provision(IDistributedApplicationBuilder builder)
+    public static ISoftwareResourceProjection? Provision(IDistributedApplicationBuilder builder)
     {
         var posture = Declared(builder);
         var username = builder.Configuration[AuthKeys.Username];
@@ -42,25 +42,25 @@ internal static class AuthPosture
         return new Projection(posture, username, parameter, builder.ExecutionContext.IsRunMode);
     }
 
-    private sealed class Projection(string posture, string? username, ParameterResource? password, bool runMode) : IntoChatOSModuleProjection
+    private sealed class Projection(string posture, string? username, ParameterResource? password, bool runMode) : ISoftwareResourceProjection
     {
-        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
+        public void Apply<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
         {
-            builder.WithEnvironment(ModuleConfiguration.EnvironmentName(Key), posture);
+            builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(Key), posture);
             builder.WithEnvironment(context => context.EnvironmentVariables.TryAdd(
-                ModuleConfiguration.EnvironmentName(CallerAuthOptions.SectionName + ":TrustLoopbackAgents"),
+                SoftwareConfiguration.EnvironmentName(CallerAuthOptions.SectionName + ":TrustLoopbackAgents"),
                 runMode ? "true" : "false"));
             if (runMode)
             {
                 builder.WithEnvironment(context => context.EnvironmentVariables.TryAdd(
-                    ModuleConfiguration.EnvironmentName(IntoChatOSNames.TopologyKey),
+                    SoftwareConfiguration.EnvironmentName(IntoChatOSNames.TopologyKey),
                     IntoChatOSNames.TopologyLocal));
             }
 
             if (password is not null)
             {
-                builder.WithEnvironment(ModuleConfiguration.EnvironmentName(AuthKeys.Username), username);
-                builder.WithEnvironment(context => context.EnvironmentVariables[ModuleConfiguration.EnvironmentName(AuthKeys.Password)] = password);
+                builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(AuthKeys.Username), username);
+                builder.WithEnvironment(context => context.EnvironmentVariables[SoftwareConfiguration.EnvironmentName(AuthKeys.Password)] = password);
             }
         }
     }

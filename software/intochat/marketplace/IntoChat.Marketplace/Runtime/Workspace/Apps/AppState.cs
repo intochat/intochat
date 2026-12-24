@@ -17,8 +17,6 @@ public sealed class AppState
     [Id(9)] public Guid BuildAttempt { get; set; }
     [Id(10)] public DateTimeOffset BuildStartedAt { get; set; }
     [Id(11)] public string? BrainScopeId { get; set; }
-    [Id(12), JsonInclude, JsonPropertyName("principal"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal StoredPrincipalV1? LegacyPrincipal { get; set; }
     [Id(13), JsonInclude] internal AppPublisher? PublisherSource { get; set; }
     [Id(17)] public OperationReceipt[] Receipts { get; set; } = [];
     [Id(18)] public string? PublishedVersion { get; set; }
@@ -66,16 +64,6 @@ public sealed class AppState
     private static Dictionary<string, string> With(IReadOnlyDictionary<string, string> map, string key, string value)
         => new(map, StringComparer.Ordinal) { [key] = value };
 
-    public bool MigrateLegacyPrincipal()
-    {
-        if (LegacyPrincipal is not { } legacy) { return false; }
-        PublisherSource ??= legacy.AccountId is { Length: > 0 } account && legacy.BrainId is { Length: > 0 } brain
-            ? new AppPublisher(account, brain)
-            : null;
-        LegacyPrincipal = null;
-        return true;
-    }
-
     public bool HasReceipt(Guid operationId)
     {
         for (var i = 0; i < Receipts.Length; i++)
@@ -99,7 +87,6 @@ public sealed class AppState
         BuildAttempt = BuildAttempt,
         BuildStartedAt = BuildStartedAt,
         BrainScopeId = BrainScopeId,
-        LegacyPrincipal = LegacyPrincipal,
         PublisherSource = PublisherSource,
         Receipts = [.. Receipts],
         PublishedVersion = PublishedVersion,

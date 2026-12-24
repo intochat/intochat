@@ -112,44 +112,12 @@ public sealed record CallRoomStateChanged(bool Active, string? ConversationId = 
 
 public sealed record ModelRoleBinding(ModelRole Role, ModelId Model);
 
-public sealed record UserSettingsState(
-    string? DefaultModel = null,
-    ModelRoleBinding[]? Roles = null,
-    string? DisplayName = null);
-
-public interface IUserSettings
-{
-    Task<UserSettingsState> Read(CancellationToken ct = default);
-    Task SetRole(ModelRole role, ModelId model);
-}
-
-public sealed record ProfileState(
-    string? DisplayName = null,
-    string? Handle = null,
-    string? AvatarUrl = null);
-
-public interface IProfile
-{
-    Task<ProfileState> Read(CancellationToken ct = default);
-}
-
-public interface INotificationsInbox
-{
-    static NeuronId Key(string brainId) => new(new BrainId(brainId), "notifications.inbox", "inbox");
-    Task SendAsync(object request, CancellationToken ct = default);
-}
-
-internal static class InoSoftware
-{
-    public const string ModuleName = "ino";
-}
-
 internal static class InoAssistantDefinition
 {
     public const string DefaultAgentId = "ino";
     public const string DefaultHandle = "ino";
 
-    public static AgentDefinition For(UserSettingsState? settings, ModelId? explicitModel = null)
+    public static AgentDefinition For(IntoChat.Modules.Apps.UserSettingsState? settings, ModelId? explicitModel = null)
     {
         _ = settings;
         _ = explicitModel;

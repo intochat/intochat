@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.Cloud.Connector;
 
 [SoftwarePackage("intochat", "cloud", "1.0.0")]
-public sealed class IntoChatCloudSoftware : ISoftware<IntoChatCloudOptions>
+public sealed class IntoChatCloudSoftware : ISoftware
 {
     public static readonly SoftwareId PackageId = new("intochat", "cloud");
 
@@ -21,7 +21,7 @@ public sealed class IntoChatCloudSoftware : ISoftware<IntoChatCloudOptions>
             ResourceName: "intochat-cloud",
             Endpoints: [new("https", TargetPort: 8443)],
             ExplicitStart: true,
-            OptionsSection: "IntoChatOS:Modules:cloud:Options"),
+            OptionsSection: SoftwareConfiguration.Section(PackageId)),
         ProvidedCapabilities = ["cloud.control-plane", "cloud.compute", "cloud.mesh-relay", "cloud.integrations-broker"],
     };
 

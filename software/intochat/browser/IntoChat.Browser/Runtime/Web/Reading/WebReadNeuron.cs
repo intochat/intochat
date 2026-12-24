@@ -20,7 +20,7 @@ internal sealed class WebReadNeuron(
         ArgumentNullException.ThrowIfNull(url);
         EnsureNotGoogleSearch(url);
         _ = _logger;
-        var client = clients?.CreateClient(WebHosting.PublicHttpClientName) ?? (egress ?? Egress.PublicOnly).Client(WebHosting.PublicHttpClientName);
+        var client = clients?.CreateClient(IntoChat.Browser.BrowserPackage.PublicHttpClientName) ?? (egress ?? Egress.PublicOnly).Client(IntoChat.Browser.BrowserPackage.PublicHttpClientName);
         var fetched = await new HostBoundHttp(client).GetPublic(url, CancellationToken.None).ConfigureAwait(true);
         EnsureNotGoogleSearch(fetched.FinalUrl);
         var (finalUrl, title, markdown) = ExtractPage(fetched);

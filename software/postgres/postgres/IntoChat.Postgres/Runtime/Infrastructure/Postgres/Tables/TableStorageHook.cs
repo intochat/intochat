@@ -9,7 +9,7 @@ internal sealed class TableStorageHook(IServiceProvider services)
 {
     private bool IsPostgresActive
         => services.GetService<IReadOnlyList<ModuleStatus>>() is not { } statuses
-            || statuses.Any(status => status.Module.Value == "postgres" && status.State == ModuleState.Active);
+            || statuses.Any(status => status.Module.Name == "postgres" && status.State == ModuleState.Active);
 
     private ITableIndex Index(string brainId, string appKey)
         => SiloNeurons.Get<ITableIndex>(services, new TableOwner(brainId, appKey).Key);

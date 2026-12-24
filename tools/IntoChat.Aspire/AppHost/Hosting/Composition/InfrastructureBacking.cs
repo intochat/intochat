@@ -1,10 +1,6 @@
-using IntoChat.Modules.Configuration;
-using IntoChat.Host.Cluster;
-using IntoChat.Host.Configuration;
-using IntoChat.Modules.Infrastructure;
-using IntoChat.Modules.Microsoft.Orleans;
 using IntoChat.Data;
 using IntoChat.Postgres;
+using IntoChat.Software;
 
 namespace IntoChat.Aspire.Hosting;
 
@@ -95,27 +91,25 @@ public sealed class InfrastructureBackingBuilder
 
     private IntoChatOSBuilder ApplyPostgres(IntoChatOSBuilder os, DeploymentProfile profile)
     {
-        if (!_policies.TryGetValue("postgres", out var pg) || pg.Backing != ResourceBacking.LocalContainer || !ShouldProvision(profile, "postgres", pg.Backing))
+        if (!_policies.TryGetValue("postgres", out var pg) || pg.Backing != ResourceBacking.LocalContainer || !ShouldProvision(profile, new("postgres", "postgres"), pg.Backing))
         {
             return os;
         }
 
-        ProjectLocalEnablement(os, profile, "postgres", pg.Backing);
-        var options = new PostgresModuleOptions();
-        options.WithPostgres(o => o.DatabaseName = pg.DatabaseName ?? DerivePostgresDatabaseName(os.ServiceId));
-        return os.WithSubModule<PostgresSoftware, PostgresModuleOptions>("postgres", options);
+        ProjectLocalEnablement(os, profile, new("postgres", "postgres"), pg.Backing);
+        return os;
     }
 
     private IntoChatOSBuilder ApplyPlaywrightAndSandbox(IntoChatOSBuilder os, DeploymentProfile profile)
     {
-        if (_policies.TryGetValue("playwright", out var pw) && pw.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, "playwright", pw.Backing))
+        if (_policies.TryGetValue("playwright", out var pw) && pw.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, new("microsoft", "playwright"), pw.Backing))
         {
-            ProjectLocalEnablement(os, profile, "playwright", pw.Backing);
+            ProjectLocalEnablement(os, profile, new("microsoft", "playwright"), pw.Backing);
         }
 
-        if (_policies.TryGetValue("sandbox", out var sb) && sb.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, "sandbox", sb.Backing))
+        if (_policies.TryGetValue("sandbox", out var sb) && sb.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, new("intochat", "sandbox"), sb.Backing))
         {
-            ProjectLocalEnablement(os, profile, "sandbox", sb.Backing);
+            ProjectLocalEnablement(os, profile, new("intochat", "sandbox"), sb.Backing);
         }
 
         return os;
@@ -123,9 +117,9 @@ public sealed class InfrastructureBackingBuilder
 
     private IntoChatOSBuilder ApplyArtCraft(IntoChatOSBuilder os, DeploymentProfile profile)
     {
-        if (_policies.TryGetValue("artcraft", out var ac) && ShouldProvision(profile, "artcraft", ac.Backing))
+        if (_policies.TryGetValue("artcraft", out var ac) && ShouldProvision(profile, new("artcraft", "suite"), ac.Backing))
         {
-            ProjectLocalEnablement(os, profile, "artcraft", ac.Backing);
+            ProjectLocalEnablement(os, profile, new("artcraft", "suite"), ac.Backing);
             if (ac.Backing is ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart)
             {
                 AspireSoftwareProjector.ProjectArtCraftSoftware(os);
@@ -140,37 +134,34 @@ public sealed class InfrastructureBackingBuilder
         if (!_policies.TryGetValue("azurite", out var az)
             || az.Backing != ResourceBacking.LocalContainer
             || os.Storage is not null
-            || profile.IsExplicitlyDisabled("orleans"))
+            || profile.IsExplicitlyDisabled("microsoft", "orleans"))
         {
             return;
         }
 
-        var orleansSection = ModuleConfiguration.ModuleOptionsSection("orleans");
+        var orleansSection = SoftwareConfiguration.Section("microsoft", "orleans");
         if (string.Equals(os.ApplicationBuilder.Configuration[$"{orleansSection}:Azurite:Enabled"], "false", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
-        var configuredVolume = os.GetModuleConfiguration("orleans")["Azurite:DataVolume"]
-            ?? os.ApplicationBuilder.Configuration[$"{orleansSection}:Azurite:DataVolume"];
-        OrleansModuleHosting.ProvisionAzurite(os, new AzuriteOptions
-        {
-            Enabled = true,
-            PersistentStorage = true,
-            DataVolume = !string.IsNullOrWhiteSpace(configuredVolume) ? configuredVolume : az.DatabaseName ?? "intochat-azurite-data",
-        });
+        var configuredVolume = os.ApplicationBuilder.Configuration[$"{orleansSection}:Azurite:DataVolume"];
+        AspireSoftwareProjector.ProjectOrleansSoftware(
+            os,
+            useAzurite: true,
+            dataVolume: !string.IsNullOrWhiteSpace(configuredVolume) ? configuredVolume : az.DatabaseName ?? "intochat-azurite-data");
     }
 
-    private static bool ShouldProvision(DeploymentProfile profile, string moduleId, ResourceBacking backing)
+    private static bool ShouldProvision(DeploymentProfile profile, SoftwareId id, ResourceBacking backing)
         => backing is ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart
-            ? !profile.IsExplicitlyDisabled(moduleId)
-            : backing != ResourceBacking.Off && profile.IsEnabled(moduleId);
+            ? !profile.IsExplicitlyDisabled(id)
+            : backing != ResourceBacking.Off && profile.IsEnabled(id);
 
-    private static void ProjectLocalEnablement(IntoChatOSBuilder os, DeploymentProfile profile, string moduleId, ResourceBacking backing)
+    private static void ProjectLocalEnablement(IntoChatOSBuilder os, DeploymentProfile profile, SoftwareId id, ResourceBacking backing)
     {
-        if (backing is ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart && !profile.IsEnabled(moduleId))
+        if (backing is ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart && !profile.IsEnabled(id))
         {
-            os.SetSetting(ModuleConfiguration.EnabledKey(moduleId), "true");
+            os.SetSetting(SoftwareConfiguration.EnabledKey(id), "true");
         }
     }
 

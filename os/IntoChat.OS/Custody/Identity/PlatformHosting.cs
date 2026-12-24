@@ -18,6 +18,7 @@ using IntoChat.Modules.Identity.Keys;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Vault;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -27,17 +28,16 @@ public static class PlatformHosting
 {
     private sealed class PlatformRegistration;
 
-    public static void AddIntoChatOSPlatform(this ISiloBuilder silo)
+    public static void AddIntoChatOSPlatformServices(this IServiceCollection services, IConfiguration configuration)
     {
-        var services = silo.Services;
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
         if (services.Any(service => service.ServiceType == typeof(PlatformRegistration))) { return; }
         services.AddSingleton<PlatformRegistration>();
 
         RegisterRuntimeProtocols();
-        RegisterIdentityAndStorage(silo, services);
-        RegisterIntegrationsAndConnections(silo, services);
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, SiloAccessCallFilter>());
-        silo.AddStartupTask<AccessPolicyValidation>();
+        RegisterIdentityAndStorage(services);
+        RegisterIntegrationsAndConnections(services, configuration);
     }
 
     private static void RegisterRuntimeProtocols()
@@ -46,7 +46,7 @@ public static class PlatformHosting
         RuntimeProtocol.Register(IdentityJsonContext.Default);
     }
 
-    private static void RegisterIdentityAndStorage(ISiloBuilder silo, IServiceCollection services)
+    private static void RegisterIdentityAndStorage(IServiceCollection services)
     {
         services.AddIdentity();
         services.TryAddSingleton<ICodeBook, CodeBook>();
@@ -57,24 +57,25 @@ public static class PlatformHosting
         services.AddSingleton<IConnectionBindings, ConnectionBindings>();
         services.AddOsDirectoryPort();
         services.TryAddSingleton<IBrainOwnerDispatch, BrainOwnerDispatch>();
+        services.TryAddSingleton<StateStorePrincipalCredentialStore>();
         services.TryAddSingleton<AuthorityNeurons>();
         services.TryAddSingleton<BrainBirths>();
         services.TryAddSingleton<IBrainBirths>(provider => provider.GetRequiredService<BrainBirths>());
         services.TryAddSingleton<PrincipalPasswords>();
-        silo.AddStartupTask<OwnerBootstrap>(ServiceLifecycleStage.Active + 1);
+        services.AddHostedService<OwnerBootstrap>();
         services.TryAddSingleton<IDirectoryChangeObserver>(provider => provider.GetRequiredService<AuthorityMirror>());
     }
 
-    private static void RegisterIntegrationsAndConnections(ISiloBuilder silo, IServiceCollection services)
+    private static void RegisterIntegrationsAndConnections(IServiceCollection services, IConfiguration configuration)
     {
         services.TryAddSingleton<IReadOnlyList<ConnectorDefinition>>(provider =>
             provider.GetRequiredService<ModuleInventory>().DeclaredConnectors());
         services.TryAddSingleton<IConnectionCommands, ConnectionService>();
-        RegisterOAuthAndEgress(silo, services);
+        RegisterOAuthAndEgress(services, configuration);
         services.TryAddSingleton<IConnectionSecretBinder, ConnectionSecretBinder>();
     }
 
-    private static void RegisterOAuthAndEgress(ISiloBuilder silo, IServiceCollection services)
+    private static void RegisterOAuthAndEgress(IServiceCollection services, IConfiguration configuration)
     {
         services.TryAddSingleton<IOAuthDeviceGrantAcceptor, OsOAuthDeviceGrantAcceptor>();
         services.TryAddSingleton<IOAuthDeviceAuthorizationGate, OsOAuthDeviceAuthorizationGate>();
@@ -86,7 +87,7 @@ public static class PlatformHosting
             options.MeteredHttpClientName = "IntoChat.Connections.OAuth.Metered";
             options.DeviceHttpClientName = "IntoChat.Connections.OAuthDevice";
         });
-        EgressHosting.AddOsEgressHost(services, silo.Configuration);
+        EgressHosting.AddOsEgressHost(services, configuration);
         services.PostConfigure<OAuthConnectionsOptions>(options =>
         {
             if (options.PublicOrigin is { Host: "localhost" } origin

@@ -1,6 +1,6 @@
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Orleans;
-using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 using IntoChat.Host.Configuration;
 using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Hosting;
@@ -156,8 +156,8 @@ public static partial class IntoChatOSHostingExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(username);
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
         return builder
-            .WithEnvironment(ModuleConfiguration.EnvironmentName(AuthKeys.Username), username)
-            .WithEnvironment(ModuleConfiguration.EnvironmentName(AuthKeys.Password), password);
+            .WithEnvironment(SoftwareConfiguration.EnvironmentName(AuthKeys.Username), username)
+            .WithEnvironment(SoftwareConfiguration.EnvironmentName(AuthKeys.Password), password);
     }
 
     public static IResourceBuilder<ContainerResource> WithTopology(
@@ -166,7 +166,7 @@ public static partial class IntoChatOSHostingExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(topology);
-        return builder.WithEnvironment(ModuleConfiguration.EnvironmentName(IntoChatOSNames.TopologyKey), topology);
+        return builder.WithEnvironment(SoftwareConfiguration.EnvironmentName(IntoChatOSNames.TopologyKey), topology);
     }
 
     private static IResourceBuilder<IntoChatOSResource> CreateOsResource(IDistributedApplicationBuilder builder, string name, bool showsShortNames)
@@ -186,9 +186,9 @@ public static partial class IntoChatOSHostingExtensions
                 return code == 0 ? CommandResults.Success() : CommandResults.Failure("Local reset failed.");
             });
 
-    private sealed class OptionalSecretProjection(string variable, IResourceBuilder<ParameterResource> parameter) : IntoChatOSModuleProjection
+    private sealed class OptionalSecretProjection(string variable, IResourceBuilder<ParameterResource> parameter) : ISoftwareResourceProjection
     {
-        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
+        public void Apply<TResource>(IResourceBuilder<TResource> builder) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
             => builder.WithEnvironment(variable, parameter);
     }
 }

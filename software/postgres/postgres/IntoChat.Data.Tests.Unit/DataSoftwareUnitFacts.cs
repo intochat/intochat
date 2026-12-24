@@ -30,27 +30,6 @@ public sealed class DataSoftwareUnitFacts
     }
 
     [Fact]
-    public void PostgresSoftwareDualOptionsBindingPrefersPrimaryOverLegacy()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                ["IntoChatOS:Modules:postgres:Options:MaxPoolSize"] = "16",
-                ["IntoChatOS:Modules:postgres:Options:ConnectionString"] = "Host=legacy",
-                ["IntoChatOS:Software:postgres:postgres:MaxPoolSize"] = "64",
-            })
-            .Build();
-
-        var services = new ServiceCollection();
-        services.AddSoftware<PostgresSoftware, PostgresDataOptions, PostgresDataOptionsValidator>(config);
-
-        using var provider = services.BuildServiceProvider();
-        var options = provider.GetRequiredService<IOptions<PostgresDataOptions>>().Value;
-        Assert.Equal(64, options.MaxPoolSize);
-        Assert.Equal("Host=legacy", options.ConnectionString);
-    }
-
-    [Fact]
     public async Task InMemoryGraphBCsrStoreRoundTripsValidPayloadsAndIgnoresShortOnes()
     {
         var ct = TestContext.Current.CancellationToken;

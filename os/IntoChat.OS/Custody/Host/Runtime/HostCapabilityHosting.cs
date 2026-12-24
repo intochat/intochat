@@ -123,16 +123,13 @@ public sealed class HostSecretsCapability(
     }
 }
 
-internal static class HostCapabilityHosting
+public static class HostCapabilityHosting
 {
     public static void AddHostCapabilitiesAndCallerPropagation(this IServiceCollection services)
     {
         services.TryAddSingleton<ICallerAmbient>(OrleansCallerAmbient.Instance);
         services.TryAddSingleton<ICallerCarrier>(OrleansCallerAmbient.Instance);
         services.TryAddSingleton(new CallerAuthority(OrleansCallerAmbient.Instance));
-        services.TryAddSingleton<HostCallerEdgeFilter>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<global::Orleans.IIncomingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<global::Orleans.IOutgoingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
 
         services.TryAddSingleton<IIdentity>(static sp =>
             new BoundIdentity(sp.GetService<IIdentityDirectoryPort>() ?? DeniedIdentityDirectoryPort.Instance, sp.GetRequiredService<ICallerAmbient>()));

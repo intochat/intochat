@@ -3,10 +3,8 @@ using System.Net;
 using System.Text;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
-using IntoChat.Modules.AI;
-using IntoChat.Modules.AI.Aspire.Hosting;
-using IntoChat.Modules.Devices.Aspire.Hosting;
 using IntoChat.Boot.Contracts;
+using IntoChat.Ino;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;
 
@@ -23,7 +21,7 @@ public sealed class DevicesHostingFacts
 
         var command = Assert.Single(
             kernel.Resource.Annotations.OfType<ResourceCommandAnnotation>(),
-            static a => a.Name == DevicesHostingExtensions.InstallModelCommandName);
+            static a => a.Name == InstallModelCommandHosting.InstallModelCommandName);
         Assert.Equal("Install model", command.DisplayName);
         Assert.Equal("ArrowDownload", command.IconName);
     }
@@ -31,14 +29,14 @@ public sealed class DevicesHostingFacts
     [Fact]
     public void NoFoundryDownloadResourceRemains()
     {
-        Assert.Null(typeof(AIModuleHosting).Assembly.GetType("IntoChat.Modules.AI.Aspire.Hosting.FoundryLocalModelResource"));
+        Assert.Null(typeof(AspireSoftwareProjector).Assembly.GetType("IntoChat.Modules.AI.Aspire.Hosting.FoundryLocalModelResource"));
         Assert.DoesNotContain(
-            typeof(AIModuleHosting).Assembly.GetReferencedAssemblies(),
+            typeof(AspireSoftwareProjector).Assembly.GetReferencedAssemblies(),
             static a => a.Name!.StartsWith("Microsoft.AI.Foundry", StringComparison.Ordinal));
 
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
-        var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions())
-            .WithHosting<AIModuleHosting, AiRuntimeOptions>(new AiRuntimeOptions());
+        var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions());
+        AspireSoftwareProjector.ProjectInoSoftware(brain, new InoOptions());
         _ = builder.AddExecutable("OperatingSystem", "unused", ".").WithReference(brain);
 
         Assert.DoesNotContain(
@@ -73,7 +71,7 @@ public sealed class DevicesHostingFacts
         });
 
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:5080") };
-        var result = await DevicesHostingExtensions.ForwardInstallAsync(http, "gemma4:e2b", "presence-secret-token", Ct);
+        var result = await InstallModelCommandHosting.ForwardInstallAsync(http, "gemma4:e2b", "presence-secret-token", Ct);
 
         Assert.True(result.Success);
         Assert.Equal(2, requests.Count);
@@ -95,7 +93,7 @@ public sealed class DevicesHostingFacts
                 .WithUiFront(front);
 
             Assert.Null(UiDevHosting.TryGetPresenceToken(brain));
-            Assert.Null(DevicesHostingExtensions.ResolvePresenceToken(brain));
+            Assert.Null(InstallModelCommandHosting.ResolvePresenceToken(brain));
         }
         finally
         {
@@ -125,7 +123,7 @@ public sealed class DevicesHostingFacts
                 .WithUiFront(front);
 
             Assert.Null(UiDevHosting.TryGetPresenceToken(brain));
-            var token = DevicesHostingExtensions.ResolvePresenceToken(brain);
+            var token = InstallModelCommandHosting.ResolvePresenceToken(brain);
             Assert.Equal(Base64Url.EncodeToString(rawBytes), token);
             Assert.Equal(PresenceProof.ComputeTokenHash(rawBytes), PresenceProof.ComputeTokenHash(token!));
         }
@@ -150,7 +148,7 @@ public sealed class DevicesHostingFacts
             builder.Configuration["IntoChatOS:Home"] = tempHome;
             var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions());
 
-            Assert.Equal(expected, DevicesHostingExtensions.ResolvePresenceToken(brain));
+            Assert.Equal(expected, InstallModelCommandHosting.ResolvePresenceToken(brain));
         }
         finally
         {

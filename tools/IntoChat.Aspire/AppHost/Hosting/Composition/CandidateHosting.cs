@@ -1,8 +1,5 @@
 using System.Globalization;
-using IntoChat.Modules.Configuration;
-using IntoChat.Host.Cluster;
-using IntoChat.Host.Configuration;
-using IntoChat.Modules.Microsoft.Orleans;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;
@@ -17,9 +14,13 @@ public static class CandidateHosting
     public const string CandidateClusterId = "os-candidate";
     public const string CandidateServiceId = "os-candidate";
 
-    private static readonly string[] DisabledCandidateModules =
+    private static readonly SoftwareId[] DisabledCandidateSoftware =
     [
-        "flutter", "devices", "artcraft", "playwright", "mesh",
+        new("intochat", "ui"),
+        new("intochat", "ino"),
+        new("artcraft", "suite"),
+        new("microsoft", "playwright"),
+        new("intochat", "mesh"),
     ];
 
     public static IResourceBuilder<ExecutableResource> AddIntoChatKernelCandidate(
@@ -49,24 +50,27 @@ public static class CandidateHosting
         => builder.Configuration.GetValue<bool>(CandidateEnabledKey);
 
     private static IntoChatOSBuilder ConfigureCandidateBrain(IDistributedApplicationBuilder builder, DeploymentProfile profile)
-        => ApplyCandidateDefaults(builder.AddIntoChatOSBrain(CandidateBrainName, new IntoChatOSHostingOptions
+    {
+        var candidateOs = builder.AddIntoChatOSBrain(CandidateBrainName, new IntoChatOSHostingOptions
         {
             ServiceId = CandidateServiceId,
             ClusterId = CandidateClusterId,
-        })
-            .WithHosting<OrleansModuleHosting, OrleansOptions>(profile.Orleans)
-            .WithHosting<AspireModuleHosting>()
-            .WithHttpIdentity(), profile);
+        });
+        AspireSoftwareProjector.ProjectOrleansSoftware(candidateOs, useAzurite: false);
+        KernelGatewayHosting.ConfigureBridge(candidateOs);
+        candidateOs.WithHttpIdentity();
+        return ApplyCandidateDefaults(candidateOs, profile);
+    }
 
     private static IntoChatOSBuilder ApplyCandidateDefaults(IntoChatOSBuilder candidateOs, DeploymentProfile profile)
     {
         candidateOs.Profile = profile;
-        foreach (var module in DisabledCandidateModules)
+        foreach (var software in DisabledCandidateSoftware)
         {
-            candidateOs.SetDefaultSetting(ModuleConfiguration.EnabledKey(module), "false");
+            candidateOs.SetDefaultSetting(SoftwareConfiguration.EnabledKey(software), "false");
         }
 
-        candidateOs.SetDefaultSetting($"{ModuleConfiguration.ModuleOptionsSection("orleans")}:Azurite:Enabled", "false");
+        candidateOs.SetDefaultSetting($"{SoftwareConfiguration.Section("microsoft", "orleans")}:Azurite:Enabled", "false");
         return candidateOs;
     }
 

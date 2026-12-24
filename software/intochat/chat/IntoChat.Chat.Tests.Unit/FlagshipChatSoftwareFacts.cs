@@ -14,17 +14,15 @@ namespace IntoChat.Chat.Tests.Unit;
 public sealed class FlagshipChatSoftwareFacts
 {
     [Fact]
-    public void ChatSoftwareDeclaresDualOptionsBindingAndSettingsContributor()
+    public void ChatSoftwareDeclaresCanonicalOptionsBindingAndSettingsContributor()
     {
-        Assert.Equal("chat", ChatSoftware.LegacyModuleKey);
         Assert.Equal(new SoftwareId("intochat", "chat"), ChatSoftware.Descriptor.Id);
 
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["IntoChatOS:Modules:chat:Options:DefaultAgentHandle"] = "legacy-ino",
-                ["IntoChatOS:Modules:chat:Options:MaxHistoryMessages"] = "250",
                 ["IntoChatOS:Software:intochat:chat:DefaultAgentHandle"] = "ino-primary",
+                ["IntoChatOS:Software:intochat:chat:MaxHistoryMessages"] = "250",
             })
             .Build();
 

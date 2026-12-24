@@ -106,18 +106,11 @@ public static class RuntimeHostExtensions
 
     private static IntoChat.Software.SoftwareDescriptor[] SelectEnabledModules(IReadOnlyList<IntoChat.Software.SoftwareDescriptor> modules, IConfiguration configuration)
     {
-        var disabled = configuration.GetSection(ModuleConfiguration.ModulesSectionName)
-            .GetChildren()
-            .Where(static section => section.GetValue<bool?>("Enabled") == false)
-            .Select(static section => section.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var active = new List<IntoChat.Software.SoftwareDescriptor>(modules.Count);
         foreach (var module in modules)
         {
-            var id = module.RuntimeId.ToString();
-            if (seen.Add(id) && !disabled.Contains(id))
+            if (seen.Add(module.Id.FullName) && IntoChat.Software.SoftwareConfiguration.IsEnabled(configuration, module.Id))
             {
                 active.Add(module);
             }
@@ -181,7 +174,7 @@ public static class RuntimeHostExtensions
 #if !INTOCHAT_OS_AOT
         if (options.EnableOrleansDashboard)
         {
-            _ = global::Orleans.Dashboard.ServiceCollectionExtensions.AddDashboard(silo);
+            IntoChat.Orleans.OrleansSoftware.AddDashboardServices(silo);
         }
 #endif
         if (string.Equals(builder.Configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
@@ -218,7 +211,7 @@ public static class RuntimeHostExtensions
     private static void ConfigureSandboxAndComputeServices(IHostApplicationBuilder builder)
     {
         _ = builder.Services.Configure<SandboxOptions>(
-            builder.Configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(SandboxOptions.SectionName)));
+            builder.Configuration.GetSection(IntoChat.Software.SoftwareConfiguration.Section("intochat", SandboxOptions.SectionName)));
         _ = builder.Services.AddHttpClient("SandboxWorker");
         EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
         builder.Services.TryAddSingleton(TimeProvider.System);
@@ -257,11 +250,7 @@ public static class RuntimeHostExtensions
     {
 #if !INTOCHAT_OS_AOT
         if (!app.Services.GetRequiredService<RuntimeHostOptions>().EnableOrleansDashboard) { return; }
-        _ = global::Orleans.Dashboard.ServiceCollectionExtensions.MapOrleansDashboard(app, routePrefix: "/orleans")
-            .AddEndpointFilter(static (context, next) =>
-                context.HttpContext.RequestServices.GetService<IntoChat.Access.ICallerAmbient>()?.Current is not null
-                    ? next(context)
-                    : ValueTask.FromResult<object?>(Results.Unauthorized()));
+        IntoChat.Orleans.OrleansSoftware.MapDashboard(app, routePrefix: "/orleans");
 #else
         _ = app;
 #endif

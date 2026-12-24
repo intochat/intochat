@@ -1,12 +1,17 @@
+using System.Collections.Concurrent;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using IntoChat.Access;
 using IntoChat.Capabilities.Compute;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Configuration;
+using IntoChat.State;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -59,10 +64,18 @@ internal sealed class BrainOwnerDispatch(IIdentityClient identity, CallerAuthori
     }
 }
 
-internal sealed class OwnerBootstrap(IIdentityClient identity, IBrainBirths births, IOptions<AuthOptions> options, TimeProvider clock) : IStartupTask
+internal sealed class OwnerBootstrap(IIdentityClient identity, IBrainBirths births, IOptions<AuthOptions> options, TimeProvider clock) : IHostedLifecycleService
 {
+    public Task StartingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StartedAsync(CancellationToken cancellationToken) => Execute(cancellationToken);
+    public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
     public async Task Execute(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var auth = options.Value;
         var principal = auth.Posture == IdentityPosture.Open ? AccountSession.DefaultLogin : auth.Username;
         if (string.IsNullOrWhiteSpace(principal) || (auth.Posture != IdentityPosture.Open && string.IsNullOrEmpty(auth.Password))) { return; }
@@ -81,8 +94,7 @@ internal sealed class OwnerBootstrap(IIdentityClient identity, IBrainBirths birt
     }
 }
 
-[Alias("identity.principal-credential-grain")]
-internal interface IPrincipalCredential : IGrainWithStringKey
+internal interface IPrincipalCredential
 {
     Task<string?> Hash();
     Task<bool> TryCreate(string hash);
@@ -90,41 +102,117 @@ internal interface IPrincipalCredential : IGrainWithStringKey
     Task Remove(string hash);
 }
 
-[GrainType("identity.principal-credential")]
-internal sealed class PrincipalCredentialGrain(
-    [PersistentState("credential", IntoChatOSNames.PlatformGrainStorage)] IPersistentState<PrincipalCredentialState> store)
-    : Grain, IPrincipalCredential
-{
-    public Task<string?> Hash() => Task.FromResult(store.State.Hash);
-
-    public async Task<bool> TryCreate(string hash)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(hash);
-        if (store.State.Hash is not null) { return false; }
-        store.State.Hash = hash;
-        await store.WriteStateAsync();
-        return true;
-    }
-
-    public async Task Remove(string hash)
-    {
-        if (store.State.Hash != hash) { return; }
-        await store.ClearStateAsync();
-    }
-
-    public async Task Rehash(string hash)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(hash);
-        if (store.State.Hash is null) { return; }
-        store.State.Hash = hash;
-        await store.WriteStateAsync();
-    }
-}
-
-[GenerateSerializer, Alias("identity.principal-credential-state")]
 internal sealed class PrincipalCredentialState
 {
-    [Id(0)] public string? Hash { get; set; }
+    public string? Hash { get; set; }
+}
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(PrincipalCredentialState))]
+internal sealed partial class PrincipalCredentialJson : JsonSerializerContext;
+
+internal sealed class StateStorePrincipalCredentialStore(IBrainStateStore? stateStore = null)
+{
+    private const string StoreName = "identity";
+    private const string StateName = "principal-credential";
+    private readonly ConcurrentDictionary<string, string> _fallback = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public IPrincipalCredential For(string principalId) => new BoundCredential(this, principalId);
+
+    private async Task<string?> ReadHashAsync(string principalId)
+    {
+        if (stateStore is null)
+        {
+            return _fallback.TryGetValue(principalId, out var h) ? h : null;
+        }
+
+        var record = await stateStore.ReadRecordAsync(BrainId.Kernel, StoreName, principalId, StateName, CancellationToken.None).ConfigureAwait(false);
+        if (record is null) { return null; }
+        return JsonSerializer.Deserialize(record.Bytes, PrincipalCredentialJson.Default.PrincipalCredentialState)?.Hash;
+    }
+
+    private async Task<bool> TryCreateAsync(string principalId, string hash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hash);
+        if (stateStore is null)
+        {
+            return _fallback.TryAdd(principalId, hash);
+        }
+
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var existing = await stateStore.ReadRecordAsync(BrainId.Kernel, StoreName, principalId, StateName, CancellationToken.None).ConfigureAwait(false);
+            if (existing is not null && JsonSerializer.Deserialize(existing.Bytes, PrincipalCredentialJson.Default.PrincipalCredentialState)?.Hash is not null)
+            {
+                return false;
+            }
+
+            var payload = JsonSerializer.SerializeToUtf8Bytes(new PrincipalCredentialState { Hash = hash }, PrincipalCredentialJson.Default.PrincipalCredentialState);
+            await stateStore.WriteRecordAsync(
+                BrainId.Kernel, StoreName, principalId, StateName, payload, nameof(PrincipalCredentialState),
+                existing?.Stamp ?? new BrainRecordStamp(false, 0, null), CancellationToken.None).ConfigureAwait(false);
+            return true;
+        }
+        finally { _gate.Release(); }
+    }
+
+    private async Task RehashAsync(string principalId, string hash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hash);
+        if (stateStore is null)
+        {
+            _fallback.AddOrUpdate(principalId, static (_, h) => h, static (_, _, h) => h, hash);
+            return;
+        }
+
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var existing = await stateStore.ReadRecordAsync(BrainId.Kernel, StoreName, principalId, StateName, CancellationToken.None).ConfigureAwait(false);
+            if (existing is null || JsonSerializer.Deserialize(existing.Bytes, PrincipalCredentialJson.Default.PrincipalCredentialState)?.Hash is null)
+            {
+                return;
+            }
+
+            var payload = JsonSerializer.SerializeToUtf8Bytes(new PrincipalCredentialState { Hash = hash }, PrincipalCredentialJson.Default.PrincipalCredentialState);
+            await stateStore.WriteRecordAsync(
+                BrainId.Kernel, StoreName, principalId, StateName, payload, nameof(PrincipalCredentialState),
+                existing.Stamp, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
+    }
+
+    private async Task RemoveAsync(string principalId, string hash)
+    {
+        if (stateStore is null)
+        {
+            _fallback.TryRemove(new KeyValuePair<string, string>(principalId, hash));
+            return;
+        }
+
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var existing = await stateStore.ReadRecordAsync(BrainId.Kernel, StoreName, principalId, StateName, CancellationToken.None).ConfigureAwait(false);
+            if (existing is null || JsonSerializer.Deserialize(existing.Bytes, PrincipalCredentialJson.Default.PrincipalCredentialState)?.Hash != hash)
+            {
+                return;
+            }
+
+            await stateStore.ClearRecordAsync(BrainId.Kernel, StoreName, principalId, StateName, existing.Stamp, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
+    }
+
+    private sealed class BoundCredential(StateStorePrincipalCredentialStore store, string principalId) : IPrincipalCredential
+    {
+        public Task<string?> Hash() => store.ReadHashAsync(principalId);
+        public Task<bool> TryCreate(string hash) => store.TryCreateAsync(principalId, hash);
+        public Task Rehash(string hash) => store.RehashAsync(principalId, hash);
+        public Task Remove(string hash) => store.RemoveAsync(principalId, hash);
+    }
 }
 
 internal abstract class IntoChatSchemeHandlerBase(

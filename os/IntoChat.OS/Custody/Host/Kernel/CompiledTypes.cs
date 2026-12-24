@@ -18,7 +18,7 @@ public sealed class CompiledTypes
         : this(
             modules.ContractAssemblies(),
             (screenAssemblies ?? []).Concat(modules.ModuleAssemblies()),
-            type => modules.DeclaringType(type)?.RuntimeId.ToString() ?? type.Assembly.GetName().Name!,
+            type => modules.DeclaringType(type)?.Id.FullName ?? type.Assembly.GetName().Name!,
             modules.Modules,
             sources)
     {

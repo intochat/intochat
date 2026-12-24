@@ -271,7 +271,7 @@ public sealed class OrleansAotRegistrationCompletenessFacts
 
     private static void AddRequiredValueType(Type type, HashSet<Type> into)
     {
-        if (!type.IsVisible && type.Assembly != typeof(IntoChat.Runtime.Orleans.OrleansAotResponses).Assembly)
+        if (!type.IsVisible && type.Assembly != typeof(IntoChat.Kernel.RuntimeModules).Assembly)
         {
             return;
         }

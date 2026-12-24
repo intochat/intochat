@@ -1,5 +1,5 @@
 using System.Xml.Linq;
-using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 using IntoChat.Tests.Support;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;
@@ -41,7 +41,7 @@ internal sealed record DeploymentSnapshot(
 
         var excluded = new HashSet<string>(moduleIds, StringComparer.OrdinalIgnoreCase);
         var prefixes = moduleIds
-            .Select(static id => ModuleConfiguration.ModuleSection(id) + ":")
+            .Select(static id => $"{SoftwareConfiguration.SoftwareSectionName}:{id}:")
             .ToArray();
 
         var modules = Modules

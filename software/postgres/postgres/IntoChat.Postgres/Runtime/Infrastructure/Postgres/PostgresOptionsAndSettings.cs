@@ -1,14 +1,13 @@
 ﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Modules.Options;
 using Npgsql;
 
 namespace IntoChat.Modules.Postgres;
 
 public enum PostgresIsolation { Shared, DatabasePerBrain }
 
-public sealed class PostgresModuleOptions : IModuleOptions
+public sealed class PostgresModuleOptions
 {
     public string ConnectionName { get; set; } = "postgres";
     public PostgresIsolation Isolation { get; set; } = PostgresIsolation.Shared;

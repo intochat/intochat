@@ -12,7 +12,7 @@ namespace IntoChat.Tests.Unit.Invocation;
 [NeuronAlias("facts.transport.note"), DefaultNeuronType("facts.transport.note")]
 public interface IRemoteSecretNote
 {
-    [Shared, Orleans.Concurrency.ReadOnly] Task<string> Read();
+    [Shared, global::Orleans.Concurrency.ReadOnly] Task<string> Read();
     Task Write(string text);
     [Shared] Task WriteShared(string text);
 }
@@ -28,7 +28,7 @@ public sealed record RemoteSecretNoteChanged(string Text) : Signal;
 [Neuron("facts.transport.note")]
 public sealed class RemoteSecretNoteNeuron : Neuron<RemoteSecretNoteState>, IRemoteSecretNote
 {
-    [Orleans.Concurrency.ReadOnly]
+    [global::Orleans.Concurrency.ReadOnly]
     public Task<string> Read() => Task.FromResult(State.Text);
 
     public async Task Write(string text)

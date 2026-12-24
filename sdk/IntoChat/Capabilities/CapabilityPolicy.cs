@@ -1,4 +1,4 @@
-using IntoChat.Modules;
+using IntoChat.Secrets;
 using IntoChat.Software;
 
 namespace IntoChat.Capabilities;
@@ -24,17 +24,8 @@ public sealed class CapabilityPolicy
         foreach (var descriptor in descriptors)
         {
             if (descriptor is null || string.IsNullOrWhiteSpace(descriptor.Id.Name)) { continue; }
-            RegisterGrants(descriptor.Id.Name, descriptor.Privileged);
             RegisterSecrets(descriptor.Id.Name, descriptor.Secrets);
-            foreach (var subId in descriptor.SubModuleIds)
-            {
-                RegisterGrants(subId, descriptor.Privileged);
-                RegisterSecrets(subId, descriptor.Secrets);
-            }
-            foreach (var (scopeId, scoped) in descriptor.ScopedSecrets)
-            {
-                RegisterSecrets(scopeId, scoped);
-            }
+            RegisterSecrets(descriptor.Id.FullName, descriptor.Secrets);
         }
     }
 
@@ -57,17 +48,10 @@ public sealed class CapabilityPolicy
         if (!IsPrivileged(scopeId, capability, member)) { throw new PrivilegeDenied(scopeId, capability, member); }
     }
 
-    private void RegisterGrants(string scopeId, IReadOnlyList<PrivilegedGrant> privileged)
-    {
-        if (string.IsNullOrWhiteSpace(scopeId) || privileged.Count == 0) { return; }
-        if (!_privileged.TryGetValue(scopeId, out var grants)) { _privileged[scopeId] = grants = []; }
-        grants.UnionWith(privileged);
-    }
-
-    private void RegisterSecrets(string scopeId, IReadOnlyList<Secret> declared)
+    private void RegisterSecrets(string scopeId, IReadOnlyList<SecretDeclaration> declared)
     {
         if (string.IsNullOrWhiteSpace(scopeId) || declared.Count == 0) { return; }
         if (!_secrets.TryGetValue(scopeId, out var secrets)) { _secrets[scopeId] = secrets = new(StringComparer.Ordinal); }
-        secrets.UnionWith(declared.Select(static secret => secret.Name));
+        secrets.UnionWith(declared.Select(static secret => secret.Key));
     }
 }

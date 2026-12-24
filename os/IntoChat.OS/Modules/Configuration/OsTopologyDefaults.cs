@@ -1,3 +1,4 @@
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Memory;
 
@@ -5,19 +6,24 @@ namespace IntoChat.Modules.Configuration;
 
 public static class OsTopologyDefaults
 {
-    public static readonly IReadOnlyList<string> LocalOptInSoftware =
-        ["postgres", "artcraft", "playwright", "azure"];
+    public static readonly IReadOnlyList<SoftwareId> LocalOptInSoftware =
+    [
+        new("postgres", "postgres"),
+        new("artcraft", "suite"),
+        new("microsoft", "playwright"),
+        new("microsoft", "azure"),
+    ];
 
     public static IReadOnlyDictionary<string, string?> DefaultsForTopology(string? topology)
         => IsDeviceTopology(topology)
-            ? LocalOptInSoftware.ToDictionary(ModuleConfiguration.EnabledKey, static _ => (string?)"false", StringComparer.OrdinalIgnoreCase)
+            ? LocalOptInSoftware.ToDictionary(SoftwareConfiguration.EnabledKey, static _ => (string?)"false", StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 
     public static void ApplyTopologyDefaults(IConfigurationBuilder configuration, IConfiguration composed)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(composed);
-        var unset = DefaultsForTopology(composed[$"{ModuleConfiguration.Root}:Topology"]).Where(setting => composed[setting.Key] is null);
+        var unset = DefaultsForTopology(composed[$"{SoftwareConfiguration.Root}:Topology"]).Where(setting => composed[setting.Key] is null);
         _ = configuration.Add(new MemoryConfigurationSource { InitialData = unset.ToDictionary(StringComparer.OrdinalIgnoreCase) });
     }
 

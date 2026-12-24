@@ -5,35 +5,32 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Mcp;
 
-[GenerateSerializer, Alias("mcp.approved-single-call")]
-internal sealed record McpApprovedSingleCall([property: Id(0)] string SessionKey, [property: Id(1)] string Tool);
+internal sealed record McpApprovedSingleCall(string SessionKey, string Tool);
 
-[GenerateSerializer, Alias("mcp.pending-confirmation")]
 internal sealed record McpPendingConfirmationEntry(
-    [property: Id(0)] string PlanId,
-    [property: Id(1)] string SessionKey,
-    [property: Id(2)] string Tool,
-    [property: Id(3)] McpConfirmationMode Mode);
+    string PlanId,
+    string SessionKey,
+    string Tool,
+    McpConfirmationMode Mode);
 
-[GenerateSerializer, Alias("mcp.tool-connection-state")]
 internal sealed partial record McpToolConnectionState : ConnectionState
 {
-    [Id(0)] public string Title { get; set; } = "";
-    [Id(1)] public string Url { get; set; } = "";
-    [Id(2)] public bool Connected { get; set; }
-    [Id(3)] public ToolDescriptor[] Tools { get; set; } = [];
-    [Id(4)] public string? LastError { get; set; }
-    [Id(5)] public DateTimeOffset? ProbedAt { get; set; }
-    [Id(6)] public string? HeaderName { get; set; }
-    [Id(7)] public string? HeaderPrefix { get; set; }
-    [Id(8)] public string[]? AllowedTools { get; set; }
-    [Id(9)] public McpConfirmationMode ConfirmationMode { get; set; } = McpConfirmationMode.None;
-    [Id(10)] public string[] ApprovedSessions { get; set; } = [];
-    [Id(11)] public McpApprovedSingleCall[] ApprovedSingleCalls { get; set; } = [];
-    [Id(12)] public McpPendingConfirmationEntry[] PendingConfirmations { get; set; } = [];
-    [Id(13)] public string? Command { get; set; }
-    [Id(14)] public string[]? Arguments { get; set; }
-    [Id(15)] public string? WorkingDirectory { get; set; }
+    public string Title { get; set; } = "";
+    public string Url { get; set; } = "";
+    public bool Connected { get; set; }
+    public ToolDescriptor[] Tools { get; set; } = [];
+    public string? LastError { get; set; }
+    public DateTimeOffset? ProbedAt { get; set; }
+    public string? HeaderName { get; set; }
+    public string? HeaderPrefix { get; set; }
+    public string[]? AllowedTools { get; set; }
+    public McpConfirmationMode ConfirmationMode { get; set; } = McpConfirmationMode.None;
+    public string[] ApprovedSessions { get; set; } = [];
+    public McpApprovedSingleCall[] ApprovedSingleCalls { get; set; } = [];
+    public McpPendingConfirmationEntry[] PendingConfirmations { get; set; } = [];
+    public string? Command { get; set; }
+    public string[]? Arguments { get; set; }
+    public string? WorkingDirectory { get; set; }
 }
 
 internal sealed record McpNormalizedConfig(string Url, string Title, string? HeaderName, string? HeaderPrefix, string[]? AllowedTools, McpConfirmationMode ConfirmationMode);

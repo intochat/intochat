@@ -1,8 +1,6 @@
-using IntoChat.Modules.Options;
-
 namespace IntoChat.Mesh;
 
-public sealed class MeshOptions : IModuleOptions
+public sealed class MeshOptions
 {
     public bool Enabled { get; set; }
 
