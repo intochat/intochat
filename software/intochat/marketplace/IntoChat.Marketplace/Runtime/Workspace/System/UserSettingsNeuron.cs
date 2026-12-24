@@ -9,12 +9,11 @@ using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps;
 
-internal interface IUserSettingsGrain : IUserSettings, IGrainWithStringKey;
 
 [GrainType("os.settings"), OwnerSurface]
 public sealed partial class UserSettingsNeuron(
     [PersistentState("os-settings", "brain-state")] IPersistentState<UserSettingsState> state,
-    ILogger<UserSettingsNeuron> logger) : AggregateGrainBase<UserSettingsState>(state), IUserSettingsGrain
+    ILogger<UserSettingsNeuron> logger) : AggregateGrainBase<UserSettingsState>(state), IUserSettings
 {
     public Task<UserSettingsState> Read() => Task.FromResult(State);
 

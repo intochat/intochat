@@ -1,38 +1,42 @@
 using System.Text.Json.Serialization;
 using IntoChat.Contracts;
+using Orleans;
 
 namespace IntoChat.Modules.Apps;
 
+[GenerateSerializer, Alias("os.profile.embedded-app")]
 public sealed record PostEmbeddedApp(
-    string Slot,
-    string AppId,
-    string Title,
-    string TargetNeuronUri);
+    [property: Id(0)] string Slot,
+    [property: Id(1)] string AppId,
+    [property: Id(2)] string Title,
+    [property: Id(3)] string TargetNeuronUri);
 
+[GenerateSerializer, Alias("os.profile.post-item")]
 public sealed record ProfilePostItem(
-    string Id,
-    string Content,
-    DateTimeOffset CreatedAt,
-    string Circle,
-    string Title = "",
-    string TemplateAppId = "friends.post-template",
-    string TemplateSource = "",
-    PostEmbeddedApp[]? EmbeddedApps = null,
-    string? ForkedFrom = null,
-    IReadOnlyDictionary<string, string>? UnitFiles = null,
-    string AuthorBrainId = "")
+    [property: Id(0)] string Id,
+    [property: Id(1)] string Content,
+    [property: Id(2)] DateTimeOffset CreatedAt,
+    [property: Id(3)] string Circle,
+    [property: Id(4)] string Title = "",
+    [property: Id(5)] string TemplateAppId = "friends.post-template",
+    [property: Id(6)] string TemplateSource = "",
+    [property: Id(7)] PostEmbeddedApp[]? EmbeddedApps = null,
+    [property: Id(8)] string? ForkedFrom = null,
+    [property: Id(9)] IReadOnlyDictionary<string, string>? UnitFiles = null,
+    [property: Id(10)] string AuthorBrainId = "")
 {
-    public Audience? Audience { get; init; }
+    [Id(11)] public Audience? Audience { get; init; }
 }
 
+[GenerateSerializer, Alias("os.profile.state")]
 public sealed record ProfileState(
-    string Handle,
-    string Bio,
-    string[] PinnedApps,
-    ProfilePostItem[] Posts,
-    string DisplayName = "",
-    string AvatarUrl = "",
-    string[]? SharedApps = null)
+    [property: Id(0)] string Handle,
+    [property: Id(1)] string Bio,
+    [property: Id(2)] string[] PinnedApps,
+    [property: Id(3)] ProfilePostItem[] Posts,
+    [property: Id(4)] string DisplayName = "",
+    [property: Id(5)] string AvatarUrl = "",
+    [property: Id(6)] string[]? SharedApps = null)
 {
     public ProfileState() : this("user", "", [], [], "User", "", []) { }
 }
@@ -41,7 +45,7 @@ public sealed record ProfileState(
 public sealed record ProfileChanged(string Handle, int PostCount) : DigitalBrain.Signal;
 
 [NeuronAlias("os.profile"), DefaultNeuronType("os.profile")]
-public interface IProfile
+public interface IProfile : Orleans.IGrainWithStringKey
 {
     [Orleans.Concurrency.ReadOnly]
     Task<ProfileState> Read();

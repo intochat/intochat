@@ -36,11 +36,10 @@ public sealed record LinearAppState(
     public bool Connected => Status == ConnectionStatus.Connected && ConnectionId is { Length: > 0 };
 }
 
-internal interface ILinearAppGrain : IScreen, IGrainWithStringKey;
 
 [GrainType("app.linear")]
 [Screen("app.linear", Title = "Linear", Icon = "list-checks", Category = "Business")]
-public sealed class LinearApp : MasterDetailScreen<LinearAppState>, ILinearAppGrain
+public sealed class LinearApp : MasterDetailScreen<LinearAppState>
 {
     public const string AppName = "linear";
     public const string ApiKeyFormKey = "linear-api-key";

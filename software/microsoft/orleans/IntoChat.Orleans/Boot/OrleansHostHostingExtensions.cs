@@ -3,27 +3,12 @@ using Orleans.Serialization;
 
 namespace IntoChat.OrleansHost;
 
-public interface IOrleansHostModule
-{
-    void Configure(ISiloBuilder silo);
-}
-
 public static class OrleansHostHostingExtensions
 {
-    public static ISiloBuilder AddIntoChatOrleansHost(
-        this ISiloBuilder silo,
-        IEnumerable<IOrleansHostModule>? modules = null)
+    public static ISiloBuilder AddIntoChatOrleansHost(this ISiloBuilder silo)
     {
         ArgumentNullException.ThrowIfNull(silo);
         _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(OrleansHostHostingExtensions).Assembly));
-        if (modules is not null)
-        {
-            foreach (var module in modules)
-            {
-                module.Configure(silo);
-            }
-        }
-
         return silo;
     }
 

@@ -10,11 +10,10 @@ using Orleans.Runtime;
 
 namespace IntoChat.Apps.Tasks;
 
-internal interface ITasksAppGrain : IScreen, IGrainWithStringKey;
 
 [GrainType("app.tasks")]
 [Screen("app.tasks", Title = "Tasks", Icon = "tasks", Category = "Workspace")]
-public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>, ITasksAppGrain
+public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
 {
     public const string AppName = "tasks";
     public const string AppOwner = "app.tasks";

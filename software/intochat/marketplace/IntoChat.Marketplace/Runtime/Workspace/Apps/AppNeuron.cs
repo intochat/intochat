@@ -16,7 +16,6 @@ using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps;
 
-internal interface IAppGrain : IApp, IGrainWithStringKey;
 
 [GrainType(AppGrainType.Name)]
 internal sealed partial class AppNeuron(
@@ -28,7 +27,7 @@ internal sealed partial class AppNeuron(
     IMarketplace? marketplace = null,
     IHostedAppTypes? hostedAppTypes = null,
     IServiceProvider? services = null)
-    : AggregateGrainBase<AppState>(state), IAppGrain
+    : AggregateGrainBase<AppState>(state), IApp
 {
     private const int MaxHistory = 3;
     internal const int MaxActivity = 50;

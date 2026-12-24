@@ -9,11 +9,10 @@ using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.MediaGallery;
 
-internal interface IMediaGalleryAppGrain : IScreen, IGrainWithStringKey;
 
 [GrainType("app.media"), OwnerSurface]
 [Screen("app.media", Title = "Gallery", Icon = "image", Category = "Workspace", Launch = AppLaunch.Maximized)]
-public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>, IMediaGalleryAppGrain
+public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>
 {
     public const string AppName = "media";
     private readonly ILogger<MediaGalleryApp> _logger;

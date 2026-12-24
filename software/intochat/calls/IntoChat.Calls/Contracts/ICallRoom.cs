@@ -4,7 +4,7 @@ using IntoChat.Contracts;
 namespace IntoChat.Modules.AI.Calls;
 
 [NeuronAlias(ICallRoom.Type), DefaultNeuronType(ICallRoom.Type), Shareable]
-public interface ICallRoom
+public interface ICallRoom : Orleans.IGrainWithStringKey
 {
     const string Type = "ai.call-room";
     static NeuronId IdOf(BrainId hostBrain, string roomId) => new(hostBrain, Type, roomId);

@@ -3,7 +3,7 @@ using IntoChat.Contracts;
 namespace IntoChat.Modules.AI.Calls;
 
 [NeuronAlias(ICallTranscript.Type), DefaultNeuronType(ICallTranscript.Type), DefaultNeuronKey(DefaultKey)]
-public interface ICallTranscript
+public interface ICallTranscript : Orleans.IGrainWithStringKey
 {
     const string Type = "ai.call-transcript";
     const string DefaultKey = "default";

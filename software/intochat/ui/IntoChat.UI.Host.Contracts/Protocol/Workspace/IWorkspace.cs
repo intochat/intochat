@@ -3,7 +3,7 @@ using IntoChat.Contracts;
 namespace IntoChat.UI.Protocol.Workspace;
 
 [NeuronAlias("ui.workspace"), DefaultNeuronType("ui.workspace"), DefaultNeuronKey(DefaultKey)]
-public interface IWorkspace
+public interface IWorkspace : Orleans.IGrainWithStringKey
 {
     const string Type = "ui.workspace";
     const string DefaultKey = "main";

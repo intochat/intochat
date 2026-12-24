@@ -87,34 +87,38 @@ public sealed record LocalizationPreferences(
     }
 }
 
+[Orleans.GenerateSerializer, Orleans.Alias("os.settings.appearance-patch")]
 public sealed record AppearancePatch(
-    ThemeMode? Mode = null,
-    StylePreset? Preset = null,
-    DesktopTone? Tone = null,
-    string? Accent = null,
-    string? Density = null,
-    string? Radius = null,
-    string? Motion = null);
+    [property: Orleans.Id(0)] ThemeMode? Mode = null,
+    [property: Orleans.Id(1)] StylePreset? Preset = null,
+    [property: Orleans.Id(2)] DesktopTone? Tone = null,
+    [property: Orleans.Id(3)] string? Accent = null,
+    [property: Orleans.Id(4)] string? Density = null,
+    [property: Orleans.Id(5)] string? Radius = null,
+    [property: Orleans.Id(6)] string? Motion = null);
 
+[Orleans.GenerateSerializer, Orleans.Alias("os.settings.desktop-patch")]
 public sealed record DesktopShellPatch(
-    string? BarLayout = null,
-    bool? ShowNotifications = null,
-    bool? ShowComputeMeter = null,
-    bool? ShowClock = null);
+    [property: Orleans.Id(0)] string? BarLayout = null,
+    [property: Orleans.Id(1)] bool? ShowNotifications = null,
+    [property: Orleans.Id(2)] bool? ShowComputeMeter = null,
+    [property: Orleans.Id(3)] bool? ShowClock = null);
 
+[Orleans.GenerateSerializer, Orleans.Alias("os.settings.locale-patch")]
 public sealed record LocalizationPatch(
-    string? Language = null,
-    string? TimeZone = null,
-    string? DateFormat = null);
+    [property: Orleans.Id(0)] string? Language = null,
+    [property: Orleans.Id(1)] string? TimeZone = null,
+    [property: Orleans.Id(2)] string? DateFormat = null);
 
+[Orleans.GenerateSerializer, Orleans.Alias("os.settings.preferences-patch")]
 public sealed record PreferencesPatch(
-    string? DisplayName = null,
-    string? DefaultModel = null,
-    string? ArtCraftDefaultMode = null,
-    AppearancePatch? Appearance = null,
-    DesktopShellPatch? Desktop = null,
-    LocalizationPatch? Locale = null,
-    IReadOnlyDictionary<string, string>? Variables = null)
+    [property: Orleans.Id(0)] string? DisplayName = null,
+    [property: Orleans.Id(1)] string? DefaultModel = null,
+    [property: Orleans.Id(2)] string? ArtCraftDefaultMode = null,
+    [property: Orleans.Id(3)] AppearancePatch? Appearance = null,
+    [property: Orleans.Id(4)] DesktopShellPatch? Desktop = null,
+    [property: Orleans.Id(5)] LocalizationPatch? Locale = null,
+    [property: Orleans.Id(6)] IReadOnlyDictionary<string, string>? Variables = null)
 {
     [JsonIgnore]
     public bool IsEmpty =>

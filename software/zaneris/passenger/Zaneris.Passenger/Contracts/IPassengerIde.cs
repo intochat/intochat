@@ -13,7 +13,7 @@ public sealed record PassengerSession(
     [property: Id(5)] int ToolCount);
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
-public interface IPassengerIde
+public interface IPassengerIde : Orleans.IGrainWithStringKey
 {
     const string TypeName = "passenger.ide";
     const string DefaultKey = "passenger";

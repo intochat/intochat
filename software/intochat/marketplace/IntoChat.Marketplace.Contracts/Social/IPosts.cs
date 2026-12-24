@@ -29,7 +29,7 @@ public sealed record SocialPost(
 public sealed record PostPage(SocialPost[] Posts, long NextCursor);
 
 [Shareable, NeuronAlias("social.posts"), DefaultNeuronType("social.posts"), DefaultNeuronKey(DefaultKey)]
-public interface IPosts
+public interface IPosts : Orleans.IGrainWithStringKey
 {
     const string DefaultKey = "default";
 

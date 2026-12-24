@@ -19,22 +19,13 @@ internal sealed record CiRunnerNeuronState(
     public CiRunnerNeuronState() : this([], false, false, null) { }
 }
 
-internal interface ICiRunnerPoolGrain : ICiRunnerPool, IGrainWithStringKey
-{
-    [ReadOnly]
-    new Task<string> DoctorJson(CancellationToken ct = default);
-
-    [ReadOnly]
-    new Task<string> ReadJobLogs(string podOrJobId, int tailLines = 200, CancellationToken ct = default);
-}
-
 [GrainType(ICiRunnerPool.ModuleId)]
 internal sealed class CiRunnerNeuron(
     [PersistentState("ci-runner", "brain-state")] IPersistentState<CiRunnerNeuronState> state,
     CiRunnerControlClient? controlClient = null,
     CiRunnerSchedulePolicy? schedulePolicy = null,
     TimeProvider? clock = null,
-    ILogger<CiRunnerNeuron>? logger = null) : AggregateGrainBase<CiRunnerNeuronState>(state), ICiRunnerPoolGrain
+    ILogger<CiRunnerNeuron>? logger = null) : AggregateGrainBase<CiRunnerNeuronState>(state), ICiRunnerPool
 {
     private readonly CiRunnerControlClient _client = controlClient ?? new CiRunnerControlClient();
     private readonly CiRunnerSchedulePolicy _policy = schedulePolicy ?? new CiRunnerSchedulePolicy();

@@ -6,11 +6,10 @@ using Orleans.Runtime;
 
 namespace IntoChat.Apps.Gallery;
 
-internal interface IGalleryAppGrain : IScreen, IGrainWithStringKey;
 
 [GrainType("app.gallery")]
 [Screen("app.gallery", Title = "UI Kit", Icon = "layout-grid", Category = "Developer")]
-public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>, IGalleryAppGrain
+public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>
 {
     public const string AppName = "gallery";
 

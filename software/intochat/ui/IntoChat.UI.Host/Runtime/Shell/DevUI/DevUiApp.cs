@@ -10,11 +10,10 @@ using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.DevUI;
 
-internal interface IDevUiAppGrain : IScreen, IGrainWithStringKey;
 
 [GrainType("app.devui")]
 [Screen("app.devui", Title = "DevUI", Icon = "terminal", Category = "Developer", Launch = AppLaunch.Maximized)]
-public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>, IDevUiAppGrain
+public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
 {
     public const string AppName = "devui";
 

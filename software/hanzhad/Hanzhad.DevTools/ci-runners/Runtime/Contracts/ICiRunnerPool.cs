@@ -68,7 +68,7 @@ public sealed record CiRunnerPoolStateChanged(bool Paused, string Reason) : Sign
 
 [NeuronAlias("ci-runners"), DefaultNeuronType(ModuleId), DefaultNeuronKey(DefaultKey)]
 [Description("Ephemeral self-hosted GitHub Actions CI runner pool (little/big/mega micro-VM or Sysbox pods) sharing the single on-demand Moby/Kata OCI engine and unlocked via Rust pin-vault4.")]
-public interface ICiRunnerPool
+public interface ICiRunnerPool : Orleans.IGrainWithStringKey
 {
     const string ModuleId = "ci-runners";
     const string DefaultKey = "pool";

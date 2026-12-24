@@ -9,13 +9,12 @@ using AppRef = IntoChat.Host.Primitives.AppRef;
 
 namespace IntoChat.UI.Protocol.Workspace;
 
-internal interface IWorkspaceGrain : IWorkspace, IGrainWithStringKey;
 
 [GrainType("ui.workspace")]
 internal sealed partial class WorkspaceNeuron(
     [PersistentState("workspace", "brain-state")] IPersistentState<WorkspaceStorage> state,
     INeuronProxies? proxies = null)
-    : UiNeuron<WorkspaceStorage>(state), IWorkspaceGrain
+    : UiNeuron<WorkspaceStorage>(state), IWorkspace
 {
     private string BrainId => Id.Brain.Value;
 
