@@ -1,0 +1,60 @@
+using IntoChat.Modules;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Options;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+namespace Hanzhad.DevTools;
+
+public sealed class CiRunnerOptions : IModuleOptions
+{
+    public string SocketPath { get; set; } = CiRunnerControlClient.DefaultSocketPath;
+
+    public string HttpEndpoint { get; set; } = CiRunnerControlClient.DefaultHttpBaseUrl;
+
+    public long MemoryFloorMiB { get; set; } = CiRunnerSchedulePolicy.DefaultMemoryFloorMiB;
+
+    public void Validate()
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(SocketPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(HttpEndpoint);
+        if (!Uri.TryCreate(HttpEndpoint, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException($"CiRunnerOptions.HttpEndpoint must be an http/https URI, got '{HttpEndpoint}'.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(MemoryFloorMiB, 256);
+    }
+}
+
+public sealed partial class CiRunnersModule
+{
+    public const string ManifestName = ICiRunnerPool.ModuleId;
+
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var section = ModuleConfiguration.ModuleOptionsSection(ManifestName);
+        _ = services.AddOptions<CiRunnerOptions>().BindConfiguration(section);
+        _ = services.AddHttpClient(CiRunnerControlClient.HttpClientName, static client => client.Timeout = TimeSpan.FromSeconds(3));
+        services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<CiRunnerOptions>>().Value);
+        services.TryAddSingleton(sp => new CiRunnerSchedulePolicy(sp.GetRequiredService<CiRunnerOptions>().MemoryFloorMiB));
+        services.TryAddSingleton(sp => CreateControlClient(sp, configuration));
+    }
+
+    private static CiRunnerControlClient CreateControlClient(IServiceProvider sp, IConfiguration fallbackConfig)
+    {
+        var opts = sp.GetRequiredService<CiRunnerOptions>();
+        var cfg = sp.GetService<IConfiguration>() ?? fallbackConfig;
+        return new CiRunnerControlClient(
+            configuration: cfg,
+            socketPath: opts.SocketPath,
+            httpEndpoint: opts.HttpEndpoint,
+            httpClientFactory: sp.GetService<IHttpClientFactory>());
+    }
+}
