@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using IntoChat.Access;
+using IntoChat.Chat.Contracts;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Neurons;

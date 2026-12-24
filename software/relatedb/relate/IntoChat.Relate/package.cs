@@ -18,7 +18,7 @@ public sealed class RelateSoftware : ISoftware
     {
         SoftwareType = typeof(RelateSoftware),
         ConfigureServicesAction = ConfigureServices,
-        ContractsAssembly = typeof(IntoChat.Modules.RelateDb.IRelateGraph).Assembly,
+        ContractsAssembly = typeof(IRelateGraph).Assembly,
         Title = "RelateDB Property Graph",
         Description = "Idempotent IRelateGraph property graph engine for personal memory topology over FastCDC CIDs.",
         Isolation = SoftwareIsolation.HostTrusted,

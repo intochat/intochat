@@ -17,61 +17,6 @@ namespace IntoChat.Modules.Web
     }
 }
 
-namespace IntoChat.Modules.AI
-{
-    public sealed class AiRuntimeOptions : IntoChat.Modules.Options.IModuleOptions
-    {
-        public const string Section = "IntoChatOS:Modules:ai:Options";
-        public bool EnableSensitiveTelemetry { get; set; }
-        public string? DefaultModel { get; set; }
-        public string? OllamaEndpoint { get; set; }
-        public string? OpenAiApiKey { get; set; }
-        public string? AnthropicApiKey { get; set; }
-        public string? GeminiApiKey { get; set; }
-        public void Validate() { }
-    }
-
-    public sealed class OllamaRuntimeOptions
-    {
-        public string? Endpoint { get; set; }
-        public bool Enabled { get; set; }
-        public List<string> Models { get; set; } = [];
-    }
-
-    public sealed class FoundryLocalRuntimeOptions
-    {
-        public string? Endpoint { get; set; }
-        public bool Enabled { get; set; }
-    }
-
-    public sealed class LlamaCppRuntimeOptions
-    {
-        public string? Endpoint { get; set; }
-        public bool Enabled { get; set; }
-    }
-
-    public sealed class AttachedRuntimeOptions
-    {
-        public string? Url { get; set; }
-        public string? Endpoint { get; set; }
-        public string? ApiKey { get; set; }
-        public string? Kind { get; set; }
-    }
-
-    public sealed class DevicesOptions : IntoChat.Modules.Options.IModuleOptions
-    {
-        public bool Enabled { get; set; }
-        public string? RootPath { get; set; }
-        public bool AllowShell { get; set; }
-        public List<string> Prefetch { get; set; } = [];
-        public OllamaRuntimeOptions Ollama { get; set; } = new();
-        public FoundryLocalRuntimeOptions FoundryLocal { get; set; } = new();
-        public LlamaCppRuntimeOptions LlamaCpp { get; set; } = new();
-        public Dictionary<string, AttachedRuntimeOptions> Attach { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-        public void Validate() { }
-    }
-}
-
 namespace IntoChat.Data
 {
     public sealed class PostgresHostingOptions

@@ -39,12 +39,16 @@
     <Project Path="software/intochat/browser/IntoChat.Browser/IntoChat.Browser.csproj" />
     <Project Path="software/intochat/calls/IntoChat.Calls/IntoChat.Calls.csproj" />
     <Project Path="software/intochat/chat/IntoChat.Chat/IntoChat.Chat.csproj" />
+    <Project Path="software/intochat/cloud/IntoChat.Cloud.Connector/IntoChat.Cloud.Connector.csproj" />
     <Project Path="software/relatedb/relate/IntoChat.Data/IntoChat.Data.csproj" />
     <Project Path="software/intochat/ino/IntoChat.Ino/IntoChat.Ino.csproj" />
     <Project Path="software/intochat/knowledge/IntoChat.Knowledge/IntoChat.Knowledge.csproj" />
     <Project Path="software/intochat/marketplace/IntoChat.Marketplace/IntoChat.Marketplace.csproj" />
     <Project Path="software/intochat/memory/IntoChat.Memory/IntoChat.Memory.csproj" />
     <Project Path="software/intochat/mesh/IntoChat.Mesh/IntoChat.Mesh.csproj" />
+    <Project Path="software/postgres/postgres/IntoChat.Postgres/IntoChat.Postgres.csproj" />
+    <Project Path="software/qdrant/qdrant/IntoChat.Qdrant/IntoChat.Qdrant.csproj" />
+    <Project Path="software/relatedb/relate/IntoChat.Relate/IntoChat.Relate.csproj" />
     <Project Path="software/intochat/settings/IntoChat.Settings/IntoChat.Settings.csproj" />
     <Project Path="software/intochat/shell-apps/IntoChat.ShellApps/IntoChat.ShellApps.csproj" />
     <Project Path="software/intochat/ui/IntoChat.UI.Host/IntoChat.UI.Host.csproj" />
