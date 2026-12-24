@@ -14,7 +14,7 @@ namespace IntoChat.Modules.AI.Resonance.Application;
 
 [Neuron("ai.resonance")]
 [Reacts(typeof(ISkill), typeof(SkillEvolved))]
-[Reacts(typeof(IPersonalMemory), typeof(AttachmentStored))]
+[Reacts(typeof(IBrainMemory), typeof(AttachmentStored))]
 [Reacts(typeof(IDevBox), typeof(DevBoxWorkspaceMutated))]
 [Reacts(typeof(IDevBox), typeof(DevBoxGitChanged))]
 [Reacts(typeof(IInoWorkbench), typeof(DevBoxWorkspaceMutated))]

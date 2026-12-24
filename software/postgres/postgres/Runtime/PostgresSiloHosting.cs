@@ -68,7 +68,6 @@ public static class PostgresSiloHosting
         if (services.Any(static d => d.ServiceType == typeof(IBrainStateStore))) { return; }
         _ = services.AddSingleton(home);
         services.TryAddSingleton<DigitalBrain.Runtime.Orleans.Persistence.InMemoryBrainPersistenceStore>();
-        services.TryAddSingleton<IntoChat.Persistence.Memory.InMemoryMemoryStore>();
         services.TryAddSingleton<IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore>();
         services.Replace(ServiceDescriptor.Singleton<IBrainStateStore>(static sp =>
             sp.GetService<PostgresBrainStateStore>()
@@ -77,10 +76,6 @@ public static class PostgresSiloHosting
             sp.GetService<NpgsqlDataSource>() is { } ds
                 ? new PostgresBrainPersistenceStore(ds)
                 : sp.GetRequiredService<DigitalBrain.Runtime.Orleans.Persistence.InMemoryBrainPersistenceStore>()));
-        services.Replace(ServiceDescriptor.Singleton<IntoChat.Memory.IMemoryStore>(static sp =>
-            sp.GetService<NpgsqlDataSource>() is { } ds
-                ? new IntoChat.Persistence.Memory.PostgresMemoryStore(ds)
-                : sp.GetRequiredService<IntoChat.Persistence.Memory.InMemoryMemoryStore>()));
         services.TryAddSingleton<IBrainVectorStore>(static sp =>
             sp.GetService<NpgsqlDataSource>() is { } ds
                 ? new IntoChat.Persistence.Postgres.PostgresVectorStore(ds)

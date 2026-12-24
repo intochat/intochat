@@ -158,7 +158,7 @@ internal sealed partial class AgentAskNeuron(
         {
             if (Context.ClassOf(IBrainMemory.NeuronType) is not null)
             {
-                var scope = string.Equals(memoryScope, IMemory.DefaultKey, StringComparison.Ordinal) ? "owner" : memoryScope;
+                var scope = string.Equals(memoryScope, IBrainMemory.DefaultKey, StringComparison.Ordinal) ? "owner" : memoryScope;
                 var pack = await Brain.Get<IBrainMemory>(IBrainMemory.DefaultKey).AssembleTurnPack(prompt, activeScope: scope, limit: 6, ct: ct);
                 return string.IsNullOrWhiteSpace(pack.FormattedInstructionsBlock) ? instructions
                     : string.IsNullOrWhiteSpace(instructions) ? pack.FormattedInstructionsBlock : instructions + "\n\n" + pack.FormattedInstructionsBlock;
