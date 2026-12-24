@@ -33,6 +33,23 @@ public sealed class ModuleInventory : IContractAssemblySource
     public SoftwareDescriptor? Declaring(Assembly contracts)
         => Modules.FirstOrDefault(module => module.ContractsAssembly == contracts || module.SoftwareType?.Assembly == contracts);
 
+    public SoftwareDescriptor? DeclaringType(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        foreach (var module in Modules)
+        {
+            foreach (var connector in module.Connectors)
+            {
+                if (connector.Neurons.Contains(type) || connector.Signals.Contains(type))
+                {
+                    return module;
+                }
+            }
+        }
+
+        return Declaring(type.Assembly);
+    }
+
     public ConnectorDefinition[] DeclaredConnectors()
         => [.. Modules.SelectMany(static module => module.Connectors)];
 }

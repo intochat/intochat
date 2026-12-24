@@ -37,10 +37,10 @@ internal static class SkillSigningAndWeightCodec
         };
     }
 
-    public static SkillBundle SignShippedBundle(SkillBundle unsignedBundle)
+    public static SoftwareSkillPackage SignShippedBundle(SoftwareSkillPackage unsignedBundle)
     {
         var (privateKey32, publicKey32) = ShippedKeyPair.Value;
-        var digest = SkillBundle.ComputeDigest(
+        var digest = SoftwareSkillPackage.ComputeDigest(
             unsignedBundle.Manifest,
             unsignedBundle.CompiledHeads,
             unsignedBundle.WeightBlobs,
@@ -59,7 +59,7 @@ internal static class SkillSigningAndWeightCodec
             PublisherSignatureBase64 = bundleSigB64,
             Sha256 = digest,
         };
-        var totalBytes = JsonSerializer.SerializeToUtf8Bytes(provisional, MarketplaceContractsJson.Default.SkillBundle).LongLength;
+        var totalBytes = JsonSerializer.SerializeToUtf8Bytes(provisional, MarketplaceContractsJson.Default.SoftwareSkillPackage).LongLength;
         return totalBytes != provisional.Manifest.TotalSizeBytes
             ? provisional with { Manifest = provisional.Manifest with { TotalSizeBytes = totalBytes } }
             : provisional;
@@ -97,7 +97,7 @@ internal static class SkillSigningAndWeightCodec
     private static byte[] BuildBundlePayload(string bundleSha256, string certSignatureBase64)
         => Encoding.UTF8.GetBytes($"intochat-skill-bundle-v1|{bundleSha256.ToLowerInvariant()}|{certSignatureBase64}");
 
-    private static SkillManifest FinalizeManifest(SkillBundle bundle, string digest)
+    private static SoftwareSkillManifest FinalizeManifest(SoftwareSkillPackage bundle, string digest)
         => bundle.Manifest with
         {
             Sha256 = digest,

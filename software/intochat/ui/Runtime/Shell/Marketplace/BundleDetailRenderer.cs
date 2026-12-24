@@ -5,7 +5,7 @@ namespace IntoChat.Apps.Marketplace;
 internal static class BundleDetailRenderer
 {
     internal static Node RenderSkillDetail(
-        SkillBundle bundle,
+        SoftwareSkillPackage bundle,
         MarketplaceAppState state,
         HashSet<string> installedSkillSet,
         HashSet<string> inhibitedSkillSet)
@@ -29,37 +29,7 @@ internal static class BundleDetailRenderer
         if (state.ShowVerificationDrawer)
         {
             nodes.Add(RenderEvalCertificateCard(bundle, state, isInstalled, isMicroModel, isInhibited));
-            AppendBundleSources(nodes, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules, state.SelectedFile, useFeatureCodeBlock: true);
-        }
-
-        return VStack(Space.Md, [.. nodes]);
-    }
-
-    internal static Node RenderExperienceDetail(
-        ExperienceBundle bundle,
-        MarketplaceAppState state,
-        IReadOnlyDictionary<string, InstalledExperienceRecord> installedMap)
-    {
-        var m = bundle.Manifest;
-        var isInstalled = installedMap.TryGetValue(SkillIdentityMigration.NormalizeId(m.ExperienceId), out var installed);
-        var hasUpdate = isInstalled && (!string.Equals(installed!.Sha256, bundle.Sha256, StringComparison.OrdinalIgnoreCase) || AppVersions.Compare(m.Version, installed.Version) > 0);
-        var pitch = string.IsNullOrWhiteSpace(m.Summary) ? "Verified workspace skill ready to install." : m.Summary;
-        var firstScriptId = installed?.MountedScripts.FirstOrDefault() ?? bundle.Scripts.FirstOrDefault()?.ScriptId;
-        var primaryCta = BuildExperiencePrimaryCta(m, bundle.Sha256, isInstalled, hasUpdate, firstScriptId);
-        List<Node> secondary = isInstalled
-            ? [Kit.Button("Uninstall", new MarketplaceUninstallExperience(m.ExperienceId), ButtonVariant.DangerSecondary, "trash-2", $"marketplace:uninstall-exp:{m.ExperienceId}", small: true)]
-            : [];
-        Node[] caps = bundle.RequiredContracts.Length == 0
-            ? [StatusPill(StatusKind.Done, "Runs locally — no extra permissions needed")]
-            : [.. bundle.RequiredContracts.Select(c => (Node)StatusPill(StatusKind.Done, CatalogAdapters.FormatPermissionLabel(c)))];
-        var footerStatus = new Badge(
-            hasUpdate ? "Update available" : isInstalled ? $"Installed · v{installed!.Version}" : $"v{m.Version} · by @{m.Publisher}",
-            hasUpdate ? "accent" : isInstalled ? "done" : "neutral") { Word = true };
-
-        var nodes = BuildHeroAndOverview(CatalogAdapters.ResolveCapabilityIcon(m.ExperienceId, m.Icon), m.Title, m.Publisher, m.Version, pitch, primaryCta, secondary, caps, footerStatus, state.ShowVerificationDrawer);
-        if (state.ShowVerificationDrawer)
-        {
-            AppendBundleSources(nodes, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules, state.SelectedFile, useFeatureCodeBlock: false);
+            AppendBundleSources(nodes, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules, state.SelectedFile);
         }
 
         return VStack(Space.Md, [.. nodes]);
@@ -74,7 +44,7 @@ internal static class BundleDetailRenderer
             : detail.Status == "update" && !string.IsNullOrWhiteSpace(detail.InstalledName)
                 ? Kit.Button("Update", new MarketplaceUpdateApp(detail.InstalledName), ButtonVariant.Primary, "arrow-up-circle", $"marketplace:update-app:{detail.InstalledName}", small: true)
                 : Kit.Button("Open", new Intent(IntentKind.OpenWindow, $"os://window/open?app={Uri.EscapeDataString(detail.InstalledName ?? detail.App)}"), ButtonVariant.Primary, "external-link", $"marketplace:open-app:{detail.InstalledName ?? detail.App}", small: true);
-        List<Node> secondary = isInstalled && !string.IsNullOrWhiteSpace(detail.InstalledName) && !ShippedApps.Roots.Contains(detail.InstalledName)
+        List<Node> secondary = isInstalled && !string.IsNullOrWhiteSpace(detail.InstalledName) && !BuiltInSoftware.Roots.Contains(detail.InstalledName)
             ? [Kit.Button("Uninstall", new MarketplaceUninstallApp(detail.InstalledName), ButtonVariant.DangerSecondary, "trash-2", $"marketplace:uninstall-app:{detail.InstalledName}", small: true)]
             : [];
         string[] reqRights = [.. detail.Requires?.Capabilities ?? [], .. detail.Requires?.SemanticTypes ?? [], .. detail.Requires?.Connectors ?? [], .. detail.Requires?.Secrets ?? []];
@@ -108,23 +78,14 @@ internal static class BundleDetailRenderer
             Kit.Button(drawerOpen ? "Hide Developer Details & Source" : "Developer Details & Source", new MarketplaceToggleVerificationDrawer(), ButtonVariant.Ghost, drawerOpen ? "chevron-up" : "chevron-down", "marketplace:toggle-verification-drawer", small: true),
         ];
 
-    private static Node BuildSkillPrimaryCta(SkillManifest m, string sha, bool installed, bool inhibited, bool micro, string? scriptId)
+    private static Node BuildSkillPrimaryCta(SoftwareSkillManifest m, string sha, bool installed, bool inhibited, bool micro, string? scriptId)
         => !installed
             ? Kit.Button("Install", new MarketplaceInstallSkill(m.SkillId, sha), ButtonVariant.Primary, "download", $"marketplace:install-skill:{m.SkillId}", small: true)
             : !micro && !string.IsNullOrWhiteSpace(scriptId)
                 ? Kit.Button("Open", new Intent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(scriptId)}"), ButtonVariant.Primary, "external-link", "marketplace:open-in-creator", small: true)
                 : Kit.Button(inhibited ? "Paused" : "Installed", new MarketplaceRefresh(), ButtonVariant.Primary, inhibited ? "pause-circle" : "check", $"marketplace:installed-skill:{m.SkillId}", small: true);
 
-    private static Node BuildExperiencePrimaryCta(ExperienceManifest m, string sha, bool installed, bool hasUpdate, string? scriptId)
-        => !installed
-            ? Kit.Button("Install", new MarketplaceOpenExperienceConsent(m.ExperienceId, sha), ButtonVariant.Primary, "download", $"marketplace:install-exp:{m.ExperienceId}", small: true)
-            : hasUpdate
-                ? Kit.Button("Update", new MarketplaceOpenExperienceConsent(m.ExperienceId, sha), ButtonVariant.Primary, "arrow-up-circle", $"marketplace:update-exp:{m.ExperienceId}", small: true)
-                : !string.IsNullOrWhiteSpace(scriptId)
-                    ? Kit.Button("Open", new Intent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(scriptId)}"), ButtonVariant.Primary, "external-link", "marketplace:open-in-creator", small: true)
-                    : Kit.Button("Installed", new MarketplaceRefresh(), ButtonVariant.Primary, "check", $"marketplace:installed-exp:{m.ExperienceId}", small: true);
-
-    private static Node[] BuildSkillCapabilities(MarketplaceAppState state, SkillManifest m)
+    private static Node[] BuildSkillCapabilities(MarketplaceAppState state, SoftwareSkillManifest m)
     {
         var reqs = m.RequiredEntityContracts ?? [];
         if (reqs.Length == 0)
@@ -142,7 +103,7 @@ internal static class BundleDetailRenderer
         })];
     }
 
-    private static Node RenderEvalCertificateCard(SkillBundle bundle, MarketplaceAppState state, bool isInstalled, bool isMicroModel, bool isInhibited)
+    private static Node RenderEvalCertificateCard(SoftwareSkillPackage bundle, MarketplaceAppState state, bool isInstalled, bool isMicroModel, bool isInhibited)
     {
         var m = bundle.Manifest;
         var cert = bundle.EvalCertificate;
@@ -170,8 +131,8 @@ internal static class BundleDetailRenderer
     }
 
     private static void AppendBundleSources(
-        List<Node> nodes, IReadOnlyList<ExperienceBehaviorScript>? scripts, IReadOnlyList<ExperienceFeatureFile>? features,
-        ExperienceOwnerRule[]? rules, string? selectedFile, bool useFeatureCodeBlock)
+        List<Node> nodes, IReadOnlyList<SoftwareBehaviorScript>? scripts, IReadOnlyList<SoftwareFeatureFile>? features,
+        SoftwareOwnerRule[]? rules, string? selectedFile)
     {
         var files = new List<(string Key, string Label, string Content, string Language)>();
         foreach (var s in scripts ?? [])
@@ -189,7 +150,7 @@ internal static class BundleDetailRenderer
             var active = files.FirstOrDefault(f => string.Equals(f.Key, selectedFile, StringComparison.Ordinal));
             if (string.IsNullOrEmpty(active.Key)) { active = files[0]; }
             if (files.Count > 1) { nodes.Add(RenderFileTabs(files, active.Key)); }
-            nodes.Add(new CodeBlockNode(active.Content, active.Language, active.Label, ShowLineNumbers: true, AllowCopy: true, MaxHeight: useFeatureCodeBlock ? 420 : 480, AutomationName: active.Label));
+            nodes.Add(new CodeBlockNode(active.Content, active.Language, active.Label, ShowLineNumbers: true, AllowCopy: true, MaxHeight: 420, AutomationName: active.Label));
         }
 
         if (rules is { Length: > 0 })

@@ -64,7 +64,7 @@ internal static partial class AppsEndpoints
         apps.MapPost("/{name}/rollback", (string name, RollbackRequest request, INeuronProxies brain) => Respond(async () => { ArgumentException.ThrowIfNullOrWhiteSpace(request?.Version); return EndpointErrorResults.Json(View(await App(brain, name).Rollback(request.Version)), WorkspaceJsonContext.Default.AppViewResponse); }));
         apps.MapGet("/{name}/icon", (string name, INeuronProxies brain, CancellationToken ct) => Respond(async () => { var s = await App(brain, name).Read().WaitAsync(ct); return Icon(s.Manifest.Icon, s.Files, name); }));
         apps.MapGet("/{name}/export", (string name, INeuronProxies brain, CancellationToken ct) => Respond(async () => TypedResults.Ok(await App(brain, name).Export().WaitAsync(ct))));
-        apps.MapPost("/import", (AppBundle bundle, string? consent, INeuronProxies brain, [FromServices] AppInstaller installer, CancellationToken ct) => Import(bundle, consent, brain, installer, ct));
+        apps.MapPost("/import", (SoftwareAppPackage bundle, string? consent, INeuronProxies brain, [FromServices] AppInstaller installer, CancellationToken ct) => Import(bundle, consent, brain, installer, ct));
         apps.MapDelete("/{name}", (string name, [FromServices] AppInstaller installer, CancellationToken ct) => Respond(async () => { _ = await installer.Remove(name, ct); return EndpointErrorResults.Json(new AppDeletedResponse(name), WorkspaceJsonContext.Default.AppDeletedResponse); }));
     }
 

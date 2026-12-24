@@ -39,14 +39,8 @@ internal sealed class MarketplaceBlobStore(IBrainCasStore? cas = null)
     public static string HashOf(string text) => CanonicalSha256.Hex(text);
 }
 
-[GenerateSerializer, Alias("apps.experience-index-entry")]
-public sealed record ExperienceIndexEntry(
-    [property: Id(0)] ExperienceManifest Manifest,
-    [property: Id(1)] string CasHash,
-    [property: Id(2)] string Digest);
-
 [GenerateSerializer, Alias("apps.skill-index-entry")]
 public sealed record SkillIndexEntry(
-    [property: Id(0)] SkillManifest Manifest,
+    [property: Id(0)] SoftwareSkillManifest Manifest,
     [property: Id(1)] string CasHash,
     [property: Id(2)] string Digest);

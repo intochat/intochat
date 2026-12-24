@@ -73,7 +73,7 @@ public sealed class MemoryScopeIsolationFacts
     [Fact]
     public void ASharedRoomConfinesTheSeatToPostureInvariantsAndFiltersTheCallerSurfaceToRoomSafeContracts()
     {
-        var manifest = new AppManifest(
+        var manifest = new SoftwareScreenSpec(
             Title: "Reviewer",
             Description: "Reviews",
             Operations: [],

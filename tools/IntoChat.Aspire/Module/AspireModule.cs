@@ -54,10 +54,8 @@ public sealed class AspireModule : ISoftware
         services.TryAddSingleton(sp => new Domain.CandidateReportSelfUpgradeLeaseVerifier(configuration, sp.GetService<TimeProvider>()));
         _ = services.AddSingleton<IMcpConnectionSeedProvider, Bridge.AspireMcpSeedProvider>();
     }
-}
 
-internal static class AspireCompiledAppsRegistration
-{
     [ModuleInitializer]
-    internal static void Register() => IntoChat.Modules.Apps.CompiledApps.RegisterModule(AspireModule.Descriptor);
+    internal static void RegisterBuiltInScreens()
+        => IntoChat.Modules.Apps.FeatureCatalog.RegisterDescriptor(Descriptor);
 }

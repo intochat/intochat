@@ -38,7 +38,7 @@ public sealed partial class ShippedSkillBundlesFacts
         ShippedSkillCatalog.Register(services);
 
         using var sp = services.BuildServiceProvider();
-        var skills = sp.GetServices<ShippedSkillRegistration>().ToArray();
+        var skills = sp.GetServices<BuiltInSkillRegistration>().ToArray();
         Assert.Equal(7, skills.Length);
         Assert.Equal(7, skills.Select(static s => s.Bundle.Manifest.SkillId).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(7, skills.Count(static s => s.Bundle.Expertise is not null));

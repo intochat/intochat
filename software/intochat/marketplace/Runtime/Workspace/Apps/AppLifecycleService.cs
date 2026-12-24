@@ -41,7 +41,7 @@ internal sealed class AppLifecycleService(
     private readonly AppBuildService _builds = new(
         clock, options, readState, appName, fullKey, checkRules, persist, store, saveOne, saveTwo, publishEphemeral, snapshot);
 
-    public async Task<AppSnapshot> CreateAsync(AppManifest manifest, string spec)
+    public async Task<AppSnapshot> CreateAsync(SoftwareScreenSpec manifest, string spec)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         await checkRules("Create", [new AppNameIsFree(appName(), readState().Manifest)]).ConfigureAwait(true);
@@ -78,7 +78,7 @@ internal sealed class AppLifecycleService(
         return await snapshot().ConfigureAwait(true);
     }
 
-    public async Task<AppSnapshot> SaveManifestAsync(AppManifest manifest, Guid operationId)
+    public async Task<AppSnapshot> SaveManifestAsync(SoftwareScreenSpec manifest, Guid operationId)
     {
         await checkRules("SaveManifest", [new AppExists(appName(), readState().Manifest)]).ConfigureAwait(true);
         ArgumentNullException.ThrowIfNull(manifest);
@@ -116,7 +116,7 @@ internal sealed class AppLifecycleService(
     }
 
     private async Task<Dictionary<string, string>?> ResolveChangedConnectionsAsync(
-        AppManifest manifest, Dictionary<string, string> connections)
+        SoftwareScreenSpec manifest, Dictionary<string, string> connections)
     {
         if (connections is not { Count: > 0 }) { return null; }
         var bound = await readConnections(CancellationToken.None).ConfigureAwait(true);

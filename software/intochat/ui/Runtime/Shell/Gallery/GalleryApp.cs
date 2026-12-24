@@ -14,7 +14,7 @@ public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>
     [ActivatorUtilitiesConstructor]
     public GalleryApp(ILogger<GalleryApp> logger) => _logger = logger;
 
-    public static AppBundle Bundle => AppBundle.FromScreen<GalleryApp>(
+    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<GalleryApp>(
         AppName,
         "4.0.0",
         description: "Working prototypes of every control and data node, with a log of the facts they publish.",

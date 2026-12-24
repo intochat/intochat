@@ -12,7 +12,7 @@ internal sealed class MarketplaceNeuron(
     ICallerAmbient? callerAmbient = null,
     TimeProvider? time = null,
     IBrainCasStore? cas = null,
-    IEnumerable<ShippedSkillRegistration>? shippedSkills = null)
+    IEnumerable<BuiltInSkillRegistration>? shippedSkills = null)
     : Grain, IMarketplace
 {
     private readonly MarketplaceCore _core = new(store, catalog, callerAmbient, time, cas, shippedSkills);
@@ -27,13 +27,10 @@ internal sealed class MarketplaceNeuron(
     public Task<MarketplaceListing?> Read(string publisher, string name) => _core.Read(publisher, name);
     public Task Upsert(MarketplaceListing listing) => _core.Upsert(listing);
     public Task Remove(string publisher, string name) => _core.Remove(publisher, name);
-    public Task<ExperienceManifest[]> ListExperiences() => _core.ListExperiences();
-    public Task<ExperienceBundle?> ReadExperience(string experienceId) => _core.ReadExperience(experienceId);
-    public Task UpsertExperience(ExperienceBundle bundle) => _core.UpsertExperience(bundle);
-    public Task RemoveExperience(string experienceId) => _core.RemoveExperience(experienceId);
-    public Task<SkillManifest[]> ListSkills() => _core.ListSkills();
-    public Task<SkillBundle?> ReadSkill(string skillId) => _core.ReadSkill(skillId);
-    public Task UpsertSkill(SkillBundle bundle) => _core.UpsertSkill(bundle);
+    public Task<SoftwareSkillManifest[]> ListSkills() => _core.ListSkills();
+    public Task<SoftwareSkillPackage?> ReadSkill(string skillId) => _core.ReadSkill(skillId);
+    public Task UpsertSkill(SoftwareSkillPackage bundle) => _core.UpsertSkill(bundle);
+    public Task RemoveSkill(string skillId) => _core.RemoveSkill(skillId);
     public Task<KnowledgePackManifest[]> ListKnowledgePacks() => MarketplaceGrain.ListKnowledgePacksCore(store);
     public Task<KnowledgePackManifest?> ReadKnowledgePack(string packCid) => MarketplaceGrain.ReadKnowledgePackCore(store, packCid);
     public Task UpsertKnowledgePack(KnowledgePackManifest manifest) => MarketplaceGrain.UpsertKnowledgePackCoreAsync(store, callerAmbient, manifest);

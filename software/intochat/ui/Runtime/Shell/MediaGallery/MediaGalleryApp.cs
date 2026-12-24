@@ -21,7 +21,7 @@ public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>
         _mounts = mounts;
     }
 
-    public static AppBundle Bundle => AppBundle.FromScreen<MediaGalleryApp>(
+    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<MediaGalleryApp>(
         AppName,
         "1.0.0",
         description: "Consumer Media & Creations Gallery for photos, vectors, videos, 3D scenes, and AI/Space media with 1-click ArtCraft studio editing.",

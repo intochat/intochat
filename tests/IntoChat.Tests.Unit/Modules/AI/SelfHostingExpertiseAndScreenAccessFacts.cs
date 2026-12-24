@@ -181,7 +181,7 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
 
         // Specialist manifests carry no contract preferences: the callable surface is derived from the live catalog through
         // the kernel access oracle for the stamped caller, never stored on the definition.
-        var legacyManifest = new AppManifest(
+        var legacyManifest = new SoftwareScreenSpec(
             Title: "Legacy Memory Bot",
             Description: "Uses raw IMemory",
             Operations: [],
@@ -265,27 +265,25 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
         Assert.NotEmpty(exported.Zettels);
         Assert.Contains(exported.Zettels, static z => z.KnotId == "zettel:senior-csharp-ddd-contracts");
 
-        // Zero private path or file leakage in serialized ExperienceBundle JSON:
-        var bundle = ExperienceBundle.FromExportedExpertise(
+        // Zero private path or file leakage in serialized skill package JSON:
+        var bundle = SoftwareSkillPackage.FromExportedExpertise(
             exported,
             publisher: "vlad",
             slug: "senior-csharp-ddd",
             title: "Senior C# DDD Engineer",
-            ownerRules: [new ExperienceOwnerRule("DDD", "Never leak persistence types into Domain aggregates.")]);
+            ownerRules: [new SoftwareOwnerRule("DDD", "Never leak persistence types into Domain aggregates.")]);
         Assert.Equal(bundle.Sha256, bundle.ComputeSha256());
 
         var serializedBundle = System.Text.Json.JsonSerializer.Serialize(bundle);
         Assert.DoesNotContain("secret_user", serializedBundle, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("private_diary", serializedBundle, StringComparison.OrdinalIgnoreCase);
 
-        // Backward-compatibility check: a bundle WITHOUT Expertise hashes identically to legacy ComputeSha256:
-        var legacySha = ExperienceBundle.ComputeSha256(
-            "vlad/legacy", "vlad", "1.0.0", "Legacy", "Summary", "box", "Dev", [], [], [], [], []);
-        var newNullExpertiseSha = ExperienceBundle.ComputeSha256(
-            "vlad/legacy", "vlad", "1.0.0", "Legacy", "Summary", "box", "Dev", [], [], [], [], [], expertise: null);
+        var baseManifest = new SoftwareSkillManifest("vlad/legacy", "vlad", "1.0.0", "Legacy", "Summary", "box", "Dev", [], 0, 0, 0, 0, 0, 0L, string.Empty, DateTimeOffset.UnixEpoch);
+        var legacySha = SoftwareSkillPackage.ComputeDigest(baseManifest, [], [], null, [], []);
+        var newNullExpertiseSha = SoftwareSkillPackage.ComputeDigest(baseManifest, [], [], null, [], [], ownerRules: null);
         Assert.Equal(legacySha, newNullExpertiseSha);
 
-        // Blank brain Arm A (before ExperienceBundle import) vs Arm B (after live-exported Senior C# DDD ExperienceBundle + < 5s StartProjectXRay):
+        // Blank brain Arm A (before import) vs Arm B (after live-exported Senior C# DDD package + < 5s StartProjectXRay):
         var realLivePackJson = """
         {
           "sourceTag": "vlad/senior-csharp-ddd-architect",
@@ -322,7 +320,7 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
         var livePack = System.Text.Json.JsonSerializer.Deserialize<GiExportedExpertisePack>(
             realLivePackJson,
             new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
-        var liveBundle = ExperienceBundle.FromExportedExpertise(livePack, publisher: "vlad", slug: "senior-csharp-ddd-architect");
+        var liveBundle = SoftwareSkillPackage.FromExportedExpertise(livePack, publisher: "vlad", slug: "senior-csharp-ddd-architect");
 
         await using var blankOs = TestHost.Local(o =>
         {

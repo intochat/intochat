@@ -9,7 +9,7 @@ public static class SkillImport
     private const int MaxDerivedDescriptionLength = 240;
     public const int MaxSkillContentLength = 128 * 1024;
 
-    public static AppManifest ToApp(
+    public static SoftwareScreenSpec ToApp(
         SkillFile file, ModelSelection? model = null, string? handle = null,
         string[]? toolSources = null, MemoryScope? memoryScope = null, bool includeTregSlot = true)
     {
@@ -21,7 +21,7 @@ public static class SkillImport
         var title = ResolveTitle(parsed, file.Name);
         if (string.IsNullOrWhiteSpace(title)) { throw new InvalidDataException("Skill file must declare a title, name, or top-level heading."); }
         var resolvedHandle = !string.IsNullOrWhiteSpace(handle) ? handle : !string.IsNullOrWhiteSpace(parsed.Handle) ? parsed.Handle : null;
-        var manifest = new AppManifest(title, ResolveDescription(parsed, title), [], [],
+        var manifest = new SoftwareScreenSpec(title, ResolveDescription(parsed, title), [], [],
             includeTregSlot ? [TregPreset.Slot(required: true)] : [], Icon: parsed.Icon, Category: parsed.Category ?? "Skills", Launch: parsed.Launch,
             Agent: new AppAgent(parsed.Instructions, model, string.IsNullOrWhiteSpace(resolvedHandle) ? null : resolvedHandle,
                 toolSources is { Length: > 0 } ? toolSources : null, memoryScope ?? parsed.MemoryScope));

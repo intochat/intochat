@@ -1,11 +1,14 @@
 using DigitalBrain.Engine;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Software.IntoChat.Tasks;
 
 [SoftwarePackage("intochat", "tasks", "1.0.0")]
 public sealed class TasksPackage : ISoftware
 {
-    public static SoftwareDescriptor Descriptor => new(new SoftwareId("intochat", "tasks"), "1.0.0")
+    public static readonly SoftwareId PackageId = new("intochat", "tasks");
+
+    public static SoftwareDescriptor Descriptor => new(PackageId, "1.0.0")
     {
         Title = "IntoChat Tasks",
         Description = "Declarative IntoChat.UI Kanban and QueryTable task board bound to chat signals.",
@@ -21,7 +24,7 @@ public sealed class TasksPackage : ISoftware
     {
         ArgumentNullException.ThrowIfNull(context);
         var target = new NeuronId(context.BrainId, "tasks.board", "main");
-        _ = context.Neuron(brainId => new TasksBoardNeuron(new NeuronId(brainId, "tasks.board", "main")))
+        _ = context.Neuron((brainId, sp) => new TasksBoardNeuron(new NeuronId(brainId, "tasks.board", "main"), sp.GetService<ISoftwareStateProvider>()))
             .Synapse(WeightedSynapse.Pin<TaskMoved>(new SynapseId("tasks.move"), NeuronTarget.All, target));
     }
 }

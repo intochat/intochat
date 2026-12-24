@@ -60,7 +60,7 @@ internal sealed record BuilderIsIdle(AppStatus Status, DateTimeOffset? BuildStar
     public override string Message => "The Builder is already working on this app.";
 }
 
-internal sealed record AppNameIsFree(string AppName, AppManifest? Manifest) : Rule("apps.name-free")
+internal sealed record AppNameIsFree(string AppName, SoftwareScreenSpec? Manifest) : Rule("apps.name-free")
 {
     public override bool Broken => Manifest is not null;
     public override string Message => $"You already have an app named {AppName}. Open it in the Creator, or describe this one differently.";
@@ -98,13 +98,13 @@ internal sealed record AssignmentIsCurrent(long ExpectedProgramRevision, long Cu
     public override string Message => "The program was replaced; this assignment may not publish.";
 }
 
-internal sealed record InstalledCopyIsUnchanged(AppBundle Held, AppInstallReceipt Installation) : Rule("apps.installed-copy")
+internal sealed record InstalledCopyIsUnchanged(SoftwareAppPackage Held, AppInstallReceipt Installation) : Rule("apps.installed-copy")
 {
     public override bool Broken => Held.Version != Installation.Publication.Version || AppPublicationDigest.Of(Held) != Installation.Publication.Digest;
     public override string Message => "This installed copy has changed; it cannot resume the original install.";
 }
 
-internal sealed record ReceiptMatchesPublication(AppInstallReceipt Installation, AppOrigin? Origin, AppBundle Bundle, string AppName, string AccountId) : Rule("apps.receipt")
+internal sealed record ReceiptMatchesPublication(AppInstallReceipt Installation, AppOrigin? Origin, SoftwareAppPackage Bundle, string AppName, string AccountId) : Rule("apps.receipt")
 {
     public override bool Broken => !PublishedRelease.IsReceiptMatching(Installation, Origin, Bundle, AppName, AccountId);
     public override string Message => "The installation receipt does not match this publication.";
@@ -116,7 +116,7 @@ internal sealed record PublicationIsNotForeign(string? PublishedFrom, string Bra
     public override string Message => $"{PublishedFrom} is already published from another brain.";
 }
 
-internal sealed record AppExists(string AppName, AppManifest? Manifest) : Rule("apps.exists")
+internal sealed record AppExists(string AppName, SoftwareScreenSpec? Manifest) : Rule("apps.exists")
 {
     public override bool Broken => Manifest is null;
     public override string Message => $"No app named {AppName} exists in this brain.";

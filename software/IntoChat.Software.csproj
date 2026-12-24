@@ -11,7 +11,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>IntoChat.Software</PackageId>
     <Description>Owner-namespaced IntoChat software integrations (software/&lt;owner&gt;/&lt;name&gt;): typed ISoftware descriptors, Postgres/Relate/Mesh persistence, Ino Turn Engine, UI reactor host, and composed software runtime.</Description>
-    <NoWarn>$(NoWarn);CA1812;CA2007;CS1591;MEAI001;MAAI001;OPENAI001;OPENAI002;ORLEANSEXP005</NoWarn>
+    <NoWarn>$(NoWarn);CA1031;CA1812;CA2007;CS1591;DB0062;DB0064;IDE0004;IDE0019;IDE0023;IDE0040;IDE0047;IDE0051;IDE0058;IDE0060;IDE0065;IDE0170;IDE0250;IDE0290;IDE0305;MEAI001;MAAI001;OPENAI001;OPENAI002;ORLEANSEXP005</NoWarn>
     <IntoChatOSBundleAzureStorage Condition="'$(IntoChatOSBundleAzureStorage)' == '' And '$(PublishAot)' == 'true'">false</IntoChatOSBundleAzureStorage>
     <IntoChatOSBundleAzureStorage Condition="'$(IntoChatOSBundleAzureStorage)' == ''">true</IntoChatOSBundleAzureStorage>
   </PropertyGroup>
@@ -125,6 +125,7 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
     <PackageReference Include="org.k2fsa.sherpa.onnx" />
     <PackageReference Include="Polly.Core" />
+    <PackageReference Include="QRCoder" />
     <PackageReference Include="QuikGraph" />
     <PackageReference Include="System.Numerics.Tensors" />
     <PackageReference Include="Yarp.ReverseProxy" />

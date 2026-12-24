@@ -25,7 +25,7 @@ internal static partial class SkillPackagerHelpers
         => !string.IsNullOrWhiteSpace(value)
            && (string.Equals(value.Trim(), slug, StringComparison.OrdinalIgnoreCase) || value.Contains(slug, StringComparison.OrdinalIgnoreCase));
 
-    public static HashSet<string> CollectSkillPrefixes(string slug, ExperienceBehaviorScript[] scripts)
+    public static HashSet<string> CollectSkillPrefixes(string slug, SoftwareBehaviorScript[] scripts)
     {
         var prefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { slug };
         foreach (var part in slug.Split(['-', '_', '.'], StringSplitOptions.RemoveEmptyEntries))
@@ -78,7 +78,7 @@ internal static partial class SkillPackagerHelpers
         => MatchesSkillAnchorOrToken(rule.RuleId, normalizedSkillId, slug, prefixes)
            || (rule.KnotAnchors ?? []).Any(a => MatchesSkillAnchorOrToken(a, normalizedSkillId, slug, prefixes));
 
-    public static bool MatchesSkillHead(CompiledDecisionHeadDto head, string normalizedSkillId, string slug, HashSet<string> prefixes, ExperienceBehaviorScript[] scripts)
+    public static bool MatchesSkillHead(CompiledDecisionHeadDto head, string normalizedSkillId, string slug, HashSet<string> prefixes, SoftwareBehaviorScript[] scripts)
     {
         if (MatchesSlug(head.Domain, slug) || MatchesSlug(head.HeadId, slug) || MatchesSlug(head.Domain, normalizedSkillId) || MatchesSlug(head.HeadId, normalizedSkillId))
         {
@@ -125,7 +125,7 @@ internal static partial class SkillPackagerHelpers
 
     public static GiExportedExpertisePack EnsureScreenCompoundingExpertise(
         GiExportedExpertisePack expertise, string normalizedSkillId, string title, string summary,
-        string[] screenAppKeys, ExperienceBehaviorScript[] scripts, ExperienceFeatureFile[] features)
+        string[] screenAppKeys, SoftwareBehaviorScript[] scripts, SoftwareFeatureFile[] features)
     {
         var zettels = new List<GiExportedZettel>(expertise.Zettels ?? []);
         var rules = new List<GiExportedRule>(expertise.Rules ?? []);
@@ -153,7 +153,7 @@ internal static partial class SkillPackagerHelpers
 
     public static bool IsForbiddenScreenKey(string? screenKey)
         => string.IsNullOrWhiteSpace(screenKey)
-           || ShippedApps.Roots.Contains(screenKey.Trim())
+           || BuiltInSoftware.Roots.Contains(screenKey.Trim())
            || screenKey.Trim().StartsWith("settings", StringComparison.OrdinalIgnoreCase)
            || screenKey.Trim().StartsWith("app.", StringComparison.OrdinalIgnoreCase);
 

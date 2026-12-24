@@ -14,14 +14,14 @@ namespace IntoChat.Modules.Apps;
 internal static class MarketplaceSkillEndpoints
 {
     public const string Route = "/api/marketplace/skills";
-    public const int MaxRequestBytes = SkillBundle.MaxBundleBytes + (1024 * 1024);
+    public const int MaxRequestBytes = SoftwareSkillPackage.MaxBundleBytes + (1024 * 1024);
 
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         _ = endpoints.MapPost(Route, HandleUpsertSkillAsync)
             .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes))
-            .Produces<SkillManifest>(StatusCodes.Status200OK)
+            .Produces<SoftwareSkillManifest>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status403Forbidden)
@@ -36,8 +36,8 @@ internal static class MarketplaceSkillEndpoints
             bodyLimit.MaxRequestBodySize = MaxRequestBytes;
         }
 
-        if (http.Request.ContentLength > SkillBundle.MaxBundleBytes) { return Results.StatusCode(StatusCodes.Status413PayloadTooLarge); }
-        var payload = await SkillBundleHttpValidator.ReadBoundedBodyAsync(http.Request.Body, SkillBundle.MaxBundleBytes, ct).ConfigureAwait(false);
+        if (http.Request.ContentLength > SoftwareSkillPackage.MaxBundleBytes) { return Results.StatusCode(StatusCodes.Status413PayloadTooLarge); }
+        var payload = await SkillBundleHttpValidator.ReadBoundedBodyAsync(http.Request.Body, SoftwareSkillPackage.MaxBundleBytes, ct).ConfigureAwait(false);
         if (payload is null) { return Results.StatusCode(StatusCodes.Status413PayloadTooLarge); }
         if (payload.Length == 0) { return Results.BadRequest("SkillBundle JSON payload is required."); }
         return await VerifyAndPersistSkillAsync(http, payload).ConfigureAwait(false);
@@ -51,7 +51,7 @@ internal static class MarketplaceSkillEndpoints
         await marketplace.UpsertSkill(bundle).ConfigureAwait(false);
         return Results.Json(
             bundle.Manifest with { Sha256 = expectedDigest, TotalSizeBytes = payload.LongLength },
-            MarketplaceContractsJson.Default.SkillManifest);
+            MarketplaceContractsJson.Default.SoftwareSkillManifest);
     }
 
     private static bool TryAuthorizeCaller(HttpContext http, out IResult? denial)

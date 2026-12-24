@@ -65,14 +65,14 @@ public sealed class IntoChatSkillCliFacts
             Assert.Equal("http://127.0.0.1:5080/api/marketplace/skills", postedUrl);
             Assert.Equal("dev-token", postedBearer);
             Assert.NotNull(postedBody);
-            var uploaded = JsonSerializer.Deserialize(postedBody, MarketplaceContractsJson.Default.SkillBundle);
+            var uploaded = JsonSerializer.Deserialize(postedBody, MarketplaceContractsJson.Default.SoftwareSkillPackage);
             Assert.NotNull(uploaded);
             Assert.Equal("intochat/codebase-guardian", uploaded.Manifest.SkillId);
             Assert.Equal("1.2.3", uploaded.Manifest.Version);
 
             // 5. Tampering with bundle payload causes verify & publish to fail closed with non-zero exit
             var raw = await File.ReadAllBytesAsync(outFile, Ct);
-            var parsed = JsonSerializer.Deserialize(raw, MarketplaceContractsJson.Default.SkillBundle)!;
+            var parsed = JsonSerializer.Deserialize(raw, MarketplaceContractsJson.Default.SoftwareSkillPackage)!;
             var tampered = parsed with
             {
                 Manifest = parsed.Manifest with { Title = "Tampered Skill Title" },
@@ -80,7 +80,7 @@ public sealed class IntoChatSkillCliFacts
             var tamperedPath = Path.Combine(tempDir.FullName, "tampered.intochatskill");
             await File.WriteAllBytesAsync(
                 tamperedPath,
-                JsonSerializer.SerializeToUtf8Bytes(tampered, MarketplaceContractsJson.Default.SkillBundle),
+                JsonSerializer.SerializeToUtf8Bytes(tampered, MarketplaceContractsJson.Default.SoftwareSkillPackage),
                 Ct);
 
             stdout = new StringWriter();

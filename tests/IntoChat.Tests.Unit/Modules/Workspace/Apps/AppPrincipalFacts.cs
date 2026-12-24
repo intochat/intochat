@@ -13,11 +13,11 @@ namespace IntoChat.Modules.Apps.Tests.Unit.Apps;
 
 public sealed class AppPrincipalFacts
 {
-    private static readonly AppOrigin Shipped = new(ShippedApps.Publisher, new AppSource.Shipped(), "notes", "1.0.0");
+    private static readonly AppOrigin Shipped = new(BuiltInSoftware.Publisher, new AppSource.Shipped(), "notes", "1.0.0");
 
-    private static AppManifest Manifest(string title = "Notes") => new(title, "Keep notes", [], [], []);
+    private static SoftwareScreenSpec Manifest(string title = "Notes") => new(title, "Keep notes", [], [], []);
 
-    private static AppBundle Bundle(string name = "notes") => new(name, "1.0.0", Manifest(), "spec", []);
+    private static SoftwareAppPackage Bundle(string name = "notes") => new(name, "1.0.0", Manifest(), "spec", []);
 
     [Fact]
     public async Task NonOwnerCallers_SkipAppPrincipalChanges_WithoutWarnings()
@@ -52,7 +52,7 @@ public sealed class AppPrincipalFacts
             using (harness.Os.Edge.Enter(caller))
             {
                 var app = harness.Os.Get<IApp>(new NeuronId(brainId, IntoChat.Host.Primitives.AppGrainType.Name, $"apps/{appName}"));
-                await app.Import(new AppBundle(appName, "0.1.0", Manifest(appName), "spec", new Dictionary<string, string>(StringComparer.Ordinal)));
+                await app.Import(new SoftwareAppPackage(appName, "0.1.0", Manifest(appName), "spec", new Dictionary<string, string>(StringComparer.Ordinal)));
                 await app.Delete();
             }
             Assert.Null(await harness.Identity.Membership(brainScope, AppPrincipal.Id(appKey)));

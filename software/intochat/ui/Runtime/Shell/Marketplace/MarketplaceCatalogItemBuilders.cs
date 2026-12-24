@@ -5,47 +5,31 @@ namespace IntoChat.Apps.Marketplace;
 
 internal static class MarketplaceCatalogItemBuilders
 {
-    internal static (SkillManifest[] Skills, ExperienceManifest[] Experiences, GalleryEntry[] Apps, KnowledgePackManifest[] Packs) DeduplicateCatalog(MarketplaceAppState state)
+    internal static (SoftwareSkillManifest[] Skills, GalleryEntry[] Apps, KnowledgePackManifest[] Packs) DeduplicateCatalog(MarketplaceAppState state)
     {
         var skills = CatalogAdapters.DeduplicateByKey(
             (state.Skills ?? []).Where(static s => s is not null && !string.IsNullOrWhiteSpace(s.SkillId))
                 .Select(static s => s with { SkillId = SkillIdentityMigration.NormalizeId(s.SkillId) }),
             static s => s.SkillId);
-        var skillIdSet = new HashSet<string>(skills.Select(static s => s.SkillId), StringComparer.OrdinalIgnoreCase);
-        var experiences = CatalogAdapters.DeduplicateByKey(
-            (state.Experiences ?? []).Where(static e => e is not null && !string.IsNullOrWhiteSpace(e.ExperienceId))
-                .Select(static e => e with { ExperienceId = SkillIdentityMigration.NormalizeId(e.ExperienceId) })
-                .Where(e => !skillIdSet.Contains(e.ExperienceId)),
-            static e => e.ExperienceId);
         var apps = CatalogAdapters.DeduplicateByKey(
             (state.Apps ?? []).Where(static a => a is not null && !string.Equals(a.Kind, "connection", StringComparison.OrdinalIgnoreCase)),
             static a => $"{a.Publisher}/{a.Name}");
         var packs = CatalogAdapters.DeduplicateByKey(
             (state.KnowledgePacks ?? []).Where(static p => p is not null && !string.IsNullOrWhiteSpace(p.PackCid.Value)),
             static p => p.PackCid.Value);
-        return (skills, experiences, apps, packs);
+        return (skills, apps, packs);
     }
 
-    internal static (Dictionary<string, InstalledExperienceRecord>, HashSet<string>, HashSet<string>) BuildMembershipSets(MarketplaceAppState state)
+    internal static (HashSet<string>, HashSet<string>) BuildMembershipSets(MarketplaceAppState state)
     {
-        var installedMap = new Dictionary<string, InstalledExperienceRecord>(StringComparer.OrdinalIgnoreCase);
-        foreach (var inst in state.InstalledExperiences ?? [])
-        {
-            if (inst is not null && !string.IsNullOrWhiteSpace(inst.ExperienceId))
-            {
-                installedMap[SkillIdentityMigration.NormalizeId(inst.ExperienceId)] = inst;
-            }
-        }
-
         var installedSet = new HashSet<string>((state.InstalledSkillIds ?? []).Select(SkillIdentityMigration.NormalizeId), StringComparer.OrdinalIgnoreCase);
-        foreach (var expId in installedMap.Keys) { installedSet.Add(expId); }
         var inhibitedSet = new HashSet<string>((state.InhibitedSkillIds ?? []).Select(SkillIdentityMigration.NormalizeId), StringComparer.OrdinalIgnoreCase);
-        return (installedMap, installedSet, inhibitedSet);
+        return (installedSet, inhibitedSet);
     }
 
     internal static List<ListBoxItem> BuildCatalogItems(
-        MarketplaceAppState state, SkillManifest[] skills, ExperienceManifest[] experiences, GalleryEntry[] apps, KnowledgePackManifest[] packs,
-        Dictionary<string, InstalledExperienceRecord> installedMap, HashSet<string> installedSet, HashSet<string> inhibitedSet)
+        MarketplaceAppState state, SoftwareSkillManifest[] skills, GalleryEntry[] apps, KnowledgePackManifest[] packs,
+        HashSet<string> installedSet, HashSet<string> inhibitedSet)
     {
         var items = new List<ListBoxItem>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -62,7 +46,7 @@ internal static class MarketplaceCatalogItemBuilders
         }
         else
         {
-            AppendFilteredSkills(items, seen, skills, experiences, state, installedMap, installedSet, inhibitedSet);
+            AppendFilteredSkills(items, seen, skills, state, installedSet, inhibitedSet);
         }
 
         return items;
@@ -84,36 +68,25 @@ internal static class MarketplaceCatalogItemBuilders
     }
 
     private static void AppendFilteredSkills(
-        List<ListBoxItem> items, HashSet<string> seen, SkillManifest[] skills, ExperienceManifest[] experiences,
-        MarketplaceAppState state, Dictionary<string, InstalledExperienceRecord> installedMap, HashSet<string> installedSet, HashSet<string> inhibitedSet)
+        List<ListBoxItem> items, HashSet<string> seen, SoftwareSkillManifest[] skills,
+        MarketplaceAppState state, HashSet<string> installedSet, HashSet<string> inhibitedSet)
     {
         var filter = MarketplaceViewRenderer.NormalizeSkillFilter(state.SkillFilter);
         var filteredSkills = skills.Where(s => MatchesSkillFilter(s, filter)).ToArray();
         var microAdapter = new SkillCatalogAdapter(installedSet, inhibitedSet, isMicroModel: true);
         var capAdapter = new SkillCatalogAdapter(installedSet, inhibitedSet, isMicroModel: false);
-        var expAdapter = new ExperienceCatalogAdapter(installedMap);
         var micro = CatalogAdapters.FilterCatalogItems(filteredSkills.Where(static s => s.CompiledHeadCount > 0).ToArray(), state.SearchQuery, state.Category, microAdapter);
         var caps = CatalogAdapters.FilterCatalogItems(filteredSkills.Where(static s => s.CompiledHeadCount <= 0).ToArray(), state.SearchQuery, state.Category, capAdapter);
-        var exps = CatalogAdapters.FilterCatalogItems(experiences.Where(e => MatchesExperienceFilter(e, filter)).ToArray(), state.SearchQuery, state.Category, expAdapter);
-        var label = $"Skills ({micro.Length + caps.Length + exps.Length})";
+        var label = $"Skills ({micro.Length + caps.Length})";
         AppendAdapted(items, seen, micro, microAdapter, label);
         AppendAdapted(items, seen, caps, capAdapter, label);
-        AppendAdapted(items, seen, exps, expAdapter, label);
     }
 
-    private static bool MatchesSkillFilter(SkillManifest s, string filter) => filter switch
+    private static bool MatchesSkillFilter(SoftwareSkillManifest s, string filter) => filter switch
     {
         "micro-model" => s.CompiledHeadCount > 0,
         "reactive" => s.CompiledHeadCount <= 0 && s.ScriptCount > 0,
         "playbook" => s.CompiledHeadCount <= 0 && s.ScriptCount == 0,
-        _ => true,
-    };
-
-    private static bool MatchesExperienceFilter(ExperienceManifest e, string filter) => filter switch
-    {
-        "micro-model" => false,
-        "reactive" => e.ScriptCount > 0,
-        "playbook" => e.ScriptCount == 0,
         _ => true,
     };
 
@@ -127,11 +100,12 @@ internal static class MarketplaceCatalogItemBuilders
     }
 
     internal static Node RenderDetailPane(
-        MarketplaceAppState state, IReadOnlyDictionary<string, InstalledExperienceRecord> installedMap,
-        HashSet<string> installedSkillSet, HashSet<string> inhibitedSkillSet)
+        MarketplaceAppState state,
+        HashSet<string> installedSkillSet,
+        HashSet<string> inhibitedSkillSet)
         => string.Equals(state.SelectedKind, "knowledge-pack", StringComparison.Ordinal) && state.SelectedKnowledgePack is { } pack
             ? RenderKnowledgePackDetail(pack, state)
-            : MarketplaceConsentRenderer.RenderInspector(state, installedMap, installedSkillSet, inhibitedSkillSet);
+            : MarketplaceConsentRenderer.RenderInspector(state, installedSkillSet, inhibitedSkillSet);
 
     private static Node RenderKnowledgePackDetail(KnowledgePackManifest pack, MarketplaceAppState state)
     {

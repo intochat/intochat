@@ -16,7 +16,7 @@ internal static partial class AppsEndpoints
             => Update(name, body, brain, installer, ct));
     }
 
-    internal static Task<IResult> Import(AppBundle bundle, string? consent, INeuronProxies brain, AppInstaller installer, CancellationToken ct) => Respond(async () =>
+    internal static Task<IResult> Import(SoftwareAppPackage bundle, string? consent, INeuronProxies brain, AppInstaller installer, CancellationToken ct) => Respond(async () =>
     {
         var outcome = await installer.Import(bundle, consent, ct);
         return outcome.Status switch

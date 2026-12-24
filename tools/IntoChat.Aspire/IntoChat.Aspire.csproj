@@ -5,7 +5,7 @@
     <AspireUseCliBundle>true</AspireUseCliBundle>
     <IsPackable>true</IsPackable>
     <PackageId>IntoChat.Aspire</PackageId>
-    <Description>Optional Aspire cloud/container topology orchestrator, release packager, and Aspire Dashboard operator module.</Description>
+    <Description>Optional Aspire dev topology orchestrator, OTLP telemetry dashboard, and self-improving canary restart loop.</Description>
     <UserSecretsId>intochat-os-os-apphost-7c3e9a2f-4b81-4d6e-9f0a-1e5c8b2d6a44</UserSecretsId>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <NoWarn>$(NoWarn);ASPIREPIPELINES001;ASPIREINTERACTION001;ASPIRECERTIFICATES001;CA2255</NoWarn>
@@ -32,10 +32,10 @@
     <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../os/IntoChat.OS/IntoChat.OS.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../software/IntoChat.Software.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../IntoChat.Release/IntoChat.Release.csproj" IsAspireProjectResource="false" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="AppHost/Hosting/Modules/Web/searxng/settings.yml" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Hosting/Modules/Web/searxng/" PackageCopyToOutput="true" />
-    <None Include="AppHost/Hosting/Modules/ArtCraft/docker/*.Dockerfile" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Hosting/Modules/ArtCraft/docker/" PackageCopyToOutput="true" />
+    <None Include="../../software/searxng/searxng/settings.yml" Link="Hosting/Software/searxng/settings.yml" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Hosting/Software/searxng/" PackageCopyToOutput="true" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="DigitalBrain" />

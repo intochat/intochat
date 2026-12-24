@@ -3,7 +3,7 @@ namespace IntoChat.Modules.Apps;
 internal static class BundlePrivacyAndSafetyScanner
 {
     public static SkillSafetyScanReport Scan(
-        SkillBundle bundle,
+        SoftwareSkillPackage bundle,
         IReadOnlyList<byte[]>? compiledPeBlobs = null,
         bool requireSigned = false,
         bool requireFeatureFiles = true)
@@ -30,18 +30,18 @@ internal static class BundlePrivacyAndSafetyScanner
     internal static void ScanText(string fieldLabel, string? text, List<string> findings)
         => BundleSafetyRules.ScanText(fieldLabel, text, findings);
 
-    private static long CheckSizeAndDigests(SkillBundle bundle, List<string> findings, out string expectedDigest)
+    private static long CheckSizeAndDigests(SoftwareSkillPackage bundle, List<string> findings, out string expectedDigest)
     {
-        var serialized = JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.SkillBundle);
-        if (serialized.LongLength > SkillBundle.MaxBundleBytes)
+        var serialized = JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.SoftwareSkillPackage);
+        if (serialized.LongLength > SoftwareSkillPackage.MaxBundleBytes)
         {
-            findings.Add($"SkillBundle exceeds the {SkillBundle.MaxBundleBytes}-byte (20 MiB) limit ({serialized.LongLength} bytes).");
+            findings.Add($"SkillBundle exceeds the {SoftwareSkillPackage.MaxBundleBytes}-byte (20 MiB) limit ({serialized.LongLength} bytes).");
         }
-        if (bundle.Manifest.TotalSizeBytes > SkillBundle.MaxBundleBytes)
+        if (bundle.Manifest.TotalSizeBytes > SoftwareSkillPackage.MaxBundleBytes)
         {
             findings.Add($"Manifest TotalSizeBytes exceeds 20 MiB ({bundle.Manifest.TotalSizeBytes} bytes).");
         }
-        expectedDigest = SkillBundle.ComputeDigest(bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs,
+        expectedDigest = SoftwareSkillPackage.ComputeDigest(bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs,
             bundle.Expertise, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules);
         if (!string.IsNullOrWhiteSpace(bundle.Sha256) && !string.Equals(bundle.Sha256, expectedDigest, StringComparison.OrdinalIgnoreCase))
         {
@@ -55,7 +55,7 @@ internal static class BundlePrivacyAndSafetyScanner
         return serialized.LongLength;
     }
 
-    private static void ValidateWeights(SkillBundle bundle, List<string> findings)
+    private static void ValidateWeights(SoftwareSkillPackage bundle, List<string> findings)
     {
         var blobBySha = new Dictionary<string, SkillWeightBlob>(StringComparer.OrdinalIgnoreCase);
         long totalDecoded = 0;
@@ -79,7 +79,7 @@ internal static class BundlePrivacyAndSafetyScanner
             }
             catch (FormatException ex) { findings.Add($"Weight blob '{blob.CasSha256}' has invalid Base64 payload: {ex.Message}"); }
         }
-        if (totalDecoded > SkillBundle.MaxBundleBytes) { findings.Add($"Decoded weight blobs exceed 20 MiB ({totalDecoded} bytes)."); }
+        if (totalDecoded > SoftwareSkillPackage.MaxBundleBytes) { findings.Add($"Decoded weight blobs exceed 20 MiB ({totalDecoded} bytes)."); }
         ValidateHeadRefs(bundle.CompiledHeads ?? [], blobBySha, findings);
     }
 
@@ -94,7 +94,7 @@ internal static class BundlePrivacyAndSafetyScanner
         }
     }
 
-    private static void CheckSignature(SkillBundle bundle, bool requireSigned, List<string> findings)
+    private static void CheckSignature(SoftwareSkillPackage bundle, bool requireSigned, List<string> findings)
     {
         var hasSig = !string.IsNullOrWhiteSpace(bundle.PublisherSignatureBase64) || !string.IsNullOrWhiteSpace(bundle.EvalCertificate?.SignatureBase64);
         if ((requireSigned || hasSig) && !SkillBundleSigning.VerifyBundleSignature(bundle, out var sigError))
@@ -103,7 +103,7 @@ internal static class BundlePrivacyAndSafetyScanner
         }
     }
 
-    private static void ScanBundleText(SkillBundle bundle, List<string> findings)
+    private static void ScanBundleText(SoftwareSkillPackage bundle, List<string> findings)
     {
         ScanText("manifest.title", bundle.Manifest.Title, findings);
         ScanText("manifest.summary", bundle.Manifest.Summary, findings);
@@ -134,7 +134,7 @@ internal static class BundlePrivacyAndSafetyScanner
         foreach (var script in bundle.Scripts ?? []) { BundleSafetyRules.ScanScript(script, contracts, findings); }
     }
 
-    private static void CheckFeaturesAndPe(SkillBundle bundle, IReadOnlyList<byte[]>? peBlobs, bool requireFeatureFiles, List<string> findings)
+    private static void CheckFeaturesAndPe(SoftwareSkillPackage bundle, IReadOnlyList<byte[]>? peBlobs, bool requireFeatureFiles, List<string> findings)
     {
         var features = bundle.FeatureFiles ?? [];
         if (requireFeatureFiles && features.Length == 0)
@@ -155,7 +155,7 @@ internal static class BundlePrivacyAndSafetyScanner
         {
             for (var i = 0; i < peBlobs.Count; i++)
             {
-                foreach (var v in IntoChat.Provisioning.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBlobs[i]))
+                foreach (var v in IntoChat.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBlobs[i]))
                 {
                     findings.Add($"pe[{i}]: {v}");
                 }

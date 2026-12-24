@@ -331,8 +331,8 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
         return (proc.ExitCode, ms.ToArray(), await stderrTask.ConfigureAwait(false));
     }
 
-    public static async Task<SkillBundle> ExchangeBundleOverMesh7443Async(
-        SkillBundle bundle,
+    public static async Task<SoftwareSkillPackage> ExchangeBundleOverMesh7443Async(
+        SoftwareSkillPackage bundle,
         byte[] bundleBytes,
         CancellationToken ct)
     {
@@ -429,7 +429,7 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
                     var receiveReceipt = await meshB.ReceiveSharedSkill(card with { BundleJsonBase64 = null });
                     Assert.True(receiveReceipt.DeliveredDirect, receiveReceipt.Note);
                     var stored = Assert.Single(await meshB.ListSharedSkills());
-                    var decoded = JsonSerializer.Deserialize(Convert.FromBase64String(stored.BundleJsonBase64!), MarketplaceContractsJson.Default.SkillBundle);
+                    var decoded = JsonSerializer.Deserialize(Convert.FromBase64String(stored.BundleJsonBase64!), MarketplaceContractsJson.Default.SoftwareSkillPackage);
                     Assert.NotNull(decoded);
                     return decoded!;
                 }
@@ -464,8 +464,8 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
         builder.Services.AddSingleton(grantVerifier);
         var app = builder.Build();
         app.UseMeshPortIsolation(meshPort);
-        app.MapBrainMesh(maxShardBytes: SkillBundle.MaxBundleBytes);
-        MeshSkillEndpoints.Map(app, TimeProvider.System, SkillBundle.MaxBundleBytes);
+        app.MapBrainMesh(maxShardBytes: SoftwareSkillPackage.MaxBundleBytes);
+        MeshSkillEndpoints.Map(app, TimeProvider.System, SoftwareSkillPackage.MaxBundleBytes);
         return app;
     }
 

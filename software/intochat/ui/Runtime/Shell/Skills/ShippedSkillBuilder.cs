@@ -10,8 +10,8 @@ internal sealed record DecisionSkillSpec(
     string Category,
     string[] RequiredEntityContracts,
     GiExportedZettel[] Zettels,
-    ExperienceBehaviorScript[] Scripts,
-    ExperienceFeatureFile[] FeatureFiles,
+    SoftwareBehaviorScript[] Scripts,
+    SoftwareFeatureFile[] FeatureFiles,
     double HeldOutPassAt1,
     double BaselinePassAt1,
     double OffloadRatio,
@@ -19,7 +19,7 @@ internal sealed record DecisionSkillSpec(
 
 internal static class ShippedSkillBuilder
 {
-    public static SkillBundle CreateDecisionSkill(DecisionSkillSpec spec)
+    public static SoftwareSkillPackage CreateDecisionSkill(DecisionSkillSpec spec)
         => FinalizeSignedBundle(
             skillId: spec.SkillId,
             title: spec.Title,
@@ -36,7 +36,7 @@ internal static class ShippedSkillBuilder
             offloadRatio: spec.OffloadRatio,
             screenAppKeys: spec.ScreenAppKeys);
 
-    public static SkillBundle FinalizeSignedBundle(
+    public static SoftwareSkillPackage FinalizeSignedBundle(
         string skillId,
         string title,
         string summary,
@@ -45,14 +45,14 @@ internal static class ShippedSkillBuilder
         string[] requiredEntityContracts,
         GiExportedZettel[] zettels,
         GiExportedRule[] rules,
-        ExperienceBehaviorScript[] scripts,
-        ExperienceFeatureFile[] featureFiles,
+        SoftwareBehaviorScript[] scripts,
+        SoftwareFeatureFile[] featureFiles,
         double heldOutPassAt1,
         double baselinePassAt1,
         double offloadRatio,
         string publisher = "intochat",
         string[]? screenAppKeys = null,
-        ExperienceOwnerRule[]? ownerRules = null)
+        SoftwareOwnerRule[]? ownerRules = null)
     {
         CompiledHeadBlobRef[] headRefs = [];
         SkillWeightBlob[] blobs = [];
@@ -68,15 +68,15 @@ internal static class ShippedSkillBuilder
             headRefs.Length, zettels.Length, rules.Length, normalizedScripts.Length, featureFiles.Length,
             now, screenAppKeys, ownerRules);
         var cert = BuildEvalCert(headRefs, heldOutPassAt1, baselinePassAt1, offloadRatio, bddCount, now);
-        return SkillSigningAndWeightCodec.SignShippedBundle(new SkillBundle(
+        return SkillSigningAndWeightCodec.SignShippedBundle(new SoftwareSkillPackage(
             manifest, headRefs, blobs, expertise, normalizedScripts, featureFiles, cert,
             string.Empty, string.Empty, ownerRules is { Length: > 0 } ? ownerRules : null));
     }
 
-    private static SkillManifest BuildManifest(
+    private static SoftwareSkillManifest BuildManifest(
         string skillId, string publisher, string title, string summary, string icon, string category,
         string[] requiredEntityContracts, int headCount, int zettelCount, int ruleCount, int scriptCount,
-        int featureCount, DateTimeOffset now, string[]? screenAppKeys, ExperienceOwnerRule[]? ownerRules)
+        int featureCount, DateTimeOffset now, string[]? screenAppKeys, SoftwareOwnerRule[]? ownerRules)
         => new(
             skillId, publisher, "1.0.0", title, summary, icon, category, requiredEntityContracts,
             headCount, zettelCount, ruleCount, scriptCount, featureCount, 0L, string.Empty, now,

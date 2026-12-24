@@ -5,10 +5,10 @@ namespace IntoChat.Modules.Apps;
 
 internal static class AppPublicationDigest
 {
-    public static string Of(AppBundle bundle)
+    public static string Of(SoftwareAppPackage bundle)
     {
         ArgumentNullException.ThrowIfNull(bundle);
-        var manifestJson = JsonSerializer.Serialize(bundle.Manifest, WorkspaceJsonContext.Default.AppManifest);
+        var manifestJson = JsonSerializer.Serialize(bundle.Manifest, WorkspaceJsonContext.Default.SoftwareScreenSpec);
         var files = bundle.Files
             .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
             .Select(static pair => new DigestFileWire(pair.Key, pair.Value))

@@ -1,7 +1,8 @@
 using IntoChat.Aspire.Hosting;
-using IntoChat.CiRunners.Hosting;
 using IntoChat.AppHost;
 using IntoChat.Modules.AI.Models;
+using IntoChat.Software.Hanzhad.CiRunners;
+using IntoChat.Software.Hanzhad.DevContainers;
 using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -13,12 +14,12 @@ var livekit = TryAddLiveKit(builder);
 
 if (IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:devcontainers:Enabled", "IntoChatOS:DevContainers:Enabled"))
 {
-    _ = builder.AddDevContainerOrchestrator();
+    _ = builder.AddSoftwareFromPackage<DevContainersPackage>();
 }
 
 if (IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:ci-runners:Enabled", "IntoChatOS:CiRunners:Enabled"))
 {
-    _ = builder.AddSelfHostedCiRunners();
+    _ = builder.AddSoftwareFromPackage<CiRunnersPackage>();
 }
 
 var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis);
@@ -33,7 +34,7 @@ if (isCluster || kernels.Length > 1)
 }
 else if (kernels.Length == 1)
 {
-    brain.Os.WithShellFront(builder.CreateResourceBuilder<IResourceWithEndpoints>(kernels[0].Resource));
+    brain.Os.WithUiFront(builder.CreateResourceBuilder<IResourceWithEndpoints>(kernels[0].Resource));
 }
 
 if (string.Equals(builder.Configuration["IntoChatOS:Dev:PeerLab"], "true", StringComparison.OrdinalIgnoreCase))

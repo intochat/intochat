@@ -73,11 +73,11 @@ public sealed partial class WorkspaceModule
     private static void ConfigureCatalogAndSandbox(IServiceCollection services)
     {
         services.TryAddSingleton(FeatureCatalog.From);
-        services.TryAddSingleton<ICompiledApps>(static sp => sp.GetRequiredService<FeatureCatalog>());
         services.TryAddSingleton<IHostedAppTypes>(static sp => sp.GetRequiredService<FeatureCatalog>());
         services.TryAddSingleton<FeatureLoader>();
         services.TryAddSingleton<IBehaviorScriptCompiler>(static _ => IBehaviorScriptCompiler.TestDefault ?? StaticBehaviorScriptInspector.Shared);
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
+        services.TryAddSingleton<ISandboxSignalForwarder>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
         services.TryAddSingleton<MarketplaceView>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();
         services.TryAddSingleton<AppInstaller>();

@@ -29,10 +29,10 @@ public sealed class CompiledProgramCheckFacts
     private static NeuronId IdOf(string name)
         => new(Owner, IntoChat.Host.Primitives.AppGrainType.Name, IntoChat.Host.Primitives.AppRef.Of(Owner, name).Key);
 
-    private static AppOrigin Shipped(string name, string version) => new(ShippedApps.Publisher, new AppSource.Shipped(), name, version);
+    private static AppOrigin Shipped(string name, string version) => new(BuiltInSoftware.Publisher, new AppSource.Shipped(), name, version);
 
-    private static AppBundle InoWith(string? compiledType)
-        => new("ino", "1.0.0", new AppManifest("Ino", "Talk", [], [], []), "", [], compiledType);
+    private static SoftwareAppPackage InoWith(string? compiledType)
+        => new("ino", "1.0.0", new SoftwareScreenSpec("Ino", "Talk", [], [], []), "", [], compiledType);
 
     private static async Task<AppSnapshot> Restored(TestHost os, NeuronId id)
     {
@@ -66,7 +66,7 @@ public sealed class CompiledProgramCheckFacts
     {
         using var person = Person();
         await using var os = Os(hosted: true);
-        var bundle = new AppBundle("notes", "1.0.0", new AppManifest("Notes", "Keep notes", [], [], []), "", [], Stale);
+        var bundle = new SoftwareAppPackage("notes", "1.0.0", new SoftwareScreenSpec("Notes", "Keep notes", [], [], []), "", [], Stale);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => os.Get<IApp>(IdOf("notes")).Import(bundle, Shipped("notes", "1.0.0")));
         Assert.Equal($"Compiled app type '{Stale}' could not be resolved.", error.Message);
@@ -151,7 +151,7 @@ public sealed class CompiledProgramCheckFacts
         await using var os = Os(hosted);
 
         var imported = await os.Get<IApp>(IdOf("notes")).Import(
-            new AppBundle("notes", "1.0.0", new AppManifest("Notes", "Keep notes", [], [], []), "", []));
+            new SoftwareAppPackage("notes", "1.0.0", new SoftwareScreenSpec("Notes", "Keep notes", [], [], []), "", []));
 
         Assert.Equal(AppStatus.Live, imported.Status);
         Assert.False(imported.Settings.ContainsKey(AppTrust.CompiledTypeSetting));
@@ -164,7 +164,7 @@ public sealed class CompiledProgramCheckFacts
     {
         using var person = Person();
         await using var os = Os(hosted);
-        AppBundle[] bundles =
+        SoftwareAppPackage[] bundles =
         [
             IntoChat.Apps.Settings.SettingsApp.Bundle,
             IntoChat.Apps.Marketplace.MarketplaceApp.Bundle,
@@ -185,7 +185,7 @@ public sealed class CompiledProgramCheckFacts
     {
         using var person = Person();
         await using var os = Os(hosted);
-        var compiled = CompiledApps.Of(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly)
+        var compiled = FeatureCatalog.DiscoverScreens(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly)
             .Where(app => !string.IsNullOrWhiteSpace(app.Bundle.CompiledType))
             .ToArray();
         Assert.NotEmpty(compiled);

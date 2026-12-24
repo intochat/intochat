@@ -23,8 +23,8 @@ public sealed class OneUninstallPathFacts(OneUninstallPathFacts.Kernel kernel) :
     private BrainId Brain => new(Host.Scope);
     private Actor.Person Owner => new(AccountSession.DefaultLogin, AccountSession.DefaultLogin);
 
-    private static AppBundle Bundle(string name, AppRequirements? requires = null)
-        => new(name, "1.0.0", new AppManifest("Probe " + name, "A probe.", [], [], [], Requires: requires), "A probe.", []);
+    private static SoftwareAppPackage Bundle(string name, AppRequirements? requires = null)
+        => new(name, "1.0.0", new SoftwareScreenSpec("Probe " + name, "A probe.", [], [], [], Requires: requires), "A probe.", []);
 
     private static string NewName() => "probe-" + Guid.NewGuid().ToString("N")[..8];
 
@@ -185,7 +185,7 @@ public sealed class OneUninstallPathFacts(OneUninstallPathFacts.Kernel kernel) :
         }
     }
 
-    private async Task<HttpResponseMessage> Send(HttpMethod method, string route, AppBundle? body = null)
+    private async Task<HttpResponseMessage> Send(HttpMethod method, string route, SoftwareAppPackage? body = null)
     {
         using var request = new HttpRequestMessage(method, $"/brains/{Host.Scope}/{route}");
         request.Headers.Add(PresenceProof.HeaderName, Host.PresenceToken);

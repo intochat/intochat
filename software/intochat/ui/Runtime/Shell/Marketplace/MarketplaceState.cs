@@ -23,17 +23,14 @@ public sealed record MarketplaceAppState(
     string SearchQuery = "",
     string? SelectedKind = null,
     string? SelectedId = null,
-    ExperienceManifest[]? Experiences = null,
-    InstalledExperienceRecord[]? InstalledExperiences = null,
-    ExperienceBundle? SelectedExperience = null,
     GalleryEntry[]? Apps = null,
     AppDetail? SelectedApp = null,
     MarketplaceConsentSheet? ConsentSheet = null,
     string? SelectedFile = null,
     string? Status = null,
     string? Error = null,
-    SkillManifest[]? Skills = null,
-    SkillBundle? SelectedSkill = null,
+    SoftwareSkillManifest[]? Skills = null,
+    SoftwareSkillPackage? SelectedSkill = null,
     string[]? InstalledSkillIds = null,
     string[]? InhibitedSkillIds = null,
     string[]? BoundEntities = null,
@@ -58,12 +55,8 @@ public sealed record MarketplaceAppState(
 [Signal("marketplace.set-skill-filter")] public sealed record MarketplaceSetSkillFilter(string? Filter = null) : Signal;
 [Signal("marketplace.select-item")] public sealed record MarketplaceSelectCatalogItem(string? Id = null) : Signal;
 [Signal("marketplace.select-skill")] public sealed record MarketplaceSelectSkill(string? SkillId = null) : Signal;
-[Signal("marketplace.select-experience")] public sealed record MarketplaceSelectExperience(string? ExperienceId = null) : Signal;
 [Signal("marketplace.select-file")] public sealed record MarketplaceSelectFile(string? Path = null, string? Id = null) : Signal;
 [Signal("marketplace.select-app")] public sealed record MarketplaceSelectApp(string? Publisher = null, string? Name = null) : Signal;
-[Signal("marketplace.open-experience-consent")] public sealed record MarketplaceOpenExperienceConsent(string? ExperienceId = null, string? ExpectedSha256 = null) : Signal;
-[Signal("marketplace.confirm-install-experience")] public sealed record MarketplaceConfirmInstallExperience(string? ExperienceId = null, string? ApprovedSha256 = null) : Signal;
-[Signal("marketplace.uninstall-experience")] public sealed record MarketplaceUninstallExperience(string? ExperienceId = null) : Signal;
 [Signal("marketplace.install-skill")] public sealed record MarketplaceInstallSkill(string? SkillId = null, string? ApprovedSha256 = null) : Signal;
 [Signal("marketplace.inhibit-skill")] public sealed record MarketplaceInhibitSkill(string? SkillId = null) : Signal;
 [Signal("marketplace.uninstall-skill")] public sealed record MarketplaceUninstallSkill(string? SkillId = null) : Signal;
@@ -93,12 +86,8 @@ public sealed record MarketplaceAppState(
 [JsonSerializable(typeof(MarketplaceSetSkillFilter))]
 [JsonSerializable(typeof(MarketplaceSelectCatalogItem))]
 [JsonSerializable(typeof(MarketplaceSelectSkill))]
-[JsonSerializable(typeof(MarketplaceSelectExperience))]
 [JsonSerializable(typeof(MarketplaceSelectFile))]
 [JsonSerializable(typeof(MarketplaceSelectApp))]
-[JsonSerializable(typeof(MarketplaceOpenExperienceConsent))]
-[JsonSerializable(typeof(MarketplaceConfirmInstallExperience))]
-[JsonSerializable(typeof(MarketplaceUninstallExperience))]
 [JsonSerializable(typeof(MarketplaceInstallSkill))]
 [JsonSerializable(typeof(MarketplaceInhibitSkill))]
 [JsonSerializable(typeof(MarketplaceUninstallSkill))]

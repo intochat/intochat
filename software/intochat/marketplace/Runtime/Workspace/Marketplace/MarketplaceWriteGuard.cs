@@ -31,43 +31,31 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, IServiceProv
         }
         else if (!IsKernelOrModule())
         {
-            await GuardExperienceOrSkillAsync(context, marketplace, method).ConfigureAwait(true);
+            await GuardSkillAsync(context, marketplace, method).ConfigureAwait(true);
         }
     }
 
-    private async Task GuardExperienceOrSkillAsync(IIncomingGrainCallContext context, IMarketplace marketplace, string method)
+    private async Task GuardSkillAsync(IIncomingGrainCallContext context, IMarketplace marketplace, string method)
     {
-        if (method == nameof(IMarketplace.UpsertExperience) && context.Request.GetArgumentCount() > 0
-            && context.Request.GetArgument(0) is ExperienceBundle { Manifest: { } expManifest })
+        if (method == nameof(IMarketplace.UpsertSkill) && context.Request.GetArgumentCount() > 0
+            && context.Request.GetArgument(0) is SoftwareSkillPackage { Manifest: { } sm })
         {
-            if (await IsReservedPublisherAsync(expManifest.Publisher).ConfigureAwait(true)
-                || (expManifest.ExperienceId.Trim().IndexOf('/') is > 0 and var s && await IsReservedPublisherAsync(expManifest.ExperienceId.Trim()[..s]).ConfigureAwait(true)))
-            { throw new UnauthorizedAccessException($"{expManifest.Publisher} owns shipped platform Experiences; only the kernel or module may publish under it."); }
-        }
-        else if (method == nameof(IMarketplace.RemoveExperience) && context.Request.GetArgumentCount() > 0
-            && context.Request.GetArgument(0) is string { Length: > 0 } expId)
-        {
-            var norm = expId.Trim();
-            if ((norm.IndexOf('/') is > 0 and var s && await IsReservedPublisherAsync(norm[..s]).ConfigureAwait(true))
-                || (await marketplace.ReadExperience(norm).ConfigureAwait(true) is { Manifest.Publisher: var p } && await IsReservedPublisherAsync(p).ConfigureAwait(true)))
-            { throw new UnauthorizedAccessException("Only the kernel or module may remove Experiences owned by a reserved publisher."); }
-        }
-        else if (method == nameof(IMarketplace.UpsertSkill) && context.Request.GetArgumentCount() > 0
-            && context.Request.GetArgument(0) is SkillBundle { Manifest: { } sm })
-        {
-            if (await IsReservedSkillPublisherAsync(sm.Publisher).ConfigureAwait(true)
-                || (sm.SkillId.Trim().IndexOf('/') is > 0 and var s && await IsReservedSkillPublisherAsync(sm.SkillId.Trim()[..s]).ConfigureAwait(true)))
+            if (await IsReservedPublisherAsync(sm.Publisher).ConfigureAwait(true)
+                || (sm.SkillId.Trim().IndexOf('/') is > 0 and var s && await IsReservedPublisherAsync(sm.SkillId.Trim()[..s]).ConfigureAwait(true)))
             { throw new UnauthorizedAccessException($"{sm.Publisher} owns shipped platform Skills; only the kernel or module may publish under it."); }
+        }
+        else if (method == nameof(IMarketplace.RemoveSkill) && context.Request.GetArgumentCount() > 0
+            && context.Request.GetArgument(0) is string { Length: > 0 } skillId)
+        {
+            var norm = skillId.Trim();
+            if ((norm.IndexOf('/') is > 0 and var s && await IsReservedPublisherAsync(norm[..s]).ConfigureAwait(true))
+                || (await marketplace.ReadSkill(norm).ConfigureAwait(true) is { Manifest.Publisher: var p } && await IsReservedPublisherAsync(p).ConfigureAwait(true)))
+            { throw new UnauthorizedAccessException("Only the kernel or module may remove Skills owned by a reserved publisher."); }
         }
     }
 
     private bool IsKernelOrModule()
         => (services.GetService(typeof(ICallerAmbient)) as ICallerAmbient)?.Current?.Actor is Actor.Kernel or Actor.Module;
-
-    private async Task<bool> IsReservedSkillPublisherAsync(string? publisher)
-        => !string.IsNullOrWhiteSpace(publisher)
-           && (string.Equals(publisher.Trim().TrimStart('@'), "intochat", StringComparison.OrdinalIgnoreCase)
-               || await IsReservedPublisherAsync(publisher).ConfigureAwait(true));
 
     private async Task<bool> IsReservedPublisherAsync(string? publisher)
     {
@@ -75,7 +63,7 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, IServiceProv
         var normalized = publisher.Trim().TrimStart('@');
         return string.Equals(normalized, "into-chat", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalized, "intochat", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(normalized, ShippedApps.Publisher, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, BuiltInSoftware.Publisher, StringComparison.OrdinalIgnoreCase)
             || await catalog.IsOwner(publisher).ConfigureAwait(true)
             || await catalog.IsOwner(normalized).ConfigureAwait(true);
     }

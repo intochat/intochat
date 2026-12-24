@@ -2,7 +2,7 @@ namespace IntoChat.Modules.Apps.Tests.Unit;
 
 public sealed class AppPublicationFacts
 {
-    private static AppBundle Bundle(Dictionary<string, string>? files = null, string spec = "spec")
+    private static SoftwareAppPackage Bundle(Dictionary<string, string>? files = null, string spec = "spec")
         => new("notes", "1.0.0", new("Notes", "d", [new("add", "Adds")], [], []), spec, files ?? new() { ["a.cs"] = "A", ["b.cs"] = "B" });
 
     [Fact]

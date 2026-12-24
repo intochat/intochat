@@ -198,10 +198,10 @@ internal sealed partial class AppSandboxDeployer(
         }
         var hosted = hostedAppTypes ?? services?.GetService<IHostedAppTypes>();
         var name = appName();
-        var isUneditedShipped = ShippedApps.Is(describe(current, []), name);
+        var isUneditedShipped = BuiltInSoftware.Is(describe(current, []), name);
         if (hosted is not null && isUneditedShipped && hosted.IsHostLoaded(name)) { return; }
-        if (CompiledApps.IsRegisteredCompiledType(typeName)) { return; }
-        if (allowRetiredShipped && isUneditedShipped && hosted is not null && !hosted.IsHostLoaded(name) && !ShippedApps.Roots.Contains(name))
+        if (!string.IsNullOrWhiteSpace(typeName) && IntoChat.Modules.AI.Agents.Tools.ScreenOperationsCatalog.IsRegisteredScreenType(typeName)) { return; }
+        if (allowRetiredShipped && isUneditedShipped && hosted is not null && !hosted.IsHostLoaded(name) && !BuiltInSoftware.Roots.Contains(name))
         {
             logger.LogInformation("Skipping restore of retired shipped app {App}; compiled type '{Type}' is no longer hosted.", fullKey(), typeName);
             return;

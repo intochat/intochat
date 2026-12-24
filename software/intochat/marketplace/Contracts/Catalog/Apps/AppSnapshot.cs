@@ -1,0 +1,25 @@
+namespace IntoChat.Modules.Apps;
+
+public enum AppStatus { Drafted, Building, Live, Failed, Deploying }
+
+public sealed record AppVersionSummary(
+    string Version,
+    DateTimeOffset SavedAt);
+
+public sealed record AppSnapshot(
+    string Name,
+    SoftwareScreenSpec Manifest,
+    string Spec,
+    Dictionary<string, string> Files,
+    Dictionary<string, string> Settings,
+    Dictionary<string, string> Connections,
+    string Version,
+    AppStatus Status,
+    string[] Activity,
+    AppVersionSummary[] Versions,
+    string? PublishedVersion = null,
+    AppOrigin? Origin = null,
+    bool Edited = false,
+    AppInstallReceipt? Installation = null,
+    AppPresentation? Presentation = null,
+    long ProgramRevision = 0);

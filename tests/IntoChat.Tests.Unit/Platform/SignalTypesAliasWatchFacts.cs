@@ -24,6 +24,7 @@ public sealed class SignalTypesAliasWatchFacts
         [
             typeof(ConversationChanged).Assembly,
             typeof(ChatShelfChanged).Assembly,
+            typeof(FriendsChanged).Assembly,
             typeof(ProfileChanged).Assembly,
         ]);
 

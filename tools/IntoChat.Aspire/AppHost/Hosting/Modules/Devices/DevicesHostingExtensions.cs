@@ -157,9 +157,9 @@ public static class DevicesHostingExtensions
 
     internal static IEnumerable<string> PresenceTokens(IntoChatOSBuilder? brain)
     {
-        if (ShellDevHosting.TryGetPresenceToken(brain) is { Length: > 0 } shellToken)
+        if (UiDevHosting.TryGetPresenceToken(brain) is { Length: > 0 } uiToken)
         {
-            yield return shellToken;
+            yield return uiToken;
         }
 
         var config = brain?.ApplicationBuilder.Configuration;

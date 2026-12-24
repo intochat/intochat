@@ -107,7 +107,7 @@ internal sealed class CatalogEntry
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(snapshot);
-        var manifest = snapshot.Manifest ?? new AppManifest(name, string.Empty, [], [], []);
+        var manifest = snapshot.Manifest ?? new SoftwareScreenSpec(name, string.Empty, [], [], []);
         return new CatalogEntry(
             snapshot.Origin?.Publisher ?? string.Empty, snapshot.Origin?.Source ?? new AppSource.Brain(string.Empty, scope),
             name, manifest.Title, manifest.Description, snapshot.Version, manifest.Icon, manifest.Requires,
@@ -115,14 +115,14 @@ internal sealed class CatalogEntry
             snapshot.Edited, snapshot.Origin is not null && snapshot.Edited, false, snapshot.Origin?.Consented ?? manifest.Requires);
     }
 
-    public static CatalogEntry FromDetail(AppRef reference, MarketplaceListing? listing, AppBundle? bundle, AppSnapshot? local)
+    public static CatalogEntry FromDetail(AppRef reference, MarketplaceListing? listing, SoftwareAppPackage? bundle, AppSnapshot? local)
     {
         ArgumentNullException.ThrowIfNull(reference);
         var installed = local is { Manifest.Title.Length: > 0, Origin: { } origin }
             && string.Equals(origin.Publisher, reference.Publisher, StringComparison.Ordinal)
             && string.Equals(origin.Name, reference.App, StringComparison.Ordinal)
             ? local : null;
-        var manifest = bundle?.Manifest ?? installed?.Manifest ?? new AppManifest(reference.App, string.Empty, [], [], []);
+        var manifest = bundle?.Manifest ?? installed?.Manifest ?? new SoftwareScreenSpec(reference.App, string.Empty, [], [], []);
         var version = listing?.Version ?? installed?.Version ?? bundle?.Version ?? "0.0.0";
         var isInstalled = installed is not null;
         var isEdited = installed?.Edited ?? false;

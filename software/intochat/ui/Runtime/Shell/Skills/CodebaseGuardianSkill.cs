@@ -9,11 +9,11 @@ internal static class CodebaseGuardianSkill
     public const string IdiomDomain = "csharp.idiom-and-pattern-selector";
     public const string ReviewDomain = "csharp.review-and-antipattern-gate";
 
-    private static readonly Lazy<SkillBundle> Cached = new(Build);
+    private static readonly Lazy<SoftwareSkillPackage> Cached = new(Build);
 
-    public static SkillBundle Bundle => Cached.Value;
+    public static SoftwareSkillPackage Bundle => Cached.Value;
 
-    private static SkillBundle Build()
+    private static SoftwareSkillPackage Build()
     {
         return ShippedSkillBuilder.CreateDecisionSkill(new DecisionSkillSpec(
             SkillId,
@@ -39,7 +39,7 @@ internal static class CodebaseGuardianSkill
         new("zettel:guardian-entity-docs-and-vcs", "Always ground unfamiliar .NET 11, Orleans, Aspire, or TensorPrimitives APIs via IDocumentationEntity (Microsoft Learn MCP) and inspect PR diffs via ISourceControlEntity before approving edits.", KnotModality.StablePattern, "skill:intochat/codebase-guardian", ["entity:docs", "entity:vcs", "knot:mslearn", "knot:diff", "knot:pr-review"], 1.22f),
     ];
 
-    private static ExperienceBehaviorScript[] BuildScripts() =>
+    private static SoftwareBehaviorScript[] BuildScripts() =>
     [
         new("guardian/idiom-advisor", DecisionGateBehaviorTemplate.Render(new DecisionGateScriptSpec(
             "guardian/idiom-advisor",
@@ -65,7 +65,7 @@ internal static class CodebaseGuardianSkill
             ExtraTiedKnotExpr: "\"entity:vcs\""))),
     ];
 
-    private static ExperienceFeatureFile[] BuildFeatures() =>
+    private static SoftwareFeatureFile[] BuildFeatures() =>
     [
         new("codebase-guardian.feature", """
             Feature: Codebase Guardian Principal C# and .NET 11 Review Gate

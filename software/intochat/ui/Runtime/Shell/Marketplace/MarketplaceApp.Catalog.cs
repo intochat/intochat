@@ -8,21 +8,14 @@ public sealed partial class MarketplaceApp
 {
     private async Task<MarketplaceAppState> LoadCatalogAsync(MarketplaceAppState basis)
     {
-        var (experiences, skills) = await LoadDirectoryListingsAsync(basis);
-        skills = OrderSkills(DeduplicateSkills(skills));
-        var skillIds = new HashSet<string>(skills.Select(static s => s.SkillId), StringComparer.OrdinalIgnoreCase);
-        experiences = [.. DeduplicateExperiences(experiences).Where(e => !skillIds.Contains(SkillIdentityMigration.NormalizeId(e.ExperienceId)))];
-
-        var installedExps = basis.InstalledExperiences ?? [];
-        var (installedIds, inhibitedIds, installedPackCids) = await LoadSkillInstallStatesAsync(basis, installedExps);
+        var skills = OrderSkills(DeduplicateSkills(await LoadDirectoryListingsAsync(basis)));
+        var (installedIds, inhibitedIds, installedPackCids) = await LoadSkillInstallStatesAsync(basis);
         var sharedCards = await TryReadSharedCardsAsync(basis.SharedSkillCards ?? []);
         var apps = await TryReadAppsAsync(basis.Apps ?? []);
         var (packs, packScores) = await TryReadRankedKnowledgePacksAsync(basis.KnowledgePacks ?? []);
 
         return basis with
         {
-            Experiences = experiences,
-            InstalledExperiences = installedExps,
             Apps = DeduplicateApps(apps),
             Skills = skills,
             InstalledSkillIds = installedIds,
@@ -34,14 +27,11 @@ public sealed partial class MarketplaceApp
         };
     }
 
-    private async Task<(ExperienceManifest[] Experiences, SkillManifest[] Skills)> LoadDirectoryListingsAsync(MarketplaceAppState basis)
+    private async Task<SoftwareSkillManifest[]> LoadDirectoryListingsAsync(MarketplaceAppState basis)
     {
-        ExperienceManifest[] experiences = basis.Experiences ?? [];
-        SkillManifest[] skills = basis.Skills ?? [];
+        SoftwareSkillManifest[] skills = basis.Skills ?? [];
         if (MarketplaceDirectory is { } dir)
         {
-            try { experiences = await dir.ListExperiences(); }
-            catch (Exception error) when (error is not OperationCanceledException) { LogOptionalSkipped(_logger, error, "ListExperiences"); }
             try { skills = await dir.ListSkills(); }
             catch (Exception error) when (error is not OperationCanceledException) { LogOptionalSkipped(_logger, error, "ListSkills"); }
         }
@@ -52,17 +42,14 @@ public sealed partial class MarketplaceApp
             skills = skills.Length == 0 ? [.. shipped] : [.. shipped, .. skills];
         }
 
-        return (experiences, skills);
+        return skills;
     }
 
     private async Task<(string[] Installed, string[] Inhibited, string[] InstalledPacks)> LoadSkillInstallStatesAsync(
-        MarketplaceAppState basis,
-        InstalledExperienceRecord[] installedExps)
+        MarketplaceAppState basis)
     {
         var installed = new HashSet<string>(
-            (basis.InstalledSkillIds ?? [])
-                .Concat(installedExps.Where(static e => e is not null && !string.IsNullOrWhiteSpace(e.ExperienceId)).Select(static e => e.ExperienceId))
-                .Select(static id => SkillIdentityMigration.NormalizeId(id)),
+            (basis.InstalledSkillIds ?? []).Select(static id => SkillIdentityMigration.NormalizeId(id)),
             StringComparer.OrdinalIgnoreCase);
 
         if (BehaviorHost is { } host)
@@ -116,7 +103,7 @@ public sealed partial class MarketplaceApp
         catch (Exception error) when (error is not OperationCanceledException) { LogOptionalSkipped(_logger, error, "AppStore.List"); return fallback; }
     }
 
-    private async Task<SkillBundle?> ReadSkillBundleAsync(string skillId)
+    private async Task<SoftwareSkillPackage?> ReadSkillBundleAsync(string skillId)
     {
         var canonical = SkillIdentityMigration.NormalizeId(skillId);
         if (MarketplaceDirectory is { } dir)
@@ -128,11 +115,11 @@ public sealed partial class MarketplaceApp
         return _shippedSkills?.Select(static r => r.Bundle).FirstOrDefault(b => b?.Manifest is not null && string.Equals(SkillIdentityMigration.NormalizeId(b.Manifest.SkillId), canonical, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static SkillManifest[] DeduplicateSkills(SkillManifest[] skills)
+    private static SoftwareSkillManifest[] DeduplicateSkills(SoftwareSkillManifest[] skills)
     {
         if (skills is not { Length: > 0 }) { return []; }
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var result = new List<SkillManifest>(skills.Length);
+        var result = new List<SoftwareSkillManifest>(skills.Length);
         foreach (var skill in skills)
         {
             if (skill is null || string.IsNullOrWhiteSpace(skill.SkillId)) { continue; }
@@ -143,13 +130,10 @@ public sealed partial class MarketplaceApp
         return [.. result];
     }
 
-    private static ExperienceManifest[] DeduplicateExperiences(ExperienceManifest[] experiences)
-        => experiences is not { Length: > 0 } ? [] : CatalogAdapters.DeduplicateByKey(experiences, static e => SkillIdentityMigration.NormalizeId(e.ExperienceId));
-
     private static GalleryEntry[] DeduplicateApps(GalleryEntry[] apps)
         => apps is not { Length: > 0 } ? [] : CatalogAdapters.DeduplicateByKey(apps.Where(static a => !string.IsNullOrWhiteSpace(a.Name)), static a => $"{a.Publisher}/{a.Name}");
 
-    private static SkillManifest[] OrderSkills(SkillManifest[] skills)
+    private static SoftwareSkillManifest[] OrderSkills(SoftwareSkillManifest[] skills)
     {
         static int Priority(string id) => id.ToLowerInvariant() switch
         {

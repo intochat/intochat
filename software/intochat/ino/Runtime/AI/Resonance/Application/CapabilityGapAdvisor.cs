@@ -103,7 +103,7 @@ public sealed class CapabilityGapAdvisor
         return snapshot;
     }
 
-    private static void AddSkillCandidates(List<CapabilityCandidate> list, SkillManifest[] skills)
+    private static void AddSkillCandidates(List<CapabilityCandidate> list, SoftwareSkillManifest[] skills)
     {
         foreach (var s in skills)
         {

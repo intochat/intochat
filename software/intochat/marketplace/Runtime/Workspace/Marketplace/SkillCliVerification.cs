@@ -5,8 +5,8 @@ namespace IntoChat.Modules.Apps;
 
 internal static class SkillCliVerification
 {
-    public static SkillBundle BuildPackagedBundle(
-        SkillBundle? shipped, GiExportedExpertisePack? csrExpertise, string skillId, string normalizedSkillId,
+    public static SoftwareSkillPackage BuildPackagedBundle(
+        SoftwareSkillPackage? shipped, GiExportedExpertisePack? csrExpertise, string skillId, string normalizedSkillId,
         string publisher, string slug, string? versionOverride, string? publisherOverride)
     {
         if (shipped is not null)
@@ -15,9 +15,9 @@ internal static class SkillCliVerification
         }
         var targetVer = string.IsNullOrWhiteSpace(versionOverride) ? "1.0.0" : versionOverride.Trim();
         var now = DateTimeOffset.UtcNow;
-        var feature = new ExperienceFeatureFile($"features/{slug}.feature",
+        var feature = new SoftwareFeatureFile($"features/{slug}.feature",
             $"Feature: {slug} packaged skill\n  Scenario: Verify packaged GI expertise\n    Given a target brain with '{slug}' expertise\n    When the packaged skill bundle is inspected\n    Then safety checks pass with zero leaks\n");
-        var manifest = new SkillManifest(normalizedSkillId, publisher, targetVer, FormatTitle(slug),
+        var manifest = new SoftwareSkillManifest(normalizedSkillId, publisher, targetVer, FormatTitle(slug),
             $"Portable GI mini-graph skill bundle exported for '{normalizedSkillId}'.", "sparkles", "Skill",
             [], 0, csrExpertise!.Zettels?.Length ?? 0, csrExpertise.Rules?.Length ?? 0, 0, 1, 0L, string.Empty, now);
         var cert = new EvalCertificate(string.Empty, 1, 1.0, 0.0, 1.0, 0.0, 0, 1, 1, now, string.Empty, string.Empty);
@@ -25,27 +25,27 @@ internal static class SkillCliVerification
         return SkillBundleSigning.SignBundle(new(manifest, [], [], csrExpertise, [], [feature], cert, string.Empty, string.Empty), priv, pub);
     }
 
-    public static async Task<(bool Ok, SkillBundle? Bundle, byte[] Bytes, string[] Findings)> VerifyBundleFileAsync(
+    public static async Task<(bool Ok, SoftwareSkillPackage? Bundle, byte[] Bytes, string[] Findings)> VerifyBundleFileAsync(
         string bundlePath, bool allowUnsigned, CancellationToken ct)
     {
         var fullPath = Path.GetFullPath(bundlePath.Trim());
         if (!File.Exists(fullPath)) { return (false, null, [], [$"Bundle file '{fullPath}' does not exist."]); }
-        if (new FileInfo(fullPath).Length > SkillBundle.MaxBundleBytes)
+        if (new FileInfo(fullPath).Length > SoftwareSkillPackage.MaxBundleBytes)
         { return (false, null, [], ["Bundle file exceeds 20 MiB limit."]); }
         var bytes = await File.ReadAllBytesAsync(fullPath, ct).ConfigureAwait(false);
-        SkillBundle? bundle;
-        try { bundle = JsonSerializer.Deserialize(bytes, MarketplaceContractsJson.Default.SkillBundle); }
+        SoftwareSkillPackage? bundle;
+        try { bundle = JsonSerializer.Deserialize(bytes, MarketplaceContractsJson.Default.SoftwareSkillPackage); }
         catch (JsonException ex) { return (false, null, bytes, [$"Invalid SkillBundle JSON: {ex.Message}"]); }
         if (bundle is null || bundle.Manifest is null) { return (false, null, bytes, ["Deserialized SkillBundle or Manifest is null."]); }
         var findings = CollectBundleFindings(bundle, allowUnsigned);
         return (findings.Count == 0, bundle, bytes, [.. findings]);
     }
 
-    public static SkillBundle? FindShippedSkill(string skillId)
+    public static SoftwareSkillPackage? FindShippedSkill(string skillId)
         => string.IsNullOrWhiteSpace(skillId) ? null : SkillCliBootstrap.ShippedSkillResolver?.Invoke(skillId.Trim());
 
-    private static SkillBundle BuildFromShipped(
-        SkillBundle shipped, GiExportedExpertisePack? csrExpertise, string skillId, string slug, string? versionOverride, string? publisherOverride)
+    private static SoftwareSkillPackage BuildFromShipped(
+        SoftwareSkillPackage shipped, GiExportedExpertisePack? csrExpertise, string skillId, string slug, string? versionOverride, string? publisherOverride)
     {
         var targetVer = string.IsNullOrWhiteSpace(versionOverride) ? shipped.Manifest.Version : versionOverride.Trim();
         var targetPub = string.IsNullOrWhiteSpace(publisherOverride) ? shipped.Manifest.Publisher : publisherOverride.Trim();
@@ -72,10 +72,10 @@ internal static class SkillCliVerification
         return SkillBundleSigning.SignBundle(unsigned, priv, pub);
     }
 
-    private static List<string> CollectBundleFindings(SkillBundle bundle, bool allowUnsigned)
+    private static List<string> CollectBundleFindings(SoftwareSkillPackage bundle, bool allowUnsigned)
     {
         var findings = new List<string>();
-        var expected = SkillBundle.ComputeDigest(bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs, bundle.Expertise, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules);
+        var expected = SoftwareSkillPackage.ComputeDigest(bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs, bundle.Expertise, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules);
         if (string.IsNullOrWhiteSpace(bundle.Sha256)) { findings.Add("SkillBundle.Sha256 is empty."); }
         else if (!string.Equals(bundle.Sha256, expected, StringComparison.OrdinalIgnoreCase)) { findings.Add($"SkillBundle.Sha256 mismatch: expected '{expected}', got '{bundle.Sha256}'."); }
         if (string.IsNullOrWhiteSpace(bundle.Manifest.Sha256)) { findings.Add("Manifest.Sha256 is empty."); }

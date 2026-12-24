@@ -21,7 +21,7 @@ namespace IntoChat.Tests.Integration.Mesh;
 
 /// <summary>
 /// Live two-peer Kestrel <c>:7443</c> mTLS <c>.intochatskill</c> bundle exchange integration proof (#1054):
-/// Peer A shares a signed <see cref="SkillBundle"/> over <c>PUT /mesh/v1/skills/{sha256}</c> via <see cref="MeshNeuron"/>;
+/// Peer A shares a signed <see cref="SoftwareSkillPackage"/> over <c>PUT /mesh/v1/skills/{sha256}</c> via <see cref="MeshNeuron"/>;
 /// Peer B downloads over <c>GET /mesh/v1/skills/{sha256}</c>, verifies SHA-256 digest &amp; rejects tampered payloads.
 /// </summary>
 public sealed class MeshSkillSharingTwoPeerFacts
@@ -124,7 +124,7 @@ public sealed class MeshSkillSharingTwoPeerFacts
             osB.Register<MeshNeuron>();
 
             var guardian = CodebaseGuardianSkill.Bundle;
-            var bundleBytes = JsonSerializer.SerializeToUtf8Bytes(guardian, MarketplaceContractsJson.Default.SkillBundle);
+            var bundleBytes = JsonSerializer.SerializeToUtf8Bytes(guardian, MarketplaceContractsJson.Default.SoftwareSkillPackage);
             var wireCasHash = Convert.ToHexStringLower(SHA256.HashData(bundleBytes));
             var eval = guardian.EvalCertificate;
 
@@ -199,7 +199,7 @@ public sealed class MeshSkillSharingTwoPeerFacts
                 PublisherSignatureBase64 = string.Empty,
                 EvalCertificate = guardian.EvalCertificate with { SignatureBase64 = string.Empty },
             };
-            var unsignedBytes = JsonSerializer.SerializeToUtf8Bytes(unsignedBundle, MarketplaceContractsJson.Default.SkillBundle);
+            var unsignedBytes = JsonSerializer.SerializeToUtf8Bytes(unsignedBundle, MarketplaceContractsJson.Default.SoftwareSkillPackage);
             var unsignedWireCas = Convert.ToHexStringLower(SHA256.HashData(unsignedBytes));
             var unsignedCard = card with
             {
@@ -226,7 +226,7 @@ public sealed class MeshSkillSharingTwoPeerFacts
                     Summary = "Leaked token sk-proj-secret1234567890abcdef and local path C:\\Users\\alice\\secrets.txt",
                 },
             };
-            var leakedDigest = SkillBundle.ComputeDigest(
+            var leakedDigest = SoftwareSkillPackage.ComputeDigest(
                 leakedUnsigned.Manifest,
                 leakedUnsigned.CompiledHeads,
                 leakedUnsigned.WeightBlobs,
@@ -242,7 +242,7 @@ public sealed class MeshSkillSharingTwoPeerFacts
                 },
                 privKey,
                 pubKey);
-            var leakedBytes = JsonSerializer.SerializeToUtf8Bytes(leakedBundle, MarketplaceContractsJson.Default.SkillBundle);
+            var leakedBytes = JsonSerializer.SerializeToUtf8Bytes(leakedBundle, MarketplaceContractsJson.Default.SoftwareSkillPackage);
             var leakedWireCas = Convert.ToHexStringLower(SHA256.HashData(leakedBytes));
             var leakedCard = card with
             {
@@ -308,8 +308,8 @@ public sealed class MeshSkillSharingTwoPeerFacts
 
         var app = builder.Build();
         app.UseMeshPortIsolation(meshPort);
-        app.MapBrainMesh(maxShardBytes: SkillBundle.MaxBundleBytes);
-        MeshSkillEndpoints.Map(app, TimeProvider.System, SkillBundle.MaxBundleBytes);
+        app.MapBrainMesh(maxShardBytes: SoftwareSkillPackage.MaxBundleBytes);
+        MeshSkillEndpoints.Map(app, TimeProvider.System, SoftwareSkillPackage.MaxBundleBytes);
         return app;
     }
 

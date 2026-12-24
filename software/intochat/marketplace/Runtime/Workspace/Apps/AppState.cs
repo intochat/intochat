@@ -8,7 +8,7 @@ public sealed class AppState
 {
     internal const int RetainedReceipts = 64;
 
-    [Id(0)] public AppManifest? Manifest { get; set; }
+    [Id(0)] public SoftwareScreenSpec? Manifest { get; set; }
     [Id(1)] public string Spec { get; set; } = string.Empty;
     [Id(5)] public string Version { get; set; } = "0.0.0";
     [Id(6)] public AppStatus Status { get; set; }
@@ -133,11 +133,11 @@ internal sealed record PendingSlotBinding(
 public sealed record AppVersionRecord(
     [property: Id(0)] string Version,
     [property: Id(1)] DateTimeOffset SavedAt,
-    [property: Id(2)] AppManifest Manifest,
+    [property: Id(2)] SoftwareScreenSpec Manifest,
     [property: Id(3)] string Spec,
     [property: Id(5)] StringEntry[] FileEntries)
 {
-    internal AppVersionRecord(string version, DateTimeOffset savedAt, AppManifest manifest, string spec, IEnumerable<KeyValuePair<string, string>> files)
+    internal AppVersionRecord(string version, DateTimeOffset savedAt, SoftwareScreenSpec manifest, string spec, IEnumerable<KeyValuePair<string, string>> files)
         : this(version, savedAt, manifest, spec, StringEntry.From(files)) { }
 
     [IgnoreDataMember, JsonIgnore]
@@ -147,7 +147,7 @@ public sealed record AppVersionRecord(
 [GenerateSerializer, Alias("apps.release-record")]
 public sealed record AppReleaseRecord(
     [property: Id(0)] AppPublication Publication,
-    [property: Id(1)] AppBundle Bundle);
+    [property: Id(1)] SoftwareAppPackage Bundle);
 
 [GenerateSerializer, Alias("into.apps.dead-letter")]
 public sealed record DeadLetterEntry(

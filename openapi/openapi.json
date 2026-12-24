@@ -22,7 +22,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SkillManifest"
+                  "$ref": "#/components/schemas/SoftwareSkillManifest"
                 }
               }
             }
@@ -45,7 +45,7 @@
     "/ai/gi/scorecard": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -320,7 +320,7 @@
     "/mesh/v1/calls/{callId}/signal": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -342,7 +342,7 @@
     "/mesh/v1/calls/{callId}/signal/{peerId}": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -384,7 +384,7 @@
     "/artcraft/catalog.json": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -396,7 +396,7 @@
     "/artcraft/{appId}": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -418,7 +418,7 @@
     "/artcraft/{appId}/index.html": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -440,7 +440,7 @@
     "/artcraft/{appId}/{assetPath}": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -500,7 +500,7 @@
     "/brains/{brain}/studios/{studioId}/recents": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -528,7 +528,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -558,7 +558,7 @@
     "/brains/{brain}/studios/{studioId}/bridge-ready": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -586,7 +586,7 @@
       },
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -646,7 +646,7 @@
     "/api/browser/sessions": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -658,7 +658,7 @@
     "/api/browser/sessions/{id}": {
       "delete": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -680,7 +680,7 @@
     "/api/browser/sessions/{id}/snapshot": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -702,7 +702,7 @@
     "/api/browser/sessions/{id}/frame": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -724,7 +724,7 @@
     "/api/browser/sessions/{id}/open": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -756,7 +756,7 @@
     "/api/browser/sessions/{id}/click": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -788,7 +788,7 @@
     "/api/browser/sessions/{id}/type": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -852,7 +852,7 @@
     "/auth/check": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -1319,7 +1319,7 @@
     "/mesh/v1/shards/{cid}": {
       "head": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1339,7 +1339,7 @@
       },
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1359,7 +1359,7 @@
       },
       "put": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1381,7 +1381,7 @@
     "/mesh/v1/manifests/{brainId}": {
       "put": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1401,7 +1401,7 @@
       },
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1423,7 +1423,7 @@
     "/mesh/v1/envelopes": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -1435,7 +1435,7 @@
     "/mesh/v1/skills/{sha256}": {
       "head": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1455,7 +1455,7 @@
       },
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1475,7 +1475,7 @@
       },
       "put": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1497,7 +1497,7 @@
     "/ai/models": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -1509,7 +1509,7 @@
     "/ai/models/readiness": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -1521,7 +1521,7 @@
     "/ai/attachments": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -1533,7 +1533,7 @@
     "/ai/attachments/{id}": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1555,7 +1555,7 @@
     "/ai/attachments/blob/{blobId}": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1577,7 +1577,7 @@
     "/brains/{brainId}/apps/packages/compile": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -1599,7 +1599,7 @@
     "/brains/{brainId}/apps/{name}/signal": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1631,7 +1631,7 @@
     "/brains/{brainId}/apps": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -1643,7 +1643,7 @@
     "/brains/{brainId}/apps/manifest": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -1655,7 +1655,7 @@
     "/brains/{brainId}/apps/{name}": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1675,7 +1675,7 @@
       },
       "delete": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1697,7 +1697,7 @@
     "/brains/{brainId}/apps/{name}/settings": {
       "put": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1729,7 +1729,7 @@
     "/brains/{brainId}/apps/{name}/rollback": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1761,7 +1761,7 @@
     "/brains/{brainId}/apps/{name}/icon": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1783,7 +1783,7 @@
     "/brains/{brainId}/apps/{name}/export": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1805,7 +1805,7 @@
     "/brains/{brainId}/apps/import": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1820,7 +1820,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AppBundle"
+                "$ref": "#/components/schemas/SoftwareAppPackage"
               }
             }
           },
@@ -1836,7 +1836,7 @@
     "/brains/{brainId}/apps/{name}/view": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1858,7 +1858,7 @@
     "/brains/{brainId}/apps/{name}/request": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1896,7 +1896,7 @@
     "/brains/{brainId}/apps/{name}/publish": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1918,7 +1918,7 @@
     "/brains/{brainId}/apps/install": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -1940,7 +1940,7 @@
     "/brains/{brainId}/apps/{name}/update": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -1978,7 +1978,7 @@
     "/brains/{brainId}": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -1990,7 +1990,7 @@
     "/brains/{brainId}/show": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2012,7 +2012,7 @@
     "/brains/{brainId}/back": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2034,7 +2034,7 @@
     "/brains/{brainId}/home": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2056,7 +2056,7 @@
     "/brains/{brainId}/close": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2078,7 +2078,7 @@
     "/brains/{brainId}/apps/connect": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -2090,7 +2090,7 @@
     "/brains/{brainId}/apps/node": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2120,7 +2120,7 @@
     "/brains/{brainId}/apps/{name}/children/{path}": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2150,7 +2150,7 @@
     "/brains/{brainId}/apps/desktop/projection": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -2162,7 +2162,7 @@
     "/brains/{brainId}/workspace/command": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2184,7 +2184,7 @@
     "/brains/{brainId}/companion/mascot": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2206,7 +2206,7 @@
     "/brains/{brainId}/companion/enabled": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2228,7 +2228,7 @@
     "/brains/{brainId}/compute": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -2240,7 +2240,7 @@
     "/brains/{brainId}/act": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2262,7 +2262,7 @@
     "/brains/{brainId}/confirmations/{planId}": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2294,7 +2294,7 @@
     "/brains/{brainId}/browsers/connect": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2316,7 +2316,7 @@
     "/brains/{brainId}/browsers/disconnect": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2338,7 +2338,7 @@
     "/brains/{brainId}/browsers/unavailable": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2360,7 +2360,7 @@
     "/brains/{brainId}/notifications": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2393,7 +2393,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "requestBody": {
           "content": {
@@ -2413,7 +2413,7 @@
       },
       "delete": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -2425,7 +2425,7 @@
     "/brains/{brainId}/notifications/{id}/read": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2447,7 +2447,7 @@
     "/brains/{brainId}/notifications/read-all": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -2459,7 +2459,7 @@
     "/brains/{brainId}/notifications/clear": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -2505,7 +2505,7 @@
     "/brains/{brainId}/secrets": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2565,7 +2565,7 @@
       },
       "delete": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2607,7 +2607,7 @@
     "/brains/{brainId}/connections/requests": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "responses": {
           "200": {
@@ -2747,7 +2747,7 @@
     "/brains/{brainId}/connections/{connectionId}/probe": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2769,7 +2769,7 @@
     "/brains/{brainId}/connections/{connectorId}/{connectionId}/probe": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2799,7 +2799,7 @@
     "/brains/{brainId}/connections/{connectionId}/disconnect": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2821,7 +2821,7 @@
     "/brains/{brainId}/connections/{connectorId}/{connectionId}/disconnect": {
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2851,7 +2851,7 @@
     "/brains/{brainId}/grants": {
       "get": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -2871,7 +2871,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.Runtime"
+          "IntoChat.Software"
         ],
         "parameters": [
           {
@@ -3009,42 +3009,6 @@
           }
         }
       },
-      "AppBundle": {
-        "required": [
-          "name",
-          "version",
-          "manifest",
-          "spec",
-          "files"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "version": {
-            "type": "string"
-          },
-          "manifest": {
-            "$ref": "#/components/schemas/AppManifest"
-          },
-          "spec": {
-            "type": "string"
-          },
-          "files": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "compiledType": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "AppCommandSpec": {
         "required": [
           "name"
@@ -3098,112 +3062,6 @@
       "AppLaunch": {
         "type": "integer",
         "default": 0
-      },
-      "AppManifest": {
-        "required": [
-          "title",
-          "description",
-          "operations",
-          "settings",
-          "slots"
-        ],
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "operations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AppOperation"
-            }
-          },
-          "settings": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AppSetting"
-            }
-          },
-          "slots": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AppSlot"
-            }
-          },
-          "icon": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "toolbar": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/AppToolbarEntry"
-            }
-          },
-          "requires": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/AppRequirements"
-              }
-            ]
-          },
-          "headless": {
-            "type": "boolean",
-            "default": false
-          },
-          "sideWidth": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "dock": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "studio": {
-            "type": "boolean",
-            "default": false
-          },
-          "category": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "launch": {
-            "$ref": "#/components/schemas/AppLaunch"
-          },
-          "agent": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/AppAgent"
-              }
-            ]
-          }
-        }
       },
       "AppOperation": {
         "required": [
@@ -4395,7 +4253,149 @@
           }
         }
       },
-      "SkillManifest": {
+      "SoftwareAppPackage": {
+        "required": [
+          "name",
+          "version",
+          "manifest",
+          "spec",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/SoftwareScreenSpec"
+          },
+          "spec": {
+            "type": "string"
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "compiledType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SoftwareScreenSpec": {
+        "required": [
+          "title",
+          "description",
+          "operations",
+          "settings",
+          "slots"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppOperation"
+            }
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppSetting"
+            }
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppSlot"
+            }
+          },
+          "icon": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "toolbar": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AppToolbarEntry"
+            }
+          },
+          "requires": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AppRequirements"
+              }
+            ]
+          },
+          "headless": {
+            "type": "boolean",
+            "default": false
+          },
+          "sideWidth": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "dock": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "studio": {
+            "type": "boolean",
+            "default": false
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "launch": {
+            "$ref": "#/components/schemas/AppLaunch"
+          },
+          "agent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AppAgent"
+              }
+            ]
+          }
+        }
+      },
+      "SoftwareSkillManifest": {
         "type": "object",
         "properties": {
           "skillId": {
@@ -4593,7 +4593,7 @@
       "name": "IdentityEndpoints"
     },
     {
-      "name": "IntoChat.Runtime"
+      "name": "IntoChat.Software"
     },
     {
       "name": "JournalTailEndpoints"

@@ -5,7 +5,6 @@ using IntoChat.Modules.AI.Aspire.Hosting;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Mcp;
 using IntoChat.Modules.Web;
-using IntoChat.Modules.Web.Aspire.Hosting;
 
 namespace IntoChat.Aspire.Hosting;
 
@@ -33,7 +32,8 @@ public static class AIDeploymentExtensions
         os = ApplyDevicePlan(os, profile, plan.Devices);
         if (plan.Web is not null && profile.IsEnabled("webtools"))
         {
-            os = os.WithHosting<WebModuleHosting, WebModuleOptions>(plan.Web);
+            os = os.WithSubModule<IntoChat.BrainHost.BrainHostModule, WebModuleOptions>("webtools", plan.Web);
+            AspireSoftwareProjector.ProjectWebSearchSoftware(os, plan.Web);
         }
 
         if (plan.Mcp is not null && profile.IsEnabled("mcp"))

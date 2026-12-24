@@ -25,7 +25,7 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
         Environment = environment;
     }
 
-    public static AppBundle Bundle => AppBundle.FromScreen<DevUiApp>(
+    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<DevUiApp>(
         AppName,
         "1.0.0",
         description: "Unified co-hosted developer console (/devui/) and Microsoft Orleans grain dashboard (/orleans).",

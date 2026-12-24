@@ -21,6 +21,7 @@
     <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" ReferenceOutputAssembly="true" />
     <ProjectReference Include="../../os/IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../../software/IntoChat.Software.csproj" />
+    <ProjectReference Include="../../tools/IntoChat.Release/IntoChat.Release.csproj" />
     <ProjectReference Include="../../tools/IntoChat.Aspire/IntoChat.Aspire.csproj" />
     <ProjectReference Include="../IntoChat.Tests.Support/IntoChat.Tests.Support.csproj" />
   </ItemGroup>

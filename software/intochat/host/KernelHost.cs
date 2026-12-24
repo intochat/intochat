@@ -131,6 +131,7 @@ public static class KernelHost
         {
             [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologyLocal,
             [IntoChatOSNames.HomeKey] = home,
+            ["IntoChatOS:Auth:Posture"] = "Open",
             ["IntoChatOS:Storage:UseInMemory"] = "true",
             [IntoChatOSNames.ShellEnabledKey] = "false",
             [IntoChatOSNames.FrontEnabledKey] = "false",

@@ -24,7 +24,7 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
     private readonly ILogger _logger;
     private readonly IGrainFactory? _grains;
     private readonly ICapabilitySatisfaction? _satisfaction;
-    private readonly IEnumerable<ShippedSkillRegistration>? _shippedSkills;
+    private readonly IEnumerable<BuiltInSkillRegistration>? _shippedSkills;
     private readonly TimeProvider _clock;
     private readonly AppInstaller? _appInstaller;
 
@@ -33,7 +33,7 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
         ILogger<MarketplaceApp> logger,
         IGrainFactory? grains = null,
         ICapabilitySatisfaction? satisfaction = null,
-        IEnumerable<ShippedSkillRegistration>? shippedSkills = null,
+        IEnumerable<BuiltInSkillRegistration>? shippedSkills = null,
         TimeProvider? clock = null,
         AppInstaller? appInstaller = null)
     {
@@ -45,13 +45,13 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
         _appInstaller = appInstaller;
     }
 
-    public static AppBundle Bundle => AppBundle.FromScreen<MarketplaceApp>(
+    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<MarketplaceApp>(
         AppName,
         "1.0.0",
-        description: "Browse SHA-verified Experiences and workspace apps, inspect BDD specs & scripts, and manage installs.",
+        description: "Browse SHA-verified software, knowledge packs, and skills, inspect BDD specs & scripts, and manage installs.",
         operations:
         [
-            new("open", "Open Marketplace (pass 'apps' to filter to apps, or an experience id to inspect)."),
+            new("open", "Open Marketplace (pass 'apps' to filter to apps, or a skill id to inspect)."),
             new("refresh", "Refresh Marketplace listings and installed status."),
         ]);
 
@@ -62,7 +62,6 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
     private IAppStore? AppStore => TryNeuron<IAppStore>(IAppStore.Relative);
     private IBehaviorHost? BehaviorHost => TryNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey);
     private IResonanceField? ResonanceField => TryNeuron<IResonanceField>(IResonanceField.DefaultKey);
-    private ISkillPackager? SkillPackager => TryNeuron<ISkillPackager>(ISkillPackager.DefaultKey);
     private IMesh? MeshDirectory => TryNeuron<IMesh>(IMesh.DefaultKey);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
@@ -133,16 +132,6 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
     }
 
     [On]
-    public async Task SelectExperience(MarketplaceSelectExperience request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (!string.IsNullOrWhiteSpace(request.ExperienceId))
-        {
-            await Show(await SelectExperienceCoreAsync(State with { Error = null, ConsentSheet = null, SelectedFile = null }, request.ExperienceId.Trim(), openConsentSha256: null));
-        }
-    }
-
-    [On]
     public Task SelectFile(MarketplaceSelectFile request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -157,16 +146,6 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
         if (!string.IsNullOrWhiteSpace(request.Name))
         {
             await Show(await SelectAppCoreAsync(State with { Error = null, ConsentSheet = null }, request.Publisher?.Trim() ?? string.Empty, request.Name.Trim()));
-        }
-    }
-
-    [On]
-    public async Task OpenExperienceConsent(MarketplaceOpenExperienceConsent request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (!string.IsNullOrWhiteSpace(request.ExperienceId))
-        {
-            await Show(await SelectExperienceCoreAsync(State with { Error = null }, request.ExperienceId.Trim(), openConsentSha256: request.ExpectedSha256 ?? string.Empty, forceOpenConsent: true));
         }
     }
 

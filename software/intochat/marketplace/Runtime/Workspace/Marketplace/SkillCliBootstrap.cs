@@ -6,7 +6,7 @@ public static class SkillCliBootstrap
 {
     public const int UsageExitCode = 2;
 
-    public static Func<string, SkillBundle?>? ShippedSkillResolver { get; set; }
+    public static Func<string, SoftwareSkillPackage?>? ShippedSkillResolver { get; set; }
 
     public delegate Task<(int StatusCode, string ResponseBody)> SkillPublishHttpPostAsync(
         string url, byte[] payloadUtf8, string? bearerToken, CancellationToken ct);
@@ -91,9 +91,9 @@ public static class SkillCliBootstrap
         return 0;
     }
 
-    private static async Task<int> WritePackedBundleAsync(SkillBundle bundle, string slug, string? outputPath, TextWriter output, CancellationToken ct)
+    private static async Task<int> WritePackedBundleAsync(SoftwareSkillPackage bundle, string slug, string? outputPath, TextWriter output, CancellationToken ct)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.SkillBundle);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.SoftwareSkillPackage);
         var resolved = string.IsNullOrWhiteSpace(outputPath) ? Path.GetFullPath($"{slug}-{bundle.Manifest.Version}.intochatskill") : Path.GetFullPath(outputPath.Trim());
         if (Path.GetDirectoryName(resolved) is { Length: > 0 } dir) { Directory.CreateDirectory(dir); }
         await File.WriteAllBytesAsync(resolved, bytes, ct).ConfigureAwait(false);
@@ -101,7 +101,7 @@ public static class SkillCliBootstrap
         return 0;
     }
 
-    private static async Task WriteSummaryAsync(TextWriter output, string header, SkillBundle b, int len, string? resolvedOut, CancellationToken ct)
+    private static async Task WriteSummaryAsync(TextWriter output, string header, SoftwareSkillPackage b, int len, string? resolvedOut, CancellationToken ct)
     {
         await output.WriteLineAsync(header.AsMemory(), ct).ConfigureAwait(false);
         await output.WriteLineAsync($"  Sha256   : {b.Sha256}".AsMemory(), ct).ConfigureAwait(false);
@@ -110,7 +110,7 @@ public static class SkillCliBootstrap
         if (resolvedOut is not null) { await output.WriteLineAsync($"  Output   : {resolvedOut}".AsMemory(), ct).ConfigureAwait(false); }
     }
 
-    private static async Task<int> WriteDryRunAsync(TextWriter output, string bundlePath, SkillBundle bundle, int len, CancellationToken ct)
+    private static async Task<int> WriteDryRunAsync(TextWriter output, string bundlePath, SoftwareSkillPackage bundle, int len, CancellationToken ct)
     {
         await output.WriteLineAsync($"Dry-run validated '{bundlePath}' ({bundle.Manifest.SkillId} v{bundle.Manifest.Version}, Sha256={bundle.Sha256}, {len / 1024.0:F1} KiB).".AsMemory(), ct).ConfigureAwait(false);
         await output.WriteLineAsync("No --url supplied; skipping remote upload. To publish to a live Kernel, run:".AsMemory(), ct).ConfigureAwait(false);

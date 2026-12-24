@@ -18,19 +18,19 @@ public sealed class CompiledTypes
         : this(
             modules.ContractAssemblies(),
             (screenAssemblies ?? []).Concat(modules.ModuleAssemblies()),
-            assembly => modules.Declaring(assembly)?.RuntimeId.ToString() ?? assembly.GetName().Name!,
+            type => modules.DeclaringType(type)?.RuntimeId.ToString() ?? type.Assembly.GetName().Name!,
             modules.Modules,
             sources)
     {
     }
 
     public CompiledTypes(IEnumerable<Assembly> assemblies, IEnumerable<Assembly>? screenAssemblies = null)
-        : this(assemblies, screenAssemblies ?? [], assembly => assembly.GetName().Name!, [], []) { }
+        : this(assemblies, screenAssemblies ?? [], type => type.Assembly.GetName().Name!, [], []) { }
 
     private CompiledTypes(
         IEnumerable<Assembly> assemblies,
         IEnumerable<Assembly> screenAssemblies,
-        Func<Assembly, string> provider,
+        Func<Type, string> provider,
         IReadOnlyList<IntoChat.Software.SoftwareDescriptor> modules,
         IEnumerable<IModuleTypeSource> sources)
     {
@@ -100,7 +100,7 @@ public sealed class CompiledTypes
     private Dictionary<string, (Type ScreenClass, string Provider)> CollectScreens(
         IEnumerable<Assembly> assemblies,
         Dictionary<string, Type> aliases,
-        Func<Assembly, string> provider)
+        Func<Type, string> provider)
     {
         var screens = new Dictionary<string, (Type ScreenClass, string Provider)>(StringComparer.Ordinal);
         foreach (var assembly in assemblies)
@@ -112,7 +112,7 @@ public sealed class CompiledTypes
                     continue;
                 }
 
-                if (screens.TryAdd(screenType, (type, provider(assembly))))
+                if (screens.TryAdd(screenType, (type, provider(type))))
                 {
                     _ = _neurons.TryAdd(screenType, screenContract);
                 }
@@ -128,12 +128,12 @@ public sealed class CompiledTypes
         Type[] visible,
         IReadOnlyList<IntoChat.Software.SoftwareDescriptor> modules,
         IModuleTypeSource[] typeSources,
-        Func<Assembly, string> provider)
+        Func<Type, string> provider)
         =>
         [
-            .. aliases.OrderBy(static pair => pair.Key, StringComparer.Ordinal).Select(pair => Neuron(pair.Value, pair.Key, provider(pair.Value.Assembly))),
+            .. aliases.OrderBy(static pair => pair.Key, StringComparer.Ordinal).Select(pair => Neuron(pair.Value, pair.Key, provider(pair.Value))),
             .. screens.OrderBy(static pair => pair.Key, StringComparer.Ordinal).Select(pair => ScreenNeuron(pair.Value.ScreenClass, pair.Key, pair.Value.Provider)),
-            .. visible.Where(IsSignal).OrderBy(static type => type.FullName, StringComparer.Ordinal).Select(signal => Signal(signal, provider(signal.Assembly))),
+            .. visible.Where(IsSignal).OrderBy(static type => type.FullName, StringComparer.Ordinal).Select(signal => Signal(signal, provider(signal))),
             .. modules.SelectMany(module => typeSources.SelectMany(source => source.TypesOf(module))),
         ];
 

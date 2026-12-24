@@ -92,7 +92,7 @@ internal sealed class OsWorkspaceRoot(
 
     private async Task EnsureTrustedInoRootAsync(string scope)
     {
-        if (!ShippedApps.Is(await Neuron<IApp>("apps/ino").Read(), "ino", options.Value.TrustedPublishers))
+        if (!BuiltInSoftware.Is(await Neuron<IApp>("apps/ino").Read(), "ino", options.Value.TrustedPublishers))
         {
             logger.LogWarning("The app named ino in {Brain} is not the shipped Ino shell; refusing to open root view.", scope);
             throw new UnauthorizedAccessException($"The app named ino in {scope} is not the shipped Ino shell.");

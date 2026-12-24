@@ -17,7 +17,7 @@ public sealed record SpecialistAuthoringResult(
     string? AppId = null,
     string? Handle = null,
     string? Title = null,
-    AppManifest? Manifest = null,
+    SoftwareScreenSpec? Manifest = null,
     string? Error = null)
 {
     public static SpecialistAuthoringResult Fail(string error) => new(false, Error: error);
@@ -37,7 +37,7 @@ public static class SpecialistAuthoring
         try
         {
             var tools = (draft.ToolSources ?? []).Where(static s => !string.IsNullOrWhiteSpace(s)).Select(static s => s.Trim()).Distinct(StringComparer.Ordinal).ToArray();
-            var manifest = AppManifest.ForSpecialist(title, desc, new AppAgent(draft.Instructions.Trim(), null, handle, tools.Length > 0 ? tools : null, scope));
+            var manifest = SoftwareScreenSpec.ForSpecialist(title, desc, new AppAgent(draft.Instructions.Trim(), null, handle, tools.Length > 0 ? tools : null, scope));
             _ = AgentAppPolicy.Definition(manifest, draft.Connections, appId, brainId);
             return new(true, appId, handle, manifest.Title, manifest);
         }

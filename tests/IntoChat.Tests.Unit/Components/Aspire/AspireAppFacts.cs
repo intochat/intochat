@@ -79,7 +79,7 @@ public sealed class AspireAppFacts
     private static NeuronId AppRecord(BrainId brain)
         => new(brain, IntoChat.Host.Primitives.AppGrainType.Name, IntoChat.Host.Primitives.AppRef.Of(brain, "aspire").Key);
 
-    private static AppOrigin ShippedOrigin(string version) => new(ShippedApps.Publisher, new AppSource.Shipped(), "aspire", version);
+    private static AppOrigin ShippedOrigin(string version) => new(BuiltInSoftware.Publisher, new AppSource.Shipped(), "aspire", version);
 
     private static async Task<AppSnapshot> Restored(TestHost os, NeuronId id)
     {

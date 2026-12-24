@@ -54,7 +54,6 @@ internal static partial class SandboxEdgeEndpoints
         HttpRequest httpRequest,
         SandboxSignalRequest request,
         [FromServices] AppTokenService tokens,
-        [FromServices] ISandboxRuntimeBridge bridge,
         [FromServices] IServiceProvider services,
         [FromServices] ILoggerFactory loggers,
         CancellationToken ct)
@@ -64,6 +63,7 @@ internal static partial class SandboxEdgeEndpoints
             return Results.Unauthorized();
         }
 
+        var bridge = services.GetService<ISandboxSignalForwarder>() ?? NullSandboxSignalForwarder.Shared;
         await bridge.ForwardSignalAsync(identity.BrainId, request.SignalName, request.PayloadJson, ct).ConfigureAwait(false);
         var causeId = await TrySendToOrleansBrainAsync(identity.BrainId, request.SignalName, request.PayloadJson, services, ct).ConfigureAwait(false);
         return Results.Json(new EdgeSignalAck(true, request.SignalName, causeId.ToString()), SandboxEdgeJsonContext.Default.EdgeSignalAck);

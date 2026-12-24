@@ -22,7 +22,7 @@ internal static class MarketplaceConsentRenderer
 
         var confirmButton = sheet.Kind switch
         {
-            "experience" => Kit.Button(sheet.IsUpdate ? "Approve & Update Skill" : "Approve & Install Skill", new MarketplaceConfirmInstallExperience(sheet.TargetId, sheet.ApprovedToken), ButtonVariant.Primary, "shield-check", "marketplace:consent-confirm-exp", small: true),
+            "skill" => Kit.Button(sheet.IsUpdate ? "Approve & Update Skill" : "Approve & Install Skill", new MarketplaceInstallSkill(sheet.TargetId, sheet.ApprovedToken), ButtonVariant.Primary, "shield-check", "marketplace:consent-confirm-skill", small: true),
             "app-update" => Kit.Button("Approve & Update App", new MarketplaceUpdateApp(sheet.TargetId, sheet.ApprovedToken), ButtonVariant.Primary, "shield-check", "marketplace:consent-confirm-app-update", small: true),
             _ => Kit.Button("Approve & Install App", new MarketplaceInstallApp(sheet.Publisher, sheet.TargetId, sheet.ApprovedToken), ButtonVariant.Primary, "shield-check", "marketplace:consent-confirm-app", small: true),
         };
@@ -62,18 +62,12 @@ internal static class MarketplaceConsentRenderer
 
     internal static Node RenderInspector(
         MarketplaceAppState state,
-        IReadOnlyDictionary<string, InstalledExperienceRecord> installedMap,
         HashSet<string> installedSkillSet,
         HashSet<string> inhibitedSkillSet)
     {
         if (string.Equals(state.SelectedKind, "skill", StringComparison.Ordinal) && state.SelectedSkill is { } skillBundle)
         {
             return BundleDetailRenderer.RenderSkillDetail(skillBundle, state, installedSkillSet, inhibitedSkillSet);
-        }
-
-        if (string.Equals(state.SelectedKind, "experience", StringComparison.Ordinal) && state.SelectedExperience is { } expBundle)
-        {
-            return BundleDetailRenderer.RenderExperienceDetail(expBundle, state, installedMap);
         }
 
         if (string.Equals(state.SelectedKind, "app", StringComparison.Ordinal) && state.SelectedApp is { } appDetail)

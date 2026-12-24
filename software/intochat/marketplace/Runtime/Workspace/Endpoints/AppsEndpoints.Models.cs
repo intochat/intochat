@@ -25,7 +25,7 @@ internal sealed record AppCatalogItemResponse(
 
 internal sealed record AppViewResponse(
     string Name,
-    AppManifest Manifest,
+    SoftwareScreenSpec Manifest,
     string Spec,
     Dictionary<string, string> Files,
     Dictionary<string, string> Settings,

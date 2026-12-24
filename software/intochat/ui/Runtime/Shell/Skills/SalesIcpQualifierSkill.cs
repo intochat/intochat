@@ -8,11 +8,11 @@ internal static class SalesIcpQualifierSkill
     public const string SkillId = "intochat/sales-icp-qualifier";
     public const string Domain = "sales.icp-qualifier";
 
-    private static readonly Lazy<SkillBundle> Cached = new(Build);
+    private static readonly Lazy<SoftwareSkillPackage> Cached = new(Build);
 
-    public static SkillBundle Bundle => Cached.Value;
+    public static SoftwareSkillPackage Bundle => Cached.Value;
 
-    private static SkillBundle Build()
+    private static SoftwareSkillPackage Build()
     {
         return ShippedSkillBuilder.CreateDecisionSkill(new DecisionSkillSpec(
             SkillId,
@@ -35,7 +35,7 @@ internal static class SalesIcpQualifierSkill
         new("zettel:sales-red-flag-detector", "Immediately flag disqualification red flags: zero allocated budget, unapproved compliance blockers, single-threaded champion with no executive sponsor, or off-ICP consumer use case.", KnotModality.StablePattern, "skill:intochat/sales-icp-qualifier", ["knot:red-flag", "knot:disqualify", "knot:compliance"], 1.20f),
     ];
 
-    private static ExperienceBehaviorScript[] BuildScripts() =>
+    private static SoftwareBehaviorScript[] BuildScripts() =>
     [
         new("sales/icp-scorer", DecisionGateBehaviorTemplate.Render(new DecisionGateScriptSpec(
             "sales/icp-scorer",
@@ -50,7 +50,7 @@ internal static class SalesIcpQualifierSkill
             OutcomeScoreExpr: "1.05f"))),
     ];
 
-    private static ExperienceFeatureFile[] BuildFeatures() =>
+    private static SoftwareFeatureFile[] BuildFeatures() =>
     [
         new("sales-icp-qualifier.feature", """
             Feature: Sales ICP Qualifier and Red-Flag Detector

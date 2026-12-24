@@ -15,7 +15,7 @@ public sealed class ScreenTargetResolverFacts
     {
         var agentApp = new StubApp(new AppSnapshot(
             "treg",
-            new AppManifest("Treg", "Treg agent", [], [], [], Agent: new AppAgent("Be treg.")),
+            new SoftwareScreenSpec("Treg", "Treg agent", [], [], [], Agent: new AppAgent("Be treg.")),
             "",
             new(),
             new(),
@@ -27,7 +27,7 @@ public sealed class ScreenTargetResolverFacts
 
         var plainApp = new StubApp(new AppSnapshot(
             "plain",
-            new AppManifest("Plain", "Plain app", [], [], []),
+            new SoftwareScreenSpec("Plain", "Plain app", [], [], []),
             "",
             new(),
             new(),
@@ -91,9 +91,9 @@ public sealed class ScreenTargetResolverFacts
     private sealed class StubApp(AppSnapshot snapshot) : IApp
     {
         public Task<AppSnapshot> Read() => Task.FromResult(snapshot);
-        public Task<AppSnapshot> Create(AppManifest manifest, string spec) => throw new NotSupportedException();
+        public Task<AppSnapshot> Create(SoftwareScreenSpec manifest, string spec) => throw new NotSupportedException();
         public Task<AppSnapshot> SaveSpec(string spec, Guid operationId) => throw new NotSupportedException();
-        public Task<AppSnapshot> SaveManifest(AppManifest manifest, Guid operationId) => throw new NotSupportedException();
+        public Task<AppSnapshot> SaveManifest(SoftwareScreenSpec manifest, Guid operationId) => throw new NotSupportedException();
         public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => throw new NotSupportedException();
         public Task<AppSnapshot> Rollback(string version) => throw new NotSupportedException();
         public Task<AppSnapshot> BeginBuild(string? instruction) => throw new NotSupportedException();
@@ -101,13 +101,13 @@ public sealed class ScreenTargetResolverFacts
         public Task<string?> BuildFlow() => throw new NotSupportedException();
         public Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, IntoChat.Units.InstallStatus status, string sentence) => throw new NotSupportedException();
         public Task Progress(string state, string detail) => throw new NotSupportedException();
-        public Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null) => throw new NotSupportedException();
-        public Task<AppBundle> Export() => throw new NotSupportedException();
+        public Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, SoftwareScreenSpec? manifest = null) => throw new NotSupportedException();
+        public Task<SoftwareAppPackage> Export() => throw new NotSupportedException();
         public Task<AppSnapshot> Publish() => throw new NotSupportedException();
-        public Task<AppBundle> ExportPublished() => throw new NotSupportedException();
-        public Task<AppBundle> ExportRelease(string version, string digest) => throw new NotSupportedException();
-        public Task<AppSnapshot> Import(AppBundle bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => throw new NotSupportedException();
-        public Task<AppSnapshot> Replace(AppBundle bundle, AppOrigin? origin = null) => throw new NotSupportedException();
+        public Task<SoftwareAppPackage> ExportPublished() => throw new NotSupportedException();
+        public Task<SoftwareAppPackage> ExportRelease(string version, string digest) => throw new NotSupportedException();
+        public Task<AppSnapshot> Import(SoftwareAppPackage bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => throw new NotSupportedException();
+        public Task<AppSnapshot> Replace(SoftwareAppPackage bundle, AppOrigin? origin = null) => throw new NotSupportedException();
         public Task Delete() => throw new NotSupportedException();
         public Task<Guid> Request(string operation, string input) => throw new NotSupportedException();
         public Task<Guid> Emit(string signal, string args) => throw new NotSupportedException();

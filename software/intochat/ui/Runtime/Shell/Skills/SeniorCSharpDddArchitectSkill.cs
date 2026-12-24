@@ -8,11 +8,11 @@ internal static class SeniorCSharpDddArchitectSkill
     public const string SkillId = "intochat/senior-csharp-ddd-architect";
     public const string ArchitectureDomain = "swe.architecture-gate";
 
-    private static readonly Lazy<SkillBundle> Cached = new(Build);
+    private static readonly Lazy<SoftwareSkillPackage> Cached = new(Build);
 
-    public static SkillBundle Bundle => Cached.Value;
+    public static SoftwareSkillPackage Bundle => Cached.Value;
 
-    private static SkillBundle Build()
+    private static SoftwareSkillPackage Build()
     {
         return ShippedSkillBuilder.CreateDecisionSkill(new DecisionSkillSpec(
             SkillId,
@@ -37,7 +37,7 @@ internal static class SeniorCSharpDddArchitectSkill
         new("zettel:architect-parallel-slot-delegation", "Delegate disjoint implementation waves across parallel DevBoxPlacementKind.OrchestratedSlot compartments with isolated CoW worktrees and deterministic Roslyn/test verification gates.", KnotModality.StablePattern, "skill:intochat/senior-csharp-ddd-architect", ["entity:vcs", "knot:orchestrated-slot", "knot:parallel", "knot:devbox"], 1.20f),
     ];
 
-    private static ExperienceBehaviorScript[] BuildScripts() =>
+    private static SoftwareBehaviorScript[] BuildScripts() =>
     [
         new("architect/plan-gate", DecisionGateBehaviorTemplate.Render(new DecisionGateScriptSpec(
             "architect/plan-gate",
@@ -52,7 +52,7 @@ internal static class SeniorCSharpDddArchitectSkill
             ExtraTiedKnotExpr: "\"entity:vcs\""))),
     ];
 
-    private static ExperienceFeatureFile[] BuildFeatures() =>
+    private static SoftwareFeatureFile[] BuildFeatures() =>
     [
         new("senior-csharp-ddd-architect.feature", """
             Feature: Senior C# DDD Architect Wave and Plan Gate

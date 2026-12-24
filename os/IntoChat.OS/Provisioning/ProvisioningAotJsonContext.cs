@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using IntoChat.Modules.Mcp;
-using IntoChat.Modules.Passenger;
 using IntoChat.Modules.Tools;
 
 namespace IntoChat.Modules.Plugins;
@@ -32,8 +31,6 @@ internal sealed partial class PluginsPascalJsonContext : JsonSerializerContext;
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Dictionary<string, object?>))]
-[JsonSerializable(typeof(PassengerSession))]
-[JsonSerializable(typeof(PassengerIdeState))]
 [JsonSerializable(typeof(ToolDescriptor))]
 [JsonSerializable(typeof(ToolDescriptor[]))]
 [JsonSerializable(typeof(IReadOnlyList<ToolDescriptor>))]

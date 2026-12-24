@@ -24,7 +24,7 @@ public static class AgentAppPolicy
     public static string NormalizeHandle(string? rawHandle) => AppAgentHandle.Normalize(rawHandle);
     public static bool TryNormalizeHandle(string? rawHandle, out string normalized, out string? error) => AppAgentHandle.TryNormalize(rawHandle, out normalized, out error);
 
-    public static AgentDefinition Definition(AppManifest app, IReadOnlyDictionary<string, string>? boundSlots, string? appId = null, string? brainId = null)
+    public static AgentDefinition Definition(SoftwareScreenSpec app, IReadOnlyDictionary<string, string>? boundSlots, string? appId = null, string? brainId = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         var agent = app.Agent ?? throw new InvalidOperationException("App manifest does not declare an agent.");
@@ -69,7 +69,7 @@ public static class AgentAppPolicy
     }
 
     private static List<string> CollectValidatedToolSources(
-        AppManifest app, AppAgent agent, IReadOnlyDictionary<string, string>? boundSlots, string? brainId)
+        SoftwareScreenSpec app, AppAgent agent, IReadOnlyDictionary<string, string>? boundSlots, string? brainId)
     {
         var hasBrain = !string.IsNullOrWhiteSpace(brainId);
         var sources = new List<string>();
