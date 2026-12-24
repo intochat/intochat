@@ -1,10 +1,9 @@
 using System.Reflection;
-using IntoChat.BrainHost;
+using IntoChat.Data;
 using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Mesh;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.Identity;
-using IntoChat.Modules.Infrastructure;
 using IntoChat.Provisioning;
 using IntoChat.Software;
 using IntoChat.Software.IntoChat.Memory;
@@ -20,12 +19,12 @@ public static class RuntimeModules
         .. new[]
         {
             IdentityModule.Descriptor,
-            InfrastructureModule.Descriptor,
+            PostgresSoftware.Descriptor,
+            RelateSoftware.Descriptor,
             MemorySoftware.Descriptor,
             MeshSoftware.Descriptor,
             ProvisioningModule.Descriptor,
             InoSoftware.Descriptor,
-            BrainHostModule.Descriptor,
             HttpConnectionHosting.Descriptor,
         }.OrderBy(static m => m.Order).ThenBy(static m => m.Id.Name, StringComparer.Ordinal)
     ];
