@@ -1,0 +1,133 @@
+using IntoChat.Confirmation;
+using IntoChat.Modules.Apps.Approvals;
+using Microsoft.Extensions.Logging;
+
+namespace IntoChat.UI.Protocol.Screens;
+
+internal static partial class ScreenApprovalExtractor
+{
+    public static ScreenNodeItem[] ExtractNodes(JsonElement? root)
+    {
+        if (root is null || root.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) { return []; }
+        var results = new List<ScreenNodeItem>();
+        var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<JsonElement>([root.Value]);
+
+        while (pending.Count > 0)
+        {
+            var element = pending.Pop();
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                TryCollectInteractiveNode(element, seenKeys, results);
+                foreach (var prop in element.EnumerateObject().Where(p => p.Name is not ("command" or "args" or "intent" or "resolve")))
+                {
+                    pending.Push(prop.Value);
+                }
+            }
+            else if (element.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in element.EnumerateArray()) { pending.Push(item); }
+            }
+        }
+        return [.. results];
+    }
+
+    public static async Task<ScreenApprovalItem[]> ExtractApprovalsAsync(
+        Func<string, IApprovals> resolveApprovals, Func<string, IConfirmations> resolveInbox,
+        ILogger? log, string brain, string appId, JsonElement? root)
+    {
+        var items = new List<ScreenApprovalItem>();
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        await AppendApprovalsFromNeuronsAsync(resolveApprovals, resolveInbox, log, brain, appId, seenIds, items);
+        if (root is { ValueKind: JsonValueKind.Object }) { AppendResolveNodes(root.Value, appId, seenIds, items); }
+        return [.. items];
+    }
+
+    public static string FormatTitle(string appId)
+        => string.IsNullOrWhiteSpace(appId) ? "" : char.ToUpperInvariant(appId[0]) + appId[1..];
+
+    private static void TryCollectInteractiveNode(JsonElement element, HashSet<string> seenKeys, List<ScreenNodeItem> results)
+    {
+        var key = ReadString(element, "key") ?? ReadString(element, "name");
+        if (key is null) { return; }
+        var kind = ReadString(element, "kind") ?? (element.TryGetProperty("fieldKind", out _) ? "field" : "action");
+        var isInteractive = kind is "button" or "field" or "tabItem" or "tab" or "action" or "approvalCard" or "confirmCard" or "navItem" or "appTile"
+            || element.TryGetProperty("intent", out _) || element.TryGetProperty("resolve", out _)
+            || element.TryGetProperty("onSubmit", out _) || element.TryGetProperty("fieldKind", out _);
+        if (!isInteractive || !seenKeys.Add(key)) { return; }
+
+        var label = ReadString(element, "label") ?? ReadString(element, "title") ?? ReadString(element, "text") ?? key;
+        results.Add(new ScreenNodeItem(key, kind, label, ReadString(element, "value")));
+    }
+
+    private static async Task AppendApprovalsFromNeuronsAsync(
+        Func<string, IApprovals> resolveApprovals, Func<string, IConfirmations> resolveInbox,
+        ILogger? log, string brain, string appId, HashSet<string> seenIds, List<ScreenApprovalItem> items)
+    {
+        try
+        {
+            foreach (var a in await resolveApprovals(brain).Pending())
+            {
+                if ((appId == "confirmations" || string.Equals(a.Subject, appId, StringComparison.OrdinalIgnoreCase)
+                    || a.Detail.Contains(appId, StringComparison.OrdinalIgnoreCase)) && seenIds.Add(a.PlanId))
+                {
+                    items.Add(new ScreenApprovalItem(a.PlanId, a.Title, a.Detail, appId, "pending"));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (log is not null) { WarnApprovalsReadFailed(log, ex); }
+            await AppendInboxFallbackAsync(resolveInbox, log, brain, appId, seenIds, items);
+        }
+    }
+
+    private static async Task AppendInboxFallbackAsync(
+        Func<string, IConfirmations> resolveInbox, ILogger? log, string brain, string appId,
+        HashSet<string> seenIds, List<ScreenApprovalItem> items)
+    {
+        try
+        {
+            var pending = await resolveInbox(brain).Pending();
+            foreach (var item in pending)
+            {
+                if (seenIds.Add(item.Request.Id)) { items.Add(new ScreenApprovalItem(item.Request.Id, item.Request.Title, item.Request.Body, appId, "pending")); }
+            }
+        }
+        catch (Exception inboxEx) when (inboxEx is not OperationCanceledException)
+        {
+            if (log is not null) { WarnInboxReadFailed(log, inboxEx); }
+        }
+    }
+
+    private static void AppendResolveNodes(JsonElement root, string appId, HashSet<string> seenIds, List<ScreenApprovalItem> items)
+    {
+        var pending = new Stack<JsonElement>([root]);
+        while (pending.Count > 0)
+        {
+            var el = pending.Pop();
+            if (el.ValueKind == JsonValueKind.Object)
+            {
+                if (el.TryGetProperty("resolve", out var res) && res.ValueKind == JsonValueKind.Object
+                    && ReadString(res, "planId") is { } planId && seenIds.Add(planId))
+                {
+                    items.Add(new ScreenApprovalItem(planId, ReadString(el, "title") ?? "Approval Request", ReadString(el, "subtitle") ?? "", appId, "pending"));
+                }
+                foreach (var prop in el.EnumerateObject().Where(p => p.Name is not ("command" or "args"))) { pending.Push(prop.Value); }
+            }
+            else if (el.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in el.EnumerateArray()) { pending.Push(item); }
+            }
+        }
+    }
+
+    private static string? ReadString(JsonElement el, string name)
+        => el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IApprovals could not be read for approval extraction.")]
+    private static partial void WarnApprovalsReadFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IConfirmationInbox could not be read for approval extraction.")]
+    private static partial void WarnInboxReadFailed(ILogger logger, Exception exception);
+}
