@@ -6,7 +6,7 @@ namespace IntoChat.Chat.Contracts;
 
 [Shareable, NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
 [Description("Per-thread conversation neuron supporting 1:1 @Ino sessions and cross-brain shared rooms.")]
-public interface IConversation
+public interface IConversation : IGrainWithStringKey
 {
     const string TypeName = "chat.conversation";
 

@@ -72,7 +72,8 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
         foreach (var grainIface in grainInterfaces)
         {
             var grainIfaceDisplay = grainIface.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            foreach (var contract in grainIface.AllInterfaces)
+            var candidates = grainIface.AllInterfaces.Add(grainIface);
+            foreach (var contract in candidates)
             {
                 if (contract.IsGenericType || !IsDiscoverableContract(contract))
                 {

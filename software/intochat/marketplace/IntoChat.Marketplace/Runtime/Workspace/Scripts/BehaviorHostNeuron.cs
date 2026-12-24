@@ -7,19 +7,13 @@ using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps.Scripts;
 
-internal interface IBehaviorHostGrain : IBehaviorHost, IGrainWithStringKey
-{
-    [ReadOnly]
-    new Task<BehaviorCapabilities> InspectCapabilities(string scriptId, string csharpSource, CancellationToken ct = default);
-}
-
 [GrainType("behavior.host")]
 [OwnerSurface]
 internal sealed class BehaviorHostNeuron(
     [PersistentState("behavior-host", "brain-state")] IPersistentState<BehaviorHostState> state,
     IBehaviorScriptCompiler? compiler = null,
     IBehaviorSandboxExecutor? executor = null,
-    IBehaviorGrantPort? grants = null) : AggregateGrainBase<BehaviorHostState>(state), IBehaviorHostGrain
+    IBehaviorGrantPort? grants = null) : AggregateGrainBase<BehaviorHostState>(state), IBehaviorHost
 {
     static BehaviorHostNeuron() => RuntimeProtocol.Register(BehaviorHostJsonContext.Default);
 

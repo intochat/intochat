@@ -17,12 +17,10 @@ internal sealed record ChatShelfState
     [Id(2)] public ThreadEntry[] Entries { get; init; } = [];
 }
 
-internal interface IChatShelfGrain : IChatShelf, IGrainWithStringKey;
-
 [GrainType(IChatShelf.TypeName)]
 internal sealed class ChatShelfNeuron(
     [PersistentState("chat-shelf", "brain-state")] IPersistentState<ChatShelfState> state)
-    : AggregateGrainBase<ChatShelfState>(state), IChatShelfGrain
+    : AggregateGrainBase<ChatShelfState>(state), IChatShelf
 {
     static ChatShelfNeuron()
     {

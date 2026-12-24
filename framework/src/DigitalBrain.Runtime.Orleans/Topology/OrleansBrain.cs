@@ -15,13 +15,16 @@ public sealed class OrleansBrain(BrainId id, IGrainFactory grainFactory, ICluste
         ? throw new ArgumentException("Brain requires a valid BrainId.", nameof(id))
         : id;
 
-    public ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default)
-        => ValueTask.FromResult<IReadOnlyList<ISynapse>>([]);
+    private IBrainGraph Graph => grainFactory.GetGrain<IBrainGraph>(Id.Value);
+
+    public async ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default)
+        => await Graph.GetSynapsesAsync(ct);
 
     public async ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(synapse);
         var edge = synapse as SynapseEdge ?? new SynapseEdge(synapse.Id, synapse.Source, synapse.Target);
+        await Graph.ConnectAsync(edge, ct);
         if (edge.Source.Type is { Length: > 0 } sType && edge.Source.Key is { Length: > 0 } sKey)
         {
             var sourceId = new NeuronId(Id, sType, sKey);
@@ -29,16 +32,44 @@ public sealed class OrleansBrain(BrainId id, IGrainFactory grainFactory, ICluste
         }
     }
 
-    public ValueTask DisconnectAsync(SynapseId id, CancellationToken ct = default)
-        => ValueTask.CompletedTask;
+    public async ValueTask DisconnectAsync(SynapseId id, CancellationToken ct = default)
+    {
+        _ = await Graph.DisconnectAsync(id, ct);
+    }
 
     public async ValueTask<CauseId> SendAsync(Signal signal, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(signal);
         var cause = CauseId.New();
+        var signalType = signal.GetType();
+        var matched = await Graph.MatchAndRecordAsync(cause, signalType.Name, signalType.FullName, ct);
+        if (matched.Length > 0)
+        {
+            var tasks = new List<Task>(matched.Length);
+            for (var i = 0; i < matched.Length; i++)
+            {
+                var edge = matched[i];
+                if (edge.Target.Type is { Length: > 0 } tType && edge.Target.Key is { Length: > 0 } tKey)
+                {
+                    var targetId = new NeuronId(Id, tType, tKey);
+                    tasks.Add(grainFactory.GetGrain<INeuron>(GrainId.Create(tType, targetId.ToString()))
+                        .Fire(new Impulse<Signal>(cause, null, signal, edge.EffectiveWeight)));
+                }
+            }
+
+            if (tasks.Count == 1)
+            {
+                await tasks[0];
+            }
+            else if (tasks.Count > 1)
+            {
+                await Task.WhenAll(tasks);
+            }
+        }
+
         if (ResolveStreamProvider() is { } provider)
         {
-            var streamId = StreamId.Create(Id.Value, signal.GetType().FullName ?? signal.GetType().Name);
+            var streamId = StreamId.Create(Id.Value, signalType.FullName ?? signalType.Name);
             await provider.GetStream<Impulse<Signal>>(streamId).OnNextAsync(new Impulse<Signal>(cause, null, signal));
         }
 
@@ -142,8 +173,10 @@ public sealed class OrleansBrain(BrainId id, IGrainFactory grainFactory, ICluste
         }
     }
 
-    public ValueTask LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct = default)
-        => ValueTask.CompletedTask;
+    public async ValueTask LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct = default)
+    {
+        _ = await Graph.ReinforceAsync(cause, outcome, ct);
+    }
 
     public T Get<T>(NeuronId id) where T : class
     {

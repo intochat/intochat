@@ -13,7 +13,7 @@ public sealed record AgentAskRequest(
 public sealed record AgentAskResult([property: Id(0)] string Answer, [property: Id(1)] string? ModelId = null, [property: Id(2)] string[]? ToolsCalled = null);
 
 [NeuronAlias("ai.ask"), DefaultNeuronType("ai.ask")]
-public interface IAgentAsk
+public interface IAgentAsk : IGrainWithStringKey
 {
     [Orleans.ResponseTimeout("00:10:00")]
     [Description("Ask an agent one idempotent question (optionally with scoped MCP toolSources) and persist the answer under this neuron key.")]

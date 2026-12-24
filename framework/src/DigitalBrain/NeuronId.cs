@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Orleans;
+using Orleans.Runtime;
 
 namespace DigitalBrain;
 
@@ -52,6 +53,45 @@ public readonly record struct NeuronId : IParsable<NeuronId>
         }
 
         result = new NeuronId(brain, typeText, keyText);
+        return true;
+    }
+
+    public GrainId ToGrainId()
+        => IsEmpty
+            ? throw new InvalidOperationException("Cannot convert an empty NeuronId to a GrainId.")
+            : GrainId.Create(Type, $"{Brain.Value}/{Key}");
+
+    public static bool TryFromGrainId(GrainId grainId, out NeuronId result)
+    {
+        result = default;
+        var type = grainId.Type.ToString();
+        var key = grainId.Key.ToString();
+        if (string.IsNullOrWhiteSpace(type) || string.IsNullOrWhiteSpace(key))
+        {
+            return false;
+        }
+
+        if (TryParse(key, null, out result))
+        {
+            return true;
+        }
+
+        var slash = key.IndexOf('/');
+        if (slash <= 0 || slash >= key.Length - 1)
+        {
+            return false;
+        }
+
+        var brainText = key[..slash];
+        var entityKey = key[(slash + 1)..];
+        if (!BrainId.TryParse(brainText, null, out var brain)
+            || !IsValidType(type)
+            || !IsValidKey(entityKey))
+        {
+            return false;
+        }
+
+        result = new NeuronId(brain, type, entityKey);
         return true;
     }
 
