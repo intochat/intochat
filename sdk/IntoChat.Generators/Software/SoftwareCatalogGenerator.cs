@@ -29,12 +29,6 @@ public sealed class SoftwareCatalogGenerator : IIncrementalGenerator
 
     private static SoftwarePackageEntry? Inspect(GeneratorSyntaxContext context, CancellationToken ct)
     {
-        if (context.Node.SyntaxTree.FilePath is { Length: > 0 } filePath
-            && !filePath.EndsWith("package.cs", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
         if (context.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)context.Node, ct) is not INamedTypeSymbol symbol
             || symbol.IsAbstract
             || symbol.IsGenericType)
@@ -94,6 +88,14 @@ public sealed class SoftwareCatalogGenerator : IIncrementalGenerator
         for (var i = 0; i < ordered.Length; i++)
         {
             sb.Append("        ").Append(ordered[i].FullyQualifiedType).AppendLine(".Descriptor,");
+        }
+        sb.AppendLine("    };");
+        sb.AppendLine();
+        sb.AppendLine("    public static IReadOnlyList<SoftwareManifest> AllManifests { get; } = new SoftwareManifest[]");
+        sb.AppendLine("    {");
+        for (var i = 0; i < ordered.Length; i++)
+        {
+            sb.Append("        ").Append(ordered[i].FullyQualifiedType).AppendLine(".Descriptor.ToManifest(),");
         }
         sb.AppendLine("    };");
         sb.AppendLine("}");

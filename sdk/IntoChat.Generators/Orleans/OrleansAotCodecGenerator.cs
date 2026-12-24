@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace IntoChat.Generators.Orleans;
+
+/// <summary>
+/// Emits a per-assembly <c>Add&lt;Assembly&gt;OrleansAotCodecs(IServiceCollection)</c> extension method
+/// so every <c>*.Contracts</c> and <c>ISoftware</c> assembly self-registers its enums,
+/// <c>[GenerateSerializer]</c> value types, and <c>Response&lt;T&gt;</c> codecs for Native AOT
+/// without a centralized <c>OrleansAotResponses.cs</c> bottleneck.
+/// </summary>
+[Generator(LanguageNames.CSharp)]
+public sealed class OrleansAotCodecGenerator : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var candidates = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is EnumDeclarationSyntax
+                    or StructDeclarationSyntax { AttributeLists.Count: > 0 }
+                    or RecordDeclarationSyntax { AttributeLists.Count: > 0 }
+                    or ClassDeclarationSyntax { AttributeLists.Count: > 0 },
+                static (ctx, ct) => Inspect(ctx, ct))
+            .Where(static item => item is not null)
+            .Select(static (item, _) => item!)
+            .Collect();
+
+        var env = context.CompilationProvider.Select(static (comp, _) => BuildEnvironment(comp));
+
+        context.RegisterSourceOutput(
+            candidates.Combine(env),
+            static (spc, pair) => Emit(spc, pair.Left, pair.Right));
+    }
+
+    private static GeneratorEnvironment BuildEnvironment(Compilation compilation)
+    {
+        var hasOrleansCodecs = compilation.GetTypeByMetadataName("Orleans.Serialization.Codecs.IFieldCodec`1") is not null
+            && compilation.GetTypeByMetadataName("Orleans.Serialization.Cloning.IDeepCopier`1") is not null
+            && compilation.GetTypeByMetadataName("Orleans.Serialization.Activators.IActivator`1") is not null;
+        var hasDi = compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.IServiceCollection") is not null
+            && compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions") is not null;
+        var hasResponse = compilation.GetTypeByMetadataName("Orleans.Serialization.Invocation.Response`1") is not null;
+        return new GeneratorEnvironment(
+            compilation.AssemblyName ?? "Assembly",
+            hasOrleansCodecs && hasDi,
+            hasResponse);
+    }
+
+    private static CodecCandidate? Inspect(GeneratorSyntaxContext context, CancellationToken ct)
+    {
+        var compilation = context.SemanticModel.Compilation;
+        if (context.SemanticModel.GetDeclaredSymbol(context.Node, ct) is not INamedTypeSymbol symbol
+            || symbol.IsGenericType
+            || symbol.IsAbstract
+            || !SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, compilation.Assembly)
+            || !IsPubliclyAccessible(symbol))
+        {
+            return null;
+        }
+
+        if (symbol.TypeKind == TypeKind.Enum)
+        {
+            var underlying = symbol.EnumUnderlyingType?.SpecialType;
+            if (underlying is not (SpecialType.System_Byte or SpecialType.System_Int32))
+            {
+                return null;
+            }
+
+            return new CodecCandidate(
+                symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                CandidateKind.Enum);
+        }
+
+        if (!OsSymbolHelpers.HasAttribute(symbol, "Orleans.GenerateSerializerAttribute"))
+        {
+            return null;
+        }
+
+        var kind = symbol.IsValueType ? CandidateKind.ValueStruct : CandidateKind.SerializerClass;
+        return new CodecCandidate(
+            symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            kind);
+    }
+
+    private static bool IsPubliclyAccessible(INamedTypeSymbol symbol)
+    {
+        for (var cur = symbol; cur is not null; cur = cur.ContainingType)
+        {
+            if (cur.DeclaredAccessibility != Accessibility.Public || cur.IsGenericType)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static void Emit(
+        SourceProductionContext context,
+        ImmutableArray<CodecCandidate> candidates,
+        GeneratorEnvironment env)
+    {
+        if (!env.Enabled || candidates.IsDefaultOrEmpty)
+        {
+            return;
+        }
+
+        var distinct = candidates
+            .Distinct()
+            .OrderBy(static c => c.Kind)
+            .ThenBy(static c => c.TypeName, StringComparer.Ordinal)
+            .ToArray();
+
+        if (distinct.Length == 0)
+        {
+            return;
+        }
+
+        var safeAsm = OsSymbolHelpers.SanitizeIdentifier(env.AssemblyName);
+        var sb = new StringBuilder();
+        sb.AppendLine("// <auto-generated/>");
+        sb.AppendLine("#nullable enable");
+        sb.AppendLine("using System;");
+        sb.AppendLine("using System.Diagnostics.CodeAnalysis;");
+        sb.AppendLine("using System.Runtime.CompilerServices;");
+        sb.AppendLine("using Microsoft.Extensions.DependencyInjection;");
+        sb.AppendLine("using Orleans.Serialization;");
+        sb.AppendLine("using Orleans.Serialization.Activators;");
+        sb.AppendLine("using Orleans.Serialization.Buffers;");
+        sb.AppendLine("using Orleans.Serialization.Cloning;");
+        sb.AppendLine("using Orleans.Serialization.Codecs;");
+        sb.AppendLine("using Orleans.Serialization.Serializers;");
+        sb.AppendLine("using Orleans.Serialization.WireProtocol;");
+        sb.AppendLine();
+        sb.AppendLine("namespace IntoChat.Generated;");
+        sb.AppendLine();
+        sb.AppendLine("[CompilerGenerated]");
+        sb.Append("public static class ").Append(safeAsm).AppendLine("OrleansAotCodecExtensions");
+        sb.AppendLine("{");
+        sb.AppendLine("    [UnconditionalSuppressMessage(\"Trimming\", \"IL2026\", Justification = \"Pre-registers closed Orleans AOT codecs, copiers, and activators.\")]");
+        sb.AppendLine("    [UnconditionalSuppressMessage(\"AOT\", \"IL3050\", Justification = \"Pre-registers closed Orleans AOT codecs, copiers, and activators.\")]");
+        sb.Append("    public static IServiceCollection Add").Append(safeAsm).AppendLine("OrleansAotCodecs(this IServiceCollection services)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        ArgumentNullException.ThrowIfNull(services);");
+
+        foreach (var item in distinct)
+        {
+            switch (item.Kind)
+            {
+                case CandidateKind.Enum:
+                    sb.Append("        AddEnum<").Append(item.TypeName).AppendLine(">(services);");
+                    break;
+                case CandidateKind.ValueStruct:
+                    sb.Append("        AddValue<").Append(item.TypeName).AppendLine(">(services);");
+                    sb.Append("        AddNullableValue<").Append(item.TypeName).AppendLine(">(services);");
+                    break;
+                case CandidateKind.SerializerClass:
+                    sb.Append("        AddReference<").Append(item.TypeName).AppendLine(">(services);");
+                    break;
+            }
+        }
+
+        sb.AppendLine("        return services;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    private static void AddEnum<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TEnum>(IServiceCollection services)");
+        sb.AppendLine("        where TEnum : struct, Enum");
+        sb.AppendLine("    {");
+        sb.AppendLine("        services.AddSingleton<IFieldCodec<TEnum>, GeneratedEnumCodec<TEnum>>();");
+        sb.AppendLine("        services.AddSingleton<ShallowCopier<TEnum>>();");
+        sb.AppendLine("        services.AddSingleton<IDeepCopier<TEnum>>(static sp => sp.GetRequiredService<ShallowCopier<TEnum>>());");
+        sb.AppendLine("        services.AddSingleton<IActivator<TEnum>, GeneratedStructActivator<TEnum>>();");
+        sb.AppendLine("        AddNullableValue<TEnum>(services);");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    private static void AddValue<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TValue>(IServiceCollection services)");
+        sb.AppendLine("        where TValue : struct");
+        sb.AppendLine("    {");
+        sb.AppendLine("        services.AddSingleton<IFieldCodec<TValue>>(static sp => sp.GetRequiredService<ICodecProvider>().GetCodec<TValue>());");
+        sb.AppendLine("        services.AddSingleton<IDeepCopier<TValue>>(static sp => sp.GetRequiredService<ICodecProvider>().GetDeepCopier<TValue>());");
+        sb.AppendLine("        services.AddSingleton<IActivator<TValue>, GeneratedStructActivator<TValue>>();");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    private static void AddNullableValue<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TValue>(IServiceCollection services)");
+        sb.AppendLine("        where TValue : struct");
+        sb.AppendLine("    {");
+        sb.AppendLine("        services.AddSingleton<IFieldCodec<TValue?>>(static sp => new NullableCodec<TValue>(sp.GetRequiredService<IFieldCodec<TValue>>()));");
+        sb.AppendLine("        services.AddSingleton<IDeepCopier<TValue?>>(static sp => new NullableCopier<TValue>(sp.GetRequiredService<IDeepCopier<TValue>>()));");
+        sb.AppendLine("        services.AddSingleton<IActivator<TValue?>, GeneratedStructActivator<TValue?>>();");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    private static void AddReference<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TValue>(IServiceCollection services)");
+        sb.AppendLine("        where TValue : class");
+        sb.AppendLine("    {");
+        sb.AppendLine("        services.AddSingleton<IFieldCodec<TValue>>(static sp => sp.GetRequiredService<ICodecProvider>().GetCodec<TValue>());");
+        sb.AppendLine("        services.AddSingleton<IDeepCopier<TValue>>(static sp => sp.GetRequiredService<ICodecProvider>().GetDeepCopier<TValue>());");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    private sealed class GeneratedStructActivator<T> : IActivator<T>");
+        sb.AppendLine("    {");
+        sb.AppendLine("        public T Create() => default!;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    private sealed class GeneratedEnumCodec<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TEnum> : IFieldCodec<TEnum>");
+        sb.AppendLine("        where TEnum : struct, Enum");
+        sb.AppendLine("    {");
+        sb.AppendLine("        private readonly Type _codecFieldType = typeof(TEnum);");
+        sb.AppendLine();
+        sb.AppendLine("        public void WriteField<TBufferWriter>(ref Writer<TBufferWriter> writer, uint fieldIdDelta, Type? expectedType, TEnum value)");
+        sb.AppendLine("            where TBufferWriter : System.Buffers.IBufferWriter<byte>");
+        sb.AppendLine("        {");
+        sb.AppendLine("            if (Unsafe.SizeOf<TEnum>() == 1)");
+        sb.AppendLine("            {");
+        sb.AppendLine("                ByteCodec.WriteField(ref writer, fieldIdDelta, expectedType!, Unsafe.As<TEnum, byte>(ref value), _codecFieldType);");
+        sb.AppendLine("            }");
+        sb.AppendLine("            else");
+        sb.AppendLine("            {");
+        sb.AppendLine("                Int32Codec.WriteField(ref writer, fieldIdDelta, expectedType!, Unsafe.As<TEnum, int>(ref value), _codecFieldType);");
+        sb.AppendLine("            }");
+        sb.AppendLine("        }");
+        sb.AppendLine();
+        sb.AppendLine("        public TEnum ReadValue<TInput>(ref Reader<TInput> reader, Field field)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            if (Unsafe.SizeOf<TEnum>() == 1)");
+        sb.AppendLine("            {");
+        sb.AppendLine("                var byteVal = ByteCodec.ReadValue(ref reader, field);");
+        sb.AppendLine("                return Unsafe.As<byte, TEnum>(ref byteVal);");
+        sb.AppendLine("            }");
+        sb.AppendLine();
+        sb.AppendLine("            var intVal = Int32Codec.ReadValue(ref reader, field);");
+        sb.AppendLine("            return Unsafe.As<int, TEnum>(ref intVal);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+
+        context.AddSource("IntoChat.OrleansAotCodecs.g.cs", sb.ToString());
+    }
+
+    private enum CandidateKind
+    {
+        Enum = 0,
+        ValueStruct = 1,
+        SerializerClass = 2,
+    }
+
+    private sealed record GeneratorEnvironment(string AssemblyName, bool Enabled, bool HasResponse);
+
+    private sealed record CodecCandidate(string TypeName, CandidateKind Kind);
+}

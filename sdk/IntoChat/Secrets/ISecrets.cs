@@ -3,7 +3,6 @@ using IntoChat.Access;
 namespace IntoChat.Capabilities.Secrets;
 
 [Capability("secrets", 1)]
-[Internal]
 public interface ISecrets
 {
     Task<SecretRef> Set(string name, string label, string value, CancellationToken cancellationToken = default);

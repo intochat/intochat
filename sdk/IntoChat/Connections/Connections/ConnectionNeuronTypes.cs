@@ -19,11 +19,6 @@ public sealed class ConnectionNeuronTypes
         Types = _connectors.Keys.ToHashSet(StringComparer.Ordinal);
     }
 
-    public ConnectionNeuronTypes(IEnumerable<Type> softwareTypes)
-        : this(softwareTypes.Distinct().Select(SoftwareDescriptorResolver.Resolve))
-    {
-    }
-
     private void ScanPackage(SoftwareDescriptor descriptor)
     {
         var assembly = descriptor.SoftwareType?.Assembly ?? descriptor.ContractsAssembly;
