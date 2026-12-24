@@ -1,0 +1,161 @@
+using System.Text.Json.Serialization;
+using IntoChat.Rules;
+using IntoChat.Apps.Settings.Sections;
+
+namespace IntoChat.Apps.Settings;
+
+public sealed record SettingsSearchEntry(
+    string SectionId,
+    string Title,
+    string Keywords,
+    string ActionUri,
+    string Icon = "settings",
+    string Group = "Preferences");
+
+public sealed record SettingsAppState(
+    string Title,
+    string Status,
+    string Section = "general",
+    string? SubPage = null,
+    string? Sheet = null,
+    IReadOnlyList<string>? History = null,
+    string SearchQuery = "")
+{
+    public const int MaxHistoryDepth = 20;
+
+    [Id(40)] public bool HasUnsavedChanges { get; init; }
+    [Id(50)] public GeneralAppearanceState General { get; init; } = new();
+    [Id(51)] public DevicesSettingsState Devices { get; init; } = new();
+    [Id(52)] public ConnectionsSettingsState Connections { get; init; } = new();
+    [Id(53)] public ModelsBillingSettingsState Models { get; init; } = new();
+    [Id(54)] public WorkspacePrivacySettingsState Workspace { get; init; } = new();
+    [Id(55)] public AppsSettingsState Apps { get; init; } = new();
+    [JsonIgnore] public Rejected? LastRejection { get; init; }
+
+    public SettingsAppState() : this("Settings", "Settings", "general", null, null, [], "") { }
+
+    [JsonIgnore]
+    public bool ValidSectionInvariant => SettingsSearchIndex.Entries.Any(entry => entry.SectionId == Section);
+
+    [JsonIgnore]
+    public bool BoundedHistoryInvariant => (History?.Count ?? 0) <= MaxHistoryDepth;
+
+    public Rule CanDepart(bool force = false) => Decision.Rule(
+        "settings_unsaved_changes",
+        (HasUnsavedChanges, Force: force),
+        static x => x.HasUnsavedChanges && !x.Force,
+        "Save or discard unsaved settings changes before leaving Settings.");
+
+    [JsonIgnore]
+    public bool CanGoBack => !string.IsNullOrEmpty(SubPage) || !string.IsNullOrEmpty(Sheet) || (History is { Count: > 0 });
+
+    [JsonIgnore]
+    public Rule CanReturnRule => Decision.Require(
+        "can_go_back",
+        this,
+        static s => s.CanGoBack,
+        "No previous settings page or sheet to return to.");
+
+    public static Rule SupportedSectionRule(string? section) => Decision.Rule(
+        "invalid_section",
+        section,
+        static s => TryResolveSectionStrict(s) is null,
+        static s => $"Unknown settings section '{s ?? "(empty)"}'.");
+
+    public SettingsAppState Navigate(
+        string? section,
+        string? subPage = null,
+        string? sheet = null,
+        string? searchQuery = null)
+        => NavigateCore(section, subPage, sheet, searchQuery);
+
+    public Decision<SettingsAppState> OpenSection(
+        string? section,
+        string? subPage = null)
+        => Decision.Check("open-section", SupportedSectionRule(section)) is { } rejected
+            ? rejected
+            : Decision.Accept(NavigateCore(section, subPage, rawSheet: null, searchQuery: null));
+
+    public Decision<SettingsAppState> ReturnPrevious()
+        => Decision.Check("go-back", CanReturnRule) is { } rejected ? rejected : Decision.Accept(GoBack());
+
+    public SettingsAppState GoBack()
+    {
+        var history = (History ?? []).ToList();
+        if (history.Count == 0) { return this with { Sheet = null, SubPage = null }; }
+        var last = history[^1];
+        history.RemoveAt(history.Count - 1);
+        var parts = last.Split('/', 2);
+        var (section, subPage) = (parts[0], parts.Length > 1 ? parts[1] : null);
+        return this with
+        {
+            Title = $"Settings · {section}",
+            Status = $"Back to {section}" + (subPage != null ? $" / {subPage}" : ""),
+            Section = section,
+            SubPage = subPage,
+            Sheet = null,
+            History = history,
+        };
+    }
+
+    public SettingsAppState Filter(string query)
+        => this with
+        {
+            SearchQuery = query?.Trim() ?? string.Empty,
+            Status = string.IsNullOrWhiteSpace(query)
+                ? $"Showing all {SettingsApp.SearchIndex.Count} sections"
+                : $"Filtered sections matching '{query.Trim()}'",
+        };
+
+    public SettingsAppState MarkUnsavedChanges(bool unsaved = true) => this with { HasUnsavedChanges = unsaved };
+
+    public static string? TryResolveSectionStrict(string? rawSection) => SettingsSearchIndex.TryResolveSectionStrict(rawSection);
+    public static string NormalizeSection(string? section) => SettingsSearchIndex.NormalizeSection(section);
+    public static IReadOnlyList<SettingsSearchEntry> FilterSections(string? query) => SettingsSearchIndex.FilterSections(query);
+    public override string ToString() => $"{Section}{(SubPage is null ? "" : "/" + SubPage)}{(Sheet is null ? "" : "#" + Sheet)}";
+
+    private SettingsAppState NavigateCore(string? rawSection, string? rawSubPage, string? rawSheet, string? searchQuery)
+    {
+        if (!string.IsNullOrWhiteSpace(rawSection) && rawSection.Contains(':', StringComparison.Ordinal) && string.IsNullOrWhiteSpace(rawSubPage) && string.IsNullOrWhiteSpace(rawSheet))
+        {
+            var segments = rawSection.Split(':', 3, StringSplitOptions.TrimEntries);
+            rawSection = segments[0];
+            rawSubPage = segments.Length > 1 && !string.IsNullOrWhiteSpace(segments[1]) ? segments[1] : null;
+            rawSheet = segments.Length > 2 && !string.IsNullOrWhiteSpace(segments[2]) ? segments[2] : null;
+        }
+
+        if (string.IsNullOrWhiteSpace(rawSubPage) && string.Equals(rawSection?.Trim(), "memory", StringComparison.OrdinalIgnoreCase))
+        {
+            rawSubPage = "memory";
+        }
+
+        var targetSection = string.IsNullOrWhiteSpace(rawSection) ? Section : NormalizeSection(rawSection);
+        var targetSubPage = string.IsNullOrWhiteSpace(rawSubPage) ? null : rawSubPage.Trim();
+        var targetSheet = string.IsNullOrWhiteSpace(rawSheet) ? null : rawSheet.Trim();
+        var history = AppendHistory(History, Section, SubPage, targetSection, targetSubPage);
+        return this with
+        {
+            Title = $"Settings · {targetSection}",
+            Status = $"Navigated to {targetSection}" + (targetSubPage != null ? $" / {targetSubPage}" : ""),
+            Section = targetSection,
+            SubPage = targetSubPage,
+            Sheet = targetSheet,
+            SearchQuery = string.IsNullOrEmpty(searchQuery) ? SearchQuery : searchQuery,
+            History = history,
+        };
+    }
+
+    private static List<string> AppendHistory(IReadOnlyList<string>? existing, string curSec, string? curSub, string nextSec, string? nextSub)
+    {
+        var history = (existing ?? []).ToList();
+        var currentPath = string.IsNullOrEmpty(curSub) ? curSec : $"{curSec}/{curSub}";
+        var nextPath = string.IsNullOrEmpty(nextSub) ? nextSec : $"{nextSec}/{nextSub}";
+        if (currentPath != nextPath && !string.IsNullOrEmpty(currentPath))
+        {
+            history.Add(currentPath);
+            if (history.Count > MaxHistoryDepth) { history.RemoveAt(0); }
+        }
+
+        return history;
+    }
+}
