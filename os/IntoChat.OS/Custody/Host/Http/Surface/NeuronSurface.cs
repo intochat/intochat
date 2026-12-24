@@ -157,12 +157,12 @@ public sealed class NeuronSurface
     {
         var entry = NeuronSurfaceResolver.FindEntry(await Neurons(ct).ConfigureAwait(false), name, _assemblies, Allowed);
         if (LoadedContracts.TryFind(entry.Name, _assemblies) is { } direct) { return (entry, direct); }
-        if ((entry.Implements.Contains("IntoChat.UI.IScreen", StringComparer.Ordinal)
-                || entry.Implements.Contains("IntoChat.UI.IScreen", StringComparer.Ordinal))
-            && (LoadedContracts.TryFind("IntoChat.UI.IScreen", _assemblies)
-                ?? LoadedContracts.TryFind("IntoChat.UI.IScreen", _assemblies)) is { } screenContract)
+        foreach (var implemented in entry.Implements)
         {
-            return (entry, screenContract);
+            if (LoadedContracts.TryFind(implemented, _assemblies) is { } fallbackContract)
+            {
+                return (entry, fallbackContract);
+            }
         }
         return (entry, LoadedContracts.Find(entry.Name, _assemblies));
     }

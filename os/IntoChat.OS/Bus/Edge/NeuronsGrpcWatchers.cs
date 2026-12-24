@@ -6,7 +6,6 @@ using IntoChat.Invocation;
 using Google.Protobuf;
 using Grpc.Core;
 using IntoChat.Kernel.Platform.Proto;
-using IntoChat.Kernel.Sandbox;
 using IntoChat.Modules.Apps.Scripts;
 using ProtoSignalEnvelope = IntoChat.Kernel.Platform.Proto.SignalEnvelope;
 
@@ -113,7 +112,7 @@ internal sealed partial class NeuronsGrpcService
     {
         var source = IScriptCursor.Publisher(request.Publisher);
         var stream = new HeldStream(IScriptCursor.Subscriber(request.BrainId, request.Script, source), [.. request.SignalAliases], source);
-        var aliases = JsonSerializer.Serialize(new ScriptCursorOpenWire([.. request.SignalAliases], source?.ToString()), SandboxEdgeJsonContext.Default.ScriptCursorOpenWire);
+        var aliases = JsonSerializer.Serialize(new EdgeScriptCursorOpenWire([.. request.SignalAliases], source?.ToString()), EdgeWatcherJsonContext.Default.EdgeScriptCursorOpenWire);
         _ = await surface.Call(typeof(IScriptCursor).FullName!, IScriptCursor.Key(request.BrainId, request.Script), nameof(IScriptCursor.Open), aliases, ct);
         var held = services.GetRequiredService<IHeldSynapses>();
         long read = 0, sent = 0;

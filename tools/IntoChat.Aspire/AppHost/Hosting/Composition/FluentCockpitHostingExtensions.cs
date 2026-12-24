@@ -61,7 +61,7 @@ public static class FluentCockpitHostingExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         var peerHome = Path.Combine(Path.GetTempPath(), $"intochat-aspire-{name}");
-        return builder.AddExecutable(name, "dotnet", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", "software")), ["run", "--project", "IntoChat.Software.csproj", "--no-launch-profile"])
+        return builder.AddExecutable(name, "dotnet", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", "os", "IntoChat.Kernel")), ["run", "--project", "IntoChat.Kernel.csproj", "--no-launch-profile"])
             .WithHttpEndpoint(port: httpPort, name: "http", env: "PORT")
             .WithEnvironment("ASPNETCORE_URLS", string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{httpPort}"))
             .WithEnvironment("IntoChatOS__Topology", "local")

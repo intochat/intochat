@@ -54,11 +54,10 @@
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
-  <!-- A module whose contracts no other module references keeps them in its own assembly (IntoChatOSContractsHost).
-       The assembly declares it, so the sandbox image, the script compiler and the architecture facts find it by
-       that declaration, not by a .Contracts name. Such a package is a runtime package: it is not MIT-stamped. -->
-  <!-- IntoChat.OS.ContractsHost and IntoChat.OS.Module AssemblyMetadataAttributes are emitted in Directory.Build.targets
-       so projects that opt in within their own .csproj body (after Directory.Build.props) are properly stamped. -->
+  <!-- Packable *.Contracts assemblies (and modules hosting their own contracts) opt in with
+       <IntoChatOSContractsHost>true</IntoChatOSContractsHost>, which stamps
+       [assembly: AssemblyMetadata("IntoChat.ContractsHost", "true")] in Directory.Build.targets
+       so the sandbox compiler, PE verifier, and architecture facts discover contracts by metadata. -->
 
   <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.Generators' And '$(MSBuildProjectName)' != 'IntoChat.Modules.AI.Generators'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)framework/src/DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" IsAspireProjectResource="false" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />

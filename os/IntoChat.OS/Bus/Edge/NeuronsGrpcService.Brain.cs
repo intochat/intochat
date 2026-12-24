@@ -3,7 +3,6 @@ using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using Grpc.Core;
 using IntoChat.Kernel.Platform.Proto;
-using IntoChat.Kernel.Sandbox;
 
 namespace IntoChat.Kernel.Platform;
 
@@ -40,7 +39,7 @@ internal sealed partial class NeuronsGrpcService
 
     public override async Task<SendSignalReply> SendSignal(SendSignalRequest request, ServerCallContext context)
     {
-        if (!SandboxEdgeEndpoints.TryDecodeSignal(request.SignalName, request.PayloadJson, out var signal))
+        if (!EdgeBrainWireCodec.TryDecodeSignal(request.SignalName, request.PayloadJson, out var signal))
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, $"Unknown signal '{request.SignalName}'."));
         }
@@ -52,12 +51,12 @@ internal sealed partial class NeuronsGrpcService
 
     public override async Task<BrainImpulseProto> AskSignal(AskSignalRequest request, ServerCallContext context)
     {
-        if (!SandboxEdgeEndpoints.TryDecodeSignal(request.RequestSignalName, request.RequestPayloadJson, out var signal))
+        if (!EdgeBrainWireCodec.TryDecodeSignal(request.RequestSignalName, request.RequestPayloadJson, out var signal))
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, $"Unknown signal '{request.RequestSignalName}'."));
         }
 
-        var replyType = SandboxEdgeEndpoints.ResolveSignalType(request.ExpectedReplySignalName)
+        var replyType = EdgeBrainWireCodec.ResolveSignalType(request.ExpectedReplySignalName)
             ?? throw new RpcException(new Status(StatusCode.InvalidArgument, $"Unknown reply signal '{request.ExpectedReplySignalName}'."));
         var brain = await OpenEngineBrainAsync(request.BrainId, context.CancellationToken);
         await foreach (var impulse in brain.PropagateAsync(signal, context.CancellationToken).WithCancellation(context.CancellationToken))
@@ -73,7 +72,7 @@ internal sealed partial class NeuronsGrpcService
 
     public override async Task PropagateSignal(SendSignalRequest request, IServerStreamWriter<BrainImpulseProto> responseStream, ServerCallContext context)
     {
-        if (!SandboxEdgeEndpoints.TryDecodeSignal(request.SignalName, request.PayloadJson, out var signal))
+        if (!EdgeBrainWireCodec.TryDecodeSignal(request.SignalName, request.PayloadJson, out var signal))
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, $"Unknown signal '{request.SignalName}'."));
         }
@@ -95,7 +94,7 @@ internal sealed partial class NeuronsGrpcService
 
     private async ValueTask<IBrain> OpenEngineBrainAsync(string brainId, CancellationToken ct)
     {
-        var parsed = SandboxEdgeEndpoints.ParseBrainId(brainId);
+        var parsed = EdgeBrainWireCodec.ParseBrainId(brainId);
         var factory = services.GetRequiredService<OrleansBrainFactory>();
         if (services.GetService<IntoChat.Host.Runtime.DefaultBrainTopologyInitializer>() is { } initializer)
         {
@@ -107,7 +106,7 @@ internal sealed partial class NeuronsGrpcService
 
     private static SynapseProto ToSynapseProto(ISynapse synapse)
     {
-        var wire = SandboxEdgeEndpoints.ToSynapseWire(synapse);
+        var wire = EdgeBrainWireCodec.ToSynapseWire(synapse);
         return new SynapseProto
         {
             Id = wire.Id,
@@ -125,8 +124,8 @@ internal sealed partial class NeuronsGrpcService
 
     private static WeightedSynapse FromSynapseProto(BrainId brainId, SynapseProto proto)
     {
-        var source = SandboxEdgeEndpoints.BuildTarget(brainId, proto.SourceType, string.IsNullOrWhiteSpace(proto.SourceKey) ? null : proto.SourceKey);
-        var target = SandboxEdgeEndpoints.BuildTarget(brainId, proto.TargetType, string.IsNullOrWhiteSpace(proto.TargetKey) ? null : proto.TargetKey);
+        var source = EdgeBrainWireCodec.BuildTarget(brainId, proto.SourceType, string.IsNullOrWhiteSpace(proto.SourceKey) ? null : proto.SourceKey);
+        var target = EdgeBrainWireCodec.BuildTarget(brainId, proto.TargetType, string.IsNullOrWhiteSpace(proto.TargetKey) ? null : proto.TargetKey);
         var signalType = string.IsNullOrWhiteSpace(proto.SignalType) ? null : proto.SignalType;
         var knowledge = string.IsNullOrWhiteSpace(proto.KnowledgeId) ? (KnowledgeId?)null : new KnowledgeId(proto.KnowledgeId);
         return new WeightedSynapse(new SynapseId(proto.Id), source, target, proto.BaseWeight, proto.PersonalDelta, proto.IsPlastic, signalType, knowledge);
@@ -134,7 +133,7 @@ internal sealed partial class NeuronsGrpcService
 
     private static BrainImpulseProto ToImpulseProto(Impulse<Signal> impulse)
     {
-        var wire = SandboxEdgeEndpoints.ToImpulseWire(impulse);
+        var wire = EdgeBrainWireCodec.ToImpulseWire(impulse);
         return new BrainImpulseProto
         {
             CauseId = wire.CauseId,

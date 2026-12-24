@@ -10,7 +10,7 @@ public static class CandidateVerificationExtensions
 {
     public const string VerifyCandidateStepName = "verify-candidate";
     public const string CandidateEgressClient = "candidate-verification";
-    public const string CandidateProjectRelativePath = "../../software/IntoChat.Software.csproj";
+    public const string CandidateProjectRelativePath = "../../os/IntoChat.Kernel/IntoChat.Kernel.csproj";
 
     public static IDistributedApplicationBuilder AddCandidateVerificationPipeline(this IDistributedApplicationBuilder builder)
     {

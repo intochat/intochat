@@ -35,5 +35,6 @@
     <Project Path="tests/IntoChat.Tests.Unit/IntoChat.Tests.Unit.csproj" />
   </Folder>
   <Project Path="os/IntoChat.OS/IntoChat.OS.csproj" />
+  <Project Path="os/IntoChat.Kernel/IntoChat.Kernel.csproj" />
   <Project Path="software/IntoChat.Software.csproj" />
 </Solution>

@@ -3,7 +3,7 @@
 # The unified IntoChat OS image (Kernel + embedded Flutter web shell).
 #
 # Build (repo root):
-#   docker build -f src/IntoChat.Kernel/Dockerfile -t os:local .
+#   docker build -f os/IntoChat.Kernel/Dockerfile -t os:local .
 #
 # No secrets are baked into this image. Managed identity + Key Vault are injected at run/deploy:
 #
@@ -45,12 +45,11 @@ COPY software/ ./software/
 COPY framework/ ./framework/
 
 RUN --mount=type=cache,target=/root/.nuget/packages \
-    dotnet publish software/IntoChat.Software.csproj \
+    dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj \
       --configfile nuget.config \
       -c Release \
       -r linux-x64 \
-      --self-contained false \
-      -p:PublishAot=false \
+      -p:PublishAot=true \
       -p:DebugType=none \
       -o /out/silo \
       --nologo \
@@ -79,7 +78,7 @@ ENV ASPNETCORE_ENVIRONMENT=Production \
 EXPOSE 8080
 
 USER $APP_UID
-ENTRYPOINT ["dotnet", "/app/silo/IntoChat.Software.dll"]
+ENTRYPOINT ["/app/silo/IntoChat.Kernel"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0.0 AS final
 WORKDIR /app
@@ -101,4 +100,4 @@ ENV ASPNETCORE_ENVIRONMENT=Production \
 EXPOSE 8080
 
 USER $APP_UID
-ENTRYPOINT ["dotnet", "/app/silo/IntoChat.Software.dll"]
+ENTRYPOINT ["/app/silo/IntoChat.Kernel"]

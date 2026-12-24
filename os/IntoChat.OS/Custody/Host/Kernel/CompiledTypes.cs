@@ -151,8 +151,7 @@ public sealed class CompiledTypes
             && type.GetCustomAttribute<NeuronAttribute>(inherit: false) is { Type.Length: > 0 } neuron)
         {
             var iface = type.GetInterfaces().FirstOrDefault(static i =>
-                string.Equals(i.FullName, "IntoChat.UI.IScreen", StringComparison.Ordinal)
-                || string.Equals(i.FullName, "IntoChat.UI.IScreen", StringComparison.Ordinal));
+                string.Equals(i.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias, "screen", StringComparison.Ordinal));
             if (iface is not null)
             {
                 screenType = neuron.Type;
@@ -194,10 +193,9 @@ public sealed class CompiledTypes
             ?? ScreenTitleOf(screenClass)
             ?? screenClass.Name;
         var screenContract = screenClass.GetInterfaces().FirstOrDefault(static i =>
-            string.Equals(i.FullName, "IntoChat.UI.IScreen", StringComparison.Ordinal)
-            || string.Equals(i.FullName, "IntoChat.UI.IScreen", StringComparison.Ordinal));
+            string.Equals(i.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias, "screen", StringComparison.Ordinal));
         var methods = screenContract is not null ? MethodsOf(screenContract) : [];
-        return new(alias, alias, TypeKind.Neuron, provider, description, methods, [screenContract?.FullName ?? "IntoChat.UI.IScreen"]);
+        return new(alias, alias, TypeKind.Neuron, provider, description, methods, screenContract?.FullName is { } fullName ? [fullName] : []);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "ScreenAttribute.Title is preserved on IntoChat.UI.ScreenAttribute.")]
