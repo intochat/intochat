@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.ShellApps.Tests.Unit</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../IntoChat.ShellApps/IntoChat.ShellApps.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
+  </ItemGroup>
+</Project>
