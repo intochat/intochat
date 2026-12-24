@@ -7,19 +7,45 @@
     <IsAotCompatible>true</IsAotCompatible>
     <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);IL2026;IL3050;IL2066</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
+    <Using Include="IntoChat.Capabilities.Secrets" />
+    <Using Include="IntoChat.Modules.Apps" />
+    <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
+    <Using Include="IntoChat.Sdk.Wire" />
+    <Using Include="IntoChat.UI.Protocol" />
+    <Using Include="System.Text.Json" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
+    <ProjectReference Include="../../../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
+    <ProjectReference Include="../../../../os/IntoChat.OS/IntoChat.OS.csproj" />
+    <ProjectReference Include="../../../../os/IntoChat.Kernel/IntoChat.Kernel.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../../chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
+    <ProjectReference Include="../../ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
+    <ProjectReference Include="../../knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
+    <ProjectReference Include="../../memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
+    <ProjectReference Include="../../settings/IntoChat.Settings/IntoChat.Settings.csproj" />
+    <ProjectReference Include="../../shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
+    <ProjectReference Include="../../../relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
+    <ProjectReference Include="../../../artcraft/ArtCraft.Suite/ArtCraft.Suite.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
   </ItemGroup>
 </Project>

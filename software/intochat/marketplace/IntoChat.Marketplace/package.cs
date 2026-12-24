@@ -1,4 +1,4 @@
-namespace IntoChat.Marketplace;
+namespace IntoChat.Software.IntoChat.Marketplace;
 
 [SoftwarePackage("intochat", "marketplace", "1.0.0")]
 public sealed class MarketplacePackage : ISoftware
