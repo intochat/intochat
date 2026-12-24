@@ -6,8 +6,6 @@ public sealed class AIModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.
 
 public sealed class AspireModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Aspire.AspireModule>;
 
-public sealed class BrowserModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Browser.BrowserModule>;
-
 public sealed class CiRunnersModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.CiRunners.CiRunnersModule>;
 
 public sealed class IdentityModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.Identity.IdentityModule>;
