@@ -394,6 +394,53 @@ public sealed class FlagshipChatSteps : IAsyncDisposable
     public Task ThenFormerFriendIsDeniedAccess(string formerFriend, string host, string roomTitle)
         => ThenUninvitedUserIsDeniedAccess(formerFriend, host, roomTitle);
 
+    [When(@"""(.*)"" edits message (\d+) in thread ""(.*)"" to ""(.*)""")]
+    public async Task WhenUserEditsMessageInThread(string user, int oneBasedIndex, string title, string newText)
+    {
+        var brain = BrainOf(user);
+        var threadId = ResolveThreadId(title);
+        using var callerScope = Os.Edge.Enter(Os.Edge.Person(brain.Value, brain.Value, brain));
+        var page = (await ChatRuntimeDispatcher.AskNeuronAsync<ChatThreadSnapshot>(
+            Os.Services,
+            ChatDefaults.ShelfId(brain),
+            new ReadChatThread(threadId))).Page;
+        var entryId = page.Messages[oneBasedIndex - 1].EntryId;
+        _ = await ChatRuntimeDispatcher.DispatchAsync(
+            Os.Services,
+            ChatDefaults.ShelfId(brain),
+            new EditChatMessage(threadId, entryId, newText));
+    }
+
+    [When(@"""(.*)"" deletes message (\d+) in thread ""(.*)""")]
+    public async Task WhenUserDeletesMessageInThread(string user, int oneBasedIndex, string title)
+    {
+        var brain = BrainOf(user);
+        var threadId = ResolveThreadId(title);
+        using var callerScope = Os.Edge.Enter(Os.Edge.Person(brain.Value, brain.Value, brain));
+        var page = (await ChatRuntimeDispatcher.AskNeuronAsync<ChatThreadSnapshot>(
+            Os.Services,
+            ChatDefaults.ShelfId(brain),
+            new ReadChatThread(threadId))).Page;
+        var entryId = page.Messages[oneBasedIndex - 1].EntryId;
+        _ = await ChatRuntimeDispatcher.DispatchAsync(
+            Os.Services,
+            ChatDefaults.ShelfId(brain),
+            new DeleteChatMessage(threadId, entryId));
+    }
+
+    [Then(@"message (\d+) in thread ""(.*)"" is marked deleted")]
+    public async Task ThenMessageInThreadIsMarkedDeleted(int oneBasedIndex, string title)
+    {
+        var brain = Os.Options.DefaultBrain;
+        var threadId = ResolveThreadId(title);
+        using var callerScope = Os.Edge.Enter(Os.Edge.Person(brain.Value, brain.Value, brain));
+        var snap = await ChatRuntimeDispatcher.AskNeuronAsync<ChatThreadSnapshot>(
+            Os.Services,
+            ChatDefaults.ShelfId(brain),
+            new ReadChatThread(threadId));
+        Assert.True(snap.Page.Messages[oneBasedIndex - 1].Deleted);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_os is not null)

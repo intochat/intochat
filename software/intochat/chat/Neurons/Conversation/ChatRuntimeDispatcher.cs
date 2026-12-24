@@ -173,7 +173,7 @@ internal static class ChatRuntimeDispatcher
                 Rethrow(faulted);
             }
 
-            var impulse = new Impulse<Signal>(CauseId.New(), target, sig);
+            var impulse = new Impulse<Signal>(CauseHasher.FromSignal(sig), target, sig);
             if (held is HostInMemoryHeldSynapses hostHeld) { hostHeld.Record(target.Brain, impulse); }
             if (stream is not null)
             {

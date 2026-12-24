@@ -37,8 +37,3 @@ internal sealed record ConversationState
 internal sealed record SeatedAgent(string AgentId, AgentDefinition Definition);
 
 internal sealed record SeatedMember(string Account, BrainId Brain, Role Role);
-
-internal sealed class DefaultConversationClock : TimeProvider
-{
-    public static TimeProvider Instance { get; } = new DefaultConversationClock();
-}
