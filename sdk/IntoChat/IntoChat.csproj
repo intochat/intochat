@@ -24,14 +24,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.UI" />
     <InternalsVisibleTo Include="IntoChat.OS" />
-    <InternalsVisibleTo Include="IntoChat.Software" />
-    <InternalsVisibleTo Include="IntoChat.Aspire" />
     <InternalsVisibleTo Include="IntoChat.Client" />
+    <InternalsVisibleTo Include="IntoChat.Testing" />
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
-    <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
-    <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
-    <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
-    <InternalsVisibleTo Include="IntoChat.Architecture.Tests.Unit" />
-    <InternalsVisibleTo Include="IntoChat.Tests.Support" />
   </ItemGroup>
 </Project>

@@ -243,26 +243,42 @@ public sealed record SoftwareDescriptor(
         => string.Equals(Id.Name, id, StringComparison.OrdinalIgnoreCase)
             || string.Equals(Id.FullName, id, StringComparison.OrdinalIgnoreCase)
             || SubModuleIds.Any(sub => string.Equals(sub, id, StringComparison.OrdinalIgnoreCase));
+
+    public SoftwareManifest ToManifest() => new(Id, Version)
+    {
+        Title = Title,
+        Description = Description,
+        Isolation = Isolation,
+        AllowOsNativeFallback = AllowOsNativeFallback,
+        Category = Category,
+        Delivery = Delivery,
+        OciImage = OciImage,
+        Hosting = Hosting,
+        Binaries = Binaries,
+        Mcp = Mcp,
+        ProvidesNeuronAliases = ProvidesNeuronAliases,
+        Requires = Requires,
+        BuildRequires = BuildRequires,
+        Extends = Extends,
+        RequiredCapabilities = RequiredCapabilities,
+        ProvidedCapabilities = ProvidedCapabilities,
+        Scripts = Scripts,
+        Knowledge = Knowledge,
+        AllowedEgressSniHosts = AllowedEgressSniHosts,
+        Secrets = Secrets.Select(static s => new IntoChat.Secrets.SecretDeclaration(s.Name, s.Name)).ToArray(),
+        MerkleRootCid = MerkleRootCid,
+        PublisherEd25519Signature = PublisherEd25519Signature,
+    };
 }
 
 public static class SoftwareDescriptorResolver
 {
-    public static SoftwareDescriptor Resolve<TSoftware>() where TSoftware : ISoftware => TSoftware.Descriptor;
-
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "ISoftware types declare public static SoftwareDescriptor Descriptor.")]
-    public static SoftwareDescriptor Resolve(Type softwareType)
+    public static SoftwareDescriptor Resolve<TSoftware>() where TSoftware : ISoftware
     {
-        ArgumentNullException.ThrowIfNull(softwareType);
-        var property = softwareType.GetProperty(nameof(ISoftware.Descriptor), BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException($"{softwareType.FullName} does not declare a public static SoftwareDescriptor Descriptor property.");
-        if (property.GetValue(null) is not SoftwareDescriptor descriptor)
-        {
-            throw new InvalidOperationException($"{softwareType.FullName}.Descriptor returned null.");
-        }
-
-        ValidateUniqueCapabilities(descriptor.Provides, $"Software '{descriptor.Id}' ({softwareType.FullName}) Provides");
-        ValidateUniqueCapabilities(descriptor.RequiresCapabilities, $"Software '{descriptor.Id}' ({softwareType.FullName}) RequiresCapabilities");
-        return descriptor.SoftwareType is null ? descriptor with { SoftwareType = softwareType } : descriptor;
+        var descriptor = TSoftware.Descriptor;
+        ValidateUniqueCapabilities(descriptor.Provides, $"Software '{descriptor.Id}' ({typeof(TSoftware).FullName}) Provides");
+        ValidateUniqueCapabilities(descriptor.RequiresCapabilities, $"Software '{descriptor.Id}' ({typeof(TSoftware).FullName}) RequiresCapabilities");
+        return descriptor;
     }
 
     private static void ValidateUniqueCapabilities(IReadOnlyList<CapabilityId> ids, string where)
@@ -392,6 +408,9 @@ public sealed class SoftwarePackageAttribute(string owner, string name, string v
     WriteIndented = true,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UseStringEnumConverter = true)]
+[JsonSerializable(typeof(SoftwareManifest))]
+[JsonSerializable(typeof(IntoChat.Secrets.SecretDeclaration))]
+[JsonSerializable(typeof(IReadOnlyList<SoftwareManifest>))]
 [JsonSerializable(typeof(SoftwareDescriptor))]
 [JsonSerializable(typeof(SoftwareHosting))]
 [JsonSerializable(typeof(SoftwareWebBundle))]
@@ -408,6 +427,16 @@ public partial class SoftwareManifestJsonContext : JsonSerializerContext;
 
 public static class SoftwareManifestCodec
 {
+    public static string SerializeManifest(SoftwareManifest manifest)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        return JsonSerializer.Serialize(manifest, SoftwareManifestJsonContext.Default.SoftwareManifest);
+    }
+
+    public static SoftwareManifest DeserializeManifest(ReadOnlySpan<byte> utf8Json)
+        => JsonSerializer.Deserialize(utf8Json, SoftwareManifestJsonContext.Default.SoftwareManifest)
+            ?? throw new InvalidDataException("Invalid SoftwareManifest JSON.");
+
     public static string SerializeDescriptor(SoftwareDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);

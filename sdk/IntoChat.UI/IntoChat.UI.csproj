@@ -15,13 +15,6 @@
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
     <InternalsVisibleTo Include="IntoChat.OS" />
-    <InternalsVisibleTo Include="IntoChat.Software" />
-    <InternalsVisibleTo Include="IntoChat.Aspire" />
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
-    <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
-    <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
-    <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
-    <InternalsVisibleTo Include="IntoChat.Tests.Support" />
-    <InternalsVisibleTo Include="IntoChat.Architecture.Tests.Unit" />
   </ItemGroup>
 </Project>
