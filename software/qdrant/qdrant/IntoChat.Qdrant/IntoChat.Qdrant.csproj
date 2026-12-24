@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.Qdrant</AssemblyName>
+    <PackageId>IntoChat.Qdrant</PackageId>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsIntoChatOSModule>true</IsIntoChatOSModule>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Description>Qdrant external vector index software package and IBrainVectorStore implementation for IntoChat OS.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="IntoChat.Software" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
