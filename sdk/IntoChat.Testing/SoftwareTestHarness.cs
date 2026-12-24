@@ -67,9 +67,10 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
         if (mode == SoftwareRuntimeMode.InMemory)
         {
             TestBrainHost? host = null;
-            var runtime = InMemorySoftwareRuntime.Build<TSoftware>(recorder, callerContext, secretStore, services =>
+            InMemorySoftwareRuntime? runtime = null;
+            runtime = InMemorySoftwareRuntime.Build<TSoftware>(recorder, callerContext, secretStore, services =>
             {
-                services.AddSingleton<IGrainBrainResolver>(new DelegateBrainResolver(() => host!.Brain));
+                services.AddSingleton<IGrainBrainResolver>(new DelegateBrainResolver(() => new ContractResolvingBrain(host!.Brain, runtime!.Services)));
                 configureFakes?.Invoke(services);
             });
             host = TestBrainHost.Create(brainId.Value, neuronRuntime: runtime.Runtime, signalStream: recorder);
@@ -111,13 +112,13 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
         var targetBrain = brain is null ? _defaultBrain : new BrainId(brain);
         if (_mode == SoftwareRuntimeMode.InMemory)
         {
-            return _inMemoryHost!.Brain;
+            return new ContractResolvingBrain(_inMemoryHost!.Brain, _inMemoryRuntime!.Services);
         }
 
         var services = ((InProcessSiloHandle)_cluster!.Primary!).SiloHost.Services;
         var resolved = services.GetRequiredService<OrleansBrainFactory>().CreateBrain(targetBrain);
         ContractGrainBridge.BindBrain(resolved, services);
-        return resolved;
+        return new ContractResolvingBrain(resolved, services);
     }
 
     public IDisposable AsPerson(string handle, string? brain = null)
@@ -140,5 +141,27 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
     private sealed class DelegateBrainResolver(Func<IBrain> resolve) : IGrainBrainResolver
     {
         public IBrain ResolveBrain(BrainId brainId) => resolve();
+    }
+
+    internal sealed class ContractResolvingBrain(IBrain inner, IServiceProvider services) : IBrain
+    {
+        public BrainId Id => inner.Id;
+        public ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default) => inner.GetSynapsesAsync(ct);
+        public ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default) => inner.ConnectAsync(synapse, ct);
+        public ValueTask DisconnectAsync(SynapseId id, CancellationToken ct = default) => inner.DisconnectAsync(id, ct);
+        public ValueTask<CauseId> SendAsync(Signal signal, CancellationToken ct = default) => inner.SendAsync(signal, ct);
+        public ValueTask<CauseId> SendAsync(NeuronId target, Signal signal, CancellationToken ct = default) => inner.SendAsync(target, signal, ct);
+        public ValueTask<Impulse<TReply>> AskAsync<TReply>(Signal request, CancellationToken ct = default) where TReply : Signal => inner.AskAsync<TReply>(request, ct);
+        public ValueTask<Impulse<TReply>> AskAsync<TReply>(NeuronId target, Signal request, CancellationToken ct = default) where TReply : Signal => inner.AskAsync<TReply>(target, request, ct);
+        public IAsyncEnumerable<Impulse<Signal>> PropagateAsync(Signal signal, CancellationToken ct = default) => inner.PropagateAsync(signal, ct);
+        public IAsyncEnumerable<Impulse<Signal>> PropagateAsync(NeuronId target, Signal signal, CancellationToken ct = default) => inner.PropagateAsync(target, signal, ct);
+        public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(CancellationToken ct = default) where TSignal : Signal => inner.On<TSignal>(ct);
+        public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(NeuronTarget source, CancellationToken ct = default) where TSignal : Signal => inner.On<TSignal>(source, ct);
+        public ValueTask LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct = default) => inner.LearnAsync(cause, outcome, ct);
+        public T Get<T>(NeuronId id) where T : class
+            => ContractGrainBridge.TryResolve(services, typeof(T), id, out var bridged) && bridged is T typed
+                ? typed
+                : inner.Get<T>(id);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 }

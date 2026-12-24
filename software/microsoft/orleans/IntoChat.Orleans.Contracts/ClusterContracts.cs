@@ -21,7 +21,7 @@ public sealed record ClusterInfo(
 public sealed record ClusterChanged(string ClusterId, int ActiveSilos) : Signal;
 
 [NeuronAlias("orleans.cluster")]
-public interface IOrleansCluster : INeuron
+public interface IOrleansCluster
 {
     Task<ClusterInfo> GetInfo(CancellationToken cancellationToken = default);
 }

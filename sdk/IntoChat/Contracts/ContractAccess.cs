@@ -53,6 +53,11 @@ public static class ContractCatalog
         }
     }
 
+    public static IReadOnlyList<ContractDescriptor> All(bool includeAuthority = false)
+        => [.. ByFullName.Values
+            .Where(d => includeAuthority || !d.IsAuthority)
+            .OrderBy(static d => d.Alias, StringComparer.OrdinalIgnoreCase)];
+
     public static bool IsAuthority(string? contractName)
     {
         if (string.IsNullOrWhiteSpace(contractName)) { return false; }

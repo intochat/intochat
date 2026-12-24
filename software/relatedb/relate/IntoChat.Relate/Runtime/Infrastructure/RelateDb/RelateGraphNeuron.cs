@@ -31,14 +31,14 @@ internal sealed class RelateGraphNeuron(
     IRelateGraphs graphs,
     IIdentityClient? identity = null,
     ICallerAmbient? callerAmbient = null,
-    IGrainSignalSink? signalSink = null) : Neuron, IRelateGraph
+    IGrainSignalSink? signalSink = null) : IRelateGraph
 {
     internal static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(10);
     private const int MaxBoundedRows = 10_000;
     private const int MaxSnapshotNodes = 2_000;
     private const int MaxSnapshotRelationships = 5_000;
 
-    public new NeuronId Id => id;
+    public NeuronId Id => id;
 
     private IRelateGraphStore Graph => graphs.For(Id.Brain);
 

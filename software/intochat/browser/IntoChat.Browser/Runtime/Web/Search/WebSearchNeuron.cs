@@ -50,11 +50,11 @@ internal sealed partial class WebSearchNeuron(
     IConfiguration? configuration = null,
     IEnumerable<ISearchAdapter>? adapters = null,
     IEnumerable<SearchAdapterRegistration>? adapterRegistrations = null,
-    ILogger<WebSearchNeuron>? logger = null) : Neuron, IWebSearch
+    ILogger<WebSearchNeuron>? logger = null) : IWebSearch
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<WebSearchNeuron>.Instance;
 
-    public new NeuronId Id => id;
+    public NeuronId Id => id;
 
     public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
         => EmptySignals();

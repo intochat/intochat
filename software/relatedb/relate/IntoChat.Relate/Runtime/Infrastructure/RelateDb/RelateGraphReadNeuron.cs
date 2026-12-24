@@ -26,14 +26,14 @@ internal static class RelateGraphReadBridgeRegistration
 internal sealed class RelateGraphReadNeuron(
     NeuronId id,
     IServiceProvider services,
-    ICallerAmbient? callerAmbient = null) : Neuron, IRelateGraphRead
+    ICallerAmbient? callerAmbient = null) : IRelateGraphRead
 {
     internal static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(10);
     private const int MaxBoundedRows = 500;
     private const int MaxSnapshotNodes = 500;
     private const int MaxSnapshotRelationships = 1_000;
 
-    public new NeuronId Id => id;
+    public NeuronId Id => id;
 
     public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
         => EmptySignals();

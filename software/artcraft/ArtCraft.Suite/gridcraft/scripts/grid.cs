@@ -7,9 +7,9 @@ public sealed record WorkbookOpenRequested(string FilePath, string? SheetName) :
 
 public sealed record WorkbookReady(string FilePath, string SheetName) : Signal;
 
-public sealed class GridCraftNeuron(NeuronId id) : Neuron
+public sealed class GridCraftNeuron(NeuronId id)
 {
-    public new NeuronId Id { get; } = id;
+    public NeuronId Id { get; } = id;
 
     public async IAsyncEnumerable<Signal> ProcessAsync(
         ReadOnlyMemory<Signal> signals,

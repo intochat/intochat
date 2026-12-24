@@ -7,9 +7,9 @@ public sealed record PullRequestReviewRequested(string Repository, int PullReque
 
 public sealed record PullRequestSummaryReady(string Repository, int PullRequestNumber, string Status) : Signal;
 
-public sealed class GitHubPullRequestNeuron(NeuronId id) : Neuron
+public sealed class GitHubPullRequestNeuron(NeuronId id)
 {
-    public new NeuronId Id { get; } = id;
+    public NeuronId Id { get; } = id;
 
     public async IAsyncEnumerable<Signal> ProcessAsync(
         ReadOnlyMemory<Signal> signals,

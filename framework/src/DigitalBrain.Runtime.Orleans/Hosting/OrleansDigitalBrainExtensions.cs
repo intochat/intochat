@@ -21,12 +21,16 @@ public sealed class OrleansBrainFactory(IGrainFactory grainFactory, IClusterClie
 
 public static class OrleansDigitalBrainExtensions
 {
-    public static ISiloBuilder UseDigitalBrainOrleans(this ISiloBuilder siloBuilder)
+    public static ISiloBuilder UseDigitalBrainOrleans(this ISiloBuilder siloBuilder, bool configureMemoryStreams = true)
     {
         ArgumentNullException.ThrowIfNull(siloBuilder);
 
-        _ = siloBuilder.AddMemoryStreams(BrainStorage.StreamProvider);
-        _ = siloBuilder.AddMemoryGrainStorage("PubSubStore");
+        if (configureMemoryStreams)
+        {
+            _ = siloBuilder.AddMemoryStreams(BrainStorage.StreamProvider);
+            _ = siloBuilder.AddMemoryGrainStorage("PubSubStore");
+        }
+
         _ = siloBuilder.AddPlacementDirector<BrainAffinePlacementStrategy, BrainAffinePlacementDirector>();
         _ = siloBuilder.ConfigureServices(static services =>
         {

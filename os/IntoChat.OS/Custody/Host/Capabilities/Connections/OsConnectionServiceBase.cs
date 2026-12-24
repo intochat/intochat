@@ -24,7 +24,7 @@ public abstract class OsConnectionServiceBase<TState>(NeuronId id, IServiceProvi
     protected (string Brain, string Connector, string Connection) Key => Address.ToTuple();
     protected TState Snapshot => State;
     protected string FullKey => $"{Id.Brain.Value}/{Id.Key}";
-    protected new IServiceProvider ServiceProvider => Services;
+    protected IServiceProvider ServiceProvider => Services;
     private ISecretSealer Sealer => GetRequiredService<ISecretSealer>();
     private ConnectorDefinition Connector => GetRequiredService<IReadOnlyList<ConnectorDefinition>>()
         .FirstOrDefault(c => c.Id == Address.ConnectorId) ?? throw new InvalidOperationException($"No composed module declares connector '{Address.ConnectorId}'.");

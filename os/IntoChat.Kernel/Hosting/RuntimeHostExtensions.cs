@@ -280,6 +280,7 @@ public static class RuntimeHostExtensions
             System.Text.Encoding.UTF8.GetBytes(provider.GetRequiredService<IOptions<MasterKeyOptions>>().Value.MasterKey)));
         _ = builder.Services.AddGrpc(static options => options.Interceptors.Add<BrainCallInterceptor>());
         builder.Services.TryAddSingleton<IntoChat.Host.Http.Surface.NeuronSurface>();
+        builder.Services.TryAddSingleton<IntoChat.Contracts.ISoftwareContractDispatcher, IntoChat.Host.Http.Surface.NeuronSurfaceContractDispatcher>();
         _ = builder.Services.AddKernelBrainRelayTransport();
         _ = builder.Services.AddHealthChecks().AddCheck<OrleansSiloHealthCheck>("orleans-silo");
     }
