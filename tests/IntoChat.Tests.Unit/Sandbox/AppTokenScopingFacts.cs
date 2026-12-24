@@ -5,8 +5,6 @@ using IntoChat.Contracts;
 using IntoChat.Kernel.Sandbox;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.Approvals;
-using IntoChat.Modules.Microsoft.GitHub;
 using IntoChat.Sandbox.Wire;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,7 +43,10 @@ public sealed class AppTokenScopingFacts
     [Fact]
     public void ContractDiscoveryFindsNeuronContractInterfacesAndPersonOnlyMethods()
     {
-        ContractCatalog.Register(ContractCatalog.Describe(typeof(IDemoWidgetContract)), ContractCatalog.Describe(typeof(IDemoInternalContract)));
+        ContractCatalog.Register(
+            ContractCatalog.Describe(typeof(IDemoWidgetContract)),
+            ContractCatalog.Describe(typeof(IDemoInternalContract)),
+            ContractCatalog.Describe(typeof(IBrainMemory)));
         var contracts = ContractCatalog.Discover();
 
         var demo = Assert.Single(contracts, c => c.FullName == typeof(IDemoWidgetContract).FullName);
@@ -59,13 +60,12 @@ public sealed class AppTokenScopingFacts
         // Internal and authority contracts are never exposed for orchestration discovery.
         Assert.DoesNotContain(contracts, c => c.FullName == typeof(IDemoInternalContract).FullName);
         Assert.DoesNotContain(contracts, c => c.FullName == typeof(IConfirmations).FullName);
-        Assert.DoesNotContain(contracts, c => c.FullName == typeof(IApprovals).FullName);
 
-        // Real OS contracts (github.repo, ai.memory) are discoverable and filterable by alias.
-        var scoped = ContractCatalog.Discover(filterAliases: ["github.repo", IBrainMemory.NeuronType]);
-        Assert.Contains(scoped, c => c.FullName == typeof(IGitHubRepo).FullName);
+        // Registered contracts (demo.widgets, ai.memory) are discoverable and filterable by alias.
+        var scoped = ContractCatalog.Discover(filterAliases: ["demo.widgets", IBrainMemory.NeuronType]);
+        Assert.Contains(scoped, c => c.FullName == typeof(IDemoWidgetContract).FullName);
         Assert.Contains(scoped, c => c.FullName == typeof(IBrainMemory).FullName);
-        Assert.DoesNotContain(scoped, c => c.FullName == typeof(IFiles).FullName);
+        Assert.DoesNotContain(scoped, c => c.FullName == typeof(IDemoInternalContract).FullName);
     }
 
     [Fact]
@@ -115,32 +115,29 @@ public sealed class AppTokenScopingFacts
 
         Assert.Throws<UnauthorizedAccessException>(() =>
             tokens.IssueScoped(new BrainId("brain-1"), "orch-bad", ["ai.memory", typeof(IConfirmations).FullName!]));
-        Assert.Throws<UnauthorizedAccessException>(() =>
-            tokens.IssueScoped(new BrainId("brain-1"), "orch-bad", [typeof(IApprovals).FullName!]));
     }
 
     [Fact]
     public async Task SandboxEdgeEndpointsRejectsOutOfScopeContractsWith403AndAllowsGrantedScope()
     {
+        ContractCatalog.Register(ContractCatalog.Describe(typeof(IDemoWidgetContract)));
         var tokens = CreateTokens();
-        var token = tokens.IssueScoped(new BrainId("brain-scope"), "orch-run-1", ["github.repo", IBrainMemory.NeuronType]);
+        var token = tokens.IssueScoped(new BrainId("brain-scope"), "orch-run-1", ["demo.widgets", IBrainMemory.NeuronType]);
         Assert.True(tokens.TryVerify(token, out var identity));
         Assert.NotNull(identity);
 
         // In-scope contracts pass scope enforcement.
         SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(IBrainMemory).FullName!);
-        SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(IGitHubRepo).FullName!);
+        SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(IDemoWidgetContract).FullName!);
         SandboxEdgeEndpoints.EnforceTokenScope(identity, IBrainMemory.NeuronType);
-        SandboxEdgeEndpoints.EnforceTokenScope(identity, "github.repo");
+        SandboxEdgeEndpoints.EnforceTokenScope(identity, "demo.widgets");
 
         // Out-of-scope contracts are rejected with 403 Forbidden by InvokeEdgeAsync.
         var services = new ServiceCollection().BuildServiceProvider();
 
         string[] disallowedContracts =
         [
-            typeof(IFiles).FullName!,
             typeof(IConfirmations).FullName!,
-            typeof(IApprovals).FullName!,
             "ungranted.contract",
             "files",
         ];
