@@ -1,5 +1,4 @@
 using System.Reflection;
-using IntoChat.Apps.Settings;
 using IntoChat.Host.Configuration;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Modules.Configuration;
@@ -109,7 +108,6 @@ public static class KernelHost
                 _ = services.AddRuntimeApps();
                 configureServices?.Invoke(services, builder.Configuration);
             });
-        builder.Services.TryAddSingleton<IMeshSettingsPort, KernelMeshSettingsPort>();
         builder.Services.AddIntoChatOSMcp(builder.Configuration);
 #if !INTOCHAT_OS_AOT
         if (IsOpenApiDocumentGeneration()) { AddOpenApiContract(builder.Services); }

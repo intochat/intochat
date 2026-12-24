@@ -3,7 +3,7 @@ using IntoChat.Host.Cluster;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.Infrastructure;
 using IntoChat.Modules.Microsoft.Orleans;
-using IntoChat.Modules.Postgres;
+using IntoChat.Data;
 
 namespace IntoChat.Aspire.Hosting;
 
@@ -102,7 +102,7 @@ public sealed class InfrastructureBackingBuilder
         ProjectLocalEnablement(os, profile, "postgres", pg.Backing);
         var options = new PostgresModuleOptions();
         options.WithPostgres(o => o.DatabaseName = pg.DatabaseName ?? DerivePostgresDatabaseName(os.ServiceId));
-        return os.WithSubModule<InfrastructureModule, PostgresModuleOptions>("postgres", options);
+        return os.WithSubModule<PostgresSoftware, PostgresModuleOptions>("postgres", options);
     }
 
     private IntoChatOSBuilder ApplyPlaywrightAndSandbox(IntoChatOSBuilder os, DeploymentProfile profile)

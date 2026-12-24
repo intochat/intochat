@@ -9,7 +9,9 @@ internal static class ProductionArchitecture
 {
     internal static readonly System.Reflection.Assembly[] Assemblies = File.ReadAllLines(
         Path.Combine(AppContext.BaseDirectory, "ArchitectureAssemblies.txt"))
-        .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct()
+        .Where(name => !string.IsNullOrWhiteSpace(name))
+        .Select(static name => string.Equals(name, "IntoChat.Sandbox", StringComparison.Ordinal) ? "IntoChat.OS.Sandbox" : name)
+        .Distinct()
         .Select(System.Reflection.Assembly.Load).ToArray();
 
     internal static readonly Type[] Types = Assemblies.SelectMany(GetLoadableTypes)

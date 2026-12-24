@@ -88,7 +88,7 @@ public static class OsBundleStage
 
     private static void AddDesktopInputs(string repoRoot, string uiDir, ClientPlatform platform, bool skipFlutter, List<string> inputs)
     {
-        inputs.Add(Path.Combine(repoRoot, "software", "IntoChat.Software.csproj"));
+        inputs.Add(Path.Combine(repoRoot, "os", "IntoChat.Kernel", "IntoChat.Kernel.csproj"));
         inputs.Add(Path.Combine(repoRoot, "os", "IntoChat.OS", "IntoChat.OS.csproj"));
         if (platform.IsWindowsDesktop()) { inputs.Add(Path.Combine(repoRoot, "eng", "release", "winget", "IntoChat.yaml")); }
         else if (platform.IsMacOsDesktop() && File.Exists(Path.Combine(repoRoot, "eng", "release", "homebrew", "intochat.rb")))
@@ -108,7 +108,7 @@ public static class OsBundleStage
 
     private static void AddSovereignInputs(string repoRoot, string uiDir, bool skipFlutter, List<string> inputs)
     {
-        inputs.Add(Path.Combine(repoRoot, "software", "IntoChat.Software.csproj"));
+        inputs.Add(Path.Combine(repoRoot, "os", "IntoChat.Kernel", "IntoChat.Kernel.csproj"));
         inputs.Add(Path.Combine(repoRoot, "os", "IntoChat.OS", "IntoChat.OS.csproj"));
         if (!skipFlutter) { inputs.AddRange([Path.Combine(uiDir, "pubspec.yaml"), Path.Combine(uiDir, "drm", "CMakeLists.txt")]); }
     }
@@ -120,7 +120,7 @@ public static class OsBundleStage
         Directory.CreateDirectory(layout.RuntimeBinDir);
         Directory.CreateDirectory(layout.CliDir);
 
-        var kernelProj = Path.Combine(options.RepoRoot, "software", "IntoChat.Software.csproj");
+        var kernelProj = Path.Combine(options.RepoRoot, "os", "IntoChat.Kernel", "IntoChat.Kernel.csproj");
         var osProj = Path.Combine(options.RepoRoot, "os", "IntoChat.OS", "IntoChat.OS.csproj");
         await PublishDotnetAsync(kernelProj, options.Configuration, rid, layout.KernelDir, options.RepoRoot, ct).ConfigureAwait(false);
         SetExecutableIfPosix(Path.Combine(layout.KernelDir, options.Platform.KernelExecutableName()));

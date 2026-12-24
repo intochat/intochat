@@ -81,9 +81,12 @@
     <ProjectReference Include="../../software/intochat/shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" />
-    <!-- Strangler-fig reference for Phases 2-4 until Phase 5 deletes IntoChat.Software.csproj -->
-    <ProjectReference Include="../../software/IntoChat.Software.csproj" />
     <ProjectReference Include="../../software/relatedb/relate/IntoChat.Data/IntoChat.Data.csproj" />
+    <ProjectReference Include="../../software/intochat/chat/IntoChat.Chat/IntoChat.Chat.csproj" />
+    <ProjectReference Include="../../software/intochat/memory/IntoChat.Memory/IntoChat.Memory.csproj" />
+    <ProjectReference Include="../../software/intochat/shell-apps/IntoChat.ShellApps/IntoChat.ShellApps.csproj" />
+    <ProjectReference Include="../../software/intochat/knowledge/IntoChat.Knowledge/IntoChat.Knowledge.csproj" />
+    <ProjectReference Include="../../software/intochat/ino/IntoChat.Ino/IntoChat.Ino.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>

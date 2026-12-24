@@ -2,8 +2,6 @@ using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Web;
 using IntoChat.Provisioning.Software;
 using IntoChat.Software;
-using IntoChat.Software.SearXng.SearXng;
-using IntoChat.Software.Vaultwarden.Server;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;
@@ -20,8 +18,8 @@ public static class AspireSoftwareProjector
     internal const string OnePasswordLocalContainerKey = "IntoChatOS:Secrets:OnePassword:LocalContainer";
     internal const string OnePasswordCredentialsFileKey = "IntoChatOS:Secrets:OnePassword:CredentialsFile";
 
-    public static string SearxngImage => SplitImageAndTag(SearXngPackage.Descriptor.OciImage!).Image;
-    public static string SearxngImageTag => SplitImageAndTag(SearXngPackage.Descriptor.OciImage!).Tag;
+    public static string SearxngImage => "docker.io/searxng/searxng";
+    public static string SearxngImageTag => "latest";
 
     private static readonly string WebProviderEnvironmentKey =
         ModuleConfiguration.EnvironmentName(ModuleConfiguration.ModuleOptionsSection("webtools") + ":Provider");
@@ -291,9 +289,10 @@ public static class AspireSoftwareProjector
                     : brain.ApplicationBuilder.AddParameter(secretName, secret: true);
 
                 var name = brain.ChildName("webtools", SearxngResourceName, brain.ResourceName(SearxngResourceName));
-                var descriptor = SearXngPackage.Descriptor with
+                var descriptor = new SoftwareDescriptor(new SoftwareId("searxng", "searxng"), "1.0.0")
                 {
-                    Hosting = (SearXngPackage.Descriptor.Hosting ?? new SoftwareHosting()) with
+                    OciImage = $"{SearxngImage}:{SearxngImageTag}",
+                    Hosting = new SoftwareHosting
                     {
                         ResourceName = name,
                         ExplicitStart = false,
@@ -335,9 +334,10 @@ public static class AspireSoftwareProjector
                 var vaultwarden = brain.HasResource(VaultwardenName)
                     ? ExistingContainer(VaultwardenName)
                     : brain.ApplicationBuilder.AddSoftwareContainer(
-                        VaultwardenPackage.Descriptor with
+                        new SoftwareDescriptor(new SoftwareId("vaultwarden", "server"), "1.0.0")
                         {
-                            Hosting = (VaultwardenPackage.Descriptor.Hosting ?? new SoftwareHosting()) with { ExplicitStart = false },
+                            OciImage = "vaultwarden/server:latest",
+                            Hosting = new SoftwareHosting { ExplicitStart = false },
                         },
                         VaultwardenName);
                 _ = builder

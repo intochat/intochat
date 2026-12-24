@@ -1,7 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Neurons;
-using IntoChat.CiRunners;
-using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
 using IntoChat.UI;
 using Microsoft.Extensions.Configuration;
@@ -19,37 +17,19 @@ public sealed partial class AspireApp : Screen<AspireAppState>
 
     private ILogger Log { get; }
     private IConfiguration? Configuration { get; }
-    private BrainResonanceCoordinator? Resonance { get; }
     private TimeProvider Clock { get; }
 
-    public AspireApp() : this(null, null, null, null) { }
+    public AspireApp() : this(null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
     public AspireApp(
         IConfiguration? configuration = null, ILogger<AspireApp>? logger = null,
-        BrainResonanceCoordinator? resonance = null, TimeProvider? time = null)
+        TimeProvider? time = null)
     {
         Configuration = configuration;
         Log = (ILogger?)logger ?? NullLogger<AspireApp>.Instance;
-        Resonance = resonance;
         Clock = time ?? TimeProvider.System;
     }
-
-    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<AspireApp>(
-        AppName,
-        "1.0.0",
-        description: "Built-in .NET Aspire operator dashboard for resources, distributed traces, structured logs, console logs, metrics, and Sovereign OS telemetry.",
-        operations:
-        [
-            new("open", "Open the .NET Aspire Dashboard on a section or trace deep-link."),
-            new("select-section", "Switch between resources, traces, structuredlogs, consolelogs, and metrics."),
-            new("focus-trace", "Deep-link directly to a distributed trace span tree."),
-            new("connect", "Connect to a live http/https .NET Aspire Dashboard endpoint."),
-            new("reload", "Reload the active .NET Aspire Dashboard frame."),
-            new("open-external", "Open the active .NET Aspire Dashboard URL in the system browser."),
-            new("roll-kernel", "Owner-gated blue/green kernel roll via IAspire.Execute(\"os-b\", \"roll-kernel\")."),
-            new("refresh-observatory", "Refresh Sovereign OS Observatory telemetry (GI scorecard, pin-vault, operator_pool, replicas)."),
-        ]);
 
     public new AspireAppState State => base.State;
     public View Render() => Preview(State);
@@ -116,12 +96,6 @@ public sealed partial class AspireApp : Screen<AspireAppState>
     public async Task PauseCiRunners(AspirePauseCiRunners request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (OptionalCiRunners() is { } pool)
-        {
-            try { _ = await pool.Pause(request.Reason); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "ci-runners.pause", ex); }
-        }
-
         await Store(await RefreshObservatoryStateAsync(State, CancellationToken.None));
     }
 
@@ -129,12 +103,6 @@ public sealed partial class AspireApp : Screen<AspireAppState>
     public async Task ResumeCiRunners(AspireResumeCiRunners request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (OptionalCiRunners() is { } pool)
-        {
-            try { _ = await pool.Resume(); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "ci-runners.resume", ex); }
-        }
-
         await Store(await RefreshObservatoryStateAsync(State, CancellationToken.None));
     }
 
@@ -142,12 +110,6 @@ public sealed partial class AspireApp : Screen<AspireAppState>
     public async Task UnlockCiRunners(AspireUnlockCiRunners request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (OptionalCiRunners() is { } pool)
-        {
-            try { _ = await pool.TriggerGuiUnlock(); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "ci-runners.unlock", ex); }
-        }
-
         await Store(await RefreshObservatoryStateAsync(State, CancellationToken.None));
     }
 
@@ -209,14 +171,13 @@ public sealed partial class AspireApp : Screen<AspireAppState>
     }
 
     private async Task<AspireAppState> RefreshObservatoryStateAsync(AspireAppState current, CancellationToken ct)
-        => current.WithObservatory(await AspireAppObservatoryReader.ReadAsync(this, current.Observatory, Configuration, Resonance, Clock, Log, ct));
+        => current.WithObservatory(await AspireAppObservatoryReader.ReadAsync(this, current.Observatory, Configuration, Clock, Log, ct));
 
     internal object? TryGetContextClass(string id) => Context.ClassOf(id);
     internal T GetBrainGrain<T>(NeuronId id) where T : class => Brain.Get<T>(id);
     internal ValueTask<Impulse<TReply>> AskBrainAsync<TReply>(Signal request, CancellationToken ct = default) where TReply : Signal => Brain.AskAsync<TReply>(request, ct);
     internal BrainId TryBrainIdOrDefault() { try { return Id.Brain; } catch (InvalidOperationException) { return new BrainId("owner"); } }
     internal IAspire? OptionalAspire() { try { return Context.ClassOf("aspire") is null ? null : Brain.Get<IAspire>(IAspire.KeyPattern); } catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "IAspire", ex); return null; } }
-    internal ICiRunnerPool? OptionalCiRunners() { try { return Context.ClassOf(ICiRunnerPool.ModuleId) is null ? null : Brain.Get<ICiRunnerPool>(ICiRunnerPool.DefaultKey); } catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "ICiRunnerPool", ex); return null; } }
     internal void LogOptionalSourceFailure(ILogger logger, string source, Exception ex) => Debug_ObservatoryReadOptional(logger, source, ex);
     private string SafeScreenLabel() { try { return Id.ToString(); } catch (InvalidOperationException ex) { Debug_NeuronIdUnavailable(Log, ex); return "app.aspire"; } }
     private bool IsOwnerAuthorized() { try { return Context.Caller is { Standing: Standing.Owner }; } catch (InvalidOperationException ex) { Debug_ObservatoryReadOptional(Log, "Caller", ex); return false; } }

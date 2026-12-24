@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using IntoChat.Boot.Contracts;
 using IntoChat.Host.Execution;
-using IntoChat.Software.IntoChat.Ui;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;
@@ -138,8 +137,7 @@ public static class UiDevHosting
             var appHost = brain.ApplicationBuilder;
             var uiDir = ResolveUiDirectory(appHost.AppHostDirectory, appHost.Configuration["IntoChatOS:Modules:ui:Hosting:WorkingDirectory"]);
             var target = ResolveDeviceTarget(appHost.Configuration);
-            var hosting = UiPackage.Descriptor.Hosting;
-            var moduleName = hosting?.ResourceName ?? UiPackage.SoftwareId.Name;
+            var moduleName = "ui";
             var executableName = brain.ChildName(moduleName, "client", $"{moduleName}-client");
             var command = ResolveFlutterCommand(appHost.Configuration);
 
@@ -153,14 +151,6 @@ public static class UiDevHosting
             var ui = appHost.AddExecutable(executableName, command, uiDir, [.. args])
                 .WithEnvironment(static context => ChildEnvironmentPolicy.ScrubObjects(context.EnvironmentVariables))
                 .WithParentRelationship(moduleNode);
-
-            if (hosting?.Environment is { } env)
-            {
-                foreach (var (key, value) in env)
-                {
-                    _ = ui.WithEnvironment(key, value);
-                }
-            }
 
             if (_front is not null)
             {

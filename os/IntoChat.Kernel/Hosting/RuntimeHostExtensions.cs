@@ -12,7 +12,6 @@ using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Kernel.Platform;
 using IntoChat.Kernel.Sandbox;
-using IntoChat.Mesh;
 using IntoChat.Modules;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Scripts;
@@ -79,7 +78,6 @@ public static class RuntimeHostExtensions
             throw new InvalidOperationException("MapIntoChatRuntime runs once per application.");
         }
 
-        var meshOptions = ResolveAndApplyMeshIsolation(app);
         SandboxEdgeUnixSocketHost.UseSandboxEdgeSocketRouteIsolation(app);
 
         _ = app.UseStaticWebShell();
@@ -87,7 +85,7 @@ public static class RuntimeHostExtensions
         _ = app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
         _ = app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = true });
         MapOrleansDashboard(app);
-        MapCoreEndpoints(app, meshOptions);
+        MapCoreEndpoints(app);
         _ = app.MapIntoChatOSModules();
         _ = app.MapIntoChatOSPlatform();
         _ = app.MapGrpcService<NeuronsGrpcService>().WithMetadata(IntoChat.Capabilities.Identity.GuestSurface.Door.Instance);
@@ -184,20 +182,15 @@ public static class RuntimeHostExtensions
             _ = global::Orleans.Dashboard.ServiceCollectionExtensions.AddDashboard(silo);
         }
 #endif
-        _ = silo.AddIntoChatBrainHost(modules);
         if (string.Equals(builder.Configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
         {
             _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.State.IBrainStateStore, InMemoryBrainStateStore>());
-            _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.State.IBrainVectorStore, IntoChat.Modules.AI.Memory.InMemoryBrainVectorStore>());
         }
-        silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppStorageHook, IntoChat.Modules.Postgres.Tables.TableStorageHook>());
         silo.Services.TryAddSingleton<IConsentedFolderRootProvider, IntoChat.Host.Execution.HostAccessRootProvider>();
         foreach (var module in modules)
         {
             module.ConfigureServices(silo.Services, silo.Configuration);
         }
-
-        OrleansAotResponses.Register(silo.Services);
     }
 
     private static void ConfigureSingleSiloTimeouts(ISiloBuilder silo, IHostApplicationBuilder builder)
@@ -226,7 +219,6 @@ public static class RuntimeHostExtensions
         EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
         builder.Services.TryAddSingleton(TimeProvider.System);
         _ = builder.Services.AddSingleton<AppTokenService>();
-        builder.Services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
     }
 
     private static void ConfigureHttpInfrastructure(IHostApplicationBuilder builder)
@@ -257,23 +249,6 @@ public static class RuntimeHostExtensions
         _ = builder.Services.AddHealthChecks().AddCheck<OrleansSiloHealthCheck>("orleans-silo");
     }
 
-    private static MeshOptions? ResolveAndApplyMeshIsolation(WebApplication app)
-    {
-        var meshSection = app.Configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(MeshSoftware.ManifestName));
-        var meshOptions = app.Services.GetService<MeshOptions>();
-        if (meshSection["Enabled"] is null)
-        {
-            meshOptions = MeshOptions.ResolveDesktopAware(meshOptions, app.Configuration[IntoChatOSNames.TopologyKey]);
-        }
-
-        if (meshOptions is { Enabled: true })
-        {
-            _ = MeshHttpEndpoints.UseMeshPortIsolation(app, meshOptions.MeshPort, MeshHttpEndpoints.DefaultPrefix, requireDedicatedMeshPort: true);
-        }
-
-        return meshOptions;
-    }
-
     private static void MapOrleansDashboard(WebApplication app)
     {
 #if !INTOCHAT_OS_AOT
@@ -288,12 +263,11 @@ public static class RuntimeHostExtensions
 #endif
     }
 
-    private static void MapCoreEndpoints(WebApplication app, MeshOptions? meshOptions)
+    private static void MapCoreEndpoints(WebApplication app)
     {
         _ = app.MapRuntimeProbes();
         _ = app.MapDownloadHub();
         RuntimeShutdownEndpoints.Map(app);
         SandboxEdgeEndpoints.Map(app);
-        MarketplaceSkillEndpoints.Map(app);
     }
 }

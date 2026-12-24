@@ -32,7 +32,7 @@ public static class AIDeploymentExtensions
         os = ApplyDevicePlan(os, profile, plan.Devices);
         if (plan.Web is not null && profile.IsEnabled("webtools"))
         {
-            os = os.WithSubModule<IntoChat.BrainHost.BrainHostModule, WebModuleOptions>("webtools", plan.Web);
+            os = os.WithSubModule<IntoChat.Ino.InoSoftware, WebModuleOptions>("webtools", plan.Web);
             AspireSoftwareProjector.ProjectWebSearchSoftware(os, plan.Web);
         }
 
@@ -51,10 +51,10 @@ public static class AIDeploymentExtensions
             if (devices.Ollama.Enabled
                 && string.Equals(devices.Ollama.Endpoint, IntoChatOSNames.LocalOllamaEndpoint, StringComparison.OrdinalIgnoreCase))
             {
-                AIHostingExtensions.EnsureAutoOllamaContainer(os, devices.Ollama.Endpoint);
+                AIHostingExtensions.EnsureAutoOllamaContainer(os, devices.Ollama.Endpoint!);
             }
 
-            return os.WithSubModule<IntoChat.BrainHost.BrainHostModule, DevicesOptions>("devices", devices);
+            return os.WithSubModule<IntoChat.Ino.InoSoftware, DevicesOptions>("devices", devices);
         }
 
         if (devices is null)

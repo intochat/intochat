@@ -1,7 +1,7 @@
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules;
 using IntoChat.Modules.Configuration;
-using IntoChat.Modules.Postgres;
+using IntoChat.Data;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 
@@ -13,7 +13,8 @@ public static class ManifestHostingProjector
     {
         ArgumentNullException.ThrowIfNull(brain);
         ArgumentNullException.ThrowIfNull(moduleType);
-        return Project(brain, SoftwareDescriptorResolver.Resolve(moduleType));
+        var descriptor = IntoChat.Kernel.RuntimeModules.All.FirstOrDefault(d => d.SoftwareType == moduleType);
+        return descriptor is null ? brain : Project(brain, descriptor);
     }
 
     public static IntoChatOSBuilder Project(IntoChatOSBuilder brain, SoftwareDescriptor descriptor, string? targetModuleId = null)

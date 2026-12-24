@@ -1,6 +1,5 @@
 using System.Globalization;
 using IntoChat.Chat;
-using IntoChat.CiRunners;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Resonance;
 using Microsoft.Extensions.Configuration;
@@ -14,37 +13,18 @@ internal static class AspireAppObservatoryReader
         AspireApp app,
         AspireObservatorySnapshot baseline,
         IConfiguration? configuration,
-        BrainResonanceCoordinator? resonance,
         TimeProvider clock,
         ILogger logger,
         CancellationToken ct)
     {
-        var gi = await ReadScorecardAsync(app, baseline, resonance, logger);
+        var gi = (S1: baseline.System1OffloadPercent, FractalDim: baseline.FractalDimension, Rules: baseline.PromotedRuleCount, Knots: baseline.KnotCount, GateMs: baseline.MeanGateLatencyMs);
         var (activeReplica, replicaStatus) = await ResolveReplicaTelemetryAsync(app, configuration, logger);
         var (heads, recompiles, latestVer, receipts) = await ResolveBrainGiAsync(app, logger, ct);
-        var (ciReachable, ciPaused, ciUnlocked, ciPods, ciTiers) = await ResolveCiRunnersAsync(app, logger, ct);
         return new AspireObservatorySnapshot(
             gi.S1, gi.FractalDim, gi.Rules, gi.Knots, gi.GateMs, "Unavailable", 0, 0,
             0, 0, 0.0, 0.0, 0.0, false,
             activeReplica, replicaStatus, clock.GetUtcNow(), heads, recompiles, latestVer, receipts,
-            ciReachable, ciPaused, ciUnlocked, ciPods, ciTiers);
-    }
-
-    private static async Task<(double S1, double FractalDim, int Rules, int Knots, double GateMs)> ReadScorecardAsync(
-        AspireApp app, AspireObservatorySnapshot b, BrainResonanceCoordinator? resonance, ILogger logger)
-    {
-        if (resonance is null) { return (b.System1OffloadPercent, b.FractalDimension, b.PromotedRuleCount, b.KnotCount, b.MeanGateLatencyMs); }
-        try
-        {
-            var brain = app.TryBrainIdOrDefault();
-            var sc = await resonance.HostFor(brain).GetReadinessScorecard(brain);
-            return (sc.System1OffloadPercent, sc.FractalDimension, sc.PromotedRuleCount, sc.KnotCount, sc.LastFastPathLatencyMs);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            app.LogOptionalSourceFailure(logger, "scorecard", ex);
-            return (b.System1OffloadPercent, b.FractalDimension, b.PromotedRuleCount, b.KnotCount, b.MeanGateLatencyMs);
-        }
+            false, false, false, 0, "little:0/2 · big:0/1 · mega:0/1");
     }
 
     private static async Task<(int HeadCount, int RecompileCount, int LatestVersion, GiTurnReceipt[] RecentReceipts)> ResolveBrainGiAsync(
@@ -82,18 +62,13 @@ internal static class AspireAppObservatoryReader
         }
     }
 
-    private static async Task CollectConversationReceiptsAsync(AspireApp app, Dictionary<string, GiTurnReceipt> target, ILogger logger, CancellationToken ct)
+    private static Task CollectConversationReceiptsAsync(AspireApp app, Dictionary<string, GiTurnReceipt> target, ILogger logger, CancellationToken ct)
     {
-        if (app.TryGetContextClass(ChatDefaults.ShelfNeuronType) is null) { return; }
-        try
-        {
-            var view = (await app.AskBrainAsync<ChatConversationSnapshot>(new ReadChatConversation(ChatDefaults.MainThreadId), ct)).Signal.View;
-            foreach (var said in view.Entries.OfType<Said>())
-            {
-                if (said.GiReceipt is { } r && !target.ContainsKey(r.TurnId)) { target[r.TurnId] = r; }
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { app.LogOptionalSourceFailure(logger, "conversation", ex); }
+        _ = app;
+        _ = target;
+        _ = logger;
+        _ = ct;
+        return Task.CompletedTask;
     }
 
     private static async Task<(string ActiveReplica, string ReplicaStatus)> ResolveReplicaTelemetryAsync(AspireApp app, IConfiguration? configuration, ILogger logger)
@@ -122,18 +97,5 @@ internal static class AspireAppObservatoryReader
             return parts.Count > 0 ? (string.IsNullOrWhiteSpace(rawActive) ? "os-a" : rawActive.Trim().ToLowerInvariant(), string.Join(',', parts)) : ("Unavailable", "Unavailable");
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { app.LogOptionalSourceFailure(logger, "aspire-resources", ex); return ("Unavailable", "Unavailable"); }
-    }
-
-    private static async Task<(bool Reachable, bool Paused, bool TokenUnlocked, int ActivePods, string TiersSummary)> ResolveCiRunnersAsync(AspireApp app, ILogger logger, CancellationToken ct)
-    {
-        if (app.OptionalCiRunners() is not { } pool) { return (false, false, false, 0, "little:0/2 · big:0/1 · mega:0/1"); }
-        try
-        {
-            var snap = await pool.Status(ct);
-            var activePods = snap.Pods.Count(static p => p.State is CiRunnerPodState.RunningJob or CiRunnerPodState.Booting);
-            var tierParts = snap.Tiers.Select(static t => string.Create(CultureInfo.InvariantCulture, $"{t.Tier.ToString().ToLowerInvariant()}:{t.ActivePods}/{t.ConfiguredSlots}"));
-            return (snap.DaemonReachable, snap.Paused, snap.TokenUnlockedInRam, activePods, string.Join(" · ", tierParts));
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { app.LogOptionalSourceFailure(logger, "ci-runners", ex); return (false, false, false, 0, "little:0/2 · big:0/1 · mega:0/1"); }
     }
 }
