@@ -343,7 +343,7 @@ public interface ISoftware<TOptions> : ISoftware
     static virtual void ValidateOptions(OptionsBuilder<TOptions> options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        _ = options.ValidateDataAnnotations().ValidateOnStart();
+        _ = options.ValidateOnStart();
     }
 }
 
@@ -374,9 +374,7 @@ public static class SoftwareServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        var optionsBuilder = services
-            .AddOptions<TOptions>()
-            .Bind(configuration.GetSection(TSoftware.OptionsSection));
+        var optionsBuilder = services.AddOptions<TOptions>();
         TSoftware.ValidateOptions(optionsBuilder);
         return services.AddSoftware<TSoftware>(configuration);
     }

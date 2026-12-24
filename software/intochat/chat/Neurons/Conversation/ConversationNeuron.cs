@@ -14,8 +14,7 @@ internal sealed partial class ConversationNeuron(
     ISecretRedactor? redactor = null,
     TimeProvider? clock = null,
     IConversationTurnRunner? turnRunner = null,
-    ILogger<ConversationNeuron>? logger = null,
-    ILoggerFactory? loggerFactory = null)
+    ILogger<ConversationNeuron>? logger = null)
     : Neuron<ConversationState>
 {
     internal const int CurrentStateSchemaVersion = 1;
@@ -31,7 +30,7 @@ internal sealed partial class ConversationNeuron(
     internal Dictionary<string, GiTurnReceipt> PendingGiReceipts { get; } = new(StringComparer.Ordinal);
     internal ILogger Logger { get; } = (ILogger?)logger ?? NullLogger<ConversationNeuron>.Instance;
     internal IServiceProvider? Services => services;
-    internal TimeProvider Clock { get; } = clock ?? services?.GetService<TimeProvider>() ?? DefaultConversationClock.Instance;
+    internal TimeProvider Clock { get; } = clock ?? services?.GetService<TimeProvider>() ?? TimeProvider.System;
     internal ConversationId ConvId => ConversationSupport.ParseConvId(Id);
     internal ConversationSupport Sup => _sup ??= new(services, Context, Brain, Id, redactor, Clock, Logger);
     internal ConversationState StateValue => State;
@@ -39,14 +38,8 @@ internal sealed partial class ConversationNeuron(
     internal DigitalBrain.IBrain BrainValue => Brain;
     internal NeuronId NeuronIdValue => Id;
 
-    private IConversationTurnRunner? _defaultTurnRunner;
-
     private IConversationTurnRunner? ResolvedTurnRunner
-        => turnRunner
-            ?? services?.GetService<IConversationTurnRunner>()
-            ?? (services is not null
-                ? (_defaultTurnRunner ??= new IntoChat.Modules.AI.Agents.InoConversationTurnRunner(services, loggerFactory: loggerFactory))
-                : null);
+        => turnRunner ?? services?.GetService<IConversationTurnRunner>();
 
     private ChatThreadTurnCoordinator Coordinator => _coordinator ??= new(this);
     private ConversationTurnService TurnService => _turnService ??= new(this, Coordinator);

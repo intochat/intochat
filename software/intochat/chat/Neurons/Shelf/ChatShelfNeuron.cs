@@ -33,14 +33,7 @@ internal sealed partial class ChatShelfNeuron(
         RuntimeProtocol.Register(ChatJsonContext.Default);
     }
 
-    public static SoftwareAppPackage Bundle { get; } = new(
-        Name: ChatDefaults.AppName,
-        Version: "5.0.0",
-        Manifest: new SoftwareScreenSpec("Chat", "Chat with @Ino, friends, DMs, encrypted rooms, and voice/video calls.",
-            [], [], [], Icon: "message-square", Category: "Social", Dock: 1),
-        Spec: string.Empty,
-        Files: new Dictionary<string, string>(StringComparer.Ordinal),
-        CompiledType: typeof(ChatShelfNeuron).AssemblyQualifiedName);
+    public static SoftwareAppPackage Bundle => IntoChat.Software.IntoChat.Chat.ChatScreen.Bundle;
 
     internal ILogger Logger => logger;
     internal IServiceProvider? Services => services;

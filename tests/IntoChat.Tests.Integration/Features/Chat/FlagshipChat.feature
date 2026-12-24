@@ -36,3 +36,12 @@ Feature: Flagship IntoChat Chat Software
     And uninvited "mallory" is denied access to "alice"'s room "Design Review"
     When "alice" unfriends "bob"
     Then "bob" is denied access to "alice"'s room "Design Review"
+
+  Scenario: Editing and deleting messages preserves revision history without AI coupling
+    Given "alice" boots flagship ChatSoftware
+    When "alice" creates a chat session titled "Release Notes"
+    And "alice" sends "Draft v0.1 notes" in thread "Release Notes"
+    And "alice" edits message 1 in thread "Release Notes" to "Final v0.1 release notes"
+    Then message 1 in thread "Release Notes" says "Final v0.1 release notes"
+    When "alice" deletes message 1 in thread "Release Notes"
+    Then message 1 in thread "Release Notes" is marked deleted
