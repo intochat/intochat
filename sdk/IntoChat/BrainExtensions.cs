@@ -67,11 +67,4 @@ public static class BrainExtensions
             ? string.Equals(key, brain, StringComparison.Ordinal)
             : key.Length > brain.Length && key[brain.Length] == '/' && key.StartsWith(brain, StringComparison.Ordinal);
     }
-
-    private static IBrainContractBridge RequireBridge(IBrain brain)
-    {
-        ArgumentNullException.ThrowIfNull(brain);
-        return brain as IBrainContractBridge
-            ?? throw new NotSupportedException($"Brain '{brain.GetType().Name}' does not implement {nameof(IBrainContractBridge)}.");
-    }
 }
