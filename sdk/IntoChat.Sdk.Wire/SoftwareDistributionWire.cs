@@ -1,8 +1,8 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Sdk.Wire;
 
@@ -97,10 +97,9 @@ public static class SoftwareAllowanceToken
             throw new ArgumentException("Invalid SoftwareAllowanceClaims or lifetime exceeds 7 days.", nameof(claims));
         }
 
-        var headerBytes = JsonSerializer.SerializeToUtf8Bytes(
+        return CompactJws.Sign(
             new AllowanceJwsHeader("ES256", TokenType, claims.Issuer),
-            SoftwareWireJsonContext.Default.AllowanceJwsHeader);
-        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(
+            SoftwareWireJsonContext.Default.AllowanceJwsHeader,
             new AllowanceJwsPayload(
                 claims.Issuer,
                 claims.AccountId,
@@ -111,54 +110,40 @@ public static class SoftwareAllowanceToken
                 [.. claims.RevokedSoftwareVersions],
                 claims.Jti,
                 claims.ExpiresAt.ToUnixTimeSeconds()),
-            SoftwareWireJsonContext.Default.AllowanceJwsPayload);
-
-        var body = $"{Base64Url.EncodeToString(headerBytes)}.{Base64Url.EncodeToString(payloadBytes)}";
-        var sig = privateKey.SignData(Encoding.ASCII.GetBytes(body), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
-        return $"{body}.{Base64Url.EncodeToString(sig)}";
+            SoftwareWireJsonContext.Default.AllowanceJwsPayload,
+            privateKey);
     }
 
     public static SoftwareAllowanceClaims? Verify(string? token, Func<string, ECDsa?> resolveKey, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(resolveKey);
         ArgumentNullException.ThrowIfNull(clock);
-        if (string.IsNullOrWhiteSpace(token) || token.Length > MaxTokenLength) { return null; }
 
-        var parts = token.Split('.');
-        if (parts.Length != 3 || parts[0].Length == 0 || parts[1].Length == 0 || parts[2].Length == 0) { return null; }
-
-        try
-        {
-            var header = JsonSerializer.Deserialize(Base64Url.DecodeFromChars(parts[0]), SoftwareWireJsonContext.Default.AllowanceJwsHeader);
-            if (header is not { Alg: "ES256", Typ: TokenType } || string.IsNullOrWhiteSpace(header.Kid)) { return null; }
-            if (resolveKey(header.Kid) is not { } key) { return null; }
-
-            var sig = Base64Url.DecodeFromChars(parts[2]);
-            if (sig.Length != 64 || !key.VerifyData(Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}"), sig, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
-            {
-                return null;
-            }
-
-            var payload = JsonSerializer.Deserialize(Base64Url.DecodeFromChars(parts[1]), SoftwareWireJsonContext.Default.AllowanceJwsPayload);
-            if (payload is null || payload.Iss != header.Kid || payload.Exp is <= 0 or > 253_402_300_799) { return null; }
-
-            var claims = new SoftwareAllowanceClaims(
-                header.Kid,
-                payload.Sub ?? string.Empty,
-                payload.Org ?? string.Empty,
-                payload.Tier ?? "free",
-                payload.ClosedOrg,
-                payload.Allow ?? [],
-                payload.Revoke ?? [],
-                payload.Jti ?? string.Empty,
-                DateTimeOffset.FromUnixTimeSeconds(payload.Exp));
-
-            return IsValid(claims, clock.GetUtcNow()) ? claims : null;
-        }
-        catch (Exception ex) when (ex is FormatException or JsonException or ArgumentException or CryptographicException)
+        if (CompactJws.Verify(
+                token,
+                MaxTokenLength,
+                SoftwareWireJsonContext.Default.AllowanceJwsHeader,
+                SoftwareWireJsonContext.Default.AllowanceJwsPayload,
+                header => header is { Alg: "ES256", Typ: TokenType } && !string.IsNullOrWhiteSpace(header.Kid) ? resolveKey(header.Kid) : null)
+            is not var (header, payload))
         {
             return null;
         }
+
+        if (payload.Iss != header.Kid || payload.Exp is <= 0 or > 253_402_300_799) { return null; }
+
+        var claims = new SoftwareAllowanceClaims(
+            header.Kid!,
+            payload.Sub ?? string.Empty,
+            payload.Org ?? string.Empty,
+            payload.Tier ?? "free",
+            payload.ClosedOrg,
+            payload.Allow ?? [],
+            payload.Revoke ?? [],
+            payload.Jti ?? string.Empty,
+            DateTimeOffset.FromUnixTimeSeconds(payload.Exp));
+
+        return IsValid(claims, clock.GetUtcNow()) ? claims : null;
     }
 
     private static bool IsValid(SoftwareAllowanceClaims claims, DateTimeOffset now) =>

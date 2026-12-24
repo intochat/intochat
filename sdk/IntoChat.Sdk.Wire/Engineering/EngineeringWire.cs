@@ -2,6 +2,29 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Modules.Apps.Flows;
 
+namespace IntoChat.Modules.Apps.Flows
+{
+    [JsonConverter(typeof(JsonStringEnumConverter<EngineeringHarnessKind>))]
+    [GenerateSerializer, Alias("engineer.harness-kind")]
+    public enum EngineeringHarnessKind
+    {
+        InoNative = 0,
+        ClaudeCli = 1,
+        CodexCli = 2,
+    }
+
+    public sealed record EngineerVerificationReceipt(
+        string CommitSha,
+        string? PullRequestUrl,
+        string? PushedRef,
+        bool BuildVerified,
+        bool LiveVerified,
+        string? CandidateHostKind = null,
+        string? VerificationSummary = null,
+        bool SelfReviewPassed = false,
+        string? SelfReviewSummary = null);
+}
+
 namespace IntoChat.Modules.Devices
 {
     [GenerateSerializer, Alias("devices.compute.engineering-request")]
