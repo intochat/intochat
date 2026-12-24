@@ -223,19 +223,11 @@ public sealed record FailChatReply(string ThreadId, string ReplyId, string Error
 [Signal("chat.relay.invite")]
 public sealed record RelayChatInvite(NeuronId Thread, string? Title = null, ThreadKind? Kind = null) : Signal;
 
-[Signal("chat.relay.conversation-invite")]
-public sealed record RelayChatConversationInvite(ConversationInvite Invite) : Signal;
-
 [Signal("chat.relay.changed")]
 public sealed record RelayChatRevisionChanged(NeuronId Thread, long Revision, string? Preview = null) : Signal;
 
 [Signal("chat.relay.removed")]
 public sealed record RelayChatRemoved(NeuronId Thread) : Signal;
-
-[Signal("chat.relay.call-activity")]
-public sealed record RelayChatCallActivity(
-    NeuronId Thread, string RoomId, bool Active, bool VideoEnabled = false,
-    string? HostBrain = null, string? CallerName = null) : Signal;
 
 [Signal("chat.ack")]
 public sealed record ChatAck(

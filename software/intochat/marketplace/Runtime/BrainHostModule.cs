@@ -40,7 +40,7 @@ public sealed class BrainHostModule : ISoftware
         Connectors = [.. AIModule.Connectors, .. WebHosting.Connectors],
         Screens =
         [
-            new(typeof(ChatShelfNeuron), ChatDefaults.ShelfNeuronType, ChatDefaults.AppName, "Chat", "Chat with @Ino, friends, DMs, encrypted rooms, and voice/video calls.", "message-square", "Social", 1, 0, false, static () => ChatShelfNeuron.Bundle),
+            new(typeof(IntoChat.Software.IntoChat.Chat.ChatScreen), "app.chat", ChatDefaults.AppName, "Chat", "Chat with @Ino, friends, DMs, encrypted rooms, and voice/video calls.", "message-square", "Social", 1, 0, false, static () => IntoChat.Software.IntoChat.Chat.ChatScreen.Bundle),
             new(typeof(IntoChat.Apps.DevUI.DevUiApp), "app.devui", "devui", "DevUI", "", "terminal", "Developer", null, 1, false, static () => IntoChat.Apps.DevUI.DevUiApp.Bundle),
             new(typeof(IntoChat.Apps.Gallery.GalleryApp), "app.gallery", "gallery", "UI Kit", "", "layout-grid", "Developer", null, 0, false, static () => IntoChat.Apps.Gallery.GalleryApp.Bundle),
             new(typeof(IntoChat.Modules.Linear.Screens.LinearApp), "app.linear", "linear", "Linear", "", "list-checks", "Business", null, 0, false, static () => IntoChat.Modules.Linear.Screens.LinearApp.Bundle),

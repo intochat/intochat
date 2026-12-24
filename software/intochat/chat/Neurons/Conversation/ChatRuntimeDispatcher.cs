@@ -6,20 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.AI.Conversations;
 
-internal sealed record AgentTurnRequest(
-    string AgentHandle,
-    string ConversationKey,
-    string UserMessage,
-    string? MessageId = null,
-    bool IsWatchdogFallback = false,
-    string? ModelId = null,
-    string? OriginPersonAccount = null);
-
-internal sealed record AgentTurnOutcome(
-    bool Succeeded,
-    string? ReplyMessageId = null,
-    string? Error = null);
-
 internal static class ChatRuntimeDispatcher
 {
     private static readonly ConcurrentDictionary<NeuronId, SemaphoreSlim> LocalMounts = new();

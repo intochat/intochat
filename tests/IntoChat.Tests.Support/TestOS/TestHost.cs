@@ -8,6 +8,8 @@ using IntoChat.Kernel;
 using IntoChat.Neurons;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Runtime;
+using IntoChat.Software;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
@@ -21,6 +23,7 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
     private readonly ConcurrentDictionary<NeuronId, byte> _trackedNeurons = new();
     private readonly List<Assembly> _pendingAssemblies = [];
     private readonly List<(string NeuronType, Type ClrType)> _pendingNeurons = [];
+    private readonly List<SoftwareDescriptor> _mountedSoftware = [];
     private readonly ConcurrentQueue<Exception> _failures = new();
     private ServiceProvider? _ownedProvider;
     private IServiceProvider? _effectiveServices;
@@ -44,6 +47,7 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
             .AddSingleton<ISignalStream>(_journaledSignals)
             .AddSingleton(Signals)
             .AddSingleton<Func<BrainId, IBrain>>(ForBrain)
+            .AddSingleton<DefaultBrainTopologyInitializer>()
             .AddNeuronProxies();
         _serviceCollection.Replace(ServiceDescriptor.Singleton(_ =>
         {
@@ -131,6 +135,45 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
     {
         ArgumentNullException.ThrowIfNull(fakes);
         return WithServices(fakes.Apply);
+    }
+
+    public IReadOnlyList<SoftwareDescriptor> InstalledSoftware => _mountedSoftware;
+
+    public TestHost WithSoftware<TSoftware>() where TSoftware : ISoftware
+    {
+        var descriptor = TSoftware.Descriptor;
+        if (_mountedSoftware.Any(d => d.Id == descriptor.Id))
+        {
+            return this;
+        }
+
+        _mountedSoftware.Add(descriptor);
+        foreach (var neuronType in descriptor.NeuronTypes)
+        {
+            _ = Register(neuronType);
+        }
+
+        foreach (var screen in descriptor.Screens)
+        {
+            _ = Register(screen.ScreenType, screen.NeuronType);
+        }
+
+        if (descriptor.NeuronTypes.Count == 0 && descriptor.Screens.Count == 0)
+        {
+            _ = RegisterAssembly(typeof(TSoftware).Assembly);
+        }
+
+        foreach (var seed in descriptor.TopologySeeds)
+        {
+            _ = WithServices(services => services.TryAddEnumerable(ServiceDescriptor.Singleton<IBrainTopologySeed>(seed)));
+        }
+
+        if (descriptor.ConfigureServicesAction is { } configure)
+        {
+            _ = WithServices(services => configure(services, new ConfigurationBuilder().Build()));
+        }
+
+        return this;
     }
 
     public TestHost WithModule<TModule>() where TModule : class

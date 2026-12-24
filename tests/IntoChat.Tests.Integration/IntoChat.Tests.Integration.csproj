@@ -12,6 +12,7 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.Orleans.TestingHost" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="Reqnroll.xunit.v3" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="Modules/Catalog/FeatureFixture/**" />

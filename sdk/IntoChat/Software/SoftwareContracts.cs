@@ -1,12 +1,16 @@
+using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Host.Runtime;
 using IntoChat.Modules;
 using IntoChat.Modules.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software;
 
@@ -172,6 +176,12 @@ public sealed record SoftwareDescriptor(
     public Action<IServiceCollection, IConfiguration>? ConfigureServicesAction { get; init; }
 
     [JsonIgnore]
+    public IReadOnlyList<Type> NeuronTypes { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<IBrainTopologySeed> TopologySeeds { get; init; } = [];
+
+    [JsonIgnore]
     public IReadOnlyList<ScreenDescriptor> Screens { get; init; } = [];
 
     [JsonIgnore]
@@ -310,53 +320,11 @@ public interface IBrainSoftware
 
 public sealed record SettingsNavigationRequested(string Route) : Signal;
 
-public interface ISoftwareContext
-{
-    BrainId BrainId { get; }
-
-    IBrain Brain { get; }
-
-    IServiceCollection Services { get; }
-
-    ISoftwareContext Neuron(Func<BrainId, INeuron> factory);
-
-    ISoftwareContext Neuron(Func<BrainId, IServiceProvider, INeuron> factory)
-        => Neuron(brainId => throw new NotSupportedException("Use an ISoftwareContext host that binds IServiceProvider."));
-
-    ISoftwareContext Synapse(ISynapse synapse);
-
-    ISoftwareContext Behavior(Func<IBrain, CancellationToken, Task> behavior);
-
-    ISoftwareContext ProvideCapability<TCapability, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
-        where TCapability : class
-        where TImplementation : class, TCapability;
-
-    ISoftwareContext ProvideCapability<TCapability>(TCapability instance)
-        where TCapability : class;
-}
-
-public interface ISoftwareStateProvider
-{
-    string ProviderId { get; }
-
-    ValueTask<byte[]?> ReadAsync(SoftwareId owner, string key, CancellationToken ct = default);
-
-    ValueTask WriteAsync(SoftwareId owner, string key, ReadOnlyMemory<byte> payload, CancellationToken ct = default);
-
-    ValueTask<bool> DeleteAsync(SoftwareId owner, string key, CancellationToken ct = default);
-
-    ValueTask<IReadOnlyList<string>> ListKeysAsync(SoftwareId owner, string? prefix = null, CancellationToken ct = default);
-}
-
 public interface ISoftware
 {
     static abstract SoftwareDescriptor Descriptor { get; }
 
     static virtual SoftwareDescriptor Manifest => TFallbackDescriptor();
-
-    static virtual void Mount(ISoftwareContext context)
-    {
-    }
 
     static virtual void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -364,6 +332,54 @@ public interface ISoftware
 
     private static SoftwareDescriptor TFallbackDescriptor()
         => throw new NotSupportedException("Access TSoftware.Descriptor statically.");
+}
+
+public interface ISoftware<TOptions> : ISoftware
+    where TOptions : class, new()
+{
+    static virtual string OptionsSection
+        => $"IntoChatOS:Modules:{typeof(TOptions).Name.Replace("Options", string.Empty, StringComparison.Ordinal).ToLowerInvariant()}:Options";
+
+    static virtual void ValidateOptions(OptionsBuilder<TOptions> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _ = options.ValidateDataAnnotations().ValidateOnStart();
+    }
+}
+
+public static class SoftwareServiceCollectionExtensions
+{
+    public static IServiceCollection AddSoftware<TSoftware>(this IServiceCollection services, IConfiguration configuration)
+        where TSoftware : ISoftware
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var descriptor = TSoftware.Descriptor;
+        services.AddSingleton(descriptor);
+        foreach (var seed in descriptor.TopologySeeds)
+        {
+            services.TryAddEnumerable(ServiceDescriptor.Singleton(typeof(IBrainTopologySeed), seed));
+        }
+
+        TSoftware.ConfigureServices(services, configuration);
+        descriptor.ConfigureServices(services, configuration);
+        return services;
+    }
+
+    public static IServiceCollection AddSoftware<TSoftware, TOptions>(this IServiceCollection services, IConfiguration configuration)
+        where TSoftware : ISoftware<TOptions>
+        where TOptions : class, new()
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var optionsBuilder = services
+            .AddOptions<TOptions>()
+            .Bind(configuration.GetSection(TSoftware.OptionsSection));
+        TSoftware.ValidateOptions(optionsBuilder);
+        return services.AddSoftware<TSoftware>(configuration);
+    }
 }
 
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
