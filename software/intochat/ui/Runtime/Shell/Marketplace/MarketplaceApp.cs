@@ -25,7 +25,6 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
     private readonly IGrainFactory? _grains;
     private readonly ICapabilitySatisfaction? _satisfaction;
     private readonly IEnumerable<BuiltInSkillRegistration>? _shippedSkills;
-    private readonly TimeProvider _clock;
     private readonly AppInstaller? _appInstaller;
 
     [ActivatorUtilitiesConstructor]
@@ -41,7 +40,7 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
         _grains = grains;
         _satisfaction = satisfaction;
         _shippedSkills = shippedSkills;
-        _clock = clock ?? TimeProvider.System;
+        _ = clock;
         _appInstaller = appInstaller;
     }
 

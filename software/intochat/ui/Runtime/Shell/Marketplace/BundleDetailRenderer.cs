@@ -107,7 +107,7 @@ internal static class BundleDetailRenderer
     {
         var m = bundle.Manifest;
         var cert = bundle.EvalCertificate;
-        var sharedCount = state.SharedSkillCards?.Count(c => string.Equals(c.SkillId, m.SkillId, StringComparison.OrdinalIgnoreCase)) ?? 0;
+        var sharedCount = 0;
         var devActions = new List<Node>();
         if (isInstalled && isMicroModel && !isInhibited)
         {

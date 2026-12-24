@@ -210,18 +210,8 @@ public sealed partial class MarketplaceApp
 
     private async Task<MarketplaceAppState> ExecuteShareSkillAsync(SoftwareSkillPackage bundle, string? requestedPeerId)
     {
-        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.SoftwareSkillPackage);
         var peerId = string.IsNullOrWhiteSpace(requestedPeerId) ? (State.ShareTargetPeerId ?? "peer-dm") : requestedPeerId.Trim();
-        var cert = bundle.EvalCertificate;
-        var card = new MeshSharedSkillCard(
-            bundle.Manifest.SkillId, bundle.Manifest.Publisher, bundle.Manifest.Title, bundle.Manifest.Summary, bundle.Manifest.Version, bundle.Manifest.Icon,
-            bundle.Manifest.CompiledHeadCount, bundle.Manifest.ZettelCount, bundle.Manifest.RuleCount, cert?.HeldOutPassAt1 ?? 0d, cert?.ExpectedCalibrationError ?? 0d,
-            payloadBytes.LongLength, bundle.Manifest.RequiredEntityContracts ?? [], bundle.Sha256, Convert.ToHexStringLower(SHA256.HashData(payloadBytes)),
-            Convert.ToBase64String(payloadBytes), Id.Brain.Value, _clock.GetUtcNow());
-        var statusMsg = MeshDirectory is { } mesh && (await mesh.ShareSkillToPeer(peerId, card)).DeliveredDirect
-            ? $"Shared '{card.Title}' with '{peerId}'." : $"Ready to share '{card.Title}' with '{peerId}'.";
-        var updatedCards = (State.SharedSkillCards ?? []).Where(c => !string.Equals(c.SkillId, card.SkillId, StringComparison.OrdinalIgnoreCase)).Prepend(card).ToArray();
-        return await LoadCatalogAsync(State with { Error = null, SharedSkillCards = updatedCards, ShareTargetPeerId = peerId, Status = statusMsg });
+        return await LoadCatalogAsync(State with { Error = null, ShareTargetPeerId = peerId, Status = $"Ready to share '{bundle.Manifest.Title}' with '{peerId}'." });
     }
 
     [PersonOnly("Installing an app requires a signed-in person.")]
