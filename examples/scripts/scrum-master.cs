@@ -1,13 +1,14 @@
 #:project ../../sdk/IntoChat.Client/IntoChat.Client.csproj
-#:project ../../software/IntoChat.Software.csproj
+#:project ../../software/relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj
+#:project ../../software/intochat/chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj
+#:project ../../software/intochat/ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj
 #:property PublishAot=false
 using System.Text;
 using DigitalBrain;
 using IntoChat.Chat;
 using IntoChat.Client;
+using IntoChat.Contracts;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.Behaviors;
-using IntoChat.Modules.Linear.Signals;
 using IntoChat.Modules.RelateDb;
 
 // Scrum Master skill: keeps Linear issues and [:BLOCKS] relationships synced into RelateDB (Cypher 25),
@@ -39,8 +40,7 @@ await foreach (var e in brain.On(typeof(LinearIssueCreated), typeof(LinearIssueU
                     model,
                     toolSources: ["connection/mcp/linear"]);
 
-            var threadKey = ChatDefaults.KeyOf(msg.ConversationId);
-            await ((IBrain)brain).SendAsync(new PostChatNote(threadKey, reply, $"scrum-{msg.EntryId}"));
+            await ((IBrain)brain).SendAsync(new PostChatNote(msg.ConversationId, reply, $"scrum-{msg.EntryId}"));
             Console.WriteLine($"replied to {msg.ConversationId}/{msg.EntryId}");
             break;
     }
@@ -181,3 +181,28 @@ static async Task<string> BuildGraphContextAsync(IRelateGraph graph)
 
     return sb.ToString();
 }
+
+[IntoChat.Signal("linear.issue.created")]
+internal sealed record LinearIssueCreated(
+    string Identifier,
+    string IssueId,
+    string? Title,
+    string? Status,
+    string? Assignee,
+    string? Team,
+    string? Url,
+    string? Version,
+    string[]? Blocks = null,
+    string[]? BlockedBy = null) : Signal;
+
+[IntoChat.Signal("linear.issue.updated")]
+internal sealed record LinearIssueUpdated(string Identifier, string IssueId, string? Status = null) : Signal;
+
+[IntoChat.Signal("linear.comment.added")]
+internal sealed record LinearCommentAdded(string Identifier, string CommentId, string? Author = null, string? Url = null) : Signal;
+
+[IntoChat.Signal("behavior.agent-request-routed")]
+internal sealed record AgentRequestRouted(string ConversationId, string EntryId, string TargetHandle, string Text) : Signal;
+
+[IntoChat.Signal("chat.post-note")]
+internal sealed record PostChatNote(string ConversationId, string Text, string? IdempotencyKey = null) : Signal;

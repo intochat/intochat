@@ -25,6 +25,7 @@
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Client/IntoChat.Client.csproj" />
     <ProjectReference Include="../../os/IntoChat.OS/IntoChat.OS.csproj" />
+    <ProjectReference Include="../../os/IntoChat.Sandbox/IntoChat.Sandbox.csproj" />
     <ProjectReference Include="../../software/IntoChat.Software.csproj" />
     <ProjectReference Include="../../tools/IntoChat.Aspire/IntoChat.Aspire.csproj" />
     <ProjectReference Include="../IntoChat.Tests.Support/IntoChat.Tests.Support.csproj" />

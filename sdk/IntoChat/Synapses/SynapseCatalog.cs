@@ -4,7 +4,7 @@ namespace IntoChat.Units;
 
 public sealed class SynapseCatalog
 {
-    private const BindingFlags AllMethods = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+    public static SynapseCatalog Empty { get; } = new(new Dictionary<string, Type>(StringComparer.Ordinal), []);
 
     private SynapseCatalog(IReadOnlyDictionary<string, Type> states, IReadOnlyList<SynapseDescriptor> synapses)
     {
@@ -16,14 +16,26 @@ public sealed class SynapseCatalog
 
     public IReadOnlyList<SynapseDescriptor> Synapses { get; }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Synapse state records and [Synapse] methods are preserved at compile time by AotPreservationGenerator.")]
+    public static SynapseCatalog From(IReadOnlyDictionary<string, Type> states, IReadOnlyList<SynapseDescriptor> synapses)
+    {
+        ArgumentNullException.ThrowIfNull(states);
+        ArgumentNullException.ThrowIfNull(synapses);
+        return new SynapseCatalog(
+            new Dictionary<string, Type>(states, StringComparer.Ordinal),
+            [.. synapses]);
+    }
+
     public static SynapseCatalog Scan(params Assembly[] assemblies)
     {
         ArgumentNullException.ThrowIfNull(assemblies);
-        return Build(assemblies.SelectMany(a => a.GetTypes()), strictStates: false);
+        return Empty;
     }
 
-    internal static SynapseCatalog Scan(IEnumerable<Type> candidates) => Build(candidates, strictStates: true);
+    internal static SynapseCatalog Scan(IEnumerable<Type> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        return Empty;
+    }
 
     public IReadOnlyList<SynapseDescriptor> For(string stateAlias) =>
         [.. Synapses.Where(d => string.Equals(d.StateAlias, stateAlias, StringComparison.Ordinal))];
@@ -78,40 +90,6 @@ public sealed class SynapseCatalog
 
         return kept.Merge(other);
     }
-
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Synapse state records and [Synapse] methods are preserved at compile time by AotPreservationGenerator.")]
-    private static SynapseCatalog Build(IEnumerable<Type> types, bool strictStates)
-    {
-        var all = types.ToList();
-        var states = new Dictionary<string, Type>(StringComparer.Ordinal);
-        foreach (var type in all)
-        {
-            if (type.GetCustomAttribute<StateAttribute>() is { } state && !states.TryAdd(state.Alias, type))
-            {
-                throw Duplicate(state.Alias, states[state.Alias], type);
-            }
-        }
-
-        var methods = all
-            .SelectMany(t => t.GetMethods(AllMethods).Where(m => m.IsDefined(typeof(SynapseAttribute), false)).OrderBy(m => m.MetadataToken))
-            .ToList();
-
-        var used = methods.Select(m => m.GetCustomAttribute<SynapseAttribute>()!.State).ToHashSet(StringComparer.Ordinal);
-        foreach (var (alias, type) in states)
-        {
-            if ((strictStates || used.Contains(alias)) && !CreatableEmpty(type))
-            {
-                throw new SynapseShapeException($"{type.FullName}: state record '{alias}' needs a public parameterless constructor (optional constructor parameters do not count).");
-            }
-        }
-
-        var synapses = methods.Select(m => SynapseShape.Of(m, states)).ToList();
-        return new SynapseCatalog(states, synapses);
-    }
-
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Synapse state records and their parameterless constructors are preserved by AotPreservationGenerator.")]
-    private static bool CreatableEmpty(Type type) =>
-        type.GetConstructor(Type.EmptyTypes) is not null;
 
     private static SynapseShapeException Duplicate(string alias, Type first, Type second) =>
         new($"State alias '{alias}' is declared by both {first.FullName} and {second.FullName}.");

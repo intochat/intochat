@@ -1,10 +1,10 @@
 #:project ../../sdk/IntoChat.Client/IntoChat.Client.csproj
-#:project ../../software/IntoChat.Software.csproj
+#:project ../../software/intochat/ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj
 #:property PublishAot=false
+using DigitalBrain;
 using IntoChat.Client;
+using IntoChat.Contracts;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.Microsoft.GitHub;
-using IntoChat.Modules.Microsoft.GitHub.Signals;
 
 // When a pull request opens, gets a new push, or becomes ready for review, an agent reviews its diff and posts once per head commit.
 var repositoryFilter = Environment.GetEnvironmentVariable("REVIEW_REPOSITORY") ?? "";              // "" = every approved repository
@@ -23,7 +23,7 @@ await foreach (var e in brain.On<GitHubPrOpened, GitHubPrSynchronized, GitHubPrR
     if (string.IsNullOrEmpty(repository) || isDraft) { continue; }
     if (repositoryFilter.Length > 0 && !string.Equals(repository, repositoryFilter, StringComparison.OrdinalIgnoreCase)) { continue; }
 
-    var pr = brain.Get<IGitHubPullRequest>(GitHubPullRequestKey.Of(repository, number));
+    var pr = brain.Get<IGitHubPullRequest>($"{repository}#{number}");
     var current = await pr.State();
     if (!current.IsOpen || current.IsDraft || current.HeadSha != headSha) { continue; }          // closed, draft, or a newer push will come
 
@@ -35,4 +35,27 @@ await foreach (var e in brain.On<GitHubPrOpened, GitHubPrSynchronized, GitHubPrR
         .Ask("You review pull requests. List concrete problems in the diff, most important first. Be brief.", $"#{number} {current.Title}\n\n{diff}", model);
     await pr.SubmitReview(GitHubReviewVerdict.Comment, $"{review}\n\n{mark}");
     Console.WriteLine($"reviewed #{number} at {current.HeadSha[..7]}");
+}
+
+[IntoChat.Signal("github.pr.opened")]
+internal sealed record GitHubPrOpened(string Repository, int Number, string HeadSha, bool IsDraft) : Signal;
+
+[IntoChat.Signal("github.pr.synchronized")]
+internal sealed record GitHubPrSynchronized(string Repository, int Number, string HeadSha, bool IsDraft) : Signal;
+
+[IntoChat.Signal("github.pr.ready-for-review")]
+internal sealed record GitHubPrReadyForReview(string Repository, int Number, string HeadSha) : Signal;
+
+internal sealed record GitHubReviewItem(string Body);
+
+internal sealed record GitHubPullRequestState(string RepositoryId, string Title, string HeadSha, bool IsOpen, bool IsDraft, GitHubReviewItem[] Reviews);
+
+internal enum GitHubReviewVerdict { Comment, Approve, RequestChanges }
+
+[NeuronAlias("github.pull-request"), DefaultNeuronType("github.pull-request")]
+internal interface IGitHubPullRequest
+{
+    Task<GitHubPullRequestState> State(CancellationToken ct = default);
+    Task<string> Diff(CancellationToken ct = default);
+    Task SubmitReview(GitHubReviewVerdict verdict, string body, CancellationToken ct = default);
 }
