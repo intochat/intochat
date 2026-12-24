@@ -151,7 +151,9 @@ public sealed partial class NamespacePurityFacts
 
         foreach (var bad in forbidden)
         {
-            Assert.DoesNotContain(referenced, r => r.StartsWith(bad, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(referenced, r => string.Equals(bad, "Microsoft.Extensions.AI", StringComparison.OrdinalIgnoreCase)
+                ? string.Equals(r, bad, StringComparison.OrdinalIgnoreCase)
+                : r.StartsWith(bad, StringComparison.OrdinalIgnoreCase));
         }
     }
 
@@ -214,9 +216,16 @@ public sealed partial class NamespacePurityFacts
             "Npgsql",
             "Microsoft.Data.Sqlite",
             "Ambystech.Relate",
+            "Microsoft.Extensions.AI",
             "IntoChat.Persistence",
             "IntoChat.BrainHost",
             "IntoChat.Software",
+            "IntoChat.Data",
+            "IntoChat.Chat",
+            "IntoChat.Memory",
+            "IntoChat.ShellApps",
+            "IntoChat.Knowledge",
+            "IntoChat.Ino",
             "IntoChat.Worker",
             "IntoChat.Aspire",
             "Microsoft.Playwright",
@@ -225,8 +234,95 @@ public sealed partial class NamespacePurityFacts
 
         foreach (var bad in forbidden)
         {
-            Assert.DoesNotContain(referenced, r => r.StartsWith(bad, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(referenced, r => string.Equals(bad, "Microsoft.Extensions.AI", StringComparison.OrdinalIgnoreCase)
+                ? string.Equals(r, bad, StringComparison.OrdinalIgnoreCase)
+                : r.StartsWith(bad, StringComparison.OrdinalIgnoreCase));
         }
+
+        // os/IntoChat.OS must have zero InternalsVisibleTo pointing to software assemblies.
+        var ivtTargets = osAssembly.GetCustomAttributes<System.Runtime.CompilerServices.InternalsVisibleToAttribute>()
+            .Select(static a => a.AssemblyName)
+            .ToList();
+        string[] forbiddenIvt =
+        [
+            "IntoChat.Software",
+            "IntoChat.Data",
+            "IntoChat.Chat",
+            "IntoChat.Memory",
+            "IntoChat.ShellApps",
+            "IntoChat.Knowledge",
+            "IntoChat.Ino",
+        ];
+        foreach (var bad in forbiddenIvt)
+        {
+            Assert.DoesNotContain(ivtTargets, t => t.StartsWith(bad, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Fact]
+    public void KernelHasZeroRoslynOrAppLoadContextAndSupportsNativeAot()
+    {
+        var kernelAssembly = typeof(IntoChat.Kernel.RuntimeModules).Assembly;
+        var referenced = kernelAssembly.GetReferencedAssemblies()
+            .Select(static r => r.Name ?? string.Empty)
+            .ToList();
+
+        Assert.DoesNotContain(referenced, r => r.StartsWith("Microsoft.CodeAnalysis", StringComparison.OrdinalIgnoreCase));
+
+        var root = FindRepoRoot();
+        var kernelDir = Path.Combine(root, "os", "IntoChat.Kernel");
+        var appLoadContextHits = Directory.EnumerateFiles(kernelDir, "*.cs", SearchOption.AllDirectories)
+            .Where(static p => !IsBuildArtifact(p))
+            .Where(static p => File.ReadAllText(p).Contains("AppLoadContext", StringComparison.Ordinal))
+            .Select(p => Path.GetRelativePath(root, p))
+            .ToList();
+        Assert.True(appLoadContextHits.Count == 0, "os/IntoChat.Kernel must not reference AppLoadContext:\n" + string.Join('\n', appLoadContextHits));
+
+        var kernelCsproj = File.ReadAllText(Path.Combine(kernelDir, "IntoChat.Kernel.csproj"));
+        Assert.Contains("<IsAotCompatible>true</IsAotCompatible>", kernelCsproj, StringComparison.Ordinal);
+        Assert.Contains("<PublishAot>true</PublishAot>", kernelCsproj, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SdkAssemblyHasZeroEngineAiOsHostOrKernelReferences()
+    {
+        var sdkAssembly = typeof(ISoftware).Assembly;
+        var referenced = sdkAssembly.GetReferencedAssemblies()
+            .Select(static r => r.Name ?? string.Empty)
+            .ToList();
+
+        string[] forbidden =
+        [
+            "DigitalBrain.Engine",
+            "DigitalBrain.Runtime.Orleans",
+            "Microsoft.Extensions.AI",
+            "IntoChat.OS",
+            "IntoChat.Kernel",
+            "IntoChat.Host",
+            "Npgsql",
+            "Ambystech.Relate",
+        ];
+
+        foreach (var bad in forbidden)
+        {
+            Assert.DoesNotContain(referenced, r => string.Equals(bad, "Microsoft.Extensions.AI", StringComparison.OrdinalIgnoreCase)
+                ? string.Equals(r, bad, StringComparison.OrdinalIgnoreCase)
+                : r.StartsWith(bad, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Fact]
+    public void OsLayerContainsZeroHardcodedIntoChatUiScreenStrings()
+    {
+        var root = FindRepoRoot();
+        var osDir = Path.Combine(root, "os");
+        var hits = Directory.EnumerateFiles(osDir, "*.cs", SearchOption.AllDirectories)
+            .Where(static p => !IsBuildArtifact(p))
+            .Where(static p => File.ReadAllText(p).Contains("IntoChat.UI.IScreen", StringComparison.Ordinal))
+            .Select(p => Path.GetRelativePath(root, p))
+            .ToList();
+
+        Assert.True(hits.Count == 0, "os/* must not contain hardcoded \"IntoChat.UI.IScreen\" strings:\n" + string.Join('\n', hits));
     }
 
     [Fact]
