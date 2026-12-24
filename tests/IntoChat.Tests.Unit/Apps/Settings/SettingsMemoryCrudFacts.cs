@@ -16,7 +16,7 @@ public sealed class SettingsMemoryCrudFacts
     private static async Task<InstalledApp<SettingsApp>> OpenMemorySettingsAsync(TestHost os)
     {
         os.RegisterSettingsSubScreens()
-          .Register(typeof(IntoChat.Modules.AI.AIModule).Assembly)
+          .Register(typeof(IntoChat.Modules.AI.InoSoftware).Assembly)
           .Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var settings = await os.Install<SettingsApp>();
         await settings.Request("navigate", new SettingsNavigate("apps", "memory"));

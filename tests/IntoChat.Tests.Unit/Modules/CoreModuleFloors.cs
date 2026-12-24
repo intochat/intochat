@@ -2,7 +2,7 @@ using IntoChat.Testing;
 
 namespace IntoChat.Tests.Unit.Modules;
 
-public sealed class AIModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.AI.AIModule>;
+public sealed class AIModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.AI.InoSoftware>;
 
 public sealed class AspireModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Aspire.AspireModule>;
 
@@ -14,7 +14,7 @@ public sealed class InfrastructureModuleOnTestHost : ModuleOnTestHostFacts<IntoC
 
 public sealed class MediaModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.AI.Media.MediaModule>;
 
-public sealed class MeshModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Mesh.MeshModule>;
+public sealed class MeshSoftwareOnTestHost : ModuleOnTestHostFacts<IntoChat.Mesh.MeshSoftware>;
 
 public sealed class ShellModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Apps.ShellModule>;
 

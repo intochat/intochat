@@ -100,11 +100,11 @@ public sealed class ProviderEndpointHttpFacts
         services.AddOptions<AiRuntimeOptions>();
         if (withModule)
         {
-            AIModule.ConfigureServices(services, configuration);
+            InoSoftware.ConfigureServices(services, configuration);
         }
         else
         {
-            AIModule.RegisterAiClientDefaults(services);
+            InoSoftware.RegisterAiClientDefaults(services);
         }
 
         return services.BuildServiceProvider();

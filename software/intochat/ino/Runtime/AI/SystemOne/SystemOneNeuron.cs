@@ -96,7 +96,7 @@ internal sealed partial class SystemOneNeuron(
             return (VennModelName, 0, 0);
         }
 
-        using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
+        using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(InoSoftware.ModuleName, Id.Brain));
         var escalatedRequest = new SystemOneRequest(enrichedState, abstained);
         var escalated = client is not null && await client.IsReadyAsync(ct).ConfigureAwait(true)
             ? await client.Ask(escalatedRequest, ct).ConfigureAwait(true)

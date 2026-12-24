@@ -145,7 +145,7 @@ internal sealed class LiveKitSessionRunner(
 
         if (_conversation is { } conv && !active.SuppressSummary)
         {
-            using var scope = edge.Enter(_sessionCaller ?? edge.Module(AIModule.ModuleName, hostBrain));
+            using var scope = edge.Enter(_sessionCaller ?? edge.Module(InoSoftware.ModuleName, hostBrain));
             var hostAccount = _sessionCaller?.For?.Account ?? hostBrain.Value;
             await CallSummaryRecorder.PostLiveKitSummaryAsync(
                 conv, hostBrain, roomId, conversationId, videoEnabled, host.AgentDisplayName,

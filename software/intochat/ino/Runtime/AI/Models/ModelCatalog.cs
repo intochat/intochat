@@ -233,7 +233,7 @@ public sealed class ModelCatalog
         try
         {
             var edge = _services.GetService<CallerAuthority>();
-            using var own = edge?.Enter(edge.Module(AIModule.ModuleName, new BrainId(brainId)));
+            using var own = edge?.Enter(edge.Module(InoSoftware.ModuleName, new BrainId(brainId)));
             return await proxies.Get<IUserSettings>(IUserSettings.Key(new BrainId(brainId))).Read().ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "User settings for brain '{BrainId}' are unavailable; skipping person role override.", brainId); return null; }

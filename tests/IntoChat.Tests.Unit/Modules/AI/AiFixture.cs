@@ -18,7 +18,7 @@ public sealed class AiFixture : IAsyncDisposable
         services.AddSingleton<IntoChat.Modules.AI.Models.IModelInference>(Inference);
         services.AddSingleton<IntoChat.Modules.AI.Memory.IMemoryEmbedder>(new IntoChat.Modules.AI.Memory.HybridMemoryEmbedder());
         var os = TestHost.Local(options => options.Services = services.BuildServiceProvider());
-        os.Register(typeof(AIModule).Assembly);
+        os.Register(typeof(InoSoftware).Assembly);
         return os;
     }
 

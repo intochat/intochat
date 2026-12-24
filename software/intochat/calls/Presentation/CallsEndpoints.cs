@@ -32,7 +32,7 @@ internal static class CallsEndpoints
     private static async Task<IResult> HandleJoinAsync(
         HttpContext http, JoinCallHandler handler, INeuronProxies brains, ILoggerFactory loggerFactory, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         JoinCallRequest? req;
         try { req = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.JoinCallRequest, ct).ConfigureAwait(false); }
         catch (JsonException) { return BadError("Invalid JSON body."); }
@@ -83,7 +83,7 @@ internal static class CallsEndpoints
 
     private static async Task<IResult> HandleAssistantAsync(HttpContext http, JoinCallHandler handler, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         var req = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.SummonInoRequest, ct).ConfigureAwait(false);
         if (req is null || string.IsNullOrWhiteSpace(req.RoomId)) { return BadError("roomId is required."); }
         if (!CallTargetResolver.TryResolveHostBrain(req.HostBrain, caller.Brain, out var callHost)) { return BadError("Invalid hostBrain."); }
@@ -102,7 +102,7 @@ internal static class CallsEndpoints
     private static async Task<IResult> HandleLeaveAsync(
         HttpContext http, JoinCallHandler handler, INeuronProxies brains, ILoggerFactory loggerFactory, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         var req = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.LeaveCallRequest, ct).ConfigureAwait(false);
         if (req is null || string.IsNullOrWhiteSpace(req.RoomId)) { return BadError("roomId is required."); }
         if (!CallTargetResolver.TryResolveHostBrain(req.HostBrain, caller.Brain, out var callHost)) { return BadError("Invalid hostBrain."); }
@@ -126,7 +126,7 @@ internal static class CallsEndpoints
 
     private static async Task<IResult> HandleReadinessAsync(HttpContext http, StartCallHandler handler, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         var readiness = await handler.GetReadinessAsync(caller.Brain.Value, ct).ConfigureAwait(false);
         return Results.Json(readiness, PluginsMediaJsonContext.Default.VoiceReadiness);
     }
@@ -134,7 +134,7 @@ internal static class CallsEndpoints
     private static async Task<IResult> HandleStartAsync(
         HttpContext http, StartCallHandler handler, INeuronProxies brains, ILoggerFactory loggerFactory, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         var req = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.StartCallRequest, ct).ConfigureAwait(false);
         if (req is null || string.IsNullOrWhiteSpace(req.ConversationId)) { return BadError("conversationId is required."); }
         if (!CallTargetResolver.TryResolveSharedCallTarget(req.HostBrain, req.ConversationId, caller.Brain, out var convHost, out var canonicalConvId)) { return BadError("Invalid hostBrain."); }
@@ -161,7 +161,7 @@ internal static class CallsEndpoints
 
     private static async Task<IResult> HandleGetRoomAsync(HttpContext http, string roomId, JoinCallHandler handler, CancellationToken ct)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         if (string.IsNullOrWhiteSpace(roomId)) { return BadError("roomId is required."); }
         if (!CallTargetResolver.TryResolveHostBrain(http.Request.Query["hostBrain"].FirstOrDefault(), caller.Brain, out var hostBrain))
         {

@@ -9,7 +9,7 @@ namespace IntoChat.Modules.AI.Tests.Integration;
 
 public sealed class PostureOwnerFixture : BothRuntimesFixture
 {
-    protected override IReadOnlyList<Type> Modules { get; } = [typeof(AIModule)];
+    protected override IReadOnlyList<Type> Modules { get; } = [typeof(InoSoftware)];
 
     protected override void ConfigureTestOS(IServiceCollection services) => services.OwnedBy(PostureOwnerFacts.Owner);
 
@@ -182,6 +182,6 @@ public sealed class PostureOwnerFacts(PostureOwnerFixture fixture) : IClassFixtu
 
     private sealed class BareFixture : BothRuntimesFixture
     {
-        protected override IReadOnlyList<Type> Modules { get; } = [typeof(AIModule)];
+        protected override IReadOnlyList<Type> Modules { get; } = [typeof(InoSoftware)];
     }
 }

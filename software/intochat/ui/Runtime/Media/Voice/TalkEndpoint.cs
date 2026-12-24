@@ -37,7 +37,7 @@ internal static partial class TalkEndpoint
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(tickets);
         http.Response.Headers.CacheControl = "no-store";
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainId.IsValid(caller.Brain.Value)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
         var (conversationId, error) = await ReadTicketConversationAsync(http, ct).ConfigureAwait(false);
         if (error is not null) { return error; }

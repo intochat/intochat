@@ -125,7 +125,7 @@ public static class OsFakes
         return fakes
             .Configure(services =>
             {
-                AIModule.ConfigureServices(services, new ConfigurationBuilder().Build());
+                InoSoftware.ConfigureServices(services, new ConfigurationBuilder().Build());
                 services.RemoveAll<IBrainObserver>();
                 services.AddSingleton<IBrainObserver, CompiledBrainObserver>();
                 services.RemoveAll<NeuronTypeSearch>();

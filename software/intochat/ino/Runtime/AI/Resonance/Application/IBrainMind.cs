@@ -101,7 +101,7 @@ internal sealed class BrainResonanceCoordinatorMindHost(BrainResonanceCoordinato
 internal sealed class BrainMindHost(IBrainMind mind, BrainId brain, CallerAuthority? edge = null) : IBrainMindHost
 {
     private IDisposable? EnterScope()
-        => edge?.Enter(edge.Module(AIModule.ModuleName, string.IsNullOrWhiteSpace(brain.Value) ? new BrainId("owner") : brain));
+        => edge?.Enter(edge.Module(InoSoftware.ModuleName, string.IsNullOrWhiteSpace(brain.Value) ? new BrainId("owner") : brain));
 
     public async ValueTask EnsureHydratedAsync(BrainId requested, CancellationToken ct = default)
     { using var scope = EnterScope(); _ = await mind.Hydrated().WaitAsync(ct).ConfigureAwait(false); }

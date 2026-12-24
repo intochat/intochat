@@ -72,7 +72,7 @@ internal static class VoiceContextAssembler
     {
         try
         {
-            using var scope = edge?.Enter(edge.Module(AIModule.ModuleName, hostBrain));
+            using var scope = edge?.Enter(edge.Module(InoSoftware.ModuleName, hostBrain));
             var unified = await neurons
                 .Get<IBrainMemory>(new NeuronId(hostBrain, IBrainMemory.NeuronType, IBrainMemory.DefaultKey))
                 .AssembleTurnPack("today recent calls conversations rules preferences", activeScope: "owner", limit: 6, ct)

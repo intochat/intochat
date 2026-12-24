@@ -9,7 +9,7 @@ namespace IntoChat.Modules.AI.Tests.Integration;
 
 public sealed class AgentContextFixture : BothRuntimesFixture
 {
-    protected override IReadOnlyList<Type> Modules { get; } = [typeof(AIModule)];
+    protected override IReadOnlyList<Type> Modules { get; } = [typeof(InoSoftware)];
 
     // The person these facts stamp owns the brain: only the owner or the platform raises a person's interrupt (#809).
     protected override void ConfigureTestOS(IServiceCollection services) => services.OwnedBy("acc");

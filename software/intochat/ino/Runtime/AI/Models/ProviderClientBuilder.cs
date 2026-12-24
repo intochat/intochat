@@ -178,7 +178,7 @@ internal sealed partial class ProviderClientBuilder
         if (_options is not null) { return _options.CurrentValue; }
         if (_configuration is null) { return new AiRuntimeOptions(); }
         return _configuration.GetSection(AiRuntimeOptions.Section).Get<AiRuntimeOptions>()
-            ?? _configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(AIModule.ModuleName)).Get<AiRuntimeOptions>()
+            ?? _configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(InoSoftware.ModuleName)).Get<AiRuntimeOptions>()
             ?? new AiRuntimeOptions();
     }
 

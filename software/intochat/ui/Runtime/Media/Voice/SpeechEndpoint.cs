@@ -17,7 +17,7 @@ internal static class SpeechEndpoint
     public static async Task<IResult> HandleAsync(
         HttpContext http, IVoiceClients clients, CancellationToken ct, ILogger? logger = null)
     {
-        if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+        if (http.GetStampedCaller() is not { } caller) { return Results.Unauthorized(); }
         if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainId.IsValid(caller.Brain.Value))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
