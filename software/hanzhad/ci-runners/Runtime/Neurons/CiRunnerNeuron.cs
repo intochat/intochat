@@ -1,7 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Neurons;
 using IntoChat.State;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -21,8 +20,6 @@ internal sealed record CiRunnerNeuronState(
 internal sealed class CiRunnerNeuron(
     CiRunnerControlClient? controlClient = null,
     CiRunnerSchedulePolicy? schedulePolicy = null,
-    IPinVaultStatusReader? pinVaultReader = null,
-    IPinVaultProvisioner? pinVaultProvisioner = null,
     TimeProvider? clock = null,
     ILogger<CiRunnerNeuron>? logger = null) : Neuron<CiRunnerNeuronState>, ICiRunnerPool
 {
@@ -83,12 +80,10 @@ internal sealed class CiRunnerNeuron(
         return snapshot;
     }
 
-    public async Task<bool> TriggerGuiUnlock(CancellationToken ct = default)
+    public Task<bool> TriggerGuiUnlock(CancellationToken ct = default)
     {
         RequireOwnerOrModule();
-        if (pinVaultProvisioner is null) { return false; }
-        var result = await pinVaultProvisioner.UnlockWithGuiAsync(entryName: null, ct);
-        return result.Succeeded;
+        return Task.FromResult(false);
     }
 
     private async Task<CiRunnerPoolSnapshot> ReconcilePolicyAndJobsAsync(CiRunnerPoolSnapshot snapshot, bool tokenUnlocked, CancellationToken ct)
@@ -119,23 +114,8 @@ internal sealed class CiRunnerNeuron(
         }
     }
 
-    private async Task<bool> IsCiTokenUnlockedInRamAsync(CancellationToken ct)
-    {
-        if (pinVaultReader is null) { return false; }
-        try
-        {
-            var snap = await pinVaultReader.ReadAsync(ct);
-            return snap.Entries.Any(static e => e.UnlockedInRam
-                && (e.Name.Contains("ci", StringComparison.OrdinalIgnoreCase)
-                    || e.Name.Contains("github", StringComparison.OrdinalIgnoreCase)
-                    || (e.Tags is not null && e.Tags.Any(static t => t.Contains("ci-runners", StringComparison.OrdinalIgnoreCase)))));
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogDebug(ex, "PinVault status unavailable while probing CI token state.");
-            return false;
-        }
-    }
+    private static Task<bool> IsCiTokenUnlockedInRamAsync(CancellationToken ct)
+        => Task.FromResult(false);
 
     private async Task TrackJobTransitionsAsync(CiRunnerPodStatus[] pods)
     {

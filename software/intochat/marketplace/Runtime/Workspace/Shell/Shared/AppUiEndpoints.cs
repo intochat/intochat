@@ -128,9 +128,9 @@ internal static partial class AppUiEndpoints
     {
         var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
         brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain,
-            [FromServices] ILoggerFactory loggerFactory, [FromServices] IEnumerable<IPinVaultStatusReader> pinVaultReaders,
+            [FromServices] ILoggerFactory loggerFactory,
             [FromServices] IEnumerable<FeatureCatalog> catalogs, [FromServices] IConfiguration configuration, CancellationToken ct)
-            => ReadDesktopProjection(brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), pinVaultReaders.FirstOrDefault(), catalogs.FirstOrDefault(), configuration))
+            => ReadDesktopProjection(brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), catalogs.FirstOrDefault(), configuration))
             .WithMetadata(GuestSurface.Door.Instance);
         brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
             => ExecuteWorkspaceCommand(input, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct, HttpCaller.Current(http)));

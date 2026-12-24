@@ -125,6 +125,7 @@ public sealed class LocalVaultPort(
         var vaultRef = new VaultSecretRef(reference);
         foreach (var vault in _credentialVaults)
         {
+            if (!string.Equals(vault.Scheme, vaultRef.Scheme, StringComparison.OrdinalIgnoreCase)) { continue; }
             if (await vault.ResolveAsync(vaultRef, cancellationToken).ConfigureAwait(false) is { Length: > 0 } extVal)
             {
                 _redactionCache?.Invalidate(extOwner);

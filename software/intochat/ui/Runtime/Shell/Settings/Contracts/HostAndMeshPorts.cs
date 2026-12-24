@@ -62,11 +62,6 @@ public sealed record HostGeneratedMeshInvite(string Uri, string QrSvg);
 
 public interface IHostHardwareStatusPort
 {
-    bool IsPinVaultConfigured { get; }
-    Task<PinVaultStatusSnapshot> ReadPinVaultStatusAsync(CancellationToken ct = default);
-    Task<string> UnlockPinVaultWithGuiAsync(string? entryName, CancellationToken ct = default);
-    Task<string> MigratePinVaultLegacyAsync(string? entryName, CancellationToken ct = default);
-
     bool IsSystemUpdateAvailable { get; }
     Task<HostSystemUpdateSnapshot?> GetSystemUpdateStatusAsync(CancellationToken ct = default);
     Task<HostSystemUpdateSnapshot> CheckForSystemUpdateAsync(CancellationToken ct = default);

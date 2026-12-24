@@ -15,10 +15,9 @@ public sealed record SettingsRoleRow(ModelRole Role, string? Selected, SettingsM
 public sealed record SettingsProviderRow(AiProvider Provider, string Label, string Icon, string Status);
 
 public sealed record CredentialVaultStatus(
-    CredentialVaultProvider Provider,
+    string Scheme,
     string Title,
     string ConfigSection,
-    string Scheme,
     string Detail,
     bool Connected,
     IReadOnlyList<VaultItemSummary> Items);

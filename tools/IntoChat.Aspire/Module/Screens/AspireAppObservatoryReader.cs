@@ -3,7 +3,6 @@ using IntoChat.Chat;
 using IntoChat.CiRunners;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -15,19 +14,17 @@ internal static class AspireAppObservatoryReader
         AspireApp app,
         AspireObservatorySnapshot baseline,
         IConfiguration? configuration,
-        IPinVaultStatusReader? pinVaultReader,
         BrainResonanceCoordinator? resonance,
         TimeProvider clock,
         ILogger logger,
         CancellationToken ct)
     {
         var gi = await ReadScorecardAsync(app, baseline, resonance, logger);
-        var pin = await ReadPinVaultAsync(pinVaultReader, logger, ct);
         var (activeReplica, replicaStatus) = await ResolveReplicaTelemetryAsync(app, configuration, logger);
         var (heads, recompiles, latestVer, receipts) = await ResolveBrainGiAsync(app, logger, ct);
         var (ciReachable, ciPaused, ciUnlocked, ciPods, ciTiers) = await ResolveCiRunnersAsync(app, logger, ct);
         return new AspireObservatorySnapshot(
-            gi.S1, gi.FractalDim, gi.Rules, gi.Knots, gi.GateMs, pin.Status, pin.Unlocked, pin.Total,
+            gi.S1, gi.FractalDim, gi.Rules, gi.Knots, gi.GateMs, "Unavailable", 0, 0,
             0, 0, 0.0, 0.0, 0.0, false,
             activeReplica, replicaStatus, clock.GetUtcNow(), heads, recompiles, latestVer, receipts,
             ciReachable, ciPaused, ciUnlocked, ciPods, ciTiers);
@@ -47,24 +44,6 @@ internal static class AspireAppObservatoryReader
         {
             app.LogOptionalSourceFailure(logger, "scorecard", ex);
             return (b.System1OffloadPercent, b.FractalDimension, b.PromotedRuleCount, b.KnotCount, b.MeanGateLatencyMs);
-        }
-    }
-
-    private static async Task<(string Status, int Unlocked, int Total)> ReadPinVaultAsync(IPinVaultStatusReader? reader, ILogger logger, CancellationToken ct)
-    {
-        if (reader is null) { return ("Unavailable", 0, 0); }
-        try
-        {
-            var snap = await reader.ReadAsync(ct);
-            var total = snap.Entries.Length;
-            var unlocked = snap.Entries.Count(static e => e.UnlockedInRam);
-            var status = total == 0 ? "Empty" : (unlocked > 0 ? "Unlocked" : "Locked");
-            return (status, unlocked, total);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Optional Sovereign Observatory source 'pin-vault' unavailable.");
-            return ("Unavailable", 0, 0);
         }
     }
 

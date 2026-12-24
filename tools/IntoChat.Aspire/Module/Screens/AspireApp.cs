@@ -1,7 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Neurons;
 using IntoChat.CiRunners;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
 using IntoChat.UI;
@@ -20,20 +19,18 @@ public sealed partial class AspireApp : Screen<AspireAppState>
 
     private ILogger Log { get; }
     private IConfiguration? Configuration { get; }
-    private IPinVaultStatusReader? PinVaultReader { get; }
     private BrainResonanceCoordinator? Resonance { get; }
     private TimeProvider Clock { get; }
 
-    public AspireApp() : this(null, null, null, null, null) { }
+    public AspireApp() : this(null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
     public AspireApp(
-        IConfiguration? configuration = null, ILogger<AspireApp>? logger = null, IPinVaultStatusReader? pinVaultReader = null,
+        IConfiguration? configuration = null, ILogger<AspireApp>? logger = null,
         BrainResonanceCoordinator? resonance = null, TimeProvider? time = null)
     {
         Configuration = configuration;
         Log = (ILogger?)logger ?? NullLogger<AspireApp>.Instance;
-        PinVaultReader = pinVaultReader;
         Resonance = resonance;
         Clock = time ?? TimeProvider.System;
     }
@@ -212,7 +209,7 @@ public sealed partial class AspireApp : Screen<AspireAppState>
     }
 
     private async Task<AspireAppState> RefreshObservatoryStateAsync(AspireAppState current, CancellationToken ct)
-        => current.WithObservatory(await AspireAppObservatoryReader.ReadAsync(this, current.Observatory, Configuration, PinVaultReader, Resonance, Clock, Log, ct));
+        => current.WithObservatory(await AspireAppObservatoryReader.ReadAsync(this, current.Observatory, Configuration, Resonance, Clock, Log, ct));
 
     internal object? TryGetContextClass(string id) => Context.ClassOf(id);
     internal T GetBrainGrain<T>(NeuronId id) where T : class => Brain.Get<T>(id);
