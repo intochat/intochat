@@ -1,8 +1,6 @@
 using IntoChat.Capabilities.Compute;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Attachments;
-using IntoChat.Modules.Apps.Scripts;
 
 namespace IntoChat.Modules.AI.Conversations;
 
@@ -78,13 +76,10 @@ internal sealed class ChatThreadTurnCoordinator(ConversationNeuron grain)
         await grain.PublishSignalAsync(new ReplyRequested(grain.ConvId, signal.EntryId, signal.Text, runId, seated.AgentId));
     }
 
-    public async Task DispatchTurnIfNeededAsync(UserMessagePosted signal, bool isSharedRoomMention = false, CancellationToken ct = default)
+    public Task DispatchTurnIfNeededAsync(UserMessagePosted signal, bool isSharedRoomMention = false, CancellationToken ct = default)
     {
-        if (!ShouldDispatchTurn(signal, isSharedRoomMention)) { return; }
-        if (grain.NeuronContextValue.ClassOf("behavior.host") is not null && await IsCustomInoRouterMountedAsync(ct))
-        {
-            return;
-        }
+        _ = ct;
+        if (!ShouldDispatchTurn(signal, isSharedRoomMention)) { return Task.CompletedTask; }
 
         var agentId = ResolveAgentHandle(signal, isSharedRoomMention);
         var runId = EntryIds.RunOf(signal.EntryId);
@@ -96,6 +91,7 @@ internal sealed class ChatThreadTurnCoordinator(ConversationNeuron grain)
             signal.EntryId.Value,
             ModelId: signal.ModelId,
             OriginPersonAccount: signal.AuthorAccount));
+        return Task.CompletedTask;
     }
 
     private string ResolveAgentHandle(UserMessagePosted signal, bool isSharedRoomMention)
@@ -120,20 +116,7 @@ internal sealed class ChatThreadTurnCoordinator(ConversationNeuron grain)
             return false;
         }
 
-        if (!isSharedRoomMention
-            && signal.Attachments is { Length: > 0 } atts
-            && atts.All(static a => AttachmentValidator.IsSqliteMediaType(a.MediaType))
-            && (string.IsNullOrWhiteSpace(signal.Text) || signal.Text.Contains("import", StringComparison.OrdinalIgnoreCase)))
-        {
-            return false;
-        }
-
         if (!isSharedRoomMention && State.Agents.Length > 0 && State.Agents.All(static a => !string.IsNullOrWhiteSpace(a.Definition.Responder)))
-        {
-            return false;
-        }
-
-        if (signal.Text.TrimStart().StartsWith("/experience ", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -146,23 +129,6 @@ internal sealed class ChatThreadTurnCoordinator(ConversationNeuron grain)
             || string.IsNullOrWhiteSpace(target)
             || string.Equals(target, defaultAgent, StringComparison.OrdinalIgnoreCase)
             || State.Agents.Any(a => string.Equals(a.AgentId, target, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private async Task<bool> IsCustomInoRouterMountedAsync(CancellationToken ct)
-    {
-        try
-        {
-            using var _ = Sup.OwnModuleIfForeign();
-            var host = grain.BrainValue.Get<IBehaviorHost>(new NeuronId(grain.NeuronIdValue.Brain, "behavior.host", IBehaviorHost.DefaultKey));
-            var mounted = await host.ListMounted(ct);
-            return Array.Exists(mounted, static m =>
-                string.Equals(m.ScriptId, "ino/ino-router", StringComparison.Ordinal)
-                && m.Status is BehaviorMountStatus.Mounted or BehaviorMountStatus.Running);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            return false;
-        }
     }
 
     private async Task HandleResponderTimeoutAsync()

@@ -90,27 +90,6 @@ internal sealed partial class ConversationNeuron(
             request.MessageId,
             request.ModelId,
             request.OriginPersonAccount));
-
-        var runner = turnRunner ?? services?.GetService<IConversationTurnRunner>();
-        if (runner is null)
-        {
-            return;
-        }
-
-        var caller = Context.Caller;
-        var edge = services?.GetService<CallerAuthority>();
-        _ = Task.Run(async () =>
-        {
-            using var _ = edge is not null && caller is not null ? edge.Enter(caller) : null;
-            try
-            {
-                await runner.ExecuteTurnAsync(Brain, Context, Id, request, CancellationToken.None);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Logger.LogWarning(ex, "Background turn execution failed for {ConversationKey}.", Id.FullKey());
-            }
-        });
     }
 
     internal Task<AgentTurnOutcome> ExecuteTurnDeduplicatedAsync(AgentTurnRequest request, CancellationToken ct)

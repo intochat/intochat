@@ -2,9 +2,7 @@ using IntoChat.Chat;
 using IntoChat.Invocation;
 using IntoChat.Modules.AI.Calls;
 using IntoChat.Modules.AI.Conversations;
-using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI.Resonance;
 using IntoChat.Operations;
 using IntoChat.State;
 using Microsoft.Extensions.Logging;
@@ -44,8 +42,6 @@ internal sealed partial class ChatShelfNeuron(
     internal IUserSettings? OptionalUserSettings => Context.ClassOf("os.settings") is not null ? Brain.Get<IUserSettings>(new NeuronId(Id.Brain, "os.settings", "settings")) : null;
     internal IProfile? OptionalProfile => Context.ClassOf("os.profile") is not null ? Brain.Get<IProfile>(new NeuronId(Id.Brain, "os.profile", "profile")) : null;
     internal IModelCatalog? OptionalModelCatalog => Context.ClassOf("ai.models") is not null ? Brain.Get<IModelCatalog>(new NeuronId(Id.Brain, "ai.models", "main")) : null;
-    internal IResonanceField? OptionalResonanceField => Context.ClassOf("ai.resonance") is not null ? Brain.Get<IResonanceField>(new NeuronId(Id.Brain, "ai.resonance", IResonanceField.DefaultKey)) : null;
-    internal IBrainMemory? OptionalBrainMemory => Context.ClassOf(IBrainMemory.NeuronType) is not null ? Brain.Get<IBrainMemory>(new NeuronId(Id.Brain, IBrainMemory.NeuronType, IBrainMemory.DefaultKey)) : null;
     internal string ViewerAccount => Context.Caller?.For?.Account is { Length: > 0 } a ? a : (Context.Caller?.For?.Principal is { Length: > 0 } p ? p : Id.Brain.Value);
     internal string? ViewerPrincipal => Context.Caller?.For?.Principal is { Length: > 0 } p ? p : null;
 
