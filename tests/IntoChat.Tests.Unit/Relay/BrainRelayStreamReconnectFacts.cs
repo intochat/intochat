@@ -16,7 +16,7 @@ public sealed class BrainRelayStreamReconnectFacts
         var ct = TestContext.Current.CancellationToken;
         var clock = BrainRelayStreamTestKit.NewClock();
         using var aliceKeys = BrainKeyPair.Generate();
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = BrainRelayStreamTestKit.CreateReceiver(new BrainId("alice"), aliceKeys, aliceOS, clock);
         var connectCount = 0;
         var secondConnect = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -63,7 +63,7 @@ public sealed class BrainRelayStreamReconnectFacts
         var ct = TestContext.Current.CancellationToken;
         var clock = BrainRelayStreamTestKit.NewClock();
         using var aliceKeys = BrainKeyPair.Generate();
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = BrainRelayStreamTestKit.CreateReceiver(new BrainId("alice"), aliceKeys, aliceOS, clock);
         var httpPollTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var wsAttempts = 0;
@@ -94,7 +94,7 @@ public sealed class BrainRelayStreamReconnectFacts
         var ct = TestContext.Current.CancellationToken;
         var clock = BrainRelayStreamTestKit.NewClock();
         using var aliceKeys = BrainKeyPair.Generate();
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = BrainRelayStreamTestKit.CreateReceiver(new BrainId("alice"), aliceKeys, aliceOS, clock);
         var attempt = 0;
         TaskCompletionSource thirdAttempt = new(TaskCreationOptions.RunContinuationsAsynchronously), fourthAttempt = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -143,7 +143,7 @@ public sealed class BrainRelayStreamReconnectFacts
         var ct = TestContext.Current.CancellationToken;
         var clock = BrainRelayStreamTestKit.NewClock();
         using var aliceKeys = BrainKeyPair.Generate();
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = BrainRelayStreamTestKit.CreateReceiver(new BrainId("alice"), aliceKeys, aliceOS, clock);
         int httpPollCount = 0, refreshCalls = 0, wsAttempts = 0;
         var secondAttempt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

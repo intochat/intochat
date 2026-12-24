@@ -10,8 +10,6 @@ namespace IntoChat.Kernel;
 
 public static class RuntimeModules
 {
-    public const string ModuleMetadataKey = "IntoChat.Module";
-
     public static IReadOnlyList<SoftwareDescriptor> All { get; } =
     [
         IdentityModule.Descriptor,
@@ -24,14 +22,7 @@ public static class RuntimeModules
         [.. All.Where(static module => module.OciImage is null && module.Isolation != SoftwareIsolation.DevContainer)];
 
     public static IReadOnlyList<Assembly> ComponentAssemblies { get; } =
-        [.. All.Select(static module => module.SoftwareType?.Assembly).OfType<Assembly>().Distinct().Where(DeclaresModule)];
-
-    public static bool DeclaresModule(Assembly assembly)
-    {
-        ArgumentNullException.ThrowIfNull(assembly);
-        return assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Any(static entry => entry.Key == ModuleMetadataKey && string.Equals(entry.Value, "true", StringComparison.Ordinal));
-    }
+        [.. All.Select(static module => module.SoftwareType?.Assembly).OfType<Assembly>().Distinct()];
 
     public static IServiceCollection AddRuntimeApps(this IServiceCollection services)
         => services.AddOperatingSystemApps();

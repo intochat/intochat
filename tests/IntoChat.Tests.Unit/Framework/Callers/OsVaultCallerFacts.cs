@@ -16,7 +16,7 @@ public sealed class OsVaultCallerFacts : IAsyncLifetime
 
     // identity.vault is cluster-internal: callers reach it relayed by a neuron (the secrets port), never directly from the edge.
     private static readonly NeuronId Relay = new(Brain, "identity.secrets", "alice");
-    private TestHost _os = null!;
+    private RingZeroTestHarness _os = null!;
 
     private CallerAuthority Edge => _os.Edge;
 
@@ -27,8 +27,7 @@ public sealed class OsVaultCallerFacts : IAsyncLifetime
         var services = new ServiceCollection()
             .AddSingleton<IMasterKeyCustody>(new ConfiguredMasterKeyCustody(Encoding.UTF8.GetBytes("test-master-key-for-os-vault-caller-facts")))
             .BuildServiceProvider();
-        _os = TestHost.Local(options => options.Services = services);
-        _os.Register<VaultNeuron>();
+        _os = RingZeroTestHarness.Create(services: services);
         return ValueTask.CompletedTask;
     }
 

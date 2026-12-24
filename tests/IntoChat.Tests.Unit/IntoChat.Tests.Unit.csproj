@@ -10,9 +10,6 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Modules/Workspace/Authoring/StoredBuild/*" CopyToOutputDirectory="PreserveNewest" Link="StoredBuild/%(Filename)%(Extension)" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />

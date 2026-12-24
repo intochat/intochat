@@ -5,7 +5,6 @@
     <PackageId>IntoChat.Qdrant</PackageId>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <Description>Qdrant external vector index software package and IBrainVectorStore implementation for IntoChat OS.</Description>
   </PropertyGroup>

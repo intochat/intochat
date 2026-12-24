@@ -23,7 +23,7 @@ public sealed class PresenceProofAndEdgeAuthFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // The same host TestEdge.Authority mints for, so the ambient the edge enters is the one the probe reads.
-    private static readonly IntoChat.Testing.TestHost Host = IntoChat.Testing.TestHost.Local();
+    private static readonly IntoChat.Testing.RingZeroTestHarness Host = IntoChat.Testing.RingZeroTestHarness.Create();
 
     [Fact]
     public void PresenceProofValidator_MatchesBase64UrlBase64AndHexOfSame32ByteSecret_AndRejectsForgery()

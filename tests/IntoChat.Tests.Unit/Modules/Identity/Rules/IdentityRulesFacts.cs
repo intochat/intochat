@@ -48,7 +48,7 @@ public sealed class IdentityRulesFacts
         var services = new ServiceCollection();
         services.AddSingleton<IntoChat.Host.Custody.IMasterKeyCustody>(
             new IntoChat.Host.Custody.ConfiguredMasterKeyCustody(System.Text.Encoding.UTF8.GetBytes("test-master-key-rules")));
-        await using var os = TestHost.Local(o => o.Services = services.BuildServiceProvider()).Register<IntoChat.Host.Vault.VaultNeuron>();
+        await using var os = RingZeroTestHarness.Create(services: services.BuildServiceProvider()).Register<IntoChat.Host.Vault.VaultNeuron>();
         var vault = os.Get<IntoChat.Host.Vault.IVault>(new NeuronId(new BrainId("system"), IntoChat.Host.Vault.IVault.Type, "alice"));
 
         using var bob = os.Edge.Enter(os.Edge.RelayedPerson("bob", "bob", new BrainId("system")));

@@ -86,17 +86,16 @@ public sealed class BrainRelaySecurityFacts
         using var bobKeys = BrainKeyPair.Generate();
         var (aliceDir, bobDir) = await PinPairAsync(aliceBrain, aliceKeys, bobBrain, bobKeys, ct);
 
-        await using var aliceOS = TestHost.Local();
-        aliceOS.Register<RemoteSecretNoteNeuron>();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = new BrainEnvelopeReceiver(b => b == aliceBrain, new BrainKeyPairSigner(aliceKeys), aliceDir.GetPinnedKeysAsync, aliceOS.Edge, aliceOS.InvokeLocalAsync, (t, c) => aliceOS.PostLocalAsync(t, c), timeProvider: clock);
         List<BrainEnvelope> oneWayPosted = [], rpcSent = [];
-        TestHost? bobOSRef = null;
+        RingZeroTestHarness? bobOSRef = null;
         var transport = new SealedRelayBrainTransport(
             new BrainKeyPairSigner(bobKeys), bobDir.GetPinnedKeysAsync, new DelegatingCallerAmbient(() => bobOSRef!.Callers),
             async (env, tok) => { rpcSent.Add(env); return await receiver.DeliverAsync(env, tok).ConfigureAwait(false); },
             async (env, tok) => { oneWayPosted.Add(env); _ = await receiver.DeliverAsync(env, tok).ConfigureAwait(false); },
             b => !b.IsSystem && b != bobBrain, bobBrain, timeProvider: clock);
-        await using var bobOS = TestHost.Local(o => o.Services = new SingleServiceProvider(typeof(IBrainTransport), transport));
+        await using var bobOS = RingZeroTestHarness.Create(services: new SingleServiceProvider(typeof(IBrainTransport), transport));
         bobOSRef = bobOS;
 
         var noteId = new NeuronId(aliceBrain, "facts.transport.note", "shared-note");
@@ -118,8 +117,8 @@ public sealed class BrainRelaySecurityFacts
     }
 
     private static async Task AssertOneWayAndRpcAsync(
-        TestHost bobOS,
-        TestHost aliceOS,
+        RingZeroTestHarness bobOS,
+        RingZeroTestHarness aliceOS,
         SealedRelayBrainTransport bobTransport,
         BrainId bobBrain,
         NeuronId noteId,
@@ -155,8 +154,7 @@ public sealed class BrainRelaySecurityFacts
         using var aliceKeys = BrainKeyPair.Generate();
         using var bobKeys = BrainKeyPair.Generate();
 
-        await using var aliceOS = TestHost.Local();
-        aliceOS.Register<RemoteSecretNoteNeuron>();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var noteId = new NeuronId(aliceBrain, "facts.transport.note", "replay-note");
         using (aliceOS.Edge.Enter(aliceOS.Edge.Person("alice", "alice", aliceBrain)))
         {

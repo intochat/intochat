@@ -118,7 +118,7 @@ internal static class BrainRelayStreamTestKit
     public static BrainEnvelopeReceiver CreateReceiver(
         BrainId aliceBrain,
         BrainKeyPair aliceKeys,
-        TestHost aliceOS,
+        RingZeroTestHarness aliceOS,
         TestClock clock,
         Func<BrainId, BrainPublicKeys?>? lookup = null) =>
         new(

@@ -17,13 +17,12 @@ public partial class InMemoryStorage : IStorage
     private readonly TimeProvider _time;
     private readonly string _kind;
 
-    public InMemoryStorage(string label = "Memory", Quota? quota = null, ItemFlags flags = AllFlags, InMemoryOperations? operations = null, TimeProvider? time = null, string kind = "memory")
+    public InMemoryStorage(string label = "Memory", Quota? quota = null, ItemFlags flags = AllFlags, TimeProvider? time = null, string kind = "memory")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         Label = label;
         Quota = quota ?? Quota.Unknown;
         Flags = flags;
-        Operations = operations ?? new InMemoryOperations();
         _time = time ?? TimeProvider.System;
         _kind = kind;
         _root = NewNode(label, ItemKind.Folder, null, null);
@@ -35,8 +34,6 @@ public partial class InMemoryStorage : IStorage
     public Quota Quota { get; set; }
 
     public ItemFlags Flags { get; }
-
-    public InMemoryOperations Operations { get; }
 
     public ItemId Root => _root.Id;
 
@@ -97,21 +94,18 @@ public partial class InMemoryStorage : IStorage
         }
     }
 
-    public async Task<OperationId> Write(WritePlan plan, CancellationToken ct = default)
+    public Task<OperationId> Write(WritePlan plan, CancellationToken ct = default)
     {
         OnCall(nameof(Write));
         ArgumentNullException.ThrowIfNull(plan);
         RequireFlag(Required(plan), plan.Source);
-        var operation = await Operations.Start(plan, ct).ConfigureAwait(false);
-        OperationResult result;
-        try
+        lock (_gate)
         {
-            lock (_gate) { result = plan.DryRun ? new OperationResult.Planned(Plan(plan)) : Apply(plan); }
+            if (plan.DryRun) { _ = Plan(plan); }
+            else { _ = Apply(plan); }
         }
-        catch (StorageException error) { result = new OperationResult.Failed(error.Code, error.Message); }
-        await operation.Report(1).ConfigureAwait(false);
-        await operation.Complete(result).ConfigureAwait(false);
-        return operation.Id;
+
+        return Task.FromResult(new OperationId(Guid.NewGuid().ToString("N")));
     }
 
     public Task<Page<Item>> Search(SearchQuery query, CancellationToken ct = default)

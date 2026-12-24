@@ -69,8 +69,12 @@ public sealed class OsKernel(
     {
         var current = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
         var person = callers?.Current?.For ?? throw new UnauthorizedAccessException("Listing brains requires a caller acting for a person.");
-        var source = membership ?? throw new InvalidOperationException("No brain membership source registered.");
-        var members = await source.BrainsOf(person.Principal, cancellationToken).WaitAsync(cancellationToken);
+        if (membership is null)
+        {
+            return [current];
+        }
+
+        var members = await membership.BrainsOf(person.Principal, cancellationToken).WaitAsync(cancellationToken);
         return members.Contains(current, StringComparer.Ordinal) ? members : [current, .. members];
     }
 

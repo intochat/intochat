@@ -29,10 +29,4 @@ internal static class Stamp
             _ => edge.Kernel(brain),
         };
     }
-
-    public static IDisposable As(this INeuronRuntime runtime, Who who, string principal = "person", string? account = null, string? app = null, string? conversation = null)
-    {
-        ArgumentNullException.ThrowIfNull(runtime);
-        return runtime.Edge.Enter(Of(runtime.Edge, who, runtime.Brain, principal, account, app, conversation));
-    }
 }

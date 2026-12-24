@@ -22,7 +22,7 @@ public sealed class AuthorityVaultNamedFacts
     // The variable the installer renders for a module's declared secret (ManifestEnvironment.SecretVariable).
     private static string Key(string module, string secret) => IntoChat.Software.SoftwareConfiguration.Section("intochat", module) + ":Secrets:" + secret;
 
-    private static readonly IntoChat.Testing.TestHost TestOS = IntoChat.Testing.TestHost.Local();
+    private static readonly IntoChat.Testing.RingZeroTestHarness TestOS = IntoChat.Testing.RingZeroTestHarness.Create();
 
     private static Caller Auth { get; } = TestOS.Edge.Module("auth", new BrainId("system"));
 

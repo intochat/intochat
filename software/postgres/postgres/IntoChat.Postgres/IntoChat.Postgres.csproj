@@ -5,7 +5,6 @@
     <PackageId>IntoChat.Postgres</PackageId>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <Description>PostgreSQL 17 embedded engine, tables, Orleans storage, and DigitalBrain state stores for IntoChat OS.</Description>

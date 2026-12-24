@@ -25,12 +25,12 @@ public sealed class EdgeStampFacts
     [Fact]
     public async Task McpCallerIsAnAgentForTheSessionPerson()
     {
-        await using var os = TestHost.Local();
+        await using var os = RingZeroTestHarness.Create();
         var proof = new PresenceProofValidator(RandomNumberGenerator.GetBytes(32));
         var services = new ServiceCollection().AddSingleton<IPresenceProof>(proof).AddSingleton(os.Edge).BuildServiceProvider();
         var http = new DefaultHttpContext { RequestServices = services };
         http.Request.Headers[PresenceProof.HeaderName] = proof.Token;
-        var mcp = new McpCaller(new HttpContextAccessor { HttpContext = http }, Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), os, os.Edge);
+        var mcp = new McpCaller(new HttpContextAccessor { HttpContext = http }, Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), EmptyBrainObserver.Instance, os.Edge);
 
         var stamped = mcp.Stamp(NeuronSurfaceTools.CallName);
 
@@ -48,7 +48,7 @@ public sealed class EdgeStampFacts
     [Fact]
     public async Task UnauthenticatedRequestIsRefusedNot500()
     {
-        await using var os = TestHost.Local();
+        await using var os = RingZeroTestHarness.Create();
         await using var app = await StartAsync(os, IdentityPosture.Secured, username: null, password: null);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
 
@@ -62,15 +62,14 @@ public sealed class EdgeStampFacts
 
         // MCP outside an authenticated request refuses with UnauthorizedAccessException, which the edge answers as 401.
         var services = new ServiceCollection().AddSingleton(os.Edge).BuildServiceProvider();
-        var mcp = new McpCaller(new HttpContextAccessor { HttpContext = new DefaultHttpContext { RequestServices = services } },
-            Options.Create(new AuthOptions { Posture = IdentityPosture.Secured }), os, os.Edge);
+        var mcp = new McpCaller(new HttpContextAccessor { HttpContext = new DefaultHttpContext { RequestServices = services } }, Options.Create(new AuthOptions { Posture = IdentityPosture.Secured }), EmptyBrainObserver.Instance, os.Edge);
         Assert.Throws<UnauthorizedAccessException>(() => mcp.Stamp(NeuronSurfaceTools.CallName));
     }
 
     [Fact]
     public async Task BasicOwnerLoginStampsTheDirectOwner()
     {
-        await using var os = TestHost.Local();
+        await using var os = RingZeroTestHarness.Create();
         await using var app = await StartAsync(os, IdentityPosture.Secured, AccountSession.DefaultLogin, "s3cret-owner");
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
         using var request = new HttpRequestMessage(HttpMethod.Get, "/probe/caller");
@@ -82,7 +81,7 @@ public sealed class EdgeStampFacts
         Assert.Equal($"Person|{AccountSession.DefaultLogin}|{AccountSession.DefaultLogin}|{AccountSession.DefaultLogin}|True", await reply.Content.ReadAsStringAsync(Ct));
     }
 
-    private static async Task<WebApplication> StartAsync(TestHost os, IdentityPosture posture, string? username, string? password)
+    private static async Task<WebApplication> StartAsync(RingZeroTestHarness os, IdentityPosture posture, string? username, string? password)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {

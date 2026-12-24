@@ -47,7 +47,7 @@ public sealed class BrainRelayPinningAndLeaseFacts
         Assert.True((await directory.GetPinnedKeysAsync(bobBrain, ct))!.Matches(bobNewKeys.ExportPublicKeys()));
 
         using var aliceKeys = BrainKeyPair.Generate();
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = new BrainEnvelopeReceiver(b => b == new BrainId("alice"), new BrainKeyPairSigner(aliceKeys), directory.GetPinnedKeysAsync, aliceOS.Edge, aliceOS.InvokeLocalAsync);
         var oldKeyEnvelope = BrainEnvelopeSealer.Seal(bobBrain, new BrainId("alice"), "msg-old-key", "{}"u8, bobOldKeys, aliceKeys.ExportPublicKeys());
         await Assert.ThrowsAsync<CryptographicException>(() => receiver.DeliverAsync(oldKeyEnvelope, ct));
@@ -170,8 +170,7 @@ public sealed class BrainRelayPinningAndLeaseFacts
         RelayStubState state,
         CancellationToken ct)
     {
-        await using var aliceOS = TestHost.Local();
-        aliceOS.Register<RemoteSecretNoteNeuron>();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = new BrainEnvelopeReceiver(new BrainId("alice"), aliceKeys, b => b == new BrainId("bob") ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge, aliceOS.InvokeLocalAsync, (t, c) => aliceOS.PostLocalAsync(t, c), clock: clock);
 
         Assert.True(await client.PollOnceAsync(receiver, ct));

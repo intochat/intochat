@@ -7,7 +7,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <PublishAot Condition="'$(IntoChatOSAot)' == 'true'">true</PublishAot>
     <PackageId>IntoChat.OS</PackageId>

@@ -13,7 +13,6 @@
     <NoWarn>$(NoWarn);CS1591;IDE0058;IDE0301;IDE0305</NoWarn>
     <IsPackable>false</IsPackable>
     <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
-    <IsIntoChatOSModule>false</IsIntoChatOSModule>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <IncludeSymbols>false</IncludeSymbols>

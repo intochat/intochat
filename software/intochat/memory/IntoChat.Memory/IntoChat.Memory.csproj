@@ -3,7 +3,6 @@
   <PropertyGroup>
     <AssemblyName>IntoChat.Memory</AssemblyName>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>

@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <AspireUseCliBundle>true</AspireUseCliBundle>
     <IsPackable>true</IsPackable>
     <PackageId>IntoChat.Aspire</PackageId>

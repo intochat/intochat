@@ -12,12 +12,6 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.Orleans.TestingHost" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
-    <PackageReference Include="Reqnroll.xunit.v3" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Remove="Modules/Catalog/FeatureFixture/**" />
-    <None Include="Modules/Shell/Contracts/*.golden.json" Link="Contracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="Modules/Catalog/FeatureFixture/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />

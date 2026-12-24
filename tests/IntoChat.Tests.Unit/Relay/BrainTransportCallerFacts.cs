@@ -24,7 +24,7 @@ public sealed class BrainTransportCallerFacts
         using var bobKeys = BrainKeyPair.Generate();
         var clock = new ManualTimeProvider(FixedNow);
         var invokeCount = 0;
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = CreateCountingReceiver(aliceBrain, aliceKeys, bobBrain, bobKeys, aliceOS, clock, () => invokeCount++);
         var request = CreateRequest(aliceBrain, bobBrain);
 
@@ -58,7 +58,7 @@ public sealed class BrainTransportCallerFacts
             [aliceBrain] = aliceKeys.ExportPublicKeys(),
             [bobBrain] = bobKeys.ExportPublicKeys(),
         };
-        await using var bobOS = TestHost.Local();
+        await using var bobOS = RingZeroTestHarness.Create();
         var noteId = new NeuronId(aliceBrain, "facts.transport.note", "note-1");
         var call = new RuntimeInvocation("facts.transport.note", nameof(IRemoteSecretNote), "note-1", "Read", []);
 
@@ -71,7 +71,7 @@ public sealed class BrainTransportCallerFacts
     }
 
     private static async Task AssertThrowsCryptoForReplyAsync(
-        TestHost bobOS,
+        RingZeroTestHarness bobOS,
         BrainId bobBrain,
         BrainId aliceBrain,
         BrainKeyPair bobKeys,
@@ -121,7 +121,7 @@ public sealed class BrainTransportCallerFacts
         using var bobKeys = BrainKeyPair.Generate();
         var clock = new ManualTimeProvider(FixedNow);
         var invokeCount = 0;
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = CreateCountingReceiver(aliceBrain, aliceKeys, bobBrain, bobKeys, aliceOS, clock, () => invokeCount++);
 
         var spoofedCallerEnv = SealRequest(bobBrain, aliceBrain, bobKeys, aliceKeys.ExportPublicKeys(), CreateRequest(aliceBrain, charlieBrain), messageId: "msg-mismatch-caller", sentAtUtc: FixedNow);
@@ -141,7 +141,7 @@ public sealed class BrainTransportCallerFacts
         using var bobKeys = BrainKeyPair.Generate();
         var invokeCount = 0;
         var verifiedPairs = new List<(BrainId Brain, string Account)>();
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = CreateAccountVerifyingReceiver(aliceBrain, bobBrain, aliceKeys, bobKeys, aliceOS, () => invokeCount++, verifiedPairs);
 
         var spoofedEnv = SealRequest(bobBrain, aliceBrain, bobKeys, aliceKeys.ExportPublicKeys(), CreateRequest(aliceBrain, bobBrain, "alice-admin", "alice-admin"), messageId: "msg-spoof-acct", sentAtUtc: FixedNow);
@@ -156,7 +156,7 @@ public sealed class BrainTransportCallerFacts
 
     private static BrainEnvelopeReceiver CreateAccountVerifyingReceiver(
         BrainId aliceBrain, BrainId bobBrain, BrainKeyPair aliceKeys, BrainKeyPair bobKeys,
-        TestHost aliceOS, Action onInvoke, List<(BrainId, string)> verifiedPairs)
+        RingZeroTestHarness aliceOS, Action onInvoke, List<(BrainId, string)> verifiedPairs)
         => new(
             aliceBrain, aliceKeys, brain => brain == bobBrain ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge,
             (_, _, _) => { onInvoke(); return Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement("ok", RuntimeProtocol.Json)); },
@@ -176,7 +176,7 @@ public sealed class BrainTransportCallerFacts
         using var bobKeys = BrainKeyPair.Generate();
         int invokeCount = 0;
         var hookCalled = false;
-        await using var aliceOS = TestHost.Local();
+        await using var aliceOS = RingZeroTestHarness.Create();
         var receiver = new BrainEnvelopeReceiver(
             aliceBrain, aliceKeys, brain => brain == bobBrain ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge,
             (_, _, _) => { invokeCount++; return Task.FromResult<JsonElement?>(null); },

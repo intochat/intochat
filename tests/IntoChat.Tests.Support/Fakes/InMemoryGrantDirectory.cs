@@ -6,7 +6,7 @@ using IntoChat.Modules.Identity.Authority;
 
 namespace IntoChat.Tests.Support.Fakes;
 
-/// <summary>The grants of the in-memory directory behind <see cref="OsFakes.Grants"/>, keyed by the brain that owns them.</summary>
+/// <summary>The grants of the in-memory directory, keyed by the brain that owns them.</summary>
 public sealed class InMemoryGrantStore
 {
     private readonly ConcurrentDictionary<string, Grant> _grants = new(StringComparer.Ordinal);

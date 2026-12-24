@@ -12,7 +12,7 @@ public sealed class OwnerGrantCallerFacts : IAsyncLifetime
 {
     private static readonly BrainId OwnerBrain = new("owner");
     private static readonly Grant Demo = Grant.Tuple("brain:owner", "app:owner/apps/demo", "owner/apps/demo", "os.notes");
-    private TestHost _os = null!;
+    private RingZeroTestHarness _os = null!;
     private CallerAuthority _edge = null!;
     private OsIdentityDirectory _directory = null!;
 
@@ -20,7 +20,7 @@ public sealed class OwnerGrantCallerFacts : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _os = TestHost.Local();
+        _os = RingZeroTestHarness.Create();
         _edge = _os.Edge;
         var mirror = new AuthorityMirror();
         _directory = new OsIdentityDirectory(
