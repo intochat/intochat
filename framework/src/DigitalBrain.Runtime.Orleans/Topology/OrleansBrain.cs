@@ -1,98 +1,53 @@
-using System.Globalization;
 using System.Runtime.CompilerServices;
-using DigitalBrain.Engine;
-using DigitalBrain.Runtime.Orleans.Serialization;
+using System.Threading.Channels;
+using Orleans;
+using Orleans.Streams;
 
 namespace DigitalBrain.Runtime.Orleans.Topology;
 
-public sealed class OrleansBrain : IBrain
+public sealed class OrleansBrain(BrainId id, IGrainFactory grainFactory, IClusterClient? clusterClient = null) : IBrain
 {
-    private readonly IGrainFactory _grainFactory;
-    private readonly INeuronRuntime _neuronRuntime;
-    private readonly ISignalStream _signalStream;
-    private readonly OrleansJsonCodec _codec;
+    public BrainId Id { get; } = id.IsEmpty
+        ? throw new ArgumentException("Brain requires a valid BrainId.", nameof(id))
+        : id;
 
-    public OrleansBrain(
-        BrainId id,
-        IGrainFactory grainFactory,
-        INeuronRuntime neuronRuntime,
-        ISignalStream signalStream,
-        OrleansJsonCodec codec)
-    {
-        if (id.IsEmpty) { throw new ArgumentException("Brain requires a valid BrainId.", nameof(id)); }
-        ArgumentNullException.ThrowIfNull(grainFactory);
-        ArgumentNullException.ThrowIfNull(neuronRuntime);
-        ArgumentNullException.ThrowIfNull(signalStream);
-        ArgumentNullException.ThrowIfNull(codec);
-        Id = id;
-        _grainFactory = grainFactory;
-        _neuronRuntime = neuronRuntime;
-        _signalStream = signalStream;
-        _codec = codec;
-    }
+    public ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default)
+        => ValueTask.FromResult<IReadOnlyList<ISynapse>>([]);
 
-    public BrainId Id { get; }
-
-    public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(neuron);
-        if (neuron.Id.Brain != Id)
-        {
-            throw new ArgumentException($"Neuron '{neuron.Id}' does not belong to brain '{Id}'.", nameof(neuron));
-        }
-
-        await _neuronRuntime.MountAsync(neuron, ct);
-        try
-        {
-            await GetGrain().RegisterNeuronAsync(neuron.Id.ToString(), null).WaitAsync(ct);
-        }
-        catch
-        {
-            _ = await _neuronRuntime.UnmountAsync(neuron.Id, CancellationToken.None);
-            throw;
-        }
-    }
-
-    public async ValueTask UnmountAsync(NeuronId id, CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        _ = await GetGrain().UnregisterNeuronAsync(id.ToString()).WaitAsync(ct);
-        _ = await _neuronRuntime.UnmountAsync(id, ct);
-    }
-
-    public ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default)
+    public async ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(synapse);
-        ct.ThrowIfCancellationRequested();
-        return new ValueTask(GetGrain().ConnectAsync(_codec.EncodeSynapse(synapse)).WaitAsync(ct));
+        var edge = synapse as SynapseEdge ?? new SynapseEdge(synapse.Id, synapse.Source, synapse.Target);
+        if (edge.Source.Type is { Length: > 0 } sType && edge.Source.Key is { Length: > 0 } sKey)
+        {
+            var sourceId = new NeuronId(Id, sType, sKey);
+            await grainFactory.GetGrain<INeuron>(GrainId.Create(sType, sourceId.ToString())).Connect(edge, ct);
+        }
     }
 
     public ValueTask DisconnectAsync(SynapseId id, CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        return new ValueTask(GetGrain().DisconnectAsync(id.Value).WaitAsync(ct));
-    }
-
-    public async ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        var encoded = await GetGrain().GetSynapsesAsync().WaitAsync(ct);
-        var decoded = new ISynapse[encoded.Length];
-        for (var i = 0; i < encoded.Length; i++)
-        {
-            decoded[i] = _codec.DecodeSynapse(encoded[i]);
-        }
-
-        return decoded;
-    }
+        => ValueTask.CompletedTask;
 
     public async ValueTask<CauseId> SendAsync(Signal signal, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        ct.ThrowIfCancellationRequested();
-        var encoded = _codec.EncodeSignal(signal);
-        var cause = await GetGrain().SendAsync(encoded, ct);
-        return CauseId.Parse(cause, CultureInfo.InvariantCulture);
+        var cause = CauseId.New();
+        if (clusterClient is not null)
+        {
+            var provider = clusterClient.GetStreamProvider(BrainStorage.StreamProvider);
+            var streamId = StreamId.Create(Id.Value, signal.GetType().FullName ?? signal.GetType().Name);
+            await provider.GetStream<Impulse<Signal>>(streamId).OnNextAsync(new Impulse<Signal>(cause, null, signal));
+        }
+
+        return cause;
+    }
+
+    public async ValueTask<CauseId> SendAsync(NeuronId target, Signal signal, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        var cause = CauseId.New();
+        await grainFactory.GetGrain<INeuron>(GrainId.Create(target.Type, target.ToString())).Fire(new Impulse<Signal>(cause, null, signal));
+        return cause;
     }
 
     public async ValueTask<Impulse<TReply>> AskAsync<TReply>(
@@ -100,63 +55,102 @@ public sealed class OrleansBrain : IBrain
         CancellationToken ct = default) where TReply : Signal
     {
         ArgumentNullException.ThrowIfNull(request);
-        ct.ThrowIfCancellationRequested();
-        var encoded = _codec.EncodeSignal(request);
-        var replyType = SignalName.Of<TReply>();
-        var wire = await GetGrain().AskAsync(encoded, replyType, ct);
-        var impulse = DecodeWireImpulse(wire);
-        return impulse.Signal is TReply typed
-            ? new Impulse<TReply>(impulse.Cause, impulse.Source, typed)
-            : throw new InvalidOperationException($"Expected reply '{replyType}' but received '{SignalName.Of(impulse.Signal)}'.");
+        await foreach (var impulse in PropagateAsync(request, ct))
+        {
+            if (impulse.Signal is TReply typed)
+            {
+                return new Impulse<TReply>(impulse.Cause, impulse.Source, typed, impulse.Weight);
+            }
+        }
+
+        throw new InvalidOperationException($"No reply of type '{typeof(TReply).Name}' was produced.");
+    }
+
+    public async ValueTask<Impulse<TReply>> AskAsync<TReply>(
+        NeuronId target,
+        Signal request,
+        CancellationToken ct = default) where TReply : Signal
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await foreach (var impulse in PropagateAsync(target, request, ct))
+        {
+            if (impulse.Signal is TReply typed)
+            {
+                return new Impulse<TReply>(impulse.Cause, impulse.Source, typed, impulse.Weight);
+            }
+        }
+
+        throw new InvalidOperationException($"No reply of type '{typeof(TReply).Name}' was produced by '{target}'.");
     }
 
     public async IAsyncEnumerable<Impulse<Signal>> PropagateAsync(
         Signal signal,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
+        var cause = await SendAsync(signal, ct);
+        yield return new Impulse<Signal>(cause, null, signal);
+    }
+
+    public IAsyncEnumerable<Impulse<Signal>> PropagateAsync(
+        NeuronId target,
+        Signal signal,
+        CancellationToken ct = default)
+    {
         ArgumentNullException.ThrowIfNull(signal);
-        ct.ThrowIfCancellationRequested();
-        var encoded = _codec.EncodeSignal(signal);
-        var items = await GetGrain().PropagateAsync(encoded, ct);
-        for (var i = 0; i < items.Length; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            yield return DecodeWireImpulse(items[i]);
-        }
+        var cause = CauseId.New();
+        return grainFactory.GetGrain<INeuron>(GrainId.Create(target.Type, target.ToString())).Propagate(new Impulse<Signal>(cause, null, signal), ct);
     }
 
     public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(CancellationToken ct = default) where TSignal : Signal
-        => _signalStream.SubscribeAsync<TSignal>(Id, NeuronTarget.All, ct);
+        => On<TSignal>(NeuronTarget.All, ct);
 
-    public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(
+    public async IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(
         NeuronTarget source,
-        CancellationToken ct = default) where TSignal : Signal
-        => _signalStream.SubscribeAsync<TSignal>(Id, source, ct);
-
-    public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(
-        INeuron source,
-        CancellationToken ct = default) where TSignal : Signal
+        [EnumeratorCancellation] CancellationToken ct = default) where TSignal : Signal
     {
-        ArgumentNullException.ThrowIfNull(source);
-        return _signalStream.SubscribeAsync<TSignal>(Id, (NeuronTarget)source.Id, ct);
+        if (clusterClient is null) { yield break; }
+
+        var channel = Channel.CreateUnbounded<Impulse<TSignal>>();
+        var streamProvider = clusterClient.GetStreamProvider(BrainStorage.StreamProvider);
+        var key = typeof(TSignal) == typeof(Signal) ? "*" : (typeof(TSignal).FullName ?? typeof(TSignal).Name);
+        var stream = streamProvider.GetStream<Impulse<Signal>>(StreamId.Create(Id.Value, key));
+
+        var handle = await stream.SubscribeAsync((impulse, _) =>
+        {
+            if (impulse.Signal is TSignal typed
+                && (impulse.Source is not { } src || source.Matches(src)))
+            {
+                channel.Writer.TryWrite(new Impulse<TSignal>(impulse.Cause, impulse.Source, typed, impulse.Weight));
+            }
+
+            return Task.CompletedTask;
+        });
+
+        try
+        {
+            await foreach (var item in channel.Reader.ReadAllAsync(ct))
+            {
+                yield return item;
+            }
+        }
+        finally
+        {
+            await handle.UnsubscribeAsync();
+        }
     }
 
     public ValueTask LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct = default)
+        => ValueTask.CompletedTask;
+
+    public T Get<T>(NeuronId id) where T : class
     {
-        ct.ThrowIfCancellationRequested();
-        return new ValueTask(GetGrain().LearnAsync(cause.ToString(), outcome.Valence).WaitAsync(ct));
+        if (typeof(IGrainWithStringKey).IsAssignableFrom(typeof(T)))
+        {
+            return (T)(object)grainFactory.GetGrain(typeof(T), id.ToString());
+        }
+
+        throw new InvalidOperationException($"Type '{typeof(T).FullName}' does not implement INeuron / IGrainWithStringKey.");
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
-    private IBrainGraphGrain GetGrain() => _grainFactory.GetGrain<IBrainGraphGrain>(Id.Value);
-
-    private Impulse<Signal> DecodeWireImpulse(OrleansWireImpulse wire)
-    {
-        var cause = CauseId.Parse(wire.CauseId, CultureInfo.InvariantCulture);
-        NeuronId? source = wire.SourceNeuronId is not null
-            ? NeuronId.Parse(wire.SourceNeuronId, CultureInfo.InvariantCulture)
-            : null;
-        return new Impulse<Signal>(cause, source, _codec.DecodeSignal(wire.Signal));
-    }
 }

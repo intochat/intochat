@@ -64,6 +64,48 @@ public sealed class BehaviorBrain : IAsyncDisposable
                 StateJson = request.StateJson;
             }
 
+            // Locate a public script entrypoint method (HandleAsync / ProcessAsync / OnSignal) in the collectible ALC
+            foreach (var type in _assembly.GetExportedTypes())
+            {
+                if (!type.IsClass || type.IsAbstract) { continue; }
+                var method = type.GetMethod("HandleAsync", BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
+                    ?? type.GetMethod("OnSignal", BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static);
+                if (method is null) { continue; }
+
+                object? instance = method.IsStatic ? null : Activator.CreateInstance(type);
+                var parameters = method.GetParameters();
+                object?[] args = parameters.Length switch
+                {
+                    0 => [],
+                    1 when parameters[0].ParameterType == typeof(string) => [request.PayloadJson ?? "{}"],
+                    2 when parameters[0].ParameterType == typeof(string) && parameters[1].ParameterType == typeof(CancellationToken)
+                        => [request.PayloadJson ?? "{}", ct],
+                    _ => [request.Name, request.PayloadJson ?? "{}", ct],
+                };
+
+                var raw = method.Invoke(instance, args);
+                string resultJson = "{}";
+                if (raw is Task<string> strTask)
+                {
+                    resultJson = await strTask.ConfigureAwait(false);
+                }
+                else if (raw is Task task)
+                {
+                    await task.ConfigureAwait(false);
+                }
+                else if (raw is string s)
+                {
+                    resultJson = s;
+                }
+
+                return new DispatchAppResponse(
+                    Handled: true,
+                    ResultJson: resultJson,
+                    UpdatedStateJson: StateJson,
+                    UpdatedViewJson: null,
+                    Error: null);
+            }
+
             return new DispatchAppResponse(
                 Handled: true,
                 ResultJson: "{}",

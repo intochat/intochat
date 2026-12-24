@@ -15,7 +15,7 @@ internal sealed class AuthorityNeurons(
     Func<string, IConnection>? connectionOverride = null,
     Func<string, IConnectionInbound>? connectionInboundOverride = null)
 {
-    private readonly StateStorePrincipalCredentialStore _credentials = credentials ?? new StateStorePrincipalCredentialStore(services.GetService(typeof(IntoChat.State.IBrainStateStore)) as IntoChat.State.IBrainStateStore);
+    private readonly StateStorePrincipalCredentialStore _credentials = credentials ?? new StateStorePrincipalCredentialStore();
 
     public IBrainLifecycle Brain(string brainId) => SiloNeurons.Get<IBrainLifecycle>(services, IBrainLifecycle.Key(brainId));
     public IVault Vault(string owner) => SiloNeurons.Get<IVault>(services, IVault.Key(owner));

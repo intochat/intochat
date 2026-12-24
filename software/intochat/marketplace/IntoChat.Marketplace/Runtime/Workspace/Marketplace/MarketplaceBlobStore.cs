@@ -1,28 +1,23 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.State;
 
 namespace IntoChat.Modules.Apps;
 
-internal sealed class MarketplaceBlobStore(IBrainCasStore? cas = null)
+internal sealed class MarketplaceBlobStore
 {
-    private const string SystemScope = "system";
     private static readonly ConcurrentDictionary<string, byte[]> Memory = new(StringComparer.OrdinalIgnoreCase);
 
-    public async ValueTask<string> PutAsync(ReadOnlyMemory<byte> content, CancellationToken ct = default)
+    public ValueTask<string> PutAsync(ReadOnlyMemory<byte> content, CancellationToken _ = default)
     {
         var hash = CanonicalSha256.Hex(content.Span);
         Memory[hash] = content.ToArray();
-        if (cas is not null) { _ = await cas.PutContentAsync(new BrainId(SystemScope), content, ct).ConfigureAwait(false); }
-        return hash;
+        return ValueTask.FromResult(hash);
     }
 
-    public async ValueTask<byte[]?> GetAsync(string casHash, CancellationToken ct = default)
+    public ValueTask<byte[]?> GetAsync(string casHash, CancellationToken _ = default)
     {
-        if (string.IsNullOrWhiteSpace(casHash)) { return null; }
-        if (cas is not null && await cas.GetContentAsync(new BrainId(SystemScope), casHash, ct).ConfigureAwait(false) is { } stored)
-        { return stored; }
-        return Memory.TryGetValue(casHash, out var bytes) ? bytes : null;
+        if (string.IsNullOrWhiteSpace(casHash)) { return ValueTask.FromResult<byte[]?>(null); }
+        return ValueTask.FromResult(Memory.TryGetValue(casHash, out var bytes) ? bytes : null);
     }
 
     public ValueTask<string> PutJsonAsync<T>(T value, JsonTypeInfo<T> typeInfo, CancellationToken ct = default)

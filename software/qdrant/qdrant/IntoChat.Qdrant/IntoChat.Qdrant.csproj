@@ -6,7 +6,7 @@
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <Description>Qdrant external vector index software package and IBrainVectorStore implementation for IntoChat OS.</Description>
+    <Description>Qdrant external vector index software package and IQdrant/Qdrant Neuron for IntoChat OS.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,8 +17,13 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
   </ItemGroup>
 </Project>

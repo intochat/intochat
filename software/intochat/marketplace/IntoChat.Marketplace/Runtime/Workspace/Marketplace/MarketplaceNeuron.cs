@@ -1,6 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Graph;
-using IntoChat.State;
 using IntoChat.Host.Configuration;
 
 namespace IntoChat.Modules.Apps;
@@ -11,11 +10,10 @@ internal sealed class MarketplaceNeuron(
     FeatureCatalog? catalog = null,
     ICallerAmbient? callerAmbient = null,
     TimeProvider? time = null,
-    IBrainCasStore? cas = null,
     IEnumerable<BuiltInSkillRegistration>? shippedSkills = null)
-    : Grain, IMarketplace
+    : Neuron, IMarketplace
 {
-    private readonly MarketplaceCore _core = new(store, catalog, callerAmbient, time, cas, shippedSkills);
+    private readonly MarketplaceCore _core = new(store, catalog, callerAmbient, time, shippedSkills);
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {

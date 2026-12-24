@@ -39,13 +39,13 @@ internal sealed partial class AppStoreNeuron(
     ILogger<AppStoreNeuron> logger,
     INeuronProxies proxies,
     IBrainObserver observer,
-    ICallerAmbient? callerAmbient = null) : INeuron, IAppStore
+    ICallerAmbient? callerAmbient = null) : Neuron, IAppStore
 {
     private static readonly string[] Featured = ["gmail", "salesforce"];
 
-    public NeuronId Id => id;
+    public new NeuronId Id => id;
 
-    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
         => EmptySignals();
 
     private static async IAsyncEnumerable<Signal> EmptySignals()

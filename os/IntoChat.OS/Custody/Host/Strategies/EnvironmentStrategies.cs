@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
-using IntoChat.State;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -198,7 +197,6 @@ public sealed record EnvironmentProfile(
     string Name,
     SovereignHome Home,
     IBootstrapStrategy Bootstrap,
-    IBrainStorageSuite? Storage = null,
     IIsolationStrategy? Isolation = null,
     ILedgerAnchorStrategy? LedgerAnchor = null);
 

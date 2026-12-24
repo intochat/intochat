@@ -1,7 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
+using Orleans;
 
 namespace DigitalBrain;
 
+[GenerateSerializer, Immutable]
 public readonly record struct NeuronId : IParsable<NeuronId>
 {
     public NeuronId(BrainId brain, string type, string key)
@@ -14,11 +16,17 @@ public readonly record struct NeuronId : IParsable<NeuronId>
         Key = key;
     }
 
+    [Id(0)]
     public BrainId Brain { get; }
 
+    [Id(1)]
     public string Type { get; }
 
+    [Id(2)]
     public string Key { get; }
+
+    public static NeuronId For<T>(BrainId brain, string key = "default") where T : class
+        => new(brain, typeof(T).Name, key);
 
     public bool IsEmpty => Brain.IsEmpty;
 

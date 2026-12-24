@@ -277,6 +277,7 @@ public sealed class SandboxScriptCompiler
         string[] sdkDlls =
         [
             "DigitalBrain.dll",
+            "Orleans.Core.Abstractions.dll",
             "IntoChat.dll",
             "IntoChat.Sdk.Wire.dll",
             "IntoChat.UI.dll",

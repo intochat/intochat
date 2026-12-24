@@ -25,9 +25,9 @@ internal static class ResonanceFieldBridgeRegistration
 }
 
 [Neuron("ai.resonance"), StatelessNeuron]
-public sealed class ResonanceFieldNeuron(NeuronId id, KnowledgeArenaHost arenaHost) : INeuron, IResonanceField
+public sealed class ResonanceFieldNeuron(NeuronId id, KnowledgeArenaHost arenaHost) : Neuron, IResonanceField
 {
-    public NeuronId Id => id;
+    public new NeuronId Id => id;
 
     public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
         => EmptySignals();

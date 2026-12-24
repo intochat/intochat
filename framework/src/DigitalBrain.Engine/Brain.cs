@@ -42,7 +42,7 @@ public sealed class Brain : IBrain
 
     public bool RemoveRestoredNeuron(NeuronId id) => _state.UnregisterNeuron(id);
 
-    public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
+    public async ValueTask MountAsync(ILocalNeuron neuron, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(neuron);
         if (neuron.Id.Brain != Id)
@@ -71,6 +71,21 @@ public sealed class Brain : IBrain
         _ = _state.RemoveSynapse(id);
         return ValueTask.CompletedTask;
     }
+
+    public ValueTask<CauseId> SendAsync(NeuronId target, Signal signal, CancellationToken ct = default)
+        => SendAsync(signal, ct);
+
+    public ValueTask<Impulse<TReply>> AskAsync<TReply>(
+        NeuronId target,
+        Signal request,
+        CancellationToken ct = default) where TReply : Signal
+        => AskAsync<TReply>(request, ct);
+
+    public IAsyncEnumerable<Impulse<Signal>> PropagateAsync(NeuronId target, Signal signal, CancellationToken ct = default)
+        => PropagateAsync(signal, ct);
+
+    public T Get<T>(NeuronId id) where T : class
+        => throw new NotSupportedException($"In-memory Brain cannot resolve Orleans grain proxy '{typeof(T).Name}' ({id}).");
 
     public async ValueTask<CauseId> SendAsync(Signal signal, CancellationToken ct = default)
     {
@@ -117,7 +132,7 @@ public sealed class Brain : IBrain
     public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(NeuronTarget source, CancellationToken ct = default) where TSignal : Signal
         => _stream.SubscribeAsync<TSignal>(Id, source, ct);
 
-    public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(INeuron source, CancellationToken ct = default) where TSignal : Signal
+    public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(ILocalNeuron source, CancellationToken ct = default) where TSignal : Signal
     {
         ArgumentNullException.ThrowIfNull(source);
         return _stream.SubscribeAsync<TSignal>(Id, (NeuronTarget)source.Id, ct);

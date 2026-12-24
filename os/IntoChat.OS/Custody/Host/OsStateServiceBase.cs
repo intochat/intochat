@@ -1,41 +1,35 @@
-using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
-using System.Text;
 using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
 using IntoChat.Rules;
-using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
+using Orleans.Runtime;
 
 namespace IntoChat.Host;
 
-public abstract class OsServiceBase(NeuronId id, IServiceProvider services) : INeuron
+public abstract class OsServiceBase : Neuron
 {
-    public NeuronId Id { get; } = id;
-    protected IServiceProvider Services { get; } = services ?? throw new ArgumentNullException(nameof(services));
-    protected Caller? Caller => Services.GetService<ICallerAmbient>()?.Current;
-    protected TimeProvider Clock => Services.GetService<TimeProvider>() ?? TimeProvider.System;
-
-    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
-        => EmptySignals();
-
-    private static async IAsyncEnumerable<Signal> EmptySignals()
+    protected OsServiceBase(NeuronId id, IServiceProvider services)
     {
-        await Task.CompletedTask;
-        yield break;
+        AttachTestContext(id, services ?? throw new ArgumentNullException(nameof(services)));
     }
+
+    protected OsServiceBase()
+    {
+    }
+
+    protected Caller? Caller => Services.GetService<ICallerAmbient>()?.Current;
 
     protected Task Publish(Signal signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        return Services.GetService<IGrainSignalSink>()?.PublishAsync(Id, signal, ephemeral: false) ?? Task.CompletedTask;
+        return Services.GetService<IGrainSignalSink>()?.PublishAsync(Id, signal, ephemeral: false) ?? Emit(signal);
     }
 
     protected Task PublishEphemeral(Signal signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        return Services.GetService<IGrainSignalSink>()?.PublishAsync(Id, signal, ephemeral: true) ?? Task.CompletedTask;
+        return Services.GetService<IGrainSignalSink>()?.PublishAsync(Id, signal, ephemeral: true) ?? EmitEphemeral(signal);
     }
 
     protected async Task Check(string operation, params Rule[] rules)
@@ -64,7 +58,7 @@ public abstract class OsServiceBase(NeuronId id, IServiceProvider services) : IN
 
     protected bool HasContract(string alias) => ContractGrainBridge.IsRegistered(alias);
 
-    protected T Get<T>(NeuronId id) where T : class
+    protected new T Get<T>(NeuronId id) where T : class
     {
         if (id.Brain != Id.Brain)
         {
@@ -85,109 +79,83 @@ public abstract class OsServiceBase(NeuronId id, IServiceProvider services) : IN
     }
 }
 
-public abstract class OsStateServiceBase<TState> : OsServiceBase
+public abstract class OsStateServiceBase<TState> : Neuron<TState>
     where TState : class, new()
 {
-    private const string StoreName = "os-custody";
-    private static readonly ConditionalWeakTable<IServiceProvider, ConcurrentDictionary<(BrainId, string, string), string>> FallbackStores = new();
-    private TState _state = new();
-    private BrainRecordStamp _stamp;
-    private bool _loaded;
+    protected OsStateServiceBase(
+        [PersistentState("state", BrainStorage.Store)] IPersistentState<TState> state,
+        [PersistentState("synapses", BrainStorage.Store)] IPersistentState<SynapseTable>? synapses = null)
+        : base(state, synapses)
+    {
+        StateName = typeof(TState).Name;
+    }
 
     protected OsStateServiceBase(NeuronId id, IServiceProvider services, string? stateName = null)
-        : base(id, services)
+        : base(new InMemoryNeuronState<TState>())
     {
+        AttachTestContext(id, services ?? throw new ArgumentNullException(nameof(services)));
         StateName = string.IsNullOrWhiteSpace(stateName) ? id.Type : stateName;
     }
 
     protected string StateName { get; }
 
-    protected TState State
+    protected Caller? Caller => Services.GetService<ICallerAmbient>()?.Current;
+
+    protected Task Publish(Signal signal)
     {
-        get
-        {
-            EnsureLoaded();
-            return _state;
-        }
+        ArgumentNullException.ThrowIfNull(signal);
+        return Services.GetService<IGrainSignalSink>()?.PublishAsync(Id, signal, ephemeral: false) ?? Emit(signal);
     }
 
-    protected void EnsureLoaded()
+    protected Task PublishEphemeral(Signal signal)
     {
-        if (_loaded) { return; }
-        _loaded = true;
-        var store = Services.GetService<IBrainStateStore>();
-        if (store is not null)
-        {
-            var record = store.ReadRecordAsync(Id.Brain, StoreName, Id.FullKey(), StateName).AsTask().GetAwaiter().GetResult();
-            if (record is { Bytes.Length: > 0 })
-            {
-                _stamp = record.Stamp;
-                _state = Deserialize(record.Bytes);
-            }
-
-            return;
-        }
-
-        var fallback = FallbackStores.GetOrCreateValue(Services);
-        if (fallback.TryGetValue((Id.Brain, Id.FullKey(), StateName), out var json) && !string.IsNullOrEmpty(json))
-        {
-            _state = Deserialize(Encoding.UTF8.GetBytes(json));
-        }
+        ArgumentNullException.ThrowIfNull(signal);
+        return Services.GetService<IGrainSignalSink>()?.PublishAsync(Id, signal, ephemeral: true) ?? EmitEphemeral(signal);
     }
 
-    protected async Task Store(TState next)
+    protected async Task Check(string operation, params Rule[] rules)
     {
-        ArgumentNullException.ThrowIfNull(next);
-        EnsureLoaded();
-        await WriteStateAsync(next).ConfigureAwait(true);
+        if (IntoChat.Rules.Rules.Judge(operation, rules) is not { } rejected) { return; }
+        await PublishEphemeral(rejected).ConfigureAwait(true);
+        throw new RuleViolationException(rejected);
     }
 
-    protected Task Save(TState next, Signal changed, Signal? acted = null)
+    protected Caller RequireCaller()
+        => Caller ?? throw new UnauthorizedAccessException($"{Id}: the call carries no caller.");
+
+    protected Caller RequireSameBrain(Func<UnauthorizedAccessException>? refused = null)
     {
-        ArgumentNullException.ThrowIfNull(changed);
-        return Save(next, acted is null ? [changed] : [changed, acted]);
+        if (Caller is not { } caller)
+        {
+            throw refused?.Invoke() ?? new UnauthorizedAccessException($"{Id}: the call carries no caller.");
+        }
+
+        return caller.Brain == Id.Brain
+            ? caller
+            : throw refused?.Invoke() ?? new UnauthorizedAccessException($"{Id}: a caller of brain {caller.Brain} may not call this.");
     }
 
-    protected async Task Save(TState next, IReadOnlyList<Signal> signals)
-    {
-        ArgumentNullException.ThrowIfNull(next);
-        ArgumentNullException.ThrowIfNull(signals);
-        if (signals.Count == 0) { throw new ArgumentException("A state change publishes at least one signal.", nameof(signals)); }
-        EnsureLoaded();
+    protected bool IsSameBrainCaller() => Caller is { } caller && caller.Brain == Id.Brain;
 
-        await WriteStateAsync(next).ConfigureAwait(true);
-        for (var i = 0; i < signals.Count; i++)
+    protected bool HasContract(string alias) => ContractGrainBridge.IsRegistered(alias);
+
+    protected new T Get<T>(NeuronId id) where T : class
+    {
+        if (id.Brain != Id.Brain)
         {
-            await Publish(signals[i]).ConfigureAwait(true);
+            throw new ArgumentException($"Neuron {id} belongs to another brain than {Id}.", nameof(id));
         }
+
+        return GetAnyBrain<T>(id);
     }
 
-    private async Task WriteStateAsync(TState next)
+    protected T GetAnyBrain<T>(NeuronId id) where T : class
     {
-        var bytes = RuntimeProtocol.SerializeToUtf8Bytes(next, typeof(TState));
-        var store = Services.GetService<IBrainStateStore>();
-        if (store is not null)
+        if (ContractGrainBridge.TryResolve(Services, typeof(T), id, out var resolved) && resolved is T typed)
         {
-            _stamp = await store.WriteRecordAsync(Id.Brain, StoreName, Id.FullKey(), StateName, bytes, typeof(TState).FullName, _stamp).ConfigureAwait(true);
-        }
-        else
-        {
-            var fallback = FallbackStores.GetOrCreateValue(Services);
-            fallback[(Id.Brain, Id.FullKey(), StateName)] = Encoding.UTF8.GetString(bytes);
+            return typed;
         }
 
-        _state = next;
-    }
-
-    private static TState Deserialize(ReadOnlyMemory<byte> payload)
-    {
-        try
-        {
-            return RuntimeProtocol.Deserialize(payload.Span, typeof(TState)) as TState ?? new TState();
-        }
-        catch
-        {
-            return new TState();
-        }
+        return Services.GetRequiredService<INeuronProxies>().Get<T>(id);
     }
 }

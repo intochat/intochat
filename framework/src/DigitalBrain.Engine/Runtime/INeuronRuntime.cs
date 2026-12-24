@@ -4,7 +4,7 @@ namespace DigitalBrain.Engine;
 
 public interface INeuronRuntime : IAsyncDisposable
 {
-    ValueTask MountAsync(INeuron neuron, CancellationToken ct = default);
+    ValueTask MountAsync(ILocalNeuron neuron, CancellationToken ct = default);
 
     ValueTask<bool> UnmountAsync(NeuronId id, CancellationToken ct = default);
 
@@ -13,7 +13,7 @@ public interface INeuronRuntime : IAsyncDisposable
         ReadOnlyMemory<Signal> signals,
         CancellationToken ct = default);
 
-    bool TryGetMountedNeuron(NeuronId id, [NotNullWhen(true)] out INeuron? neuron)
+    bool TryGetMountedNeuron(NeuronId id, [NotNullWhen(true)] out ILocalNeuron? neuron)
     {
         neuron = null;
         return false;

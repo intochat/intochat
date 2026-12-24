@@ -1,8 +1,10 @@
 using System.Runtime.CompilerServices;
 
+using DigitalBrain.Engine;
+
 namespace DigitalBrain.Testing;
 
-public sealed class DelegateNeuron : INeuron
+public sealed class DelegateNeuron : ILocalNeuron
 {
     private readonly Func<ReadOnlyMemory<Signal>, CancellationToken, IAsyncEnumerable<Signal>> _handler;
     private int _activationCount;

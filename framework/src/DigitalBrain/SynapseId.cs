@@ -1,7 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
+using Orleans;
 
 namespace DigitalBrain;
 
+[GenerateSerializer, Immutable]
 public readonly record struct SynapseId : IParsable<SynapseId>
 {
     public SynapseId(string value)
@@ -10,6 +12,7 @@ public readonly record struct SynapseId : IParsable<SynapseId>
         Value = value;
     }
 
+    [Id(0)]
     public string Value { get; }
 
     public bool IsEmpty => string.IsNullOrEmpty(Value);

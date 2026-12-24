@@ -101,22 +101,45 @@ public sealed class ZeroTrashArchitectureFacts
 
         string[] forbiddenExact =
         [
-            "Orleans.Runtime",
-            "Orleans.Core",
-            "Orleans.Server",
-            "Orleans.Reminders",
-            "Orleans.Persistence.AdoNet",
-            "Orleans.Clustering.AdoNet",
-            "Orleans.Dashboard",
-            "DigitalBrain.Runtime.Orleans",
             "Microsoft.Extensions.AI",
+            "Npgsql",
+            "Microsoft.Data.Sqlite",
+            "Ambystech.Relate",
         ];
 
         var violations = referenced
             .Where(r => forbiddenExact.Contains(r, StringComparer.OrdinalIgnoreCase))
             .ToArray();
 
-        Assert.True(violations.Length == 0, "Ring-0 IntoChat.OS must not reference Orleans runtime or MEAI runtime:\n" + string.Join('\n', violations));
+        Assert.True(violations.Length == 0, "Ring-0 IntoChat.OS must not reference DB or MEAI runtime:\n" + string.Join('\n', violations));
+    }
+
+    [Fact]
+    public void DigitalBrainNeuronInheritsOrleansGrainAndDeletedStorageTrashNeverReturns()
+    {
+        Assert.True(typeof(global::Orleans.Grain).IsAssignableFrom(typeof(DigitalBrain.Neuron)));
+        Assert.True(typeof(DigitalBrain.INeuron).IsAssignableFrom(typeof(DigitalBrain.Neuron)));
+
+        string[] deletedTrash =
+        [
+            "IntoChat.State.IBrainVectorStore",
+            "IntoChat.State.IBrainStateStore",
+            "IntoChat.State.IBrainGraphStore",
+            "IntoChat.State.IBrainCasStore",
+            "IntoChat.State.IBrainStorageSuite",
+            "IntoChat.Software.Qdrant.QdrantVectorStore",
+            "DigitalBrain.Runtime.Orleans.Topology.BrainGraphGrain",
+            "DigitalBrain.Runtime.Orleans.Neurons.OrleansNeuronRegistry",
+            "DigitalBrain.Runtime.Orleans.Neurons.NeuronActivationGrain",
+            "DigitalBrain.Runtime.Orleans.Persistence.IBrainPersistenceStore",
+        ];
+
+        var found = ProductionArchitecture.Types
+            .Where(t => t.FullName is { } fn && deletedTrash.Contains(fn, StringComparer.Ordinal))
+            .Select(t => $"{t.Assembly.GetName().Name}: {t.FullName}")
+            .ToList();
+
+        Assert.True(found.Count == 0, "Deleted trash types resurrected:\n" + string.Join('\n', found));
     }
 
     [Fact]

@@ -19,10 +19,10 @@ public static class BrainExtensions
             => brain is IBrainContractBridge bridge ? bridge.Get<T>() : brain.Get<T>("");
 
         public T Get<T>(string key) where T : class
-            => brain is IBrainContractBridge bridge ? bridge.Get<T>(key) : NeuronProxies.Create<T>(brain, new NeuronId(brain.Id, typeof(T).Name, key));
+            => brain is IBrainContractBridge bridge ? bridge.Get<T>(key) : brain.Get<T>(new NeuronId(brain.Id, typeof(T).Name, key));
 
         public T Get<T>(NeuronId id) where T : class
-            => brain is IBrainContractBridge bridge ? bridge.Get<T>(id) : NeuronProxies.Create<T>(brain, id);
+            => brain is IBrainContractBridge bridge ? bridge.Get<T>(id) : brain.Get<T>(id);
 
         public ValueTask<CauseId> Publish<TSignal>(TSignal signal, CancellationToken ct = default)
             where TSignal : Signal

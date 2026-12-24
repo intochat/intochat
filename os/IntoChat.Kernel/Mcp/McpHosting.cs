@@ -68,7 +68,6 @@ public static class McpHosting
 
         _ = services.AddMcpServer().WithHttpTransport(options => options.Stateless = true)
             .WithTools<Tools.NeuronTools>(mcpSerializerOptions)
-            .WithTools<Tools.BrainEngineTools>(mcpSerializerOptions)
             .WithTools<McpCaller>(mcpSerializerOptions);
     }
 

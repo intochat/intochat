@@ -87,11 +87,6 @@ public sealed class PostgresSoftware : ISoftware<PostgresDataOptions, PostgresDa
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.TryAddSingleton<IGraphBCsrStore>(static sp =>
-            sp.GetService<NpgsqlDataSource>() is { } ds
-                ? new GraphBCsrPostgresStore(ds)
-                : new InMemoryGraphBCsrStore());
-
         services.TryAddSingleton<IMemoryStore>(static sp =>
             sp.GetService<NpgsqlDataSource>() is { } ds
                 ? new PostgresMemoryStore(ds)

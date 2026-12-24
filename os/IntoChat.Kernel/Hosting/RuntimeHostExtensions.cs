@@ -159,13 +159,7 @@ public static class RuntimeHostExtensions
         IntoChat.Software.SoftwareDescriptor[] modules)
     {
         CustodyHosting.AddIntoChatCustody(silo.Services, silo.Configuration);
-        _ = silo.UseDigitalBrainOrleans(configureRegistry: static registry =>
-        {
-            if (RuntimeProtocol.Json.TypeInfoResolver is { } resolver)
-            {
-                _ = registry.AddResolver(resolver);
-            }
-        });
+        _ = silo.UseDigitalBrainOrleans();
         _ = silo.AddIntoChatOrleansHost();
         _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(RuntimeHostExtensions).Assembly));
         _ = silo.AddStartupTask((provider, ct) =>
@@ -185,7 +179,6 @@ public static class RuntimeHostExtensions
         }
 #endif
         silo.Services.AddMachineId();
-        silo.Services.TryAddSingleton<IntoChat.State.IBrainStateStore, InMemoryBrainStateStore>();
         silo.Services.TryAddSingleton<IConsentedFolderRootProvider, IntoChat.Host.Execution.HostAccessRootProvider>();
         foreach (var module in modules)
         {
@@ -200,11 +193,13 @@ public static class RuntimeHostExtensions
         if (string.Equals(configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
         {
             new IntoChat.Orleans.InMemoryOrleansStorageProvider().Configure(silo, configuration);
-            _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.State.IBrainStateStore, InMemoryBrainStateStore>());
             return;
         }
 
         var providers = new List<IntoChat.Orleans.IOrleansStorageProvider>();
+#if INTOCHAT_OS_AZURE_STORAGE
+        providers.Add(new AzureStorageOrleansStorageProvider());
+#endif
         foreach (var descriptor in silo.Services)
         {
             if (descriptor.ServiceType != typeof(IntoChat.Orleans.IOrleansStorageProvider))

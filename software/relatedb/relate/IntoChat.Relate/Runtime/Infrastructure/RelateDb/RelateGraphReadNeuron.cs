@@ -1,4 +1,4 @@
-﻿using System.Runtime.CompilerServices;
+using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
@@ -26,16 +26,16 @@ internal static class RelateGraphReadBridgeRegistration
 internal sealed class RelateGraphReadNeuron(
     NeuronId id,
     IServiceProvider services,
-    ICallerAmbient? callerAmbient = null) : INeuron, IRelateGraphRead
+    ICallerAmbient? callerAmbient = null) : Neuron, IRelateGraphRead
 {
     internal static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(10);
     private const int MaxBoundedRows = 500;
     private const int MaxSnapshotNodes = 500;
     private const int MaxSnapshotRelationships = 1_000;
 
-    public NeuronId Id => id;
+    public new NeuronId Id => id;
 
-    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
         => EmptySignals();
 
     private static async IAsyncEnumerable<Signal> EmptySignals()

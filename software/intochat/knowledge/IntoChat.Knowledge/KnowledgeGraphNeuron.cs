@@ -28,9 +28,9 @@ internal static class KnowledgeGraphBridgeRegistration
 public sealed class KnowledgeGraphNeuron(
     NeuronId id,
     KnowledgeArenaHost arenaHost,
-    IServiceProvider? services = null) : INeuron, IKnowledgeGraph
+    IServiceProvider? services = null) : Neuron, IKnowledgeGraph
 {
-    public NeuronId Id => id;
+    public new NeuronId Id => id;
 
     public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
         => EmptySignals();

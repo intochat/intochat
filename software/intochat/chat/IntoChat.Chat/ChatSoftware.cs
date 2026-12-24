@@ -47,16 +47,5 @@ public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, ChatSettingsContributor>());
         RuntimeProtocol.Register(ChatContractsJsonContext.Default);
-
-        foreach (var descriptor in services)
-        {
-            if (descriptor.ImplementationInstance is DigitalBrain.Runtime.Orleans.Serialization.OrleansJsonRegistry registry)
-            {
-                registry
-                    .AddResolver(ChatContractsJsonContext.Default)
-                    .RegisterSignal<ChatMessageSent>()
-                    .RegisterSignal<AgentTurnRequested>();
-            }
-        }
     }
 }

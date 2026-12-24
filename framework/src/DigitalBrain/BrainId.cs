@@ -1,8 +1,10 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
+using Orleans;
 
 namespace DigitalBrain;
 
+[GenerateSerializer, Immutable]
 public readonly record struct BrainId : IParsable<BrainId>
 {
     private static readonly SearchValues<char> Disallowed = SearchValues.Create("!?*<>|\"/\\:");
@@ -13,6 +15,7 @@ public readonly record struct BrainId : IParsable<BrainId>
         Value = value;
     }
 
+    [Id(0)]
     public string Value { get; }
 
     public bool IsEmpty => string.IsNullOrEmpty(Value);

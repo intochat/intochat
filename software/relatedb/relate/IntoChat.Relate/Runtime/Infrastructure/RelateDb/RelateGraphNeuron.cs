@@ -1,4 +1,4 @@
-﻿using System.Runtime.CompilerServices;
+using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Invocation;
@@ -31,21 +31,21 @@ internal sealed class RelateGraphNeuron(
     IRelateGraphs graphs,
     IIdentityClient? identity = null,
     ICallerAmbient? callerAmbient = null,
-    IGrainSignalSink? signalSink = null) : INeuron, IRelateGraph
+    IGrainSignalSink? signalSink = null) : Neuron, IRelateGraph
 {
     internal static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(10);
     private const int MaxBoundedRows = 10_000;
     private const int MaxSnapshotNodes = 2_000;
     private const int MaxSnapshotRelationships = 5_000;
 
-    public NeuronId Id => id;
+    public new NeuronId Id => id;
 
     private IRelateGraphStore Graph => graphs.For(Id.Brain);
 
     public ValueTask OnDeactivatedAsync(CancellationToken ct = default)
         => graphs is RelateGraphs rg ? new ValueTask(rg.FlushCheckpointAsync(Id.Brain, ct)) : ValueTask.CompletedTask;
 
-    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
         => EmptySignals();
 
     private static async IAsyncEnumerable<Signal> EmptySignals()
