@@ -3,7 +3,6 @@ using IntoChat.Mesh;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Devices.Link;
 using IntoChat.Modules.Devices.Contracts;
-using IntoChat.Modules.Infrastructure.Cloud;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -63,11 +62,6 @@ public sealed partial class DevicesSettingsDomain(
         else if (meshPort is not null)
         {
             next = next with { MeshTunnelStatus = meshPort.GetTunnelStatus() };
-        }
-
-        if (await turn.ReadOptionalAsync<IIntoChatCloud, IntoChatCloudSnapshot>(IIntoChatCloud.DefaultKey, static c => c.Status(), "IIntoChatCloud.Status") is { } cloudSnap)
-        {
-            next = next with { IntoChatCloud = cloudSnap };
         }
 
         if (!isCloud && hostPort is { IsSystemUpdateAvailable: true } && await hostPort.GetSystemUpdateStatusAsync() is { } sysSnap)

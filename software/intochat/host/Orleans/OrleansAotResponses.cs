@@ -110,8 +110,6 @@ internal static partial class OrleansAotResponses
     private static void RegisterRemainingModuleEnums(IServiceCollection services)
     {
         AddEnum<IntoChat.Chat.RichEmbedKind>(services);
-        AddEnum<IntoChat.Modules.Infrastructure.Cloud.IntoChatCloudMode>(services);
-        AddEnum<IntoChat.Modules.Infrastructure.Cloud.DeviceReplicaPolicy>(services);
         AddEnum<IntoChat.CiRunners.CiRunnerSlotTier>(services);
         AddEnum<IntoChat.CiRunners.CiRunnerPodState>(services);
         AddEnum<IntoChat.Modules.AI.Memory.KnowledgeIngestStatus>(services);

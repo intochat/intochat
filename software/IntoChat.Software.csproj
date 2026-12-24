@@ -2,7 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <AssemblyName>IntoChat.Software</AssemblyName>
-    <DefaultItemExcludes>$(DefaultItemExcludes);.intochat-os/**;**/.last_build_id</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);.intochat-os/**;**/.last_build_id;intochat/ui/IntoChat.UI/**</DefaultItemExcludes>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
@@ -87,7 +87,7 @@
     <ProjectReference Include="../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../sdk/IntoChat/IntoChat.csproj" />
-    <ProjectReference Include="../sdk/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="intochat/ui/IntoChat.UI/IntoChat.UI.csproj" />
     <ProjectReference Include="../os/IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.UI;
 
 namespace IntoChat.Kernel.Sandbox;
 
@@ -13,5 +12,4 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(AppTokenService.TokenPayload))]
 [JsonSerializable(typeof(ScriptCursorOpenWire))]
 [JsonSerializable(typeof(JsonElement[]))]
-[JsonSerializable(typeof(View))]
 internal sealed partial class SandboxEdgeJsonContext : JsonSerializerContext;

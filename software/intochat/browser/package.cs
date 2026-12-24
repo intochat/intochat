@@ -1,3 +1,4 @@
+using IntoChat.Modules;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
 using IntoChat.Modules.Web;

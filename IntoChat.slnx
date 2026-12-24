@@ -1,4 +1,5 @@
 <Solution>
+  <Folder Name="/framework/" />
   <Folder Name="/framework/examples/">
     <Project Path="framework/examples/Calculator.Tests.Unit/Calculator.Tests.Unit.csproj" />
     <Project Path="framework/examples/Calculator/Calculator.csproj" />
@@ -21,11 +22,7 @@
     <Project Path="sdk/IntoChat.Client/IntoChat.Client.csproj" />
     <Project Path="sdk/IntoChat.Generators/IntoChat.Generators.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
-    <Project Path="sdk/IntoChat.UI/IntoChat.UI.csproj" />
     <Project Path="sdk/IntoChat/IntoChat.csproj" />
-  </Folder>
-  <Folder Name="/software/">
-    <Project Path="software/IntoChat.Software.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/IntoChat.Aspire/IntoChat.Aspire.csproj" />
@@ -38,4 +35,6 @@
     <Project Path="tests/IntoChat.Tests.Support/IntoChat.Tests.Support.csproj" />
     <Project Path="tests/IntoChat.Tests.Unit/IntoChat.Tests.Unit.csproj" />
   </Folder>
+  <Project Path="software/IntoChat.Software.csproj" />
+  <Project Path="software/intochat/ui/IntoChat.UI/IntoChat.UI.csproj" />
 </Solution>

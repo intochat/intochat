@@ -4,7 +4,6 @@ using IntoChat.Rules;
 using IntoChat.Mesh;
 using IntoChat.Host.Configuration;
 using IntoChat.Modules.Devices.Link;
-using IntoChat.Modules.Infrastructure.Cloud;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;
@@ -90,51 +89,6 @@ public sealed partial class DevicesSettingsDomain
             card.BrainId, httpsHint, card.PeerSigningSpkiBase64,
             [MeshScopes.ShardReadWrite, MeshScopes.ShardRead, MeshScopes.EnvelopeRelay, MeshScopes.OwnerEdgeTunnel],
             10L * 1024 * 1024 * 1024, 240, card.WireGuardCurve25519PublicKeyBase64, wgHint);
-    }
-
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ConfigureIntoChatCloudModeAsync(
-        SettingsTurn turn, SettingsAppState state, SettingsConfigureIntoChatCloudMode request)
-    {
-        if (turn.OptionalNeuron<IIntoChatCloud>(IIntoChatCloud.DefaultKey) is not { } cloudVfs)
-        {
-            var fallback = (state.Devices.IntoChatCloud ?? new IntoChatCloudSnapshot(
-                request.Mode, request.ReplicaPolicy, 0, 1024L * 1024 * 1024, 0, state.Devices.MeshStatus?.Peers.Length ?? 0, []))
-                with
-            { Mode = request.Mode, ReplicaPolicy = request.ReplicaPolicy };
-            return (state with { Devices = state.Devices with { IntoChatCloud = fallback } },
-                new SettingsActionResult($"Configured IntoChat Cloud VFS: {request.Mode} ({request.ReplicaPolicy})."));
-        }
-
-        try
-        {
-            var snap = await cloudVfs.ConfigureMode(request.Mode, request.ReplicaPolicy, request.CacheLimitBytes);
-            return (state with { Devices = state.Devices with { IntoChatCloud = snap } },
-                new SettingsActionResult($"Configured IntoChat Cloud VFS: {snap.Mode} ({snap.ReplicaPolicy})."));
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
-        {
-            return FailPairing(state, ex.Message);
-        }
-    }
-
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> SyncIntoChatCloudAsync(
-        SettingsTurn turn, SettingsAppState state, SettingsSyncIntoChatCloud request)
-    {
-        if (turn.OptionalNeuron<IIntoChatCloud>(IIntoChatCloud.DefaultKey) is not { } cloudVfs)
-        {
-            return (state, new SettingsActionResult("IntoChat Cloud VFS neuron is unavailable in this host."));
-        }
-
-        try
-        {
-            var synced = await cloudVfs.SyncNow(request.BackendId);
-            return (state with { Devices = state.Devices with { IntoChatCloud = await cloudVfs.Status() } },
-                new SettingsActionResult($"Synced {synced} item(s) across IntoChat Cloud VFS."));
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException or IOException)
-        {
-            return FailPairing(state, ex.Message);
-        }
     }
 
     public static string? FormField(IReadOnlyDictionary<string, string>? values, string field)
