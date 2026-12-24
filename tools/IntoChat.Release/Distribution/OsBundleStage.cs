@@ -84,16 +84,6 @@ public static class OsBundleStage
         var isWindows = layout.Platform.IsWindowsDesktop();
         string[] candidateDirs = [Path.Combine(repoRoot, "artifacts", "runtime-bin", rid), Path.Combine(repoRoot, "eng", "runtime", rid, "bin"), Path.Combine(repoRoot, "tools", "bin", rid)];
         foreach (var baseName in CompanionRuntimeBinaryNames) { StageSingleCompanionBinaryIfPresent(baseName, isWindows, candidateDirs, layout.RuntimeBinDir); }
-
-        foreach (var dir in candidateDirs)
-        {
-            var devContainersSrc = Path.Combine(dir, "devcontainers");
-            if (Directory.Exists(devContainersSrc))
-            {
-                CompanionArchiveExtractor.CopyDirectoryManaged(devContainersSrc, Path.Combine(layout.RuntimeBinDir, "devcontainers"));
-                break;
-            }
-        }
     }
 
     private static void AddDesktopInputs(string repoRoot, string uiDir, ClientPlatform platform, bool skipFlutter, List<string> inputs)

@@ -1,7 +1,9 @@
+using IntoChat.Modules;
+
 namespace IntoChat.Software.Hanzhad.DevContainers;
 
 [SoftwarePackage("hanzhad", "devcontainers", "1.2.0")]
-public sealed class DevContainersPackage : ISoftware
+public sealed class DevContainersPackage : ISoftware<DevContainersOptions>
 {
     public static SoftwareDescriptor Descriptor => new(new SoftwareId("hanzhad", "devcontainers"), "1.2.0")
     {
@@ -9,10 +11,14 @@ public sealed class DevContainersPackage : ISoftware
         Description = "OCI devcontainer warm slot pool for confined multi-branch coding and sandboxed tool execution.",
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = false,
+        RequiresContainer = true,
+        LoadsUnder = static topology => !string.Equals(topology, "cloud", StringComparison.OrdinalIgnoreCase),
         OciImage = "ghcr.io/hanzhad/agent-devcontainers-orchestrator:v1.2.0",
+        Settings = [Setting.Of<DevContainersOptions>(DevContainersOptions.SectionName)],
         Hosting = new SoftwareHosting(
             ResourceName: "devcontainer-orchestrator",
             IconName: "BoxMultiple",
+            OptionsSection: DevContainersOptions.SectionName,
             Volumes:
             [
                 new("intochat-devcontainers-projects", "/projects"),

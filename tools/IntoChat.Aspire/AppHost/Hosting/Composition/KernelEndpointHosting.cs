@@ -15,10 +15,6 @@ internal static class KernelEndpointHosting
         "DOTNET_DASHBOARD_URLS",
         "ASPIRE_DASHBOARD_MCP_ENDPOINT_URL",
         "ASPIRE_DASHBOARD_MCP_API_KEY",
-        "DEVCONTAINER_ORCHESTRATOR_SOCKET",
-        "IntoChatOS:DevContainers:SocketPath",
-        "IntoChatOS:DevContainers:OrchestratorContainer",
-        "IntoChatOS:DevContainers:ProxyPort",
     ];
 
     internal static void ConfigureLocalKernelEndpoints<TResource>(

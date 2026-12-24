@@ -8,7 +8,45 @@
   "description": "OCI devcontainer warm slot pool for confined multi-branch coding and sandboxed tool execution.",
   "isolation": "HostTrusted",
   "allowOsNativeFallback": false,
-  "ociImage": null,
+  "ociImage": "ghcr.io/hanzhad/agent-devcontainers-orchestrator:v1.2.0",
+  "hosting": {
+    "resourceName": "devcontainer-orchestrator",
+    "iconName": "BoxMultiple",
+    "volumes": [
+      {
+        "name": "intochat-devcontainers-projects",
+        "targetPath": "/projects",
+        "readOnly": false
+      },
+      {
+        "name": "intochat-devcontainers-state",
+        "targetPath": "/state",
+        "readOnly": false
+      }
+    ],
+    "bindMounts": [
+      {
+        "sourcePath": "/var/run/docker.sock",
+        "targetPath": "/var/run/docker.sock",
+        "readOnly": false
+      }
+    ],
+    "environment": {
+      "PROJECTS_ROOT": "/projects",
+      "STATE_DIR": "/state",
+      "DEVCONTAINER_ORCHESTRATOR_SOCKET": "/run/devcontainer-orchestrator/orchestrator.sock",
+      "DEVCONTAINER_ORCHESTRATOR_IMAGE": "ghcr.io/hanzhad/agent-devcontainers-orchestrator:v1.2.0",
+      "CACHE_MAX_GB": "10",
+      "BUILDKIT_MAX_GB": "20"
+    },
+    "containerRuntimeArgs": [
+      "--tmpfs",
+      "/run/devcontainer-orchestrator:mode=0700,uid=0,gid=0"
+    ],
+    "explicitStart": true,
+    "mountLinuxCgroup": true,
+    "optionsSection": "IntoChatOS:Modules:devcontainers:Options"
+  },
   "binaries": [
     {
       "rid": "any",
@@ -18,9 +56,7 @@
     }
   ],
   "mcp": null,
-  "providesNeuronAliases": [
-    "IDevContainerPool"
-  ],
+  "providesNeuronAliases": [],
   "requires": [],
   "extends": [],
   "scripts": [],

@@ -2,7 +2,6 @@ using IntoChat.Aspire.Hosting;
 using IntoChat.AppHost;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Software.Hanzhad.CiRunners;
-using IntoChat.Software.Hanzhad.DevContainers;
 using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -12,10 +11,7 @@ var postgres = TryAddPostgres(builder);
 var qdrant = TryAddQdrant(builder);
 var livekit = TryAddLiveKit(builder);
 
-if (IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:devcontainers:Enabled", "IntoChatOS:DevContainers:Enabled"))
-{
-    _ = builder.AddSoftwareFromPackage<DevContainersPackage>();
-}
+builder.AddEnabledSoftwareContainers(builder.Configuration);
 
 if (IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:ci-runners:Enabled", "IntoChatOS:CiRunners:Enabled"))
 {
