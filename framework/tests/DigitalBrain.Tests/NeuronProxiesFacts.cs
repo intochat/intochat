@@ -53,15 +53,16 @@ public sealed class NeuronProxiesFacts
     {
         NeuronProxies.Register<IEchoContract>(static (b, id) => new EchoProxy(b, id));
 
+        var ct = TestContext.Current.CancellationToken;
         await using IBrain brain = new Brain(new BrainId("proxy-test"));
         var target = new NeuronId(brain.Id, "echo", "1");
-        await brain.MountAsync(new EchoNeuron(target));
-        await brain.ConnectAsync(WeightedSynapse.Pin<EchoRequest>(NeuronTarget.All, target));
+        await brain.MountAsync(new EchoNeuron(target), ct);
+        await brain.ConnectAsync(WeightedSynapse.Pin<EchoRequest>(new SynapseId("pin:echo"), NeuronTarget.All, target), ct);
 
         var proxy = brain.Get<IEchoContract>(target);
         Assert.Equal(target, proxy.Target);
 
-        var reply = await proxy.EchoAsync("hello");
+        var reply = await proxy.EchoAsync("hello", ct);
         Assert.Equal("echo:hello", reply);
     }
 }
