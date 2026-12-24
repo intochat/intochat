@@ -1,0 +1,50 @@
+using IntoChat.Capabilities;
+using IntoChat.Knowledge.Contracts;
+using IntoChat.Modules.AI.Resonance;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace IntoChat.Knowledge;
+
+[SoftwarePackage("intochat", ManifestName, "1.0.0")]
+public sealed class KnowledgeSoftware : ISoftware<KnowledgeOptions, KnowledgeOptionsValidator>
+{
+    public const string ManifestName = "knowledge";
+
+    public static readonly SoftwareId PackageId = new("intochat", ManifestName);
+
+    public static string? LegacyModuleKey => ManifestName;
+
+    public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
+    {
+        Title = "IntoChat Knowledge",
+        Description = "Observer-invariant Graph B Knowledge Graph, Resonance Field, and PortableKnowledgeGraph v2 substrate.",
+        Isolation = SoftwareIsolation.HostTrusted,
+        AllowOsNativeFallback = true,
+        SoftwareType = typeof(KnowledgeSoftware),
+        ConfigureServicesAction = ConfigureServices,
+        ContractsAssembly = typeof(IKnowledgeGraph).Assembly,
+        Provides = [new CapabilityId("knowledge", 1)],
+        ProvidedCapabilities = ["knowledge.graph", "knowledge.resonance", "knowledge.packs"],
+        RequiredCapabilities = ["storage.graphb"],
+        Requires = [new SoftwareId("postgres", "postgres")],
+    };
+
+    public static void BindOptions(KnowledgeOptions options, IConfigurationSection section)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(section);
+        section.Bind(options);
+    }
+
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.TryAddSingleton<IGraphBCsrStore, InMemoryKnowledgeCsrStore>();
+        services.TryAddSingleton<KnowledgeArenaHost>();
+        services.TryAddSingleton<ManifestKnowledgeLoader>();
+    }
+}
