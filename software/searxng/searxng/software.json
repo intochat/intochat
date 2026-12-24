@@ -1,0 +1,35 @@
+{
+  "id": {
+    "owner": "searxng",
+    "name": "searxng"
+  },
+  "version": "2025.4.0",
+  "title": "SearXNG Metasearch",
+  "description": "Privacy-respecting self-hosted metasearch engine for IntoChat Web Search.",
+  "isolation": "DevContainer",
+  "allowOsNativeFallback": false,
+  "ociImage": "docker.io/searxng/searxng:2026.11.14-6ae7c6cb8",
+  "hosting": {
+    "resourceName": "searxng",
+    "endpoints": [
+      {
+        "name": "http",
+        "targetPort": 8080,
+        "scheme": "http"
+      }
+    ],
+    "explicitStart": true
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [],
+  "buildRequires": [],
+  "extends": [],
+  "category": "Network",
+  "delivery": "NativeBinary",
+  "requiredCapabilities": [],
+  "providedCapabilities": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}
