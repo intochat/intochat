@@ -1,14 +1,7 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Modules.Devices;
 
 namespace IntoChat.Modules.Apps.DevBox;
-
-public static class DevBoxTunnelProtocol
-{
-    public const string RemoteSynapseCapability = "devbox";
-    public const string CapabilityId = "IDevBox";
-}
 
 [JsonSerializable(typeof(DevBoxPlacementKind))]
 [JsonSerializable(typeof(DevBoxLifecycleState))]
@@ -41,93 +34,6 @@ public static class DevBoxTunnelProtocol
 [JsonSerializable(typeof(InoWorktreeCommitResult))]
 [JsonSerializable(typeof(InoDelegatedMissionResult))]
 public sealed partial class DevBoxJson : JsonSerializerContext;
-
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(DevBoxPlacementKind))]
-[JsonSerializable(typeof(DevBoxLifecycleState))]
-[JsonSerializable(typeof(DevBoxPlacement))]
-[JsonSerializable(typeof(DevBoxSpec))]
-[JsonSerializable(typeof(WorktreeLease))]
-[JsonSerializable(typeof(DevBoxInfo))]
-[JsonSerializable(typeof(DevBoxCommandResult))]
-[JsonSerializable(typeof(DevBoxAspireResource))]
-[JsonSerializable(typeof(DevBoxAspireResource[]))]
-[JsonSerializable(typeof(DevBoxAspireSpan))]
-[JsonSerializable(typeof(DevBoxAspireSpan[]))]
-[JsonSerializable(typeof(DevBoxAspireLogLine))]
-[JsonSerializable(typeof(DevBoxAspireLogLine[]))]
-[JsonSerializable(typeof(DevBoxAspireStatus))]
-[JsonSerializable(typeof(DevBoxReadyChanged))]
-[JsonSerializable(typeof(DevBoxGitChanged))]
-[JsonSerializable(typeof(DevBoxWorkspaceMutated))]
-[JsonSerializable(typeof(AspireHostLifecycleChanged))]
-[JsonSerializable(typeof(AspireResourceStateChanged))]
-[JsonSerializable(typeof(AspireSpanErrored))]
-[JsonSerializable(typeof(DevBoxAgentRequest))]
-[JsonSerializable(typeof(DevBoxAgentResponse))]
-[JsonSerializable(typeof(InoWorktreeSession))]
-[JsonSerializable(typeof(InoWorktreeSession[]))]
-[JsonSerializable(typeof(InoDartDiagnostic))]
-[JsonSerializable(typeof(InoDartDiagnostic[]))]
-[JsonSerializable(typeof(InoDartOutlineItem))]
-[JsonSerializable(typeof(InoDartOutlineItem[]))]
-[JsonSerializable(typeof(InoWorktreeCommitResult))]
-[JsonSerializable(typeof(InoDelegatedMissionResult))]
-public sealed partial class DevBoxWireJson : JsonSerializerContext;
-
-[GenerateSerializer, Alias("devbox.wire.request")]
-public sealed record DevBoxAgentRequest(
-    [property: Id(0)] string JobId,
-    [property: Id(1)] string BrainId,
-    [property: Id(2)] string DevBoxKey,
-    [property: Id(3)] string Operation,
-    [property: Id(4)] string? WorktreeId = null,
-    [property: Id(5)] string? WorkspaceRoot = null,
-    [property: Id(6)] string? RelativePath = null,
-    [property: Id(7)] string? RelativeDir = null,
-    [property: Id(8)] string? Content = null,
-    [property: Id(9)] string? DefaultBranch = null,
-    [property: Id(10)] string? RepoSlugOrUrl = null,
-    [property: Id(11)] string? Branch = null,
-    [property: Id(12)] string? BaseRef = null,
-    [property: Id(13)] string? CommitMessage = null,
-    [property: Id(14)] string? ExpectedCommitSha = null,
-    [property: Id(15)] string? GitToken = null,
-    [property: Id(16)] string? Executable = null,
-    [property: Id(17)] string[]? Args = null,
-    [property: Id(18)] string? WorkingSubdir = null,
-    [property: Id(19)] int TimeoutSeconds = 300,
-    [property: Id(23)] int Limit = 100,
-    [property: Id(25)] string? AppHostPath = null,
-    [property: Id(26)] string[]? ExtraArgs = null,
-    [property: Id(27)] string? ResourceName = null,
-    [property: Id(28)] bool ErrorsOnly = false)
-{
-    public DevBoxAgentRequest() : this("", "", "main", "status") { }
-}
-
-[GenerateSerializer, Alias("devbox.wire.response")]
-public sealed record DevBoxAgentResponse(
-    [property: Id(0)] bool Ok,
-    [property: Id(1)] string? Error = null,
-    [property: Id(2)] string? ExecutedByMachineId = null,
-    [property: Id(3)] string? WorkspaceRoot = null,
-    [property: Id(4)] string? ActiveBranch = null,
-    [property: Id(5)] string? HeadSha = null,
-    [property: Id(6)] WorktreeLease[]? Worktrees = null,
-    [property: Id(7)] WorktreeLease? CreatedWorktree = null,
-    [property: Id(8)] string? Diff = null,
-    [property: Id(9)] string? CommitSha = null,
-    [property: Id(10)] string[]? Files = null,
-    [property: Id(11)] string? Content = null,
-    [property: Id(12)] DevBoxCommandResult? CommandResult = null,
-    [property: Id(19)] DevBoxAspireStatus? AspireStatus = null,
-    [property: Id(20)] DevBoxAspireResource[]? AspireResources = null,
-    [property: Id(21)] DevBoxAspireSpan[]? AspireSpans = null,
-    [property: Id(22)] DevBoxAspireLogLine[]? AspireLogs = null)
-{
-    public DevBoxAgentResponse() : this(false) { }
-}
 
 public interface ILocalDevBoxExecutor
 {

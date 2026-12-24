@@ -2,14 +2,6 @@ using IntoChat.Contracts;
 
 namespace IntoChat.Modules.Devices.Link;
 
-public enum LinkState { NotJoined = 0, Connected = 1, Offline = 2, Revoked = 3 }
-
-public sealed record LinkStatus(
-    LinkState State, Uri? Server, string DeviceName, DateTimeOffset? LastContactedAt,
-    bool AllowClientCodeSandbox = false, string[]? AdvertisedCapabilities = null, string? CircleId = null,
-    bool AllowWindowsFolderGateway = false, bool AllowConsole = false, string[]? ConsentedFolderRoots = null,
-    bool AllowConnectedEngineering = false);
-
 [NeuronAlias("devices.link"), DefaultNeuronType("devices.link")]
 public interface IDeviceLink
 {

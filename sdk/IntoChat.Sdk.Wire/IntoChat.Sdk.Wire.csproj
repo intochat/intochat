@@ -5,7 +5,14 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>IntoChat.Sdk.Wire</PackageId>
     <RootNamespace>IntoChat.Sdk.Wire</RootNamespace>
-    <Description>Zero-dependency AOT-safe wire contracts, ES256/Ed25519 distribution &amp; allowance tokens, and SoftwareManifest primitives shared between IntoChat.OS, software packages, and IntoChat.Cloud.</Description>
-    <NoWarn>$(NoWarn);CS1591;EnableGenerateDocumentationFile;IDE0058;IDE0290;CA1031</NoWarn>
+    <Description>AOT-safe wire contracts, ES256/Ed25519 distribution &amp; allowance tokens, SoftwareManifest primitives, Circle device relay &amp; remote synapse tunnel envelopes, and OAuth/webhook broker contracts shared between IntoChat.OS, software packages, and IntoChat.Cloud.</Description>
+    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;EnableGenerateDocumentationFile;IDE0058;IDE0290;CA1031</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Orleans" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

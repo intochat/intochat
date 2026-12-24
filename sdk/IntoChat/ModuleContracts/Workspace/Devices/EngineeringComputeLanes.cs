@@ -11,13 +11,6 @@ namespace IntoChat.Modules.Apps.Flows;
 [JsonSerializable(typeof(EngineeringStreamChunk))]
 public sealed partial class EngineeringJson : JsonSerializerContext;
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(ConnectedEngineeringRequest))]
-[JsonSerializable(typeof(ConnectedEngineeringChangeSet))]
-[JsonSerializable(typeof(ConnectedEngineeringResponse))]
-[JsonSerializable(typeof(EngineeringStreamChunk))]
-public sealed partial class EngineeringWireJson : JsonSerializerContext;
-
 public static class EngineeringComputeLanes
 {
     public static readonly ComputeLane<ConnectedEngineeringRequest, ConnectedEngineeringResponse> Engineering = new(

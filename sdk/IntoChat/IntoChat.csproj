@@ -24,11 +24,8 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.UI" />
-    <InternalsVisibleTo Include="IntoChat.Custody" />
-    <InternalsVisibleTo Include="IntoChat.Persistence" />
-    <InternalsVisibleTo Include="IntoChat.Provisioning" />
-    <InternalsVisibleTo Include="IntoChat.BrainHost" />
-    <InternalsVisibleTo Include="IntoChat.Runtime" />
+    <InternalsVisibleTo Include="IntoChat.OS" />
+    <InternalsVisibleTo Include="IntoChat.Software" />
     <InternalsVisibleTo Include="IntoChat.Aspire" />
     <InternalsVisibleTo Include="IntoChat.Host" />
     <InternalsVisibleTo Include="IntoChat.Kernel" />

@@ -1,6 +1,6 @@
 #!/usr/bin/env -S dotnet --
 #:project os/IntoChat.OS/IntoChat.OS.csproj
-#:project src/IntoChat.Runtime/IntoChat.Runtime.csproj
+#:project software/IntoChat.Software.csproj
 #:property AssemblyName=IntoChat.Launcher
 #:property PackageId=IntoChat.Launcher
 #:property JsonSerializerIsReflectionEnabledByDefault=true
@@ -13,8 +13,8 @@ using IntoChat.Software;
 
 var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
 var osProject = Path.Combine(root, "os", "IntoChat.OS", "IntoChat.OS.csproj");
-var runtimeProject = Path.Combine(root, "src", "IntoChat.Runtime", "IntoChat.Runtime.csproj");
-var appHost = Path.Combine(root, "src", "IntoChat.Aspire", "IntoChat.Aspire.csproj");
+var runtimeProject = Path.Combine(root, "software", "IntoChat.Software.csproj");
+var appHost = Path.Combine(root, "tools", "IntoChat.Aspire", "IntoChat.Aspire.csproj");
 
 Task<int>? directStep = args switch
 {
@@ -217,7 +217,7 @@ static async Task<int> RunProjectAsync(string projectPath, IReadOnlyList<string>
 
 static void StopStaleLocalKernelProcesses()
 {
-    foreach (var name in new[] { "IntoChat.OS", "IntoChat.Runtime", "IntoChat.Aspire", "IntoChat.Kernel", "IntoChat.AppHost" })
+    foreach (var name in new[] { "IntoChat.OS", "IntoChat.Software", "IntoChat.Runtime", "IntoChat.Aspire", "IntoChat.Kernel", "IntoChat.AppHost" })
     {
         foreach (var proc in Process.GetProcessesByName(name))
         {

@@ -13,6 +13,8 @@ public sealed class SandboxAdmittedReferencesFacts
     [InlineData("Microsoft.Extensions.Logging.Abstractions", true)]
     [InlineData("netstandard", true)]
     [InlineData("mscorlib", true)]
+    [InlineData("IntoChat.OS", false)]
+    [InlineData("IntoChat.Software", false)]
     [InlineData("IntoChat.Runtime", false)]
     [InlineData("IntoChat.Custody", false)]
     [InlineData("IntoChat.Worker", false)]

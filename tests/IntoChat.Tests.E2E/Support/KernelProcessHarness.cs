@@ -582,11 +582,12 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         var candidateDirs = new List<string> { AppContext.BaseDirectory };
         if (!string.IsNullOrWhiteSpace(baseDir.Name))
         {
+            candidateDirs.Add(Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Software", baseDir.Name));
             candidateDirs.Add(Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Runtime", baseDir.Name));
             candidateDirs.Add(Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel", baseDir.Name));
         }
 
-        string[] binaryPrefixes = ["IntoChat.Runtime", "IntoChat.Kernel"];
+        string[] binaryPrefixes = ["IntoChat.Software", "IntoChat.Runtime", "IntoChat.Kernel"];
         foreach (var prefix in binaryPrefixes)
         {
             var exeName = OperatingSystem.IsWindows() ? $"{prefix}.exe" : prefix;
@@ -607,7 +608,7 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         }
 
         throw new FileNotFoundException(
-            $"Unable to locate built IntoChat.Runtime or IntoChat.Kernel binary in any of: {string.Join(", ", candidateDirs)}.");
+            $"Unable to locate built IntoChat.Software or IntoChat.OS binary in any of: {string.Join(", ", candidateDirs)}.");
     }
 
     private static int TryGetExitCode(Process process)

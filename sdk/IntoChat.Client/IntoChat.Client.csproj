@@ -12,7 +12,7 @@
     <PackageReference Include="Polly.Core" />
   </ItemGroup>
   <ItemGroup>
-    <Protobuf Include="..\..\src\IntoChat.Runtime\Edge\neurons.proto" GrpcServices="Client" Access="Internal" Link="Edge\neurons.proto" />
+    <Protobuf Include="..\..\os\IntoChat.OS\Bus\Edge\neurons.proto" GrpcServices="Client" Access="Internal" Link="Edge\neurons.proto" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
