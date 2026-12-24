@@ -1,7 +1,23 @@
-using System.Runtime.CompilerServices;
 using DigitalBrain;
+using IntoChat;
 
-namespace IntoChat.Software.IntoChat.Spaces;
+var channels = new Dictionary<string, SpaceChannel>(StringComparer.OrdinalIgnoreCase);
+var online = new HashSet<string>(StringComparer.Ordinal);
+
+await foreach (var ev in Brain.On<CreateSpaceChannel, SpacePresenceUpdated>(ct: ct))
+{
+    switch (ev.Signal)
+    {
+        case CreateSpaceChannel cmd when channels.TryAdd(cmd.ChannelId, new(cmd.ChannelId, cmd.Name, cmd.Kind)):
+            await Brain.SendAsync(new SpaceChannelCreated(cmd.SpaceId, channels[cmd.ChannelId]), ct);
+            break;
+
+        case SpacePresenceUpdated presence:
+            _ = presence.Online ? online.Add(presence.MemberId) : online.Remove(presence.MemberId);
+            await Brain.SendAsync(new SpacePresenceBroadcast(presence.SpaceId, online.Count), ct);
+            break;
+    }
+}
 
 public sealed record SpaceChannel(string ChannelId, string Name, string Kind);
 
@@ -14,34 +30,3 @@ public sealed record SpacePresenceUpdated(string SpaceId, string MemberId, bool 
 public sealed record SpaceThreadMessagePosted(string SpaceId, string ThreadId, string SenderId, string Body) : Signal;
 
 public sealed record SpacePresenceBroadcast(string SpaceId, int OnlineCount) : Signal;
-
-public sealed class SpacesNeuron(NeuronId id) : INeuron
-{
-    private readonly Dictionary<string, SpaceChannel> _channels = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _online = new(StringComparer.Ordinal);
-
-    public NeuronId Id { get; } = id;
-
-    public async IAsyncEnumerable<Signal> ProcessAsync(
-        ReadOnlyMemory<Signal> signals,
-        [EnumeratorCancellation] CancellationToken ct = default)
-    {
-        for (var i = 0; i < signals.Length; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            switch (signals.Span[i])
-            {
-                case CreateSpaceChannel cmd when _channels.TryAdd(cmd.ChannelId, new(cmd.ChannelId, cmd.Name, cmd.Kind)):
-                    yield return new SpaceChannelCreated(cmd.SpaceId, _channels[cmd.ChannelId]);
-                    break;
-
-                case SpacePresenceUpdated presence:
-                    _ = presence.Online ? _online.Add(presence.MemberId) : _online.Remove(presence.MemberId);
-                    yield return new SpacePresenceBroadcast(presence.SpaceId, _online.Count);
-                    break;
-            }
-        }
-
-        await Task.CompletedTask;
-    }
-}
