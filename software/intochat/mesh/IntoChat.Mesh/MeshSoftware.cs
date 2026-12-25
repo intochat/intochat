@@ -52,7 +52,7 @@ public sealed partial class MeshSoftware : ISoftware
 
         services.TryAddSingleton(sp => new DynamicMeshTrustStore(
             sp.GetService<TimeProvider>() ?? TimeProvider.System,
-            sp.GetService<IMasterKeyCustody>()));
+            sp.GetService<IPayloadEnvelopeSealer>()));
 
         services.TryAddSingleton(sp => new PinnedPeerCertificateValidator(
             sp.GetRequiredService<DynamicMeshTrustStore>().IsTrustedPeerSpki,

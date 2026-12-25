@@ -4,18 +4,8 @@ using IntoChat.Cryptography;
 
 namespace IntoChat.Host.Custody;
 
-public interface IMasterKeyCustody
+public interface IMasterKeyCustody : IPayloadEnvelopeSealer
 {
-    byte[] Wrap(string accountId, string context, byte[] secret);
-    byte[] Unwrap(string accountId, string context, byte[] wrapped);
-}
-
-public enum MasterKeyCustodyKind
-{
-    Configured = 0,
-    Tpm = 1,
-    File = 2,
-    EphemeralRam = 3,
 }
 
 public sealed class MasterKeyCustody(IRootKeyStore store) : IMasterKeyCustody

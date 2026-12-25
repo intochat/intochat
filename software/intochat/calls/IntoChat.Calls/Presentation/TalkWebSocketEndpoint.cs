@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.AI.Calls.Infrastructure;
 using IntoChat.Modules.AI.Media;
 using IntoChat.Modules.AI.Voice;

@@ -93,7 +93,7 @@ internal sealed class InstanceTypesGrain(
 
 [StatelessWorker]
 [GrainType("kernel.compiledtypes")]
-internal sealed class CompiledTypeTableGrain(CompiledTypes compiled) : Grain, ICompiledTypeTable
+internal sealed class CompiledTypeTableGrain(ICompiledTypes compiled) : Grain, ICompiledTypeTable
 {
     public Task<BrainType[]> List() => Task.FromResult(compiled.Addressed(contract => OsKernel.StillGrainType(GrainFactory, contract)));
 }
@@ -111,7 +111,7 @@ internal interface ITypeTable : IGrainWithStringKey
 
 [GrainType("kernel.typetable")]
 internal sealed class TypeTableGrain(
-    CompiledTypes compiled,
+    ICompiledTypes compiled,
     [PersistentState("features", IntoChatOSNames.ClusterGrainStorage)] IPersistentState<TypeTableGrain.State> store) : Grain, ITypeTable
 {
     [GenerateSerializer, Alias("kernel.typetable.state")]

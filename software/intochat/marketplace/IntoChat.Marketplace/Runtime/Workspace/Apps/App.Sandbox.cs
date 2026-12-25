@@ -1,6 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Configuration;
 using IntoChat.Host.Kernel;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.UI.Protocol;
@@ -89,8 +90,8 @@ internal sealed partial class App
             }
         }
 
-        var principalId = owner?.OwnerPrincipalId ?? AccountSession.DefaultLogin;
-        var accountId = owner?.AccountId ?? AccountSession.DefaultLogin;
+        var principalId = owner?.OwnerPrincipalId ?? IntoChatOSNames.DefaultOwnerBrainId;
+        var accountId = owner?.AccountId ?? IntoChatOSNames.DefaultOwnerBrainId;
         using var scope = Edge?.Enter(Edge.Person(principalId, accountId, brainScope));
         await identityClient.GrantAsOwner(brain, grant).WaitAsync(cancellationToken).ConfigureAwait(true);
     }

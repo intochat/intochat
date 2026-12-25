@@ -8,7 +8,7 @@ using IntoChat.Neurons;
 
 namespace IntoChat.Host.Kernel;
 
-public sealed class CompiledTypes
+public sealed class CompiledTypes : ICompiledTypes
 {
     private readonly Dictionary<string, Type> _neurons;
     private readonly HashSet<string> _screenTypes;

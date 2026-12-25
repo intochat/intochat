@@ -4,7 +4,7 @@ using IntoChat.Kernel;
 
 namespace IntoChat.Host.Runtime;
 
-public sealed class HostInMemoryHeldSynapses(TimeProvider? clock = null) : IHeldSynapses
+public sealed class HostInMemoryHeldSynapses(TimeProvider? clock = null) : IHeldSynapses, IHeldSynapseRecorder
 {
     private const int MaxBufferedSignals = 4096;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;

@@ -8,14 +8,14 @@ using IntoChat.Modules.Apps;
 
 namespace IntoChat.Mesh.Domain;
 
-public sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IMasterKeyCustody? custody = null) : ICapabilityGrantTrustPolicy, IDisposable
+public sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IPayloadEnvelopeSealer? custody = null) : ICapabilityGrantTrustPolicy, IDisposable
 {
     private const string LocalTlsCertAccount = "__mesh_tls__";
     private const string LocalTlsCertContext = "intochat.mesh.mtls-p256-pkcs8.v1";
 
     private readonly Lock _gate = new();
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private readonly IMasterKeyCustody? _custody = custody;
+    private readonly IPayloadEnvelopeSealer? _custody = custody;
     private readonly Dictionary<string, BrainMeshTrustEntry> _brains = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, MeshPeerTarget> _outboundPeersById = new(StringComparer.Ordinal);
     private ECDsa? _localTlsKey;

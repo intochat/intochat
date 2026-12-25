@@ -85,6 +85,4 @@ internal sealed record ErrorBody(string Error);
 [JsonSerializable(typeof(ValidationBody))]
 [JsonSerializable(typeof(RevisionConflictBody))]
 [JsonSerializable(typeof(ErrorBody))]
-[JsonSerializable(typeof(JournalTailEndpoints.TailBatch))]
-[JsonSerializable(typeof(JournalTailEndpoints.TailedSignal))]
 internal sealed partial class ProblemJson : JsonSerializerContext;

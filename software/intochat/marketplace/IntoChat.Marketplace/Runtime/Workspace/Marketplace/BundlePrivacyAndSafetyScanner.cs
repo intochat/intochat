@@ -155,7 +155,7 @@ internal static class BundlePrivacyAndSafetyScanner
         {
             for (var i = 0; i < peBlobs.Count; i++)
             {
-                foreach (var v in IntoChat.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(peBlobs[i]))
+                foreach (var v in IntoChat.Sandbox.PeSurfaceVerifierPort.VerifyAdmittedSurfaceAndNoPInvoke(peBlobs[i]))
                 {
                     findings.Add($"pe[{i}]: {v}");
                 }

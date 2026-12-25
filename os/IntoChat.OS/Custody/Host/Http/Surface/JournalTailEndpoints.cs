@@ -58,7 +58,7 @@ public static class JournalTailEndpoints
                 var batch = new List<TailedSignal>();
                 Drain(reader, batch);
                 if (batch.Count < MaxBatch) { await Task.Delay(Window, clock, ct).ConfigureAwait(false); Drain(reader, batch); }
-                yield return new SseItem<string>(JsonSerializer.Serialize(new TailBatch(batch), ProblemJson.Default.TailBatch), EventType);
+                yield return new SseItem<string>(JsonSerializer.Serialize(new TailBatch(batch), JournalTailJsonContext.Default.TailBatch), EventType);
             }
         }
         finally { await stop.CancelAsync().ConfigureAwait(false); await pump.ConfigureAwait(false); }
@@ -96,3 +96,8 @@ public static class JournalTailEndpoints
     internal sealed record TailBatch(IReadOnlyList<TailedSignal> Signals);
     internal sealed record TailedSignal(long Seq, string Publisher, string Alias, string? TraceId, string? CausationId, DateTimeOffset At);
 }
+
+[System.Text.Json.Serialization.JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[System.Text.Json.Serialization.JsonSerializable(typeof(JournalTailEndpoints.TailBatch))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(JournalTailEndpoints.TailedSignal))]
+internal sealed partial class JournalTailJsonContext : System.Text.Json.Serialization.JsonSerializerContext;

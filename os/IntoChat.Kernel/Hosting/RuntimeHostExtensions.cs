@@ -138,7 +138,10 @@ public static class RuntimeHostExtensions
         var inventory = new ModuleInventory(modules);
         _ = builder.Services.AddSingleton(inventory);
         _ = builder.Services.AddSingleton<IContractAssemblySource>(inventory);
+        _ = builder.Services.AddSingleton<IntoChat.Software.IModuleAssemblyInventory>(inventory);
         _ = builder.Services.AddSingleton<CompiledTypes>();
+        _ = builder.Services.AddSingleton<ICompiledTypes>(static sp => sp.GetRequiredService<CompiledTypes>());
+        IntoChat.Sandbox.PeSurfaceVerifierPort.Verifier = static pe => IntoChat.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(pe);
         _ = builder.Services.AddSingleton(new ConnectionNeuronTypes(modules));
         IntoChat.Capabilities.Http.Egress.AddEgressClient(
             builder.Services,
@@ -156,6 +159,9 @@ public static class RuntimeHostExtensions
         IntoChat.Software.SoftwareDescriptor[] modules)
     {
         CustodyHosting.AddIntoChatCustody(silo.Services, silo.Configuration);
+        silo.Services.TryAddSingleton<IPayloadEnvelopeSealer>(static sp => sp.GetRequiredService<IMasterKeyCustody>());
+        IntoChat.Host.Runtime.HostCapabilityHosting.AddHostCapabilitiesAndCallerPropagation(silo.Services);
+        silo.Services.TryAddSingleton<IHostBrainOpener, IntoChat.Orleans.OrleansHostBrainOpener>();
         _ = silo.UseDigitalBrainOrleans();
         _ = silo.AddIntoChatOrleansHost();
         _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(RuntimeHostExtensions).Assembly));

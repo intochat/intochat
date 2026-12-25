@@ -57,7 +57,7 @@ public sealed class FeatureCatalog : IHostedAppTypes
 
     internal static FeatureCatalog From(IServiceProvider services)
     {
-        var inventory = services.GetService<IntoChat.Host.Modules.ModuleInventory>();
+        var inventory = services.GetService<IntoChat.Software.IModuleAssemblyInventory>();
         var registered = (inventory?.ModuleAssemblies() ?? []).ToList();
         if (!registered.Contains(typeof(IntoChat.Marketplace.MarketplacePackage).Assembly)) { registered.Insert(0, typeof(IntoChat.Marketplace.MarketplacePackage).Assembly); }
         var hosted = services.GetService<IHostedNeuronTypes>();

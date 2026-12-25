@@ -4,7 +4,6 @@ using IntoChat.Access;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
-using IntoChat.Relay;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
