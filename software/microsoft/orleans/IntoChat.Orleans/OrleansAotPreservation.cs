@@ -89,8 +89,6 @@ public sealed class CapabilityGrantDecisionSurrogateConverter : IConverter<Capab
 
 public static class IntoChatOSOrleansAotCodecs
 {
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Pre-registers closed Orleans AOT codecs, copiers, and activators for Ring-0 value types.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Pre-registers closed Orleans AOT codecs, copiers, and activators for Ring-0 value types.")]
     public static void AddIntoChatOSValueTypeOrleansAotCodecs(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);

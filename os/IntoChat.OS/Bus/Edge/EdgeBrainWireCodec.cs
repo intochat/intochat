@@ -46,29 +46,6 @@ internal static class EdgeBrainWireCodec
         return true;
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Signal types in contract assemblies are preserved at compile time by OsAotPreservationGenerator.")]
     internal static Type? ResolveSignalType(string signalName)
-    {
-        if (string.IsNullOrWhiteSpace(signalName)) { return null; }
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            if (assembly.IsDynamic || assembly.IsCollectible) { continue; }
-            Type[] types;
-            try { types = assembly.GetTypes(); }
-            catch (ReflectionTypeLoadException ex) { types = ex.Types.OfType<Type>().ToArray(); }
-            foreach (var t in types)
-            {
-                if (!t.IsClass || t.IsAbstract || !typeof(Signal).IsAssignableFrom(t)) { continue; }
-                var alias = t.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias;
-                if (string.Equals(alias, signalName, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(t.FullName, signalName, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(t.Name, signalName, StringComparison.OrdinalIgnoreCase))
-                {
-                    return t;
-                }
-            }
-        }
-
-        return null;
-    }
+        => SignalRegistry.Resolve(signalName);
 }

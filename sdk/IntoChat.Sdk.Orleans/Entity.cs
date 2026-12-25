@@ -9,7 +9,7 @@ using Orleans.Runtime;
 
 namespace IntoChat;
 
-public abstract class AggregateGrainBase : Grain, IInMemoryGrainAttachable
+public abstract class Entity : Grain, IInMemoryGrainAttachable
 {
     private NeuronId? _inMemoryId;
     private IServiceProvider? _inMemoryServices;
@@ -63,8 +63,8 @@ public abstract class AggregateGrainBase : Grain, IInMemoryGrainAttachable
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
-        await base.OnActivateAsync(cancellationToken).ConfigureAwait(true);
-        await OnActivate(cancellationToken).ConfigureAwait(true);
+        await base.OnActivateAsync(cancellationToken);
+        await OnActivate(cancellationToken);
     }
 
     protected virtual Task OnActivate(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -84,7 +84,7 @@ public abstract class AggregateGrainBase : Grain, IInMemoryGrainAttachable
     protected async Task Check(string operation, params Rule[] rules)
     {
         if (IntoChat.Rules.Rules.Judge(operation, rules) is not { } rejected) { return; }
-        await PublishEphemeral(rejected).ConfigureAwait(true);
+        await PublishEphemeral(rejected);
         throw new RuleViolationException(rejected);
     }
 
@@ -149,18 +149,18 @@ public abstract class AggregateGrainBase : Grain, IInMemoryGrainAttachable
     }
 }
 
-public abstract class AggregateGrainBase<TState> : AggregateGrainBase
+public abstract class Entity<TState> : Entity
     where TState : class, new()
 {
     protected IPersistentState<TState> PersistentState { get; }
 
-    protected AggregateGrainBase(IPersistentState<TState> state)
+    protected Entity(IPersistentState<TState> state)
     {
         PersistentState = state ?? throw new ArgumentNullException(nameof(state));
         PersistentState.State ??= new TState();
     }
 
-    protected AggregateGrainBase()
+    protected Entity()
         : this(new InMemoryPersistentState<TState>())
     {
     }
@@ -171,7 +171,7 @@ public abstract class AggregateGrainBase<TState> : AggregateGrainBase
     {
         ArgumentNullException.ThrowIfNull(next);
         PersistentState.State = next;
-        await PersistentState.WriteStateAsync().ConfigureAwait(true);
+        await PersistentState.WriteStateAsync();
         OnCommitted();
     }
 
@@ -192,7 +192,7 @@ public abstract class AggregateGrainBase<TState> : AggregateGrainBase
         PersistentState.State = next;
         try
         {
-            await PersistentState.WriteStateAsync().ConfigureAwait(true);
+            await PersistentState.WriteStateAsync();
         }
         catch
         {
@@ -202,7 +202,7 @@ public abstract class AggregateGrainBase<TState> : AggregateGrainBase
 
         for (var i = 0; i < signals.Count; i++)
         {
-            await Publish(signals[i]).ConfigureAwait(true);
+            await Publish(signals[i]);
         }
 
         OnCommitted();

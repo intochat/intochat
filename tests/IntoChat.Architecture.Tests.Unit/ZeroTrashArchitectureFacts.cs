@@ -201,7 +201,9 @@ public sealed class ZeroTrashArchitectureFacts
         [
             "IntoChat.Neurons.Neuron",
             "IntoChat.Neurons.Neuron`1",
-            "IntoChat.UI.Screen`1",
+            "IntoChat.AggregateGrainBase",
+            "IntoChat.AggregateGrainBase`1",
+            "IntoChat.UI.UIGrain`1",
             "IntoChat.Host.Runtime.OsNeuronRpcInvokeSignal",
             "IntoChat.Host.Runtime.HostWireRegistry",
             "IntoChat.Persistence.INeuronPersistentStateGrain",

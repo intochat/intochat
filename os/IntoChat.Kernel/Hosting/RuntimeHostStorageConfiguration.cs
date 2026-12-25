@@ -2,6 +2,7 @@ using IntoChat.Host.Configuration;
 using IntoChat.Orleans;
 using IntoChat.OrleansHost;
 using IntoChat.Postgres;
+using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Options;
 using Orleans.Configuration;
 
@@ -73,14 +74,6 @@ internal static class RuntimeHostStorageConfiguration
             if (descriptor.ImplementationInstance is IOrleansStorageProvider instance)
             {
                 providers.Add(instance);
-            }
-            else if (descriptor.ImplementationType == typeof(PostgresOrleansStorageProvider))
-            {
-                providers.Add(new PostgresOrleansStorageProvider());
-            }
-            else if (descriptor.ImplementationType == typeof(InMemoryOrleansStorageProvider))
-            {
-                providers.Add(new InMemoryOrleansStorageProvider());
             }
         }
 

@@ -1,36 +1,13 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Text;
 using IntoChat.Capabilities.Cas;
-using IntoChat.Invocation;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Neurons;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Memory;
 
-internal static class BrainMemoryBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IBrainMemory>(
-            IBrainMemory.NeuronType,
-            static (sp, id) => new BrainMemoryNeuron(
-                id,
-                sp.GetService<IMemoryStore>(),
-                sp.GetService<IMemoryEmbedder>(),
-                sp.GetService<IMemoryScopeAuthorizer>(),
-                sp.GetService<IOptions<MemoryOptions>>(),
-                sp.GetService<TimeProvider>(),
-                sp.GetService<IFastCdcInformationStore>()));
-    }
-}
-
-[Neuron(IBrainMemory.NeuronType)]
+[Neuron(IBrainMemory.NeuronType, Stateless = true)]
 public sealed partial class BrainMemoryNeuron(
     NeuronId id,
     IMemoryStore? store = null,

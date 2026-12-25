@@ -5,7 +5,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>IntoChat.Sdk.Orleans</PackageId>
     <AssemblyName>IntoChat.Sdk.Orleans</AssemblyName>
-    <Description>IntoChat Orleans Grain SDK: AggregateGrainBase, InMemoryPersistentState, and JsonElementSurrogate.</Description>
+    <Description>IntoChat Orleans Grain SDK: Entity, IOrleansStorageProvider, InMemoryPersistentState, and JsonElementSurrogate.</Description>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>
   </PropertyGroup>
   <ItemGroup>

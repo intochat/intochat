@@ -18,7 +18,7 @@ internal sealed record PassengerIdeState(
 }
 
 [GrainType(IPassengerIde.TypeName)]
-internal sealed class PassengerIdeNeuron : AggregateGrainBase<PassengerIdeState>, IPassengerIde
+internal sealed class PassengerIdeNeuron : Entity<PassengerIdeState>, IPassengerIde
 {
     private readonly PassengerBinary _binary;
     private readonly IConfiguration? _configuration;

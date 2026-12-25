@@ -22,7 +22,7 @@ public sealed partial class GalleryApp : WorkbenchScreenBase<GalleryState>
         : base(state)
         => _logger = logger;
 
-    public GalleryApp(ILogger<GalleryApp> logger)
+    internal GalleryApp(ILogger<GalleryApp> logger)
         : this(new InMemoryPersistentState<GalleryState>(), logger)
     {
     }

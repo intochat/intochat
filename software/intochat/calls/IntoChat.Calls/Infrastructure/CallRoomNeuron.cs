@@ -23,7 +23,7 @@ internal sealed record CallRoomPersistedState
 }
 
 [GrainType(ICallRoom.Type)]
-internal sealed class CallRoomNeuron : AggregateGrainBase<CallRoomPersistedState>, ICallRoom
+internal sealed class CallRoomNeuron : Entity<CallRoomPersistedState>, ICallRoom
 {
     private static readonly CallAuthority UnrosteredAuthority = new();
     private readonly IServiceProvider? _services;

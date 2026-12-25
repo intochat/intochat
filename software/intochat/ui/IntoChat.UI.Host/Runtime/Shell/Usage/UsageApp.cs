@@ -78,7 +78,7 @@ public sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
         : base(state)
         => _logger = logger;
 
-    public UsageApp(ILogger<UsageApp> logger)
+    internal UsageApp(ILogger<UsageApp> logger)
         : this(new InMemoryPersistentState<UsageAppState>(), logger)
     {
     }

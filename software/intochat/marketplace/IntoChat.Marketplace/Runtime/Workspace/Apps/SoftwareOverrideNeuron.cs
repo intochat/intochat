@@ -16,7 +16,7 @@ internal interface ISoftwareOverrideGrain : ISoftwareOverride, IGrainWithStringK
 [GrainType("software.override")]
 internal sealed class SoftwareOverrideNeuron(
     [PersistentState("software-override", "brain-state")] IPersistentState<SoftwareOverrideState> state)
-    : AggregateGrainBase<SoftwareOverrideState>(state), ISoftwareOverrideGrain
+    : Entity<SoftwareOverrideState>(state), ISoftwareOverrideGrain
 {
     public Task<SoftwareOverride> Read()
         => Task.FromResult(State.Value ?? new SoftwareOverride(ParseSoftwareId(Id.Key)));

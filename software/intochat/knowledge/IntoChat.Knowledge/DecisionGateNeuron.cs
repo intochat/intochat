@@ -1,25 +1,9 @@
-using System.Runtime.CompilerServices;
-using IntoChat.Invocation;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Neurons;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Knowledge;
 
-internal static class DecisionGateBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IDecisionGate>(
-            "ai.decision-gate",
-            static (sp, id) => new DecisionGateNeuron(id, sp.GetRequiredService<DecisionGateHost>()));
-    }
-}
-
-[Neuron("ai.decision-gate")]
+[Neuron("ai.decision-gate", Stateless = true)]
 public sealed partial class DecisionGateNeuron(NeuronId id, DecisionGateHost host) : IDecisionGate
 {
     public NeuronId Id => id;

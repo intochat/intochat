@@ -15,7 +15,7 @@ internal sealed record CallArchiveState
 [GrainType(ICallArchive.Type)]
 internal sealed class CallArchiveNeuron(
     [PersistentState("call-archive", "brain-state")] IPersistentState<CallArchiveState> state)
-    : AggregateGrainBase<CallArchiveState>(state), ICallArchive
+    : Entity<CallArchiveState>(state), ICallArchive
 {
     public async Task SaveHostedAsync(CallRecordDto record, CallShareDto[] shares, CancellationToken ct = default)
     {

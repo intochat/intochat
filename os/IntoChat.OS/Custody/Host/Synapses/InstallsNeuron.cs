@@ -1,27 +1,13 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Confirmation;
 using IntoChat.Host;
-using IntoChat.Invocation;
+using IntoChat.Neurons;
 
 namespace IntoChat.Units;
-
-internal static class InstallsBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.Register<IInstalls>(
-            "synapse.installs",
-            siloResolver: null,
-            inMemoryFactory: static (sp, id) => new InstallsNeuron(id, sp));
-    }
-}
 
 [Signal("synapse.bindings-updated")]
 internal sealed record InstalledBindingsUpdated(string Alias) : Signal;
 
+[Neuron("synapse.installs")]
 public sealed class InstallsNeuron(NeuronId id, IServiceProvider services)
     : OsStateServiceBase<InstallsState>(id, services), IInstalls
 {

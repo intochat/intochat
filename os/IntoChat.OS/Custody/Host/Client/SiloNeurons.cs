@@ -63,6 +63,8 @@ public static class OrleansNeuronProxyExtensions
 public sealed class OrleansNeuronProxies(IServiceProvider services) : INeuronProxies
 {
     public T Get<T>(NeuronId id) where T : class => (T)SiloNeurons.Get(services, typeof(T), id);
+
+    public object Get(Type contract, NeuronId id) => SiloNeurons.Get(services, contract, id);
 }
 
 internal sealed class RemoteBrainTransportSink(IBrainTransport transport) : IInvocationSink

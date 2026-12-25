@@ -39,14 +39,20 @@ public abstract record Agency
 
     private static readonly ConditionalWeakTable<Type, StrongBox<bool>> Surfaces = new();
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron classes and contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     public static bool IsOwnerSurface(Type neuronClass)
     {
         ArgumentNullException.ThrowIfNull(neuronClass);
-        return Surfaces.GetValue(neuronClass, static type => new(
-            !type.Assembly.IsCollectible
-            && type.GetCustomAttribute<OwnerSurfaceAttribute>(inherit: true) is not null
-            || (!type.Assembly.IsCollectible && type.GetInterfaces().Any(static i => !i.Assembly.IsCollectible && i.GetCustomAttribute<OwnerSurfaceAttribute>() is not null)))).Value;
+        return Surfaces.GetValue(neuronClass, static type =>
+        {
+            if (type.Assembly.IsCollectible) { return new(false); }
+            if (type.GetCustomAttribute<OwnerSurfaceAttribute>(inherit: true) is not null) { return new(true); }
+            if (IntoChat.Contracts.AssemblyTypeRegistry.TryGetPreserved(type, out var preserved))
+            {
+                return new(preserved.Type.GetInterfaces().Any(static i => !i.Assembly.IsCollectible && i.GetCustomAttribute<OwnerSurfaceAttribute>() is not null));
+            }
+
+            return new(false);
+        }).Value;
     }
 }
 

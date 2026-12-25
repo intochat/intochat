@@ -33,9 +33,9 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
     private SettingsCommandRouter Router { get; }
     private ILogger Log { get; }
 
-    public SettingsApp() : this(new InMemoryPersistentState<SettingsAppState>()) { }
+    internal SettingsApp() : this(new InMemoryPersistentState<SettingsAppState>()) { }
 
-    public SettingsApp(
+    internal SettingsApp(
         BrainPreferenceStore? preferenceStore,
         IConfiguration? configuration = null,
         IPendingDeviceEnrollmentStore? pendingStore = null,

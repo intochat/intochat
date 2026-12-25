@@ -12,13 +12,11 @@ namespace IntoChat.Host.Http.Surface;
 
 internal static class NeuronSurfaceResolver
 {
-    private static readonly MethodInfo GetNeuron = typeof(INeuronProxies).GetMethod(nameof(INeuronProxies.Get), [typeof(NeuronId)])!;
-
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     public static bool IsCallableBy(Caller caller, BrainType entry, Type contract)
     {
+        if (!AssemblyTypeRegistry.TryGetPreserved(contract, out var preserved)) { return false; }
         var target = new NeuronId(caller.Brain, string.IsNullOrWhiteSpace(entry.Alias) ? entry.Name : entry.Alias, "surface");
-        foreach (var method in contract.GetMethods(BindingFlags.Instance | BindingFlags.Public))
+        foreach (var method in preserved.Type.GetMethods(BindingFlags.Instance | BindingFlags.Public))
         {
             if (!method.IsSpecialName && AccessQuery.CanCall(caller, target, contract, method)) { return true; }
         }
@@ -82,14 +80,11 @@ internal static class NeuronSurfaceResolver
             || entry.Name.EndsWith("." + name, StringComparison.OrdinalIgnoreCase)
             || (entry.Name.StartsWith('I') && entry.Name[1..].Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "INeuronProxies.Get<T> delegates to NeuronProxy.Create, whose compile-time factories are registered by AotPreservationGenerator.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Under Native AOT, non-generic proxy lookup or pre-generated contract proxies resolve without DispatchProxy.")]
     public static object GetProxy(INeuronProxies? proxies, BrainType entry, Type contract, string key)
     {
         if (proxies is null) { throw new NotSupportedException("This host cannot reach neurons: it registers no INeuronProxies."); }
-        try { return GetNeuron.MakeGenericMethod(contract).Invoke(proxies, [ResolveId(entry, contract, key)])!; }
+        try { return proxies.Get(contract, ResolveId(entry, contract, key)); }
         catch (ArgumentException error) { throw new ArgumentException($"{contract.Name} cannot address '{key}': {error.Message}", error); }
-        catch (TargetInvocationException error) when (error.InnerException is not null) { throw new ArgumentException($"{contract.Name} cannot address '{key}': {error.InnerException.Message}", error.InnerException); }
     }
 
     public static NeuronId ResolveId(BrainType? entry, Type contract, string fullKey)

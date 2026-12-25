@@ -141,8 +141,6 @@ public sealed class OrleansAotCodecGenerator : IIncrementalGenerator
         sb.AppendLine("[CompilerGenerated]");
         sb.Append("public static class ").Append(safeAsm).AppendLine("OrleansAotCodecExtensions");
         sb.AppendLine("{");
-        sb.AppendLine("    [UnconditionalSuppressMessage(\"Trimming\", \"IL2026\", Justification = \"Pre-registers closed Orleans AOT codecs, copiers, and activators.\")]");
-        sb.AppendLine("    [UnconditionalSuppressMessage(\"AOT\", \"IL3050\", Justification = \"Pre-registers closed Orleans AOT codecs, copiers, and activators.\")]");
         sb.Append("    public static IServiceCollection Add").Append(safeAsm).AppendLine("OrleansAotCodecs(this IServiceCollection services)");
         sb.AppendLine("    {");
         sb.AppendLine("        ArgumentNullException.ThrowIfNull(services);");

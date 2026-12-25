@@ -15,7 +15,7 @@ internal sealed record CallTranscriptState
 [GrainType(ICallTranscript.Type)]
 internal sealed class CallTranscriptNeuron(
     [PersistentState("call-transcript", "brain-state")] IPersistentState<CallTranscriptState> state)
-    : AggregateGrainBase<CallTranscriptState>(state), ICallTranscript
+    : Entity<CallTranscriptState>(state), ICallTranscript
 {
     public async Task<int> Append(CallTranscriptLine[] lines, CancellationToken ct = default)
     {

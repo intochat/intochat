@@ -1,4 +1,4 @@
-﻿using IntoChat.Modules.Time.Reminders.Signals;
+using IntoChat.Modules.Time.Reminders.Signals;
 using IntoChat.Modules.Time.Timers.Signals;
 using IntoChat.UI;
 using Microsoft.Extensions.Options;
@@ -8,7 +8,7 @@ using Orleans.Runtime;
 namespace IntoChat.Modules.Time.Reminders
 {
     [GrainType("reminder")]
-    internal sealed class ReminderNeuron : AggregateGrainBase, IReminder, IRemindable
+    internal sealed class ReminderNeuron : Entity, IReminder, IRemindable
     {
         private const string Name = "tick";
         private const string RetiredJob = "job";
@@ -55,7 +55,7 @@ namespace IntoChat.Modules.Time.Reminders
 namespace IntoChat.Modules.Time.Timers
 {
     [GrainType("timer")]
-    internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null) : AggregateGrainBase, ITimer
+    internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null) : Entity, ITimer
     {
         internal const int MaxConsecutiveFailures = 3;
         internal static readonly TimeSpan MaximumDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);

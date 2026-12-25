@@ -82,14 +82,13 @@ internal static class ReactionTable
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron classes and [On] signal reaction methods are preserved at compile time by AotPreservationGenerator.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2080", Justification = "Neuron classes and [On] signal reaction methods are preserved at compile time by AotPreservationGenerator.")]
     private static MethodInfo? Lookup((Type Class, Type Signal) key)
     {
         var candidates = new List<MethodInfo>();
         for (var type = key.Class; type is not null && type != typeof(object); type = type.BaseType)
         {
-            candidates.AddRange(type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            if (!IntoChat.Contracts.AssemblyTypeRegistry.TryGetPreserved(type, out var preserved)) { continue; }
+            candidates.AddRange(preserved.Type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Where(method => method.IsDefined(typeof(OnAttribute), false)
                     && method.GetParameters() is { Length: 1 or 2 } parameters
                     && parameters[0].ParameterType.IsAssignableFrom(key.Signal)

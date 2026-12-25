@@ -24,7 +24,7 @@ internal sealed record ConversationGrainState
 [GrainType(IConversation.TypeName)]
 internal sealed class ConversationNeuron(
     [PersistentState("chat-conversation", "brain-state")] IPersistentState<ConversationGrainState> state)
-    : AggregateGrainBase<ConversationGrainState>(state), IConversation
+    : Entity<ConversationGrainState>(state), IConversation
 {
     // Ephemeral activation-only streaming buffer: never persisted per token.
     private string? _activeReplyId;

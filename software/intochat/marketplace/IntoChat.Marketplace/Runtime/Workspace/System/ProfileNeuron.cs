@@ -9,7 +9,7 @@ namespace IntoChat.Modules.Apps;
 [GrainType("os.profile")]
 public sealed class ProfileNeuron(
     [PersistentState("os-profile", "brain-state")] IPersistentState<ProfileState> state)
-    : AggregateGrainBase<ProfileState>(state), IProfile
+    : Entity<ProfileState>(state), IProfile
 {
     public Task<ProfileState> Read() => Task.FromResult(State);
 

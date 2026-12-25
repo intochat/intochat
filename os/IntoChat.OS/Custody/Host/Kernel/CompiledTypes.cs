@@ -65,9 +65,17 @@ public sealed class CompiledTypes
                 : entry)];
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract assemblies are preserved by AotPreservationGenerator and module registrations.")]
     private static Type[] CollectVisibleTypes(Assembly[] contractAssemblies)
-        => [.. contractAssemblies.SelectMany(static assembly => assembly.GetExportedTypes())
+        => [.. contractAssemblies.SelectMany(static assembly =>
+            {
+                var registered = AssemblyTypeRegistry.GetTypes(assembly);
+                var result = new List<Type>(registered.Length);
+                for (var i = 0; i < registered.Length; i++)
+                {
+                    if (registered[i].Type.IsPublic || registered[i].Type.IsNestedPublic) { result.Add(registered[i].Type); }
+                }
+                return result;
+            })
             .Concat([
                 typeof(IntoChat.ViewChanged),
                 typeof(IntoChat.Confirmation.ConfirmationRequested),
@@ -96,7 +104,6 @@ public sealed class CompiledTypes
         return aliases;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Screen assemblies are preserved by AotPreservationGenerator and module registrations.")]
     private Dictionary<string, (Type ScreenClass, string Provider)> CollectScreens(
         IEnumerable<Assembly> assemblies,
         Dictionary<string, Type> aliases,
@@ -105,9 +112,10 @@ public sealed class CompiledTypes
         var screens = new Dictionary<string, (Type ScreenClass, string Provider)>(StringComparer.Ordinal);
         foreach (var assembly in assemblies)
         {
-            foreach (var type in assembly.GetExportedTypes())
+            foreach (var preserved in AssemblyTypeRegistry.GetTypes(assembly))
             {
-                if (!IsScreenNeuron(type, out var screenType, out var screenContract) || aliases.ContainsKey(screenType))
+                var type = preserved.Type;
+                if ((!type.IsPublic && !type.IsNestedPublic) || !IsScreenNeuron(preserved, out var screenType, out var screenContract) || aliases.ContainsKey(screenType))
                 {
                     continue;
                 }
@@ -143,9 +151,9 @@ public sealed class CompiledTypes
     private static bool IsNeuron(Type type)
         => PlainNeuronContracts.Is(type) && !type.IsDefined(typeof(IntoChat.Access.InternalAttribute), inherit: false);
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Screen neuron interfaces are preserved by AotPreservationGenerator.")]
-    private static bool IsScreenNeuron(Type type, out string screenType, out Type screenContract)
+    private static bool IsScreenNeuron(PreservedType preserved, out string screenType, out Type screenContract)
     {
+        var type = preserved.Type;
         if (type.IsClass && !type.IsAbstract
             && !type.IsDefined(typeof(IntoChat.Access.InternalAttribute), inherit: false))
         {
@@ -157,7 +165,7 @@ public sealed class CompiledTypes
 
             if (!string.IsNullOrWhiteSpace(resolvedType))
             {
-                var iface = type.GetInterfaces().FirstOrDefault(static i =>
+                var iface = preserved.Type.GetInterfaces().FirstOrDefault(static i =>
                     string.Equals(i.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias, "screen", StringComparison.Ordinal));
                 if (iface is not null)
                 {
@@ -173,14 +181,14 @@ public sealed class CompiledTypes
         return false;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "ScreenAttribute.Alias is preserved on IntoChat.UI.ScreenAttribute.")]
     private static string? ScreenAliasOf(Type screenClass)
     {
         foreach (var attribute in screenClass.GetCustomAttributes(inherit: false))
         {
             var attributeType = attribute.GetType();
             if (!string.Equals(attributeType.Name, "ScreenAttribute", StringComparison.Ordinal)) { continue; }
-            if (attributeType.GetProperty("Alias", BindingFlags.Public | BindingFlags.Instance)?.GetValue(attribute) is string alias
+            if (AssemblyTypeRegistry.TryGetPreserved(attributeType, out var pa)
+                && pa.Type.GetProperty("Alias", BindingFlags.Public | BindingFlags.Instance)?.GetValue(attribute) is string alias
                 && !string.IsNullOrWhiteSpace(alias))
             {
                 return alias;
@@ -193,43 +201,49 @@ public sealed class CompiledTypes
         => !type.IsAbstract && typeof(Signal).IsAssignableFrom(type) && type != typeof(Signal)
             && type.IsDefined(typeof(SignalAttribute), inherit: false);
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces are preserved by AotPreservationGenerator.")]
     private static string[] MethodsOf(Type contract)
-        => [.. new[] { contract }.Concat(contract.GetInterfaces())
-            .SelectMany(static type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+    {
+        if (!AssemblyTypeRegistry.TryGetPreserved(contract, out var preserved)) { return []; }
+        return [.. new[] { preserved.Type }.Concat(preserved.Type.GetInterfaces())
+            .SelectMany(static type => AssemblyTypeRegistry.TryGetPreserved(type, out var pt)
+                ? pt.Type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                : [])
             .Where(static method => !method.IsSpecialName)
             .Select(static method => method + (method.GetCustomAttribute<DescriptionAttribute>() is { } description ? " — " + description.Description : ""))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+    }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces are preserved by AotPreservationGenerator.")]
     private static BrainType Neuron(Type contract, string alias, string provider)
     {
         var name = contract.Name.StartsWith('I') ? contract.Name[1..] : contract.Name;
+        var bases = AssemblyTypeRegistry.TryGetPreserved(contract, out var preserved)
+            ? preserved.Type.GetInterfaces().Where(IsNeuron).Select(static type => type.FullName!).Order(StringComparer.Ordinal).ToArray()
+            : [];
         return new(contract.FullName!, alias, TypeKind.Neuron, provider,
-            contract.GetCustomAttribute<DescriptionAttribute>()?.Description ?? name, MethodsOf(contract),
-            [.. contract.GetInterfaces().Where(IsNeuron).Select(static type => type.FullName!).Order(StringComparer.Ordinal)]);
+            contract.GetCustomAttribute<DescriptionAttribute>()?.Description ?? name, MethodsOf(contract), bases);
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Screen neuron interfaces are preserved by AotPreservationGenerator.")]
     private static BrainType ScreenNeuron(Type screenClass, string alias, string provider)
     {
         var description = screenClass.GetCustomAttribute<DescriptionAttribute>()?.Description
             ?? ScreenTitleOf(screenClass)
             ?? screenClass.Name;
-        var screenContract = screenClass.GetInterfaces().FirstOrDefault(static i =>
-            string.Equals(i.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias, "screen", StringComparison.Ordinal));
+        var screenContract = AssemblyTypeRegistry.TryGetPreserved(screenClass, out var preserved)
+            ? preserved.Type.GetInterfaces().FirstOrDefault(static i =>
+                string.Equals(i.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias, "screen", StringComparison.Ordinal))
+            : null;
         var methods = screenContract is not null ? MethodsOf(screenContract) : [];
         return new(alias, alias, TypeKind.Neuron, provider, description, methods, screenContract?.FullName is { } fullName ? [fullName] : []);
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "ScreenAttribute.Title is preserved on IntoChat.UI.ScreenAttribute.")]
     private static string? ScreenTitleOf(Type screenClass)
     {
         foreach (var attribute in screenClass.GetCustomAttributes(inherit: false))
         {
             var attributeType = attribute.GetType();
             if (!string.Equals(attributeType.Name, "ScreenAttribute", StringComparison.Ordinal)) { continue; }
-            if (attributeType.GetProperty("Title", BindingFlags.Public | BindingFlags.Instance)?.GetValue(attribute) is string title
+            if (AssemblyTypeRegistry.TryGetPreserved(attributeType, out var pa)
+                && pa.Type.GetProperty("Title", BindingFlags.Public | BindingFlags.Instance)?.GetValue(attribute) is string title
                 && !string.IsNullOrWhiteSpace(title))
             {
                 return title;
@@ -238,13 +252,14 @@ public sealed class CompiledTypes
         return null;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Signal record properties are preserved by AotPreservationGenerator and RuntimeJsonContext.")]
     private static BrainType Signal(Type signal, string provider)
         => new(signal.FullName!, NeuronAliasOf(signal) ?? signal.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias ?? signal.FullName!, TypeKind.Signal, provider,
             signal.GetCustomAttribute<DescriptionAttribute>()?.Description ?? signal.Name,
-            [.. signal.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(static property => property.DeclaringType != typeof(Signal))
-                .Select(static property => TypeName(property.PropertyType) + " " + property.Name)], []);
+            AssemblyTypeRegistry.TryGetPreserved(signal, out var preserved)
+                ? [.. preserved.Type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                    .Where(static property => property.DeclaringType != typeof(Signal))
+                    .Select(static property => TypeName(property.PropertyType) + " " + property.Name)]
+                : [], []);
 
     private static string TypeName(Type type) => type.IsGenericType
         ? type.Name.Split('`')[0] + "<" + string.Join(",", type.GetGenericArguments().Select(TypeName)) + ">"

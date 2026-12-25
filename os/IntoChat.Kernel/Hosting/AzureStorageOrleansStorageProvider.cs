@@ -2,7 +2,7 @@
 using Azure.Identity;
 using Azure.Storage.Blobs;
 using IntoChat.Host.Configuration;
-using IntoChat.Orleans;
+using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 using Orleans.Hosting;
 

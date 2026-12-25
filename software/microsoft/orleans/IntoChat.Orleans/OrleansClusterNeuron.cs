@@ -1,29 +1,10 @@
-using System.Runtime.CompilerServices;
-using IntoChat.Invocation;
 using IntoChat.Neurons;
 using IntoChat.Orleans.Contracts;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Orleans;
 
-internal static class OrleansClusterBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IOrleansCluster>(
-            "orleans.cluster",
-            static (sp, id) => new OrleansClusterNeuron(
-                id,
-                sp.GetRequiredService<IOptions<OrleansOptions>>(),
-                sp.GetService<IGrainFactory>()));
-    }
-}
-
-[Neuron("orleans.cluster")]
+[Neuron("orleans.cluster", Stateless = true)]
 public sealed class OrleansClusterNeuron(
     NeuronId id,
     IOptions<OrleansOptions> options,

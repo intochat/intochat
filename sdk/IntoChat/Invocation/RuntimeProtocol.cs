@@ -24,6 +24,17 @@ public static class RuntimeProtocol
         }
     }
 
+    public static void RegisterFallback(IJsonTypeInfoResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        lock (Gate)
+        {
+            if (Resolvers.Contains(resolver)) { return; }
+            Resolvers.Add(resolver);
+            Json = BuildOptions();
+        }
+    }
+
     public static JsonElement SerializeToElement(object? value, Type type)
     {
         var buffer = new ArrayBufferWriter<byte>(256);
@@ -111,15 +122,6 @@ public static class RuntimeProtocol
         {
             options.TypeInfoResolverChain.Add(resolver);
         }
-        if (RuntimeFeature.IsDynamicCodeSupported)
-        {
-            AddDynamicResolver(options);
-        }
         return options;
     }
-
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Only invoked when RuntimeFeature.IsDynamicCodeSupported is true.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only invoked when RuntimeFeature.IsDynamicCodeSupported is true.")]
-    private static void AddDynamicResolver(JsonSerializerOptions options)
-        => options.TypeInfoResolverChain.Add(new DefaultJsonTypeInfoResolver());
 }

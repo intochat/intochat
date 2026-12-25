@@ -55,7 +55,7 @@ public sealed partial class MemoryApp : WorkbenchScreenBase<MemoryAppState>
     {
     }
 
-    public MemoryApp() : this(new InMemoryPersistentState<MemoryAppState>()) { }
+    internal MemoryApp() : this(new InMemoryPersistentState<MemoryAppState>()) { }
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<MemoryApp>(
         "memory",

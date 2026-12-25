@@ -23,7 +23,7 @@ internal sealed class CiRunnerNeuron(
     CiRunnerControlClient? controlClient = null,
     CiRunnerSchedulePolicy? schedulePolicy = null,
     TimeProvider? clock = null,
-    ILogger<CiRunnerNeuron>? logger = null) : AggregateGrainBase<CiRunnerNeuronState>(state), ICiRunnerPool
+    ILogger<CiRunnerNeuron>? logger = null) : Entity<CiRunnerNeuronState>(state), ICiRunnerPool
 {
     private readonly CiRunnerControlClient _client = controlClient ?? new CiRunnerControlClient();
     private readonly CiRunnerSchedulePolicy _policy = schedulePolicy ?? new CiRunnerSchedulePolicy();

@@ -1,26 +1,12 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Host;
 using IntoChat.Host.Machine;
-using IntoChat.Invocation;
 using IntoChat.Modules.Infrastructure.Workspace;
-using Microsoft.Extensions.DependencyInjection;
+using IntoChat.Neurons;
 
 namespace IntoChat.Host.Execution;
 
-internal static class ShellBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IShell>(
-            "os.shell",
-            static (sp, id) => new ShellNeuron(id, sp, sp.GetService<MachineId>()));
-    }
-}
-
+[Neuron("os.shell", Stateless = true)]
 internal sealed class ShellNeuron(NeuronId id, IServiceProvider services, MachineId? machineId = null)
     : OsServiceBase(id, services), IShell
 {

@@ -6,6 +6,10 @@ public sealed class NeuronAttribute(string type) : Attribute
     public string Type { get; } = type;
 
     public string? State { get; init; }
+
+    public bool Stateless { get; init; }
+
+    public bool Bridge { get; init; } = true;
 }
 
 [AttributeUsage(AttributeTargets.Method, Inherited = false)]

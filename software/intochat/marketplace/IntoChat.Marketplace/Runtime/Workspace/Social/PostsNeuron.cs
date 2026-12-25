@@ -10,7 +10,7 @@ namespace IntoChat.Modules.Apps.Social;
 [GrainType(PostsType)]
 internal sealed partial class PostsNeuron(
     [PersistentState("social-posts", "brain-state")] IPersistentState<PostsState> state,
-    IFriendCheck? friends = null) : AggregateGrainBase<PostsState>(state), IPosts
+    IFriendCheck? friends = null) : Entity<PostsState>(state), IPosts
 {
     public const string PostsType = "social.posts";
     public const int MaxRecentPosts = 200;

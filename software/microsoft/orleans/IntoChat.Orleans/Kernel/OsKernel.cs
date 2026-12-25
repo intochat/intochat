@@ -165,7 +165,6 @@ public sealed class OsKernel(
         }
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract assemblies are preserved by AotPreservationGenerator and module registrations.")]
     private static HashSet<string> CollectRestrictedNeuronTypes(IContractAssemblySource? source)
     {
         var restricted = new HashSet<string>(StringComparer.Ordinal) { "identity.vault" };
@@ -174,11 +173,9 @@ public sealed class OsKernel(
             : [typeof(ISoftware).Assembly, typeof(IBrainLifecycle).Assembly, typeof(OsKernel).Assembly];
         foreach (var assembly in assemblies.Distinct())
         {
-            Type[] types;
-            try { types = assembly.GetTypes(); }
-            catch (ReflectionTypeLoadException ex) { types = [.. ex.Types.OfType<Type>()]; }
-            foreach (var type in types)
+            foreach (var preserved in IntoChat.Contracts.AssemblyTypeRegistry.GetTypes(assembly))
             {
+                var type = preserved.Type;
                 if (!type.IsDefined(typeof(InternalAttribute), inherit: false)
                     && !type.IsDefined(typeof(SecretAttribute), inherit: false))
                 {

@@ -7,6 +7,7 @@ using IntoChat.Invocation;
 using IntoChat.Kernel.Platform;
 using IntoChat.Modules.Identity.Hosting;
 using IntoChat.Orleans.Contracts;
+using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -49,7 +50,7 @@ public sealed class OrleansSoftware : ISoftware
             if (int.TryParse(section[nameof(OrleansOptions.GatewayPort)], out var gwPort)) { opts.GatewayPort = gwPort; }
         });
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<OrleansOptions>, OrleansOptionsValidator>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOrleansStorageProvider, InMemoryOrleansStorageProvider>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOrleansStorageProvider>(new InMemoryOrleansStorageProvider()));
 
         services.TryAddSingleton<HostCallerEdgeFilter>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));

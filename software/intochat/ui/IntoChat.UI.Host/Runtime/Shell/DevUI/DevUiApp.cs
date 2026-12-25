@@ -34,7 +34,7 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
         Environment = environment;
     }
 
-    public DevUiApp(ILogger<DevUiApp> logger, IConfiguration? configuration = null, IHostEnvironment? environment = null)
+    internal DevUiApp(ILogger<DevUiApp> logger, IConfiguration? configuration = null, IHostEnvironment? environment = null)
         : this(new InMemoryPersistentState<DevUiAppState>(), logger, configuration, environment)
     {
     }

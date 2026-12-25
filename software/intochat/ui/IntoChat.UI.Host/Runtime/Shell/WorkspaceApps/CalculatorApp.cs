@@ -33,7 +33,7 @@ public sealed partial class CalculatorApp : WorkbenchScreenBase<CalculatorAppSta
     {
     }
 
-    public CalculatorApp() : this(new InMemoryPersistentState<CalculatorAppState>()) { }
+    internal CalculatorApp() : this(new InMemoryPersistentState<CalculatorAppState>()) { }
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<CalculatorApp>(
         "calculator",

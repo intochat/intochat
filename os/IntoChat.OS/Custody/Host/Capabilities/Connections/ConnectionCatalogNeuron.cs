@@ -1,34 +1,12 @@
-using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Host;
-using IntoChat.Invocation;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Capabilities.Connections.Catalog;
 
-internal static class ConnectionCatalogBridgeRegistration
-{
-    private static readonly ConditionalWeakTable<IServiceProvider, ConcurrentDictionary<NeuronId, ConnectionCatalogNeuron>> Cache = new();
-
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.Register<IConnectionCatalog>(
-            IConnectionCatalog.TypeName,
-            siloResolver: null,
-            inMemoryFactory: static (sp, id) => Cache.GetOrCreateValue(sp).GetOrAdd(id, key => new ConnectionCatalogNeuron(key, sp, sp.GetService<IConnectorOffers>())));
-        ContractGrainBridge.Register<IConnectionRequests>(
-            IConnectionCatalog.TypeName,
-            siloResolver: null,
-            inMemoryFactory: static (sp, id) => Cache.GetOrCreateValue(sp).GetOrAdd(id, key => new ConnectionCatalogNeuron(key, sp, sp.GetService<IConnectorOffers>())));
-    }
-}
-
+[Neuron(IConnectionCatalog.TypeName)]
 public sealed class ConnectionCatalogNeuron(NeuronId id, IServiceProvider services, IConnectorOffers? offers = null)
     : OsStateServiceBase<ConnectionCatalog>(id, services), IConnectionCatalog, IConnectionRequests
 {

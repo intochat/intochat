@@ -1,29 +1,15 @@
 using System.IO.Enumeration;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Host;
 using IntoChat.Host.Machine;
-using IntoChat.Invocation;
 using IntoChat.Modules.Infrastructure.Workspace;
-using Microsoft.Extensions.DependencyInjection;
+using IntoChat.Neurons;
 
 namespace IntoChat.Host.Execution;
 
-internal static class WorkspaceFsBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IWorkspaceFs>(
-            "fs",
-            static (sp, id) => new WorkspaceFsNeuron(id, sp, sp.GetService<MachineId>()));
-    }
-}
-
+[Neuron("fs", Stateless = true)]
 internal sealed class WorkspaceFsNeuron(NeuronId id, IServiceProvider services, MachineId? machineId = null)
     : OsServiceBase(id, services), IWorkspaceFs
 {

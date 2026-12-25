@@ -13,7 +13,7 @@ internal sealed class BehaviorHostNeuron(
     [PersistentState("behavior-host", "brain-state")] IPersistentState<BehaviorHostState> state,
     IBehaviorScriptCompiler? compiler = null,
     IBehaviorSandboxExecutor? executor = null,
-    IBehaviorGrantPort? grants = null) : AggregateGrainBase<BehaviorHostState>(state), IBehaviorHost
+    IBehaviorGrantPort? grants = null) : Entity<BehaviorHostState>(state), IBehaviorHost
 {
     static BehaviorHostNeuron() => RuntimeProtocol.Register(BehaviorHostJsonContext.Default);
 

@@ -38,7 +38,7 @@ internal sealed partial class FriendsNeuron(
     IServiceProvider services,
     IBrainOwners owners,
     ICodeBook codeBook,
-    ILogger<FriendsNeuron> logger) : AggregateGrainBase<FriendsRecord>(state), IFriendsGrain
+    ILogger<FriendsNeuron> logger) : Entity<FriendsRecord>(state), IFriendsGrain
 {
     private const string FriendsModule = "apps.friends";
 

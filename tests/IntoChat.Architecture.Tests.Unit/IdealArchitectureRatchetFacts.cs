@@ -1,4 +1,5 @@
 using System.Reflection;
+using Orleans;
 
 namespace IntoChat.Architecture.Tests.Unit;
 
@@ -18,14 +19,14 @@ public sealed class IdealArchitectureRatchetFacts
     private const int ServiceProviderInSoftwareCeiling = 60;
     // Target Wave 1: 0 (ACHIEVED)
     private const int AdHocNewHttpClientCeiling = 0;
-    // Target Wave 2: 0
-    private const int UnconditionalTrimAotSuppressionCeiling = 35;
+    // Target Wave 2: 0 (ACHIEVED)
+    private const int UnconditionalTrimAotSuppressionCeiling = 0;
     // Target Wave 3: 0
     private const int LegacyModulesNamespaceCeiling = 554;
     // Target Wave 3: 0
     private const int GlobalAliasAndWallClockCeiling = 33;
-    // Target Wave 2: 0
-    private const int ManualModuleInitializerBridgeCeiling = 35;
+    // Target Wave 2: 0 (ACHIEVED)
+    private const int ManualModuleInitializerBridgeCeiling = 0;
     // Target Wave 3: 0
     private const int SoftwarePackagesMissingContractsOrTestsCeiling = 25;
 
@@ -194,4 +195,36 @@ public sealed class IdealArchitectureRatchetFacts
             violations.Count <= SoftwarePackagesMissingContractsOrTestsCeiling,
             $"Software packages missing Contracts or UnitTests ({violations.Count}) exceeded ceiling ({SoftwarePackagesMissingContractsOrTestsCeiling}):\n{string.Join('\n', violations)}");
     }
+
+    [Fact]
+    public void StatefulOrleansGrainsExposeExactlyOnePublicConstructor()
+    {
+        var violations = new List<string>();
+        foreach (var type in ProductionArchitecture.Types)
+        {
+            if (type.IsAbstract || type.IsInterface || !typeof(Grain).IsAssignableFrom(type))
+            {
+                continue;
+            }
+
+            var allCtors = type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            var hasPersistentStateCtor = allCtors.Any(static c => c.GetParameters().Any(IsPersistentStateParameter));
+            if (!hasPersistentStateCtor)
+            {
+                continue;
+            }
+
+            var publicCtors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+            if (publicCtors.Length != 1 || !publicCtors[0].GetParameters().Any(IsPersistentStateParameter))
+            {
+                violations.Add($"{type.FullName} (publicCtors={publicCtors.Length})");
+            }
+        }
+
+        Assert.Empty(violations);
+    }
+
+    private static bool IsPersistentStateParameter(ParameterInfo parameter)
+        => parameter.ParameterType.IsGenericType
+            && parameter.ParameterType.GetGenericTypeDefinition().FullName == "Orleans.Runtime.IPersistentState`1";
 }

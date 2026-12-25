@@ -148,10 +148,10 @@ internal static partial class SandboxEdgeEndpoints
         return returnType == typeof(object) ? value.GetType() : returnType;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract public constants (DefaultKey) are preserved by AotPreservationGenerator.")]
     private static string ResolveDefaultSlotKey(Type contract)
     {
-        var field = contract.GetField("DefaultKey", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
+        if (!IntoChat.Contracts.AssemblyTypeRegistry.TryGetPreserved(contract, out var preserved)) { return "default"; }
+        var field = preserved.Type.GetField("DefaultKey", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
         return field?.IsLiteral == true && field.GetRawConstantValue() is string literal && !string.IsNullOrWhiteSpace(literal)
             ? literal
             : "default";

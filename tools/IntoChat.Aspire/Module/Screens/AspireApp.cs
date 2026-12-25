@@ -15,7 +15,7 @@ internal interface IAspireAppGrain : IScreen, IGrainWithStringKey;
 
 [GrainType("app.aspire")]
 [Screen("app.aspire", Title = ".NET Aspire", Icon = "activity", Category = "Developer", Launch = AppLaunch.Maximized)]
-public sealed partial class AspireApp : UIGrain<AspireAppState>, IAspireAppGrain
+public sealed partial class AspireApp : Screen<AspireAppState>, IAspireAppGrain
 {
     public const string AppName = "aspire";
 
@@ -23,9 +23,9 @@ public sealed partial class AspireApp : UIGrain<AspireAppState>, IAspireAppGrain
     private IConfiguration? Configuration { get; }
     private new TimeProvider Clock { get; }
 
-    public AspireApp() : this(new InMemoryPersistentState<AspireAppState>(), null, null, null) { }
+    internal AspireApp() : this(new InMemoryPersistentState<AspireAppState>(), null, null, null) { }
 
-    public AspireApp(IConfiguration? configuration, ILogger<AspireApp>? logger = null, TimeProvider? time = null)
+    internal AspireApp(IConfiguration? configuration, ILogger<AspireApp>? logger = null, TimeProvider? time = null)
         : this(new InMemoryPersistentState<AspireAppState>(), configuration, logger, time)
     {
     }

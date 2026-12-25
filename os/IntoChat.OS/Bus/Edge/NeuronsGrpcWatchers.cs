@@ -170,8 +170,21 @@ internal sealed partial class NeuronsGrpcService
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "TSignal is a reference type inheriting Signal.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "ISignalStream.SubscribeAsync<T> is preserved.")]
+    private sealed class PumpTypedSignalAction(
+        ISignalStream signalStream,
+        NeuronId id,
+        string key,
+        string requestedName,
+        Func<long> nextSeq,
+        TimeProvider clock,
+        ChannelWriter<ProtoSignalEnvelope> writer,
+        CancellationToken ct) : ISignalTypeAction<Task>
+    {
+        public Task Invoke<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)] TSignal>()
+            where TSignal : Signal
+            => PumpTypedCoreAsync<TSignal>(signalStream, id, key, requestedName, nextSeq, clock, writer, ct);
+    }
+
     private static Task PumpTypedSignalAsync(
         ISignalStream signalStream,
         NeuronId id,
@@ -183,9 +196,8 @@ internal sealed partial class NeuronsGrpcService
         ChannelWriter<ProtoSignalEnvelope> writer,
         CancellationToken ct)
     {
-        var method = typeof(NeuronsGrpcService).GetMethod(nameof(PumpTypedCoreAsync), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
-            .MakeGenericMethod(signalType);
-        return (Task)method.Invoke(null, [signalStream, id, key, requestedName, nextSeq, clock, writer, ct])!;
+        var action = new PumpTypedSignalAction(signalStream, id, key, requestedName, nextSeq, clock, writer, ct);
+        return SignalRegistry.TryInvoke(signalType, action, out var task) ? task : Task.CompletedTask;
     }
 
     private static async Task PumpTypedCoreAsync<TSignal>(

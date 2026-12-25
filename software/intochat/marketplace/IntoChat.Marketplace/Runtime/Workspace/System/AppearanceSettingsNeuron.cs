@@ -1,23 +1,9 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Invocation;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Apps;
 
-internal static class AppearanceSettingsBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IAppearanceSettings>(
-            "os.appearance",
-            static (sp, id) => new AppearanceSettingsNeuron(id, sp));
-    }
-}
-
-[Neuron("os.appearance")]
+[Neuron("os.appearance", Stateless = true)]
 internal sealed class AppearanceSettingsNeuron(NeuronId id, IServiceProvider services) : IAppearanceSettings
 {
     public NeuronId Id => id;

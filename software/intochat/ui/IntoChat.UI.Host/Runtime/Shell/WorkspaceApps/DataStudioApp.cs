@@ -35,7 +35,7 @@ public sealed partial class DataStudioApp : WorkbenchScreenBase<DataStudioAppSta
     {
     }
 
-    public DataStudioApp() : this(new InMemoryPersistentState<DataStudioAppState>()) { }
+    internal DataStudioApp() : this(new InMemoryPersistentState<DataStudioAppState>()) { }
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<DataStudioApp>(
         "data-studio",

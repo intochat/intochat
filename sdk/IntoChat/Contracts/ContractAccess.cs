@@ -155,35 +155,35 @@ public static class ContractCatalog
         => member.GetCustomAttributes(inherit: false).Any(static attr =>
             attr is PersonOnlyAttribute || (attr is AccessAttribute access && access is not (PublicAttribute or SharedAttribute)));
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Fallback only for unregistered dynamic/test contract interfaces.")]
     private static bool DeclaresExplicitNonPublicAccess(Type type)
     {
-        if (!type.IsInterface) { return false; }
-        var methods = type.GetMethods(BindingFlags.Instance | BindingFlags.Public).Where(static m => !m.IsSpecialName).ToArray();
+        if (!type.IsInterface || !AssemblyTypeRegistry.TryGetPreserved(type, out var preserved)) { return false; }
+        var methods = preserved.Type.GetMethods(BindingFlags.Instance | BindingFlags.Public).Where(static m => !m.IsSpecialName).ToArray();
         return methods.Length > 0 && methods.All(static m => m.GetCustomAttribute<AccessAttribute>(inherit: false) is { } a && a is not PublicAttribute);
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Fallback only for unregistered dynamic/test contract interfaces.")]
     private static ContractDescriptor DescribeUnregistered(Type contractType, string fullName)
     {
         var ifacePerson = contractType.GetCustomAttribute<PersonOnlyAttribute>(inherit: false);
-        var methods = contractType
-            .GetMethods(BindingFlags.Instance | BindingFlags.Public)
-            .Where(static m => !m.IsSpecialName && !(m.GetCustomAttribute<AccessAttribute>(inherit: false) is { } a && a is not (PublicAttribute or SharedAttribute)))
-            .OrderBy(static m => m.Name, StringComparer.Ordinal)
-            .Select(m =>
-            {
-                var methodPerson = m.GetCustomAttribute<PersonOnlyAttribute>(inherit: false);
-                var requiresApproval = ifacePerson is not null || methodPerson is not null || UsesConfirmationTypes(m);
-                var reason = requiresApproval
-                    ? (!string.IsNullOrWhiteSpace(methodPerson?.Reason) ? methodPerson.Reason
-                        : !string.IsNullOrWhiteSpace(ifacePerson?.Reason) ? ifacePerson.Reason
-                        : $"Calling {contractType.Name}.{m.Name} requires Person approval.")
-                    : null;
-                var parameters = string.Join(", ", m.GetParameters().Select(static p => $"{p.ParameterType.Name} {p.Name}"));
-                return new ContractMethod(m.Name, $"{m.ReturnType.Name} {m.Name}({parameters})", requiresApproval, reason);
-            })
-            .ToArray();
+        var methods = AssemblyTypeRegistry.TryGetPreserved(contractType, out var preserved)
+            ? preserved.Type
+                .GetMethods(BindingFlags.Instance | BindingFlags.Public)
+                .Where(static m => !m.IsSpecialName && !(m.GetCustomAttribute<AccessAttribute>(inherit: false) is { } a && a is not (PublicAttribute or SharedAttribute)))
+                .OrderBy(static m => m.Name, StringComparer.Ordinal)
+                .Select(m =>
+                {
+                    var methodPerson = m.GetCustomAttribute<PersonOnlyAttribute>(inherit: false);
+                    var requiresApproval = ifacePerson is not null || methodPerson is not null || UsesConfirmationTypes(m);
+                    var reason = requiresApproval
+                        ? (!string.IsNullOrWhiteSpace(methodPerson?.Reason) ? methodPerson.Reason
+                            : !string.IsNullOrWhiteSpace(ifacePerson?.Reason) ? ifacePerson.Reason
+                            : $"Calling {contractType.Name}.{m.Name} requires Person approval.")
+                        : null;
+                    var parameters = string.Join(", ", m.GetParameters().Select(static p => $"{p.ParameterType.Name} {p.Name}"));
+                    return new ContractMethod(m.Name, $"{m.ReturnType.Name} {m.Name}({parameters})", requiresApproval, reason);
+                })
+                .ToArray()
+            : [];
 
         return new ContractDescriptor(
             CanonicalAliasOf(contractType),

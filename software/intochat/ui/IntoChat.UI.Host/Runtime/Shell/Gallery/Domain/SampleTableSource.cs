@@ -13,9 +13,9 @@ internal interface ISampleTableSourceGrain : ITableSource, IGrainWithStringKey;
 [GrainType("control.sampleTableSource")]
 public sealed class SampleTableSource(
     [PersistentState("sample-table-source", "brain-state")] IPersistentState<SampleTableSourceState> state)
-    : AggregateGrainBase<SampleTableSourceState>(state), ISampleTableSourceGrain
+    : Entity<SampleTableSourceState>(state), ISampleTableSourceGrain
 {
-    public SampleTableSource() : this(new InMemoryPersistentState<SampleTableSourceState>()) { }
+    internal SampleTableSource() : this(new InMemoryPersistentState<SampleTableSourceState>()) { }
     private static readonly string[] Statuses = ["active", "away", "offline"];
 
     private static readonly IReadOnlyList<QueryTableColumn> ColumnList = [new("id", "Id"), new("name", "Name"), new("status", "Status")];

@@ -35,7 +35,11 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
         var decl = compilation.GetTypeByMetadataName("IntoChat.Invocation.NeuronProxy");
         var init = decl?.GetMembers("Initialize").OfType<IMethodSymbol>().FirstOrDefault();
         var hasProxy = init is not null && compilation.IsSymbolAccessibleWithin(init, compilation.Assembly);
-        return new GeneratorFlags(hasCatalog, hasProxy, compilation.AssemblyName ?? "");
+        var dispatchDecl = compilation.GetTypeByMetadataName("IntoChat.Contracts.ContractProxyDispatch");
+        var hasDispatch = dispatchDecl is not null
+            && compilation.IsSymbolAccessibleWithin(dispatchDecl, compilation.Assembly)
+            && !string.Equals(compilation.AssemblyName, "IntoChat.Generators", StringComparison.Ordinal);
+        return new GeneratorFlags(hasCatalog, hasProxy, hasDispatch, compilation.AssemblyName ?? "");
     }
 
     private static ContractEntry? Inspect(GeneratorSyntaxContext context, CancellationToken ct)
@@ -62,7 +66,7 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
         var proxy = isDiscoverable ? NeuronProxyEmitter.TryBuildProxySpec(symbol, display, compilation.Assembly) : null;
         if (!isPublic)
         {
-            return proxy is null ? null : new ContractEntry(null, display, null, null, null, false, [], [], proxy);
+            return proxy is null ? null : new ContractEntry(null, display, display, null, null, null, false, [], [], proxy);
         }
 
         var fullName = ns is null ? symbol.Name : $"{ns}.{symbol.Name}";
@@ -100,6 +104,7 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
         return new ContractEntry(
             canonical,
             fullName,
+            display,
             symbol.Name,
             ns,
             defaultType,
@@ -111,7 +116,7 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
 
     private static void Emit(SourceProductionContext context, ImmutableArray<ContractEntry> entries, GeneratorFlags flags)
     {
-        if (entries.IsDefaultOrEmpty || (!flags.HasCatalog && !flags.HasProxy))
+        if (entries.IsDefaultOrEmpty || (!flags.HasCatalog && !flags.HasProxy && !flags.HasDispatch))
         {
             return;
         }
@@ -122,7 +127,10 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
         var proxyEntries = flags.HasProxy
             ? entries.Where(static e => e.Proxy is not null).OrderBy(static e => e.FullName, StringComparer.Ordinal).ToArray()
             : Array.Empty<ContractEntry>();
-        if (catalogEntries.Length == 0 && proxyEntries.Length == 0)
+        var dispatchTypes = flags.HasDispatch
+            ? entries.Select(static e => e.Display).Distinct(StringComparer.Ordinal).OrderBy(static s => s, StringComparer.Ordinal).ToArray()
+            : Array.Empty<string>();
+        if (catalogEntries.Length == 0 && proxyEntries.Length == 0 && dispatchTypes.Length == 0)
         {
             return;
         }
@@ -133,7 +141,7 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
         sb.AppendLine("using System.Runtime.CompilerServices;");
-        if (catalogEntries.Length > 0) { sb.AppendLine("using IntoChat.Contracts;"); }
+        if (catalogEntries.Length > 0 || dispatchTypes.Length > 0) { sb.AppendLine("using IntoChat.Contracts;"); }
         sb.AppendLine();
         sb.AppendLine("namespace IntoChat.Generated;");
         sb.AppendLine();
@@ -160,6 +168,12 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
                 .Append(">(static (id, sink) => global::IntoChat.Invocation.NeuronProxy.Initialize<")
                 .Append(p.ContractTypeDisplay)
                 .Append(">(new ").Append(p.ClassName).AppendLine("(), id, sink));");
+        }
+        foreach (var display in dispatchTypes)
+        {
+            sb.Append("        ContractProxyDispatch.Register<")
+                .Append(display)
+                .AppendLine(">();");
         }
         sb.AppendLine("    }");
         sb.AppendLine("}");
@@ -287,11 +301,12 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
     private static string Lit(string? value)
         => value is null ? "null" : "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
-    private sealed record GeneratorFlags(bool HasCatalog, bool HasProxy, string AssemblyName);
+    private sealed record GeneratorFlags(bool HasCatalog, bool HasProxy, bool HasDispatch, string AssemblyName);
     private sealed record MethodEntry(string Name, string Signature, bool RequiresPersonApproval, string? ApprovalReason);
     private sealed record ContractEntry(
         string? Alias,
         string FullName,
+        string Display,
         string? ShortName,
         string? Namespace,
         string? DefaultNeuronType,

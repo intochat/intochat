@@ -60,10 +60,14 @@ public sealed class ConnectionNeuronTypes
     public IReadOnlyList<CapabilityId> ProvidesOf(string connector)
         => _connectors.TryGetValue(connector, out var entry) ? entry.Provides : [];
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Software neuron types are preserved at compile time by AotPreservationGenerator.")]
     private static IEnumerable<Type> Loadable(Assembly assembly)
     {
-        try { return assembly.GetTypes(); }
-        catch (ReflectionTypeLoadException error) { return error.Types.OfType<Type>(); }
+        var registered = IntoChat.Contracts.AssemblyTypeRegistry.GetTypes(assembly);
+        var result = new Type[registered.Length];
+        for (var i = 0; i < registered.Length; i++)
+        {
+            result[i] = registered[i].Type;
+        }
+        return result;
     }
 }
