@@ -74,7 +74,7 @@ void main() {
           (w) => w.$2.any(
             (s) =>
                 s.key == 'brain-1/apps/assistant/surface' &&
-                s.types.contains('FlutterViewChanged'),
+                s.types.contains('ViewChanged'),
           ),
         ),
         isTrue,

@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Host.Runtime;
 using Microsoft.Extensions.DependencyInjection;
+using Orleans.Runtime;
 using Orleans.Serialization;
 using Orleans.Serialization.Activators;
 using Orleans.Serialization.Cloning;
@@ -98,6 +99,36 @@ public static class IntoChatOSOrleansAotCodecs
         AddNullableValue<CapabilityGrantDecision>(services);
         AddValue<System.Text.Json.JsonElement>(services);
         AddNullableValue<System.Text.Json.JsonElement>(services);
+        AddPrimitiveShallowCopiers(services);
+    }
+
+    private static void AddPrimitiveShallowCopiers(IServiceCollection services)
+    {
+        AddShallowValueCopiers<bool>(services);
+        AddShallowValueCopiers<byte>(services);
+        AddShallowValueCopiers<sbyte>(services);
+        AddShallowValueCopiers<short>(services);
+        AddShallowValueCopiers<ushort>(services);
+        AddShallowValueCopiers<int>(services);
+        AddShallowValueCopiers<uint>(services);
+        AddShallowValueCopiers<long>(services);
+        AddShallowValueCopiers<ulong>(services);
+        AddShallowValueCopiers<float>(services);
+        AddShallowValueCopiers<double>(services);
+        AddShallowValueCopiers<decimal>(services);
+        AddShallowValueCopiers<char>(services);
+        AddShallowValueCopiers<Guid>(services);
+        AddShallowValueCopiers<DateTime>(services);
+        AddShallowValueCopiers<DateTimeOffset>(services);
+        AddShallowValueCopiers<TimeSpan>(services);
+        AddShallowValueCopiers<SiloStatus>(services);
+    }
+
+    private static void AddShallowValueCopiers<TValue>(IServiceCollection services)
+        where TValue : struct
+    {
+        services.AddSingleton<IDeepCopier<TValue>, ShallowValueCopier<TValue>>();
+        services.AddSingleton<IDeepCopier<TValue?>>(static sp => new NullableCopier<TValue>(sp.GetRequiredService<IDeepCopier<TValue>>()));
     }
 
     private static void AddValue<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TValue>(IServiceCollection services)
@@ -119,5 +150,11 @@ public static class IntoChatOSOrleansAotCodecs
     private sealed class DefaultStructActivator<T> : IActivator<T>
     {
         public T Create() => default!;
+    }
+
+    private sealed class ShallowValueCopier<T> : IDeepCopier<T>
+        where T : struct
+    {
+        public T DeepCopy(T input, CopyContext context) => input;
     }
 }

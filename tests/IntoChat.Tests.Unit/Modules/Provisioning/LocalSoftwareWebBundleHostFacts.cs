@@ -5,6 +5,8 @@ using System.Text;
 using IntoChat.Capabilities.Http;
 using IntoChat.Provisioning.Software;
 using IntoChat.Software;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -72,6 +74,69 @@ public sealed class LocalSoftwareWebBundleHostFacts
         }
     }
 
+    [Fact]
+    public async Task ServesConfiguredLocalDirectoryWithZeroNetworkEgress()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "intochat-sw-web-local-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            await File.WriteAllTextAsync(Path.Combine(tempRoot, "index.html"), "<html>local</html>", TestContext.Current.CancellationToken);
+            var software = new SoftwareDescriptor(new SoftwareId("artcraft", "gridcraft"), "1.0.0")
+            {
+                Hosting = new SoftwareHosting(WebBundle: new SoftwareWebBundle("https://releases.example.test/gridcraft.zip")),
+            };
+            var handler = new ThrowingHandler();
+            using var client = new HttpClient(handler);
+            var host = new LocalSoftwareWebBundleHost(
+                new StubEgress(client),
+                Options.Create(new SoftwareWebBundleOptions
+                {
+                    LocalDirectories = new Dictionary<string, string> { ["artcraft/gridcraft"] = tempRoot },
+                }),
+                NullLogger<LocalSoftwareWebBundleHost>.Instance);
+
+            var html = await host.ReadIndexHtmlAsync(software, TestContext.Current.CancellationToken);
+            Assert.Equal("<html>local</html>", html);
+            Assert.Equal(0, handler.Calls);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) { Directory.Delete(tempRoot, recursive: true); }
+        }
+    }
+
+    [Fact]
+    public async Task ProbesContentRootUiBuildWebForIntoChatUiWithZeroNetworkEgress()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "intochat-sw-web-probe-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var webDir = Path.Combine(tempRoot, "ui", "build", "web");
+            Directory.CreateDirectory(webDir);
+            await File.WriteAllTextAsync(Path.Combine(webDir, "index.html"), "<html>probed-ui</html>", TestContext.Current.CancellationToken);
+            var software = new SoftwareDescriptor(new SoftwareId("intochat", "ui"), "1.0.0")
+            {
+                Hosting = new SoftwareHosting(WebBundle: new SoftwareWebBundle("https://releases.example.test/ui.zip")),
+            };
+            var handler = new ThrowingHandler();
+            using var client = new HttpClient(handler);
+            var host = new LocalSoftwareWebBundleHost(
+                new StubEgress(client),
+                Options.Create(new SoftwareWebBundleOptions()),
+                NullLogger<LocalSoftwareWebBundleHost>.Instance,
+                new StubHostEnvironment(tempRoot));
+
+            var html = await host.ReadIndexHtmlAsync(software, TestContext.Current.CancellationToken);
+            Assert.Equal("<html>probed-ui</html>", html);
+            Assert.Equal(0, handler.Calls);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) { Directory.Delete(tempRoot, recursive: true); }
+        }
+    }
+
     private static byte[] CreateBundleZip(string indexHtml, string appJs)
     {
         using var ms = new MemoryStream();
@@ -100,5 +165,24 @@ public sealed class LocalSoftwareWebBundleHostFacts
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) });
+    }
+
+    private sealed class ThrowingHandler : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            throw new InvalidOperationException("Network egress should not be invoked.");
+        }
+    }
+
+    private sealed class StubHostEnvironment(string contentRootPath) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "IntoChat.Tests";
+        public string ContentRootPath { get; set; } = contentRootPath;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

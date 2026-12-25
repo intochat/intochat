@@ -139,7 +139,8 @@ internal sealed partial class McpToolConnection : OsConnectionServiceBase<McpToo
             Confirmations,
             tool,
             next => McpToolLifecycle.SaveServerStateAsync(this, next, false),
-            Services.GetService<CallerAuthority>()).ConfigureAwait(true);
+            Services.GetService<CallerAuthority>(),
+            arguments).ConfigureAwait(true);
         if (gate is not null) { return gate; }
         var endpoint = McpClientSession.ValidateEndpoint(Snapshot.Url, Snapshot.Command);
         var clock = Stopwatch.StartNew();

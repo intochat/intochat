@@ -24,7 +24,8 @@ public sealed record McpConnectionConfig(
     McpConfirmationMode ConfirmationMode = McpConfirmationMode.None,
     string? Command = null,
     string[]? Arguments = null,
-    string? WorkingDirectory = null);
+    string? WorkingDirectory = null,
+    int? MaxRecordsWithoutConfirmation = null);
 
 public sealed record McpServerState(
     string Title,
@@ -36,7 +37,8 @@ public sealed record McpServerState(
     string? HeaderName = null,
     string? HeaderPrefix = null,
     string[]? AllowedTools = null,
-    McpConfirmationMode ConfirmationMode = McpConfirmationMode.None);
+    McpConfirmationMode ConfirmationMode = McpConfirmationMode.None,
+    int? MaxRecordsWithoutConfirmation = null);
 
 [Signal("mcp.tool-ran")]
 public sealed record McpToolRan(string Tool, bool IsError, int ElapsedMs) : Signal;

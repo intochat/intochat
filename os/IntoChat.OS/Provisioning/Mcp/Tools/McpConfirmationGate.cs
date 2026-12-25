@@ -1,3 +1,4 @@
+using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Confirmation;
 using IntoChat.Modules.Tools;
@@ -13,9 +14,10 @@ internal static class McpConfirmationGate
         IConfirmations? confirmations,
         string tool,
         Func<McpToolConnectionState, Task> saveState,
-        CallerAuthority? edge = null)
+        CallerAuthority? edge = null,
+        string? arguments = null)
     {
-        var mode = ResolveEffectiveMode(state, tool);
+        var mode = ResolveEffectiveMode(state, tool, arguments);
         if (mode == McpConfirmationMode.None) { return null; }
         if (caller is not null && caller.IsPersonInPerson(id.Brain) && caller.IsOwnerPresent) { return null; }
         var sessionKey = caller?.Conversation ?? caller?.Actor.ToString() ?? "default";
@@ -46,11 +48,47 @@ internal static class McpConfirmationGate
         return state with { PendingConfirmations = remainingPending, ApprovedSessions = approvedSessions, ApprovedSingleCalls = approvedSingleCalls };
     }
 
-    private static McpConfirmationMode ResolveEffectiveMode(McpToolConnectionState state, string tool)
+    private static readonly HashSet<string> CountPropertyNames = new(StringComparer.OrdinalIgnoreCase)
     {
+        "limit", "maxResults", "pageSize", "top", "count", "batchSize", "records", "maxRecords",
+    };
+
+    private static McpConfirmationMode ResolveEffectiveMode(McpToolConnectionState state, string tool, string? arguments)
+    {
+        if (state.MaxRecordsWithoutConfirmation is { } ceiling && ExceedsRecordCeiling(arguments, ceiling))
+        {
+            return McpConfirmationMode.EveryCall;
+        }
+
         if (state.ConfirmationMode != McpConfirmationMode.Changes) { return state.ConfirmationMode; }
         var descriptor = state.Tools.FirstOrDefault(t => string.Equals(t.Name, tool.Trim(), StringComparison.OrdinalIgnoreCase));
         return descriptor is { ReadOnly: true } ? McpConfirmationMode.None : McpConfirmationMode.EveryCall;
+    }
+
+    internal static bool ExceedsRecordCeiling(string? arguments, int ceiling)
+    {
+        if (string.IsNullOrWhiteSpace(arguments)) { return false; }
+        try
+        {
+            using var doc = JsonDocument.Parse(arguments);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Array) { return root.GetArrayLength() > ceiling; }
+            if (root.ValueKind != JsonValueKind.Object) { return false; }
+
+            foreach (var prop in root.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.Array && prop.Value.GetArrayLength() > ceiling) { return true; }
+                if (prop.Value.ValueKind == JsonValueKind.Number
+                    && CountPropertyNames.Contains(prop.Name)
+                    && prop.Value.TryGetInt32(out var count)
+                    && count > ceiling)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        catch (JsonException) { return false; }
     }
 
     private static async Task<bool> TryConsumePreapprovedAsync(

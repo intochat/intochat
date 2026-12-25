@@ -25,6 +25,7 @@ internal sealed partial record McpToolConnectionState : ConnectionState
     public string? HeaderPrefix { get; set; }
     public string[]? AllowedTools { get; set; }
     public McpConfirmationMode ConfirmationMode { get; set; } = McpConfirmationMode.None;
+    public int? MaxRecordsWithoutConfirmation { get; set; }
     public string[] ApprovedSessions { get; set; } = [];
     public McpApprovedSingleCall[] ApprovedSingleCalls { get; set; } = [];
     public McpPendingConfirmationEntry[] PendingConfirmations { get; set; } = [];
@@ -33,7 +34,7 @@ internal sealed partial record McpToolConnectionState : ConnectionState
     public string? WorkingDirectory { get; set; }
 }
 
-internal sealed record McpNormalizedConfig(string Url, string Title, string? HeaderName, string? HeaderPrefix, string[]? AllowedTools, McpConfirmationMode ConfirmationMode);
+internal sealed record McpNormalizedConfig(string Url, string Title, string? HeaderName, string? HeaderPrefix, string[]? AllowedTools, McpConfirmationMode ConfirmationMode, int? MaxRecordsWithoutConfirmation);
 
 internal static partial class McpToolStateMapper
 {
@@ -49,6 +50,7 @@ internal static partial class McpToolStateMapper
             HeaderPrefix = normalized.HeaderPrefix,
             AllowedTools = normalized.AllowedTools,
             ConfirmationMode = normalized.ConfirmationMode,
+            MaxRecordsWithoutConfirmation = normalized.MaxRecordsWithoutConfirmation,
             LastError = null,
             ProbedAt = now,
         };
@@ -63,6 +65,7 @@ internal static partial class McpToolStateMapper
             HeaderPrefix = normalized.HeaderPrefix,
             AllowedTools = normalized.AllowedTools,
             ConfirmationMode = normalized.ConfirmationMode,
+            MaxRecordsWithoutConfirmation = normalized.MaxRecordsWithoutConfirmation,
             Command = config.Command,
             Arguments = config.Arguments,
             WorkingDirectory = config.WorkingDirectory,
@@ -85,6 +88,7 @@ internal static partial class McpToolStateMapper
             HeaderPrefix = normalized.HeaderPrefix,
             AllowedTools = normalized.AllowedTools,
             ConfirmationMode = normalized.ConfirmationMode,
+            MaxRecordsWithoutConfirmation = normalized.MaxRecordsWithoutConfirmation,
             Command = config?.Command ?? snapshot.Command,
             Arguments = config?.Arguments ?? snapshot.Arguments,
             WorkingDirectory = config?.WorkingDirectory ?? snapshot.WorkingDirectory,
@@ -105,6 +109,7 @@ internal static partial class McpToolStateMapper
             HeaderPrefix = config.HeaderPrefix,
             AllowedTools = config.AllowedTools,
             ConfirmationMode = config.ConfirmationMode,
+            MaxRecordsWithoutConfirmation = config.MaxRecordsWithoutConfirmation,
             Connected = false,
             Tools = [],
             LastError = errorMessage,
@@ -113,14 +118,14 @@ internal static partial class McpToolStateMapper
 
     public static McpServerState ToServerState(McpToolConnectionState state) => new(
         state.Title, state.Url, state.Connected, [.. state.Tools], state.LastError, state.ProbedAt,
-        state.HeaderName, state.HeaderPrefix, state.AllowedTools is not null ? [.. state.AllowedTools] : null, state.ConfirmationMode);
+        state.HeaderName, state.HeaderPrefix, state.AllowedTools is not null ? [.. state.AllowedTools] : null, state.ConfirmationMode, state.MaxRecordsWithoutConfirmation);
 
     public static McpNormalizedConfig NormalizeConfig(McpConnectionConfig config, Uri endpoint)
     {
         var title = string.IsNullOrWhiteSpace(config.Title) ? (!string.IsNullOrWhiteSpace(endpoint.Host) ? endpoint.Host : "MCP Server") : config.Title.Trim();
         var headerName = string.IsNullOrWhiteSpace(config.HeaderName) ? null : config.HeaderName.Trim();
         var allowedTools = config.AllowedTools?.Where(static t => !string.IsNullOrWhiteSpace(t)).Select(static t => t.Trim()).Distinct(StringComparer.Ordinal).ToArray();
-        return new McpNormalizedConfig(endpoint.ToString(), title, headerName, config.HeaderPrefix, allowedTools, config.ConfirmationMode);
+        return new McpNormalizedConfig(endpoint.ToString(), title, headerName, config.HeaderPrefix, allowedTools, config.ConfirmationMode, config.MaxRecordsWithoutConfirmation);
     }
 
     public static void ValidateHeaderName(string? headerName)
@@ -154,7 +159,7 @@ internal static partial class McpToolStateMapper
             catch (JsonException error) { WarnFallbackRawUrl(log, error); }
         }
         var url = Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? trimmed : existing.Url;
-        return new McpConnectionConfig(url, string.IsNullOrWhiteSpace(existing.Title) ? null : existing.Title, existing.HeaderName, existing.HeaderPrefix, existing.AllowedTools, existing.ConfirmationMode);
+        return new McpConnectionConfig(url, string.IsNullOrWhiteSpace(existing.Title) ? null : existing.Title, existing.HeaderName, existing.HeaderPrefix, existing.AllowedTools, existing.ConfirmationMode, MaxRecordsWithoutConfirmation: existing.MaxRecordsWithoutConfirmation);
     }
 
     public static string? ExtractToken(string? raw)
@@ -179,8 +184,12 @@ internal static partial class McpToolStateMapper
             ReadString(root, "header") ?? ReadString(root, "headerName") ?? existing.HeaderName,
             ReadString(root, "prefix") ?? ReadString(root, "headerPrefix") ?? existing.HeaderPrefix,
             ReadStringArray(root, "allowedTools") ?? existing.AllowedTools,
-            ReadConfirmationMode(root, "confirmationMode") ?? existing.ConfirmationMode);
+            ReadConfirmationMode(root, "confirmationMode") ?? existing.ConfirmationMode,
+            MaxRecordsWithoutConfirmation: ReadInt32(root, "maxRecordsWithoutConfirmation") ?? existing.MaxRecordsWithoutConfirmation);
     }
+
+    private static int? ReadInt32(JsonElement root, string name)
+        => root.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var val) ? val : null;
 
     private static string? ReadString(JsonElement root, string name)
         => root.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;
