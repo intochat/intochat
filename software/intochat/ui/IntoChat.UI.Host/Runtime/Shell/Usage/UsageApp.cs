@@ -103,7 +103,6 @@ public sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken).ConfigureAwait(true);
-        await FollowOptionalAsync<ICompute, ComputeChanged>("compute", _logger).ConfigureAwait(true);
     }
 
     [On]

@@ -2,7 +2,6 @@ using IntoChat.Apps.Skills;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Sdk.Wire;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

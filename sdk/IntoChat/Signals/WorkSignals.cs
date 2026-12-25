@@ -1,8 +1,18 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Sdk.Wire;
+using System.Text.Json.Serialization;
 
 namespace IntoChat.Signals;
+
+[JsonConverter(typeof(JsonStringEnumConverter<WorkStatus>))]
+public enum WorkStatus
+{
+    [JsonStringEnumMemberName("running")] Running = 0,
+    [JsonStringEnumMemberName("waiting_input")] WaitingInput = 1,
+    [JsonStringEnumMemberName("completed")] Completed = 2,
+    [JsonStringEnumMemberName("failed")] Failed = 3,
+    [JsonStringEnumMemberName("cancelled")] Cancelled = 4,
+}
 
 [Signal("work.updated")]
 public sealed record WorkUpdated(

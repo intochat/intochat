@@ -1,6 +1,5 @@
 using IntoChat.Aspire;
 using IntoChat.Chat;
-using IntoChat.Sdk.Wire;
 using IntoChat.Signals;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Agents;

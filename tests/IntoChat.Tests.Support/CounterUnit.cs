@@ -50,7 +50,7 @@ public sealed record KickerState
 }
 
 [Neuron("ctr"), Shareable, Reacts(typeof(Kicker), typeof(Kicked))]
-public sealed class CounterUnit : ScreenGrainBase<Counter>, IStateReader
+public sealed class CounterUnit : UIGrain<Counter>, IStateReader
 {
     [Synapse(typeof(Kicked), "ctr")]
     public static Counter ProjectKick(Kicked _, Counter c) => c with { Kicks = c.Kicks + 1 };

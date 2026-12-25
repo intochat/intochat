@@ -80,7 +80,7 @@ internal sealed class RuntimeInvocationSurrogateConverter : IConverter<RuntimeIn
 {
     public RuntimeInvocation ConvertFromSurrogate(in RuntimeInvocationSurrogate surrogate)
         => new(surrogate.Behavior ?? string.Empty, surrogate.Contract ?? string.Empty, surrogate.Key ?? string.Empty, surrogate.Method ?? string.Empty,
-            surrogate.Arguments is null ? [] : [.. surrogate.Arguments.Select(IntoChat.UI.JsonElementSurrogateConverter.Parse)])
+            surrogate.Arguments is null ? [] : [.. surrogate.Arguments.Select(IntoChat.JsonElementSurrogateConverter.Parse)])
         {
             DeclaredInterleaved = surrogate.DeclaredInterleaved,
         };
@@ -91,7 +91,7 @@ internal sealed class RuntimeInvocationSurrogateConverter : IConverter<RuntimeIn
         Contract = value.Contract,
         Key = value.Key,
         Method = value.Method,
-        Arguments = value.Arguments is null ? [] : [.. value.Arguments.Select(IntoChat.UI.JsonElementSurrogateConverter.Utf8)],
+        Arguments = value.Arguments is null ? [] : [.. value.Arguments.Select(IntoChat.JsonElementSurrogateConverter.Utf8)],
         DeclaredInterleaved = value.DeclaredInterleaved,
     };
 }

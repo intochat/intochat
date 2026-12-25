@@ -10,14 +10,15 @@ public enum MemoryScope
     IsolatedBotScope = 1,
 }
 
+[GenerateSerializer]
 public sealed record AppAgent(
-    string Instructions,
-    ModelSelection? Model = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    [property: Id(0)] string Instructions,
+    [property: Id(1)] ModelSelection? Model = null,
+    [property: Id(2), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     string? Handle = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    [property: Id(3), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     string[]? ToolSources = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    [property: Id(4), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     MemoryScope MemoryScope = MemoryScope.None)
 {
     public bool Equals(AppAgent? other) => other is not null

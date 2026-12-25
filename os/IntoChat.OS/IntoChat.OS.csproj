@@ -27,7 +27,7 @@
     <Using Include="IntoChat" />
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
-    <Using Include="IntoChat.Sdk.Wire" />
+    <Using Include="IntoChat.Sdk.Cloud" />
     <Using Include="Microsoft.AspNetCore.Builder" />
     <Using Include="Microsoft.AspNetCore.Hosting" />
     <Using Include="Microsoft.AspNetCore.Http" />
@@ -43,8 +43,11 @@
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
-    <ProjectReference Include="../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" />

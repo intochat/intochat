@@ -1,11 +1,12 @@
 namespace IntoChat.Modules.Apps;
 
+[GenerateSerializer]
 public sealed record AppOrigin(
-    string Publisher,
-    AppSource Source,
-    string Name,
-    string Version,
-    string? PublicationDigest = null,
-    string? InstalledByAccount = null,
-    AppRequirements? Consented = null,
-    string? PackageDigest = null);
+    [property: Id(0)] string Publisher,
+    [property: Id(1)] AppSource Source,
+    [property: Id(2)] string Name,
+    [property: Id(3)] string Version,
+    [property: Id(4)] string? PublicationDigest = null,
+    [property: Id(5)] string? InstalledByAccount = null,
+    [property: Id(6)] AppRequirements? Consented = null,
+    [property: Id(7)] string? PackageDigest = null);

@@ -17,7 +17,6 @@
   <ItemGroup>
     <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
-    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
     <ProjectReference Include="../../chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />

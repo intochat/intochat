@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>IntoChat.Sdk.Cloud</PackageId>
+    <Description>IntoChat Cloud &amp; Device-Link SDK: SoftwareAllowanceToken, PresenceProof, Circle device relay, remote synapse tunnel, DevBox, and Cloud RTC contracts.</Description>
+    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;EnableGenerateDocumentationFile;IDE0004;IDE0040;IDE0058;IDE0065;IDE0290;IDE0305;CA1031</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="Orleans" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" PrivateAssets="none" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.OS" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Support" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+  </ItemGroup>
+</Project>

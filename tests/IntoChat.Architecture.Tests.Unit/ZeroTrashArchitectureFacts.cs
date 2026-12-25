@@ -132,6 +132,13 @@ public sealed class ZeroTrashArchitectureFacts
             "DigitalBrain.Runtime.Orleans.Neurons.OrleansNeuronRegistry",
             "DigitalBrain.Runtime.Orleans.Neurons.NeuronActivationGrain",
             "DigitalBrain.Runtime.Orleans.Persistence.IBrainPersistenceStore",
+            "IntoChat.Behaviors.IBehaviorTopology",
+            "IntoChat.Behaviors.SynapsePatchRequest",
+            "IntoChat.Modules.Infrastructure.Secrets.Contracts.ICredentialVault",
+            "IntoChat.Secrets.ISecretStore",
+            "IntoChat.Modules.Apps.IAppSettings",
+            "IntoChat.Sdk.IFolder",
+            "IntoChat.UI.ScreenGrainBase`1",
         ];
 
         var found = ProductionArchitecture.Types

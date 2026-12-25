@@ -8,7 +8,6 @@ using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
 using IntoChat.UI.Protocol.Compute;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -18,11 +17,9 @@ public sealed partial class ModelsSettingsDomain(
     MachineId? machineId = null,
     IServiceProvider? services = null,
     ISecretVaultPort? secretVaultPort = null,
-    IEnumerable<ICredentialVault>? credentialVaults = null,
     IConfiguration? configuration = null,
     IConnectionSecretBinder? secretBinder = null)
 {
-    private readonly ICredentialVault[] _externalVaults = credentialVaults?.ToArray() ?? [];
     public MachineId? MachineId => machineId;
 
     private bool ResolveIsCloudTopology(ModelsBillingSettingsState current)
@@ -48,7 +45,7 @@ public sealed partial class ModelsSettingsDomain(
         }
         if (section is "keys" or VaultSection.SectionId)
         {
-            return next with { SecretStatuses = await InspectSecretStatusesAsync(turn), ExternalVaults = await InspectExternalCredentialVaultsAsync(turn) };
+            return next with { SecretStatuses = await InspectSecretStatusesAsync(turn) };
         }
 
         return await HydrateCatalogAndNodesAsync(turn, next, subPage, user, resolveAutomaticModel);

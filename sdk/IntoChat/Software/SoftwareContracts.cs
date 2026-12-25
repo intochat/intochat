@@ -3,7 +3,6 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Capabilities;
-using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Host.Runtime;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
@@ -46,6 +45,27 @@ public readonly record struct SoftwareId(
     }
 
     public override string ToString() => FullName;
+}
+
+public enum SoftwareCategory
+{
+    System = 0,
+    App = 1,
+    KnowledgePack = 2,
+    Skill = 3,
+    Storage = 4,
+    Network = 5,
+    Toolchain = 6,
+}
+
+public enum SoftwareDeliveryKind
+{
+    BuiltIn = 0,
+    NativeBinary = 1,
+    WasiModule = 2,
+    WebBundle = 3,
+    KnowledgeData = 4,
+    ToolchainArchive = 5,
 }
 
 public enum SoftwareIsolation
@@ -158,8 +178,8 @@ public sealed record SoftwareDescriptor(
     public IReadOnlyList<SoftwareId> Requires { get; init; } = [];
     public IReadOnlyList<SoftwareId> BuildRequires { get; init; } = [];
     public IReadOnlyList<SoftwareId> Extends { get; init; } = [];
-    public IntoChat.Sdk.Wire.SoftwareCategory Category { get; init; } = IntoChat.Sdk.Wire.SoftwareCategory.App;
-    public IntoChat.Sdk.Wire.SoftwareDeliveryKind Delivery { get; init; } = IntoChat.Sdk.Wire.SoftwareDeliveryKind.BuiltIn;
+    public SoftwareCategory Category { get; init; } = SoftwareCategory.App;
+    public SoftwareDeliveryKind Delivery { get; init; } = SoftwareDeliveryKind.BuiltIn;
     public IReadOnlyList<string> RequiredCapabilities { get; init; } = [];
     public IReadOnlyList<string> ProvidedCapabilities { get; init; } = [];
     public IReadOnlyList<string> Scripts { get; init; } = [];
@@ -186,12 +206,6 @@ public sealed record SoftwareDescriptor(
 
     [JsonIgnore]
     public IReadOnlyList<CapabilityId> Provides { get; init; } = [];
-
-    [JsonIgnore]
-    public IReadOnlyList<IntegrationSchema> Integrations { get; init; } = [];
-
-    [JsonIgnore]
-    public IReadOnlyList<ConnectorDefinition> Connectors { get; init; } = [];
 
     [JsonIgnore]
     public Assembly? ContractsAssembly { get; init; }

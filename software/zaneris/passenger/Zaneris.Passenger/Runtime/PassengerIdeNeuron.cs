@@ -2,7 +2,6 @@ using System.Text.Json;
 using IntoChat.Capabilities.Http;
 using IntoChat.Modules.Mcp;
 using IntoChat.Modules.Tools;
-using IntoChat.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;

@@ -3,23 +3,24 @@ using IntoChat.UI;
 
 namespace IntoChat.Modules.Apps;
 
+[GenerateSerializer]
 public sealed record SoftwareScreenSpec(
-    string Title,
-    string Description,
-    AppOperation[] Operations,
-    AppSetting[] Settings,
-    AppSlot[] Slots,
-    string? Icon = null,
-    AppToolbarEntry[]? Toolbar = null,
-    AppRequirements? Requires = null,
-    bool Headless = false,
-    double? SideWidth = null,
-    int? Dock = null,
-    bool Studio = false,
-    string? Category = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    [property: Id(0)] string Title,
+    [property: Id(1)] string Description,
+    [property: Id(2)] AppOperation[] Operations,
+    [property: Id(3)] AppSetting[] Settings,
+    [property: Id(4)] AppSlot[] Slots,
+    [property: Id(5)] string? Icon = null,
+    [property: Id(6)] AppToolbarEntry[]? Toolbar = null,
+    [property: Id(7)] AppRequirements? Requires = null,
+    [property: Id(8)] bool Headless = false,
+    [property: Id(9)] double? SideWidth = null,
+    [property: Id(10)] int? Dock = null,
+    [property: Id(11)] bool Studio = false,
+    [property: Id(12)] string? Category = null,
+    [property: Id(13), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     AppLaunch Launch = AppLaunch.Windowed,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    [property: Id(14), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     AppAgent? Agent = null)
 {
     public static SoftwareScreenSpec ForSpecialist(

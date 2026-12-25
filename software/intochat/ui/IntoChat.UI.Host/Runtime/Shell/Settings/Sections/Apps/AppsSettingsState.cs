@@ -22,7 +22,6 @@ public sealed record MemoryUndoEntry(
 
 public sealed record AppsSettingsState(
     AppTile[]? Apps = null,
-    AppSettingsPage? Page = null,
     string ToolQuery = "",
     string? Error = null,
     string? OpenSchema = null,

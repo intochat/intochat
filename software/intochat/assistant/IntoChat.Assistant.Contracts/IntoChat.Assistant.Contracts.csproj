@@ -14,7 +14,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" PrivateAssets="none" />
-    <ProjectReference Include="../../../../sdk/IntoChat.UI/IntoChat.UI.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
     <ProjectReference Include="../../chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" PrivateAssets="none" />
     <ProjectReference Include="../../memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" PrivateAssets="none" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />

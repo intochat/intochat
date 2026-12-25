@@ -9,6 +9,7 @@ using IntoChat.Sandbox.Wire;
 using IntoChat.Software.Qdrant;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Neurons;
 
@@ -59,8 +60,9 @@ public sealed class DigitalBrainRefactoredNeuronsFacts
         var fake = new FakeOrchestrator();
         var state = new InMemoryNeuronState<DevContainerState>();
         var synapses = new InMemoryNeuronState<SynapseTable>();
+        using var sp = new ServiceCollection().BuildServiceProvider();
         var dc = new DevContainer(state, synapses, fake);
-        dc.AttachTestContext(new NeuronId(new BrainId("b1"), "devcontainer", "repo"));
+        dc.AttachTestContext(new NeuronId(new BrainId("b1"), "devcontainer", "repo"), sp);
 
         var lease = await dc.AcquireSlot("/projects/intochat", "main", ct);
         Assert.Equal("warm-slot-1", lease.SlotId);

@@ -1,5 +1,4 @@
 using IntoChat.Mesh;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
 namespace IntoChat.Apps.Settings;
 

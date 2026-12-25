@@ -27,14 +27,12 @@ public sealed class AspireModule : ISoftware
         Signals = [typeof(AspireTelemetryChanged), typeof(AspireResourceChanged), typeof(AspireCommandRequested), typeof(AspireCommandExecuted), typeof(AspireCommandRefused)],
     };
 
-    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", ManifestName), "1.0.0")
+    public static SoftwareDescriptor Descriptor { get; } = new SoftwareDescriptor(new SoftwareId("intochat", ManifestName), "1.0.0")
     {
         SoftwareType = typeof(AspireModule),
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IAspire).Assembly,
-        Integrations = [Integration],
-        Connectors = [Connector],
-    };
+    }.WithConnectors(Connector);
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

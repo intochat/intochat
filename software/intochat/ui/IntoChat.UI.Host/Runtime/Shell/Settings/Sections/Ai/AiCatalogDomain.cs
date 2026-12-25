@@ -216,24 +216,6 @@ public sealed partial class ModelsSettingsDomain
         return ProviderCredentialCatalog.All.ToDictionary(static k => k.SecretName, k => configured.Contains(k.Id), StringComparer.OrdinalIgnoreCase);
     }
 
-    private async Task<IReadOnlyList<CredentialVaultStatus>> InspectExternalCredentialVaultsAsync(SettingsTurn turn)
-    {
-        var statuses = new List<CredentialVaultStatus>(CredentialVaultProviders.All.Count);
-        foreach (var provider in CredentialVaultProviders.All)
-        {
-            var vault = _externalVaults.FirstOrDefault(candidate => string.Equals(candidate.Scheme, provider.Scheme, StringComparison.OrdinalIgnoreCase));
-            if (vault is null) { statuses.Add(new(provider.Scheme, provider.Title, provider.ConfigSection, provider.Detail, false, [])); continue; }
-            try { statuses.Add(new(provider.Scheme, provider.Title, provider.ConfigSection, provider.Detail, true, await vault.ListItemsAsync())); }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                turn.Log.LogWarning(ex, "External credential vault {Scheme} is linked but unreadable; its items are hidden.", provider.Scheme);
-                statuses.Add(new(provider.Scheme, provider.Title, provider.ConfigSection, provider.Detail, false, []));
-            }
-        }
-
-        return statuses;
-    }
-
     private async Task<string?> TryOpenSecretRefAsync(SettingsTurn turn, string secretRef, string field)
     {
         if (secretVaultPort is null) { return null; }

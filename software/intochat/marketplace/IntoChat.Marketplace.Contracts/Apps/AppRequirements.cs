@@ -1,10 +1,13 @@
 namespace IntoChat.Modules.Apps;
 
-public sealed record AppOperation(string Name, string Description);
+[Orleans.GenerateSerializer]
+public sealed record AppOperation([property: Orleans.Id(0)] string Name, [property: Orleans.Id(1)] string Description);
 
-public sealed record AppSetting(string Name, string Description, string Default);
+[Orleans.GenerateSerializer]
+public sealed record AppSetting([property: Orleans.Id(0)] string Name, [property: Orleans.Id(1)] string Description, [property: Orleans.Id(2)] string Default);
 
-public sealed record AppSlot(string Name, string Connector = "", string? Capability = null, bool Required = true)
+[Orleans.GenerateSerializer]
+public sealed record AppSlot([property: Orleans.Id(0)] string Name, [property: Orleans.Id(1)] string Connector = "", [property: Orleans.Id(2)] string? Capability = null, [property: Orleans.Id(3)] bool Required = true)
 {
     public string Binds => Capability ?? Connector;
 }
@@ -18,13 +21,14 @@ public static class AppToolbarKinds
     public static readonly string[] All = [Button, Toggle, Slider, Text];
 }
 
+[Orleans.GenerateSerializer]
 public sealed record AppToolbarEntry(
-    string Operation,
-    string Kind = AppToolbarKinds.Button,
-    string? Icon = null,
-    string? Label = null,
-    double? Min = null,
-    double? Max = null);
+    [property: Orleans.Id(0)] string Operation,
+    [property: Orleans.Id(1)] string Kind = AppToolbarKinds.Button,
+    [property: Orleans.Id(2)] string? Icon = null,
+    [property: Orleans.Id(3)] string? Label = null,
+    [property: Orleans.Id(4)] double? Min = null,
+    [property: Orleans.Id(5)] double? Max = null);
 
 [Orleans.GenerateSerializer, Orleans.Alias("apps.requirements")]
 public sealed record AppRequirements(

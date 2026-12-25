@@ -27,6 +27,17 @@ public sealed partial class NamespacePurityFacts
         Path.Combine("src", "Contexts"),
         Path.Combine("src", "Components"),
         Path.Combine("sdk", "IntoChat.Auth.Wire"),
+        Path.Combine("sdk", "IntoChat.Sdk.Wire"),
+        Path.Combine("sdk", "IntoChat.UI"),
+        Path.Combine("sdk", "IntoChat", "Behaviors"),
+        Path.Combine("sdk", "IntoChat", "Capabilities", "Secrets"),
+        Path.Combine("sdk", "IntoChat", "Capabilities", "Settings"),
+        Path.Combine("sdk", "IntoChat", "Capabilities", "Identity"),
+        Path.Combine("sdk", "IntoChat", "Secrets"),
+        Path.Combine("sdk", "IntoChat", "Connections"),
+        Path.Combine("sdk", "IntoChat", "Http"),
+        Path.Combine("sdk", "IntoChat", "Settings"),
+        Path.Combine("sdk", "IntoChat", "Grains"),
         Path.Combine("software", "intochat", "shell"),
         Path.Combine("software", "intochat", "roslyn-compiler"),
         Path.Combine("src", "IntoChat.Worker"),
@@ -329,6 +340,41 @@ public sealed partial class NamespacePurityFacts
             .ToList();
 
         Assert.True(hits.Count == 0, "os/* must not contain hardcoded \"IntoChat.UI.IScreen\" strings:\n" + string.Join('\n', hits));
+    }
+
+    [Fact]
+    public void ModularSdkAssembliesEnforceAcyclicBoundaries()
+    {
+        var loadedNames = ProductionArchitecture.Assemblies
+            .Select(static a => a.GetName().Name ?? string.Empty)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        string[] expectedSdk =
+        [
+            "IntoChat",
+            "IntoChat.Sdk.Orleans",
+            "IntoChat.Sdk.Secrets",
+            "IntoChat.Sdk.Connectors",
+            "IntoChat.Sdk.Settings",
+            "IntoChat.Sdk.Identity",
+            "IntoChat.Sdk.Cloud",
+            "IntoChat.Sdk.UI",
+        ];
+        foreach (var name in expectedSdk)
+        {
+            Assert.Contains(name, loadedNames);
+        }
+
+        Assert.DoesNotContain("IntoChat.Sdk.Wire", loadedNames);
+        Assert.DoesNotContain("IntoChat.UI", loadedNames);
+
+        var coreRefs = typeof(ISoftware).Assembly.GetReferencedAssemblies().Select(static r => r.Name ?? string.Empty).ToArray();
+        Assert.DoesNotContain(coreRefs, static r => r.StartsWith("IntoChat.Sdk.", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(coreRefs, static r => string.Equals(r, "Orleans.Runtime", StringComparison.OrdinalIgnoreCase));
+
+        var osRefs = typeof(IntoChat.OS.Supervisor.OperatingSystemHost).Assembly.GetReferencedAssemblies().Select(static r => r.Name ?? string.Empty).ToArray();
+        Assert.DoesNotContain(osRefs, static r => string.Equals(r, "IntoChat.Sdk.UI", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(osRefs, static r => string.Equals(r, "IntoChat.Sdk.Orleans", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

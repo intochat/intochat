@@ -1,13 +1,14 @@
 namespace IntoChat.UI.Protocol.Workspace;
 
+[GenerateSerializer]
 public sealed record WorkspaceState(
-    long Revision,
-    string[] Path,
-    string[] Open)
+    [property: Id(0)] long Revision,
+    [property: Id(1)] string[] Path,
+    [property: Id(2)] string[] Open)
 {
-    public WorkspaceViewRef[] OpenViews { get; init; } = [];
-    public string? FocusedViewId { get; init; }
-    public WorkspaceViewRef[] Pins { get; init; } = [];
-    public WorkspaceWindow[] Windows { get; init; } = [];
-    public WorkspaceViewRef[] Favourites { get; init; } = [];
+    [Id(3)] public WorkspaceViewRef[] OpenViews { get; init; } = [];
+    [Id(4)] public string? FocusedViewId { get; init; }
+    [Id(5)] public WorkspaceViewRef[] Pins { get; init; } = [];
+    [Id(6)] public WorkspaceWindow[] Windows { get; init; } = [];
+    [Id(7)] public WorkspaceViewRef[] Favourites { get; init; } = [];
 }

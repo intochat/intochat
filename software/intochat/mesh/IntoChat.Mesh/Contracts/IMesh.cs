@@ -3,20 +3,22 @@ using IntoChat.Contracts;
 
 namespace IntoChat.Mesh;
 
+[GenerateSerializer]
 public sealed record MeshPeerTarget(
-    string PeerId,
-    string EndpointUri,
-    string PeerSigningSpkiBase64,
-    string[] AllowedScopes,
-    long MaxStorageBytes,
-    int MaxRequestsPerMinute,
-    string? WireGuardPublicKeyBase64 = null,
-    string? WireGuardEndpointHint = null);
+    [property: Id(0)] string PeerId,
+    [property: Id(1)] string EndpointUri,
+    [property: Id(2)] string PeerSigningSpkiBase64,
+    [property: Id(3)] string[] AllowedScopes,
+    [property: Id(4)] long MaxStorageBytes,
+    [property: Id(5)] int MaxRequestsPerMinute,
+    [property: Id(6)] string? WireGuardPublicKeyBase64 = null,
+    [property: Id(7)] string? WireGuardEndpointHint = null);
 
+[GenerateSerializer]
 public sealed record MeshStatusSnapshot(
-    long RevocationEpoch,
-    MeshPeerTarget[] Peers,
-    long LastReplicatedSequence = 0);
+    [property: Id(0)] long RevocationEpoch,
+    [property: Id(1)] MeshPeerTarget[] Peers,
+    [property: Id(2)] long LastReplicatedSequence = 0);
 
 [Signal("mesh.peer-registered")]
 public sealed record MeshPeerRegistered(string PeerId) : Signal;

@@ -10,8 +10,9 @@ public interface IViewport : Orleans.IGrainWithStringKey
     [Orleans.Concurrency.ReadOnly] Task<ViewportState> Read();
 }
 
-public sealed record ViewportState(string Name, long Revision,
-    WorkspaceViewRef? Target);
+[GenerateSerializer]
+public sealed record ViewportState([property: Id(0)] string Name, [property: Id(1)] long Revision,
+    [property: Id(2)] WorkspaceViewRef? Target);
 
 [Signal("ui.viewport-changed")]
 public sealed record ViewportChanged(string Name, long Revision) : DigitalBrain.Signal;

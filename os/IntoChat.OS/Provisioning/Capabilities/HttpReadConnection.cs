@@ -26,14 +26,13 @@ public static class HttpConnectionHosting
         Signals = [],
     };
 
-    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", Id), "1.0.0")
+    public static SoftwareDescriptor Descriptor { get; } = new SoftwareDescriptor(new SoftwareId("intochat", Id), "1.0.0")
     {
         SoftwareType = typeof(HttpConnectionHosting),
         ConfigureServicesAction = ConfigureServices,
         Provides = [Capability.Http.V1],
         Secrets = [new IntoChat.Secrets.SecretDeclaration(AuthMethod, AuthMethod)],
-        Connectors = [Connector],
-    };
+    }.WithConnectors(Connector);
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

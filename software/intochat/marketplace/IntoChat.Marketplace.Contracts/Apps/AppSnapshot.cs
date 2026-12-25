@@ -2,24 +2,26 @@ namespace IntoChat.Modules.Apps;
 
 public enum AppStatus { Drafted, Building, Live, Failed, Deploying }
 
+[GenerateSerializer]
 public sealed record AppVersionSummary(
-    string Version,
-    DateTimeOffset SavedAt);
+    [property: Id(0)] string Version,
+    [property: Id(1)] DateTimeOffset SavedAt);
 
+[GenerateSerializer]
 public sealed record AppSnapshot(
-    string Name,
-    SoftwareScreenSpec Manifest,
-    string Spec,
-    Dictionary<string, string> Files,
-    Dictionary<string, string> Settings,
-    Dictionary<string, string> Connections,
-    string Version,
-    AppStatus Status,
-    string[] Activity,
-    AppVersionSummary[] Versions,
-    string? PublishedVersion = null,
-    AppOrigin? Origin = null,
-    bool Edited = false,
-    AppInstallReceipt? Installation = null,
-    AppPresentation? Presentation = null,
-    long ProgramRevision = 0);
+    [property: Id(0)] string Name,
+    [property: Id(1)] SoftwareScreenSpec Manifest,
+    [property: Id(2)] string Spec,
+    [property: Id(3)] Dictionary<string, string> Files,
+    [property: Id(4)] Dictionary<string, string> Settings,
+    [property: Id(5)] Dictionary<string, string> Connections,
+    [property: Id(6)] string Version,
+    [property: Id(7)] AppStatus Status,
+    [property: Id(8)] string[] Activity,
+    [property: Id(9)] AppVersionSummary[] Versions,
+    [property: Id(10)] string? PublishedVersion = null,
+    [property: Id(11)] AppOrigin? Origin = null,
+    [property: Id(12)] bool Edited = false,
+    [property: Id(13)] AppInstallReceipt? Installation = null,
+    [property: Id(14)] AppPresentation? Presentation = null,
+    [property: Id(15)] long ProgramRevision = 0);

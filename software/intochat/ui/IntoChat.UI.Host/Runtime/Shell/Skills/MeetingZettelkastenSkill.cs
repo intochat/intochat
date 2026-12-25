@@ -55,7 +55,6 @@ internal static class MeetingZettelkastenSkill
         using DigitalBrain;
         using IntoChat.Chat;
         using IntoChat.Graph;
-        using IntoChat.Sdk.Wire;
         using IntoChat.Signals;
         using IntoChat.Modules.AI.Resonance;
 

@@ -54,7 +54,7 @@ public sealed partial class SettingsApp
     [On] public async Task Unfriend(SettingsUnfriend r) { ArgumentNullException.ThrowIfNull(r); var (n, rej) = await Router.Workspace.UnfriendAsync(Turn, State, r); if (rej is not null) { await RejectAsync(n, rej); } else { await UpdateAsync(n); } }
     [On] public Task LookupHandle(SettingsLookupHandle r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Workspace.LookupHandleAsync(Turn, State, r)); }
     [On] public Task SetFriendPermission(SettingsSetFriendPermission r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Workspace.SetFriendPermissionAsync(Turn, State, r)); }
-    [On] public async Task ApplyAppSetting(SettingsAppSettingApply a) { ArgumentNullException.ThrowIfNull(a); if (await Router.Apps.ApplyAppSettingAsync(Turn, State, a.App, new AppSettingChange(a.RowId, a.On)) is { } n) { await UpdateAsync(n); } }
+    [On] public Task ApplyAppSetting(SettingsAppSettingApply a) { ArgumentNullException.ThrowIfNull(a); return Task.CompletedTask; }
     [On] public Task AppFilter(SettingsAppFilter f) { ArgumentNullException.ThrowIfNull(f); return Show(State with { Apps = State.Apps with { ToolQuery = f.Value?.Trim() ?? "" } }); }
     [On] public Task AppToggleSchema(SettingsAppToggleSchema t) { ArgumentNullException.ThrowIfNull(t); return Show(State with { Apps = State.Apps.ToggleOpenSchema(t.RowId) }); }
     [On] public async Task MemorySearch(SettingsMemorySearch s) { ArgumentNullException.ThrowIfNull(s); await Show(await Router.Apps.MemorySearchAsync(Turn, State, s.Value)); }

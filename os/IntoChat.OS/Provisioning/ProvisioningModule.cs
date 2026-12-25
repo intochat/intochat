@@ -16,14 +16,13 @@ public sealed class ProvisioningModule : ISoftware
 {
     public const string ManifestName = "provisioning";
 
-    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", ManifestName), "1.0.0")
+    public static SoftwareDescriptor Descriptor { get; } = new SoftwareDescriptor(new SoftwareId("intochat", ManifestName), "1.0.0")
     {
         SoftwareType = typeof(ProvisioningModule),
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IMcpToolConnection).Assembly,
         Provides = [Capability.Storage.V1, Capability.Tools.V1],
-        Connectors = [McpHosting.Connector],
-    };
+    }.WithConnectors(McpHosting.Connector);
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

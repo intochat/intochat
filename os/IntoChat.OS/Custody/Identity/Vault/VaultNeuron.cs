@@ -15,9 +15,10 @@ internal static class VaultBridgeRegistration
 #pragma warning restore CA2255
     internal static void Register()
     {
-        ContractGrainBridge.RegisterStateless<IVault>(
+        ContractGrainBridge.Register<IVault>(
             IVault.Type,
-            static (sp, id) => new VaultNeuron(
+            siloResolver: null,
+            inMemoryFactory: static (sp, id) => new VaultNeuron(
                 id,
                 sp,
                 sp.GetRequiredService<IMasterKeyCustody>(),
