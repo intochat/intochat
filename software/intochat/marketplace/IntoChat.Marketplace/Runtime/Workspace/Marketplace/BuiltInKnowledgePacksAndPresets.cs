@@ -11,25 +11,67 @@ public static class BuiltInKnowledgePacksAndPresets
         (1, 0, 0.85),
         (2, 0, 0.70),
         (2, 1, 0.30),
+        (3, 0, 0.65),
+        (4, 1, 0.55),
+        (5, 2, 0.45),
+        (6, 0, 0.50),
+        (7, 1, 0.40),
+        (8, 2, 0.35),
+        (9, 0, 0.45),
     ];
 
     public static readonly KnowledgePackManifest[] KnowledgePacks =
     [
         CreateKnowledgePack(
-            "intochat/dotnet11-orleans-pack",
+            "intochat/kp-zettelkasten-epistemic-memory",
             "1.0.0",
             nodeCount: 1_280,
             edgeCount: 4_860),
         CreateKnowledgePack(
-            "intochat/artcraft-creative-pack",
+            "intochat/kp-dotnet11-native-aot-systems",
+            "1.0.0",
+            nodeCount: 1_140,
+            edgeCount: 4_320),
+        CreateKnowledgePack(
+            "intochat/kp-orleans-distributed-actors",
+            "1.0.0",
+            nodeCount: 1_060,
+            edgeCount: 3_980),
+        CreateKnowledgePack(
+            "intochat/kp-digitalbrain-dgi-physics",
+            "1.0.0",
+            nodeCount: 980,
+            edgeCount: 3_640),
+        CreateKnowledgePack(
+            "intochat/kp-clean-architecture-ddd-refactoring",
+            "1.0.0",
+            nodeCount: 920,
+            edgeCount: 3_410),
+        CreateKnowledgePack(
+            "intochat/kp-devcontainer-secops-custody",
+            "1.0.0",
+            nodeCount: 860,
+            edgeCount: 3_120),
+        CreateKnowledgePack(
+            "intochat/kp-polyglot-persistence-data-engineering",
             "1.0.0",
             nodeCount: 840,
-            edgeCount: 2_910),
+            edgeCount: 2_980),
         CreateKnowledgePack(
-            "intochat/security-custody-pack",
+            "intochat/kp-flutter-sdui-desktop-craft",
             "1.0.0",
-            nodeCount: 620,
-            edgeCount: 2_140),
+            nodeCount: 790,
+            edgeCount: 2_840),
+        CreateKnowledgePack(
+            "intochat/kp-autonomous-swe-verification-egm",
+            "1.0.0",
+            nodeCount: 740,
+            edgeCount: 2_610),
+        CreateKnowledgePack(
+            "intochat/kp-multimodal-creative-mcp-orchestration",
+            "1.0.0",
+            nodeCount: 680,
+            edgeCount: 2_420),
     ];
 
     public static readonly SoftwareSkillPackage[] Presets =

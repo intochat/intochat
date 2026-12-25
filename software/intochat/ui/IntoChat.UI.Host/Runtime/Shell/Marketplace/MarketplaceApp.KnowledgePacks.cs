@@ -1,4 +1,8 @@
+using System.Text.Json;
 using IntoChat.Access;
+using IntoChat.Graph;
+using IntoChat.Knowledge.Contracts;
+using IntoChat.Modules.AI.Resonance;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Marketplace;
@@ -34,6 +38,16 @@ public sealed partial class MarketplaceApp
                 .Where(c => !string.Equals(c, cid, StringComparison.OrdinalIgnoreCase))
                 .ToArray();
             var removed = installedCids.Length != (State.InstalledKnowledgePackCids?.Length ?? 0);
+            if (DecisionGate is { } gate)
+            {
+                var pack = (State.KnowledgePacks ?? [])
+                    .FirstOrDefault(p => string.Equals(p.PackCid.Value, cid, StringComparison.OrdinalIgnoreCase));
+                if (pack is not null)
+                {
+                    await gate.RemoveSkillHeadAsync(pack.Name);
+                }
+            }
+
             return await LoadCatalogAsync(State with
             {
                 InstalledKnowledgePackCids = installedCids,
@@ -54,6 +68,41 @@ public sealed partial class MarketplaceApp
         { return State with { Error = $"Knowledge pack '{pack.Name}' ({pack.SchemaVersion}) is not permitted by the organization's software allowance policy." }; }
         if (string.IsNullOrWhiteSpace(pack.CsrBinaryDigest.Value) || pack.PublisherSignature is not { Length: > 0 })
         { return State with { Error = $"Knowledge pack '{pack.Name}' is missing digest or signature." }; }
+
+        PortableKnowledgeGraph? graph = null;
+        var slashIndex = pack.Name.IndexOf('/');
+        var slug = slashIndex >= 0 ? pack.Name[(slashIndex + 1)..] : pack.Name;
+        var packPath = Path.Combine(AppContext.BaseDirectory, "Packs", $"{slug}.json");
+        if (File.Exists(packPath))
+        {
+            var json = await File.ReadAllTextAsync(packPath);
+            graph = JsonSerializer.Deserialize(json, KnowledgeContractsJsonContext.Default.PortableKnowledgeGraph);
+        }
+
+        var importedCount = 0;
+        if (ResonanceField is { } field)
+        {
+            if (graph is not null)
+            {
+                importedCount = await field.ImportKnowledgeGraph(graph);
+            }
+            else
+            {
+                _ = await field.Observe(new KnotObservation($"pack:{pack.Name}", KnotModality.Text, pack.PackCid.Value, "marketplace", []));
+                importedCount = 1;
+            }
+        }
+
+        var mountedHeads = 0;
+        if (DecisionGate is { } gate && graph?.DecisionHeads is { Length: > 0 } heads)
+        {
+            foreach (var head in heads)
+            {
+                await gate.MountSkillHeadAsync(graph.PackId, head);
+                mountedHeads++;
+            }
+        }
+
         var nextCids = (State.InstalledKnowledgePackCids ?? [])
             .Append(cid)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -65,7 +114,7 @@ public sealed partial class MarketplaceApp
             SelectedId = cid,
             SelectedKnowledgePack = pack,
             Error = null,
-            Status = $"Installed '{pack.Name}'.",
+            Status = $"Installed '{pack.Name}' ({importedCount} graph knots, {mountedHeads} decision head(s)).",
         });
     }
 }
