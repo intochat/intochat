@@ -89,10 +89,17 @@ public sealed class ArtCraftStudio(
             return null;
         }
 
-        var result = await mcpTools.InvokeToolAsync(new SoftwareId("artcraft", descriptor.Id), tool, paramsJson, ct: ct);
-        return result.Succeeded
-            ? (string.IsNullOrWhiteSpace(result.Content) ? "{}" : result.Content)
-            : null;
+        try
+        {
+            var result = await mcpTools.InvokeToolAsync(new SoftwareId("artcraft", descriptor.Id), tool, paramsJson, ct: ct);
+            return result.Succeeded
+                ? (string.IsNullOrWhiteSpace(result.Content) ? "{}" : result.Content)
+                : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     private async Task<string?> TryAutoWakeAndInvokeAsync(

@@ -5,7 +5,6 @@
     <RootNamespace>ArtCraft.Suite</RootNamespace>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IntoChatOSContractsHost>true</IntoChatOSContractsHost>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
@@ -23,6 +22,7 @@
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
     <ProjectReference Include="../ArtCraft.Suite.Contracts/ArtCraft.Suite.Contracts.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>
