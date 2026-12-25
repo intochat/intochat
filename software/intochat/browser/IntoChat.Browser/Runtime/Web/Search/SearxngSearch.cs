@@ -18,17 +18,3 @@ internal sealed class SearxngSearch(HttpClient client, Uri baseUrl) : ISearchAda
             : [];
     }
 }
-
-internal sealed class SearxngSearchRegistration(IHttpClientFactory? clients = null, IEgress? egress = null)
-    : SearchAdapterRegistration(SearchProvider.Searxng)
-{
-    public override ISearchAdapter Create(SearchAdapterContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        if (context.SearxngUrl is null || !HttpsEndpoint.IsValid(context.SearxngUrl, requireHttps: false, allowLoopbackHttp: true))
-        {
-            throw new InvalidOperationException("SearXNG needs a URL. Configure it in Settings → AI → Web & tools.");
-        }
-        return new SearxngSearch(WebSearchNeuron.CreateClient(clients, egress), context.SearxngUrl);
-    }
-}

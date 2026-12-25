@@ -34,7 +34,7 @@ public sealed class Wave2AiFabricFacts
         var runner = new ScriptedCliProcessRunner(
             "<tool_call>{\"name\":\"get_weather\",\"arguments\":{\"city\":\"Seattle\"}}</tool_call>",
             "The weather in Seattle is Sunny 72F.");
-        var resolver = new VaultCredentialResolver(new ConfigurationBuilder().Build(), _ => null);
+        var resolver = new VaultCredentialResolver(new ConfigurationBuilder().Build(), allowEnvironmentFallback: false);
         var factory = new ModelClientFactory(resolver, runner, discovery);
         using var recovered = await factory.CreateAsync(KnownModels.GeminiCliPro, null, TestContext.Current.CancellationToken);
         using var client = new FunctionInvokingChatClient(recovered);
@@ -65,7 +65,7 @@ public sealed class Wave2AiFabricFacts
                 ["IntoChatOS:Software:intochat:assistant:Providers:OpenAI:ApiKey"] = "sk-test-1234",
             })
             .Build();
-        var resolver = new VaultCredentialResolver(config, _ => null);
+        var resolver = new VaultCredentialResolver(config, allowEnvironmentFallback: false);
         var discovery = new CliToolDiscovery(new FakeCliToolEnvironment(["gemini"]));
         var runner = new ScriptedCliProcessRunner("ok");
         var factory = new ModelClientFactory(resolver, runner, discovery);
@@ -86,7 +86,7 @@ public sealed class Wave2AiFabricFacts
     [Fact]
     public async Task DeviceFailoverChatClient_FailsOverToCloudOnDeviceUnavailable()
     {
-        var resolver = new VaultCredentialResolver(new ConfigurationBuilder().Build(), _ => null);
+        var resolver = new VaultCredentialResolver(new ConfigurationBuilder().Build(), allowEnvironmentFallback: false);
         var discovery = new CliToolDiscovery(new FakeCliToolEnvironment(["gemini"]));
         var runner = new ScriptedCliProcessRunner("cloud-fallback-ok");
         var factory = new ModelClientFactory(

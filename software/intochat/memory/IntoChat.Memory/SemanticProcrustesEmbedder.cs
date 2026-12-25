@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Numerics.Tensors;
 using System.Text.Json.Serialization;
+using IntoChat.Capabilities.Http;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Memory;
@@ -29,7 +30,8 @@ internal sealed class SemanticProcrustesEmbedder : IMemoryEmbedder, IDisposable
         }
         else if (_endpoint is not null)
         {
-            _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            _httpClient = Egress.OwnedClient(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine);
+            _httpClient.Timeout = TimeSpan.FromSeconds(10);
             _ownsHttpClient = true;
         }
     }

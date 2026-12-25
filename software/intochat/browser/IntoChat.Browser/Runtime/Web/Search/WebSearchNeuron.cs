@@ -1,14 +1,10 @@
 using System.Runtime.CompilerServices;
-using IntoChat.Access;
-using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
-using IntoChat.Host.Orleans;
-using IntoChat.Host.Vault;
+using IntoChat.Capabilities.Secrets;
 using IntoChat.Invocation;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Plugins.ConnectorKit;
 using IntoChat.Neurons;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -31,10 +27,7 @@ internal static class WebSearchBridgeRegistration
                 sp.GetService<IEgress>(),
                 sp.GetService<IOptions<WebModuleOptions>>(),
                 sp,
-                sp.GetService<CallerAuthority>(),
-                sp.GetService<IConfiguration>(),
                 sp.GetServices<ISearchAdapter>(),
-                sp.GetServices<SearchAdapterRegistration>(),
                 sp.GetService<ILogger<WebSearchNeuron>>()));
     }
 }
@@ -46,10 +39,7 @@ internal sealed partial class WebSearchNeuron(
     IEgress? egress = null,
     IOptions<WebModuleOptions>? options = null,
     IServiceProvider? services = null,
-    CallerAuthority? edge = null,
-    IConfiguration? configuration = null,
     IEnumerable<ISearchAdapter>? adapters = null,
-    IEnumerable<SearchAdapterRegistration>? adapterRegistrations = null,
     ILogger<WebSearchNeuron>? logger = null) : IWebSearch
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<WebSearchNeuron>.Instance;
@@ -74,6 +64,7 @@ internal sealed partial class WebSearchNeuron(
             ? typed
             : services.GetService<INeuronProxies>()?.Get<IUserSettings>(target);
     }
+
     internal const string ProviderVariable = "web.search.provider";
     internal const string SearxngUrlVariable = "web.search.searxng-url";
 
@@ -109,6 +100,10 @@ internal sealed partial class WebSearchNeuron(
                 var results = await ResolveAdapter(candidate, searxngUrl).Search(query, count, CancellationToken.None).ConfigureAwait(true);
                 if (results.Length > 0) { return results; }
             }
+            catch (SecretNotConfiguredException) when (candidate == primary)
+            {
+                throw;
+            }
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 WarnSearchProviderFallback(_logger, error, candidate);
@@ -141,21 +136,15 @@ internal sealed partial class WebSearchNeuron(
     private ISearchAdapter ResolveAdapter(SearchProvider provider, Uri? searxngUrl)
     {
         if (adapters?.FirstOrDefault(a => a.Provider == provider) is { } direct) { return direct; }
-        var context = new SearchAdapterContext(searxngUrl, ResolveKeyAsync);
-        var registration = adapterRegistrations?.FirstOrDefault(r => r.Provider == provider) ?? DefaultRegistration(provider);
-        return registration is not null
-            ? registration.Create(context)
-            : throw new InvalidOperationException("Web search is off. Choose a provider in Settings → AI → Web & tools.");
+        return provider switch
+        {
+            SearchProvider.Free => new FreeWebSearch(CreateClient(clients, egress), searxngUrl),
+            SearchProvider.Searxng when searxngUrl is not null && HttpsEndpoint.IsValid(searxngUrl, requireHttps: false, allowLoopbackHttp: true)
+                => new SearxngSearch(CreateClient(clients, egress), searxngUrl),
+            SearchProvider.Searxng => throw new InvalidOperationException("SearXNG needs a URL. Configure it in Settings → AI → Web & tools."),
+            _ => throw new InvalidOperationException($"Web search provider '{provider}' is not registered."),
+        };
     }
-
-    private SearchAdapterRegistration? DefaultRegistration(SearchProvider provider) => provider switch
-    {
-        SearchProvider.Free => new FreeWebSearchRegistration(clients, egress),
-        SearchProvider.Searxng => new SearxngSearchRegistration(clients, egress),
-        SearchProvider.Brave => new BraveSearchRegistration(clients, egress),
-        SearchProvider.Tavily => new TavilySearchRegistration(clients, egress),
-        _ => null,
-    };
 
     private async Task<(SearchProvider Provider, Uri? SearxngUrl)> ResolveConfigurationAsync()
     {
@@ -174,6 +163,7 @@ internal sealed partial class WebSearchNeuron(
         {
             WarnSettingsReadFailed(_logger, error);
         }
+
         return (provider, searxngUrl);
     }
 
@@ -196,38 +186,6 @@ internal sealed partial class WebSearchNeuron(
             }
         }
     }
-
-    private async Task<string?> ResolveKeyAsync(string integrationId, CancellationToken ct)
-    {
-        if (await TryReleaseBrainKeyAsync(integrationId, ct).ConfigureAwait(true) is { } brainKey) { return brainKey; }
-        return TryReleaseDeploymentKey(integrationId);
-    }
-
-    private async Task<string?> TryReleaseBrainKeyAsync(string integrationId, CancellationToken ct)
-    {
-        if (services is null || edge is null) { return null; }
-        try
-        {
-            var brainId = Id.Brain.Value;
-            var secretRef = new SecretRef { Reference = $"secret://{brainId}/{IVault.ProviderSecret(integrationId)}", Label = integrationId, Status = SecretStatus.Set };
-            var brainKey = await edge.AsKernel(Id.Brain, () => SiloNeurons.Get<IVault>(services, IVault.ForBrain(brainId)).Resolve(secretRef).WaitAsync(ct)).ConfigureAwait(true);
-            return !string.IsNullOrWhiteSpace(brainKey) ? brainKey : null;
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            LogBrainKeyReleaseFailed(_logger, error, integrationId);
-            return null;
-        }
-    }
-
-    private string? TryReleaseDeploymentKey(string integrationId)
-        => configuration?.IntegrationValue(integrationId, WebIntegrations.ApiKeyField);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: releasing brain key for web search integration '{IntegrationId}'")]
-    private static partial void LogBrainKeyReleaseFailed(ILogger logger, Exception error, string integrationId);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: releasing deployment key for web search integration '{IntegrationId}'")]
-    private static partial void LogDeploymentKeyReleaseFailed(ILogger logger, Exception error, string integrationId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Reading user settings variables for web search failed; falling back to module options.")]
     private static partial void WarnSettingsReadFailed(ILogger logger, Exception exception);

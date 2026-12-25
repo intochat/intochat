@@ -2,11 +2,8 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.Capabilities.Http;
 
 namespace IntoChat.Connector.GoogleDrive;
-
-public delegate ValueTask<string?> GoogleDriveTokenResolver(CancellationToken ct = default);
 
 internal sealed record GoogleDriveUploadMetadata(
     [property: JsonPropertyName("name")] string Name,
@@ -22,15 +19,14 @@ internal sealed record GoogleDriveFileResponse(
 internal sealed partial class GoogleDriveJsonContext : JsonSerializerContext;
 
 public sealed class GoogleDriveClient(
-    IEgress egress,
-    GoogleDriveTokenResolver? tokenResolver = null,
+    HttpClient http,
     string? workspaceRoot = null)
 {
     public const string HttpClientName = "IntoChat.Connector.GoogleDrive";
     private const string FilesEndpoint = "https://www.googleapis.com/drive/v3/files";
     private const string UploadEndpoint = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
 
-    private readonly IEgress _egress = egress ?? throw new ArgumentNullException(nameof(egress));
+    private readonly HttpClient _http = http ?? throw new ArgumentNullException(nameof(http));
     private readonly string _workspaceRoot = Path.GetFullPath(
         string.IsNullOrWhiteSpace(workspaceRoot) ? Directory.GetCurrentDirectory() : workspaceRoot);
 
@@ -39,9 +35,8 @@ public sealed class GoogleDriveClient(
         var url = string.IsNullOrWhiteSpace(query)
             ? $"{FilesEndpoint}?fields=files(id,name,mimeType)"
             : $"{FilesEndpoint}?fields=files(id,name,mimeType)&q={Uri.EscapeDataString(query)}";
-        using var request = await CreateAuthorizedRequestAsync(HttpMethod.Get, url, ct).ConfigureAwait(false);
-        using var client = _egress.Client(HttpClientName);
-        using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
     }
@@ -54,9 +49,8 @@ public sealed class GoogleDriveClient(
         ArgumentException.ThrowIfNullOrWhiteSpace(fileId);
         var fullPath = ResolveConfinedPath(targetWorkspacePath);
         var url = $"{FilesEndpoint}/{Uri.EscapeDataString(fileId)}?alt=media";
-        using var request = await CreateAuthorizedRequestAsync(HttpMethod.Get, url, ct).ConfigureAwait(false);
-        using var client = _egress.Client(HttpClientName);
-        using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
@@ -79,11 +73,9 @@ public sealed class GoogleDriveClient(
         var fullSource = ResolveConfinedPath(sourceWorkspacePath);
         var fileBytes = await File.ReadAllBytesAsync(fullSource, ct).ConfigureAwait(false);
         using var multipart = BuildMultipartContent(copyName, parentFolderId, fileBytes);
-        using var request = await CreateAuthorizedRequestAsync(HttpMethod.Post, UploadEndpoint, ct).ConfigureAwait(false);
-        request.Content = multipart;
+        using var request = new HttpRequestMessage(HttpMethod.Post, UploadEndpoint) { Content = multipart };
 
-        using var client = _egress.Client(HttpClientName);
-        using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
+        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         var payload = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -113,24 +105,6 @@ public sealed class GoogleDriveClient(
         }
 
         return combined;
-    }
-
-    private async Task<HttpRequestMessage> CreateAuthorizedRequestAsync(HttpMethod method, string url, CancellationToken ct)
-    {
-        if (tokenResolver is null)
-        {
-            throw new InvalidOperationException("GoogleDriveTokenResolver is not configured.");
-        }
-
-        var token = await tokenResolver(ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            throw new InvalidOperationException("Google Drive OAuth token was not resolved.");
-        }
-
-        var request = new HttpRequestMessage(method, url);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
-        return request;
     }
 
     private static MultipartContent BuildMultipartContent(string copyName, string? parentFolderId, byte[] fileBytes)

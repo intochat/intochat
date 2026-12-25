@@ -3,41 +3,61 @@ using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host;
+using IntoChat.Rules;
 
 namespace IntoChat.Capabilities.Connections;
 
-public abstract class OsConnectionServiceBase<TState>(NeuronId id, IServiceProvider services, string? stateName = null)
-    : OsStateServiceBase<TState>(id, services, stateName), IConnection, IConnectionInbound
+public abstract class OsConnectionServiceBase<TState> : OsStateServiceBase<TState>, IConnection, IConnectionInbound, IConnectionLifecycleHost<TState>
     where TState : ConnectionState, new()
 {
-    private const string ValueSecret = ConnectionState.ValueSecret;
-    private const string AccessSecret = ConnectionState.AccessSecret;
-    private const string RefreshSecret = ConnectionState.RefreshSecret;
-    private static readonly TimeSpan RefreshLead = TimeSpan.FromSeconds(30);
-
+    private readonly ConnectionLifecycle<TState> _lifecycle;
     private ConnectionAddress? _address;
     private bool _catalogued;
 
-    protected static string AccessSecretName => AccessSecret;
-    protected static string RefreshSecretName => RefreshSecret;
+    protected OsConnectionServiceBase(NeuronId id, IServiceProvider services, string? stateName = null)
+        : base(id, services, stateName)
+    {
+        _lifecycle = new ConnectionLifecycle<TState>(this);
+    }
+
+    protected static string AccessSecretName => ConnectionState.AccessSecret;
+    protected static string RefreshSecretName => ConnectionState.RefreshSecret;
     private ConnectionAddress Address => _address ??= ResolveAddress();
     protected (string Brain, string Connector, string Connection) Key => Address.ToTuple();
     protected TState Snapshot => State;
     protected string FullKey => $"{Id.Brain.Value}/{Id.Key}";
     protected IServiceProvider ServiceProvider => Services;
-    private ISecretSealer Sealer => GetRequiredService<ISecretSealer>();
-    private ConnectorDefinition Connector => GetRequiredService<IReadOnlyList<ConnectorDefinition>>()
-        .FirstOrDefault(c => c.Id == Address.ConnectorId) ?? throw new InvalidOperationException($"No composed module declares connector '{Address.ConnectorId}'.");
+
+    ConnectionAddress IConnectionLifecycleHost<TState>.Address => Address;
+    string IConnectionLifecycleHost<TState>.FullKey => FullKey;
+    TState IConnectionLifecycleHost<TState>.State => State;
+    TimeProvider IConnectionLifecycleHost<TState>.Clock => Clock;
+    ISecretSealer IConnectionLifecycleHost<TState>.Sealer => GetRequiredService<ISecretSealer>();
+    ConnectorDefinition IConnectionLifecycleHost<TState>.Connector => GetRequiredService<IReadOnlyList<ConnectorDefinition>>()
+        .FirstOrDefault(c => c.Id == Address.ConnectorId)
+        ?? throw new InvalidOperationException($"No composed module declares connector '{Address.ConnectorId}'.");
+    IOAuthTokenExchange IConnectionLifecycleHost<TState>.OAuth => GetRequiredService<IOAuthTokenExchange>();
+
+    Task IConnectionLifecycleHost<TState>.CheckRulesAsync(string operation, params Rule[] rules) => Check(operation, rules);
+    Task IConnectionLifecycleHost<TState>.RecordAsync(TState next, Signal fact) => Record(next, fact);
+    void IConnectionLifecycleHost<TState>.RequireMember() => IntoChat.Host.Runtime.OrleansCallerAmbient.RequireBrainMember(Address.Brain.Value, $"Only a member of the owning brain can manage connection {Address.ConnectorId}/{Address.ConnectionId}.");
+    void IConnectionLifecycleHost<TState>.RequireNotAppCaller() => IntoChat.Host.Runtime.OrleansCallerAmbient.RequireNotAppCaller("Zero-token auth enforcement: sandbox and app callers cannot export or import raw connection secrets.");
+    Task<ConnectionProbeResult> IConnectionLifecycleHost<TState>.ProbeCredentialAsync(Credential credential, CancellationToken ct) => ProbeAsync(credential, ct);
+    Task<OAuthGrant> IConnectionLifecycleHost<TState>.AcceptOAuthGrantAsync(OAuthGrant grant) => AcceptGrantAsync(grant);
+    Task<OAuthGrant> IConnectionLifecycleHost<TState>.RefreshOAuthGrantAsync(Credential credential, CancellationToken ct) => RefreshAsync(credential, ct);
+    Task IConnectionLifecycleHost<TState>.OnConnectedAsync() => OnConnectedAsync();
+    Task IConnectionLifecycleHost<TState>.OnDisconnectedAsync() => OnDisconnectedAsync();
+    Task IConnectionLifecycleHost<TState>.OnCredentialRotatedAsync() => OnCredentialRotatedAsync();
 
     protected virtual async Task Record(TState next, Signal fact)
     {
         if (!_catalogued)
         {
-            await GetAnyBrain<IConnectionCatalog>(IConnectionCatalog.Id(Address.Brain.Value)).Subscribed().ConfigureAwait(true);
+            await GetAnyBrain<IConnectionCatalog>(IConnectionCatalog.Id(Address.Brain.Value)).Subscribed();
             _catalogued = true;
         }
 
-        await Save(next, fact).ConfigureAwait(true);
+        await Save(next, fact);
     }
 
     protected Task PublishAsync(Signal signal) => Publish(signal);
@@ -55,168 +75,36 @@ public abstract class OsConnectionServiceBase<TState>(NeuronId id, IServiceProvi
     protected virtual Task OnDisconnectedAsync() => Task.CompletedTask;
     protected virtual Task OnCredentialRotatedAsync() => Task.CompletedTask;
 
-    public Task<ConnectionView> Read() => Task.FromResult(View());
+    public Task<ConnectionView> Read() => Task.FromResult(_lifecycle.View());
+    public Task<ConnectionView> Connect(string authMethodId, string value) => _lifecycle.ConnectAsync(authMethodId, value);
+    public virtual Task<ConnectionView> AcceptGrant(OAuthGrant grant) => _lifecycle.AcceptGrantAsync(grant);
+    public Task<ConnectionView> Probe() => _lifecycle.ProbeAsync();
+    public Task Disconnect() => _lifecycle.DisconnectAsync();
+    public Task<ConnectionView> Adopt(string authMethodId, string? account) => _lifecycle.AdoptAsync(authMethodId, account);
+    public Task<Dictionary<string, SealedSecret>> ExportFor(string brainId) => _lifecycle.ExportForAsync(brainId);
+    public Task<ConnectionView> Import(string authMethodId, string? account, Dictionary<string, SealedSecret> secrets, ConnectionStatus status, string? detail)
+        => _lifecycle.ImportAsync(authMethodId, account, secrets, status, detail);
+    public Task ShareInto(string brainId, string app) => _lifecycle.ShareIntoAsync(brainId, app);
+    public Task UnshareFrom(string brainId, string app) => _lifecycle.UnshareFromAsync(brainId, app);
+    public Task<bool> IsSharedInto(string brainId, string app) => Task.FromResult(_lifecycle.IsSharedInto(brainId, app));
+    public Task ShareWith(string principalId) => _lifecycle.ShareWithAsync(principalId);
+    public Task UnshareWith(string principalId) => _lifecycle.UnshareWithAsync(principalId);
+    public Task<bool> IsSharedWith(string principalId) => Task.FromResult(_lifecycle.IsSharedWith(principalId));
 
-    public async Task<ConnectionView> Connect(string authMethodId, string value)
+    protected Task<T> UseCredentialAsync<T>(Func<Credential, CancellationToken, Task<T>> call, CancellationToken ct) => _lifecycle.UseCredentialAsync(call, ct);
+    protected Task MarkExpired(string detail) => _lifecycle.MarkExpiredAsync(detail);
+    protected Task MarkFailing(string detail) => _lifecycle.MarkFailingAsync(detail);
+    protected Task<SealedSecret> SealSecretAsync(string name, string plaintext) => _lifecycle.SealSecretAsync(name, plaintext);
+    protected Task<string> OpenSecretAsync(SealedSecret secret) => _lifecycle.OpenSecretAsync(secret);
+
+    private ConnectionAddress ResolveAddress()
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value);
-        RequireMember();
-        await RequireAuthMethod("Connect", authMethodId);
-        var isBrowser = Connector.OAuthMethods.Any(m => m.Id == authMethodId) || Connector.DeviceMethods.Any(m => m.Id == authMethodId);
-        await Check("Connect", new AuthMethodIsNotBrowserLogin(Address.ConnectorId, authMethodId, isBrowser));
-        var sealedVal = await SealAsync(ValueSecret, value);
-        var (next, fact) = State.Connect(Address.ConnectorId, Address.ConnectionId, authMethodId, sealedVal);
-        await Record(next, fact);
-        await OnConnectedAsync();
-        return View();
+        var address = ConnectionAddress.Parse(FullKey);
+        return address.ConnectorId == Id.Type
+            ? address
+            : throw new ArgumentException("A connection key must name the connector this neuron serves.", "key");
     }
 
-    public virtual async Task<ConnectionView> AcceptGrant(OAuthGrant grant)
-    {
-        ArgumentNullException.ThrowIfNull(grant);
-        RequireMember();
-        await RequireAuthMethod("AcceptGrant", grant.AuthMethodId);
-        var accepted = await AcceptGrantAsync(grant);
-        var access = await SealAsync(AccessSecret, accepted.AccessToken);
-        var refresh = accepted.RefreshToken is { } rotated ? await SealAsync(RefreshSecret, rotated) : null;
-        var (next, fact) = State.ConnectOAuth(Address.ConnectorId, Address.ConnectionId, accepted, access, refresh);
-        await Record(next, fact);
-        await OnConnectedAsync();
-        return View();
-    }
-
-    public async Task<ConnectionView> Probe()
-    {
-        RequireMember();
-        await Check("Probe", new ConnectionIsConfigured(State.Status != ConnectionStatus.Disconnected));
-        var result = await RunProbeAsync();
-        var probedAt = Clock.GetUtcNow();
-        var (next, fact) = result.Outcome switch
-        {
-            ConnectionProbeOutcome.Connected => (State with { Status = ConnectionStatus.Connected, LastProbedAt = probedAt, Detail = result.Detail },
-                new ConnectionConnected(Address.ConnectorId, Address.ConnectionId, State.AuthMethodId, State.Account, probedAt)),
-            ConnectionProbeOutcome.Expired => State.Expire(Address.ConnectorId, Address.ConnectionId, result.Detail, probedAt),
-            _ => State.Fail(Address.ConnectorId, Address.ConnectionId, result.Detail ?? "The probe reported failing status.", probedAt),
-        };
-        await Record(next, fact);
-        return View();
-    }
-
-    private async Task<ConnectionProbeResult> RunProbeAsync()
-    {
-        try { return await ProbeAsync(await OpenAsync(), CancellationToken.None); }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            return ConnectionProbeResult.Failing($"The connector probe failed ({error.GetType().Name}).");
-        }
-    }
-
-    public async Task Disconnect()
-    {
-        RequireMember();
-        await OnDisconnectedAsync();
-        var (next, fact) = State.Disconnect(Address.ConnectorId, Address.ConnectionId);
-        await Record(next, fact);
-    }
-
-    public async Task<ConnectionView> Adopt(string authMethodId, string? account)
-    {
-        RequireNotAppCaller();
-        await RequireAuthMethod("Adopt", authMethodId);
-        if (State.IsConfigured) { return View(); }
-        var (next, fact) = State.Adopt(Address.ConnectorId, Address.ConnectionId, authMethodId, account);
-        await Record(next, fact);
-        return View();
-    }
-
-    public async Task<Dictionary<string, SealedSecret>> ExportFor(string brainId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
-        RequireNotAppCaller();
-        if (State.Secrets.Count == 0) { return new(StringComparer.Ordinal); }
-        var reSealed = new Dictionary<string, SealedSecret>(State.Secrets.Count, StringComparer.Ordinal);
-        foreach (var (name, secret) in State.Secrets) { reSealed[name] = await Sealer.Seal(brainId, name, Sealer.Open(secret)); }
-        return reSealed;
-    }
-
-    public async Task<ConnectionView> Import(
-        string authMethodId, string? account, Dictionary<string, SealedSecret> secrets, ConnectionStatus status, string? detail)
-    {
-        ArgumentNullException.ThrowIfNull(secrets);
-        RequireNotAppCaller();
-        await RequireAuthMethod("Import", authMethodId);
-        var next = State with { AuthMethodId = authMethodId, Account = account, Secrets = new Dictionary<string, SealedSecret>(secrets, StringComparer.Ordinal), Status = status, Detail = detail };
-        Signal fact = status switch
-        {
-            ConnectionStatus.Connected => new ConnectionConnected(Address.ConnectorId, Address.ConnectionId, authMethodId, account),
-            ConnectionStatus.Expired => new ConnectionExpired(Address.ConnectorId, Address.ConnectionId),
-            ConnectionStatus.Failing => new ConnectionFailing(Address.ConnectorId, Address.ConnectionId, detail ?? ""),
-            _ => new ConnectionDisconnected(Address.ConnectorId, Address.ConnectionId),
-        };
-        await Record(next, fact);
-        return View();
-    }
-
-    public Task ShareInto(string brainId, string app) => Add(SharedRecipient.ForApp(brainId, app));
-    public Task UnshareFrom(string brainId, string app) => Remove(SharedRecipient.ForApp(brainId, app));
-    public Task<bool> IsSharedInto(string brainId, string app) => Task.FromResult(State.IsSharedWith(SharedRecipient.ForApp(brainId, app)));
-    public Task ShareWith(string principalId) => Add(SharedRecipient.ForPrincipal(principalId));
-    public Task UnshareWith(string principalId) => Remove(SharedRecipient.ForPrincipal(principalId));
-    public Task<bool> IsSharedWith(string principalId) => Task.FromResult(State.IsSharedWith(SharedRecipient.ForPrincipal(principalId)));
-
-    private async Task Add(SharedRecipient recipient) { var (next, fact) = State.Share(Address.ConnectorId, Address.ConnectionId, recipient.Value); if (!ReferenceEquals(next, State)) { await Record(next, fact); } }
-    private async Task Remove(SharedRecipient recipient) { var (next, fact) = State.Unshare(Address.ConnectorId, Address.ConnectionId, recipient.Value); if (!ReferenceEquals(next, State)) { await Record(next, fact); } }
-
-    protected async Task<T> UseCredentialAsync<T>(Func<Credential, CancellationToken, Task<T>> call, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(call);
-        ConnectionCredentialGuard.AssertZeroTokenReturnType<T>();
-        if (State.Status == ConnectionStatus.Disconnected || State.Secrets.Count == 0) { throw new InvalidOperationException($"{Key.Connector}/{Key.Connection} is not connected."); }
-        var credential = await OpenAsync();
-        if (State.ExpiresAt is { } expiry && expiry <= Clock.GetUtcNow() + RefreshLead && credential.Refresh is not null) { credential = await RefreshCredentialAsync(credential, ct); }
-        var result = await call(credential, ct);
-        ConnectionCredentialGuard.AssertZeroTokenReturn(result, credential);
-        return result;
-    }
-
-    private async Task<Credential> RefreshCredentialAsync(Credential credential, CancellationToken ct)
-    {
-        OAuthGrant refreshed;
-        try { refreshed = await RefreshAsync(credential, ct); }
-        catch (OAuthTokenExchangeException error) when (error.Failure == OAuthTokenFailure.ReconsentRequired) { await MarkExpired(error.Message); throw; }
-        var access = await SealAsync(AccessSecret, refreshed.AccessToken);
-        var refresh = refreshed.RefreshToken is { } rotated ? await SealAsync(RefreshSecret, rotated) : State.Secrets.TryGetValue(RefreshSecret, out var existing) ? existing : null;
-        var secrets = new Dictionary<string, SealedSecret>(State.Secrets, StringComparer.Ordinal) { [AccessSecret] = access };
-        if (refresh is not null) { secrets[RefreshSecret] = refresh; }
-        var (next, fact) = State.UpdateSecrets(Address.ConnectorId, Address.ConnectionId, secrets, refreshed.ExpiresAt);
-        await Record(next, fact);
-        await OnCredentialRotatedAsync();
-        return await OpenAsync();
-    }
-
-    protected async Task MarkExpired(string detail) { var (next, fact) = State.Expire(Address.ConnectorId, Address.ConnectionId, detail); await Record(next, fact); }
-    protected async Task MarkFailing(string detail) { var (next, fact) = State.Fail(Address.ConnectorId, Address.ConnectionId, detail); await Record(next, fact); }
-    protected Task<SealedSecret> SealSecretAsync(string name, string plaintext) => SealAsync(name, plaintext);
-    protected Task<string> OpenSecretAsync(SealedSecret secret) => OpenSecret(secret);
-
-    private async Task<Credential> OpenAsync()
-    {
-        string? value = null, refresh = null;
-        foreach (var (name, secret) in State.Secrets)
-        {
-            var opened = await OpenSecret(secret);
-            if (name is ValueSecret or AccessSecret) { value = opened; } else if (name == RefreshSecret) { refresh = opened; }
-        }
-        return new(value ?? throw new InvalidOperationException("The connection holds no credential."), refresh);
-    }
-
-    private async Task<string> OpenSecret(SealedSecret secret) => BrainSeal.IsBrainSealed(secret) ? await Sealer.Open(Address.Brain.Value, secret) : Sealer.Open(secret);
-    private bool BrainSealed => State.Secrets.Values.Any(BrainSeal.IsBrainSealed);
-    private async Task<SealedSecret> SealAsync(string name, string plaintext) => BrainSealed ? await Sealer.Seal(Address.Brain.Value, name, plaintext) : Sealer.Seal(name, plaintext);
-    private ConnectionAddress ResolveAddress() { var address = ConnectionAddress.Parse(FullKey); return address.ConnectorId == Id.Type ? address : throw new ArgumentException("A connection key must name the connector this neuron serves.", "key"); }
-    private Task RequireAuthMethod(string operation, string authMethodId) => Check(operation, new AuthMethodIsOffered(Address.ConnectorId, authMethodId, Connector.AuthMethods.Contains(authMethodId, StringComparer.Ordinal)));
-    private void RequireMember() => IntoChat.Host.Runtime.OrleansCallerAmbient.RequireBrainMember(Address.Brain.Value, $"Only a member of the owning brain can manage connection {Address.ConnectorId}/{Address.ConnectionId}.");
-    private static void RequireNotAppCaller() => IntoChat.Host.Runtime.OrleansCallerAmbient.RequireNotAppCaller("Zero-token auth enforcement: sandbox and app callers cannot export or import raw connection secrets.");
-    private ConnectionView View() => new(Address.ConnectorId, Address.ConnectionId, State.AuthMethodId, State.Status, State.Account, State.ExpiresAt, State.LastProbedAt, State.Detail);
-    private T GetRequiredService<T>() where T : class => ServiceProvider.GetService(typeof(T)) as T ?? throw new InvalidOperationException($"No service for type '{typeof(T)}' has been registered.");
+    private T GetRequiredService<T>() where T : class
+        => ServiceProvider.GetService(typeof(T)) as T ?? throw new InvalidOperationException($"No service for type '{typeof(T)}' has been registered.");
 }

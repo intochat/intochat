@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using IntoChat.Capabilities.Http;
 using IntoChat.Modules.AI.Models;
 using OllamaSharp;
 using OllamaSharp.Models;
@@ -18,11 +19,7 @@ public sealed partial class OllamaRuntime
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentException.ThrowIfNullOrWhiteSpace(model.Value);
 
-        using var http = new HttpClient(handler, disposeHandler: false)
-        {
-            BaseAddress = endpoint,
-            Timeout = Timeout.InfiniteTimeSpan,
-        };
+        using var http = Egress.InvokerClient(handler, disposeHandler: false, endpoint, Timeout.InfiniteTimeSpan);
         var client = new OllamaApiClient(http);
         await foreach (var progress in PullAsync(client, model, ct).ConfigureAwait(false))
         {

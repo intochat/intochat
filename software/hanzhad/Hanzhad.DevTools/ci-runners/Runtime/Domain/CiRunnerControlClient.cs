@@ -13,9 +13,9 @@ public sealed class CiRunnerControlClient : IDisposable
     public const string HttpClientName = "intochat.ci-runners";
     public const string DefaultSocketPath = "/run/ci-runners/api.sock";
     public const string DefaultHttpBaseUrl = "http://127.0.0.1:47291";
-    public const string SocketPathConfigKey = "IntoChatOS:Modules:ci-runners:Options:SocketPath";
-    public const string HttpEndpointConfigKey = "IntoChatOS:Modules:ci-runners:Options:HttpEndpoint";
-    public const string BearerTokenConfigKey = "IntoChatOS:Modules:ci-runners:Options:ApiToken";
+    public const string SocketPathConfigKey = "IntoChatOS:Software:hanzhad:ci-runners:SocketPath";
+    public const string HttpEndpointConfigKey = "IntoChatOS:Software:hanzhad:ci-runners:HttpEndpoint";
+    public const string BearerTokenConfigKey = "IntoChatOS:Software:hanzhad:ci-runners:ApiToken";
     public const string BearerTokenEnvVar = "CI_RUNNERS_API_TOKEN";
 
     private readonly HttpClient _httpClient;
@@ -35,7 +35,7 @@ public sealed class CiRunnerControlClient : IDisposable
         _processRunner = processRunner ?? RunProcessAsync;
         var trimmedCli = cliBinary.Trim();
         _cliBinary = string.Equals(trimmedCli, "ci-runners", StringComparison.OrdinalIgnoreCase)
-            ? (configuration?["IntoChatOS:Modules:ci-runners:Options:BinaryPath"] ?? Environment.GetEnvironmentVariable("CI_RUNNERS_BIN") ?? trimmedCli)
+            ? (configuration?["IntoChatOS:Software:hanzhad:ci-runners:BinaryPath"] ?? Environment.GetEnvironmentVariable("CI_RUNNERS_BIN") ?? trimmedCli)
             : trimmedCli;
 
         var resolvedSocket = socketPath ?? configuration?[SocketPathConfigKey] ?? Environment.GetEnvironmentVariable("CI_RUNNERS_SOCKET") ?? DefaultSocketPath;
@@ -137,28 +137,18 @@ public sealed class CiRunnerControlClient : IDisposable
     private static (HttpClient Client, bool Owns, string BaseUri) CreateClientAndBaseUri(
         HttpMessageHandler? handler, IHttpClientFactory? httpClientFactory, string resolvedSocket, string resolvedHttp)
     {
-        if (handler is not null) { return (new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(5) }, true, resolvedHttp.TrimEnd('/')); }
+        if (handler is not null) { return (IntoChat.Capabilities.Http.Egress.InvokerClient(handler, disposeHandler: false, timeout: TimeSpan.FromSeconds(5)), true, resolvedHttp.TrimEnd('/')); }
         if (!OperatingSystem.IsWindows() && File.Exists(resolvedSocket))
         {
-            return (CreateUnixSocketHttpClient(resolvedSocket), true, "http://localhost");
+            var unixClient = IntoChat.Capabilities.Http.Egress.OwnedUnixSocketClient(resolvedSocket);
+            unixClient.Timeout = TimeSpan.FromSeconds(5);
+            return (unixClient, true, "http://localhost");
         }
 
         if (httpClientFactory is not null) { return (httpClientFactory.CreateClient(HttpClientName), false, resolvedHttp.TrimEnd('/')); }
-        return (new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromMilliseconds(1500) }, disposeHandler: true) { Timeout = TimeSpan.FromSeconds(3) }, true, resolvedHttp.TrimEnd('/'));
-    }
-
-    private static HttpClient CreateUnixSocketHttpClient(string socketPath)
-    {
-        var handler = new SocketsHttpHandler
-        {
-            ConnectCallback = async (_, ct) =>
-            {
-                var sock = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-                try { await sock.ConnectAsync(new UnixDomainSocketEndPoint(socketPath), ct).ConfigureAwait(false); return new NetworkStream(sock, ownsSocket: true); }
-                catch { sock.Dispose(); throw; }
-            },
-        };
-        return new HttpClient(handler, disposeHandler: true) { Timeout = TimeSpan.FromSeconds(5) };
+        var fallback = IntoChat.Capabilities.Http.Egress.OwnedClient(IntoChat.Capabilities.Http.EgressPolicy.LoopbackAllowed, IntoChat.Capabilities.Http.EgressHost.OwnMachine);
+        fallback.Timeout = TimeSpan.FromSeconds(3);
+        return (fallback, true, resolvedHttp.TrimEnd('/'));
     }
 
     private async Task<(int ExitCode, string Detail, string? Output)> TryRunDoctorCliAsync(string command, string[] args, CancellationToken ct)

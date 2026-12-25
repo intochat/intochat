@@ -16,8 +16,8 @@ public sealed class IdealArchitectureRatchetFacts
     private const int DelegateSoupConstructorCeiling = 40;
     // Target Wave 3: 0
     private const int ServiceProviderInSoftwareCeiling = 60;
-    // Target Wave 1: 0
-    private const int AdHocNewHttpClientCeiling = 15;
+    // Target Wave 1: 0 (ACHIEVED)
+    private const int AdHocNewHttpClientCeiling = 0;
     // Target Wave 2: 0
     private const int UnconditionalTrimAotSuppressionCeiling = 35;
     // Target Wave 3: 0
@@ -100,13 +100,33 @@ public sealed class IdealArchitectureRatchetFacts
     }
 
     [Fact]
+    public void ZeroRawSecretDelegateConstructorsExistInProduction()
+    {
+        var violations = new List<string>();
+        foreach (var type in ProductionArchitecture.Types)
+        {
+            if (type.IsAbstract || type.IsInterface) { continue; }
+            foreach (var ctor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                if (ctor.GetParameters().Any(static p => p.ParameterType == typeof(Func<CancellationToken, Task<string?>>)))
+                {
+                    violations.Add(type.FullName ?? type.Name);
+                    break;
+                }
+            }
+        }
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
     public void AdHocNewHttpClientInProductionDoesNotExceedRatchetCeiling()
     {
         var root = ArchitectureSourceScanner.FindRepoRoot();
         var violations = ArchitectureSourceScanner.FindPatternHits(
             root,
             ["os", "software"],
-            static text => text.Contains("new HttpClient", StringComparison.Ordinal));
+            ArchitectureSourceScanner.HasAdHocNewHttpClient);
         Assert.True(
             violations.Count <= AdHocNewHttpClientCeiling,
             $"Ad-hoc new HttpClient files ({violations.Count}) exceeded ceiling ({AdHocNewHttpClientCeiling}):\n{string.Join('\n', violations)}");

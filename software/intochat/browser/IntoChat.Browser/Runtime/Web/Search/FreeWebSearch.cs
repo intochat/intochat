@@ -89,13 +89,3 @@ internal sealed class FreeWebSearch(HttpClient client, Uri? searxngUrl = null) :
         => ex is HttpRequestException or SocketException or JsonException
             || (ex is TaskCanceledException or OperationCanceledException && !ct.IsCancellationRequested);
 }
-
-internal sealed class FreeWebSearchRegistration(IHttpClientFactory? clients = null, IEgress? egress = null)
-    : SearchAdapterRegistration(SearchProvider.Free)
-{
-    public override ISearchAdapter Create(SearchAdapterContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return new FreeWebSearch(WebSearchNeuron.CreateClient(clients, egress), context.SearxngUrl);
-    }
-}

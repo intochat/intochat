@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.ShellApps.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
     <Using Include="IntoChat.Capabilities.Secrets" />

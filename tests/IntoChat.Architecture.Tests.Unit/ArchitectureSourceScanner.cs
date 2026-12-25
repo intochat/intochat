@@ -16,6 +16,9 @@ internal static partial class ArchitectureSourceScanner
     [GeneratedRegex(@"\bDateTime(?:Offset)?\.(?:UtcNow|Now)\b", RegexOptions.CultureInvariant)]
     private static partial Regex WallClockRegex();
 
+    [GeneratedRegex(@"\bnew\s+HttpClient\s*[\(\{]", RegexOptions.CultureInvariant)]
+    private static partial Regex AdHocNewHttpClientRegex();
+
     public static string FindRepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
@@ -124,6 +127,7 @@ internal static partial class ArchitectureSourceScanner
 
     public static bool HasLegacyModulesNamespace(string text) => LegacyModulesNamespaceRegex().IsMatch(text);
     public static bool HasGlobalAliasOrWallClock(string text) => GlobalAliasRegex().IsMatch(text) || WallClockRegex().IsMatch(text);
+    public static bool HasAdHocNewHttpClient(string text) => AdHocNewHttpClientRegex().IsMatch(text);
 
     public static List<string> FindSoftwarePackagesMissingContractsOrUnitTests(string root)
     {

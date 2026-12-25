@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using IntoChat.Capabilities.Http;
 using IntoChat.Connector.GoogleDrive;
 using Xunit;
 
@@ -9,16 +8,17 @@ namespace IntoChat.Tests.Unit.Connectors;
 public sealed class GoogleDriveConnectorTests
 {
     [Fact]
-    public void Descriptor_HasNoBrokenMcpEndpointAndDeclaresAllowedEgressHosts()
+    public void Descriptor_HasNoBrokenMcpEndpointAndDeclaresAllowedEgressHostsAndSecrets()
     {
         var descriptor = GoogleDriveSoftware.Descriptor;
         Assert.Null(descriptor.Mcp);
         Assert.Contains("www.googleapis.com", descriptor.AllowedEgressSniHosts);
         Assert.Contains("oauth2.googleapis.com", descriptor.AllowedEgressSniHosts);
+        Assert.Contains(descriptor.Secrets, s => s.Key == "oauth_token");
     }
 
     [Fact]
-    public async Task ListFilesAsync_CallsDriveRestV3WithBearerToken()
+    public async Task ListFilesAsync_CallsDriveRestV3Endpoint()
     {
         HttpRequestMessage? captured = null;
         var handler = new StubHandler(req =>
@@ -29,14 +29,13 @@ public sealed class GoogleDriveConnectorTests
                 Content = new StringContent("""{"files":[{"id":"f1","name":"doc.txt"}]}""", Encoding.UTF8, "application/json"),
             };
         });
-        var client = new GoogleDriveClient(new StubEgress(handler), _ => ValueTask.FromResult<string?>("oauth-token-1"));
+        using var http = new HttpClient(handler);
+        var client = new GoogleDriveClient(http);
 
         var result = await client.ListFilesAsync("name contains 'doc'", TestContext.Current.CancellationToken);
 
         Assert.Contains("\"id\":\"f1\"", result, StringComparison.Ordinal);
         Assert.NotNull(captured);
-        Assert.Equal("Bearer", captured.Headers.Authorization?.Scheme);
-        Assert.Equal("oauth-token-1", captured.Headers.Authorization?.Parameter);
         Assert.Equal("www.googleapis.com", captured.RequestUri?.Host);
         Assert.Contains("/drive/v3/files", captured.RequestUri?.AbsolutePath, StringComparison.Ordinal);
     }
@@ -52,7 +51,8 @@ public sealed class GoogleDriveConnectorTests
             {
                 Content = new ByteArrayContent("hello-drive"u8.ToArray()),
             });
-            var client = new GoogleDriveClient(new StubEgress(handler), _ => ValueTask.FromResult<string?>("tok"), tempRoot);
+            using var http = new HttpClient(handler);
+            var client = new GoogleDriveClient(http, tempRoot);
 
             var info = await client.DownloadToWorkspaceAsync("file-42", "sub/notes.txt", TestContext.Current.CancellationToken);
 
@@ -91,7 +91,8 @@ public sealed class GoogleDriveConnectorTests
                     Content = new StringContent("""{"id":"new-99","name":"report-copy.txt","mimeType":"text/plain"}""", Encoding.UTF8, "application/json"),
                 };
             });
-            var client = new GoogleDriveClient(new StubEgress(handler), _ => ValueTask.FromResult<string?>("tok"), tempRoot);
+            using var http = new HttpClient(handler);
+            var client = new GoogleDriveClient(http, tempRoot);
 
             var info = await client.UploadCopyAsync("report.txt", "report-copy.txt", "folder-1", TestContext.Current.CancellationToken);
 
@@ -105,11 +106,6 @@ public sealed class GoogleDriveConnectorTests
         {
             Directory.Delete(tempRoot, recursive: true);
         }
-    }
-
-    private sealed class StubEgress(HttpMessageHandler handler) : IEgress
-    {
-        public HttpClient Client(string name) => new(handler, disposeHandler: false);
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

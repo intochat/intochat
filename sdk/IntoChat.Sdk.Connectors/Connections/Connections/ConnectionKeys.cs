@@ -1,6 +1,6 @@
 namespace IntoChat.Capabilities.Connections;
 
-internal readonly record struct ConnectionAddress(BrainId Brain, string ConnectorId, string ConnectionId)
+public readonly record struct ConnectionAddress(BrainId Brain, string ConnectorId, string ConnectionId)
 {
     private const string Segment = "connection";
 
