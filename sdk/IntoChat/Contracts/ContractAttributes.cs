@@ -15,11 +15,13 @@ public sealed class DefaultNeuronTypeAttribute(string type) : Attribute
 {
     public string Type { get; } = type;
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     public static string? Of(Type contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        return Declared(contract) ?? contract.GetInterfaces().Select(Declared).FirstOrDefault(static item => item is not null);
+        if (Declared(contract) is { } direct) { return direct; }
+        return AssemblyTypeRegistry.TryGetPreserved(contract, out var preserved)
+            ? preserved.Type.GetInterfaces().Select(Declared).FirstOrDefault(static item => item is not null)
+            : null;
 
         static string? Declared(Type candidate) => candidate.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type;
     }
@@ -32,11 +34,13 @@ public sealed class DefaultNeuronKeyAttribute(string key) : Attribute
         ? throw new ArgumentException("Default neuron key must not be empty.", nameof(key))
         : key;
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     public static string? Of(Type contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        return Declared(contract) ?? contract.GetInterfaces().Select(Declared).FirstOrDefault(static key => key is not null);
+        if (Declared(contract) is { } direct) { return direct; }
+        return AssemblyTypeRegistry.TryGetPreserved(contract, out var preserved)
+            ? preserved.Type.GetInterfaces().Select(Declared).FirstOrDefault(static key => key is not null)
+            : null;
 
         static string? Declared(Type type) => type.GetCustomAttribute<DefaultNeuronKeyAttribute>(inherit: false)?.Key;
     }

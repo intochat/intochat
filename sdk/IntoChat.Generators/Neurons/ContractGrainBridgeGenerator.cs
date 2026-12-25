@@ -15,7 +15,7 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var grains = context.SyntaxProvider.CreateSyntaxProvider(
+        var entries = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is ClassDeclarationSyntax,
                 static (ctx, ct) => Inspect(ctx, ct))
             .Where(static item => item is not null)
@@ -25,7 +25,7 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
         var env = context.CompilationProvider.Select(static (comp, _) => BuildEnv(comp));
 
         context.RegisterSourceOutput(
-            grains.Combine(env),
+            entries.Combine(env),
             static (spc, pair) => Emit(spc, pair.Left, pair.Right));
     }
 
@@ -33,59 +33,55 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
     {
         var hasBridge = compilation.GetTypeByMetadataName("IntoChat.Invocation.ContractGrainBridge") is not null;
         var hasGrainFactory = compilation.GetTypeByMetadataName("Orleans.IGrainFactory") is not null;
-        var hasDi = compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.ActivatorUtilities") is not null;
+        var hasDi = compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions") is not null;
         var hasInMemoryState = compilation.GetTypeByMetadataName("IntoChat.InMemoryPersistentState`1") is not null;
         return new GeneratorEnv(
             compilation.AssemblyName ?? "Assembly",
-            hasBridge && hasGrainFactory && hasDi,
+            hasBridge && hasDi,
+            hasGrainFactory,
             hasInMemoryState);
     }
 
-    private static GrainBridgeEntry? Inspect(GeneratorSyntaxContext context, CancellationToken ct)
+    private static BridgeEntry? Inspect(GeneratorSyntaxContext context, CancellationToken ct)
     {
         var compilation = context.SemanticModel.Compilation;
         if (context.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)context.Node, ct) is not INamedTypeSymbol symbol
             || symbol.IsAbstract
             || symbol.IsGenericType
             || !SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, compilation.Assembly)
-            || !InheritsFromOrleansGrain(symbol))
+            || !IsAccessible(symbol))
         {
             return null;
         }
 
-        // Find IGrainWithStringKey interface(s) implemented by this grain class
+        if (InheritsFromOrleansGrain(symbol))
+        {
+            return InspectGrain(symbol);
+        }
+
+        return InspectNonGrainNeuron(symbol);
+    }
+
+    private static BridgeEntry? InspectGrain(INamedTypeSymbol symbol)
+    {
         var grainInterfaces = symbol.AllInterfaces
             .Where(static i => !i.IsGenericType
                 && i.AllInterfaces.Any(static b => b.ToDisplayString() == "Orleans.IGrainWithStringKey")
                 && i.ToDisplayString() != "Orleans.IGrainWithStringKey")
             .ToArray();
 
-        if (grainInterfaces.Length == 0)
-        {
-            return null;
-        }
+        if (grainInterfaces.Length == 0) { return null; }
 
         var alias = ResolveAlias(symbol);
-        var stateType = FindPersistentStateType(symbol);
         var bindings = new List<ContractBinding>();
-
         foreach (var grainIface in grainInterfaces)
         {
             var grainIfaceDisplay = grainIface.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            var candidates = grainIface.AllInterfaces.Add(grainIface);
-            foreach (var contract in candidates)
+            foreach (var contract in grainIface.AllInterfaces.Add(grainIface))
             {
-                if (contract.IsGenericType || !IsDiscoverableContract(contract))
-                {
-                    continue;
-                }
-
+                if (contract.IsGenericType || !IsDiscoverableContract(contract)) { continue; }
                 var contractAlias = alias ?? ResolveContractAlias(contract);
-                if (string.IsNullOrWhiteSpace(contractAlias))
-                {
-                    continue;
-                }
-
+                if (string.IsNullOrWhiteSpace(contractAlias)) { continue; }
                 bindings.Add(new ContractBinding(
                     contract.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                     grainIfaceDisplay,
@@ -93,28 +89,148 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
             }
         }
 
-        if (bindings.Count == 0)
-        {
-            return null;
-        }
+        if (bindings.Count == 0) { return null; }
+        var ctorExpr = BuildDirectConstructorExpr(symbol);
+        if (ctorExpr is null) { return null; }
 
-        return new GrainBridgeEntry(
+        return new BridgeEntry(
             symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
             symbol.ToDisplayString(),
-            stateType,
+            IsGrain: true,
+            IsStateless: false,
+            ctorExpr,
             bindings.Distinct().ToArray());
+    }
+
+    private static BridgeEntry? InspectNonGrainNeuron(INamedTypeSymbol symbol)
+    {
+        var neuronAttr = symbol.GetAttributes().FirstOrDefault(static a =>
+            a.AttributeClass?.ToDisplayString() == "IntoChat.Neurons.NeuronAttribute");
+        if (neuronAttr is null || neuronAttr.ConstructorArguments.Length == 0) { return null; }
+
+        var bridgeEnabled = true;
+        var stateless = false;
+        foreach (var named in neuronAttr.NamedArguments)
+        {
+            if (named.Key == "Bridge" && named.Value.Value is bool b) { bridgeEnabled = b; }
+            if (named.Key == "Stateless" && named.Value.Value is bool s) { stateless = s; }
+        }
+
+        if (!bridgeEnabled) { return null; }
+
+        var alias = neuronAttr.ConstructorArguments[0].Value as string;
+        if (string.IsNullOrWhiteSpace(alias)) { return null; }
+
+        var bindings = new List<ContractBinding>();
+        foreach (var iface in symbol.AllInterfaces)
+        {
+            if (iface.IsGenericType || !IsDiscoverableContract(iface)) { continue; }
+            bindings.Add(new ContractBinding(
+                iface.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                null,
+                alias!.Trim()));
+        }
+
+        if (bindings.Count == 0) { return null; }
+        var ctorExpr = BuildDirectConstructorExpr(symbol);
+        if (ctorExpr is null) { return null; }
+
+        return new BridgeEntry(
+            symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            symbol.ToDisplayString(),
+            IsGrain: false,
+            IsStateless: stateless,
+            ctorExpr,
+            bindings.Distinct().ToArray());
+    }
+
+    private static string? BuildDirectConstructorExpr(INamedTypeSymbol symbol)
+    {
+        var ctors = symbol.InstanceConstructors
+            .Where(static c => !c.IsStatic && c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal)
+            .OrderByDescending(static c => c.DeclaredAccessibility == Accessibility.Public)
+            .ThenByDescending(static c => c.Parameters.Length)
+            .ToArray();
+        if (ctors.Length == 0) { return null; }
+
+        var ctor = ctors[0];
+        var args = new List<string>(ctor.Parameters.Length);
+        foreach (var p in ctor.Parameters)
+        {
+            var rawType = p.Type.WithNullableAnnotation(NullableAnnotation.None);
+            var fullType = rawType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var bare = rawType.ToDisplayString();
+
+            if (bare is "DigitalBrain.NeuronId" or "IntoChat.NeuronId")
+            {
+                args.Add("id");
+                continue;
+            }
+
+            if (bare == "System.IServiceProvider")
+            {
+                args.Add("sp");
+                continue;
+            }
+
+            if (rawType is INamedTypeSymbol named && named.IsGenericType)
+            {
+                var def = named.OriginalDefinition.ToDisplayString();
+                if (def == "Orleans.Runtime.IPersistentState<TState>" && named.TypeArguments.Length == 1)
+                {
+                    var stateDisplay = named.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    args.Add($"new global::IntoChat.InMemoryPersistentState<{stateDisplay}>()");
+                    continue;
+                }
+
+                if (def == "System.Collections.Generic.IEnumerable<T>" && named.TypeArguments.Length == 1)
+                {
+                    var itemDisplay = named.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    args.Add($"sp.GetServices<{itemDisplay}>()");
+                    continue;
+                }
+            }
+
+            if (p.HasExplicitDefaultValue && (rawType.SpecialType is SpecialType.System_String or SpecialType.System_Boolean or SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Double))
+            {
+                args.Add(FormatDefaultLiteral(p));
+                continue;
+            }
+
+            var isOptional = p.HasExplicitDefaultValue || p.NullableAnnotation == NullableAnnotation.Annotated;
+            args.Add(isOptional ? $"sp.GetService<{fullType}>()" : $"sp.GetRequiredService<{fullType}>()");
+        }
+
+        var typeDisplay = symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        return $"new {typeDisplay}({string.Join(", ", args)})";
+    }
+
+    private static string FormatDefaultLiteral(IParameterSymbol p)
+    {
+        if (p.ExplicitDefaultValue is null) { return "null"; }
+        if (p.ExplicitDefaultValue is string s) { return SymbolDisplay.FormatLiteral(s, quote: true); }
+        if (p.ExplicitDefaultValue is bool b) { return b ? "true" : "false"; }
+        return Convert.ToString(p.ExplicitDefaultValue, System.Globalization.CultureInfo.InvariantCulture) ?? "default";
+    }
+
+    private static bool IsAccessible(INamedTypeSymbol symbol)
+    {
+        for (var cur = symbol; cur is not null; cur = cur.ContainingType)
+        {
+            if (cur.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal) || cur.IsGenericType)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static bool InheritsFromOrleansGrain(INamedTypeSymbol symbol)
     {
         for (var cur = symbol.BaseType; cur is not null; cur = cur.BaseType)
         {
-            if (cur.ToDisplayString() == "Orleans.Grain")
-            {
-                return true;
-            }
+            if (cur.ToDisplayString() == "Orleans.Grain") { return true; }
         }
-
         return false;
     }
 
@@ -131,7 +247,6 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
                 return raw.Trim();
             }
         }
-
         return null;
     }
 
@@ -148,45 +263,30 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
                 return raw.Trim();
             }
         }
-
         return null;
     }
 
     private static bool IsDiscoverableContract(INamedTypeSymbol iface)
         => OsSymbolHelpers.HasAttribute(iface, "IntoChat.Contracts.NeuronAliasAttribute")
             || OsSymbolHelpers.HasAttribute(iface, "IntoChat.Contracts.DefaultNeuronTypeAttribute")
+            || OsSymbolHelpers.HasAttribute(iface, "IntoChat.Contracts.DefaultNeuronKeyAttribute")
             || OsSymbolHelpers.HasAttribute(iface, "IntoChat.Contracts.ConnectionContractAttribute")
             || OsSymbolHelpers.HasAttribute(iface, "IntoChat.Contracts.EntityContractAttribute")
+            || OsSymbolHelpers.HasAttribute(iface, "IntoChat.CapabilityAttribute")
             || iface.ToDisplayString() == "IntoChat.UI.IScreen";
-
-    private static string? FindPersistentStateType(INamedTypeSymbol grainClass)
-    {
-        foreach (var ctor in grainClass.InstanceConstructors.Where(static c => c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal))
-        {
-            foreach (var p in ctor.Parameters)
-            {
-                if (p.Type is INamedTypeSymbol named
-                    && named.IsGenericType
-                    && named.OriginalDefinition.ToDisplayString() == "Orleans.Runtime.IPersistentState<TState>"
-                    && named.TypeArguments.Length == 1)
-                {
-                    return named.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                }
-            }
-        }
-
-        return null;
-    }
 
     private static void Emit(
         SourceProductionContext context,
-        ImmutableArray<GrainBridgeEntry> entries,
+        ImmutableArray<BridgeEntry> entries,
         GeneratorEnv env)
     {
-        if (!env.Enabled || entries.IsDefaultOrEmpty)
-        {
-            return;
-        }
+        if (!env.Enabled || entries.IsDefaultOrEmpty) { return; }
+
+        var eligible = entries
+            .Where(e => !e.IsGrain || env.HasGrainFactory)
+            .OrderBy(static e => e.ClassDisplay, StringComparer.Ordinal)
+            .ToArray();
+        if (eligible.Length == 0) { return; }
 
         var safeAsm = OsSymbolHelpers.SanitizeIdentifier(env.AssemblyName);
         var sb = new StringBuilder();
@@ -207,20 +307,32 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
         sb.AppendLine("    internal static void Register()");
         sb.AppendLine("    {");
 
-        foreach (var entry in entries.OrderBy(static e => e.GrainClassDisplay, StringComparer.Ordinal))
+        foreach (var entry in eligible)
         {
-            var prefixLit = SymbolDisplay.FormatLiteral(entry.GrainClassPrefix, quote: true);
+            var prefixLit = SymbolDisplay.FormatLiteral(entry.ClassPrefix, quote: true);
             foreach (var binding in entry.Bindings)
             {
                 var aliasLit = SymbolDisplay.FormatLiteral(binding.Alias, quote: true);
-                var inMemExpr = entry.PersistentStateTypeDisplay is not null && env.HasInMemoryState
-                    ? $"static (sp, _) => ActivatorUtilities.CreateInstance<{entry.GrainClassDisplay}>(sp, new global::IntoChat.InMemoryPersistentState<{entry.PersistentStateTypeDisplay}>())"
-                    : $"static (sp, _) => ActivatorUtilities.CreateInstance<{entry.GrainClassDisplay}>(sp)";
-
-                sb.Append("        ContractGrainBridge.Register<").Append(binding.ContractDisplay).AppendLine(">(");
-                sb.Append("            ").Append(aliasLit).AppendLine(",");
-                sb.Append("            static (sp, id) => sp.GetRequiredService<global::Orleans.IGrainFactory>().GetGrain<").Append(binding.GrainInterfaceDisplay).Append(">(id.ToString(), ").Append(prefixLit).AppendLine("),");
-                sb.Append("            ").Append(inMemExpr).AppendLine(");");
+                if (entry.IsGrain)
+                {
+                    sb.Append("        ContractGrainBridge.Register<").Append(binding.ContractDisplay).AppendLine(">(");
+                    sb.Append("            ").Append(aliasLit).AppendLine(",");
+                    sb.Append("            static (sp, id) => sp.GetRequiredService<global::Orleans.IGrainFactory>().GetGrain<").Append(binding.GrainInterfaceDisplay).Append(">(id.ToString(), ").Append(prefixLit).AppendLine("),");
+                    sb.Append("            static (sp, id) => ").Append(entry.DirectCtorExpr).AppendLine(");");
+                }
+                else if (entry.IsStateless)
+                {
+                    sb.Append("        ContractGrainBridge.RegisterStateless<").Append(binding.ContractDisplay).AppendLine(">(");
+                    sb.Append("            ").Append(aliasLit).AppendLine(",");
+                    sb.Append("            static (sp, id) => ").Append(entry.DirectCtorExpr).AppendLine(");");
+                }
+                else
+                {
+                    sb.Append("        ContractGrainBridge.Register<").Append(binding.ContractDisplay).AppendLine(">(");
+                    sb.Append("            ").Append(aliasLit).AppendLine(",");
+                    sb.AppendLine("            null,");
+                    sb.Append("            static (sp, id) => ").Append(entry.DirectCtorExpr).AppendLine(");");
+                }
             }
         }
 
@@ -230,7 +342,7 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
         context.AddSource("IntoChat.ContractGrainBridge.g.cs", sb.ToString());
     }
 
-    private sealed record GeneratorEnv(string AssemblyName, bool Enabled, bool HasInMemoryState);
-    private sealed record ContractBinding(string ContractDisplay, string GrainInterfaceDisplay, string Alias);
-    private sealed record GrainBridgeEntry(string GrainClassDisplay, string GrainClassPrefix, string? PersistentStateTypeDisplay, ContractBinding[] Bindings);
+    private sealed record GeneratorEnv(string AssemblyName, bool Enabled, bool HasGrainFactory, bool HasInMemoryState);
+    private sealed record ContractBinding(string ContractDisplay, string? GrainInterfaceDisplay, string Alias);
+    private sealed record BridgeEntry(string ClassDisplay, string ClassPrefix, bool IsGrain, bool IsStateless, string DirectCtorExpr, ContractBinding[] Bindings);
 }

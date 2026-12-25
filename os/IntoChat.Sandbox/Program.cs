@@ -1,5 +1,9 @@
+using System.Text.Json.Serialization.Metadata;
+using IntoChat.Invocation;
 using IntoChat.Sandbox;
 using IntoChat.Sandbox.Wire;
+
+RuntimeProtocol.Register(new DefaultJsonTypeInfoResolver());
 
 var builder = WebApplication.CreateBuilder(args);
 

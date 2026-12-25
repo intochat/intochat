@@ -29,7 +29,7 @@ public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>
         _mounts = mounts;
     }
 
-    public MediaGalleryApp(ILogger<MediaGalleryApp> logger, IStorageMounts? mounts = null)
+    internal MediaGalleryApp(ILogger<MediaGalleryApp> logger, IStorageMounts? mounts = null)
         : this(new InMemoryPersistentState<MediaGalleryState>(), logger, mounts)
     {
     }

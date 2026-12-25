@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Invocation;
@@ -12,27 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Web.Search;
 
-internal static class WebSearchBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IWebSearch>(
-            "web.search",
-            static (sp, id) => new WebSearchNeuron(
-                id,
-                sp.GetService<IHttpClientFactory>(),
-                sp.GetService<IEgress>(),
-                sp.GetService<IOptions<WebModuleOptions>>(),
-                sp,
-                sp.GetServices<ISearchAdapter>(),
-                sp.GetService<ILogger<WebSearchNeuron>>()));
-    }
-}
-
-[Neuron("web.search")]
+[Neuron("web.search", Stateless = true)]
 internal sealed partial class WebSearchNeuron(
     NeuronId id,
     IHttpClientFactory? clients = null,

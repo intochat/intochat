@@ -13,7 +13,7 @@ namespace IntoChat.Modules.Apps;
 [GrainType("os.settings"), OwnerSurface]
 public sealed partial class UserSettingsNeuron(
     [PersistentState("os-settings", "brain-state")] IPersistentState<UserSettingsState> state,
-    ILogger<UserSettingsNeuron> logger) : AggregateGrainBase<UserSettingsState>(state), IUserSettings
+    ILogger<UserSettingsNeuron> logger) : Entity<UserSettingsState>(state), IUserSettings
 {
     public Task<UserSettingsState> Read() => Task.FromResult(State);
 

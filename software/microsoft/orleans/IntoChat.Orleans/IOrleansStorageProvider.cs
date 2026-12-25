@@ -1,15 +1,8 @@
 using IntoChat.Host.Configuration;
+using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Orleans;
-
-public interface IOrleansStorageProvider
-{
-    string Name { get; }
-    int Priority { get; }
-    bool CanConfigure(IConfiguration configuration);
-    void Configure(ISiloBuilder silo, IConfiguration configuration);
-}
 
 public sealed class InMemoryOrleansStorageProvider : IOrleansStorageProvider
 {

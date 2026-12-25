@@ -1,26 +1,12 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Host;
-using IntoChat.Invocation;
 using IntoChat.Modules.Devices.Contracts;
+using IntoChat.Neurons;
 
 namespace IntoChat.Modules.Identity.Devices;
 
-internal static class DeviceConsentBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.Register<IDeviceAuthority>(
-            "identity.device-consent",
-            siloResolver: null,
-            inMemoryFactory: static (sp, id) => new DeviceConsentNeuron(id, sp));
-    }
-}
-
 [OwnerSurface]
+[Neuron("identity.device-consent")]
 public sealed class DeviceConsentNeuron(NeuronId id, IServiceProvider services)
     : OsStateServiceBase<DeviceConsentState>(id, services), IDeviceAuthority
 {

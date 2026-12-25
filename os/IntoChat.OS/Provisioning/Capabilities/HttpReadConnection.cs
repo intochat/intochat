@@ -1,11 +1,10 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
 using IntoChat.Host.Orleans;
-using IntoChat.Invocation;
+using IntoChat.Neurons;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,22 +48,7 @@ public sealed record HttpConnectionState : ConnectionState
     public string[] AllowedHosts { get; set; } = [];
 }
 
-internal static class HttpReadConnectionBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IHttpRead>(
-            IHttpConnection.TypeName,
-            static (sp, id) => new HttpReadConnection(id, sp, sp.GetService<IHttpClientFactory>()));
-        ContractGrainBridge.RegisterStateless<IHttpConnection>(
-            IHttpConnection.TypeName,
-            static (sp, id) => new HttpReadConnection(id, sp, sp.GetService<IHttpClientFactory>()));
-    }
-}
-
+[Neuron(IHttpConnection.TypeName, Stateless = true)]
 internal sealed class HttpReadConnection(
     NeuronId id,
     IServiceProvider services,

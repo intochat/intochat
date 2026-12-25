@@ -1,34 +1,11 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Access;
-using IntoChat.Invocation;
 using IntoChat.Kernel;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;
 
-internal static class InstalledAppsBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IInstalledApps>(
-            "apps.installed",
-            static (sp, id) => new InstalledAppsNeuron(
-                id,
-                sp.GetRequiredService<ILogger<InstalledAppsNeuron>>(),
-                sp.GetService<FeatureCatalog>(),
-                sp.GetService<INeuronProxies>(),
-                sp.GetService<IBrainObserver>(),
-                sp.GetService<IConfiguration>(),
-                sp.GetService<ICallerAmbient>()));
-    }
-}
-
-[Neuron("apps.installed")]
+[Neuron("apps.installed", Stateless = true)]
 internal sealed partial class InstalledAppsNeuron(
     NeuronId id,
     ILogger<InstalledAppsNeuron> logger,

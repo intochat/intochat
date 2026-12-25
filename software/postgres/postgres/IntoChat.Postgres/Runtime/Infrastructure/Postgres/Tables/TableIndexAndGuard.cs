@@ -25,7 +25,7 @@ internal interface ITableIndexGrain : ITableIndex, IGrainWithStringKey
 [GrainType(GrainType)]
 internal sealed class TableIndexNeuron(
     [PersistentState("postgres-table-index", "brain-state")] IPersistentState<TableIndexState> state)
-    : AggregateGrainBase<TableIndexState>(state), ITableIndexGrain
+    : Entity<TableIndexState>(state), ITableIndexGrain
 {
     public const string GrainType = "postgres.tables";
     private string OwnerKey => $"{Id.Brain.Value}/{Id.Key}";

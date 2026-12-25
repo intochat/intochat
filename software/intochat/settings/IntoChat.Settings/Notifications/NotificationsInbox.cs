@@ -1,4 +1,4 @@
-﻿using IntoChat.Access;
+using IntoChat.Access;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Neurons;
@@ -44,7 +44,7 @@ internal static class NotificationsEndpoints
 internal sealed class NotificationsNeuron(
     [PersistentState("notifications", "brain-state")] IPersistentState<NotificationsState> state,
     IOptions<NotificationsOptions>? options = null)
-    : AggregateGrainBase<NotificationsState>(state), INotificationsInbox
+    : Entity<NotificationsState>(state), INotificationsInbox
 {
     private const int DefaultMaxItems = 200;
 

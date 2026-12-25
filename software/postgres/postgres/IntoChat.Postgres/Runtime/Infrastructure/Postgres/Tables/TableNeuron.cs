@@ -40,7 +40,7 @@ internal sealed partial class TableNeuron(
     ITablePlacements placements,
     ILogger<TableNeuron>? logger = null,
     CallerAuthority? edge = null)
-    : AggregateGrainBase<TableState>(state), ITableGrain
+    : Entity<TableState>(state), ITableGrain
 {
     public const string GrainType = "postgres.table";
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<TableNeuron>.Instance;

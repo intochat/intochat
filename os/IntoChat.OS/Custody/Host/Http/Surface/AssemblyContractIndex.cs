@@ -11,7 +11,6 @@ internal sealed class AssemblyContractIndex(
     Dictionary<string, Type>? allInterfaceAliases,
     (Type Class, string NeuronType)[] neuronImplementations)
 {
-    private static readonly string DigitalBrainAssemblyName = typeof(NeuronAliasAttribute).Assembly.GetName().Name!;
     private static readonly AssemblyContractIndex Empty = new(null, null, null, []);
 
     public (Type Class, string NeuronType)[] NeuronImplementations => neuronImplementations;
@@ -108,19 +107,17 @@ internal sealed class AssemblyContractIndex(
         }
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract interfaces and neuron types are preserved at compile time by AotPreservationGenerator.")]
     private static IEnumerable<Type> SafeTypes(Assembly assembly)
     {
-        try { return assembly.GetTypes(); }
-        catch (ReflectionTypeLoadException error) { return error.Types.Where(static t => t is not null)!; }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return []; }
+        var registered = IntoChat.Contracts.AssemblyTypeRegistry.GetTypes(assembly);
+        var result = new Type[registered.Length];
+        for (var i = 0; i < registered.Length; i++)
+        {
+            result[i] = registered[i].Type;
+        }
+        return result;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Assembly references are inspected only as a fast filter; PlatformNotSupportedException falls back to true.")]
     private static bool CanDeclareContracts(Assembly assembly)
-    {
-        if (string.Equals(assembly.GetName().Name, DigitalBrainAssemblyName, StringComparison.Ordinal)) { return true; }
-        try { return assembly.GetReferencedAssemblies().Any(r => string.Equals(r.Name, DigitalBrainAssemblyName, StringComparison.Ordinal)); }
-        catch (PlatformNotSupportedException) { return true; }
-    }
+        => IntoChat.Contracts.AssemblyTypeRegistry.GetTypes(assembly).Length > 0;
 }

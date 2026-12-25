@@ -35,6 +35,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Orleans.Configuration;
 using Orleans.Serialization;
+using Orleans.Serialization.Serializers;
 using Orleans.Storage;
 
 namespace IntoChat.Runtime.Hosting;
@@ -165,7 +166,9 @@ public static class RuntimeHostExtensions
             return Task.CompletedTask;
         });
         _ = silo.Services.AddSingleton<IGrainStorageSerializer>(static sp =>
-            new OrleansGrainStorageSerializer(sp.GetRequiredService<Serializer>()));
+            new HybridOrleansGrainStorageSerializer(
+                sp.GetRequiredService<Serializer>(),
+                sp.GetRequiredService<ICodecProvider>()));
         RuntimeHostStorageConfiguration.ConfigureSingleSiloTimeouts(silo, builder);
         _ = silo.Services.AddIntoChatOSClient();
 #if !INTOCHAT_OS_AOT

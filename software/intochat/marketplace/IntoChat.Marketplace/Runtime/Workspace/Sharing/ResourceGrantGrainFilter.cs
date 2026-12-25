@@ -40,7 +40,7 @@ internal sealed class ResourceGrantGrainFilter(
             return true;
         }
 
-        if (context.Grain is AggregateGrainBase)
+        if (context.Grain is Entity)
         {
             var rawKey = context.TargetId.Key.ToString();
             if (!string.IsNullOrWhiteSpace(rawKey) && NeuronId.TryParse(rawKey, CultureInfo.InvariantCulture, out targetId))

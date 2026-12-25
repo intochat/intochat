@@ -40,7 +40,7 @@ public sealed partial class BrowserApp : WorkbenchScreenBase<BrowserAppState>
     {
     }
 
-    public BrowserApp() : this(new InMemoryPersistentState<BrowserAppState>()) { }
+    internal BrowserApp() : this(new InMemoryPersistentState<BrowserAppState>()) { }
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<BrowserApp>(
         "browser",

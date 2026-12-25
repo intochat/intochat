@@ -1,36 +1,13 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Requests;
-using IntoChat.Invocation;
 using IntoChat.Kernel;
 using IntoChat.Runtime;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
 namespace IntoChat.Modules.Apps;
 
-internal static class AppStoreBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IAppStore>(
-            "apps.store",
-            static (sp, id) => new AppStoreNeuron(
-                id,
-                sp.GetRequiredService<MarketplaceView>(),
-                sp.GetRequiredService<AppInstaller>(),
-                sp.GetRequiredService<ILogger<AppStoreNeuron>>(),
-                sp.GetRequiredService<INeuronProxies>(),
-                sp.GetRequiredService<IBrainObserver>(),
-                sp.GetService<ICallerAmbient>()));
-    }
-}
-
-[Neuron("apps.store")]
+[Neuron("apps.store", Stateless = true)]
 [OwnerSurface]
 internal sealed partial class AppStoreNeuron(
     NeuronId id,

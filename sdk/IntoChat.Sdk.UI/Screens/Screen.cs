@@ -5,7 +5,7 @@ using Orleans.Runtime;
 
 namespace IntoChat.UI;
 
-public abstract class UIGrain<TState> : AggregateGrainBase<TState>, IScreen
+public abstract class Screen<TState> : Entity<TState>, IScreen
     where TState : class, new()
 {
     private PublishedView? _view;
@@ -13,12 +13,12 @@ public abstract class UIGrain<TState> : AggregateGrainBase<TState>, IScreen
     private Dictionary<string, ScreenChildEntry>? _rendering;
     private string _cause = "reaction";
 
-    protected UIGrain(IPersistentState<TState> state)
+    protected Screen(IPersistentState<TState> state)
         : base(state)
     {
     }
 
-    protected UIGrain()
+    protected Screen()
         : base()
     {
     }
@@ -62,11 +62,11 @@ public abstract class UIGrain<TState> : AggregateGrainBase<TState>, IScreen
         ArgumentNullException.ThrowIfNull(decision);
         if (decision.IsRefused)
         {
-            await PublishEphemeral(decision.Rejection).ConfigureAwait(true);
+            await PublishEphemeral(decision.Rejection);
             return false;
         }
 
-        await (decision.Events.Count > 0 ? Save(decision.Next, decision.Events) : Store(decision.Next)).ConfigureAwait(true);
+        await (decision.Events.Count > 0 ? Save(decision.Next, decision.Events) : Store(decision.Next));
         return true;
     }
 
@@ -163,7 +163,7 @@ public abstract class UIGrain<TState> : AggregateGrainBase<TState>, IScreen
         }
 
         _cause = "activate";
-        try { await Show(State).ConfigureAwait(true); }
+        try { await Show(State); }
         finally { _cause = "reaction"; }
     }
 
@@ -202,14 +202,14 @@ public abstract class UIGrain<TState> : AggregateGrainBase<TState>, IScreen
     private async Task InvokeHandler(string alias, Func<object, Signal, CancellationToken, Task> dispatch, Signal signal)
     {
         _cause = alias;
-        try { await dispatch(this, signal, CancellationToken.None).ConfigureAwait(true); }
+        try { await dispatch(this, signal, CancellationToken.None); }
         finally { _cause = "reaction"; }
     }
 
     private async Task InvokeFallback(string alias, Signal signal)
     {
         _cause = alias;
-        try { _ = await ReactionTable.React(this, signal, CancellationToken.None).ConfigureAwait(true); }
+        try { _ = await ReactionTable.React(this, signal, CancellationToken.None); }
         finally { _cause = "reaction"; }
     }
 
@@ -230,7 +230,7 @@ public abstract class UIGrain<TState> : AggregateGrainBase<TState>, IScreen
         PersistentState.State = next;
         try
         {
-            await PersistentState.WriteStateAsync().ConfigureAwait(true);
+            await PersistentState.WriteStateAsync();
         }
         catch
         {
@@ -243,7 +243,7 @@ public abstract class UIGrain<TState> : AggregateGrainBase<TState>, IScreen
 
         for (var i = 0; i < entry.Count; i++)
         {
-            await Publish(entry[i]).ConfigureAwait(true);
+            await Publish(entry[i]);
         }
 
         OnCommitted();

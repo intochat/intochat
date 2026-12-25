@@ -74,10 +74,8 @@ public partial class NeuronProxy
         throw new NotSupportedException($"{method.DeclaringType?.Name}.{method.Name} is one-way and so returns void, Task or ValueTask.");
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "Called only on DispatchProxy JIT fallback.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Called only on DispatchProxy JIT fallback.")]
     private static Func<NeuronProxy, RuntimeInvocation, CallShape, CancellationToken, object?> Generic(MethodInfo open, Type returnType)
-        => open.MakeGenericMethod(returnType.GetGenericArguments()[0]).CreateDelegate<Func<NeuronProxy, RuntimeInvocation, CallShape, CancellationToken, object?>>();
+        => throw new NotSupportedException($"Dynamic DispatchProxy return '{returnType.Name}' is not supported without a compile-time NeuronProxy factory.");
 
     private async Task<JsonElement?> Send(RuntimeInvocation call, CallShape shape, CancellationToken cancellationToken)
     {

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Confirmation;
 using IntoChat.Invocation;
@@ -7,26 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Apps.Approvals;
 
-internal static class ApprovalsBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IApprovals>(
-            "approvals",
-            static (sp, id) => new ApprovalsNeuron(
-                id,
-                sp,
-                sp.GetService<ISynapseHost>(),
-                sp.GetService<CallerAuthority>(),
-                sp.GetService<ICallerAmbient>(),
-                sp.GetService<TimeProvider>()));
-    }
-}
-
-[Neuron("approvals")]
+[Neuron("approvals", Stateless = true)]
 public sealed class ApprovalsNeuron(
     NeuronId id,
     IServiceProvider services,

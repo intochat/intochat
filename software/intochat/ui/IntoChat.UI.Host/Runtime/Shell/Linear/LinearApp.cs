@@ -48,9 +48,9 @@ public sealed class LinearApp : MasterDetailScreen<LinearAppState>
     private readonly ILogger _logger;
     private IConnectionSecretBinder? Binder { get; }
 
-    public LinearApp() : this(new InMemoryPersistentState<LinearAppState>(), null, null) { }
+    internal LinearApp() : this(new InMemoryPersistentState<LinearAppState>(), null, null) { }
 
-    public LinearApp(IConnectionSecretBinder? binder, ILogger<LinearApp>? logger = null)
+    internal LinearApp(IConnectionSecretBinder? binder, ILogger<LinearApp>? logger = null)
         : this(new InMemoryPersistentState<LinearAppState>(), binder, logger)
     {
     }

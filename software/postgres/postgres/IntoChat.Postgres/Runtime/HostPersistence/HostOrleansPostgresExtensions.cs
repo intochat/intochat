@@ -31,14 +31,6 @@ public static class HostOrleansPostgresExtensions
     public static void RegisterNpgsqlDbProviderFactory()
         => DbProviderFactories.RegisterFactory(NpgsqlInvariant, NpgsqlFactory.Instance);
 
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2026:RequiresUnreferencedCode",
-        Justification = "NpgsqlFactory is statically preserved via DynamicDependency and registered in DbProviderFactories before Orleans AdoNet resolves it.")]
-    [UnconditionalSuppressMessage(
-        "AOT",
-        "IL3050:RequiresDynamicCode",
-        Justification = "Orleans AdoNet uses DbProviderFactories with the statically registered NpgsqlFactory.")]
     public static ISiloBuilder UseIntoChatOrleansPostgres(
         this ISiloBuilder silo,
         string connectionString,
@@ -53,8 +45,6 @@ public static class HostOrleansPostgresExtensions
         return silo;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "NpgsqlFactory is statically preserved.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050:RequiresDynamicCode", Justification = "Orleans AdoNet uses statically registered NpgsqlFactory.")]
     private static void ConfigureClusteringAndStorage(ISiloBuilder silo, string connectionString, bool singleSiloLocal)
     {
         _ = singleSiloLocal

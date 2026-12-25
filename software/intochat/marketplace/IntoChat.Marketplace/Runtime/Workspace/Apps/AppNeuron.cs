@@ -27,7 +27,7 @@ internal sealed partial class AppNeuron(
     IMarketplace? marketplace = null,
     IHostedAppTypes? hostedAppTypes = null,
     IServiceProvider? services = null)
-    : AggregateGrainBase<AppState>(state), IApp
+    : Entity<AppState>(state), IApp
 {
     private const int MaxHistory = 3;
     internal const int MaxActivity = 50;

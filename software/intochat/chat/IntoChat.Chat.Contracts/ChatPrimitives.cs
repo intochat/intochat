@@ -46,6 +46,7 @@ public enum Visibility
     Owner = 2,
 }
 
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ChatThreadAction>))]
 public enum ChatThreadAction
 {
     Open = 0,

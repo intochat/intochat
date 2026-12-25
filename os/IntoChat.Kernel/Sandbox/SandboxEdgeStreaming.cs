@@ -94,7 +94,6 @@ internal static partial class SandboxEdgeEndpoints
         return true;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract return types and async streams are preserved by AotPreservationGenerator.")]
     private static Type? ResolveStreamItemType(Type returnType)
     {
         if (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>))
@@ -102,15 +101,16 @@ internal static partial class SandboxEdgeEndpoints
             return returnType.GetGenericArguments()[0];
         }
 
-        var iface = returnType.GetInterfaces()
+        if (!IntoChat.Contracts.AssemblyTypeRegistry.TryGetPreserved(returnType, out var preserved)) { return null; }
+        var iface = preserved.Type.GetInterfaces()
             .FirstOrDefault(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>));
         return iface?.GetGenericArguments()[0];
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract return types and async streams are preserved by AotPreservationGenerator.")]
     private static bool IsAsyncEnumerableReturn(Type returnType)
         => (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>))
-            || returnType.GetInterfaces().Any(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>));
+            || (IntoChat.Contracts.AssemblyTypeRegistry.TryGetPreserved(returnType, out var preserved)
+                && preserved.Type.GetInterfaces().Any(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>)));
 
     private static async Task StreamNdjsonAsync(HttpContext httpContext, object rawStream, Type? declaredItemType, ILogger logger, CancellationToken ct)
     {

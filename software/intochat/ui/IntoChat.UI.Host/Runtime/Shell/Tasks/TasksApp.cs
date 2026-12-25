@@ -42,7 +42,7 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
         _injectedTime = time;
     }
 
-    public TasksApp(ILogger<TasksApp> logger, TimeProvider? time = null)
+    internal TasksApp(ILogger<TasksApp> logger, TimeProvider? time = null)
         : this(new InMemoryPersistentState<TasksWorkspaceState>(), logger, time)
     {
     }

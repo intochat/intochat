@@ -69,4 +69,13 @@
     <ProjectReference Include="../../../linear/linear/IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />
     <ProjectReference Include="../../../relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.ShellApps.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Support" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
+    <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
+    <InternalsVisibleTo Include="IntoChat.Architecture.Tests.Unit" />
+  </ItemGroup>
 </Project>

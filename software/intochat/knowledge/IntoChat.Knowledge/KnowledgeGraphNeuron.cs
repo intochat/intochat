@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Invocation;
 using IntoChat.Knowledge.Contracts;
 using IntoChat.Modules.AI.Resonance;
@@ -8,23 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Knowledge;
 
-internal static class KnowledgeGraphBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IKnowledgeGraph>(
-            "knowledge.graph",
-            static (sp, id) => new KnowledgeGraphNeuron(
-                id,
-                sp.GetRequiredService<KnowledgeArenaHost>(),
-                sp));
-    }
-}
-
-[Neuron("knowledge.graph")]
+[Neuron("knowledge.graph", Stateless = true)]
 public sealed class KnowledgeGraphNeuron(
     NeuronId id,
     KnowledgeArenaHost arenaHost,

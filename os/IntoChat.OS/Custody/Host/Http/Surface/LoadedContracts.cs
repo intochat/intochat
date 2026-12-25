@@ -44,14 +44,18 @@ public static class LoadedContracts
         return allowed.Count == 0 ? null : SearchPlain(name, ResolveExactNamedAssemblies(allowed));
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract interfaces and neuron types are preserved at compile time by AotPreservationGenerator.")]
     public static Type? TryFindInterface(string name, IContractAssemblySource? source = null)
     {
         if (string.IsNullOrWhiteSpace(name)) { return null; }
         var scope = source is not null
             ? [.. source.ContractAssemblies().Where(static a => a is not null && !a.IsDynamic).Distinct()]
             : LoadedAssemblies();
-        foreach (var assembly in scope) { if (assembly.GetType(name, throwOnError: false) is { IsInterface: true } exact) { return exact; } }
+        if (IntoChat.Contracts.AssemblyTypeRegistry.TryFindByFullName(name, out var exact)
+            && exact.Type.IsInterface
+            && scope.Contains(exact.Type.Assembly))
+        {
+            return exact.Type;
+        }
         foreach (var assembly in scope) { if (IndexOf(assembly).TryGetInterface(name, out var aliased)) { return aliased; } }
         return null;
     }
@@ -86,10 +90,14 @@ public static class LoadedContracts
         return alias;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract interfaces and neuron types are preserved at compile time by AotPreservationGenerator.")]
     private static Type? SearchPlain(string name, Assembly[] assemblies)
     {
-        foreach (var assembly in assemblies) { if (assembly.GetType(name, throwOnError: false) is { } exact && PlainNeuronContracts.Is(exact)) { return exact; } }
+        if (IntoChat.Contracts.AssemblyTypeRegistry.TryFindByFullName(name, out var exact)
+            && PlainNeuronContracts.Is(exact.Type)
+            && assemblies.Contains(exact.Type.Assembly))
+        {
+            return exact.Type;
+        }
         foreach (var assembly in assemblies) { if (IndexOf(assembly).TryGetPlainByAlias(name, out var aliased)) { return aliased; } }
         foreach (var assembly in assemblies) { if (IndexOf(assembly).TryGetPlainByFormer(name, out var former)) { return former; } }
         return null;

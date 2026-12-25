@@ -9,7 +9,7 @@ namespace IntoChat.Modules.Apps;
 [GrainType("os.companion"), OwnerSurface]
 public sealed partial class CompanionNeuron(
     [PersistentState("os-companion", "brain-state")] IPersistentState<CompanionConfig> state)
-    : AggregateGrainBase<CompanionConfig>(state), ICompanion
+    : Entity<CompanionConfig>(state), ICompanion
 {
     private static readonly HashSet<string> ValidMascotIds = new(StringComparer.OrdinalIgnoreCase)
     {

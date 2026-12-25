@@ -94,11 +94,9 @@ public static class ScreenSignals
 
     private static bool IsDirectScreenBase(Type baseType)
         => baseType == typeof(object)
-            || baseType == typeof(AggregateGrainBase)
-            || (baseType.IsGenericType && (baseType.GetGenericTypeDefinition() == typeof(UIGrain<>) || baseType.GetGenericTypeDefinition() == typeof(AggregateGrainBase<>)));
+            || baseType == typeof(Entity)
+            || (baseType.IsGenericType && (baseType.GetGenericTypeDefinition() == typeof(Screen<>) || baseType.GetGenericTypeDefinition() == typeof(Entity<>)));
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Screen classes and [On] signal methods are preserved at compile time by AotPreservationGenerator.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Screen classes and [On] signal methods are preserved at compile time by AotPreservationGenerator.")]
     private static Dictionary<string, Type> Scan(Type screen)
     {
         if (TryGetRegistered(screen, out var registered))
@@ -109,7 +107,8 @@ public static class ScreenSignals
         var signals = new Dictionary<string, Type>(StringComparer.Ordinal);
         for (var type = screen; type is not null && type != typeof(object); type = type.BaseType)
         {
-            foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            if (!IntoChat.Contracts.AssemblyTypeRegistry.TryGetPreserved(type, out var preserved)) { continue; }
+            foreach (var method in preserved.Type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
                 if (method.IsDefined(typeof(OnAttribute), false) && method.GetParameters() is [{ ParameterType: var signal }, ..]
                     && typeof(Signal).IsAssignableFrom(signal) && !signal.IsAbstract)

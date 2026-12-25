@@ -39,11 +39,11 @@ public sealed record ChatScreenState(
 }
 
 [GrainType("app.chat"), Screen("app.chat", Title = "Chat", Icon = "message-square", Category = "Social", Dock = 1)]
-public sealed class ChatScreen : UIGrain<ChatScreenState>
+public sealed class ChatScreen : Screen<ChatScreenState>
 {
     private readonly ILogger _logger;
 
-    public ChatScreen()
+    internal ChatScreen()
         : base()
     {
         _logger = NullLogger<ChatScreen>.Instance;

@@ -92,6 +92,6 @@ public sealed class PostgresSoftware : ISoftware<PostgresDataOptions, PostgresDa
                 ? new PostgresMemoryStore(ds)
                 : new InMemoryMemoryStore());
 
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Orleans.IOrleansStorageProvider, PostgresOrleansStorageProvider>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Sdk.Orleans.IOrleansStorageProvider>(new PostgresOrleansStorageProvider()));
     }
 }

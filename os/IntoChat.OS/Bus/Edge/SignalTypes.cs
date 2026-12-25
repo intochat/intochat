@@ -19,10 +19,7 @@ internal static class SignalTypes
         return Loaded.GetOrAdd(matches[0], Load) ?? throw new ArgumentException($"{name} is a signal type of this brain, but this host does not carry it.");
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "[Signal] record types are preserved by AotPreservationGenerator across all module and contract assemblies.")]
     private static Type Load(string fullName)
-        => AppDomain.CurrentDomain.GetAssemblies().Where(assembly => !assembly.IsDynamic)
-            .Select(assembly => assembly.GetType(fullName, throwOnError: false))
-            .FirstOrDefault(type => type is not null && (typeof(Signal).IsAssignableFrom(type) || typeof(DigitalBrain.Signal).IsAssignableFrom(type)))
+        => SignalRegistry.Resolve(fullName)
             ?? throw new ArgumentException($"{fullName} is a signal type of this brain, but this host does not carry it.");
 }

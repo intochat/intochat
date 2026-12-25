@@ -19,7 +19,7 @@ internal sealed record MeshNeuronState(
 [GrainType(MeshSoftware.ManifestName)]
 internal sealed partial class MeshNeuron(
     [PersistentState("mesh", "brain-state")] IPersistentState<MeshNeuronState> state,
-    DynamicMeshTrustStore? trustStore = null) : AggregateGrainBase<MeshNeuronState>(state), IMesh
+    DynamicMeshTrustStore? trustStore = null) : Entity<MeshNeuronState>(state), IMesh
 {
     protected override Task OnActivate(CancellationToken cancellationToken)
     {

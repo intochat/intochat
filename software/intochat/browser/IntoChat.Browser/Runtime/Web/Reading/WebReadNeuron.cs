@@ -1,33 +1,12 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Http;
-using IntoChat.Invocation;
 using IntoChat.Neurons;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Modules.Web.Reading;
 
-internal static class WebReadBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IWebRead>(
-            "web.read",
-            static (sp, id) => new WebReadNeuron(
-                id,
-                sp.GetService<IHttpClientFactory>(),
-                sp.GetService<IEgress>(),
-                sp.GetService<IOptions<WebModuleOptions>>(),
-                sp.GetService<ILogger<WebReadNeuron>>()));
-    }
-}
-
-[Neuron("web.read")]
+[Neuron("web.read", Stateless = true)]
 internal sealed class WebReadNeuron(
     NeuronId id,
     IHttpClientFactory? clients = null,

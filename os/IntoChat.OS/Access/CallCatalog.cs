@@ -36,15 +36,17 @@ internal sealed class CallCatalog
         return new CallCatalog(contractType, DescribeMethods(contractType, contractType));
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron classes and contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     public static CallCatalog BuildForNeuron(Type neuronClass)
     {
         ArgumentNullException.ThrowIfNull(neuronClass);
         var descriptors = new List<CallDescriptor>();
-        foreach (var contract in neuronClass.GetInterfaces())
+        if (IntoChat.Contracts.AssemblyTypeRegistry.TryGetPreserved(neuronClass, out var preserved))
         {
-            if (contract == typeof(IDisposable) || contract == typeof(IAsyncDisposable)) { continue; }
-            descriptors.AddRange(DescribeMethods(contract, neuronClass));
+            foreach (var contract in preserved.Type.GetInterfaces())
+            {
+                if (contract == typeof(IDisposable) || contract == typeof(IAsyncDisposable)) { continue; }
+                descriptors.AddRange(DescribeMethods(contract, neuronClass));
+            }
         }
         return new CallCatalog(neuronClass, descriptors);
     }
@@ -136,12 +138,17 @@ internal sealed class CallCatalog
         };
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract interfaces and public methods are preserved at compile time by AotPreservationGenerator.")]
     private static IEnumerable<MethodInfo> EligibleMethods(Type contract)
     {
-        IEnumerable<MethodInfo> methods = contract.IsInterface
-            ? contract.GetMethods().Concat(contract.GetInterfaces().SelectMany(inherited => inherited.GetMethods()))
-            : contract.GetMethods(BindingFlags.Public | BindingFlags.Instance);
+        if (!IntoChat.Contracts.AssemblyTypeRegistry.TryGetPreserved(contract, out var preserved))
+        {
+            return [];
+        }
+
+        IEnumerable<MethodInfo> methods = preserved.Type.IsInterface
+            ? preserved.Type.GetMethods().Concat(preserved.Type.GetInterfaces().SelectMany(static inherited =>
+                IntoChat.Contracts.AssemblyTypeRegistry.TryGetPreserved(inherited, out var pi) ? pi.Type.GetMethods() : []))
+            : preserved.Type.GetMethods(BindingFlags.Public | BindingFlags.Instance);
 
         return methods.Where(method => !method.IsSpecialName && !method.IsGenericMethodDefinition && !method.IsStatic
             && method.DeclaringType != typeof(object)

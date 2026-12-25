@@ -1,13 +1,11 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Http;
 using IntoChat.Confirmation;
-using IntoChat.Invocation;
 using IntoChat.Modules.Tools;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,28 +13,7 @@ using ModelContextProtocol.Client;
 
 namespace IntoChat.Modules.Mcp;
 
-internal static class McpToolConnectionBridgeRegistration
-{
-    private static readonly ConditionalWeakTable<IServiceProvider, ConcurrentDictionary<NeuronId, McpToolConnection>> Cache = new();
-
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IMcpToolConnection>(
-            IMcpToolConnection.TypeName,
-            static (sp, id) => Cache.GetOrCreateValue(sp).GetOrAdd(
-                id,
-                key => new McpToolConnection(
-                    key,
-                    sp,
-                    sp.GetService<IEgress>(),
-                    sp.GetService<IHttpClientFactory>(),
-                    sp.GetService<ILogger<McpToolConnection>>())));
-    }
-}
-
+[Neuron(IMcpToolConnection.TypeName)]
 internal sealed partial class McpToolConnection : OsConnectionServiceBase<McpToolConnectionState>, IMcpToolConnection
 {
     private readonly ILogger _log;

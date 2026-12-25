@@ -1,30 +1,14 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Chat.Contracts;
 using IntoChat.Graph;
-using IntoChat.Invocation;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Behaviors;
 using IntoChat.Neurons;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Knowledge;
 
-internal static class ResonanceFieldBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IResonanceField>(
-            "ai.resonance",
-            static (sp, id) => new ResonanceFieldNeuron(id, sp.GetRequiredService<KnowledgeArenaHost>()));
-    }
-}
-
-[Neuron("ai.resonance")]
+[Neuron("ai.resonance", Stateless = true)]
 public sealed partial class ResonanceFieldNeuron(NeuronId id, KnowledgeArenaHost arenaHost) : IResonanceField
 {
     public NeuronId Id => id;

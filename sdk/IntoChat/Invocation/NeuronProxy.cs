@@ -35,29 +35,31 @@ public partial class NeuronProxy : DispatchProxy
         return (T)(object)proxy;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "Native AOT uses compile-time AotPreservationGenerator proxy factories in Factories.")]
-    [UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Native AOT uses compile-time AotPreservationGenerator proxy factories in Factories.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Native AOT uses compile-time AotPreservationGenerator proxy factories in Factories.")]
+    private static Func<Type, NeuronId, IInvocationSink, object>? s_dynamicFallback;
+
+    public static void RegisterDynamicFallback(Func<Type, NeuronId, IInvocationSink, object> fallback)
+    {
+        ArgumentNullException.ThrowIfNull(fallback);
+        s_dynamicFallback = fallback;
+    }
+
     public static object Create(Type contract, NeuronId id, IInvocationSink sink)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(sink);
         if (!contract.IsInterface) { throw new ArgumentException($"{contract.Name} is not an interface; neuron contracts are interfaces.", nameof(contract)); }
         if (Factories.TryGetValue(contract, out var factory)) { return factory(id, sink); }
-        var generic = typeof(NeuronProxy).GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == nameof(Create) && m.IsGenericMethodDefinition);
-        return generic.MakeGenericMethod(contract).Invoke(null, [id, sink])!;
+        if (s_dynamicFallback is not null) { return s_dynamicFallback(contract, id, sink); }
+        throw new InvalidOperationException($"No compile-time NeuronProxy factory is registered for '{contract.FullName}'.");
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Native AOT uses compile-time AotPreservationGenerator proxy factories in Factories.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Native AOT uses compile-time AotPreservationGenerator proxy factories in Factories.")]
     public static T Create<T>(NeuronId id, IInvocationSink sink) where T : class
     {
         ArgumentNullException.ThrowIfNull(sink);
         if (!typeof(T).IsInterface) { throw new ArgumentException($"{typeof(T).Name} is not an interface; neuron contracts are interfaces.", nameof(T)); }
         if (Factories.TryGetValue(typeof(T), out var factory)) { return (T)factory(id, sink); }
-        var proxy = Create<T, NeuronProxy>();
-        return Initialize<T>((NeuronProxy)(object)proxy, id, sink);
+        if (s_dynamicFallback is not null) { return (T)s_dynamicFallback(typeof(T), id, sink); }
+        throw new InvalidOperationException($"No compile-time NeuronProxy factory is registered for '{typeof(T).FullName}'.");
     }
 
     public static string ContractName(Type contract)

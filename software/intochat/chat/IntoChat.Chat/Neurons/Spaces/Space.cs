@@ -24,7 +24,7 @@ internal sealed record SpaceState
 [GrainType(ISpace.TypeName)]
 internal sealed class Space(
     [PersistentState("space", "brain-state")] IPersistentState<SpaceState> state)
-    : AggregateGrainBase<SpaceState>(state), ISpace
+    : Entity<SpaceState>(state), ISpace
 {
     private const string DefaultCategoryId = "cat-general";
 

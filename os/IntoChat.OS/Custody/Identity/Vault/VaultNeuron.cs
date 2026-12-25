@@ -1,33 +1,12 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host;
 using IntoChat.Host.Custody;
-using IntoChat.Invocation;
-using Microsoft.Extensions.DependencyInjection;
+using IntoChat.Neurons;
 
 namespace IntoChat.Host.Vault;
 
-internal static class VaultBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.Register<IVault>(
-            IVault.Type,
-            siloResolver: null,
-            inMemoryFactory: static (sp, id) => new VaultNeuron(
-                id,
-                sp,
-                sp.GetRequiredService<IMasterKeyCustody>(),
-                sp.GetService<SecretEnvelope>(),
-                sp.GetService<CachingSecretValueSource>(),
-                sp.GetService<TimeProvider>()));
-    }
-}
-
+[Neuron(IVault.Type)]
 public sealed class VaultNeuron(
     NeuronId id,
     IServiceProvider services,

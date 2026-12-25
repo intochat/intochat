@@ -108,7 +108,9 @@ static int InspectSoftwarePackage(string repoRoot, string targetId)
 
 static async Task<(int StatusCode, string Body)> PostSkillRequestAsync(string endpoint, byte[] payloadUtf8, string? bearerToken, CancellationToken ct)
 {
-    using var http = new HttpClient();
+    using var http = IntoChat.Capabilities.Http.Egress.OwnedClient(
+        IntoChat.Capabilities.Http.EgressPolicy.LoopbackAllowed,
+        IntoChat.Capabilities.Http.EgressHost.OwnMachine);
     using var req = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new ByteArrayContent(payloadUtf8) };
     req.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
     if (!string.IsNullOrWhiteSpace(bearerToken))
@@ -203,10 +205,20 @@ static async Task<int> RunProjectAsync(string projectPath, IReadOnlyList<string>
 {
     var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetDirectoryName(projectPath)!, UseShellExecute = false };
     if (stopStaleKernel) { StopStaleLocalKernelProcesses(); }
-    start.ArgumentList.Add("run");
-    start.ArgumentList.Add("--project");
-    start.ArgumentList.Add(projectPath);
-    start.ArgumentList.Add("--");
+    var assemblyName = Path.GetFileNameWithoutExtension(projectPath);
+    var prebuiltDll = Path.Combine(AppContext.BaseDirectory, $"{assemblyName}.dll");
+    if (File.Exists(prebuiltDll))
+    {
+        start.ArgumentList.Add(prebuiltDll);
+    }
+    else
+    {
+        start.ArgumentList.Add("run");
+        start.ArgumentList.Add("--no-build");
+        start.ArgumentList.Add("--project");
+        start.ArgumentList.Add(projectPath);
+        start.ArgumentList.Add("--");
+    }
     foreach (var argument in projectArguments) { start.ArgumentList.Add(argument); }
 
     using var process = Process.Start(start) ?? throw new InvalidOperationException($"Could not start {projectPath}.");

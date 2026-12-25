@@ -15,7 +15,7 @@ internal sealed record SpacesDirectoryState
 [GrainType(ISpacesDirectory.TypeName)]
 internal sealed class SpacesDirectory(
     [PersistentState("spaces-directory", "brain-state")] IPersistentState<SpacesDirectoryState> state)
-    : AggregateGrainBase<SpacesDirectoryState>(state), ISpacesDirectory
+    : Entity<SpacesDirectoryState>(state), ISpacesDirectory
 {
     static SpacesDirectory()
     {

@@ -6,7 +6,7 @@ using Orleans.Runtime;
 
 namespace IntoChat.Apps;
 
-public abstract class WorkbenchScreenBase<TState> : UIGrain<TState>
+public abstract class WorkbenchScreenBase<TState> : Screen<TState>
     where TState : class, new()
 {
     protected WorkbenchScreenBase(IPersistentState<TState> state) : base(state) { }

@@ -609,33 +609,28 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         var candidateDirs = new List<string> { AppContext.BaseDirectory };
         if (!string.IsNullOrWhiteSpace(baseDir.Name))
         {
-            candidateDirs.Add(Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Software", baseDir.Name));
-            candidateDirs.Add(Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Runtime", baseDir.Name));
             candidateDirs.Add(Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel", baseDir.Name));
         }
 
-        string[] binaryPrefixes = ["IntoChat.Software", "IntoChat.Runtime", "IntoChat.Kernel"];
-        foreach (var prefix in binaryPrefixes)
+        const string prefix = "IntoChat.Kernel";
+        var exeName = OperatingSystem.IsWindows() ? $"{prefix}.exe" : prefix;
+        foreach (var dir in candidateDirs)
         {
-            var exeName = OperatingSystem.IsWindows() ? $"{prefix}.exe" : prefix;
-            foreach (var dir in candidateDirs)
+            var exePath = Path.Combine(dir, exeName);
+            if (File.Exists(exePath))
             {
-                var exePath = Path.Combine(dir, exeName);
-                if (File.Exists(exePath))
-                {
-                    return (exePath, [], dir);
-                }
+                return (exePath, [], dir);
+            }
 
-                var dllPath = Path.Combine(dir, $"{prefix}.dll");
-                if (File.Exists(dllPath))
-                {
-                    return ("dotnet", [dllPath], dir);
-                }
+            var dllPath = Path.Combine(dir, $"{prefix}.dll");
+            if (File.Exists(dllPath))
+            {
+                return ("dotnet", [dllPath], dir);
             }
         }
 
         throw new FileNotFoundException(
-            $"Unable to locate built IntoChat.Software or IntoChat.OS binary in any of: {string.Join(", ", candidateDirs)}.");
+            $"Unable to locate built IntoChat.Kernel binary in any of: {string.Join(", ", candidateDirs)}.");
     }
 
     private static int TryGetExitCode(Process process)

@@ -1,4 +1,5 @@
 using IntoChat.Orleans;
+using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

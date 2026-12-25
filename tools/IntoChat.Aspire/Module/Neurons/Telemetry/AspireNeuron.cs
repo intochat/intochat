@@ -17,7 +17,7 @@ namespace IntoChat.Aspire;
 internal interface IAspireGrain : IAspire, IAspireFeed, IGrainWithStringKey;
 
 [GrainType("aspire")]
-internal sealed partial class AspireNeuron : AggregateGrainBase<AspireTelemetryState>, IAspireGrain
+internal sealed partial class AspireNeuron : Entity<AspireTelemetryState>, IAspireGrain
 {
     internal const string CommandKind = "aspire.command";
     private const int MaxPending = 16;

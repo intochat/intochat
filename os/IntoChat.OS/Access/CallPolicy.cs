@@ -54,8 +54,6 @@ internal static class CallPolicy
         };
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron classes and methods are preserved at compile time by AotPreservationGenerator.")]
-    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron classes and methods are preserved at compile time by AotPreservationGenerator.")]
     internal static MethodInfo? FindImplementationMethod(Type targetClass, MethodInfo interfaceMethod)
     {
         var ifaceParams = interfaceMethod.GetParameters();
@@ -63,7 +61,8 @@ internal static class CallPolicy
         var explicitSuffix = "." + interfaceMethod.Name;
         for (var level = targetClass; level is not null && level != typeof(object); level = level.BaseType)
         {
-            foreach (var candidate in level.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            if (!IntoChat.Contracts.AssemblyTypeRegistry.TryGetPreserved(level, out var preserved)) { continue; }
+            foreach (var candidate in preserved.Type.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
                 if (((ifaceFullName is not null && candidate.Name == ifaceFullName + explicitSuffix) || candidate.Name.EndsWith(explicitSuffix, StringComparison.Ordinal))
                     && ParametersEqual(candidate.GetParameters(), ifaceParams)) { return candidate; }
@@ -72,7 +71,8 @@ internal static class CallPolicy
 
         for (var level = targetClass; level is not null && level != typeof(object); level = level.BaseType)
         {
-            foreach (var candidate in level.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            if (!IntoChat.Contracts.AssemblyTypeRegistry.TryGetPreserved(level, out var preserved)) { continue; }
+            foreach (var candidate in preserved.Type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
                 if (candidate.Name == interfaceMethod.Name && ParametersEqual(candidate.GetParameters(), ifaceParams)) { return candidate; }
             }

@@ -18,7 +18,7 @@ internal sealed record ViewportStorage
 [GrainType("viewport")]
 internal sealed class ViewportNeuron(
     [PersistentState("viewport", "brain-state")] IPersistentState<ViewportStorage> state)
-    : AggregateGrainBase<ViewportStorage>(state), IViewport
+    : Entity<ViewportStorage>(state), IViewport
 {
     public Task<ViewportState> Read()
     {

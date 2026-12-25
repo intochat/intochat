@@ -24,7 +24,7 @@ internal interface IBrainSoftwareGrain : IBrainSoftware, IGrainWithStringKey;
 internal sealed class BrainSoftwareNeuron(
     [PersistentState("brain-software", "brain-state")] IPersistentState<BrainSoftwareState> state,
     ISoftwareRegistry registry,
-    TimeProvider clock) : AggregateGrainBase<BrainSoftwareState>(state), IBrainSoftwareGrain
+    TimeProvider clock) : Entity<BrainSoftwareState>(state), IBrainSoftwareGrain
 {
     static BrainSoftwareNeuron()
     {

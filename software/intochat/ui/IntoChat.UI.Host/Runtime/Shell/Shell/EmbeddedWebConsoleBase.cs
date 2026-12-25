@@ -5,7 +5,7 @@ using Orleans.Runtime;
 
 namespace IntoChat.Apps;
 
-public abstract class EmbeddedWebConsoleBase<TState> : UIGrain<TState>
+public abstract class EmbeddedWebConsoleBase<TState> : Screen<TState>
     where TState : class, new()
 {
     protected EmbeddedWebConsoleBase(IPersistentState<TState> state) : base(state) { }

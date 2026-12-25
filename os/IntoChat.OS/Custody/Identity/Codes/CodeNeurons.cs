@@ -1,33 +1,12 @@
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Host;
-using IntoChat.Invocation;
 using IntoChat.Modules.Invites.Contracts;
 using IntoChat.Rules;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Identity.Codes;
-
-internal static class CodesBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.Register<ICodeIndex>(
-            ICodeIndex.Type,
-            siloResolver: null,
-            inMemoryFactory: static (sp, id) => new CodeIndexNeuron(id, sp));
-        ContractGrainBridge.Register<ICodeKey>(
-            ICodeKey.Type,
-            siloResolver: null,
-            inMemoryFactory: static (sp, id) => new CodeKeyNeuron(id, sp, sp.GetService<IConfiguration>()));
-    }
-}
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(CodeIndexRecord))]

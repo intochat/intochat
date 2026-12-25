@@ -51,7 +51,7 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
         _appInstaller = appInstaller;
     }
 
-    public MarketplaceApp(
+    internal MarketplaceApp(
         ILogger<MarketplaceApp> logger,
         IGrainFactory? grains = null,
         ICapabilitySatisfaction? satisfaction = null,

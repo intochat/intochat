@@ -98,6 +98,8 @@
     <ProjectReference Include="../../software/microsoft/orleans/IntoChat.Orleans/IntoChat.Orleans.csproj" />
     <ProjectReference Include="../../software/intochat/settings/IntoChat.Settings/IntoChat.Settings.csproj" />
     <ProjectReference Include="../../software/postgres/postgres/IntoChat.Postgres/IntoChat.Postgres.csproj" />
+    <ProjectReference Include="../../software/sqlite/sqlite/IntoChat.Sqlite.Contracts/IntoChat.Sqlite.Contracts.csproj" />
+    <ProjectReference Include="../../software/sqlite/sqlite/IntoChat.Sqlite/IntoChat.Sqlite.csproj" />
     <ProjectReference Include="../../software/relatedb/relate/IntoChat.Relate/IntoChat.Relate.csproj" />
     <ProjectReference Include="../../software/intochat/chat/IntoChat.Chat/IntoChat.Chat.csproj" />
     <ProjectReference Include="../../software/intochat/memory/IntoChat.Memory/IntoChat.Memory.csproj" />

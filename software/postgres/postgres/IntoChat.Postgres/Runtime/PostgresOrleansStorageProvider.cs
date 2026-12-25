@@ -1,6 +1,7 @@
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Persistence;
 using IntoChat.Orleans;
+using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -16,6 +17,12 @@ public sealed class PostgresOrleansStorageProvider : IOrleansStorageProvider
     public bool CanConfigure(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        if (string.Equals(configuration["IntoChatOS:Software:postgres:postgres:Enabled"], "false", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(configuration["IntoChatOS:Storage:Provider"], "sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         return !string.IsNullOrWhiteSpace(ResolveConnectionString(configuration));
     }
 

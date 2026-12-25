@@ -244,10 +244,10 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
     {
         var candidates = new[]
         {
-            Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Software", "release_win-x64", "IntoChat.Software.exe"),
-            Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Software", "release_linux-x64", "IntoChat.Software"),
-            Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.OS", "release_win-x64", "IntoChat.OS.exe"),
-            Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.OS", "release_linux-x64", "IntoChat.OS"),
+            Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Kernel", "release_win-x64", "IntoChat.Kernel.exe"),
+            Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Kernel", "release_linux-x64", "IntoChat.Kernel"),
+            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel", "release", "native", "IntoChat.Kernel.exe"),
+            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel", "release", "native", "IntoChat.Kernel"),
         };
         return candidates.FirstOrDefault(File.Exists);
     }

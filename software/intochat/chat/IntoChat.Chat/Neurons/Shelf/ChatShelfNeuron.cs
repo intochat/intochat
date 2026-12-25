@@ -22,7 +22,7 @@ internal sealed record ChatShelfState
 internal sealed partial class ChatShelfNeuron(
     [PersistentState("chat-shelf", "brain-state")] IPersistentState<ChatShelfState> state,
     ILogger<ChatShelfNeuron>? logger = null)
-    : AggregateGrainBase<ChatShelfState>(state), IChatShelf
+    : Entity<ChatShelfState>(state), IChatShelf
 {
     private readonly ILogger _logger = logger ?? NullLogger<ChatShelfNeuron>.Instance;
 

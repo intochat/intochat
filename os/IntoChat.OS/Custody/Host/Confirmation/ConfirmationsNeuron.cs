@@ -1,23 +1,8 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Host;
-using IntoChat.Invocation;
+using IntoChat.Neurons;
 
 namespace IntoChat.Confirmation;
-
-internal static class ConfirmationsBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.Register<IConfirmations>(
-            IConfirmations.NeuronType,
-            siloResolver: null,
-            inMemoryFactory: static (sp, id) => new ConfirmationsNeuron(id, sp));
-    }
-}
 
 public sealed record ConfirmationsState
 {
@@ -32,6 +17,7 @@ public sealed record ConfirmationSlot(
     ConfirmationRequested Requested,
     ConfirmationAnswer? Answer = null);
 
+[Neuron(IConfirmations.NeuronType)]
 public sealed class ConfirmationsNeuron(NeuronId id, IServiceProvider services)
     : OsStateServiceBase<ConfirmationsState>(id, services), IConfirmations
 {

@@ -7,7 +7,7 @@ using Orleans.Runtime;
 
 namespace IntoChat.Capabilities.Connections;
 
-public abstract class ConnectionGrainBase<TState> : AggregateGrainBase<TState>, IConnection, IConnectionInbound, IConnectionLifecycleHost<TState>
+public abstract class ConnectionGrainBase<TState> : Entity<TState>, IConnection, IConnectionInbound, IConnectionLifecycleHost<TState>
     where TState : ConnectionState, new()
 {
     private readonly ConnectionLifecycle<TState> _lifecycle;

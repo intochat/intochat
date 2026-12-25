@@ -1,28 +1,10 @@
-using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.RelateDb;
 
-internal static class RelateGraphReadBridgeRegistration
-{
-#pragma warning disable CA2255
-    [ModuleInitializer]
-#pragma warning restore CA2255
-    internal static void Register()
-    {
-        ContractGrainBridge.RegisterStateless<IRelateGraphRead>(
-            IRelateGraphRead.TypeName,
-            static (sp, id) => new RelateGraphReadNeuron(
-                id,
-                sp,
-                sp.GetService<ICallerAmbient>()));
-    }
-}
-
-[Neuron(IRelateGraphRead.TypeName)]
+[Neuron(IRelateGraphRead.TypeName, Stateless = true)]
 internal sealed class RelateGraphReadNeuron(
     NeuronId id,
     IServiceProvider services,

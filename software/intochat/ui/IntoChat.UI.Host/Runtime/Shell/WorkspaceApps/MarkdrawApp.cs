@@ -37,7 +37,7 @@ public sealed partial class MarkdrawApp : WorkbenchScreenBase<MarkdrawAppState>
     {
     }
 
-    public MarkdrawApp() : this(new InMemoryPersistentState<MarkdrawAppState>()) { }
+    internal MarkdrawApp() : this(new InMemoryPersistentState<MarkdrawAppState>()) { }
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<MarkdrawApp>(
         "markdraw",
