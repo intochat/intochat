@@ -21,7 +21,7 @@ public sealed class AssemblyTypeRegistryGenerator : IIncrementalGenerator
                     or EnumDeclarationSyntax,
                 static (ctx, ct) => Inspect(ctx, ct))
             .Where(static item => item is not null)
-            .Select(static (item, _) => item!)
+            .Select(static (item, _) => item!.Value)
             .Collect();
 
         var env = context.CompilationProvider.Select(static (comp, _) =>
@@ -34,7 +34,7 @@ public sealed class AssemblyTypeRegistryGenerator : IIncrementalGenerator
             static (spc, pair) => Emit(spc, pair.Left, pair.Right.AssemblyName, pair.Right.Enabled, pair.Right.HasBoxers));
     }
 
-    private static string? Inspect(GeneratorSyntaxContext context, CancellationToken ct)
+    private static (string PreservedType, ImmutableArray<string> ExtraBoxers)? Inspect(GeneratorSyntaxContext context, CancellationToken ct)
     {
         var compilation = context.SemanticModel.Compilation;
         if (context.SemanticModel.GetDeclaredSymbol(context.Node, ct) is not INamedTypeSymbol symbol
@@ -53,7 +53,62 @@ public sealed class AssemblyTypeRegistryGenerator : IIncrementalGenerator
             return null;
         }
 
-        return symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var preserved = symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var boxers = ImmutableArray.CreateBuilder<string>();
+        if (symbol.TypeKind != TypeKind.Interface)
+        {
+            boxers.Add(preserved + "[]");
+        }
+        else
+        {
+            foreach (var member in symbol.GetMembers())
+            {
+                if (member is not IMethodSymbol { IsGenericMethod: false } method) { continue; }
+                if (method.ReturnType is not INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 1 } ret) { continue; }
+                var open = ret.ConstructedFrom.ToDisplayString();
+                if (open is not ("System.Threading.Tasks.Task<TResult>"
+                    or "System.Threading.Tasks.ValueTask<TResult>"
+                    or "System.Collections.Generic.IAsyncEnumerable<T>"))
+                {
+                    continue;
+                }
+
+                var arg = ret.TypeArguments[0];
+                if (IsBoxableType(arg, compilation))
+                {
+                    boxers.Add(arg.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
+                }
+            }
+        }
+
+        return (preserved, boxers.ToImmutable());
+    }
+
+    private static bool IsBoxableType(ITypeSymbol type, Compilation compilation)
+    {
+        if (type.SpecialType == SpecialType.System_Void
+            || type.IsRefLikeType
+            || type.TypeKind is TypeKind.TypeParameter or TypeKind.Pointer or TypeKind.FunctionPointer or TypeKind.Error or TypeKind.Dynamic)
+        {
+            return false;
+        }
+
+        if (type is IArrayTypeSymbol arr)
+        {
+            return IsBoxableType(arr.ElementType, compilation);
+        }
+
+        if (type is INamedTypeSymbol named)
+        {
+            if (named.IsStatic || !compilation.IsSymbolAccessibleWithin(named, compilation.Assembly))
+            {
+                return false;
+            }
+
+            return !named.IsGenericType || named.TypeArguments.All(a => IsBoxableType(a, compilation));
+        }
+
+        return false;
     }
 
     private static bool HasStaticAbstractMembers(INamedTypeSymbol symbol)
@@ -100,12 +155,17 @@ public sealed class AssemblyTypeRegistryGenerator : IIncrementalGenerator
         return true;
     }
 
-    private static void Emit(SourceProductionContext context, ImmutableArray<string> types, string assemblyName, bool enabled, bool hasBoxers)
+    private static void Emit(
+        SourceProductionContext context,
+        ImmutableArray<(string PreservedType, ImmutableArray<string> ExtraBoxers)> items,
+        string assemblyName,
+        bool enabled,
+        bool hasBoxers)
     {
-        if (!enabled || types.IsDefaultOrEmpty) { return; }
+        if (!enabled || items.IsDefaultOrEmpty) { return; }
 
-        var distinct = types.Distinct(StringComparer.Ordinal).OrderBy(static t => t, StringComparer.Ordinal).ToArray();
-        if (distinct.Length == 0) { return; }
+        var preserved = items.Select(static i => i.PreservedType).Distinct(StringComparer.Ordinal).OrderBy(static t => t, StringComparer.Ordinal).ToArray();
+        if (preserved.Length == 0) { return; }
 
         var safeAsm = OsSymbolHelpers.SanitizeIdentifier(assemblyName);
         var sb = new StringBuilder();
@@ -127,14 +187,18 @@ public sealed class AssemblyTypeRegistryGenerator : IIncrementalGenerator
         sb.AppendLine("    {");
         sb.Append("        AssemblyTypeRegistry.Register(typeof(AssemblyTypeRegistry_").Append(safeAsm).AppendLine(").Assembly, new PreservedType[]");
         sb.AppendLine("        {");
-        foreach (var t in distinct)
+        foreach (var t in preserved)
         {
             sb.Append("            AssemblyTypeRegistry.Preserve<").Append(t).AppendLine(">(),");
         }
         sb.AppendLine("        });");
         if (hasBoxers)
         {
-            foreach (var t in distinct)
+            var allBoxers = preserved
+                .Concat(items.SelectMany(static i => i.ExtraBoxers))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(static t => t, StringComparer.Ordinal);
+            foreach (var t in allBoxers)
             {
                 sb.Append("        ReturnTypeBoxers.Register<").Append(t).AppendLine(">();");
             }

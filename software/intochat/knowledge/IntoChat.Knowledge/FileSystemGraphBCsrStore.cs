@@ -62,11 +62,14 @@ public sealed class FileSystemGraphBCsrStore : IGraphBCsrStore
         return await File.ReadAllBytesAsync(targetPath, ct).ConfigureAwait(false);
     }
 
-    private string GetSnapshotPath(BrainId brain)
+    public static string ResolveSnapshotPath(string rootDirectory, BrainId brain)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(brain.Value)));
-        return Path.Combine(_rootDirectory, $"{hash}.gbcs");
+        return Path.Combine(Path.GetFullPath(rootDirectory.Trim()), $"{hash}.gbcs");
     }
+
+    private string GetSnapshotPath(BrainId brain) => ResolveSnapshotPath(_rootDirectory, brain);
 
     private static string ResolveDirectory(string? configuredDirectory)
     {

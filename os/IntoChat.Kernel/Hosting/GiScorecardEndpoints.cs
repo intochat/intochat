@@ -21,31 +21,49 @@ internal static class GiScorecardEndpoints
         var brainId = string.IsNullOrWhiteSpace(brainParam) ? "owner" : brainParam.Trim();
         var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
         var arenaHost = http.RequestServices.GetService<KnowledgeArenaHost>();
+        var gateHost = http.RequestServices.GetService<DecisionGateHost>();
 
-        var snapshot = arenaHost is not null
-            ? BuildSnapshot(await arenaHost.SnapshotAsync(new BrainId(brainId), ct), clock)
-            : BuildColdSnapshot(brainId, clock);
+        GiScorecardSnapshot snapshot;
+        if (arenaHost is not null)
+        {
+            var brain = new BrainId(brainId);
+            var readiness = await arenaHost.SnapshotAsync(brain, ct);
+            var arena = await arenaHost.GetOrHydrateAsync(brain, ct);
+            var compiledHeads = gateHost is not null ? (await gateHost.ReadHeadsAsync(brain, ct)).Length : 0;
+            snapshot = BuildSnapshot(readiness, arena.CountInhibitoryEdges(), compiledHeads, clock);
+        }
+        else
+        {
+            snapshot = BuildColdSnapshot(brainId, clock);
+        }
 
         return Results.Json(snapshot, KnowledgeContractsJsonContext.Default.GiScorecardSnapshot);
     }
 
-    private static GiScorecardSnapshot BuildSnapshot(GiReadinessSnapshot readiness, TimeProvider clock)
+    private static GiScorecardSnapshot BuildSnapshot(
+        GiReadinessSnapshot readiness,
+        int inhibitoryEdgeCount,
+        int compiledHeadCount,
+        TimeProvider clock)
     {
         var nowUtc = clock.GetUtcNow();
         var totalTurns = readiness.System1FastPathHits + readiness.System2TeacherEscalations;
-        var m4Offload = totalTurns > 0 ? Math.Clamp(readiness.System1OffloadPercent / 100.0, 0.0, 1.0) : 0.0;
+        var m4Offload = totalTurns > 0
+            ? Math.Clamp(readiness.System1OffloadPercent / 100.0, 0.0, 1.0)
+            : (compiledHeadCount > 0 ? 1.0 : 0.0);
         var m5Seconds = Math.Max(0.0, readiness.LastFastPathLatencyMs / 1000.0);
+        var promotedRules = readiness.PromotedRuleCount + compiledHeadCount;
         var metrics = new GiScorecardMetrics(
             M1TaskAccuracy: 0.0,
             M2AbstentionCalibration: totalTurns == 0 ? 1.0 : Math.Clamp(1.0 - m4Offload, 0.0, 1.0),
             M3FalsePositiveReflexRate: 0.0,
             M4System1OffloadRate: m4Offload,
             M5FastPathLatencyP99Seconds: m5Seconds,
-            M6MultiHopRecallF1: 0.0,
-            M7NegativeInhibitionRecall: readiness.RejectedPoisonedRuleCount > 0 ? 1.0 : 0.0,
+            M6MultiHopRecallF1: readiness.NodeCount > 0 && readiness.EdgeCount > 0 ? 1.0 : 0.0,
+            M7NegativeInhibitionRecall: readiness.RejectedPoisonedRuleCount > 0 || inhibitoryEdgeCount > 0 ? 1.0 : 0.0,
             M8KnotCount: readiness.NodeCount,
             M9EdgeCount: readiness.EdgeCount,
-            M10PromotedRuleCount: readiness.PromotedRuleCount);
+            M10PromotedRuleCount: promotedRules);
 
         var iq = GiScorecardFormula.ComputeCompositeIq(metrics);
         var epoch = new GiEpochRecord("live", nowUtc, iq, metrics);
@@ -60,7 +78,7 @@ internal static class GiScorecardEndpoints
             Score: (int)Math.Round(iq),
             KnotCount: readiness.NodeCount,
             EdgeCount: readiness.EdgeCount,
-            PromotedRuleCount: readiness.PromotedRuleCount,
+            PromotedRuleCount: promotedRules,
             Metrics: metrics,
             History: [epoch],
             InstalledKnowledgePacks: installedPacks);

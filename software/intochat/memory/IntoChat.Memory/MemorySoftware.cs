@@ -20,6 +20,7 @@ public sealed class MemorySoftware : ISoftware<MemoryOptions, MemoryOptionsValid
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(MemorySoftware),
+        NeuronTypes = [typeof(BrainMemoryNeuron)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IBrainMemory).Assembly,
         Provides = [new CapabilityId("memory", 1)],
@@ -39,6 +40,18 @@ public sealed class MemorySoftware : ISoftware<MemoryOptions, MemoryOptionsValid
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+
+        var home = IntoChat.Host.Strategies.SovereignHome.Resolve(configuration);
+        if (!home.IsInMemory)
+        {
+            services.PostConfigure<MemoryOptions>(opts =>
+            {
+                if (string.IsNullOrWhiteSpace(opts.StorageDirectory))
+                {
+                    opts.StorageDirectory = Path.Combine(home.RootPath, "data", "memory");
+                }
+            });
+        }
 
         services.TryAddSingleton<IMemoryScopeAuthorizer, LatticeMemoryScopeAuthorizer>();
         services.TryAddSingleton<IMemoryEmbedder, SemanticProcrustesEmbedder>();

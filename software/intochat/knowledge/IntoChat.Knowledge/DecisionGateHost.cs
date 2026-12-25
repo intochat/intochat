@@ -5,17 +5,26 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using IntoChat.Knowledge.Engine;
 using IntoChat.AI.Decisions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Knowledge;
 
-public sealed class DecisionGateHost(TimeProvider timeProvider)
+public sealed partial class DecisionGateHost
 {
     private const double MaxVennIntervalWidth = 0.12;
     private const int AutoRecompileThreshold = 8;
     private const int DefaultDim = 64;
 
-    private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+    private readonly TimeProvider _timeProvider;
+    private readonly DecisionGateSnapshotStore? _snapshotStore;
     private readonly ConcurrentDictionary<BrainId, BrainGateState> _brains = new();
+
+    [ActivatorUtilitiesConstructor]
+    public DecisionGateHost(TimeProvider timeProvider, DecisionGateSnapshotStore? snapshotStore = null)
+    {
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _snapshotStore = snapshotStore;
+    }
 
     public Task<DecisionGateResult> EvaluateAsync(BrainId brain, DecisionStimulus stimulus, CancellationToken ct = default)
     {
@@ -57,11 +66,13 @@ public sealed class DecisionGateHost(TimeProvider timeProvider)
     public async Task RecordOutcomeAsync(BrainId brain, DecisionOutcome outcome, CancellationToken ct = default)
         => _ = await RecordOutcomeWithReceiptAsync(brain, outcome, ct);
 
-    public Task<DecisionOutcomeResult> RecordOutcomeWithReceiptAsync(BrainId brain, DecisionOutcome outcome, CancellationToken ct = default)
+    public async Task<DecisionOutcomeResult> RecordOutcomeWithReceiptAsync(BrainId brain, DecisionOutcome outcome, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ct.ThrowIfCancellationRequested();
         var state = GetState(brain);
+        DecisionOutcomeResult result;
+        DecisionGateBrainSnapshot? snapshot = null;
         lock (state.Sync)
         {
             var outcomes = state.GetOrCreateOutcomes(outcome.Domain);
@@ -70,17 +81,38 @@ public sealed class DecisionGateHost(TimeProvider timeProvider)
             outcomes.Add(new OutcomeRecord(outcome.Action, outcome.OutcomeScore, vec, _timeProvider.GetUtcNow()));
             var since = state.OutcomesSinceCompile.TryGetValue(outcome.Domain, out var c) ? c + 1 : 1;
             state.OutcomesSinceCompile[outcome.Domain] = since;
-            if (since >= AutoRecompileThreshold) { var head = CompileHeadCore(state, outcome.Domain); return Task.FromResult(new DecisionOutcomeResult(outcome.Domain, state.GateVersion, 0, true, head.HeadId, head.ReaderRevision)); }
-            return Task.FromResult(new DecisionOutcomeResult(outcome.Domain, state.GateVersion, since, false, null, state.GateVersion));
+            if (since >= AutoRecompileThreshold)
+            {
+                var head = CompileHeadCore(state, outcome.Domain);
+                result = new DecisionOutcomeResult(outcome.Domain, state.GateVersion, 0, true, head.HeadId, head.ReaderRevision);
+            }
+            else
+            {
+                result = new DecisionOutcomeResult(outcome.Domain, state.GateVersion, since, false, null, state.GateVersion);
+            }
+
+            if (_snapshotStore is { IsEnabled: true }) { snapshot = CaptureSnapshot(state); }
         }
+
+        await PersistSnapshotAsync(brain, snapshot, ct).ConfigureAwait(false);
+        return result;
     }
 
-    public Task<CompiledDecisionHeadDto> CompileHeadAsync(BrainId brain, string domain, CancellationToken ct = default)
+    public async Task<CompiledDecisionHeadDto> CompileHeadAsync(BrainId brain, string domain, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(domain);
         ct.ThrowIfCancellationRequested();
         var state = GetState(brain);
-        lock (state.Sync) { return Task.FromResult(CompileHeadCore(state, domain)); }
+        CompiledDecisionHeadDto head;
+        DecisionGateBrainSnapshot? snapshot = null;
+        lock (state.Sync)
+        {
+            head = CompileHeadCore(state, domain);
+            if (_snapshotStore is { IsEnabled: true }) { snapshot = CaptureSnapshot(state); }
+        }
+
+        await PersistSnapshotAsync(brain, snapshot, ct).ConfigureAwait(false);
+        return head;
     }
 
     public Task<CompiledDecisionHeadDto[]> ReadHeadsAsync(BrainId brain, CancellationToken ct = default)
@@ -90,12 +122,13 @@ public sealed class DecisionGateHost(TimeProvider timeProvider)
         lock (state.Sync) { return Task.FromResult(state.Heads.Values.Select(static e => e.Head).ToArray()); }
     }
 
-    public Task MountSkillHeadAsync(BrainId brain, string skillId, CompiledDecisionHeadDto head, float[]? prototypeVectors = null, string[]? prototypeActions = null, CancellationToken ct = default)
+    public async Task MountSkillHeadAsync(BrainId brain, string skillId, CompiledDecisionHeadDto head, float[]? prototypeVectors = null, string[]? prototypeActions = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(skillId);
         ArgumentNullException.ThrowIfNull(head);
         ct.ThrowIfCancellationRequested();
         var state = GetState(brain);
+        DecisionGateBrainSnapshot? snapshot = null;
         lock (state.Sync)
         {
             var tagged = head with { OwnerSkillId = skillId };
@@ -106,30 +139,42 @@ public sealed class DecisionGateHost(TimeProvider timeProvider)
                 var count = Math.Min(prototypeActions.Length, prototypeVectors.Length / tagged.Dimensions);
                 for (var i = 0; i < count; i++) { outcomes.Add(new OutcomeRecord(prototypeActions[i], 1.0, prototypeVectors.AsSpan(i * tagged.Dimensions, tagged.Dimensions).ToArray(), _timeProvider.GetUtcNow())); }
             }
+
+            if (_snapshotStore is { IsEnabled: true }) { snapshot = CaptureSnapshot(state); }
         }
-        return Task.CompletedTask;
+
+        await PersistSnapshotAsync(brain, snapshot, ct).ConfigureAwait(false);
     }
 
-    public Task RemoveSkillHeadAsync(BrainId brain, string skillId, CancellationToken ct = default)
+    public async Task RemoveSkillHeadAsync(BrainId brain, string skillId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(skillId);
         ct.ThrowIfCancellationRequested();
         var state = GetState(brain);
+        DecisionGateBrainSnapshot? snapshot = null;
         lock (state.Sync)
         {
             foreach (var d in state.Heads.Where(kv => string.Equals(kv.Value.Head.OwnerSkillId, skillId, StringComparison.Ordinal)).Select(kv => kv.Key).ToArray()) { state.Heads.Remove(d); }
             state.InhibitedSkills.Remove(skillId);
+            if (_snapshotStore is { IsEnabled: true }) { snapshot = CaptureSnapshot(state); }
         }
-        return Task.CompletedTask;
+
+        await PersistSnapshotAsync(brain, snapshot, ct).ConfigureAwait(false);
     }
 
-    public Task InhibitSkillHeadAsync(BrainId brain, string skillId, bool inhibited, CancellationToken ct = default)
+    public async Task InhibitSkillHeadAsync(BrainId brain, string skillId, bool inhibited, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(skillId);
         ct.ThrowIfCancellationRequested();
         var state = GetState(brain);
-        lock (state.Sync) { if (inhibited) { state.InhibitedSkills.Add(skillId); } else { state.InhibitedSkills.Remove(skillId); } }
-        return Task.CompletedTask;
+        DecisionGateBrainSnapshot? snapshot = null;
+        lock (state.Sync)
+        {
+            if (inhibited) { state.InhibitedSkills.Add(skillId); } else { state.InhibitedSkills.Remove(skillId); }
+            if (_snapshotStore is { IsEnabled: true }) { snapshot = CaptureSnapshot(state); }
+        }
+
+        await PersistSnapshotAsync(brain, snapshot, ct).ConfigureAwait(false);
     }
 
     private static DecisionGateResult EvaluateEntry(
@@ -232,7 +277,6 @@ public sealed class DecisionGateHost(TimeProvider timeProvider)
     private static DecisionGateResult Abstain(long start) => new(true, null, 0d, "abstain", Stopwatch.GetElapsedTime(start).TotalMilliseconds, false);
     private static bool IsInhibited(BrainGateState state, CompiledDecisionHeadDto head) => head.OwnerSkillId is not null && state.InhibitedSkills.Contains(head.OwnerSkillId);
     private static int ResolveDim(BrainGateState state, string domain) => state.Heads.TryGetValue(domain, out var e) && e.Head.Dimensions > 0 ? e.Head.Dimensions : DefaultDim;
-    private BrainGateState GetState(BrainId brain) => _brains.GetOrAdd(brain, static _ => new BrainGateState());
     private sealed record OutcomeRecord(string Action, double Score, float[] Vector, DateTimeOffset RecordedAt);
     private sealed record HeadEntry(CompiledDecisionHeadDto Head, double[] CalScores, double[] CalLabels);
     private sealed class BrainGateState
