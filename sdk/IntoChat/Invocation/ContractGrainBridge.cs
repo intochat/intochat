@@ -29,6 +29,8 @@ public static class ContractGrainBridge
 
     private static readonly ConcurrentDictionary<(Type Contract, string Alias), Registration> ByContractAndAlias = new();
     private static readonly ConcurrentDictionary<Type, Registration> ByContract = new();
+    private static readonly ConcurrentDictionary<Type, string> FirstAliasByContract = new();
+    private static readonly ConcurrentDictionary<Type, byte> MultiAliasContracts = new();
     private static readonly ConditionalWeakTable<IServiceProvider, ConcurrentDictionary<(Type, NeuronId), object>> InMemoryInstances = new();
 
     private static Func<IServiceProvider, bool>? s_hasSiloGrainFactory;
@@ -51,8 +53,7 @@ public static class ContractGrainBridge
             inMemoryFactory is null ? null : (sp, id) => inMemoryFactory(sp, id),
             IsStateless: false);
 
-        ByContractAndAlias[(typeof(TContract), alias)] = reg;
-        ByContract.TryAdd(typeof(TContract), reg);
+        TrackRegistration(typeof(TContract), alias, reg);
     }
 
     public static void RegisterStateless<TContract>(
@@ -67,8 +68,24 @@ public static class ContractGrainBridge
             (sp, id) => factory(sp, id),
             IsStateless: true);
 
-        ByContractAndAlias[(typeof(TContract), alias)] = reg;
-        ByContract.TryAdd(typeof(TContract), reg);
+        TrackRegistration(typeof(TContract), alias, reg);
+    }
+
+    private static void TrackRegistration(Type contractType, string alias, Registration reg)
+    {
+        ByContractAndAlias[(contractType, alias)] = reg;
+        var first = FirstAliasByContract.GetOrAdd(contractType, alias);
+        if (!string.Equals(first, alias, StringComparison.Ordinal))
+        {
+            MultiAliasContracts[contractType] = 0;
+            ByContract.TryRemove(contractType, out _);
+            return;
+        }
+
+        if (!MultiAliasContracts.ContainsKey(contractType))
+        {
+            ByContract.TryAdd(contractType, reg);
+        }
     }
 
     public static bool IsRegistered(string alias)
@@ -124,7 +141,7 @@ public static class ContractGrainBridge
         }
 
         if (!ByContractAndAlias.TryGetValue((contractType, id.Type), out var reg)
-            && !ByContract.TryGetValue(contractType, out reg))
+            && (MultiAliasContracts.ContainsKey(contractType) || !ByContract.TryGetValue(contractType, out reg)))
         {
             resolved = null;
             return false;

@@ -47,6 +47,7 @@ abstract final class BrandVisuals {
     'artcraft:texturecraft': 'assets/brands/artcraft/texturecraft.png',
     'artcraft:materialcraft': 'assets/brands/artcraft/materialcraft.png',
     'artcraft:solidcraft': 'assets/brands/artcraft/solidcraft.png',
+    'artcraft:sculta': 'assets/brands/artcraft/sculta.png',
   };
 
   static const Map<String, String> svgAssetPaths = {

@@ -300,6 +300,8 @@ bool FlutterWindow::OnCreate() {
     flutter_controller_->ForceRedraw();
   }
 
+  PersistWindowGeometry();
+
   return true;
 }
 
@@ -1110,6 +1112,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         }
         return 0;
       }
+      break;
+
+    case WM_CLOSE:
+      PersistWindowGeometry();
       break;
 
     case WM_EXITSIZEMOVE:

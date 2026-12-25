@@ -25,6 +25,9 @@ internal sealed class ArtCraftStudioWindowBridge(
         _ = await workspace.OpenWindow(appTarget).ConfigureAwait(false);
     }
 
+    public Task<bool> WaitForBridgeReadyAsync(string brainId, string studioId, TimeSpan timeout, CancellationToken ct = default)
+        => ArtCraftWebEndpoints.WaitForStudioBridgeReadyAsync(brainId, studioId, timeout, _clock, ct);
+
     public Task<string> InvokeAsync(
         string brainId,
         string studioId,

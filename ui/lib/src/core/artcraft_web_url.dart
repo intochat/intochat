@@ -27,6 +27,7 @@ const Map<String, int> artCraftDefaultWebPorts = {
   'texturecraft': 18095,
   'materialcraft': 18096,
   'solidcraft': 18097,
+  'sculta': 18099,
   'artcraft': 18080,
 };
 
@@ -35,6 +36,8 @@ bool isArtCraftApp(String? rawAppId) {
   var norm = rawAppId.trim().toLowerCase();
   if (norm.startsWith('artcraft:')) {
     norm = norm.substring('artcraft:'.length);
+  } else if (norm.startsWith('artcraft/')) {
+    norm = norm.substring('artcraft/'.length);
   }
   if (norm == 'videocraft') norm = 'filmcraft';
   return artCraftDefaultWebPorts.containsKey(norm);

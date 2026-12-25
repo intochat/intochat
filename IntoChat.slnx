@@ -38,6 +38,7 @@
   <Folder Name="/software/" />
   <Folder Name="/software/artcraft/">
     <Project Path="software/artcraft/ArtCraft.Suite/ArtCraft.Suite.csproj" />
+    <Project Path="software/artcraft/ArtCraft.Suite.Tests.Unit/ArtCraft.Suite.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/browser/">
     <Project Path="software/intochat/browser/IntoChat.Browser.Contracts/IntoChat.Browser.Contracts.csproj" />

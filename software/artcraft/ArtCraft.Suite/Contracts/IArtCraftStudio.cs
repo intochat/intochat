@@ -16,6 +16,8 @@ public interface IStudioWindowBridge
 
     Task OpenWindowAsync(string brainId, string appTarget, CancellationToken ct = default);
 
+    Task<bool> WaitForBridgeReadyAsync(string brainId, string studioId, TimeSpan timeout, CancellationToken ct = default);
+
     Task<string> InvokeAsync(
         string brainId,
         string studioId,
@@ -35,6 +37,8 @@ public interface IArtCraftStudio : IGrainWithStringKey
     Task<StudioSessionInfo> OpenDocumentAsync(string studioId, string workspacePath, CancellationToken ct = default);
 
     Task<string> InvokeStudioToolAsync(string studioId, string tool, string paramsJson = "{}", CancellationToken ct = default);
+
+    Task<string> ReadStudioStateJsonAsync(string studioId, string? workspacePath = null, CancellationToken ct = default);
 
     Task NotifyDocumentChangedAsync(string studioId, string workspacePath, CancellationToken ct = default);
 }

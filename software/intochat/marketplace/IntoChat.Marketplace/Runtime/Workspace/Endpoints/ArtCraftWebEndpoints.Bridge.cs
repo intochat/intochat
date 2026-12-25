@@ -79,6 +79,22 @@ internal static partial class ArtCraftWebEndpoints
         return TypedResults.Json(status, StudioBridgeJsonContext.Default.StudioBridgeReadyResponse);
     }
 
+    private static async Task<IResult> GetStudioStateAsync(string brain, string studioId, HttpContext context, CancellationToken ct)
+    {
+        if (AuthorizeStudioCaller(context, brain, out _) is { } denial) { return denial; }
+        var norm = ArtCraftCatalog.NormalizeAppId(studioId);
+        if (!ArtCraftCatalog.TryGet(norm, out var descriptor))
+        {
+            return EndpointErrorResults.Error(StatusCodes.Status404NotFound, $"Unknown ArtCraft studio '{studioId}'.");
+        }
+
+        var engine = context.RequestServices.GetService(typeof(ArtCraftHeadlessWorkspaceEngine)) as ArtCraftHeadlessWorkspaceEngine
+            ?? new ArtCraftHeadlessWorkspaceEngine(clock: ArtCraftStudioAssets.ClockOf(context));
+        var doc = context.Request.Query["doc"].FirstOrDefault();
+        var stateJson = await engine.ReadStateJsonAsync(brain, descriptor.Id, doc, ct).ConfigureAwait(false);
+        return Results.Content(stateJson, "application/json; charset=utf-8");
+    }
+
     private static async Task AcceptStudioLoopbackRpcAsync(string brain, string studioId, HttpContext context, CancellationToken ct)
     {
         if (AuthorizeStudioCaller(context, brain, out var statusCode) is not null) { context.Response.StatusCode = statusCode; return; }

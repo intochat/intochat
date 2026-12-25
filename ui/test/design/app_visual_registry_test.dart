@@ -4,8 +4,8 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 void main() {
   group('Unified BrandVisuals <-> IcAppIcon asset registry parity', () {
-    test('all 17 ArtCraft specs derive pngAsset from BrandVisuals with 100% parity', () {
-      expect(artCraftDefaultWebPorts, hasLength(17));
+    test('all 18 ArtCraft specs derive pngAsset from BrandVisuals with 100% parity', () {
+      expect(artCraftDefaultWebPorts, hasLength(18));
       for (final studioId in artCraftDefaultWebPorts.keys) {
         final spec = IcAppIcon.builtInSpecs[studioId];
         expect(spec, isNotNull, reason: 'Missing builtInSpec for $studioId');

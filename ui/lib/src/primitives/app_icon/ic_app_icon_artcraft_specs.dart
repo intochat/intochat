@@ -197,4 +197,12 @@ _kArtCraftVisuals = [
     icon: LucideIcons.boxes,
     brandGlyph: IcBrandGlyph.solidcraftCube,
   ),
+  (
+    id: 'sculta',
+    title: 'Sculta',
+    top: AppTilePalette.solidcraft.top,
+    bottom: AppTilePalette.solidcraft.bottom,
+    icon: LucideIcons.boxes,
+    brandGlyph: IcBrandGlyph.solidcraftCube,
+  ),
 ];
