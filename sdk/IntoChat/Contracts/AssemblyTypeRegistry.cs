@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace IntoChat.Contracts;
 
@@ -42,7 +43,13 @@ public static class AssemblyTypeRegistry
     public static ReadOnlySpan<PreservedType> GetTypes(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
-        return ByAssembly.TryGetValue(assembly, out var types) ? types : [];
+        if (!ByAssembly.TryGetValue(assembly, out var types))
+        {
+            RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+            _ = ByAssembly.TryGetValue(assembly, out types);
+        }
+
+        return types ?? [];
     }
 
     public static bool TryGetPreserved(Type type, out PreservedType preserved)

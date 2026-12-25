@@ -62,7 +62,8 @@ public sealed class ArtCraftHeadlessWorkspaceEngine(string? rootOverride = null,
             "photocraft" => ApplyPhotoTool(descriptor, tool, parameters, state),
             "figcraft" => ApplyFigTool(descriptor, tool, parameters, state),
             "solidcraft" or "sculta" => Apply3DTool(descriptor, tool, parameters, state),
-            _ => ApplyGenericTool(descriptor, tool, parameters, state),
+            _ => ArtCraftDomainHandlers.TryApply(descriptor, tool, parameters, state)
+                ?? ApplyGenericTool(descriptor, tool, parameters, state),
         };
 
     private static (string, string?, Dictionary<string, string>?) ApplyPhotoTool(

@@ -15,6 +15,7 @@ public sealed class ArtCraftSuiteSoftware : ISoftware
         Isolation = SoftwareIsolation.OsNativeSandbox,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(ArtCraftSuiteSoftware),
+        NeuronTypes = [typeof(ArtCraftStudio)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IArtCraftStudio).Assembly,
     };
@@ -51,7 +52,8 @@ public sealed class ArtCraftSuiteSoftware : ISoftware
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton(sp => new ArtCraftHeadlessWorkspaceEngine(clock: sp.GetService<TimeProvider>()));
+        var homeRoot = configuration["IntoChatOS:Home"];
+        services.AddSingleton(sp => new ArtCraftHeadlessWorkspaceEngine(rootOverride: homeRoot, clock: sp.GetService<TimeProvider>()));
         services.AddSingleton<IArtCraftWorkspaceEngine>(static sp => sp.GetRequiredService<ArtCraftHeadlessWorkspaceEngine>());
         foreach (var descriptor in AllStudioDescriptors)
         {
