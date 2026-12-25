@@ -1,4 +1,7 @@
 using IntoChat.Software;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Hanzhad.DevTools;
 
@@ -12,6 +15,7 @@ public sealed class DevContainersPackage : ISoftware
         Isolation = SoftwareIsolation.DevContainer,
         AllowOsNativeFallback = false,
         OciImage = "ghcr.io/hanzhad/agent-devcontainers-orchestrator:v1.2.0",
+        ConfigureServicesAction = ConfigureServices,
         Hosting = new SoftwareHosting(
             ResourceName: "devcontainer-orchestrator",
             IconName: "BoxMultiple",
@@ -39,4 +43,9 @@ public sealed class DevContainersPackage : ISoftware
             SoftwareBinary.ForRid("any", "https://github.com/hanzhad/agent-devcontainers-orchestrator/releases/download/v1.2.0/devcontainer-orchestrator.sh", "b29c6adb105f561baab124bc122081a8515be9347b028984a294b01c77a87840", "devcontainers/devcontainer-orchestrator.sh"),
         ],
     };
+
+    private static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.TryAddSingleton<IDevContainerOrchestratorClient, WarmPoolDevContainerOrchestrator>();
+    }
 }
