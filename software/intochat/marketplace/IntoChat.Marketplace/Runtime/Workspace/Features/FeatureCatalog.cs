@@ -50,11 +50,6 @@ public sealed class FeatureCatalog : IHostedAppTypes
         {
             RegisteredDescriptors[descriptor.SoftwareType] = descriptor;
         }
-
-        foreach (var screen in descriptor.Screens)
-        {
-            ScreenOperationsCatalog.RegisterScreenType(screen.ScreenType);
-        }
     }
 
     public static void RegisterScreen(Type screenType, Func<SoftwareAppPackage> bundleFactory)
@@ -144,39 +139,6 @@ public sealed class FeatureCatalog : IHostedAppTypes
             ScreenOperationsCatalog.RegisterScreenType(type);
             yield return (BuiltInSoftware.Publisher, bundle with { CompiledType = bundle.CompiledType ?? type.AssemblyQualifiedName }, assembly, type);
         }
-
-        foreach (var descriptor in RegisteredDescriptors.Values.Where(d => d.SoftwareType?.Assembly == assembly))
-        {
-            foreach (var screen in descriptor.Screens)
-            {
-                if (screen.AppName.Length == 0 || !emitted.Add(screen.AppName)) { continue; }
-                ScreenOperationsCatalog.RegisterScreenType(screen.ScreenType);
-                yield return (BuiltInSoftware.Publisher, ResolveScreenBundle(screen), assembly, screen.ScreenType);
-            }
-        }
-    }
-
-    private static SoftwareAppPackage ResolveScreenBundle(ScreenDescriptor screen)
-    {
-        var overlay = screen.BundleAccessor?.Invoke() as SoftwareAppPackage
-            ?? new SoftwareAppPackage(
-                screen.AppName,
-                "1.0.0",
-                new SoftwareScreenSpec(
-                    screen.Title,
-                    screen.Description,
-                    [],
-                    [],
-                    [],
-                    Icon: screen.Icon,
-                    Dock: screen.Dock,
-                    Studio: screen.IsStudio,
-                    Category: screen.Category,
-                    Launch: (IntoChat.UI.AppLaunch)screen.LaunchMode),
-                string.Empty,
-                new Dictionary<string, string>(StringComparer.Ordinal),
-                screen.ScreenType.AssemblyQualifiedName);
-        return overlay with { CompiledType = overlay.CompiledType ?? screen.ScreenType.AssemblyQualifiedName };
     }
 
     private Loaded Load()

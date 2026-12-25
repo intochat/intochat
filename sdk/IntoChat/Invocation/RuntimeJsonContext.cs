@@ -5,7 +5,6 @@ namespace IntoChat.Invocation;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, Converters = [typeof(BrainIdJsonConverter), typeof(NeuronIdJsonConverter)])]
 [JsonSerializable(typeof(RuntimeInvocation))]
-[JsonSerializable(typeof(Gap))]
 [JsonSerializable(typeof(NeuronId))]
 [JsonSerializable(typeof(BrainId))]
 [JsonSerializable(typeof(string?[]))]

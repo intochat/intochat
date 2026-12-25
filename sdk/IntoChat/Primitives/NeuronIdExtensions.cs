@@ -18,5 +18,7 @@ public static class NeuronIdExtensions
             type = id.Type;
             key = id.Key;
         }
+
+        public string FullKey() => $"{id.Brain.Value}/{id.Key}";
     }
 }

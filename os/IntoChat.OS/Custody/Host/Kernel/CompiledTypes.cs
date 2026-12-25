@@ -43,7 +43,7 @@ public sealed class CompiledTypes
         _screenTypes = new HashSet<string>(screens.Keys, StringComparer.Ordinal);
 
         Entries = BuildEntries(aliases, screens, visible, modules, [.. sources], provider);
-        Assemblies = [.. new[] { typeof(Signal).Assembly, typeof(IBrainLifecycle).Assembly }.Concat(_neurons.Values.Select(static type => type.Assembly)).Distinct()];
+        Assemblies = [.. new[] { typeof(Signal).Assembly, typeof(IntoChat.Software.ISoftware).Assembly }.Concat(_neurons.Values.Select(static type => type.Assembly)).Distinct()];
     }
 
     public BrainType[] Entries { get; }
@@ -81,7 +81,7 @@ public sealed class CompiledTypes
         var aliases = new Dictionary<string, Type>(StringComparer.Ordinal);
         foreach (var contract in contracts)
         {
-            var alias = NeuronAliases.Of(contract);
+            var alias = NeuronAliasOf(contract);
             if (string.IsNullOrWhiteSpace(alias))
             {
                 throw new InvalidOperationException($"Public neuron contract {contract.FullName} requires a [NeuronAlias] or [Alias].");
@@ -240,7 +240,7 @@ public sealed class CompiledTypes
 
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Signal record properties are preserved by AotPreservationGenerator and RuntimeJsonContext.")]
     private static BrainType Signal(Type signal, string provider)
-        => new(signal.FullName!, NeuronAliases.Of(signal) ?? signal.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias ?? signal.FullName!, TypeKind.Signal, provider,
+        => new(signal.FullName!, NeuronAliasOf(signal) ?? signal.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias ?? signal.FullName!, TypeKind.Signal, provider,
             signal.GetCustomAttribute<DescriptionAttribute>()?.Description ?? signal.Name,
             [.. signal.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(static property => property.DeclaringType != typeof(Signal))
@@ -249,4 +249,18 @@ public sealed class CompiledTypes
     private static string TypeName(Type type) => type.IsGenericType
         ? type.Name.Split('`')[0] + "<" + string.Join(",", type.GetGenericArguments().Select(TypeName)) + ">"
         : type.Name;
+
+    private static string? NeuronAliasOf(Type type)
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            var alias = current.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias;
+            if (alias is not null)
+            {
+                return alias;
+            }
+        }
+
+        return null;
+    }
 }

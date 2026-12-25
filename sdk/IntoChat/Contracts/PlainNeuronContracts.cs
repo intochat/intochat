@@ -24,8 +24,21 @@ public static class PlainNeuronContracts
     public static bool IsConnection(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        return type.IsInterface && (type.IsDefined(typeof(ConnectionContractAttribute), inherit: false)
+        return type.IsInterface && (HasConnectionContractAttribute(type)
             || string.Equals(type.GetCustomAttribute<NeuronAliasAttribute>()?.Alias, "storage", StringComparison.Ordinal));
+    }
+
+    private static bool HasConnectionContractAttribute(Type type)
+    {
+        foreach (var attr in type.GetCustomAttributes(inherit: false))
+        {
+            if (string.Equals(attr.GetType().FullName, "IntoChat.Contracts.ConnectionContractAttribute", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static string? ConnectorOf(string fullKey)

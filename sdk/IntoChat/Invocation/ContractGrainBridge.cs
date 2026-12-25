@@ -4,13 +4,6 @@ using DigitalBrain;
 
 namespace IntoChat.Invocation;
 
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
-public sealed class GrainContractAttribute(Type contractType, string alias) : Attribute
-{
-    public Type ContractType { get; } = contractType ?? throw new ArgumentNullException(nameof(contractType));
-    public string Alias { get; } = alias ?? throw new ArgumentNullException(nameof(alias));
-}
-
 public interface IGrainSignalSink
 {
     Task PublishAsync(NeuronId source, Signal signal, bool ephemeral = false, CancellationToken ct = default);
