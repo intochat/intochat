@@ -18,6 +18,7 @@ internal sealed partial class McpToolConnection : OsConnectionServiceBase<McpToo
 {
     private readonly ILogger _log;
     private readonly McpClientSession _session;
+    private readonly CallerAuthority? _edge;
 
     private IConfirmations? Confirmations
         => HasContract(IConfirmations.NeuronType)
@@ -30,11 +31,13 @@ internal sealed partial class McpToolConnection : OsConnectionServiceBase<McpToo
         IServiceProvider services,
         IEgress? egress = null,
         IHttpClientFactory? clients = null,
-        ILogger<McpToolConnection>? logger = null)
+        ILogger<McpToolConnection>? logger = null,
+        CallerAuthority? edge = null)
         : base(id, services, "mcp.tool")
     {
         _log = (ILogger?)logger ?? NullLogger<McpToolConnection>.Instance;
         _session = new McpClientSession(egress, _log, clients);
+        _edge = edge;
     }
 
     public Task<IReadOnlyList<string>> List()
@@ -116,7 +119,7 @@ internal sealed partial class McpToolConnection : OsConnectionServiceBase<McpToo
             Confirmations,
             tool,
             next => McpToolLifecycle.SaveServerStateAsync(this, next, false),
-            Services.GetService<CallerAuthority>(),
+            _edge,
             arguments).ConfigureAwait(true);
         if (gate is not null) { return gate; }
         var endpoint = McpClientSession.ValidateEndpoint(Snapshot.Url, Snapshot.Command);

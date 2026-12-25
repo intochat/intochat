@@ -1,7 +1,8 @@
 namespace IntoChat.Apps.Signals;
 
+[GenerateSerializer, Alias("apps.app-changed2")]
 [IntoChat.Signal("apps.app-changed2")]
 public sealed record AppChanged(
-    string Name,
-    string Version,
-    AppStatus Status) : DigitalBrain.Signal;
+    [property: Id(0)] string Name,
+    [property: Id(1)] string Version,
+    [property: Id(2)] AppStatus Status) : DigitalBrain.Signal;

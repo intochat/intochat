@@ -52,7 +52,7 @@ public sealed partial class ConnectionsConnectHelper
         {
             SettingsControls.GitHubPat => await ConnectGitHubAsync(domain, turn, state, Value("Repository"), Value("ConnectionSlug"), secretRefs, commands, binder),
             SettingsControls.MunclyConnect => await ConnectMunclyAsync(domain, turn, state, Value("Url"), secretRefs, commands, binder),
-            SettingsControls.McpAddForm => await ConnectAsync(domain, turn, state, "mcp", Value("name"), "bearer-token", Value("url"), secretRefs?.GetValueOrDefault("token"), commands, binder),
+            SettingsControls.McpAddForm => await ConnectAsync(domain, turn, state, "mcp", Value("name"), "bearer-token", Value("url"), secretRefs?.GetValueOrDefault("token"), commands, binder, ParseConfirmationMode(Value("confirmation"))),
             _ => (state, new SettingsActionResult(state.Status)),
         };
     }
@@ -82,7 +82,8 @@ public sealed partial class ConnectionsConnectHelper
 
     private static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ConnectAsync(
         ConnectionsSettingsDomain domain, SettingsTurn turn, SettingsAppState state, string connectorId, string? rawConnectionId,
-        string authMethodId, string? target, string? secretRef, IConnectionCommands? commands, IConnectionSecretBinder? binder)
+        string authMethodId, string? target, string? secretRef, IConnectionCommands? commands, IConnectionSecretBinder? binder,
+        McpConfirmationMode confirmationMode = McpConfirmationMode.Changes)
     {
         if (turn.BrainId is not { Value.Length: > 0 } brain) { return (state, new SettingsActionResult("Brain context is unavailable.")); }
         if (string.IsNullOrWhiteSpace(rawConnectionId)) { return (state, new SettingsActionResult("A connection name is required.")); }
@@ -102,7 +103,7 @@ public sealed partial class ConnectionsConnectHelper
                 return (state with { Connections = refreshed }, new SettingsActionResult(result.Message, NavigateSection: "connections"));
             }
 
-            await ConnectDirectAsync(turn, brain, connectorId, connectionId, authMethodId, target, secretRef, binder);
+            await ConnectDirectAsync(turn, brain, connectorId, connectionId, authMethodId, target, secretRef, binder, confirmationMode);
             var now = await domain.HydrateAsync(turn, state.Connections.ClearDeviceFlow(), state.Connections.ManagedControls);
             var msg = connectorId == "mcp" ? $"Connected MCP server '{connectionId}'." : $"Connected {connectorId}/{connectionId}.";
             return (state with { Connections = now }, new SettingsActionResult(msg, NavigateSection: "connections"));
@@ -117,7 +118,8 @@ public sealed partial class ConnectionsConnectHelper
     }
 
     private static async Task ConnectDirectAsync(
-        SettingsTurn turn, BrainId brain, string connectorId, string connectionId, string authMethodId, string? target, string? secretRef, IConnectionSecretBinder? binder)
+        SettingsTurn turn, BrainId brain, string connectorId, string connectionId, string authMethodId, string? target, string? secretRef, IConnectionSecretBinder? binder,
+        McpConfirmationMode confirmationMode = McpConfirmationMode.Changes)
     {
         var key = ConnectionKeys.For(brain.Value, connectorId, connectionId);
         if (connectorId == "github" && authMethodId == "pat")
@@ -139,7 +141,8 @@ public sealed partial class ConnectionsConnectHelper
                 return;
             }
 
-            await turn.Brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brain, connectionId)).ConnectServer(new McpConnectionConfig(url, connectionId));
+            await turn.Brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brain, connectionId))
+                .ConnectServer(new McpConnectionConfig(url, connectionId, ConfirmationMode: confirmationMode));
             return;
         }
 
@@ -147,4 +150,12 @@ public sealed partial class ConnectionsConnectHelper
         if (string.IsNullOrWhiteSpace(secretRef)) { throw new InvalidOperationException("A credential value is required."); }
         await binder.BindAsync(brain, connectorId, key, authMethodId, secretRef);
     }
+
+    private static McpConfirmationMode ParseConfirmationMode(string? raw) => (raw ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "none" => McpConfirmationMode.None,
+        "session" or "oncepersession" => McpConfirmationMode.OncePerSession,
+        "every" or "everycall" => McpConfirmationMode.EveryCall,
+        _ => McpConfirmationMode.Changes,
+    };
 }

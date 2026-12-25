@@ -121,14 +121,14 @@ public sealed class McpClientPool(
 
     private SoftwareDescriptor ResolveDescriptor(SoftwareId softwareId)
     {
-        if (_compiled.TryGetValue(softwareId, out var compiled))
-        {
-            return compiled;
-        }
-
         if (_registry?.Find(softwareId) is { } discovered)
         {
             return discovered;
+        }
+
+        if (_compiled.TryGetValue(softwareId, out var compiled))
+        {
+            return compiled;
         }
 
         throw new KeyNotFoundException($"Software '{softwareId}' is not registered.");

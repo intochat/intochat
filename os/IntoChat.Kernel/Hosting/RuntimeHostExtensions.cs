@@ -148,6 +148,7 @@ public static class RuntimeHostExtensions
             IntoChat.Capabilities.Http.EgressPolicy.Public);
         builder.Services.TryAddSingleton<IntoChat.Provisioning.Software.ISoftwareRegistry, IntoChat.Provisioning.Software.SoftwareRegistry>();
         builder.Services.TryAddSingleton<IntoChat.Software.ISoftwareWebBundleHost, IntoChat.Provisioning.Software.LocalSoftwareWebBundleHost>();
+        builder.Services.AddKernelSandboxBridge();
         _ = builder.AddKernelCapabilities();
     }
 

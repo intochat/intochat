@@ -7,6 +7,7 @@ RuntimeProtocol.Register(new DefaultJsonTypeInfoResolver());
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddHttpClient(SandboxRemoteBrain.CallbackClientName);
 builder.Services.AddSingleton<KernelUrlPolicy>();
 builder.Services.AddSingleton<SandboxAppHost>();
 builder.Services.AddSingleton<SandboxScriptCompiler>();

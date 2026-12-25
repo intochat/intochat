@@ -14,6 +14,7 @@ using IntoChat.Identity.Edge;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ModelContextProtocol;
 
+using IntoChat.Kernel.Platform;
 using Microsoft.Extensions.Options;
 namespace IntoChat.Kernel.Mcp;
 
@@ -70,6 +71,7 @@ public static class McpHosting
         _ = services.AddMcpServer().WithHttpTransport(options => options.Stateless = true)
             .WithTools<Tools.NeuronTools>(mcpSerializerOptions)
             .WithTools<Tools.SignalTools>(mcpSerializerOptions)
+            .WithTools<Tools.ScreenTools>(mcpSerializerOptions)
             .WithTools<McpCaller>(mcpSerializerOptions);
     }
 
@@ -82,9 +84,17 @@ public static class McpHosting
 
         if (http.RequestServices.GetService<IIdentityClient>() is { } identity)
         {
-            return await identity.BrainExists(brainId).WaitAsync(http.RequestAborted).ConfigureAwait(false)
-                ? null
-                : Results.NotFound();
+            if (await identity.BrainExists(brainId).WaitAsync(http.RequestAborted).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            if (await TryAutoWakeAuthorizedBrainAsync(http, brainId).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            return Results.NotFound();
         }
 
         if (http.RequestServices.GetService<INeuronProxies>() is not { } proxies)
@@ -99,8 +109,27 @@ public static class McpHosting
         }
         catch (InvalidOperationException)
         {
-            return Results.NotFound();
+            return await TryAutoWakeAuthorizedBrainAsync(http, brainId).ConfigureAwait(false)
+                ? null
+                : Results.NotFound();
         }
+    }
+
+    private static async ValueTask<bool> TryAutoWakeAuthorizedBrainAsync(HttpContext http, string brainId)
+    {
+        var session = ResolveSession(http);
+        if (session is null || GuestSurface.Is(session.Caller) || !string.Equals(session.Caller.Brain.Value, brainId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (http.RequestServices.GetService<IHostBrainOpener>() is not { } opener)
+        {
+            return false;
+        }
+
+        _ = await opener.OpenBrainAsync(new BrainId(brainId), http.RequestAborted).ConfigureAwait(false);
+        return true;
     }
 
     private static async ValueTask<object?> EnterMcpAgentAsync(

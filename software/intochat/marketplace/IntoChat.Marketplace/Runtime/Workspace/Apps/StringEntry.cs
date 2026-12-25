@@ -1,6 +1,11 @@
+using Orleans;
+
 namespace IntoChat.Apps;
 
-public sealed record StringEntry(string Name, string Value) : IComparable<StringEntry>
+[GenerateSerializer, Alias("apps.string-entry")]
+public sealed record StringEntry(
+    [property: Id(0)] string Name,
+    [property: Id(1)] string Value) : IComparable<StringEntry>
 {
     public const int MaxTotal = 16 * 1024;
     public const int MaxEntries = 1024;
