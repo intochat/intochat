@@ -1,5 +1,6 @@
 using IntoChat.Knowledge;
 using IntoChat.Knowledge.Contracts;
+using IntoChat.Knowledge.Packs;
 using IntoChat.Modules.AI.Resonance;
 
 namespace IntoChat.Runtime.Hosting;
@@ -22,14 +23,15 @@ internal static class GiScorecardEndpoints
         var arenaHost = http.RequestServices.GetService<KnowledgeArenaHost>();
 
         var snapshot = arenaHost is not null
-            ? BuildSnapshot(await arenaHost.SnapshotAsync(new BrainId(brainId), ct), clock.GetUtcNow())
-            : BuildColdSnapshot(brainId, clock.GetUtcNow());
+            ? BuildSnapshot(await arenaHost.SnapshotAsync(new BrainId(brainId), ct), clock)
+            : BuildColdSnapshot(brainId, clock);
 
         return Results.Json(snapshot, KnowledgeContractsJsonContext.Default.GiScorecardSnapshot);
     }
 
-    private static GiScorecardSnapshot BuildSnapshot(GiReadinessSnapshot readiness, DateTimeOffset nowUtc)
+    private static GiScorecardSnapshot BuildSnapshot(GiReadinessSnapshot readiness, TimeProvider clock)
     {
+        var nowUtc = clock.GetUtcNow();
         var totalTurns = readiness.System1FastPathHits + readiness.System2TeacherEscalations;
         var m4Offload = totalTurns > 0 ? Math.Clamp(readiness.System1OffloadPercent / 100.0, 0.0, 1.0) : 0.0;
         var m5Seconds = Math.Max(0.0, readiness.LastFastPathLatencyMs / 1000.0);
@@ -47,6 +49,9 @@ internal static class GiScorecardEndpoints
 
         var iq = GiScorecardFormula.ComputeCompositeIq(metrics);
         var epoch = new GiEpochRecord("live", nowUtc, iq, metrics);
+        var installedPacks = readiness.PlaybookIds is { Length: > 0 }
+            ? readiness.PlaybookIds
+            : FlagshipKnowledgePackCatalog.GetAllPacks(clock).Select(static p => p.PackId).ToArray();
         return new GiScorecardSnapshot(
             BrainId: readiness.BrainId,
             EpochId: "live",
@@ -57,13 +62,16 @@ internal static class GiScorecardEndpoints
             EdgeCount: readiness.EdgeCount,
             PromotedRuleCount: readiness.PromotedRuleCount,
             Metrics: metrics,
-            History: [epoch]);
+            History: [epoch],
+            InstalledKnowledgePacks: installedPacks);
     }
 
-    private static GiScorecardSnapshot BuildColdSnapshot(string brainId, DateTimeOffset nowUtc)
+    private static GiScorecardSnapshot BuildColdSnapshot(string brainId, TimeProvider clock)
     {
+        var nowUtc = clock.GetUtcNow();
         var metrics = new GiScorecardMetrics(0, 1.0, 0, 0, 0, 0, 0, 0, 0, 0);
         var iq = GiScorecardFormula.ComputeCompositeIq(metrics);
+        var installedPacks = FlagshipKnowledgePackCatalog.GetAllPacks(clock).Select(static p => p.PackId).ToArray();
         return new GiScorecardSnapshot(
             BrainId: brainId,
             EpochId: "cold",
@@ -74,6 +82,7 @@ internal static class GiScorecardEndpoints
             EdgeCount: 0,
             PromotedRuleCount: 0,
             Metrics: metrics,
-            History: [new GiEpochRecord("cold", nowUtc, iq, metrics)]);
+            History: [new GiEpochRecord("cold", nowUtc, iq, metrics)],
+            InstalledKnowledgePacks: installedPacks);
     }
 }

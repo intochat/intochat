@@ -39,10 +39,11 @@ public sealed record GiScorecardSnapshot(
     [property: Id(6)] int EdgeCount,
     [property: Id(7)] int PromotedRuleCount,
     [property: Id(8)] GiScorecardMetrics Metrics,
-    [property: Id(9)] GiEpochRecord[] History)
+    [property: Id(9)] GiEpochRecord[] History,
+    [property: Id(10)] string[]? InstalledKnowledgePacks = null)
 {
     public GiScorecardSnapshot()
-        : this("", "E_0", default, 0, 0, 0, 0, 0, new GiScorecardMetrics(), []) { }
+        : this("", "E_0", default, 0, 0, 0, 0, 0, new GiScorecardMetrics(), [], []) { }
 }
 
 public static class GiScorecardFormula
