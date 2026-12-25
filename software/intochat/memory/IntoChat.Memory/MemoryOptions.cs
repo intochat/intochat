@@ -14,6 +14,12 @@ public sealed class MemoryOptions
     public string? StorageDirectory { get; set; }
 
     public bool RequireVerbatimGrounding { get; set; }
+
+    public string? QdrantEndpoint { get; set; }
+
+    public string? EmbeddingEndpoint { get; set; }
+
+    public string EmbeddingModel { get; set; } = "text-embedding-3-small";
 }
 
 [OptionsValidator]

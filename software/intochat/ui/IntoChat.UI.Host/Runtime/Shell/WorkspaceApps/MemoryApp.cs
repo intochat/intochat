@@ -1,19 +1,23 @@
-using System.Globalization;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Runtime;
-using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.WorkspaceApps;
 
 [Signal("memory.refresh")]
 public sealed partial record MemoryRefreshSignal(string? Scope = null, string? Query = null) : Signal;
 
+[Signal("memory.search")]
+public sealed partial record MemorySearchSignal(string? Value = null) : Signal;
+
 [Signal("memory.remember")]
 public sealed partial record MemoryRememberSignal(string Subject, string Text, string Kind = "fact", string Scope = "owner") : Signal;
+
+[Signal("memory.quick-remember")]
+public sealed partial record MemoryQuickRememberSignal(string? Subject = null, string? Text = null, string? Kind = null) : Signal;
 
 [Signal("memory.edit")]
 public sealed partial record MemoryEditSignal(string MemoryId, string Subject, string Text, string Kind = "fact", string Scope = "owner") : Signal;
@@ -45,8 +49,6 @@ public sealed partial record MemoryAppState(
 [GrainType("app.memory"), Screen("app.memory", Title = "Memory", Icon = "brain", Category = "AI", Dock = 3)]
 public sealed partial class MemoryApp : WorkbenchScreenBase<MemoryAppState>
 {
-    private static readonly string[] Scopes = ["owner", "workspace", "squad"];
-
     [ActivatorUtilitiesConstructor]
     public MemoryApp([PersistentState("app-memory", "brain-state")] IPersistentState<MemoryAppState> state)
         : base(state)
@@ -62,7 +64,9 @@ public sealed partial class MemoryApp : WorkbenchScreenBase<MemoryAppState>
         operations:
         [
             new("refresh", "Refresh memory index and resonance metrics."),
+            new("search", "Filter indexed memories by search query."),
             new("remember", "Store a durable fact, preference, or standing rule."),
+            new("quick-remember", "Quickly store a durable fact or standing rule in the active scope."),
             new("edit", "Replace an existing memory entry with updated text."),
             new("forget", "Delete a memory entry by id."),
         ]);
@@ -71,6 +75,12 @@ public sealed partial class MemoryApp : WorkbenchScreenBase<MemoryAppState>
 
     public View Render() => PreviewView(State);
 
+    protected override async Task OnActivate(CancellationToken cancellationToken)
+    {
+        await base.OnActivate(cancellationToken);
+        await ReloadAsync(State.ActiveScope, State.Query, "Loaded live memory.");
+    }
+
     [On]
     public Task Refresh(MemoryRefreshSignal signal)
     {
@@ -78,6 +88,32 @@ public sealed partial class MemoryApp : WorkbenchScreenBase<MemoryAppState>
         var scope = NormalizeScope(signal.Scope ?? State.ActiveScope);
         var query = signal.Query ?? State.Query;
         return ReloadAsync(scope, query, $"Loaded {scope} memory.");
+    }
+
+    [On]
+    public Task Search(MemorySearchSignal signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        var query = signal.Value?.Trim() ?? string.Empty;
+        var status = string.IsNullOrEmpty(query)
+            ? $"Loaded {State.ActiveScope} memory."
+            : $"Filtered {State.ActiveScope} memory for '{query}'.";
+        return ReloadAsync(State.ActiveScope, query, status);
+    }
+
+    [On]
+    public Task QuickRemember(MemoryQuickRememberSignal signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        var subject = signal.Subject?.Trim() ?? string.Empty;
+        var text = signal.Text?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(subject) || string.IsNullOrEmpty(text))
+        {
+            return Show(State with { Status = "Provide both a subject and text to remember." });
+        }
+
+        var kind = string.IsNullOrWhiteSpace(signal.Kind) ? "fact" : signal.Kind.Trim();
+        return Remember(new MemoryRememberSignal(subject, text, kind, State.ActiveScope));
     }
 
     [On]
@@ -131,16 +167,17 @@ public sealed partial class MemoryApp : WorkbenchScreenBase<MemoryAppState>
 
     private async Task ReloadAsync(string scope, string query, string status)
     {
+        var normalizedQuery = query?.Trim() ?? string.Empty;
         var memory = IsAttached ? TryNeuron<IBrainMemory>(IBrainMemory.DefaultKey) : null;
         var field = IsAttached ? TryNeuron<IResonanceField>(IResonanceField.DefaultKey) : null;
-        var hits = memory is not null ? await memory.SearchMemory(query, limit: 24) : [];
+        var hits = memory is not null ? await memory.SearchMemory(normalizedQuery, limit: 24) : [];
         var snapshot = field is not null ? await field.Snapshot() : new GiReadinessSnapshot();
         var items = hits
             .Select(static h => new MemoryRowItem(h.Id, h.Kind, h.Title, h.Snippet, h.Score))
             .ToArray();
         await Show(new MemoryAppState(
             scope,
-            query,
+            normalizedQuery,
             items,
             snapshot.System1FastPathHits,
             snapshot.PromotedRuleCount,
@@ -149,43 +186,7 @@ public sealed partial class MemoryApp : WorkbenchScreenBase<MemoryAppState>
     }
 
     protected override Node RenderNode(MemoryAppState state)
-    {
-        var rows = state.Items
-            .Select(static i => (IReadOnlyList<string>)[i.Kind, i.Title, i.Snippet, i.Score.ToString("0.00", CultureInfo.InvariantCulture)])
-            .ToArray();
-        return VStack(
-            Space.Md,
-            RenderHeader(state),
-            RenderMetrics(state),
-            RenderScopeSelector(state),
-            new DataTable("Indexed Memories", ["Kind", "Subject", "Snippet", "Score"], rows, From: "Memory"));
-    }
-
-    private static Node RenderHeader(MemoryAppState state) => HStack(
-        Space.Sm,
-        new Heading("Memory", 2, state.Status),
-        new Spacer(0),
-        Kit.Button("Refresh", new MemoryRefreshSignal(state.ActiveScope, state.Query), ButtonVariant.Primary, Icons.RefreshCw, "memory-refresh", small: true));
-
-    private static Node RenderMetrics(MemoryAppState state) => Grid(
-        4,
-        Space.Sm,
-        new MetricTileNode("kpi-memory-indexed", "memory", "Memories Indexed", state.Items.Length.ToString(CultureInfo.InvariantCulture), Delta: state.ActiveScope, DeltaTone: "accent"),
-        new MetricTileNode("kpi-memory-s1", "memory", "System-1 Reflex Hits", state.System1Hits.ToString(CultureInfo.InvariantCulture), Delta: "0-token fast path", DeltaTone: "done"),
-        new MetricTileNode("kpi-memory-rules", "memory", "Promoted Rules", state.PromotedRules.ToString(CultureInfo.InvariantCulture), Delta: "Verified", DeltaTone: "done"),
-        new MetricTileNode("kpi-memory-knots", "memory", "Graph B Knots", state.GraphBKnots.ToString(CultureInfo.InvariantCulture), Delta: "Resonance field", DeltaTone: "neutral"));
-
-    private static Node RenderScopeSelector(MemoryAppState state) => new ActionRowNode(
-        [
-            .. Scopes.Select(s => Kit.Button(
-                s,
-                new MemoryRefreshSignal(s, state.Query),
-                string.Equals(s, state.ActiveScope, StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Ghost,
-                key: $"memory-scope-{s}",
-                small: true))
-        ],
-        MaxVisible: 3,
-        AutomationName: "Memory scope selector");
+        => MemoryAppViewRenderer.Render(state);
 
     private static string NormalizeScope(string? scope) =>
         scope?.Trim().ToLowerInvariant() is "workspace" or "squad" ? scope.Trim().ToLowerInvariant() : "owner";

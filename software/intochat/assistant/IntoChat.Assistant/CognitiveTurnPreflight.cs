@@ -23,7 +23,11 @@ public sealed record CognitivePreflightResult(
     string? FastPathRoute,
     string? FastPathReply,
     double Confidence,
-    string? PlaybookInstructions);
+    string? PlaybookInstructions,
+    string[]? StandingRules = null,
+    string[]? LearnedPreferences = null,
+    string? WorkingScratchpad = null,
+    string[]? NeighborMemorySnippets = null);
 
 public sealed class CognitiveTurnPreflight
 {
@@ -64,17 +68,42 @@ public sealed class CognitiveTurnPreflight
         }
 
         string[] memorySnippets = [];
-        if (request.BrainMemory is not null && !string.IsNullOrWhiteSpace(query))
+        string[] standingRules = [];
+        string[] learnedPreferences = [];
+        string? workingScratchpad = null;
+        string[] neighborSnippets = [];
+
+        if (request.BrainMemory is not null)
         {
-            var memories = await request.BrainMemory
-                .SearchMemory(query, limit: 4, ct: cancellationToken)
+            var activeScope = string.IsNullOrWhiteSpace(request.BrainId) ? "owner" : request.BrainId;
+            var pack = await request.BrainMemory
+                .AssembleTurnPack(query, activeScope: activeScope, limit: Math.Max(4, request.MaxWokenZettels), ct: cancellationToken)
                 .ConfigureAwait(false);
-            if (memories.Length > 0)
+
+            standingRules = pack.StandingRules?.Where(static s => !string.IsNullOrWhiteSpace(s)).ToArray() ?? [];
+            learnedPreferences = pack.LearnedPreferences?.Where(static s => !string.IsNullOrWhiteSpace(s)).ToArray() ?? [];
+            memorySnippets = pack.RecalledLines?.Where(static s => !string.IsNullOrWhiteSpace(s)).ToArray() ?? [];
+
+            var scratchpad = await request.BrainMemory
+                .UpsertWorkingNote("scratchpad", content: null, ct: cancellationToken)
+                .ConfigureAwait(false);
+            workingScratchpad = string.IsNullOrWhiteSpace(scratchpad) ? null : scratchpad;
+
+            if (!string.IsNullOrWhiteSpace(query))
             {
-                memorySnippets = memories
-                    .Select(static m => m.Snippet)
-                    .Where(static c => !string.IsNullOrWhiteSpace(c))
-                    .ToArray();
+                var topHits = await request.BrainMemory
+                    .SearchMemory(query, limit: 1, ct: cancellationToken)
+                    .ConfigureAwait(false);
+                if (topHits.Length > 0 && !string.IsNullOrWhiteSpace(topHits[0].Id))
+                {
+                    var neighbors = await request.BrainMemory
+                        .ExpandMemoryNeighbors(topHits[0].Id, limit: 4, ct: cancellationToken)
+                        .ConfigureAwait(false);
+                    neighborSnippets = neighbors
+                        .Select(static n => n.Snippet)
+                        .Where(static s => !string.IsNullOrWhiteSpace(s))
+                        .ToArray();
+                }
             }
         }
 
@@ -101,6 +130,10 @@ public sealed class CognitiveTurnPreflight
             FastPathRoute: fastPathRoute,
             FastPathReply: fastPathReply,
             Confidence: confidence,
-            PlaybookInstructions: playbook);
+            PlaybookInstructions: playbook,
+            StandingRules: standingRules,
+            LearnedPreferences: learnedPreferences,
+            WorkingScratchpad: workingScratchpad,
+            NeighborMemorySnippets: neighborSnippets);
     }
 }

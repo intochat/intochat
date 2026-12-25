@@ -80,9 +80,12 @@ public sealed partial class BrainMemoryNeuron(
         if (string.IsNullOrWhiteSpace(memoryIdOrRef)) { return null; }
         var access = await AuthorizeReadAsync(requestedScope: null, ct);
         var item = await _store.GetAsync(Id.Brain.Value, memoryIdOrRef.Trim(), access.AllowedScopes, ct);
-        return item is null
-            ? null
-            : new BrainMemoryDetail(item.Id, item.Kind.ToString().ToLowerInvariant(), item.Title, item.Content, [], []);
+        if (item is null) { return null; }
+
+        var (entities, relatedIds) = _store is HybridVectorMemoryStore hybrid
+            ? hybrid.GraphStore.GetLinkedDetails(Id.Brain.Value, item.Id)
+            : ([], []);
+        return new BrainMemoryDetail(item.Id, item.Kind.ToString().ToLowerInvariant(), item.Title, item.Content, entities, relatedIds);
     }
 
     public async Task<string> RememberFactOrRule(
@@ -99,6 +102,7 @@ public sealed partial class BrainMemoryNeuron(
 
         var title = subject.Trim();
         var content = text.Trim();
+        var cid = await TryPutTranscriptAsync($"{title}\n{content}", ct);
         var embedding = await TryEmbedAsync($"{title}\n{content}", ct);
         var item = new MemoryItem(
             Id: Guid.NewGuid().ToString("N"),
@@ -107,7 +111,7 @@ public sealed partial class BrainMemoryNeuron(
             Kind: ParseKind(kind),
             Title: title,
             Content: content,
-            InformationCid: null,
+            InformationCid: cid,
             Importance: Math.Clamp(importance, 1, 10),
             OccurredAt: _clock.GetUtcNow(),
             Embedding: embedding);

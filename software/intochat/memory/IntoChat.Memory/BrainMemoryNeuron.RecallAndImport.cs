@@ -16,6 +16,24 @@ public sealed partial class BrainMemoryNeuron
         if (seed is null) { return []; }
 
         var bounded = Math.Clamp(limit <= 0 ? 6 : limit, 1, 24);
+        if (_store is HybridVectorMemoryStore hybrid)
+        {
+            var graphNeighbors = hybrid.GraphStore.TraverseNeighbors(Id.Brain.Value, [seed.Id], maxHops: 2, limit: bounded * 2);
+            var hits = new List<BrainMemoryHit>(bounded);
+            foreach (var neighbor in graphNeighbors)
+            {
+                var item = await _store.GetAsync(Id.Brain.Value, neighbor.MemoryId, access.AllowedScopes, ct);
+                if (item is null) { continue; }
+                hits.Add(ToHit(new MemorySearchResult(item, neighbor.Weight)));
+                if (hits.Count >= bounded) { break; }
+            }
+
+            if (hits.Count > 0)
+            {
+                return hits.ToArray();
+            }
+        }
+
         var queryVec = seed.Embedding ?? await TryEmbedAsync($"{seed.Title}\n{seed.Content}", ct);
         var results = await _store.SearchAsync(new MemorySearchQuery(
             BrainId: Id.Brain.Value,

@@ -6,8 +6,9 @@ namespace IntoChat.Memory;
 
 internal sealed class HybridVectorMemoryStore : IMemoryStore
 {
-    private readonly IRelateGraphs? _relateGraphs;
     private readonly IMemoryEmbedder? _embedder;
+    private readonly QdrantMemoryVectorIndex? _qdrantIndex;
+    private readonly ZettelkastenGraphStore _graphStore;
     private readonly MemoryOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly HybridMemoryPersistence _persistence;
@@ -17,15 +18,20 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
         IRelateGraphs? relateGraphs = null,
         IMemoryEmbedder? embedder = null,
         IOptions<MemoryOptions>? options = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        QdrantMemoryVectorIndex? qdrantIndex = null,
+        ZettelkastenGraphStore? graphStore = null)
     {
-        _relateGraphs = relateGraphs;
         _embedder = embedder;
         _options = options?.Value ?? new MemoryOptions();
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _qdrantIndex = qdrantIndex ?? (string.IsNullOrWhiteSpace(_options.QdrantEndpoint) ? null : new QdrantMemoryVectorIndex(options));
+        _graphStore = graphStore ?? new ZettelkastenGraphStore(relateGraphs, options);
         _persistence = new HybridMemoryPersistence(_options.StorageDirectory);
         LoadPersistedItems();
     }
+
+    internal ZettelkastenGraphStore GraphStore => _graphStore;
 
     public async Task<string> UpsertAsync(MemoryItem item, CancellationToken ct = default)
     {
@@ -40,7 +46,24 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
         _items[(stored.BrainId, stored.Id)] = stored;
 
         await _persistence.SaveSnapshotAsync(_items.Values, ct);
-        await TrySyncRelateNodeAsync(stored, ct);
+
+        var brainItems = _items.Values
+            .Where(i => string.Equals(i.BrainId, stored.BrainId, StringComparison.Ordinal))
+            .ToArray();
+        var superseded = await _graphStore.IndexAsync(stored, brainItems, ct);
+
+        if (_qdrantIndex is { IsEnabled: true } && embedding is not null)
+        {
+            _ = await _qdrantIndex.UpsertPointerAsync(stored.BrainId, stored.Id, stored.ScopeId, stored.Kind, active: true, embedding, ct);
+            foreach (var oldId in superseded)
+            {
+                if (_items.TryGetValue((stored.BrainId, oldId), out var oldItem) && oldItem.Embedding is not null)
+                {
+                    _ = await _qdrantIndex.UpsertPointerAsync(oldItem.BrainId, oldItem.Id, oldItem.ScopeId, oldItem.Kind, active: false, oldItem.Embedding, ct);
+                }
+            }
+        }
+
         return stored.Id;
     }
 
@@ -53,7 +76,12 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
         }
 
         await _persistence.SaveSnapshotAsync(_items.Values, ct);
-        await TryDeleteRelateNodeAsync(brainId, memoryId, ct);
+        await _graphStore.DeleteAsync(brainId, memoryId, ct);
+        if (_qdrantIndex is { IsEnabled: true })
+        {
+            _ = await _qdrantIndex.DeletePointerAsync(brainId, memoryId, ct);
+        }
+
         return true;
     }
 
@@ -70,7 +98,7 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
             : Task.FromResult<MemoryItem?>(null);
     }
 
-    public Task<MemorySearchResult[]> SearchAsync(MemorySearchQuery query, CancellationToken ct = default)
+    public async Task<MemorySearchResult[]> SearchAsync(MemorySearchQuery query, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(query);
         ct.ThrowIfCancellationRequested();
@@ -80,8 +108,44 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
         var queryVec = query.QueryEmbedding is { Length: DeterministicMemoryEmbedder.Dimensions } qv ? qv : null;
         var limit = Math.Clamp(query.Limit, 1, 64);
 
-        var ranked = HybridMemoryRanker.Rank(candidates, tokens, queryVec, _timeProvider.GetUtcNow(), limit);
-        return Task.FromResult(ranked);
+        Dictionary<string, double>? qdrantScores = null;
+        if (_qdrantIndex is { IsEnabled: true } && queryVec is not null)
+        {
+            var hits = await _qdrantIndex.SearchPointersAsync(query.BrainId, query.AllowedScopes, queryVec, limit * 2, includeInactive: false, ct);
+            if (hits.Length > 0)
+            {
+                qdrantScores = new Dictionary<string, double>(StringComparer.Ordinal);
+                foreach (var hit in hits)
+                {
+                    qdrantScores[hit.MemoryId] = hit.Score;
+                }
+            }
+        }
+
+        var seedIds = CollectSeedIds(candidates, tokens, qdrantScores);
+        Dictionary<string, double>? graphNeighborScores = null;
+        if (seedIds.Count > 0)
+        {
+            var neighbors = _graphStore.TraverseNeighbors(query.BrainId, seedIds, maxHops: 2, limit: limit * 2);
+            if (neighbors.Length > 0)
+            {
+                graphNeighborScores = new Dictionary<string, double>(StringComparer.Ordinal);
+                foreach (var n in neighbors)
+                {
+                    graphNeighborScores[n.MemoryId] = n.Weight;
+                }
+            }
+        }
+
+        return HybridMemoryRanker.Rank(
+            candidates,
+            tokens,
+            queryVec,
+            _timeProvider.GetUtcNow(),
+            limit,
+            isActive: id => _graphStore.IsActive(query.BrainId, id),
+            qdrantScores: qdrantScores,
+            graphNeighborScores: graphNeighborScores);
     }
 
     public Task<MemoryItem[]> ListByKindAsync(
@@ -91,7 +155,8 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
         var results = _items.Values
             .Where(i => string.Equals(i.BrainId, brainId, StringComparison.Ordinal)
                 && i.Kind == kind
-                && IsScopeAllowed(i.ScopeId, allowedScopes))
+                && IsScopeAllowed(i.ScopeId, allowedScopes)
+                && _graphStore.IsActive(brainId, i.Id))
             .OrderByDescending(static i => i.Importance)
             .ThenByDescending(static i => i.OccurredAt)
             .Take(Math.Clamp(limit, 1, 128))
@@ -125,32 +190,30 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
         return DeterministicMemoryEmbedder.Embed(text);
     }
 
-    private async Task TrySyncRelateNodeAsync(MemoryItem item, CancellationToken ct)
+    private static List<string> CollectSeedIds(
+        MemoryItem[] candidates,
+        string[] tokens,
+        Dictionary<string, double>? qdrantScores)
     {
-        if (_relateGraphs is null || string.IsNullOrWhiteSpace(item.BrainId)) { return; }
-        var graph = _relateGraphs.For(new BrainId(item.BrainId));
-        if (!graph.IsAvailable) { return; }
-
-        var props = new Dictionary<string, object?>(StringComparer.Ordinal)
+        var seeds = new HashSet<string>(StringComparer.Ordinal);
+        if (qdrantScores is not null)
         {
-            ["scopeId"] = item.ScopeId,
-            ["kind"] = item.Kind.ToString(),
-            ["title"] = item.Title,
-            ["importance"] = item.Importance,
-        };
-        _ = await graph.UpsertNodeAsync("MemoryItem", "memoryId", item.Id, props, ct);
-    }
+            foreach (var id in qdrantScores.Keys) { seeds.Add(id); }
+        }
 
-    private async Task TryDeleteRelateNodeAsync(string brainId, string memoryId, CancellationToken ct)
-    {
-        if (_relateGraphs is null || string.IsNullOrWhiteSpace(brainId)) { return; }
-        var graph = _relateGraphs.For(new BrainId(brainId));
-        if (!graph.IsAvailable) { return; }
+        if (tokens.Length > 0)
+        {
+            foreach (var item in candidates)
+            {
+                if (tokens.Any(t => item.Title.Contains(t, StringComparison.OrdinalIgnoreCase)
+                        || item.Content.Contains(t, StringComparison.OrdinalIgnoreCase)))
+                {
+                    seeds.Add(item.Id);
+                }
+            }
+        }
 
-        await graph.QueryAsync(
-            "MATCH (n:MemoryItem {memoryId: $memoryId}) DETACH DELETE n",
-            new Dictionary<string, object?>(StringComparer.Ordinal) { ["memoryId"] = memoryId },
-            ct);
+        return seeds.Take(16).ToList();
     }
 
     private static bool MatchesFilters(MemoryItem item, MemorySearchQuery query)

@@ -13,13 +13,20 @@ internal static class HybridMemoryRanker
         string[] tokens,
         float[]? queryVec,
         DateTimeOffset nowUtc,
-        int limit)
+        int limit,
+        Func<string, bool>? isActive = null,
+        IReadOnlyDictionary<string, double>? qdrantScores = null,
+        IReadOnlyDictionary<string, double>? graphNeighborScores = null)
     {
-        if (candidates.Count == 0) { return []; }
+        var activeCandidates = isActive is null
+            ? candidates
+            : candidates.Where(i => isActive(i.Id)).ToArray();
+
+        if (activeCandidates.Count == 0) { return []; }
 
         if (tokens.Length == 0 && queryVec is null)
         {
-            return candidates
+            return activeCandidates
                 .OrderByDescending(static i => i.Importance)
                 .ThenByDescending(static i => i.OccurredAt)
                 .Take(limit)
@@ -29,25 +36,34 @@ internal static class HybridMemoryRanker
 
         if (tokens.Length == 0 && queryVec is not null)
         {
-            return RankPureVector(candidates, queryVec, limit);
+            return RankPureVector(activeCandidates, queryVec, qdrantScores, limit);
         }
 
-        return RankHybridRrf(candidates, tokens, queryVec, nowUtc, limit);
+        return RankHybridRrf(activeCandidates, tokens, queryVec, nowUtc, limit, qdrantScores, graphNeighborScores);
     }
 
     private static MemorySearchResult[] RankPureVector(
         IReadOnlyList<MemoryItem> candidates,
         float[] queryVec,
+        IReadOnlyDictionary<string, double>? qdrantScores,
         int limit)
     {
         var matches = new List<MemorySearchResult>();
         foreach (var item in candidates)
         {
-            if (item.Embedding is not { Length: DeterministicMemoryEmbedder.Dimensions }) { continue; }
-            var cosine = Math.Clamp((double)TensorPrimitives.CosineSimilarity(queryVec, item.Embedding), 0.0, 1.0);
-            if (cosine >= PureCosineThreshold)
+            var score = 0.0;
+            if (qdrantScores is not null && qdrantScores.TryGetValue(item.Id, out var qScore))
             {
-                matches.Add(new MemorySearchResult(item, cosine));
+                score = Math.Clamp(qScore, 0.0, 1.0);
+            }
+            else if (item.Embedding is { Length: DeterministicMemoryEmbedder.Dimensions })
+            {
+                score = Math.Clamp((double)TensorPrimitives.CosineSimilarity(queryVec, item.Embedding), 0.0, 1.0);
+            }
+
+            if (score >= PureCosineThreshold)
+            {
+                matches.Add(new MemorySearchResult(item, score));
             }
         }
 
@@ -59,11 +75,13 @@ internal static class HybridMemoryRanker
         string[] tokens,
         float[]? queryVec,
         DateTimeOffset nowUtc,
-        int limit)
+        int limit,
+        IReadOnlyDictionary<string, double>? qdrantScores,
+        IReadOnlyDictionary<string, double>? graphNeighborScores)
     {
-        var vectorRanks = BuildVectorRanks(candidates, queryVec);
+        var vectorRanks = BuildVectorRanks(candidates, queryVec, qdrantScores);
         var lexicalRanks = BuildLexicalRanks(candidates, tokens);
-        var neighborRanks = BuildNeighborRanks(candidates, vectorRanks, lexicalRanks);
+        var neighborRanks = BuildNeighborRanks(candidates, vectorRanks, lexicalRanks, graphNeighborScores);
 
         var matches = new List<MemorySearchResult>();
         foreach (var item in candidates)
@@ -79,16 +97,27 @@ internal static class HybridMemoryRanker
         return OrderAndTake(matches, limit);
     }
 
-    private static Dictionary<string, int> BuildVectorRanks(IReadOnlyList<MemoryItem> candidates, float[]? queryVec)
+    private static Dictionary<string, int> BuildVectorRanks(
+        IReadOnlyList<MemoryItem> candidates,
+        float[]? queryVec,
+        IReadOnlyDictionary<string, double>? qdrantScores)
     {
-        if (queryVec is null) { return []; }
+        if (queryVec is null && (qdrantScores is null || qdrantScores.Count == 0)) { return []; }
 
         var scored = new List<(string Id, double Score)>();
         foreach (var item in candidates)
         {
-            if (item.Embedding is not { Length: DeterministicMemoryEmbedder.Dimensions }) { continue; }
-            var cosine = Math.Clamp((double)TensorPrimitives.CosineSimilarity(queryVec, item.Embedding), 0.0, 1.0);
-            if (cosine >= PureCosineThreshold) { scored.Add((item.Id, cosine)); }
+            double score = 0.0;
+            if (qdrantScores is not null && qdrantScores.TryGetValue(item.Id, out var qScore))
+            {
+                score = Math.Clamp(qScore, 0.0, 1.0);
+            }
+            else if (queryVec is not null && item.Embedding is { Length: DeterministicMemoryEmbedder.Dimensions })
+            {
+                score = Math.Clamp((double)TensorPrimitives.CosineSimilarity(queryVec, item.Embedding), 0.0, 1.0);
+            }
+
+            if (score >= PureCosineThreshold) { scored.Add((item.Id, score)); }
         }
 
         return ToRankMap(scored);
@@ -109,16 +138,20 @@ internal static class HybridMemoryRanker
     private static Dictionary<string, int> BuildNeighborRanks(
         IReadOnlyList<MemoryItem> candidates,
         Dictionary<string, int> vectorRanks,
-        Dictionary<string, int> lexicalRanks)
+        Dictionary<string, int> lexicalRanks,
+        IReadOnlyDictionary<string, double>? graphNeighborScores)
     {
         var seeds = candidates.Where(i => vectorRanks.ContainsKey(i.Id) || lexicalRanks.ContainsKey(i.Id)).ToList();
-        if (seeds.Count == 0) { return []; }
-
         var scored = new List<(string Id, double Score)>();
         foreach (var item in candidates)
         {
-            var links = CountZettelkastenLinks(item, seeds);
-            if (links > 0) { scored.Add((item.Id, links)); }
+            var score = seeds.Count > 0 ? CountZettelkastenLinks(item, seeds) : 0.0;
+            if (graphNeighborScores is not null && graphNeighborScores.TryGetValue(item.Id, out var graphScore))
+            {
+                score += graphScore * 2.0;
+            }
+
+            if (score > 0.0) { scored.Add((item.Id, score)); }
         }
 
         return ToRankMap(scored);
