@@ -10,6 +10,10 @@ public sealed class MemoryOptions
 
     [Range(100, 32_000)]
     public int MaxTurnSummaryLength { get; set; } = 1_200;
+
+    public string? StorageDirectory { get; set; }
+
+    public bool RequireVerbatimGrounding { get; set; }
 }
 
 [OptionsValidator]
