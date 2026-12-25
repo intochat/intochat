@@ -6,17 +6,31 @@ public sealed class ResonanceContextProvider : AIContextProvider
 {
     private readonly CognitivePreflightResult? _preflight;
     private readonly CapabilityGapAdvisory? _advisory;
+    private readonly ContextBudgetAllocator _allocator;
+    private readonly IReadOnlyList<ConversationTurn>? _history;
+    private readonly string? _rollingSummary;
     private readonly string? _staticInstructions;
 
+    public ContextAllocationReport? LastReport { get; private set; }
+
     public ResonanceContextProvider(string? staticInstructions)
-        => _staticInstructions = string.IsNullOrWhiteSpace(staticInstructions) ? null : staticInstructions;
+    {
+        _staticInstructions = string.IsNullOrWhiteSpace(staticInstructions) ? null : staticInstructions;
+        _allocator = new ContextBudgetAllocator();
+    }
 
     public ResonanceContextProvider(
         CognitivePreflightResult preflight,
-        CapabilityGapAdvisory? advisory = null)
+        CapabilityGapAdvisory? advisory = null,
+        ContextBudgetAllocator? allocator = null,
+        IReadOnlyList<ConversationTurn>? history = null,
+        string? rollingSummary = null)
     {
         _preflight = preflight ?? throw new ArgumentNullException(nameof(preflight));
         _advisory = advisory;
+        _allocator = allocator ?? new ContextBudgetAllocator();
+        _history = history;
+        _rollingSummary = rollingSummary;
     }
 
     public string? BuildInstructions()
@@ -26,23 +40,19 @@ public sealed class ResonanceContextProvider : AIContextProvider
             return _staticInstructions;
         }
 
-        var parts = new List<string>(3);
-        if (!string.IsNullOrWhiteSpace(_preflight.PlaybookInstructions))
-        {
-            parts.Add("Resonant Knowledge:\n" + _preflight.PlaybookInstructions);
-        }
+        var allocation = _allocator.Allocate(new ContextBudgetInput(
+            StandingRules: _preflight.StandingRules,
+            LearnedPreferences: _preflight.LearnedPreferences,
+            WorkingScratchpad: _preflight.WorkingScratchpad,
+            ZettelMemories: _preflight.MemorySnippets,
+            NeighborMemories: _preflight.NeighborMemorySnippets,
+            ResonantKnowledge: _preflight.PlaybookInstructions,
+            CapabilityAdvisory: _advisory is { HasGap: true } ? _advisory.Guidance : null,
+            ConversationTurns: _history,
+            ExistingRollingSummary: _rollingSummary));
 
-        if (_preflight.MemorySnippets.Length > 0)
-        {
-            parts.Add("Relevant Memory:\n- " + string.Join("\n- ", _preflight.MemorySnippets));
-        }
-
-        if (_advisory is { HasGap: true, Guidance: not null })
-        {
-            parts.Add("Capability Advisory:\n" + _advisory.Guidance);
-        }
-
-        return parts.Count == 0 ? null : string.Join("\n\n", parts);
+        LastReport = allocation.Report;
+        return allocation.Instructions;
     }
 
     protected override ValueTask<AIContext> ProvideAIContextAsync(

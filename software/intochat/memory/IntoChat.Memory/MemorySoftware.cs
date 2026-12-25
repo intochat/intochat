@@ -41,7 +41,9 @@ public sealed class MemorySoftware : ISoftware<MemoryOptions, MemoryOptionsValid
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.TryAddSingleton<IMemoryScopeAuthorizer, LatticeMemoryScopeAuthorizer>();
-        services.TryAddSingleton<IMemoryEmbedder, DeterministicMemoryEmbedder>();
+        services.TryAddSingleton<IMemoryEmbedder, SemanticProcrustesEmbedder>();
+        services.TryAddSingleton<QdrantMemoryVectorIndex>();
+        services.TryAddSingleton<ZettelkastenGraphStore>();
         services.TryAddSingleton<IMemoryStore, HybridVectorMemoryStore>();
     }
 }

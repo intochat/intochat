@@ -45,6 +45,7 @@ public sealed class AssistantTurnPipeline
     private readonly ISoftwareMcpToolProvider? _mcpTools;
     private readonly IGrainSignalSink? _signalSink;
     private readonly IServiceProvider? _services;
+    private readonly TurnZettelExtractor _zettelExtractor = new();
 
     public AssistantTurnPipeline(
         CognitiveTurnPreflight preflight,
@@ -125,9 +126,11 @@ public sealed class AssistantTurnPipeline
         }
 
         var turnId = Guid.NewGuid().ToString("N");
+        var replyText = fullReply.ToString();
+        await CaptureSettledTurnAsync(request, turnId, replyText, cancellationToken).ConfigureAwait(false);
         await AssistantTurnExecution.PublishCompletedAsync(
-            _signalSink, turnId, request.BrainId, fullReply.ToString(), toolsCalled, cancellationToken).ConfigureAwait(false);
-        yield return new AssistantTurnEvent(replyId, "completed", fullReply.ToString(), modelId);
+            _signalSink, turnId, request.BrainId, replyText, toolsCalled, cancellationToken).ConfigureAwait(false);
+        yield return new AssistantTurnEvent(replyId, "completed", replyText, modelId);
     }
 
     public async Task<ResonanceTurnResult> ExecuteTurnAsync(
@@ -148,6 +151,7 @@ public sealed class AssistantTurnPipeline
 
         sw.Stop();
         var turnId = Guid.NewGuid().ToString("N");
+        await CaptureSettledTurnAsync(request, turnId, replyText, cancellationToken).ConfigureAwait(false);
         await AssistantTurnExecution.PublishCompletedAsync(
             _signalSink, turnId, request.BrainId, replyText, toolsCalled, cancellationToken).ConfigureAwait(false);
 
@@ -202,40 +206,42 @@ public sealed class AssistantTurnPipeline
     }
 
     private static async Task<(string ReplyText, string? ModelId, bool UsedFastPath, string[] ToolsCalled)> ExecuteFallbackAsync(
-        ResonanceTurnRequest request,
-        CognitivePreflightResult preflightResult,
-        AssistantOptions opts,
-        CancellationToken cancellationToken)
+        ResonanceTurnRequest request, CognitivePreflightResult preflightResult, AssistantOptions opts, CancellationToken ct)
     {
         var replyText = AssistantTurnExecution.BuildFallbackReply(request, preflightResult, opts, out var modelId, out var usedFastPath);
         if (request.Conversation is not null && !string.IsNullOrWhiteSpace(replyText))
         {
-            var replyId = await request.Conversation.BeginReplyAsync("assistant", ct: cancellationToken).ConfigureAwait(false);
-            await request.Conversation.StreamDeltaAsync(replyId, replyText, cancellationToken).ConfigureAwait(false);
-            await request.Conversation.CompleteReplyAsync(replyId, cancellationToken).ConfigureAwait(false);
+            var replyId = await request.Conversation.BeginReplyAsync("assistant", ct: ct).ConfigureAwait(false);
+            await request.Conversation.StreamDeltaAsync(replyId, replyText, ct).ConfigureAwait(false);
+            await request.Conversation.CompleteReplyAsync(replyId, ct).ConfigureAwait(false);
         }
 
         return (replyText, modelId, usedFastPath, []);
     }
 
-    private Task<CognitivePreflightResult> PreparePreflightAsync(
-        ResonanceTurnRequest request, AssistantOptions opts, CancellationToken cancellationToken)
+    private Task CaptureSettledTurnAsync(ResonanceTurnRequest request, string turnId, string replyText, CancellationToken ct)
+    {
+        var memory = ResolveMemory(request);
+        if (memory is null) { return Task.CompletedTask; }
+        var scope = string.IsNullOrWhiteSpace(request.BrainId) ? "owner" : request.BrainId;
+        var conversationId = request.EnvironmentAnchor ?? "conversations/main";
+        return _zettelExtractor.CaptureAsync(memory, new TurnZettelCaptureRequest(conversationId, turnId, "assistant", request.Prompt, replyText, scope), ct);
+    }
+
+    private IBrainMemory? ResolveMemory(ResonanceTurnRequest request)
+        => request.BrainMemory ?? TryResolveNeuron<IBrainMemory>(
+            new NeuronId(new BrainId(string.IsNullOrWhiteSpace(request.BrainId) ? "owner" : request.BrainId), IBrainMemory.NeuronType, IBrainMemory.DefaultKey));
+
+    private Task<CognitivePreflightResult> PreparePreflightAsync(ResonanceTurnRequest request, AssistantOptions opts, CancellationToken ct)
     {
         var brainId = new BrainId(string.IsNullOrWhiteSpace(request.BrainId) ? "owner" : request.BrainId);
-        var resonance = request.ResonanceField
-            ?? TryResolveNeuron<IResonanceField>(new NeuronId(brainId, "ai.resonance", IResonanceField.DefaultKey));
-        var memory = request.BrainMemory
-            ?? TryResolveNeuron<IBrainMemory>(new NeuronId(brainId, IBrainMemory.NeuronType, IBrainMemory.DefaultKey));
-
+        var resonance = request.ResonanceField ?? TryResolveNeuron<IResonanceField>(new NeuronId(brainId, "ai.resonance", IResonanceField.DefaultKey));
         return _preflight.PrepareAsync(
-            new CognitivePreflightRequest(
-                request.BrainId, request.Prompt, request.EnvironmentAnchor, resonance, memory, request.BehaviorHost,
+            new CognitivePreflightRequest(request.BrainId, request.Prompt, request.EnvironmentAnchor, resonance, ResolveMemory(request), request.BehaviorHost,
                 opts.SystemOneConfidenceThreshold, opts.MaxWokenZettels),
-            cancellationToken);
+            ct);
     }
 
     private TContract? TryResolveNeuron<TContract>(NeuronId id) where TContract : class
-        => _services is not null && ContractGrainBridge.TryResolve(_services, typeof(TContract), id, out var resolved) && resolved is TContract typed
-            ? typed
-            : null;
+        => _services is not null && ContractGrainBridge.TryResolve(_services, typeof(TContract), id, out var resolved) && resolved is TContract typed ? typed : null;
 }
