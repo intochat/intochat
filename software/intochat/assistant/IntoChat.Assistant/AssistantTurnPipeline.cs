@@ -44,6 +44,7 @@ public sealed class AssistantTurnPipeline
     private readonly ISoftwareContractDispatcher? _contractDispatcher;
     private readonly ISoftwareMcpToolProvider? _mcpTools;
     private readonly IGrainSignalSink? _signalSink;
+    private readonly IServiceProvider? _services;
 
     public AssistantTurnPipeline(
         CognitiveTurnPreflight preflight,
@@ -52,7 +53,8 @@ public sealed class AssistantTurnPipeline
         TimeProvider? time = null,
         ISoftwareContractDispatcher? contractDispatcher = null,
         IGrainSignalSink? signalSink = null,
-        ISoftwareMcpToolProvider? mcpTools = null)
+        ISoftwareMcpToolProvider? mcpTools = null,
+        IServiceProvider? services = null)
     {
         _preflight = preflight ?? throw new ArgumentNullException(nameof(preflight));
         _advisor = advisor ?? throw new ArgumentNullException(nameof(advisor));
@@ -61,6 +63,7 @@ public sealed class AssistantTurnPipeline
         _contractDispatcher = contractDispatcher;
         _signalSink = signalSink;
         _mcpTools = mcpTools;
+        _services = services;
     }
 
     public async IAsyncEnumerable<AssistantTurnEvent> StreamTurnAsync(
@@ -216,18 +219,23 @@ public sealed class AssistantTurnPipeline
     }
 
     private Task<CognitivePreflightResult> PreparePreflightAsync(
-        ResonanceTurnRequest request,
-        AssistantOptions opts,
-        CancellationToken cancellationToken)
-        => _preflight.PrepareAsync(
+        ResonanceTurnRequest request, AssistantOptions opts, CancellationToken cancellationToken)
+    {
+        var brainId = new BrainId(string.IsNullOrWhiteSpace(request.BrainId) ? "owner" : request.BrainId);
+        var resonance = request.ResonanceField
+            ?? TryResolveNeuron<IResonanceField>(new NeuronId(brainId, "ai.resonance", IResonanceField.DefaultKey));
+        var memory = request.BrainMemory
+            ?? TryResolveNeuron<IBrainMemory>(new NeuronId(brainId, IBrainMemory.NeuronType, IBrainMemory.DefaultKey));
+
+        return _preflight.PrepareAsync(
             new CognitivePreflightRequest(
-                BrainId: request.BrainId,
-                Query: request.Prompt,
-                EnvironmentAnchor: request.EnvironmentAnchor,
-                ResonanceField: request.ResonanceField,
-                BrainMemory: request.BrainMemory,
-                BehaviorHost: request.BehaviorHost,
-                SystemOneThreshold: opts.SystemOneConfidenceThreshold,
-                MaxWokenZettels: opts.MaxWokenZettels),
+                request.BrainId, request.Prompt, request.EnvironmentAnchor, resonance, memory, request.BehaviorHost,
+                opts.SystemOneConfidenceThreshold, opts.MaxWokenZettels),
             cancellationToken);
+    }
+
+    private TContract? TryResolveNeuron<TContract>(NeuronId id) where TContract : class
+        => _services is not null && ContractGrainBridge.TryResolve(_services, typeof(TContract), id, out var resolved) && resolved is TContract typed
+            ? typed
+            : null;
 }

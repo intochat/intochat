@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
+using IntoChat.Modules.AI.Resonance;
 
 namespace IntoChat.Modules.AI.Agents;
 
@@ -10,7 +11,11 @@ public sealed record AgentAskRequest(
     [property: Id(6)] string? ResponseSchemaJson = null, [property: Id(7)] string? Model = null, [property: Id(8)] int MaxSteps = 8);
 
 [GenerateSerializer, Alias("ai.ask-result")]
-public sealed record AgentAskResult([property: Id(0)] string Answer, [property: Id(1)] string? ModelId = null, [property: Id(2)] string[]? ToolsCalled = null);
+public sealed record AgentAskResult(
+    [property: Id(0)] string Answer,
+    [property: Id(1)] string? ModelId = null,
+    [property: Id(2)] string[]? ToolsCalled = null,
+    [property: Id(3)] GiTurnReceipt? Receipt = null);
 
 [GenerateSerializer, Immutable, Alias("assistant.turn-event")]
 public sealed record AssistantTurnEvent(

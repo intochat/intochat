@@ -13,6 +13,7 @@ internal static class BuiltInSuiteDescriptors
         Suite("intochat", "tasks", "Tasks", "Personal and agent task tracking workspace.", SoftwareCategory.App),
         Suite("intochat", "calculator", "Calculator", "Expression evaluator and scientific calculator.", SoftwareCategory.App),
         Suite("intochat", "files", "Files", "Workspace file browser and previewer.", SoftwareCategory.App),
+        Suite("intochat", "memory", "Memory", "Inspect indexed memories, scopes, promoted rules, and Graph B metrics.", SoftwareCategory.App),
         Suite("sqlite", "sqlite", "SQLite", "Embedded relational database engine.", SoftwareCategory.Storage),
         Suite("clickhouse", "clickhouse", "ClickHouse", "Columnar OLAP analytics database.", SoftwareCategory.Storage),
         Suite("searxng", "searxng", "SearXNG", "Privacy-respecting metasearch engine.", SoftwareCategory.Network),

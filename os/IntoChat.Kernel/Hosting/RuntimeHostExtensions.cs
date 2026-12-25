@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.BrainHost.Kernel;
+using IntoChat.Capabilities.Cas;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Host.Client;
 using IntoChat.Host.Configuration;
@@ -214,6 +215,10 @@ public static class RuntimeHostExtensions
         builder.Services.TryAddSingleton<IMasterKeyCustody>(provider => new ConfiguredMasterKeyCustody(
             System.Text.Encoding.UTF8.GetBytes(provider.GetRequiredService<IOptions<MasterKeyOptions>>().Value.MasterKey)));
         _ = builder.Services.AddGrpc(static options => options.Interceptors.Add<BrainCallInterceptor>());
+        builder.Services.TryAddSingleton<INeuronContractSearch>(NeuronTypeSearch.Create);
+        builder.Services.TryAddSingleton<IFastCdcInformationStore>(static sp => new FileSystemFastCdcInformationStore(
+            Path.Combine(sp.GetRequiredService<IOptions<OsBrainStoreOptions>>().Value.Directory, "cas"),
+            sp.GetRequiredService<TimeProvider>()));
         builder.Services.TryAddSingleton<IntoChat.Host.Http.Surface.NeuronSurface>();
         builder.Services.TryAddSingleton<IntoChat.Contracts.ISoftwareContractDispatcher, IntoChat.Host.Http.Surface.NeuronSurfaceContractDispatcher>();
         _ = builder.Services.AddKernelBrainRelayTransport();
