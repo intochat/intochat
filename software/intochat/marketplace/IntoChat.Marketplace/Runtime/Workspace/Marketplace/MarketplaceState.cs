@@ -9,4 +9,5 @@ internal sealed record MarketplaceState
     [Id(2)] public PublicProfileMetadata[]? PublicProfiles { get; init; }
     [Id(3)] public SkillIndexEntry[]? Skills { get; init; }
     [Id(4)] public KnowledgePackManifest[]? KnowledgePacks { get; init; }
+    [Id(5)] public MarketplaceSourceDescriptor[]? Sources { get; init; }
 }

@@ -12,6 +12,7 @@ public sealed partial class MarketplaceApp
         var (installedIds, inhibitedIds, installedPackCids) = await LoadSkillInstallStatesAsync(basis);
         var apps = await TryReadAppsAsync(basis.Apps ?? []);
         var (packs, packScores) = await TryReadRankedKnowledgePacksAsync(basis.KnowledgePacks ?? []);
+        var sources = await TryReadSourcesAsync(basis.Sources ?? []);
 
         return basis with
         {
@@ -22,6 +23,7 @@ public sealed partial class MarketplaceApp
             KnowledgePacks = packs,
             KnowledgePackTrustScores = packScores,
             InstalledKnowledgePackCids = installedPackCids,
+            Sources = sources,
         };
     }
 
@@ -83,8 +85,29 @@ public sealed partial class MarketplaceApp
         if (packs.Length == 0) { return ([], []); }
         var preTrust = new double[packs.Length];
         Array.Fill(preTrust, 1.0 / packs.Length);
-        var ranked = RankKnowledgePacksByTrust(packs, [], [], new HashSet<int>(), preTrust);
+        TrustEdge[] positiveEdges = packs.Length >= 3
+            ? [.. BuiltInKnowledgePacksAndPresets.DefaultPositiveTrustEdges.Select(static e => new TrustEdge(e.SourceIndex, e.TargetIndex, e.Weight))]
+            : [];
+        var ranked = RankKnowledgePacksByTrust(packs, positiveEdges, [], new HashSet<int>(), preTrust);
         return ([.. ranked.Select(static r => r.Pack)], [.. ranked.Select(static r => r.TrustScore)]);
+    }
+
+    private async Task<MarketplaceSourceDescriptor[]> TryReadSourcesAsync(MarketplaceSourceDescriptor[] fallback)
+    {
+        if (MarketplaceDirectory is { } dir)
+        {
+            try
+            {
+                var listed = await dir.ListSources();
+                if (listed is { Length: > 0 }) { return listed; }
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                LogOptionalSkipped(_logger, error, "ListSources");
+            }
+        }
+
+        return fallback is { Length: > 0 } ? fallback : BuiltInKnowledgePacksAndPresets.DefaultSources;
     }
 
     private async Task<GalleryEntry[]> TryReadAppsAsync(GalleryEntry[] fallback)

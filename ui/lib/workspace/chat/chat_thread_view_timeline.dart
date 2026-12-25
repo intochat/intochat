@@ -7,6 +7,13 @@ extension _ChatThreadViewTimeline on _ChatThreadViewState {
         title: embed.title,
         subtitle: embed.subtitle,
         payloadJson: embed.payloadJson,
+        onOpenSecureCredentialWindow: () => showSecureCredentialWindow(
+          context,
+          title: embed.title,
+          serviceName: embed.subtitle,
+          onSeal: (secret) async =>
+              'secret://vault/${embed.targetId ?? embed.title}',
+        ),
         onInstallApp: widget.onInstallSkillEmbed == null
             ? null
             : () => widget.onInstallSkillEmbed!(embed),

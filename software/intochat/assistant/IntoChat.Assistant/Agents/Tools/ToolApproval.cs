@@ -10,6 +10,9 @@ internal static class ToolApproval
     private static readonly TimeSpan ApprovalTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan SessionTrustTtl = TimeSpan.FromMinutes(30);
     private static readonly ConcurrentDictionary<string, DateTimeOffset> TrustedConversations = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, byte> AlwaysAllowedTools = new(StringComparer.OrdinalIgnoreCase);
+
+    public static readonly string[] ThreeApprovalOptions = ["Allow once", "Allow session", "Always allow"];
 
     public static AITool WithApprovalIfNeeded(AIFunction tool, bool readOnly, bool requireApprovalForWrites)
     {
@@ -36,20 +39,22 @@ internal static class ToolApproval
         return new ChatMessage(ChatRole.User, [request.CreateResponse(approved)]);
     }
 
-    public static void GrantSessionTrust(string conversationKey)
+    public static void GrantSessionTrust(string conversationKey, TimeProvider? timeProvider = null)
     {
         if (!string.IsNullOrWhiteSpace(conversationKey))
         {
-            TrustedConversations[conversationKey.Trim()] = DateTimeOffset.UtcNow.Add(SessionTrustTtl);
+            var clock = timeProvider ?? TimeProvider.System;
+            TrustedConversations[conversationKey.Trim()] = clock.GetUtcNow().Add(SessionTrustTtl);
         }
     }
 
-    public static bool HasSessionTrust(string? conversationKey)
+    public static bool HasSessionTrust(string? conversationKey, TimeProvider? timeProvider = null)
     {
         if (string.IsNullOrWhiteSpace(conversationKey)) { return false; }
         var key = conversationKey.Trim();
         if (!TrustedConversations.TryGetValue(key, out var expiresAt)) { return false; }
-        if (expiresAt > DateTimeOffset.UtcNow) { return true; }
+        var clock = timeProvider ?? TimeProvider.System;
+        if (expiresAt > clock.GetUtcNow()) { return true; }
         _ = TrustedConversations.TryRemove(key, out _);
         return false;
     }
@@ -62,16 +67,47 @@ internal static class ToolApproval
         }
     }
 
+    public static void GrantAlwaysAllow(string conversationKey, string toolName)
+    {
+        if (TryBuildAlwaysAllowKey(conversationKey, toolName, out var key))
+        {
+            AlwaysAllowedTools[key] = 1;
+        }
+    }
+
+    public static bool HasAlwaysAllow(string? conversationKey, string? toolName)
+        => TryBuildAlwaysAllowKey(conversationKey, toolName, out var key) && AlwaysAllowedTools.ContainsKey(key);
+
+    public static void RevokeAlwaysAllow(string conversationKey, string toolName)
+    {
+        if (TryBuildAlwaysAllowKey(conversationKey, toolName, out var key))
+        {
+            _ = AlwaysAllowedTools.TryRemove(key, out _);
+        }
+    }
+
+    private static bool TryBuildAlwaysAllowKey(string? conversationKey, string? toolName, out string key)
+    {
+        if (string.IsNullOrWhiteSpace(conversationKey) || string.IsNullOrWhiteSpace(toolName))
+        {
+            key = string.Empty;
+            return false;
+        }
+
+        key = $"{conversationKey.Trim()}::{toolName.Trim()}";
+        return true;
+    }
+
     public static bool IsReadOnlyShellCommand(string? command)
         => ToolApprovalGuards.IsReadOnlyShellCommand(command);
 
     public static string? EvaluateHardGuard(AIFunction function, AIFunctionArguments? arguments)
         => ToolApprovalGuards.EvaluateHardGuard(function.Name, ReadCommandArgument(arguments), ReadStringArgument(arguments, "path"));
 
-    public static bool RequiresTierTwoApproval(AIFunction function, AIFunctionArguments? arguments, string? conversationKey)
+    public static bool RequiresTierTwoApproval(AIFunction function, AIFunctionArguments? arguments, string? conversationKey, TimeProvider? timeProvider = null)
     {
         if (EvaluateHardGuard(function, arguments) is not null) { return true; }
-        if (HasSessionTrust(conversationKey)) { return false; }
+        if (HasAlwaysAllow(conversationKey, function.Name) || HasSessionTrust(conversationKey, timeProvider)) { return false; }
         var name = function.Name;
         if (name is "fs_write" or "fs_edit") { return true; }
         if (name is "os_shell_run" or "windows_console_run")
@@ -88,8 +124,8 @@ internal static class ToolApproval
         if (ResolveConfirmations(services, new BrainId(brainId)) is not { } confirmations || services?.GetService<IBrain>() is not { } brain) { return false; }
         var hardGuardReason = ToolApprovalGuards.EvaluateHardGuard(call.Name, ReadCommandArgument(arguments), ReadStringArgument(arguments, "path"));
         string[] options = hardGuardReason is not null
-            ? ["Approve once"]
-            : ["Approve once", "Approve for session (this workspace)"];
+            ? ["Allow once"]
+            : ThreeApprovalOptions;
         var body = hardGuardReason is not null
             ? $"{BuildTierTwoSummary(call.Name, arguments)}\n\n[Hard Guard] {hardGuardReason}"
             : BuildTierTwoSummary(call.Name, arguments);
@@ -99,7 +135,12 @@ internal static class ToolApproval
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
         var result = await ConfirmationAwaiter.ConfirmAsync(brain, confirmations, plan, linkedCts.Token).ConfigureAwait(false);
         var approved = result.Approved;
-        if (approved && hardGuardReason is null && result.SelectedOption == 1) { GrantSessionTrust(conversationKey); }
+        if (approved && hardGuardReason is null)
+        {
+            if (result.SelectedOption == 1) { GrantSessionTrust(conversationKey, clock); }
+            else if (result.SelectedOption == 2) { GrantAlwaysAllow(conversationKey, call.Name); }
+        }
+
         return approved;
     }
 

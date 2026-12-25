@@ -14,4 +14,6 @@ namespace IntoChat.Modules.Apps;
 [JsonSerializable(typeof(PostPage))]
 [JsonSerializable(typeof(AppTile))]
 [JsonSerializable(typeof(AppTile[]))]
+[JsonSerializable(typeof(MarketplaceSourceDescriptor))]
+[JsonSerializable(typeof(MarketplaceSourceDescriptor[]))]
 public sealed partial class CatalogContractsJson : JsonSerializerContext;

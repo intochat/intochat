@@ -34,6 +34,7 @@ import 'skill_bundle_card.dart';
 import 'slash_command_composer.dart';
 import 'spaces_client.dart';
 import 'vibe_a2ui_helper.dart';
+import '../vault/secure_credential_window.dart';
 
 part 'chat_thread_view_actions.dart';
 part 'chat_thread_view_composer.dart';

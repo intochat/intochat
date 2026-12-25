@@ -5,6 +5,11 @@ namespace IntoChat.Apps.Marketplace;
 
 public sealed partial class MarketplaceApp
 {
+    public ISoftwareAllowancePolicy? AllowancePolicy { get; set; }
+
+    private ISoftwareAllowancePolicy? ResolveAllowancePolicy()
+        => AllowancePolicy ?? (GrainContext is not null ? ServiceProvider.GetService(typeof(ISoftwareAllowancePolicy)) as ISoftwareAllowancePolicy : null);
+
     [PersonOnly("Installing a knowledge pack requires a signed-in person.")]
     [On]
     public Task InstallKnowledgePack(MarketplaceInstallKnowledgePack request)
@@ -45,6 +50,8 @@ public sealed partial class MarketplaceApp
             ? sel
             : (MarketplaceDirectory is { } dir ? await dir.ReadKnowledgePack(cid) : null);
         if (pack is null) { return State with { Error = $"Knowledge pack '{cid}' was not found." }; }
+        if (ResolveAllowancePolicy() is { } policy && !policy.Allows(pack.Name, pack.SchemaVersion))
+        { return State with { Error = $"Knowledge pack '{pack.Name}' ({pack.SchemaVersion}) is not permitted by the organization's software allowance policy." }; }
         if (string.IsNullOrWhiteSpace(pack.CsrBinaryDigest.Value) || pack.PublisherSignature is not { Length: > 0 })
         { return State with { Error = $"Knowledge pack '{pack.Name}' is missing digest or signature." }; }
         var nextCids = (State.InstalledKnowledgePackCids ?? [])

@@ -56,6 +56,7 @@ internal static class MarketplaceCatalogItemBuilders
     {
         var q = state.SearchQuery?.Trim() ?? string.Empty;
         var installed = new HashSet<string>(state.InstalledKnowledgePackCids ?? [], StringComparer.OrdinalIgnoreCase);
+        var trustByCid = BuildTrustScoreMap(state);
         var filtered = packs.Where(p => CatalogAdapters.ContainsAny(q, p.Name, p.PackCid.Value, p.PublisherBrainId.Value, p.SchemaVersion)).ToArray();
         var group = $"Knowledge Packs ({filtered.Length})";
         foreach (var pack in filtered)
@@ -63,8 +64,29 @@ internal static class MarketplaceCatalogItemBuilders
             var id = $"marketplace:pack:{pack.PackCid.Value}";
             if (!seen.Add(id)) { continue; }
             var badge = installed.Contains(pack.PackCid.Value) ? "Installed" : $"v{pack.SchemaVersion}";
-            items.Add(new ListBoxItem(id, pack.Name, $"{pack.NodeCount} nodes · {pack.EdgeCount} edges · @{pack.PublisherBrainId.Value}", group, "network", badge, installed.Contains(pack.PackCid.Value) ? "done" : "neutral"));
+            var trustSuffix = trustByCid.TryGetValue(pack.PackCid.Value, out var score) ? $" · Trust {score:0.00}" : string.Empty;
+            items.Add(new ListBoxItem(id, pack.Name, $"{pack.NodeCount} nodes · {pack.EdgeCount} edges{trustSuffix} · @{pack.PublisherBrainId.Value}", group, "network", badge, installed.Contains(pack.PackCid.Value) ? "done" : "neutral"));
         }
+    }
+
+    private static Dictionary<string, double> BuildTrustScoreMap(MarketplaceAppState state)
+    {
+        var map = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        if (state.KnowledgePacks is not { Length: > 0 } packs || state.KnowledgePackTrustScores is not { Length: > 0 } scores)
+        {
+            return map;
+        }
+
+        var count = Math.Min(packs.Length, scores.Length);
+        for (var i = 0; i < count; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(packs[i]?.PackCid.Value))
+            {
+                map[packs[i].PackCid.Value] = scores[i];
+            }
+        }
+
+        return map;
     }
 
     private static void AppendFilteredSkills(
@@ -87,6 +109,7 @@ internal static class MarketplaceCatalogItemBuilders
         "micro-model" => s.CompiledHeadCount > 0,
         "reactive" => s.CompiledHeadCount <= 0 && s.ScriptCount > 0,
         "playbook" => s.CompiledHeadCount <= 0 && s.ScriptCount == 0,
+        "preset" => string.Equals(s.Category, "Preset", StringComparison.OrdinalIgnoreCase),
         _ => true,
     };
 
@@ -110,6 +133,8 @@ internal static class MarketplaceCatalogItemBuilders
     private static Node RenderKnowledgePackDetail(KnowledgePackManifest pack, MarketplaceAppState state)
     {
         var isInstalled = (state.InstalledKnowledgePackCids ?? []).Any(c => string.Equals(c, pack.PackCid.Value, StringComparison.OrdinalIgnoreCase));
+        var trustByCid = BuildTrustScoreMap(state);
+        var trustDisplay = trustByCid.TryGetValue(pack.PackCid.Value, out var score) ? score.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) : "N/A";
         var cta = isInstalled
             ? Kit.Button("Uninstall", new MarketplaceUninstallKnowledgePack(pack.PackCid.Value), ButtonVariant.DangerSecondary, "trash-2", $"marketplace:uninstall-pack:{pack.PackCid.Value}", small: true)
             : Kit.Button("Install", new MarketplaceInstallKnowledgePack(pack.PackCid.Value), ButtonVariant.Primary, "download", $"marketplace:install-pack:{pack.PackCid.Value}", small: true);
@@ -122,6 +147,7 @@ internal static class MarketplaceCatalogItemBuilders
                     ["Pack CID", CatalogAdapters.ShortSha(pack.PackCid.Value)],
                     ["CSR Digest", CatalogAdapters.ShortSha(pack.CsrBinaryDigest.Value)],
                     ["Graph Size", $"{pack.NodeCount} nodes · {pack.EdgeCount} edges"],
+                    ["EigenTrust", trustDisplay],
                 ]),
                 cta
             ]));

@@ -13,6 +13,7 @@ internal static class MarketplaceViewRenderer
         var masterNodes = new List<Node>
         {
             BuildSearchNode(state),
+            BuildSourcesStrip(state.Sources),
             BuildTabsNode(state, apps.Length, packs.Length, skills.Length),
         };
         if (string.Equals(NormalizeActiveTab(state.Tab), "skills", StringComparison.Ordinal))
@@ -47,8 +48,20 @@ internal static class MarketplaceViewRenderer
         "reactive" => "reactive",
         "micro-model" or "micromodel" => "micro-model",
         "playbook" => "playbook",
+        "preset" or "presets" => "preset",
         _ => "all",
     };
+
+    private static Node BuildSourcesStrip(MarketplaceSourceDescriptor[]? sources)
+    {
+        var names = sources is { Length: > 0 }
+            ? sources.Where(static s => s.Enabled).Select(static s => s.DisplayName).ToArray()
+            : ["Local", "Private", "Official Store (BDD Verified)"];
+        var label = names.Length > 0
+            ? $"Sources: {string.Join(" · ", names)}"
+            : "Sources: Local · Private · Official Store (BDD Verified)";
+        return new Text(label);
+    }
 
     private static Node BuildSearchNode(MarketplaceAppState state)
         => (Field("Search", FieldKind.Search, "Search apps, knowledge packs, and skills…", "marketplace:search") with { Value = state.SearchQuery }).SendsOnChange(new MarketplaceSearch());
@@ -60,7 +73,7 @@ internal static class MarketplaceViewRenderer
             Space.Xs,
             TabPill("apps", $"Apps ({appsCount})", active),
             TabPill("knowledge packs", $"Knowledge Packs ({packsCount})", active),
-            TabPill("skills", $"Skills ({skillsCount})", active));
+            TabPill("skills", $"Skills & Presets ({skillsCount})", active));
     }
 
     private static Node BuildSkillFilterRow(string? currentFilter)
@@ -71,7 +84,8 @@ internal static class MarketplaceViewRenderer
             FilterPill("all", "All", active),
             FilterPill("reactive", "Reactive", active),
             FilterPill("micro-model", "Micro-Model", active),
-            FilterPill("playbook", "Playbook", active));
+            FilterPill("playbook", "Playbook", active),
+            FilterPill("preset", "Presets", active));
     }
 
     private static Node TabPill(string id, string label, string active)
