@@ -41,4 +41,7 @@ namespace IntoChat.Knowledge.Contracts;
 [JsonSerializable(typeof(CombinatorialRecipe))]
 [JsonSerializable(typeof(PortableKnowledgeScript))]
 [JsonSerializable(typeof(PortableKnowledgeGraph))]
+[JsonSerializable(typeof(GiScorecardMetrics))]
+[JsonSerializable(typeof(GiEpochRecord))]
+[JsonSerializable(typeof(GiScorecardSnapshot))]
 public sealed partial class KnowledgeContractsJsonContext : JsonSerializerContext;
