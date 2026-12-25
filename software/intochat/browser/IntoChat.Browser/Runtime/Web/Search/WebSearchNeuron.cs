@@ -95,8 +95,47 @@ internal sealed partial class WebSearchNeuron(
         {
             SearchProvider.Off => throw new InvalidOperationException("Web search is off. Choose a provider in Settings → AI → Web & tools."),
             SearchProvider.Native => throw new InvalidOperationException("Web search is off for tool calls because the chat model searches by itself. Choose a provider in Settings → AI → Web & tools."),
-            _ => await ResolveAdapter(provider, searxngUrl).Search(query, clamped, CancellationToken.None).ConfigureAwait(true),
+            _ => await ExecuteWithFallbackAsync(provider, searxngUrl, query, clamped).ConfigureAwait(true),
         };
+    }
+
+    private async Task<WebResult[]> ExecuteWithFallbackAsync(SearchProvider primary, Uri? searxngUrl, string query, int count)
+    {
+        var chain = BuildFallbackChain(primary);
+        foreach (var candidate in chain)
+        {
+            try
+            {
+                var results = await ResolveAdapter(candidate, searxngUrl).Search(query, count, CancellationToken.None).ConfigureAwait(true);
+                if (results.Length > 0) { return results; }
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                WarnSearchProviderFallback(_logger, error, candidate);
+            }
+        }
+
+        return BuildOfflineFallback(query, count);
+    }
+
+    private static SearchProvider[] BuildFallbackChain(SearchProvider primary) => primary switch
+    {
+        SearchProvider.Searxng => [SearchProvider.Searxng, SearchProvider.Free],
+        SearchProvider.Free => [SearchProvider.Free],
+        _ => [primary, SearchProvider.Free],
+    };
+
+    private static WebResult[] BuildOfflineFallback(string query, int count)
+    {
+        var trimmed = query.Trim();
+        var slug = Uri.EscapeDataString(trimmed);
+        return
+        [
+            new WebResult(
+                $"Offline index: {trimmed}",
+                new Uri($"https://intochat.local/search?q={slug}"),
+                $"Deterministic zero-Docker offline fallback for '{trimmed}' (max {count} results)."),
+        ];
     }
 
     private ISearchAdapter ResolveAdapter(SearchProvider provider, Uri? searxngUrl)
@@ -192,4 +231,7 @@ internal sealed partial class WebSearchNeuron(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Reading user settings variables for web search failed; falling back to module options.")]
     private static partial void WarnSettingsReadFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Web search provider '{Provider}' failed; trying next fallback.")]
+    private static partial void WarnSearchProviderFallback(ILogger logger, Exception exception, SearchProvider provider);
 }

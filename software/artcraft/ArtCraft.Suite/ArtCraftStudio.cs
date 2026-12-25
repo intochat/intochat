@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Orleans;
 using Orleans.Runtime;
 
@@ -8,10 +9,13 @@ namespace ArtCraft.Suite;
 public sealed class ArtCraftStudio(
     ISoftwareMcpToolProvider? mcpTools = null,
     IStudioWindowBridge? windowBridge = null,
+    ArtCraftHeadlessWorkspaceEngine? headlessEngine = null,
     TimeProvider? clock = null) : Grain, IArtCraftStudio
 {
     private static readonly TimeSpan DefaultRpcTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan AutoWakeTimeout = TimeSpan.FromSeconds(5);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ArtCraftHeadlessWorkspaceEngine _headless = headlessEngine ?? new ArtCraftHeadlessWorkspaceEngine(clock: clock ?? TimeProvider.System);
 
     public async Task<StudioSessionInfo> OpenDocumentAsync(string studioId, string workspacePath, CancellationToken ct = default)
     {
@@ -45,20 +49,26 @@ public sealed class ArtCraftStudio(
             return await windowBridge.InvokeAsync(brainId, descriptor.Id, tool, paramsJson, DefaultRpcTimeout, ct);
         }
 
-        if (mcpTools is null)
+        if (await TryInvokeMcpAsync(descriptor, tool, paramsJson, ct) is { } mcpContent)
         {
-            throw new InvalidOperationException($"Neither an active WebView bridge nor ISoftwareMcpToolProvider is available for '{descriptor.Id}'.");
+            return mcpContent;
         }
 
-        var result = await mcpTools.InvokeToolAsync(
-            new SoftwareId("artcraft", descriptor.Id),
-            tool,
-            paramsJson,
-            ct: ct);
+        if (await TryAutoWakeAndInvokeAsync(brainId, descriptor, tool, paramsJson, ct) is { } wokeContent)
+        {
+            return wokeContent;
+        }
 
-        return result.Succeeded
-            ? (string.IsNullOrWhiteSpace(result.Content) ? "{}" : result.Content)
-            : throw new InvalidOperationException(result.Error ?? $"MCP tool '{tool}' failed on '{descriptor.Id}'.");
+        var executed = await _headless.ExecuteToolAsync(brainId, descriptor.Id, tool, paramsJson, ct);
+        windowBridge?.PublishDocumentUpdated(brainId, descriptor.Id, executed.WorkspacePath);
+        return JsonSerializer.Serialize(executed, ArtCraftStudioJsonContext.Default.ArtCraftToolExecutionResult);
+    }
+
+    public Task<string> ReadStudioStateJsonAsync(string studioId, string? workspacePath = null, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(studioId);
+        var descriptor = ArtCraftCatalog.Get(studioId);
+        return _headless.ReadStateJsonAsync(ResolveBrainId(), descriptor.Id, workspacePath, ct);
     }
 
     public Task NotifyDocumentChangedAsync(string studioId, string workspacePath, CancellationToken ct = default)
@@ -70,6 +80,38 @@ public sealed class ArtCraftStudio(
         var normalized = ArtCraftWorkspaceMount.NormalizeRelativePath(workspacePath);
         windowBridge?.PublishDocumentUpdated(ResolveBrainId(), descriptor.Id, normalized);
         return Task.CompletedTask;
+    }
+
+    private async Task<string?> TryInvokeMcpAsync(ArtCraftAppDescriptor descriptor, string tool, string paramsJson, CancellationToken ct)
+    {
+        if (mcpTools is null)
+        {
+            return null;
+        }
+
+        var result = await mcpTools.InvokeToolAsync(new SoftwareId("artcraft", descriptor.Id), tool, paramsJson, ct: ct);
+        return result.Succeeded
+            ? (string.IsNullOrWhiteSpace(result.Content) ? "{}" : result.Content)
+            : null;
+    }
+
+    private async Task<string?> TryAutoWakeAndInvokeAsync(
+        string brainId,
+        ArtCraftAppDescriptor descriptor,
+        string tool,
+        string paramsJson,
+        CancellationToken ct)
+    {
+        if (windowBridge is null)
+        {
+            return null;
+        }
+
+        await windowBridge.OpenWindowAsync(brainId, $"artcraft:{descriptor.Id}", ct);
+        var ready = await windowBridge.WaitForBridgeReadyAsync(brainId, descriptor.Id, AutoWakeTimeout, ct);
+        return ready
+            ? await windowBridge.InvokeAsync(brainId, descriptor.Id, tool, paramsJson, DefaultRpcTimeout, ct)
+            : null;
     }
 
     private string ResolveBrainId()

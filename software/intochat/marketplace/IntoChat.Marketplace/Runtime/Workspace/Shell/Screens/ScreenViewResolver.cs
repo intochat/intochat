@@ -65,7 +65,19 @@ internal static partial class ScreenViewResolver
         INeuronProxies brain, NeuronId screenId, ILogger? log, string logMessage, CancellationToken ct = default, IHostedNeuronTypes? hostedNeurons = null)
     {
         if (!AreRequiredSlotsHosted(screenId, hostedNeurons)) { return null; }
-        try { return await brain.Get<IScreen>(screenId).Read().WaitAsync(ct); }
+        try
+        {
+            var screen = brain.Get<IScreen>(screenId);
+            var pub = await screen.Read().WaitAsync(ct);
+            pub ??= await screen.Open().WaitAsync(ct);
+            if (pub is null)
+            {
+                var appPrefix = screenId.Type.StartsWith("app.", StringComparison.Ordinal) ? screenId.Type["app.".Length..] : screenId.Type;
+                await screen.Request($"{appPrefix}.open", ScreenTreeNavigator.EmptyObject).WaitAsync(ct);
+                pub = await screen.Read().WaitAsync(ct);
+            }
+            return pub;
+        }
         catch (Exception error) when (error is InvalidOperationException or BindingException or ArgumentException)
         {
             if (log is not null) { WarnScreenReadFailed(log, error, logMessage); }

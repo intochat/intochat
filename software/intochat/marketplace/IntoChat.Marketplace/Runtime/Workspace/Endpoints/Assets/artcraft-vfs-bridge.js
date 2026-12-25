@@ -10,6 +10,10 @@
       const recentsUrl = brain
         ? '/brains/' + encodeURIComponent(brain) + '/studios/' + encodeURIComponent(appId) + '/recents'
         : null;
+      const stateUrl = brain
+        ? '/brains/' + encodeURIComponent(brain) + '/studios/' + encodeURIComponent(appId) + '/state'
+        : null;
+      let liveState = null;
       const mimeTypeFor = (fileName) => {
         const lower = (fileName || '').toLowerCase();
         if (lower.endsWith('.svg')) return 'image/svg+xml';
@@ -58,7 +62,16 @@
           }
           return activeDocument;
         },
-        getState: () => ({ appId, title, activeDocument, wasmReady: Boolean(window.wasmBindings) }),
+        getState: () => ({ appId, title, activeDocument, wasmReady: Boolean(window.wasmBindings), liveState }),
+        fetchLiveState: async () => {
+          if (!stateUrl) return null;
+          const query = activeDocument ? ('?doc=' + encodeURIComponent(activeDocument)) : '';
+          const res = await fetch(stateUrl + query);
+          if (!res.ok) return null;
+          liveState = await res.json();
+          window.dispatchEvent(new CustomEvent('artcraft:state-updated', { detail: { appId, activeDocument, state: liveState } }));
+          return liveState;
+        },
         listRecents: async () => {
           if (!recentsUrl) return { recents: [], workspaceFiles: [], items: [] };
           const res = await fetch(recentsUrl);
@@ -219,6 +232,7 @@
       window.artcraftStudio = bridge;
       notifyBridgeReady();
       connectLoopbackRpc();
+      bridge.fetchLiveState().catch(() => {});
       window.addEventListener('message', (event) => {
         const data = event && event.data;
         if (!data || typeof data !== 'object') return;
@@ -276,8 +290,9 @@
               }
               const bytes = await bridge.loadArtifactBytes(activeDocument);
               const dropped = bytes && window.__artcraftHandlesReload !== true ? dispatchSyntheticDrop(bytes, activeDocument) : false;
+              const nextState = await bridge.fetchLiveState().catch(() => null);
               window.dispatchEvent(new CustomEvent('artcraft:document-reloaded', {
-                detail: { appId, activeDocument, revision: payload.revision, byteLength: bytes ? bytes.byteLength : 0, dropped }
+                detail: { appId, activeDocument, revision: payload.revision, byteLength: bytes ? bytes.byteLength : 0, dropped, state: nextState }
               }));
             } catch (_) {}
           });

@@ -11,7 +11,7 @@ public sealed class ArtCraftSuiteSoftware : ISoftware
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         Title = "ArtCraft Studio Suite",
-        Description = "All 17 ArtCraft creative & spreadsheet studios (GridCraft, FigCraft, PhotoCraft, FilmCraft, etc.) exposed as separate OS apps and MCP tool servers.",
+        Description = "All 18 ArtCraft creative, CAD & spreadsheet studios (GridCraft, FigCraft, PhotoCraft, FilmCraft, Sculta, etc.) exposed as separate OS apps and MCP tool servers.",
         Isolation = SoftwareIsolation.OsNativeSandbox,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(ArtCraftSuiteSoftware),
@@ -51,6 +51,7 @@ public sealed class ArtCraftSuiteSoftware : ISoftware
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.AddSingleton(sp => new ArtCraftHeadlessWorkspaceEngine(clock: sp.GetService<TimeProvider>()));
         foreach (var descriptor in AllStudioDescriptors)
         {
             services.AddSingleton(descriptor);

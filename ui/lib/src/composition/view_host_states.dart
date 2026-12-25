@@ -37,15 +37,22 @@ extension _ViewHostSurfacesExtension on _ViewHostState {
   }
 
   Widget _buildWebBrowser(WebBrowserPayload payload, NeuronAction? action) =>
-      Center(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            payload.title.isEmpty ? payload.uri : payload.title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
+      _WebBrowserSurfaceCard(
+        title: payload.title.isEmpty ? payload.uri : payload.title,
+        uri: payload.uri,
+        onReload: _reload,
+        onOpen: action == null
+            ? null
+            : () => unawaited(
+                action(
+                  ActAction(
+                    neuron: widget.name,
+                    target: 'web-browser',
+                    signal: 'open',
+                    value: payload.uri,
+                  ),
+                ),
+              ),
       );
 }
 
@@ -203,6 +210,102 @@ class _ViewportUnavailableCard extends StatelessWidget {
                 onPressed: onReload,
                 icon: const Icon(Icons.refresh, size: 16),
                 label: const Text('Reload'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WebBrowserSurfaceCard extends StatelessWidget {
+  const _WebBrowserSurfaceCard({
+    required this.title,
+    required this.uri,
+    required this.onReload,
+    this.onOpen,
+  });
+
+  final String title;
+  final String uri;
+  final VoidCallback onReload;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Container(
+          margin: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.public, size: 20, color: colors.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (uri.isNotEmpty && title != uri) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    uri,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: onReload,
+                    icon: const Icon(Icons.refresh, size: 16),
+                    label: const Text('Reload'),
+                  ),
+                  if (onOpen != null) ...[
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      onPressed: onOpen,
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                      label: const Text('Open'),
+                    ),
+                  ],
+                ],
               ),
             ],
           ),

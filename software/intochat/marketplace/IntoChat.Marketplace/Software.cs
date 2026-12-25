@@ -51,6 +51,7 @@ public sealed class MarketplacePackage : ISoftware
         services.TryAddSingleton(FeatureCatalog.From);
         services.TryAddSingleton<IHostedAppTypes>(static sp => sp.GetRequiredService<FeatureCatalog>());
         services.TryAddSingleton<FeatureLoader>();
+        BuiltInSuiteDescriptors.Register(services);
         if (IBehaviorScriptCompiler.TestDefault is { } testCompiler)
         {
             services.TryAddSingleton<IBehaviorScriptCompiler>(testCompiler);

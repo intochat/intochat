@@ -52,6 +52,8 @@ internal static partial class ArtCraftWebEndpoints
             MarkBridgeReadyAsync(brain, studioId, context, ct)).WithOrder(-100);
         endpoints.MapGet("/brains/{brain}/studios/{studioId}/bridge-ready", static (string brain, string studioId, HttpContext context) =>
             GetBridgeReady(brain, studioId, context)).WithOrder(-100);
+        endpoints.MapGet("/brains/{brain}/studios/{studioId}/state", static (string brain, string studioId, HttpContext context, CancellationToken ct) =>
+            GetStudioStateAsync(brain, studioId, context, ct)).WithOrder(-100);
         endpoints.MapGet("/brains/{brain}/studios/{studioId}/rpc", AcceptStudioLoopbackRpcAsync).WithOrder(-100);
     }
 
