@@ -7,8 +7,10 @@ import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
+import 'chat_trust_posture_badge.dart';
 
 export 'chat_incoming_call_banner.dart';
+export 'chat_trust_posture_badge.dart';
 
 class ChatThreadHeaderBar extends StatelessWidget {
   const ChatThreadHeaderBar({
@@ -35,6 +37,8 @@ class ChatThreadHeaderBar extends StatelessWidget {
     this.canArchive = false,
     this.canLeave = false,
     this.onMenuAction,
+    this.trustPosture,
+    this.showInoRoomOnlyChip = false,
   });
 
   final String title;
@@ -59,6 +63,8 @@ class ChatThreadHeaderBar extends StatelessWidget {
   final bool canArchive;
   final bool canLeave;
   final ValueChanged<String>? onMenuAction;
+  final String? trustPosture;
+  final bool showInoRoomOnlyChip;
 
   @override
   Widget build(BuildContext context) {
@@ -141,6 +147,14 @@ class ChatThreadHeaderBar extends StatelessWidget {
                   ],
                 ),
               ),
+              if (!isCompact) ...[
+                const SizedBox(width: 8),
+                ChatTrustPostureBadge(
+                  trustPosture: trustPosture,
+                  isInoThread: isInoThread,
+                  showInoRoomOnlyChip: showInoRoomOnlyChip,
+                ),
+              ],
               if (needsResponse) ...[
                 SizedBox(width: isUltraCompact ? 4 : 8),
                 Tooltip(

@@ -108,6 +108,7 @@
     <ProjectReference Include="../../software/google/drive/IntoChat.Connector.GoogleDrive/IntoChat.Connector.GoogleDrive.csproj" />
     <ProjectReference Include="../../software/zaneris/passenger/Zaneris.Passenger/Zaneris.Passenger.csproj" />
     <ProjectReference Include="../../software/intochat/browser/IntoChat.Browser/IntoChat.Browser.csproj" />
+    <ProjectReference Include="../../software/intochat/calls/IntoChat.Calls/IntoChat.Calls.csproj" />
     <ProjectReference Include="../../software/intochat/cloud/IntoChat.Cloud.Connector/IntoChat.Cloud.Connector.csproj" />
     <ProjectReference Include="../../software/github/github/IntoChat.Connector.GitHub/IntoChat.Connector.GitHub.csproj" />
     <ProjectReference Include="../../software/linear/linear/IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />

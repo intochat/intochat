@@ -1,3 +1,13 @@
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.AI.Calls.Application;
+using IntoChat.Modules.AI.Calls.Infrastructure;
+using IntoChat.Modules.AI.Calls.Presentation;
+using IntoChat.Modules.AI.Voice;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 namespace IntoChat.Calls;
 
 [SoftwarePackage("intochat", "calls", "1.0.0")]
@@ -5,6 +15,8 @@ public sealed class CallsSoftware : ISoftware
 {
     public static SoftwareDescriptor Descriptor => new(new SoftwareId("intochat", "calls"), "1.0.0")
     {
+        SoftwareType = typeof(CallsSoftware),
+        ConfigureServicesAction = ConfigureServices,
         Title = "IntoChat Calls",
         Description = "Audio/video rooms over IntoChat Cloud RTC, P2P Mesh, or optional LiveKit, emitting CallStarted, SpeechTranscribed, and CallEnded signals.",
         Category = SoftwareCategory.App,
@@ -14,10 +26,49 @@ public sealed class CallsSoftware : ISoftware
         Hosting = new SoftwareHosting(
             ResourceName: "calls",
             ExplicitStart: true,
-            OptionsSection: "IntoChatOS:Modules:media:Options"),
+            OptionsSection: SoftwareConfiguration.Section("intochat", "calls")),
+        NeuronTypes =
+        [
+            typeof(CallRoomNeuron),
+            typeof(CallArchiveNeuron),
+            typeof(CallTranscriptNeuron),
+        ],
         Requires =
         [
             new SoftwareId("intochat", "chat"),
         ],
     };
+
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.TryAddSingleton<TalkTicketStore>();
+        services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.LoopbackAllowed);
+        services.AddEgressClient(CloudRtcCallTransport.HttpClientName, EgressPolicy.Public);
+        services.TryAddSingleton<IVoiceClients, UnavailableVoiceClients>();
+        services.TryAddSingleton<IntoChat.Modules.AI.Calls.Domain.CallAuthority>();
+        services.TryAddSingleton<ICallRoomRepository, NeuronCallRoomRepository>();
+        services.TryAddSingleton<MeshDirectCallSignalBroker>();
+        services.TryAddSingleton<IMediaRoomPort, LiveKitMediaRoomAdapter>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICallTransport, CloudRtcCallTransport>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICallTransport, MeshCallTransport>());
+        services.TryAddSingleton<CallTransportResolver>();
+        services.TryAddSingleton<ICallTransportResolver>(static sp => sp.GetRequiredService<CallTransportResolver>());
+        services.TryAddSingleton<ICallTransport>(static sp => sp.GetRequiredService<CallTransportResolver>());
+        services.TryAddSingleton<IInoCallAgentHost, InoLiveKitSessionHost>();
+        services.TryAddSingleton<CallMemoryIndexer>();
+        services.TryAddSingleton<CallArchiveGateway>();
+        services.TryAddSingleton<CallArchiveSync>();
+        services.TryAddSingleton<StartCallHandler>();
+        services.TryAddSingleton<JoinCallHandler>();
+    }
+
+    public static void MapEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        endpoints.MapCallsEndpoints();
+        endpoints.MapTalkEndpoint();
+    }
 }

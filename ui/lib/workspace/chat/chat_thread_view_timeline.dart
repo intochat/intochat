@@ -3,6 +3,14 @@ part of 'chat_thread_view.dart';
 extension _ChatThreadViewTimeline on _ChatThreadViewState {
   List<Widget> _buildEmbeds(List<RichEmbedDto> embeds) => [
     for (final embed in embeds)
+      buildInteractiveCardFromEmbed(
+        title: embed.title,
+        subtitle: embed.subtitle,
+        payloadJson: embed.payloadJson,
+        onInstallApp: widget.onInstallSkillEmbed == null
+            ? null
+            : () => widget.onInstallSkillEmbed!(embed),
+      ) ??
       SkillBundleCard(
         embed: embed,
         installed:

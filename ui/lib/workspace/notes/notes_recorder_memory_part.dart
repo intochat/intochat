@@ -16,12 +16,13 @@ extension _NotesRecorderMemoryPart on _NotesRecorderWindowState {
       }
       final session = _effectiveSession;
       if (session == null) return;
-      final summary = '$title: $transcript';
+      if (duration < widget.memoryAutoSaveThreshold) return;
+      final summary = '[source:recorder] $title: $transcript';
       await session.callNeuron(
-        'IntoChat.Modules.AI.Memory.IMemory',
-        'memory',
-        'CaptureEpisode',
-        ['notes-recorder', summary, 6],
+        'ai.brain-memory',
+        'main',
+        'RememberFactOrRule',
+        [summary],
       );
     } catch (_) {
       if (!mounted) return;
@@ -81,10 +82,10 @@ extension _NotesRecorderMemoryPart on _NotesRecorderWindowState {
     final session = _effectiveSession;
     if (session == null) return const [];
     final reply = await session.callNeuron(
-      'IntoChat.Modules.AI.Memory.IMemory',
-      'memory',
-      'Search',
-      [query, 8, false],
+      'ai.brain-memory',
+      'main',
+      'SearchMemory',
+      [query, 8],
     );
     final rawList = reply?['value'] ?? reply?['items'] ?? reply?['hits'];
     if (rawList is! List) return const [];

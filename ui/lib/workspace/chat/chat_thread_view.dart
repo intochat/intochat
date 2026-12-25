@@ -15,6 +15,7 @@ import '../../src/chat/widgets/chat_thread_composer_bar.dart';
 import '../../src/chat/widgets/chat_thread_entry_tile.dart';
 import '../../src/chat/widgets/chat_thread_header_bar.dart';
 import '../../src/chat/widgets/chat_timeline_helpers.dart';
+import '../../src/chat/widgets/interactive_chat_cards.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/composition/shell_activation.dart';
 import '../../src/primitives/feedback/friendly_error_banner.dart';
@@ -192,6 +193,11 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           ChatThreadHeaderBar(
             title: thread?.title ?? 'Ino',
             isInoThread: thread == null || thread.kind == ChatThreadKind.ino,
+            trustPosture: thread?.trustPosture,
+            showInoRoomOnlyChip:
+                thread != null &&
+                thread.kind == ChatThreadKind.room &&
+                thread.includeIno,
             avatarUrl: thread?.avatarUrl,
             online: thread?.online ?? false,
             statusIcon: statusIcon,

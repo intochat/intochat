@@ -1,9 +1,15 @@
 using IntoChat.Access;
 using IntoChat.Contracts;
+using Orleans;
 
 namespace IntoChat.Modules.AI.Calls;
 
-public sealed record CallRecordParticipantDto(string BrainId, string? Account, string DisplayName, string Role)
+[GenerateSerializer]
+public sealed record CallRecordParticipantDto(
+    [property: Id(0)] string BrainId,
+    [property: Id(1)] string? Account,
+    [property: Id(2)] string DisplayName,
+    [property: Id(3)] string Role)
 {
     public const string RoleHost = "host";
     public const string RoleParticipant = "participant";
@@ -11,15 +17,38 @@ public sealed record CallRecordParticipantDto(string BrainId, string? Account, s
     public bool IsRegistered => !string.IsNullOrWhiteSpace(BrainId);
 }
 
+[GenerateSerializer]
 public sealed record CallRecordDto(
-    string CallId, string HostBrain, string ConversationId, DateTimeOffset StartedAt, DateTimeOffset EndedAt,
-    string Media, CallRecordParticipantDto[] Participants, CallTranscriptLine[] Transcript, string? Summary);
+    [property: Id(0)] string CallId,
+    [property: Id(1)] string HostBrain,
+    [property: Id(2)] string ConversationId,
+    [property: Id(3)] DateTimeOffset StartedAt,
+    [property: Id(4)] DateTimeOffset EndedAt,
+    [property: Id(5)] string Media,
+    [property: Id(6)] CallRecordParticipantDto[] Participants,
+    [property: Id(7)] CallTranscriptLine[] Transcript,
+    [property: Id(8)] string? Summary);
 
-public sealed record CallShareDto(string ShareId, string CallId, string HostBrain, string ToBrain, string ToAccount, DateTimeOffset CreatedAt);
+[GenerateSerializer]
+public sealed record CallShareDto(
+    [property: Id(0)] string ShareId,
+    [property: Id(1)] string CallId,
+    [property: Id(2)] string HostBrain,
+    [property: Id(3)] string ToBrain,
+    [property: Id(4)] string ToAccount,
+    [property: Id(5)] DateTimeOffset CreatedAt);
 
+[GenerateSerializer]
 public sealed record CallArchiveItem(
-    string CallId, string HostBrain, string ConversationId, DateTimeOffset StartedAt, DateTimeOffset EndedAt,
-    string Media, string[] Participants, int LineCount, string? Summary);
+    [property: Id(0)] string CallId,
+    [property: Id(1)] string HostBrain,
+    [property: Id(2)] string ConversationId,
+    [property: Id(3)] DateTimeOffset StartedAt,
+    [property: Id(4)] DateTimeOffset EndedAt,
+    [property: Id(5)] string Media,
+    [property: Id(6)] string[] Participants,
+    [property: Id(7)] int LineCount,
+    [property: Id(8)] string? Summary);
 
 [NeuronAlias(ICallArchive.Type), DefaultNeuronType(ICallArchive.Type), DefaultNeuronKey(DefaultKey), Shareable]
 public interface ICallArchive : Orleans.IGrainWithStringKey

@@ -1,19 +1,24 @@
+using Orleans;
+
 namespace IntoChat.Modules.AI.Calls;
 
+[GenerateSerializer]
 public sealed record CallStarted(
-    string CallId,
-    string ConversationId,
-    string TransportKind) : Signal;
+    [property: Id(0)] string CallId,
+    [property: Id(1)] string ConversationId,
+    [property: Id(2)] string TransportKind) : Signal;
 
+[GenerateSerializer]
 public sealed record SpeechTranscribed(
-    string CallId,
-    string SpeakerId,
-    string SpeakerName,
-    string Text,
-    DateTimeOffset At) : Signal;
+    [property: Id(0)] string CallId,
+    [property: Id(1)] string SpeakerId,
+    [property: Id(2)] string SpeakerName,
+    [property: Id(3)] string Text,
+    [property: Id(4)] DateTimeOffset At) : Signal;
 
+[GenerateSerializer]
 public sealed record CallEnded(
-    string CallId,
-    string ConversationId,
-    TimeSpan Duration,
-    int TranscriptLineCount) : Signal;
+    [property: Id(0)] string CallId,
+    [property: Id(1)] string ConversationId,
+    [property: Id(2)] TimeSpan Duration,
+    [property: Id(3)] int TranscriptLineCount) : Signal;

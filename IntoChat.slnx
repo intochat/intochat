@@ -46,6 +46,7 @@
   </Folder>
   <Folder Name="/software/calls/">
     <Project Path="software/intochat/calls/IntoChat.Calls/IntoChat.Calls.csproj" />
+    <Project Path="software/intochat/calls/IntoChat.Calls.Tests.Unit/IntoChat.Calls.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/chat/">
     <Project Path="software/intochat/chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
