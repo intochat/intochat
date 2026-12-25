@@ -16,7 +16,7 @@ public sealed class ModelClientFactory
     private static readonly Uri DefaultLlamaCppUri = new("http://127.0.0.1:8080/v1");
     private static readonly AiProvider[] CloudFallbackOrder =
     [
-        AiProvider.AzureFoundry, AiProvider.OpenAI, AiProvider.Anthropic,
+        AiProvider.Host, AiProvider.AzureFoundry, AiProvider.OpenAI, AiProvider.Anthropic,
         AiProvider.Google, AiProvider.OpenRouter, AiProvider.XAI,
     ];
 
@@ -50,7 +50,7 @@ public sealed class ModelClientFactory
         ArgumentNullException.ThrowIfNull(card);
         var inner = await CreateInnerAsync(card, brainId, ct).ConfigureAwait(false);
         return card.Where == Where.Device
-            ? new DeviceFailoverChatClient(inner, (reason, opts, token) => ResolveCloudFallbackAsync(brainId, card, opts, token))
+            ? new DeviceFailoverChatClient(inner, new ModelClientCloudFallbackResolver(this, brainId, card))
             : inner;
     }
 
@@ -89,7 +89,7 @@ public sealed class ModelClientFactory
             AiProvider.Anthropic => await CreateAnthropicAsync(card, brainId, ct).ConfigureAwait(false),
             AiProvider.Ollama => await CreateOllamaAsync(card, brainId, ct).ConfigureAwait(false),
             AiProvider.LlamaCpp => CreateLlamaCpp(card, brainId),
-            AiProvider.OpenAI or AiProvider.Google or AiProvider.XAI or AiProvider.OpenRouter or AiProvider.OpenAICompatible
+            AiProvider.Host or AiProvider.OpenAI or AiProvider.Google or AiProvider.XAI or AiProvider.OpenRouter or AiProvider.OpenAICompatible
                 => await CreateOpenAiCompatibleAsync(card, brainId, ct).ConfigureAwait(false),
             _ => throw new NotSupportedException($"Provider '{card.Provider}' is not supported for chat inference."),
         };
@@ -183,6 +183,7 @@ public sealed class ModelClientFactory
         if (!string.IsNullOrWhiteSpace(configuredEndpoint)) { return new Uri(configuredEndpoint, UriKind.Absolute); }
         return provider switch
         {
+            AiProvider.Host => new Uri(VaultCredentialResolver.DefaultCloudProEndpoint),
             AiProvider.Google => new Uri("https://generativelanguage.googleapis.com/v1beta/openai/"),
             AiProvider.XAI => new Uri("https://api.x.ai/v1"),
             AiProvider.OpenRouter => new Uri("https://openrouter.ai/api/v1"),
@@ -200,6 +201,7 @@ public sealed class ModelClientFactory
 
     internal static ModelCard DefaultCardForProvider(AiProvider provider) => provider switch
     {
+        AiProvider.Host => KnownModels.CloudProDefault,
         AiProvider.AzureFoundry => KnownModels.FoundryDeepSeekV41Flash,
         AiProvider.OpenAI => new ModelCard(new("gpt-4o-mini"), AiProvider.OpenAI, "GPT-4o", "GPT-4o Mini", Where.Cloud, Abilities.Text | Abilities.Tools, Tier.Fast),
         AiProvider.Anthropic => new ModelCard(new("claude-sonnet-4-6"), AiProvider.Anthropic, "Claude", "Claude Sonnet 4.6", Where.Cloud, Abilities.Text | Abilities.Tools, Tier.Balanced),
@@ -214,4 +216,16 @@ public sealed class ModelClientFactory
         AiProvider.LlamaCpp => KnownModels.Qwen25Coder14BUncensored,
         _ => KnownModels.FoundryDeepSeekV41Flash,
     };
+
+    private sealed class ModelClientCloudFallbackResolver(
+        ModelClientFactory factory,
+        BrainId? brainId,
+        ModelCard failedLocalCard) : ICloudFallbackResolver
+    {
+        public Task<(IChatClient Client, ChatOptions? Options)> ResolveAsync(
+            string reason,
+            ChatOptions? options,
+            CancellationToken ct = default)
+            => factory.ResolveCloudFallbackAsync(brainId, failedLocalCard, options, ct);
+    }
 }
