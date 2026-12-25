@@ -130,8 +130,7 @@ extension _FriendsPanelViewTabs on _FriendsPanelViewState {
             compact: true,
             onPressed: () {
               _searchCtrl.clear();
-              // ignore: invalid_use_of_protected_member
-              setState(() => _searchQuery = '');
+              _rebuild(() => _searchQuery = '');
             },
           ),
         ],

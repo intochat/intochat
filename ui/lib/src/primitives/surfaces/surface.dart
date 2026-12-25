@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 
 import '../../theme/colors/ui_colors.dart';
@@ -10,8 +10,8 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../core/style.dart';
 
 Color uiKitShadowBase(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-    ? Colors.black
+    UiColors.of(context).isDark
+    ? UiColors.black
     : UiColors.of(context).strong;
 
 final class UiAcrylicSurface extends StatelessWidget {

@@ -101,7 +101,7 @@ void main() {
       await tester.pumpWidget(_surface(NodeRenderer.render(btn, _ctx())));
       await tester.pumpAndSettle();
 
-      expect(find.byType(Tooltip), findsOneWidget);
+      expect(find.byType(UiTooltip), findsOneWidget);
       expect(find.byKey(const ValueKey('button:save-btn')), findsOneWidget);
     },
   );

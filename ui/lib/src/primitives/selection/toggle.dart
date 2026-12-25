@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
@@ -8,6 +8,7 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../core/focus_stops.dart';
 import '../core/style.dart';
+import '../overlays/tooltip.dart';
 
 final class UiMixToggle extends StatefulWidget {
   const UiMixToggle({
@@ -154,7 +155,7 @@ class _UiMixToggleState extends State<UiMixToggle> {
 
     final reason = widget.lockedReason?.trim();
     if (widget.locked && reason != null && reason.isNotEmpty) {
-      toggle = Tooltip(
+      toggle = UiTooltip(
         message: reason,
         waitDuration: tokens.hintDelay,
         child: toggle,

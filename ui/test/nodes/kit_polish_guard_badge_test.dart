@@ -161,7 +161,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byType(Tooltip), findsNWidgets(2));
+        expect(find.byType(UiTooltip), findsNWidgets(2));
 
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer(location: Offset.zero);

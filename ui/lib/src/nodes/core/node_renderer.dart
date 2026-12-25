@@ -13,6 +13,7 @@ import '../content/text_and_markdown_nodes.dart';
 import '../controls/form_view.dart';
 import '../controls/kanban_view.dart';
 import '../controls/search_box_view.dart';
+import '../controls/inline_input_nodes.dart';
 import '../controls/selection_control_views.dart';
 import '../controls/slider_view.dart';
 import '../controls/stepper_view.dart';
@@ -123,6 +124,15 @@ abstract final class NodeRenderer {
     WorkbenchPageNode(:final key) => key,
     SearchBoxViewNode(:final key) => key,
     WebBrowserNode(:final key) => key,
+    ToggleNode(:final key) => key,
+    CheckBoxNode(:final key) => key,
+    SliderNode(:final key) => key,
+    SelectNode(:final key) => key,
+    TabsNode(:final key) => key,
+    KanbanBoardNode(:final key) => key,
+    CodeDiffNode(:final key) => key,
+    DiagramCanvasNode(:final key) => key,
+    PagedTableNode(:final key) => key,
     _ => null,
   };
 
@@ -195,6 +205,15 @@ abstract final class NodeRenderer {
       ActionRowNode() => renderActionRow(node, ctx),
       ErrorBoundaryNode() => renderErrorBoundary(node, ctx),
       MasteryBadgeNode() => renderMasteryBadge(node, ctx),
+      ToggleNode() => renderToggleNode(node, ctx),
+      CheckBoxNode() => renderCheckBoxNode(node, ctx),
+      SliderNode() => renderSliderNode(node, ctx),
+      SelectNode() => renderSelectNode(node, ctx),
+      TabsNode() => renderTabsNode(node, ctx),
+      KanbanBoardNode() ||
+      CodeDiffNode() ||
+      DiagramCanvasNode() ||
+      PagedTableNode() => renderInlineWorkspaceNode(node, ctx),
       ChoiceCardNode() ||
       DraftCardNode() ||
       SecretCardNode() ||

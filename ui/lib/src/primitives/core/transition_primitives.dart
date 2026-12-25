@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../theme/mix/mix_tokens.dart';
 import '../../theme/mix/ui_theme.dart';
@@ -321,8 +321,8 @@ class UiHeroShellWrapper extends StatelessWidget {
             flightDirection,
             fromHeroContext,
             toHeroContext,
-          ) => Material(
-            type: MaterialType.transparency,
+          ) => DefaultTextStyle.merge(
+            style: const TextStyle(decoration: TextDecoration.none),
             child: toHeroContext.widget,
           ),
       child: child,

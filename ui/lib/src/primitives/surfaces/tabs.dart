@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
@@ -152,7 +152,7 @@ class _UiMixTabsState extends State<UiMixTabs> {
                                     ? c.accentTint
                                     : hovered && !off
                                     ? c.recessed.withValues(alpha: 0.6)
-                                    : Colors.transparent,
+                                    : UiColors.transparent,
                               )
                               .borderRadius(BorderRadiusGeometryMix.circular(7))
                               .padding(
@@ -168,7 +168,7 @@ class _UiMixTabsState extends State<UiMixTabs> {
                                         ? c.focus
                                         : active
                                         ? c.hairline
-                                        : Colors.transparent,
+                                        : UiColors.transparent,
                                   ).width(focused ? 1.5 : 1.0),
                                 ),
                               ),

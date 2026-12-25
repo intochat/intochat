@@ -58,7 +58,9 @@ public sealed class WindowsDesktopShellHarness : IAsyncDisposable
         string executablePath,
         KernelProcessHarness kernel,
         string? windowApp = null,
-        string? windowKind = null)
+        string? windowKind = null,
+        string? windowTitle = null,
+        nint parentHwnd = 0)
     {
         var psi = new ProcessStartInfo(executablePath)
         {
@@ -79,6 +81,16 @@ public sealed class WindowsDesktopShellHarness : IAsyncDisposable
         if (!string.IsNullOrWhiteSpace(windowKind))
         {
             psi.ArgumentList.Add($"--into-window-kind={windowKind}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(windowTitle))
+        {
+            psi.ArgumentList.Add($"--into-window-title={windowTitle}");
+        }
+
+        if (parentHwnd != 0)
+        {
+            psi.ArgumentList.Add($"--into-parent-hwnd={parentHwnd}");
         }
 
         var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to launch '{executablePath}'.");

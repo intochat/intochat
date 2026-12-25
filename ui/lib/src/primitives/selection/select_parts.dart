@@ -47,7 +47,7 @@ extension _UiMixSelectRender<T> on _UiMixSelectState<T> {
     }
 
     return Box(
-      key: const ValueKey('ui_kit_select_box'),
+      key: const ValueKey('ic_select_box'),
       style: boxStyle,
       child: Row(
         mainAxisSize: full ? MainAxisSize.max : MainAxisSize.min,

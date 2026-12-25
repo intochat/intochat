@@ -5,7 +5,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 void main() {
   const c = UiColors.intochatLight;
-  const boxKey = ValueKey('ui_kit_select_box');
+  const boxKey = ValueKey('ic_select_box');
 
   Future<void> host(WidgetTester tester, Widget child) async {
     await tester.pumpWidget(

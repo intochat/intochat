@@ -167,6 +167,15 @@ sealed class Node {
     'actionRow' => ActionRowNode.fromJson(json),
     'errorBoundary' => ErrorBoundaryNode.fromJson(json),
     'masteryBadge' => MasteryBadgeNode.fromJson(json),
+    'toggle' => ToggleNode.fromJson(json),
+    'checkBox' => CheckBoxNode.fromJson(json),
+    'slider' => SliderNode.fromJson(json),
+    'select' => SelectNode.fromJson(json),
+    'tabs' => TabsNode.fromJson(json),
+    'kanbanBoard' => KanbanBoardNode.fromJson(json),
+    'codeDiff' => CodeDiffNode.fromJson(json),
+    'diagramCanvas' => DiagramCanvasNode.fromJson(json),
+    'pagedTable' => PagedTableNode.fromJson(json),
     final kind => UnknownNode(kind is String ? kind : '', json),
   };
 }
@@ -1411,6 +1420,17 @@ final class Command {
     args: json['args'],
     props: json['props'],
   );
+
+  Object? argsWithId(String id) => argsWithMap({'id': id});
+
+  Object? argsWithIsOn(bool isOn) => argsWithMap({'isOn': isOn});
+
+  Object? argsWithValue(num value) => argsWithMap({'value': value});
+
+  Object? argsWithMap(Map<String, Object?> extra) => <String, Object?>{
+    if (args is Map) ...Map<String, Object?>.from(args as Map),
+    ...extra,
+  };
 }
 
 final class ComposerNode {
@@ -3931,3 +3951,302 @@ final class WorkbenchPageNode extends Node {
 
 /// The chart kinds a live chart draws (`ChartRefusals.Kinds`).
 const liveChartKinds = {'bar', 'line', 'area', 'pie'};
+
+final class ToggleNode extends Node {
+  const ToggleNode({
+    required this.key,
+    required this.label,
+    required this.isOn,
+    required this.onToggle,
+    this.isEnabled = true,
+  });
+
+  final String key;
+  final String label;
+  final bool isOn;
+  final Command onToggle;
+  final bool isEnabled;
+
+  @override
+  String get kind => 'toggle';
+
+  factory ToggleNode.fromJson(Map<String, dynamic> json) => ToggleNode(
+    key: _string(json['key']),
+    label: _string(json['label']),
+    isOn: _bool(json['isOn']),
+    onToggle: Command.fromJson(_map(json['onToggle'])),
+    isEnabled: _bool(json['isEnabled'], true),
+  );
+}
+
+final class CheckBoxNode extends Node {
+  const CheckBoxNode({
+    required this.key,
+    required this.label,
+    required this.isOn,
+    required this.onToggle,
+    this.isEnabled = true,
+  });
+
+  final String key;
+  final String label;
+  final bool isOn;
+  final Command onToggle;
+  final bool isEnabled;
+
+  @override
+  String get kind => 'checkBox';
+
+  factory CheckBoxNode.fromJson(Map<String, dynamic> json) => CheckBoxNode(
+    key: _string(json['key']),
+    label: _string(json['label']),
+    isOn: _bool(json['isOn']),
+    onToggle: Command.fromJson(_map(json['onToggle'])),
+    isEnabled: _bool(json['isEnabled'], true),
+  );
+}
+
+final class SliderNode extends Node {
+  const SliderNode({
+    required this.key,
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChange,
+    this.step = 1,
+    this.isEnabled = true,
+  });
+
+  final String key;
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final Command onChange;
+  final double step;
+  final bool isEnabled;
+
+  @override
+  String get kind => 'slider';
+
+  factory SliderNode.fromJson(Map<String, dynamic> json) => SliderNode(
+    key: _string(json['key']),
+    label: _string(json['label']),
+    value: _double(json['value']),
+    min: _double(json['min']),
+    max: _double(json['max'], 100),
+    onChange: Command.fromJson(_map(json['onChange'])),
+    step: _double(json['step'], 1),
+    isEnabled: _bool(json['isEnabled'], true),
+  );
+}
+
+final class SelectNode extends Node {
+  const SelectNode({
+    required this.key,
+    required this.label,
+    required this.selectedId,
+    required this.options,
+    required this.onSelect,
+    this.isEnabled = true,
+  });
+
+  final String key;
+  final String label;
+  final String? selectedId;
+  final List<ComboBoxOption> options;
+  final Command onSelect;
+  final bool isEnabled;
+
+  @override
+  String get kind => 'select';
+
+  factory SelectNode.fromJson(Map<String, dynamic> json) => SelectNode(
+    key: _string(json['key']),
+    label: _string(json['label']),
+    selectedId: _stringOrNull(json['selectedId']),
+    options: [
+      for (final item in _list(json['options']))
+        ComboBoxOption.fromJson(_map(item)),
+    ],
+    onSelect: Command.fromJson(_map(json['onSelect'])),
+    isEnabled: _bool(json['isEnabled'], true),
+  );
+}
+
+final class TabsNode extends Node {
+  const TabsNode({
+    required this.key,
+    required this.selectedId,
+    required this.items,
+    required this.onSelect,
+  });
+
+  final String key;
+  final String? selectedId;
+  final List<TabStripItem> items;
+  final Command onSelect;
+
+  @override
+  String get kind => 'tabs';
+
+  factory TabsNode.fromJson(Map<String, dynamic> json) => TabsNode(
+    key: _string(json['key']),
+    selectedId: _stringOrNull(json['selectedId']),
+    items: [
+      for (final item in _list(json['items']))
+        TabStripItem.fromJson(_map(item)),
+    ],
+    onSelect: Command.fromJson(_map(json['onSelect'])),
+  );
+}
+
+final class KanbanBoardNode extends Node {
+  const KanbanBoardNode({
+    required this.key,
+    required this.columns,
+    required this.cards,
+    required this.onMoveCard,
+    this.selectedCardId,
+  });
+
+  final String key;
+  final List<KanbanColumnItem> columns;
+  final List<KanbanCardItem> cards;
+  final Command onMoveCard;
+  final String? selectedCardId;
+
+  @override
+  String get kind => 'kanbanBoard';
+
+  factory KanbanBoardNode.fromJson(Map<String, dynamic> json) => KanbanBoardNode(
+    key: _string(json['key']),
+    columns: [
+      for (final item in _list(json['columns']))
+        KanbanColumnItem.fromJson(_map(item)),
+    ],
+    cards: [
+      for (final item in _list(json['cards']))
+        KanbanCardItem.fromJson(_map(item)),
+    ],
+    onMoveCard: Command.fromJson(_map(json['onMoveCard'])),
+    selectedCardId: _stringOrNull(json['selectedCardId']),
+  );
+}
+
+final class CodeDiffNode extends Node {
+  const CodeDiffNode({
+    required this.key,
+    required this.files,
+    required this.verdict,
+    required this.comments,
+    this.onComment,
+  });
+
+  final String key;
+  final List<DiffFileEntry> files;
+  final DiffVerdict verdict;
+  final List<DiffCommentEntry> comments;
+  final Command? onComment;
+
+  @override
+  String get kind => 'codeDiff';
+
+  factory CodeDiffNode.fromJson(Map<String, dynamic> json) => CodeDiffNode(
+    key: _string(json['key']),
+    files: [
+      for (final item in _list(json['files']))
+        DiffFileEntry.fromJson(_map(item)),
+    ],
+    verdict: _enum(DiffVerdict.values, json['verdict']),
+    comments: [
+      for (final item in _list(json['comments']))
+        DiffCommentEntry.fromJson(_map(item)),
+    ],
+    onComment: json['onComment'] is Map
+        ? Command.fromJson(_map(json['onComment']))
+        : null,
+  );
+}
+
+final class DiagramCanvasNode extends Node {
+  const DiagramCanvasNode({
+    required this.key,
+    required this.revision,
+    required this.elements,
+    required this.edges,
+    this.selectedElementId,
+    this.onMutate,
+  });
+
+  final String key;
+  final int revision;
+  final List<CanvasElement> elements;
+  final List<CanvasEdge> edges;
+  final String? selectedElementId;
+  final Command? onMutate;
+
+  @override
+  String get kind => 'diagramCanvas';
+
+  factory DiagramCanvasNode.fromJson(Map<String, dynamic> json) =>
+      DiagramCanvasNode(
+        key: _string(json['key']),
+        revision: _int(json['revision']),
+        elements: [
+          for (final item in _list(json['elements']))
+            CanvasElement.fromJson(_map(item)),
+        ],
+        edges: [
+          for (final item in _list(json['edges']))
+            CanvasEdge.fromJson(_map(item)),
+        ],
+        selectedElementId: _stringOrNull(json['selectedElementId']),
+        onMutate: json['onMutate'] is Map
+            ? Command.fromJson(_map(json['onMutate']))
+            : null,
+      );
+}
+
+final class PagedTableNode extends Node {
+  const PagedTableNode({
+    required this.key,
+    required this.columns,
+    required this.rows,
+    required this.page,
+    required this.total,
+    required this.onQuery,
+    this.selectedRowId,
+    this.error,
+  });
+
+  final String key;
+  final List<QueryTableColumn> columns;
+  final List<List<String>> rows;
+  final int page;
+  final int total;
+  final Command onQuery;
+  final String? selectedRowId;
+  final String? error;
+
+  @override
+  String get kind => 'pagedTable';
+
+  factory PagedTableNode.fromJson(Map<String, dynamic> json) => PagedTableNode(
+    key: _string(json['key']),
+    columns: [
+      for (final item in _list(json['columns']))
+        QueryTableColumn.fromJson(_map(item)),
+    ],
+    rows: [
+      for (final row in _list(json['rows']))
+        [for (final cell in _list(row)) _string(cell)],
+    ],
+    page: _int(json['page'], 1),
+    total: _int(json['total']),
+    onQuery: Command.fromJson(_map(json['onQuery'])),
+    selectedRowId: _stringOrNull(json['selectedRowId']),
+    error: _stringOrNull(json['error']),
+  );
+}

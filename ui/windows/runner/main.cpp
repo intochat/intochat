@@ -48,6 +48,15 @@ FlutterWindow::LaunchConfig ParseLaunchConfig(
       config.title = arg.substr(std::char_traits<char>::length("--into-window-title="));
     } else if (StartsWith(arg, "--into-window-uri=")) {
       config.uri = arg.substr(std::char_traits<char>::length("--into-window-uri="));
+    } else if (StartsWith(arg, "--into-parent-hwnd=")) {
+      const std::string raw =
+          arg.substr(std::char_traits<char>::length("--into-parent-hwnd="));
+      try {
+        config.parent_hwnd =
+            static_cast<uintptr_t>(std::stoull(raw, nullptr, 0));
+      } catch (...) {
+        config.parent_hwnd = 0;
+      }
     } else if (arg == "--background") {
       config.start_hidden = true;
     } else if (arg == "--quit-on-close") {

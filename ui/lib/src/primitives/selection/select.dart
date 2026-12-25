@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
@@ -200,7 +201,7 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
                                   child: Box(
                                     style: BoxStyler()
                                         .color(
-                                          lit ? c.accent : Colors.transparent,
+                                          lit ? c.accent : UiColors.transparent,
                                         )
                                         .padding(
                                           EdgeInsetsGeometryMix.symmetric(

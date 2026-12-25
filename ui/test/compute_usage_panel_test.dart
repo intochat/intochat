@@ -151,7 +151,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Could not load usage'), findsOneWidget);
     fail = false;
-    await tester.tap(find.byTooltip('Refresh usage'));
+    await tester.tap(find.bySemanticsLabel('Refresh usage'));
     await tester.pumpAndSettle();
     expect(find.text('brain/apps/x'), findsOneWidget);
     expect(find.textContaining('Could not load usage'), findsNothing);

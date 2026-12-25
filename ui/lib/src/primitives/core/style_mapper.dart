@@ -11,7 +11,7 @@ abstract final class UiStyleMapper {
         'danger' || 'error' => colors.error,
         'subtle' || 'recessed' => colors.recessed,
         'elevated' => colors.elevated,
-        'ghost' || 'link' || 'transparent' => Colors.transparent,
+        'ghost' || 'link' || 'transparent' => UiColors.transparent,
         'card' || 'secondary' => colors.surface,
         'canvas' => colors.page,
         _ => colors.surface,
@@ -32,13 +32,13 @@ abstract final class UiStyleMapper {
     'accentstrong' ||
     'accent-strong' => colors.onAccent,
     'success' || 'done' =>
-      colors.done.computeLuminance() > 0.42 ? colors.surfaceInk : Colors.white,
+      colors.done.computeLuminance() > 0.42 ? colors.surfaceInk : UiColors.white,
     'warning' || 'working' =>
       colors.working.computeLuminance() > 0.42
           ? colors.surfaceInk
-          : Colors.white,
+          : UiColors.white,
     'danger' || 'error' =>
-      colors.error.computeLuminance() > 0.42 ? colors.surfaceInk : Colors.white,
+      colors.error.computeLuminance() > 0.42 ? colors.surfaceInk : UiColors.white,
     'accenttint' || 'accent-tint' || 'link' => colors.accentCopy,
     'ghost' => colors.body,
     _ => colors.strong,
@@ -171,7 +171,7 @@ abstract final class UiStyleMapper {
     final Color effectiveBg;
     if (!isEnabled) {
       effectiveBg = isTransparent
-          ? Colors.transparent
+          ? UiColors.transparent
           : baseBg.withValues(alpha: 0.45);
     } else if (activePress && !hasExplicitPressTone) {
       effectiveBg = isTransparent ? recessed : baseBg.withValues(alpha: 0.82);
@@ -219,7 +219,7 @@ abstract final class UiStyleMapper {
     if (activeFocus) {
       borderColor = colors.focus;
     } else if (isGhostOrLink || isPrimaryFill) {
-      borderColor = Colors.transparent;
+      borderColor = UiColors.transparent;
     } else if (isTintedFill) {
       borderColor = colors.accent.withValues(alpha: 0.35);
     } else if (isSecondaryControl) {

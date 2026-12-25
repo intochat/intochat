@@ -12,6 +12,10 @@ part 'ui_colors_ops.dart';
 
 final class UiColors extends ThemeExtension<UiColors> {
   static const transparent = Color(0x00000000);
+  static const white = Color(0xFFFFFFFF);
+  static const black = Color(0xFF000000);
+  static const scrim = Color(0x73000000);
+  static const tooltipBg = Color(0xFF18181B);
 
   const UiColors({
     required this.page,

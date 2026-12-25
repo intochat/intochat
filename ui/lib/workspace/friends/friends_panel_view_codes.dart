@@ -77,8 +77,7 @@ extension _FriendsPanelViewHeaderAndCodes on _FriendsPanelViewState {
               icon: LucideIcons.search,
               tooltip: _searchOpen ? 'Hide search' : 'Search friends',
               onPressed: () {
-                // ignore: invalid_use_of_protected_member
-                setState(() {
+                _rebuild(() {
                   _searchOpen = !_searchOpen;
                   if (!_searchOpen) {
                     _searchCtrl.clear();
@@ -224,8 +223,7 @@ extension _FriendsPanelViewHeaderAndCodes on _FriendsPanelViewState {
                       placeholder: 'ABCD-EFGH-JKMN',
                       onChanged: (_) {
                         if (_inlineRedeemError != null) {
-                          // ignore: invalid_use_of_protected_member
-                          setState(() => _inlineRedeemError = null);
+                          _rebuild(() => _inlineRedeemError = null);
                         }
                       },
                       onSubmitted: (_) => unawaited(_redeemInline()),

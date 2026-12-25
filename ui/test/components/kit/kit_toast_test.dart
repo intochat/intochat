@@ -26,7 +26,7 @@ void main() {
     final context = await host(tester);
     showKitToast(context, 'Saved');
     await tester.pump();
-    final box = mixBox(tester, find.byKey(const ValueKey('ui_kit_toast')));
+    final box = mixBox(tester, find.byKey(const ValueKey('ic_toast')));
     final decoration = box.decoration! as BoxDecoration;
     final c = UiColors.of(context);
     expect(decoration.color, c.strong);
@@ -39,7 +39,7 @@ void main() {
     final text = tester.widget<Text>(find.text('Saved'));
     expect(text.style!.color, c.page);
     expect(text.style!.fontSize, UiType.of(context).toast.fontSize);
-    final rect = tester.getRect(find.byKey(const ValueKey('ui_kit_toast')));
+    final rect = tester.getRect(find.byKey(const ValueKey('ic_toast')));
     expect(
       tester.view.physicalSize.height / tester.view.devicePixelRatio -
           rect.bottom,

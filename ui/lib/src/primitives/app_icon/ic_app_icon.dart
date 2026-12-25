@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
+import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -246,10 +246,10 @@ class IcAppIcon extends StatelessWidget {
       );
     }
 
-    final scheme = Theme.of(context).colorScheme;
-    final ink = scheme.onSurface;
-    final cream = scheme.surface;
-    final blue = scheme.primary;
+    final colors = UiColors.of(context);
+    final ink = colors.textStrong;
+    final cream = colors.surfaceCard;
+    final blue = colors.accent;
     final isInkTile = appId.hashCode.isEven;
     final tileBg = isInkTile ? ink : cream;
     final tileFg = glyphColor ?? (isInkTile ? cream : ink);
@@ -281,7 +281,7 @@ class IcAppIcon extends StatelessWidget {
         color: tileBg,
         borderRadius: BorderRadius.circular(r),
         border: Border.all(
-          color: scheme.outlineVariant,
+          color: colors.borderHairline,
           width: isInkTile ? 0.75 : 0.5,
         ),
       ),

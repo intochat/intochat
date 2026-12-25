@@ -815,7 +815,8 @@ bool FlutterWindow::SummonConsoleWindow() {
     return false;
   }
 
-  std::wstring cmd = QuoteArg(exe_path) + L" --into-window-kind=console";
+  std::wstring cmd =
+      QuoteArg(exe_path) + L" --into-window-kind=console" + BuildParentHwndArg();
   STARTUPINFOW si{};
   si.cb = sizeof(si);
   PROCESS_INFORMATION pi{};
@@ -900,8 +901,32 @@ bool FlutterWindow::ForwardToOrbWindow(const std::string& payload) {
   return true;
 }
 
+std::wstring FlutterWindow::BuildParentHwndArg() {
+  HWND root = GetHandle();
+  if (config_.parent_hwnd != 0) {
+    HWND candidate = reinterpret_cast<HWND>(config_.parent_hwnd);
+    if (IsWindow(candidate)) {
+      root = candidate;
+    }
+  }
+  if (!root) {
+    return L"";
+  }
+  return L" --into-parent-hwnd=" +
+         std::to_wstring(reinterpret_cast<uintptr_t>(root));
+}
+
 bool FlutterWindow::ForwardCommandToMainWindow(const std::string& command) {
-  HWND target = FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"IntoChat");
+  HWND target = nullptr;
+  if (config_.parent_hwnd != 0) {
+    HWND candidate = reinterpret_cast<HWND>(config_.parent_hwnd);
+    if (IsWindow(candidate) && candidate != GetHandle()) {
+      target = candidate;
+    }
+  }
+  if (!target) {
+    target = FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"IntoChat");
+  }
   if (!target || target == GetHandle()) {
     return false;
   }
@@ -945,6 +970,7 @@ bool FlutterWindow::OpenOrFocusNativeWindow(const std::string& app_id,
   if (!uri.empty()) {
     cmd += L" --into-window-uri=" + QuoteArg(Utf16FromUtf8(uri));
   }
+  cmd += BuildParentHwndArg();
 
   STARTUPINFOW si{};
   si.cb = sizeof(si);
@@ -1017,7 +1043,8 @@ bool FlutterWindow::SetCompanionOrbVisible(bool visible) {
       return false;
     }
 
-    std::wstring cmd = QuoteArg(exe_path) + L" --into-window-kind=orb";
+    std::wstring cmd =
+        QuoteArg(exe_path) + L" --into-window-kind=orb" + BuildParentHwndArg();
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};

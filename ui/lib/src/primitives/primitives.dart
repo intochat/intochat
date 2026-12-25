@@ -19,6 +19,7 @@ export 'inputs/text_field.dart';
 export 'inputs/voice_record_button.dart';
 export 'overlays/menu.dart';
 export 'overlays/popover.dart';
+export 'overlays/tooltip.dart';
 export 'selection/checkbox.dart';
 export 'selection/segmented_control.dart';
 export 'selection/select.dart';

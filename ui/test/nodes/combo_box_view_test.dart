@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-const _box = ValueKey('ui_kit_select_box');
+const _box = ValueKey('ic_select_box');
 
 const _props = {
   'header': 'Theme',

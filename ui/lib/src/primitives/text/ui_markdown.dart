@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -27,47 +27,24 @@ class UiMarkdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final c = UiColors.of(context);
-    final textTheme = theme.textTheme;
     final headingColor = c.textStrong;
     final baseStyle =
         style ??
-        textTheme.bodyMedium?.copyWith(color: c.textBody, fontFamily: 'Inter');
+        DefaultTextStyle.of(context).style.copyWith(
+          color: c.textBody,
+          fontFamily: 'Inter',
+        );
 
     return GptMarkdownTheme(
       gptThemeData: GptMarkdownThemeData(
-        brightness: theme.brightness,
-        h1: textTheme.headlineSmall?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h2: textTheme.titleLarge?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h3: textTheme.titleMedium?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h4: textTheme.titleSmall?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h5: textTheme.bodyLarge?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h6: textTheme.bodyMedium?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
+        brightness: c.isDark ? Brightness.dark : Brightness.light,
+        h1: UiType.displayStyle(20, weight: FontWeight.w600, color: headingColor),
+        h2: UiType.displayStyle(16, weight: FontWeight.w600, color: headingColor),
+        h3: UiType.textStyle(16, weight: FontWeight.w600, color: headingColor),
+        h4: UiType.textStyle(14, weight: FontWeight.w600, color: headingColor),
+        h5: UiType.textStyle(13, weight: FontWeight.w600, color: headingColor),
+        h6: UiType.textStyle(12, weight: FontWeight.w600, color: headingColor),
         hrLineColor: c.borderHairline,
         highlightColor: c.surfaceSunk,
       ),
@@ -182,7 +159,7 @@ class _UiMarkdownCodeBlockState extends State<_UiMarkdownCodeBlock> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.all(12),
-            child: SelectableText(
+            child: Text(
               widget.code,
               style: TextStyle(
                 fontFamily: 'monospace',

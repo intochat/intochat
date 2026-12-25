@@ -10,15 +10,18 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
   }
 
   override func awakeFromNib() {
-    // Prepare INTOCHATOS_UI_BASE & presence token and spawn IntoChat.OS.Kernel in parallel (< 1.5 s cold boot)
-    // before the Flutter engine evaluates Platform.environment.
-    KernelSupervisor.shared.bootstrapConcurrently()
-
     let args = CommandLine.arguments
     let isOrb = args.contains("--into-window-kind=orb")
     let isConsole = args.contains("--into-window-kind=console")
     let secondaryTitle = Self.argumentValue(prefix: "--into-window-title=", in: args)
     let isSecondary = args.contains { $0.hasPrefix("--into-window-app=") }
+    let hasExternalBase = !(ProcessInfo.processInfo.environment["INTOCHATOS_UI_BASE"] ?? "").isEmpty
+
+    // Prepare INTOCHATOS_UI_BASE & presence token and spawn IntoChat.OS.Kernel in parallel (< 1.5 s cold boot)
+    // only for the primary window when not already connected to an external Kernel.
+    if !isOrb && !isConsole && !isSecondary && !hasExternalBase {
+      KernelSupervisor.shared.bootstrapConcurrently()
+    }
     self.isConsoleWindow = isConsole
     self.isSecondaryOrOrbWindow = isOrb || isSecondary
 

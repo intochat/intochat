@@ -23,6 +23,7 @@ class FlutterWindow : public Win32Window {
     bool is_secondary = false;
     bool start_hidden = false;
     bool quit_on_close = false;
+    uintptr_t parent_hwnd = 0;
     std::string app_id;
     std::string title = "IntoChat";
     std::string uri;
@@ -59,6 +60,7 @@ class FlutterWindow : public Win32Window {
   void SaveOrbPosition(int x, int y);
   bool ForwardToOrbWindow(const std::string& payload);
   bool ForwardCommandToMainWindow(const std::string& command);
+  std::wstring BuildParentHwndArg();
 
   bool SummonConsoleWindow();
   void HideConsoleWindow();
