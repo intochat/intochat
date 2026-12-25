@@ -33,6 +33,7 @@ public static class VaultServiceCollectionExtensions
             sp.GetRequiredService<ICallerAmbient>(),
             sp.GetService<TimeProvider>()));
         services.TryAddSingleton<ISecretValueSource>(static sp => sp.GetRequiredService<CachingSecretValueSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Http.IHttpMessageHandlerBuilderFilter, IntoChat.Provisioning.Http.RingZeroSlotProxyHttpFilter>());
 
         return services;
     }

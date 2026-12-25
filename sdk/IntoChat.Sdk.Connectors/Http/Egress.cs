@@ -25,6 +25,19 @@ public static class Egress
     public static HttpClient OwnedClient(EgressPolicy policy, EgressHost host, VettedConnect.Resolver? resolve = null)
         => new(Handler(policy, host, resolve), disposeHandler: true);
 
+    public static HttpClient InvokerClient(
+        HttpMessageHandler handler,
+        bool disposeHandler,
+        Uri? baseAddress = null,
+        TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        var client = new HttpClient(handler, disposeHandler);
+        if (baseAddress is not null) { client.BaseAddress = baseAddress; }
+        if (timeout is { } configuredTimeout) { client.Timeout = configuredTimeout; }
+        return client;
+    }
+
     public static SocketsHttpHandler UnixSocketHandler(string socketPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(socketPath);

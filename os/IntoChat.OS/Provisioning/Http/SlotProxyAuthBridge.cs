@@ -17,6 +17,7 @@ public sealed class SlotProxyAuthBridge
 
     private readonly McpVaultSecretResolver _vaultResolver;
     private readonly string[] _allowedEgressSniHosts;
+    private readonly bool _allowLoopbackHttp;
 
     public SlotProxyAuthBridge(McpVaultSecretResolver vaultResolver, IReadOnlyList<string> allowedEgressSniHosts)
     {
@@ -37,6 +38,27 @@ public sealed class SlotProxyAuthBridge
         _allowedEgressSniHosts = normalized;
     }
 
+    internal SlotProxyAuthBridge(
+        McpVaultSecretResolver vaultResolver,
+        IReadOnlyList<string>? allowedEgressSniHosts,
+        bool allowAnyHttpsWhenNoHostList,
+        bool allowLoopbackHttp = false)
+    {
+        ArgumentNullException.ThrowIfNull(vaultResolver);
+        var normalized = (allowedEgressSniHosts ?? [])
+            .Where(static host => !string.IsNullOrWhiteSpace(host))
+            .Select(static host => host.Trim())
+            .ToArray();
+        if (normalized.Length == 0 && !allowAnyHttpsWhenNoHostList)
+        {
+            throw new ArgumentException("At least one allowed egress SNI host must be configured.", nameof(allowedEgressSniHosts));
+        }
+
+        _vaultResolver = vaultResolver;
+        _allowedEgressSniHosts = normalized;
+        _allowLoopbackHttp = allowLoopbackHttp;
+    }
+
     public IReadOnlyList<string> AllowedEgressSniHosts => _allowedEgressSniHosts;
 
     public async ValueTask ApplyAsync(HttpRequestMessage request, CancellationToken ct = default)
@@ -48,8 +70,8 @@ public sealed class SlotProxyAuthBridge
 
         _ = McpTransportSecurity.ValidateHttpEndpoint(
             uri.AbsoluteUri,
-            _allowedEgressSniHosts,
-            allowLoopbackHttp: false);
+            _allowedEgressSniHosts.Length > 0 ? _allowedEgressSniHosts : null,
+            allowLoopbackHttp: _allowLoopbackHttp);
 
         if (request.Headers.TryGetValues(SecretSlotHeader, out var slotValues))
         {
@@ -144,7 +166,7 @@ public sealed class SlotProxyAuthBridge
         var secret = await _vaultResolver(secretKey, ct).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(secret))
         {
-            throw new InvalidOperationException($"Ring-0 vault secret '{secretKey}' was not found.");
+            throw new IntoChat.Capabilities.Secrets.SecretNotConfiguredException(secretKey);
         }
 
         return secret;

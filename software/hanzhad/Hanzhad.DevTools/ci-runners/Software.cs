@@ -1,14 +1,22 @@
+using IntoChat.Capabilities.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Hanzhad.DevTools;
 
 [SoftwarePackage("hanzhad", "ci-runners", "1.1.0")]
 public sealed class CiRunnersPackage : ISoftware
 {
-    public static SoftwareDescriptor Descriptor => new(new SoftwareId("hanzhad", "ci-runners"), "1.1.0")
+    public static readonly SoftwareId PackageId = new("hanzhad", "ci-runners");
+
+    public static SoftwareDescriptor Descriptor => new(PackageId, "1.1.0")
     {
         Title = "CI Runners",
         Description = "Confined test and release verification runner for isolated workspace builds.",
         Isolation = SoftwareIsolation.DevContainer,
         AllowOsNativeFallback = true,
+        SoftwareType = typeof(CiRunnersPackage),
+        ConfigureServicesAction = ConfigureServices,
         OciImage = "ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator:v1.1.0",
         Hosting = new SoftwareHosting(
             ResourceName: "ci-runners",
@@ -39,4 +47,11 @@ public sealed class CiRunnersPackage : ISoftware
         ],
         Requires = [new SoftwareId("hanzhad", "devcontainers")],
     };
+
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.AddSoftwareHttpClient(CiRunnerControlClient.HttpClientName, EgressPolicy.LoopbackAllowed);
+    }
 }

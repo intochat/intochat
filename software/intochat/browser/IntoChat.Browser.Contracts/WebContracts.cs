@@ -34,6 +34,14 @@ public enum SearchProvider
     Native,
 }
 
-public sealed record WebResult(string Title, Uri Url, string Snippet);
+[GenerateSerializer, Alias("web.result")]
+public sealed record WebResult(
+    [property: Id(0)] string Title,
+    [property: Id(1)] Uri Url,
+    [property: Id(2)] string Snippet);
 
-public sealed record WebPage(Uri Url, string Title, string Markdown);
+[GenerateSerializer, Alias("web.page")]
+public sealed record WebPage(
+    [property: Id(0)] Uri Url,
+    [property: Id(1)] string Title,
+    [property: Id(2)] string Markdown);

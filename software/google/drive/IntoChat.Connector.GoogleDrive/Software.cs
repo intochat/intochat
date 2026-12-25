@@ -1,8 +1,9 @@
 using IntoChat.Capabilities.Http;
+using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orleans;
+using Orleans.Concurrency;
 
 namespace IntoChat.Connector.GoogleDrive;
 
@@ -21,6 +22,13 @@ public sealed class GoogleDriveSoftware : ISoftware
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IGoogleDrive).Assembly,
         AllowedEgressSniHosts = ["www.googleapis.com", "oauth2.googleapis.com"],
+        Secrets =
+        [
+            new SecretDeclaration(
+                "oauth_token",
+                "Google Drive OAuth Token",
+                AllowedSniHosts: ["www.googleapis.com", "oauth2.googleapis.com"]),
+        ],
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -28,12 +36,15 @@ public sealed class GoogleDriveSoftware : ISoftware
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton(Descriptor);
-        services.TryAddSingleton(sp => new GoogleDriveClient(
-            sp.GetRequiredService<IEgress>(),
-            sp.GetService<GoogleDriveTokenResolver>()));
+        services.AddSoftwareHttpClient<GoogleDriveClient>(
+            PackageId,
+            EgressPolicy.Public,
+            auth: SecretHeaderBinding.Bearer("oauth_token"),
+            resilience: HttpResilienceProfile.Standard);
     }
 }
 
+[StatelessWorker]
 [GrainType(IGoogleDrive.TypeName)]
 public sealed class GoogleDrive(GoogleDriveClient? client = null) : Grain, IGoogleDrive
 {

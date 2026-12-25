@@ -1,8 +1,8 @@
+using IntoChat.Capabilities.Http;
 using IntoChat.Modules.Devices.Link;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Cloud.Connector;
 
@@ -16,6 +16,8 @@ public sealed class IntoChatCloudSoftware : ISoftware
         Title = "IntoChat Cloud",
         Description = "IntoChat Cloud control plane (Auth, Billing, Compute, Mesh relay, Organisations, Integrations broker).",
         Isolation = SoftwareIsolation.HostTrusted,
+        SoftwareType = typeof(IntoChatCloudSoftware),
+        ConfigureServicesAction = ConfigureServices,
         OciImage = "ghcr.io/intochat/cloud-host:latest",
         Hosting = new SoftwareHosting(
             ResourceName: "intochat-cloud",
@@ -31,9 +33,9 @@ public sealed class IntoChatCloudSoftware : ISoftware
             .Bind(configuration.GetSection(Descriptor.Hosting!.OptionsSection!))
             .ValidateOnStart();
 
-        services.TryAddSingleton<IIntegrationCloudBroker>(static sp =>
-            new CloudIntegrationBroker(
-                sp.GetService<IHttpClientFactory>()?.CreateClient("intochat-cloud") ?? new HttpClient(),
-                sp.GetRequiredService<IDeviceLinkCredentialsProvider>()));
+        services.AddSoftwareHttpClient<IIntegrationCloudBroker, CloudIntegrationBroker>(
+            PackageId,
+            EgressPolicy.LoopbackAllowed,
+            resilience: HttpResilienceProfile.Standard);
     }
 }

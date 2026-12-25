@@ -1,39 +1,23 @@
-using IntoChat.Capabilities.Http;
+using System.Net.Http.Json;
 
 namespace IntoChat.Modules.Web.Search;
 
-internal sealed class TavilySearch(HttpClient client, Func<CancellationToken, Task<string?>> getKey) : ISearchAdapter
+internal sealed class TavilySearch(HttpClient http) : ISearchAdapter
 {
-    private static readonly Uri Endpoint = new("https://api.tavily.com/search");
-
     public SearchProvider Provider => SearchProvider.Tavily;
 
     public async Task<WebResult[]> Search(string query, int count, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
-        var key = await getKey(ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            throw new InvalidOperationException("Tavily needs an API key: Settings → API keys → Tavily.");
-        }
-        using var request = WebSearchHttp.Request(
-            HttpMethod.Post,
-            Endpoint,
-            WebSearchHttp.JsonBody(new TavilyRequest(query, count), WebAotJsonContext.Default.TavilyRequest),
-            bearer: key.Trim());
-        var payload = await WebSearchHttp.SendJsonAsync(client, request, WebAotJsonContext.Default.TavilyResponse, ct).ConfigureAwait(false);
+        using var response = await http.PostAsJsonAsync(
+            "search",
+            new TavilyRequest(query, count),
+            WebAotJsonContext.Default.TavilyRequest,
+            ct);
+        response.EnsureSuccessStatusCode();
+        var payload = await response.Content.ReadFromJsonAsync(WebAotJsonContext.Default.TavilyResponse, ct);
         return payload?.Results is { Length: > 0 } items
             ? SearchResults.Normalize(items.Select(static r => (r.Title, r.Url, r.Content)), count)
             : [];
-    }
-}
-
-internal sealed class TavilySearchRegistration(IHttpClientFactory? clients = null, IEgress? egress = null)
-    : SearchAdapterRegistration(SearchProvider.Tavily)
-{
-    public override ISearchAdapter Create(SearchAdapterContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return new TavilySearch(WebSearchNeuron.CreateClient(clients, egress), ct => context.ResolveKey(WebIntegrations.TavilyId, ct));
     }
 }

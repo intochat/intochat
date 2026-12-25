@@ -1,42 +1,63 @@
+using IntoChat.Capabilities.Secrets;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Modules.AI.Models;
 
 public sealed class VaultCredentialResolver(
     IConfiguration configuration,
-    Func<string, string?>? envLookup = null) : ICredentialResolver
+    ISecrets? secrets = null,
+    bool allowEnvironmentFallback = true) : ICredentialResolver
 {
     private const string ProvidersPrefix = "IntoChatOS:Software:intochat:assistant:Providers";
-    private readonly Func<string, string?> _env = envLookup ?? Environment.GetEnvironmentVariable;
 
-    public ValueTask<ResolvedCredentials> ResolveAsync(
+    public async ValueTask<ResolvedCredentials> ResolveAsync(
         BrainId? brainId,
         AiProvider provider,
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         var section = configuration.GetSection($"{ProvidersPrefix}:{provider}");
-        var apiKey = FirstNonEmpty(section["ApiKey"], ResolveEnvApiKey(provider));
+        var secretApiKey = await TryResolveSecretAsync(provider, ct).ConfigureAwait(false);
+        var apiKey = FirstNonEmpty(secretApiKey, section["ApiKey"], ResolveEnvApiKey(provider));
         var endpoint = FirstNonEmpty(section["Endpoint"], ResolveEnvEndpoint(provider));
-        return ValueTask.FromResult(new ResolvedCredentials(apiKey, endpoint));
+        return new ResolvedCredentials(apiKey, endpoint);
     }
+
+    private async ValueTask<string?> TryResolveSecretAsync(AiProvider provider, CancellationToken ct)
+    {
+        if (secrets is null) { return null; }
+        var slot = $"provider.{provider.ToString().ToLowerInvariant()}.api_key";
+        try
+        {
+            var secretRef = await secrets.Named(slot, ct).ConfigureAwait(false);
+            var resolved = await secrets.Resolve(secretRef, ct).ConfigureAwait(false);
+            return string.IsNullOrWhiteSpace(resolved) ? null : resolved.Trim();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private string? Env(string name)
+        => allowEnvironmentFallback ? Environment.GetEnvironmentVariable(name) : null;
 
     private string? ResolveEnvApiKey(AiProvider provider) => provider switch
     {
-        AiProvider.OpenAI => FirstNonEmpty(_env("OPENAI_API_KEY"), _env("OpenAI__ApiKey")),
-        AiProvider.Anthropic => FirstNonEmpty(_env("ANTHROPIC_API_KEY"), _env("Anthropic__ApiKey")),
-        AiProvider.Google => FirstNonEmpty(_env("GOOGLE_API_KEY"), _env("Google__ApiKey")),
-        AiProvider.XAI => FirstNonEmpty(_env("XAI_API_KEY"), _env("XAI__ApiKey")),
-        AiProvider.OpenRouter => FirstNonEmpty(_env("OPENROUTER_API_KEY"), _env("OpenRouter__ApiKey")),
-        AiProvider.AzureFoundry => FirstNonEmpty(_env("AZURE_FOUNDRY_API_KEY"), _env("AzureFoundry__ApiKey")),
+        AiProvider.OpenAI => FirstNonEmpty(Env("OPENAI_API_KEY"), Env("OpenAI__ApiKey")),
+        AiProvider.Anthropic => FirstNonEmpty(Env("ANTHROPIC_API_KEY"), Env("Anthropic__ApiKey")),
+        AiProvider.Google => FirstNonEmpty(Env("GOOGLE_API_KEY"), Env("Google__ApiKey")),
+        AiProvider.XAI => FirstNonEmpty(Env("XAI_API_KEY"), Env("XAI__ApiKey")),
+        AiProvider.OpenRouter => FirstNonEmpty(Env("OPENROUTER_API_KEY"), Env("OpenRouter__ApiKey")),
+        AiProvider.AzureFoundry => FirstNonEmpty(Env("AZURE_FOUNDRY_API_KEY"), Env("AzureFoundry__ApiKey")),
         _ => null,
     };
 
     private string? ResolveEnvEndpoint(AiProvider provider) => provider switch
     {
-        AiProvider.AzureFoundry => FirstNonEmpty(_env("AZURE_FOUNDRY_ENDPOINT"), _env("AzureFoundry__Endpoint")),
-        AiProvider.Ollama => FirstNonEmpty(_env("OLLAMA_HOST"), _env("Ollama__Endpoint")),
-        AiProvider.LlamaCpp => FirstNonEmpty(_env("LLAMACPP_ENDPOINT"), _env("LlamaCpp__Endpoint")),
+        AiProvider.AzureFoundry => FirstNonEmpty(Env("AZURE_FOUNDRY_ENDPOINT"), Env("AzureFoundry__Endpoint")),
+        AiProvider.Ollama => FirstNonEmpty(Env("OLLAMA_HOST"), Env("Ollama__Endpoint")),
+        AiProvider.LlamaCpp => FirstNonEmpty(Env("LLAMACPP_ENDPOINT"), Env("LlamaCpp__Endpoint")),
         _ => null,
     };
 

@@ -15,14 +15,14 @@ internal sealed class CloudIntegrationBroker(HttpClient http, IDeviceLinkCredent
 
     public Task<BrokerTokens> RefreshTokenAsync(string service, string refreshToken, CancellationToken ct = default)
     {
-        if (service is not ("github" or "linear")) { throw new ArgumentOutOfRangeException(nameof(service), service, "The broker refreshes GitHub and Linear tokens."); }
+        ArgumentException.ThrowIfNullOrWhiteSpace(service);
         ArgumentException.ThrowIfNullOrWhiteSpace(refreshToken);
         return SendAsync(HttpMethod.Post, BrokerRoutes.TokenRefresh(service), new BrokerTokenRefreshRequest(refreshToken), BrokerJson.Default.BrokerTokenRefreshRequest, BrokerJson.Default.BrokerTokens, ct);
     }
 
     public async Task<BrokerRevocation> RevokeTokenAsync(string service, BrokerTokenRevokeRequest request, CancellationToken ct = default)
     {
-        if (service is not ("github" or "linear")) { throw new ArgumentOutOfRangeException(nameof(service), service, "The broker revokes GitHub and Linear tokens."); }
+        ArgumentException.ThrowIfNullOrWhiteSpace(service);
         ArgumentNullException.ThrowIfNull(request);
         using var response = await SendRawAsync(HttpMethod.Post, BrokerRoutes.TokenRevoke(service),
             JsonSerializer.SerializeToUtf8Bytes(request, BrokerJson.Default.BrokerTokenRevokeRequest), ct).ConfigureAwait(false);

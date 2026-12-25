@@ -52,7 +52,10 @@ public sealed class CloudBillingSyncClient(HttpClient httpClient)
 
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            using var http = IntoChat.Capabilities.Http.Egress.OwnedClient(
+                IntoChat.Capabilities.Http.EgressPolicy.LoopbackAllowed,
+                IntoChat.Capabilities.Http.EgressHost.OwnMachine);
+            http.Timeout = TimeSpan.FromSeconds(5);
             var client = new CloudBillingSyncClient(http);
             var snapshot = await client.SyncAsync(baseUri, configuration?["IntoChatOS:Cloud:AuthToken"], ct).ConfigureAwait(false);
             return baseline with { Variables = ApplyToVariables(baseline.Variables, snapshot) };

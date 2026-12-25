@@ -16,6 +16,7 @@
     <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" PrivateAssets="none" />
     <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Polly.Core" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
   </ItemGroup>

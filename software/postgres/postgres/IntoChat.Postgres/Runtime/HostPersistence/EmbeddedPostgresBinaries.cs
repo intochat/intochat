@@ -107,7 +107,10 @@ internal static class EmbeddedPostgresBinaries
 
     private static async Task DownloadVerifiedJarAsync(string url, string destinationPath, string expectedSha256, CancellationToken ct)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+        using var http = IntoChat.Capabilities.Http.Egress.InvokerClient(
+            new SocketsHttpHandler { AllowAutoRedirect = true },
+            disposeHandler: true,
+            timeout: TimeSpan.FromMinutes(3));
         var bytes = await http.GetByteArrayAsync(url, ct).ConfigureAwait(false);
         var actualSha = Convert.ToHexStringLower(SHA256.HashData(bytes));
         if (!string.Equals(actualSha, expectedSha256, StringComparison.OrdinalIgnoreCase))
