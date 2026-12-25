@@ -244,6 +244,7 @@ public static class RuntimeHostExtensions
         _ = app.MapDownloadHub();
         RuntimeShutdownEndpoints.Map(app);
         SandboxEdgeEndpoints.Map(app);
+        GiScorecardEndpoints.Map(app);
         _ = app.MapBrainMesh("/mesh/v1", app.Services.GetService<TimeProvider>());
     }
 
