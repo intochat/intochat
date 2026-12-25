@@ -4,6 +4,7 @@ using System.Reflection;
 using IntoChat.BrainHost.Runtime;
 using IntoChat.Host.Kernel;
 using IntoChat.Host.Orleans;
+using IntoChat.Marketplace.Contracts;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Software;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +16,6 @@ public sealed class FeatureCatalog : IHostedAppTypes
 {
     internal static readonly ActivitySource Telemetry = new("IntoChat.Modules.Apps.Features");
 
-    private static readonly ConcurrentDictionary<Type, Func<SoftwareAppPackage>> RegisteredScreenBundles = new();
     private static readonly ConcurrentDictionary<Type, SoftwareDescriptor> RegisteredDescriptors = new();
 
     private readonly Assembly[] _modules;
@@ -51,9 +51,7 @@ public sealed class FeatureCatalog : IHostedAppTypes
 
     public static void RegisterScreen(Type screenType, Func<SoftwareAppPackage> bundleFactory)
     {
-        ArgumentNullException.ThrowIfNull(screenType);
-        ArgumentNullException.ThrowIfNull(bundleFactory);
-        RegisteredScreenBundles[screenType] = bundleFactory;
+        ScreenPackageRegistry.Register(screenType, bundleFactory);
         ScreenOperationsCatalog.RegisterScreenType(screenType);
     }
 
@@ -126,7 +124,7 @@ public sealed class FeatureCatalog : IHostedAppTypes
         System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
         var emitted = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var (type, factory) in RegisteredScreenBundles.OrderBy(static kv => kv.Key.FullName, StringComparer.Ordinal))
+        foreach (var (type, factory) in ScreenPackageRegistry.Registered.OrderBy(static kv => kv.Key.FullName, StringComparer.Ordinal))
         {
             if (type.Assembly != assembly) { continue; }
             var bundle = factory();

@@ -10,7 +10,7 @@
   "allowOsNativeFallback": true,
   "hosting": {
     "resourceName": "gallery",
-    "optionsSection": "IntoChatOS:Modules:gallery:Options"
+    "optionsSection": "IntoChatOS:Software:intochat:gallery"
   },
   "binaries": [],
   "providesNeuronAliases": [],

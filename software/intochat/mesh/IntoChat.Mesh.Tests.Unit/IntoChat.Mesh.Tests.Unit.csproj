@@ -1,0 +1,11 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.Mesh.Tests.Unit</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../IntoChat.Mesh/IntoChat.Mesh.csproj" />
+    <ProjectReference Include="../IntoChat.Mesh.Contracts/IntoChat.Mesh.Contracts.csproj" />
+  </ItemGroup>
+</Project>

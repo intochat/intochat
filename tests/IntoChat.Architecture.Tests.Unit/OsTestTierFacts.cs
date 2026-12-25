@@ -45,7 +45,7 @@ public sealed class OsTestTierFacts
         if (Directory.Exists(softwareRoot))
         {
             testRoots.AddRange(
-                Directory.EnumerateFiles(softwareRoot, "IntoChat.*.Tests*.csproj", SearchOption.AllDirectories)
+                Directory.EnumerateFiles(softwareRoot, "*.Tests*.csproj", SearchOption.AllDirectories)
                     .Where(static p => !IsBuildArtifact(p))
                     .Select(static p => Path.GetDirectoryName(p)!)
                     .Distinct(StringComparer.OrdinalIgnoreCase));
@@ -107,7 +107,7 @@ public sealed class OsTestTierFacts
         if (Directory.Exists(softwareRoot))
         {
             onDiskTestProjects.AddRange(
-                Directory.EnumerateFiles(softwareRoot, "IntoChat.*.Tests*.csproj", SearchOption.AllDirectories)
+                Directory.EnumerateFiles(softwareRoot, "*.Tests*.csproj", SearchOption.AllDirectories)
                     .Where(static p => !IsBuildArtifact(p))
                     .Select(Path.GetFullPath));
         }

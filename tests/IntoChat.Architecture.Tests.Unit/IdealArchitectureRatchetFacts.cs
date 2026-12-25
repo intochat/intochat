@@ -27,8 +27,8 @@ public sealed class IdealArchitectureRatchetFacts
     private const int GlobalAliasAndWallClockCeiling = 0;
     // Target Wave 2: 0 (ACHIEVED)
     private const int ManualModuleInitializerBridgeCeiling = 0;
-    // Target Wave 3: 0
-    private const int SoftwarePackagesMissingContractsOrTestsCeiling = 25;
+    // Target Wave 3: 0 (ACHIEVED Wave 3B)
+    private const int SoftwarePackagesMissingContractsOrTestsCeiling = 0;
 
     [Fact]
     public void SoftwareToIntoChatOsReferencesDoNotExceedRatchetCeiling()

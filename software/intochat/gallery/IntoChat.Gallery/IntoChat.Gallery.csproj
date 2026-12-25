@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.Gallery</AssemblyName>
+    <PackageId>IntoChat.Gallery</PackageId>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Description>Workspace media gallery with one-click ArtCraft studio handoff for IntoChat OS.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="IntoChat.Modules.Apps" />
+    <Using Include="IntoChat.Neurons" />
+    <Using Include="IntoChat.Software" />
+    <Using Include="IntoChat.UI" />
+    <Using Include="Orleans.Serialization.WireProtocol.Field" Alias="Field" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
+    <ProjectReference Include="../../marketplace/IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
+    <ProjectReference Include="../IntoChat.Gallery.Contracts/IntoChat.Gallery.Contracts.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.Gallery.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.ShellApps.Tests.Unit" />
+  </ItemGroup>
+</Project>

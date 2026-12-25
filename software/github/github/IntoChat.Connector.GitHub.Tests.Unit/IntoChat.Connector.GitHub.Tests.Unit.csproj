@@ -1,0 +1,11 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.Connector.GitHub.Tests.Unit</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../IntoChat.Connector.GitHub/IntoChat.Connector.GitHub.csproj" />
+    <ProjectReference Include="../IntoChat.Connector.GitHub.Contracts/IntoChat.Connector.GitHub.Contracts.csproj" />
+  </ItemGroup>
+</Project>

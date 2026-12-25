@@ -49,7 +49,8 @@
     <ProjectReference Include="../../ui/IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
     <ProjectReference Include="../../shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
     <ProjectReference Include="../../../relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
-    <ProjectReference Include="../../../artcraft/ArtCraft.Suite/ArtCraft.Suite.csproj" />
+    <ProjectReference Include="../../../artcraft/suite/ArtCraft.Suite/ArtCraft.Suite.csproj" />
+    <ProjectReference Include="../../tasks/IntoChat.Tasks.Contracts/IntoChat.Tasks.Contracts.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

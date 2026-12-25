@@ -37,14 +37,22 @@
   </Folder>
   <Folder Name="/software/" />
   <Folder Name="/software/artcraft/">
-    <Project Path="software/artcraft/ArtCraft.Suite/ArtCraft.Suite.csproj" />
-    <Project Path="software/artcraft/ArtCraft.Suite.Tests.Unit/ArtCraft.Suite.Tests.Unit.csproj" />
+    <Project Path="software/artcraft/suite/ArtCraft.Suite.Contracts/ArtCraft.Suite.Contracts.csproj" />
+    <Project Path="software/artcraft/suite/ArtCraft.Suite/ArtCraft.Suite.csproj" />
+    <Project Path="software/artcraft/suite/ArtCraft.Suite.Tests.Unit/ArtCraft.Suite.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/browser/">
     <Project Path="software/intochat/browser/IntoChat.Browser.Contracts/IntoChat.Browser.Contracts.csproj" />
     <Project Path="software/intochat/browser/IntoChat.Browser/IntoChat.Browser.csproj" />
+    <Project Path="software/intochat/browser/IntoChat.Browser.Tests.Unit/IntoChat.Browser.Tests.Unit.csproj" />
+  </Folder>
+  <Folder Name="/software/calculator/">
+    <Project Path="software/intochat/calculator/IntoChat.Calculator.Contracts/IntoChat.Calculator.Contracts.csproj" />
+    <Project Path="software/intochat/calculator/IntoChat.Calculator/IntoChat.Calculator.csproj" />
+    <Project Path="software/intochat/calculator/IntoChat.Calculator.Tests.Unit/IntoChat.Calculator.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/calls/">
+    <Project Path="software/intochat/calls/IntoChat.Calls.Contracts/IntoChat.Calls.Contracts.csproj" />
     <Project Path="software/intochat/calls/IntoChat.Calls/IntoChat.Calls.csproj" />
     <Project Path="software/intochat/calls/IntoChat.Calls.Tests.Unit/IntoChat.Calls.Tests.Unit.csproj" />
   </Folder>
@@ -55,16 +63,34 @@
     <Project Path="software/intochat/chat/IntoChat.Chat.Tests.Integration/IntoChat.Chat.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/software/cloud/">
+    <Project Path="software/intochat/cloud/IntoChat.Cloud.Connector.Contracts/IntoChat.Cloud.Connector.Contracts.csproj" />
     <Project Path="software/intochat/cloud/IntoChat.Cloud.Connector/IntoChat.Cloud.Connector.csproj" />
+    <Project Path="software/intochat/cloud/IntoChat.Cloud.Connector.Tests.Unit/IntoChat.Cloud.Connector.Tests.Unit.csproj" />
+  </Folder>
+  <Folder Name="/software/data-studio/">
+    <Project Path="software/intochat/data-studio/IntoChat.DataStudio.Contracts/IntoChat.DataStudio.Contracts.csproj" />
+    <Project Path="software/intochat/data-studio/IntoChat.DataStudio/IntoChat.DataStudio.csproj" />
+    <Project Path="software/intochat/data-studio/IntoChat.DataStudio.Tests.Unit/IntoChat.DataStudio.Tests.Unit.csproj" />
+  </Folder>
+  <Folder Name="/software/gallery/">
+    <Project Path="software/intochat/gallery/IntoChat.Gallery.Contracts/IntoChat.Gallery.Contracts.csproj" />
+    <Project Path="software/intochat/gallery/IntoChat.Gallery/IntoChat.Gallery.csproj" />
+    <Project Path="software/intochat/gallery/IntoChat.Gallery.Tests.Unit/IntoChat.Gallery.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/github/">
+    <Project Path="software/github/github/IntoChat.Connector.GitHub.Contracts/IntoChat.Connector.GitHub.Contracts.csproj" />
     <Project Path="software/github/github/IntoChat.Connector.GitHub/IntoChat.Connector.GitHub.csproj" />
+    <Project Path="software/github/github/IntoChat.Connector.GitHub.Tests.Unit/IntoChat.Connector.GitHub.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/google/">
+    <Project Path="software/google/drive/IntoChat.Connector.GoogleDrive.Contracts/IntoChat.Connector.GoogleDrive.Contracts.csproj" />
     <Project Path="software/google/drive/IntoChat.Connector.GoogleDrive/IntoChat.Connector.GoogleDrive.csproj" />
+    <Project Path="software/google/drive/IntoChat.Connector.GoogleDrive.Tests.Unit/IntoChat.Connector.GoogleDrive.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/hanzhad/">
-    <Project Path="software/hanzhad/Hanzhad.DevTools/Hanzhad.DevTools.csproj" />
+    <Project Path="software/hanzhad/devtools/Hanzhad.DevTools.Contracts/Hanzhad.DevTools.Contracts.csproj" />
+    <Project Path="software/hanzhad/devtools/Hanzhad.DevTools/Hanzhad.DevTools.csproj" />
+    <Project Path="software/hanzhad/devtools/Hanzhad.DevTools.Tests.Unit/Hanzhad.DevTools.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/assistant/">
     <Project Path="software/intochat/assistant/IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj" />
@@ -79,11 +105,19 @@
     <Project Path="software/intochat/knowledge/IntoChat.Knowledge.Tests.Integration/IntoChat.Knowledge.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/software/linear/">
+    <Project Path="software/linear/linear/IntoChat.Connector.Linear.Contracts/IntoChat.Connector.Linear.Contracts.csproj" />
     <Project Path="software/linear/linear/IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />
+    <Project Path="software/linear/linear/IntoChat.Connector.Linear.Tests.Unit/IntoChat.Connector.Linear.Tests.Unit.csproj" />
+  </Folder>
+  <Folder Name="/software/markdraw/">
+    <Project Path="software/intochat/markdraw/IntoChat.Markdraw.Contracts/IntoChat.Markdraw.Contracts.csproj" />
+    <Project Path="software/intochat/markdraw/IntoChat.Markdraw/IntoChat.Markdraw.csproj" />
+    <Project Path="software/intochat/markdraw/IntoChat.Markdraw.Tests.Unit/IntoChat.Markdraw.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/marketplace/">
     <Project Path="software/intochat/marketplace/IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
     <Project Path="software/intochat/marketplace/IntoChat.Marketplace/IntoChat.Marketplace.csproj" />
+    <Project Path="software/intochat/marketplace/IntoChat.Marketplace.Tests.Unit/IntoChat.Marketplace.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/memory/">
     <Project Path="software/intochat/memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
@@ -91,7 +125,9 @@
     <Project Path="software/intochat/memory/IntoChat.Memory.Tests.Unit/IntoChat.Memory.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/mesh/">
+    <Project Path="software/intochat/mesh/IntoChat.Mesh.Contracts/IntoChat.Mesh.Contracts.csproj" />
     <Project Path="software/intochat/mesh/IntoChat.Mesh/IntoChat.Mesh.csproj" />
+    <Project Path="software/intochat/mesh/IntoChat.Mesh.Tests.Unit/IntoChat.Mesh.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/orleans/">
     <Project Path="software/microsoft/orleans/IntoChat.Orleans.Contracts/IntoChat.Orleans.Contracts.csproj" />
@@ -100,9 +136,12 @@
     <Project Path="software/microsoft/orleans/IntoChat.Orleans.Tests.Integration/IntoChat.Orleans.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/software/passenger/">
+    <Project Path="software/zaneris/passenger/Zaneris.Passenger.Contracts/Zaneris.Passenger.Contracts.csproj" />
     <Project Path="software/zaneris/passenger/Zaneris.Passenger/Zaneris.Passenger.csproj" />
+    <Project Path="software/zaneris/passenger/Zaneris.Passenger.Tests.Unit/Zaneris.Passenger.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/postgres/">
+    <Project Path="software/postgres/postgres/IntoChat.Postgres.Contracts/IntoChat.Postgres.Contracts.csproj" />
     <Project Path="software/postgres/postgres/IntoChat.Postgres/IntoChat.Postgres.csproj" />
     <Project Path="software/postgres/postgres/IntoChat.Data.Tests.Unit/IntoChat.Data.Tests.Unit.csproj" />
     <Project Path="software/postgres/postgres/IntoChat.Data.Tests.Integration/IntoChat.Data.Tests.Integration.csproj" />
@@ -113,23 +152,33 @@
     <Project Path="software/sqlite/sqlite/IntoChat.Sqlite.Tests.Unit/IntoChat.Sqlite.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/qdrant/">
+    <Project Path="software/qdrant/qdrant/IntoChat.Qdrant.Contracts/IntoChat.Qdrant.Contracts.csproj" />
     <Project Path="software/qdrant/qdrant/IntoChat.Qdrant/IntoChat.Qdrant.csproj" />
+    <Project Path="software/qdrant/qdrant/IntoChat.Qdrant.Tests.Unit/IntoChat.Qdrant.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/relate/">
     <Project Path="software/relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
     <Project Path="software/relatedb/relate/IntoChat.Relate/IntoChat.Relate.csproj" />
+    <Project Path="software/relatedb/relate/IntoChat.Relate.Tests.Unit/IntoChat.Relate.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/settings/">
     <Project Path="software/intochat/settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
     <Project Path="software/intochat/settings/IntoChat.Settings/IntoChat.Settings.csproj" />
+    <Project Path="software/intochat/settings/IntoChat.Settings.Tests.Unit/IntoChat.Settings.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/shell-apps/">
     <Project Path="software/intochat/shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
     <Project Path="software/intochat/shell-apps/IntoChat.ShellApps.Tests.Unit/IntoChat.ShellApps.Tests.Unit.csproj" />
   </Folder>
+  <Folder Name="/software/tasks/">
+    <Project Path="software/intochat/tasks/IntoChat.Tasks.Contracts/IntoChat.Tasks.Contracts.csproj" />
+    <Project Path="software/intochat/tasks/IntoChat.Tasks/IntoChat.Tasks.csproj" />
+    <Project Path="software/intochat/tasks/IntoChat.Tasks.Tests.Unit/IntoChat.Tasks.Tests.Unit.csproj" />
+  </Folder>
   <Folder Name="/software/ui/">
     <Project Path="software/intochat/ui/IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
     <Project Path="software/intochat/ui/IntoChat.UI.Host/IntoChat.UI.Host.csproj" />
+    <Project Path="software/intochat/ui/IntoChat.UI.Host.Tests.Unit/IntoChat.UI.Host.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj" />
