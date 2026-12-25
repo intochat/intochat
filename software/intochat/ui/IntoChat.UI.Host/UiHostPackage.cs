@@ -69,6 +69,7 @@ public sealed class UiHostPackage : ISoftware
         FeatureCatalog.RegisterScreen(typeof(MarkdrawApp), static () => MarkdrawApp.Bundle);
         FeatureCatalog.RegisterScreen(typeof(CalculatorApp), static () => CalculatorApp.Bundle);
         FeatureCatalog.RegisterScreen(typeof(BrowserApp), static () => BrowserApp.Bundle);
+        FeatureCatalog.RegisterScreen(typeof(MemoryApp), static () => MemoryApp.Bundle);
     }
 
     private sealed class ShippedInoBehaviorSeeder(

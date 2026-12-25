@@ -40,6 +40,20 @@ public interface IBrainMemory
     [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     Task<BrainMemoryDetail?> ReadMemoryDetail(string memoryIdOrRef, CancellationToken ct = default);
 
+    [Description("Expand semantically related neighbor memories for a given memory id.")]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    Task<BrainMemoryHit[]> ExpandMemoryNeighbors(string memoryId, int limit = 6, CancellationToken ct = default);
+
+    [Description("Read the verbatim raw transcript stored in CAS for a memory id, falling back to its summary content.")]
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    Task<string?> ReadMemoryTranscript(string memoryId, CancellationToken ct = default);
+
+    [Description("Update an existing memory entry's subject, text, and optional kind or importance.")]
+    Task<bool> UpdateMemory(string memoryId, string subject, string text, string? kind = null, int? importance = null, CancellationToken ct = default);
+
+    [Description("Import memories from an archive payload ('ics', 'plaud', or 'json') into the given scope.")]
+    Task<int> ImportMemoryArchive(string format, string payload, string scope = "owner", CancellationToken ct = default);
+
     [Description("Save a durable fact, user preference, or standing rule ('fact', 'preference', or 'rule').")]
     Task<string> RememberFactOrRule(string subject, string text, string kind = "fact", string scope = "owner", int importance = 7, CancellationToken ct = default);
 

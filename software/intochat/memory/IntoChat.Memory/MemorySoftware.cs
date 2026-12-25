@@ -40,8 +40,8 @@ public sealed class MemorySoftware : ISoftware<MemoryOptions, MemoryOptionsValid
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.TryAddSingleton<IMemoryScopeAuthorizer, OwnerOnlyMemoryScopeAuthorizer>();
+        services.TryAddSingleton<IMemoryScopeAuthorizer, LatticeMemoryScopeAuthorizer>();
         services.TryAddSingleton<IMemoryEmbedder, DeterministicMemoryEmbedder>();
-        services.TryAddSingleton<IMemoryStore, InMemoryMemoryStore>();
+        services.TryAddSingleton<IMemoryStore, HybridVectorMemoryStore>();
     }
 }

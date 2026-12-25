@@ -174,5 +174,7 @@ public sealed class InoSoftwareUnitFacts
             => Task.FromResult(new PortableKnowledgeGraph());
         public Task<int> ImportKnowledgeGraph(PortableKnowledgeGraph pack, bool mountVerifiedScripts = true, CancellationToken ct = default)
             => Task.FromResult(0);
+        public Task<bool> LearnReflexOutcome(string utterance, string routeId, string groundedReply, float valence, string anchor = "conversations/main", CancellationToken ct = default)
+            => Task.FromResult(true);
     }
 }

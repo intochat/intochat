@@ -8,6 +8,10 @@ public enum MemoryKind
     Decision = 3,
     Commitment = 4,
     Episode = 5,
+    State = 6,
+    HowTo = 7,
+    Idea = 8,
+    Question = 9,
 }
 
 [GenerateSerializer, Alias("memory.item")]

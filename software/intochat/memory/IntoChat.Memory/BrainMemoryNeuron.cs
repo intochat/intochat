@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using IntoChat.Capabilities.Cas;
 using IntoChat.Invocation;
 using IntoChat.Modules.AI.Memory;
 using IntoChat.Neurons;
@@ -24,21 +25,23 @@ internal static class BrainMemoryBridgeRegistration
                 sp.GetService<IMemoryEmbedder>(),
                 sp.GetService<IMemoryScopeAuthorizer>(),
                 sp.GetService<IOptions<MemoryOptions>>(),
-                sp.GetService<TimeProvider>()));
+                sp.GetService<TimeProvider>(),
+                sp.GetService<IFastCdcInformationStore>()));
     }
 }
 
 [Neuron(IBrainMemory.NeuronType)]
-public sealed class BrainMemoryNeuron(
+public sealed partial class BrainMemoryNeuron(
     NeuronId id,
     IMemoryStore? store = null,
     IMemoryEmbedder? embedder = null,
     IMemoryScopeAuthorizer? authorizer = null,
     IOptions<MemoryOptions>? options = null,
-    TimeProvider? clock = null) : IBrainMemory
+    TimeProvider? clock = null,
+    IFastCdcInformationStore? casStore = null) : IBrainMemory
 {
-    private readonly IMemoryStore _store = store ?? new InMemoryMemoryStore();
-    private readonly IMemoryScopeAuthorizer _authorizer = authorizer ?? new OwnerOnlyMemoryScopeAuthorizer();
+    private readonly IMemoryStore _store = store ?? new HybridVectorMemoryStore();
+    private readonly IMemoryScopeAuthorizer _authorizer = authorizer ?? new LatticeMemoryScopeAuthorizer();
     private readonly MemoryOptions _options = options?.Value ?? new MemoryOptions();
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -69,13 +72,7 @@ public sealed class BrainMemoryNeuron(
             ToUtc: ParseIso(toIso),
             Limit: bounded), ct);
 
-        return [.. results.Select(static r => new BrainMemoryHit(
-            r.Item.Id,
-            r.Item.Kind.ToString().ToLowerInvariant(),
-            r.Item.Title,
-            r.Item.Content,
-            r.Score,
-            r.Item.OccurredAt))];
+        return [.. results.Select(ToHit)];
     }
 
     public async Task<BrainMemoryDetail?> ReadMemoryDetail(string memoryIdOrRef, CancellationToken ct = default)
@@ -119,11 +116,9 @@ public sealed class BrainMemoryNeuron(
     }
 
     public Task<bool> ForgetMemory(string memoryIdOrItemId, CancellationToken ct = default)
-    {
-        return string.IsNullOrWhiteSpace(memoryIdOrItemId)
+        => string.IsNullOrWhiteSpace(memoryIdOrItemId)
             ? Task.FromResult(false)
             : _store.DeleteAsync(Id.Brain.Value, memoryIdOrItemId.Trim(), ct);
-    }
 
     public async Task<string> UpsertWorkingNote(string slice = "scratchpad", string? content = null, CancellationToken ct = default)
     {
@@ -144,16 +139,7 @@ public sealed class BrainMemoryNeuron(
         var trimmed = content.Trim();
         var embedding = await TryEmbedAsync(trimmed, ct);
         _ = await _store.UpsertAsync(new MemoryItem(
-            Id: noteId,
-            BrainId: Id.Brain.Value,
-            ScopeId: scope,
-            Kind: MemoryKind.Preference,
-            Title: noteId,
-            Content: trimmed,
-            InformationCid: null,
-            Importance: 8,
-            OccurredAt: _clock.GetUtcNow(),
-            Embedding: embedding), ct);
+            noteId, Id.Brain.Value, scope, MemoryKind.Preference, noteId, trimmed, null, 8, _clock.GetUtcNow(), embedding), ct);
         return trimmed;
     }
 
@@ -180,92 +166,24 @@ public sealed class BrainMemoryNeuron(
         var standingRules = rules.Select(static r => $"{r.Title}: {r.Content}").ToArray();
         var learnedPrefs = prefs.Select(static p => $"{p.Title}: {p.Content}").ToArray();
         var recalled = hits.Select(static h => $"[{h.Kind}] {h.Title}: {h.Snippet}").ToArray();
-        var block = FormatTurnBlock(standingRules, learnedPrefs, recalled);
-        return new BrainMemoryTurnPack(standingRules, learnedPrefs, recalled, block);
+        return new BrainMemoryTurnPack(standingRules, learnedPrefs, recalled, FormatTurnBlock(standingRules, learnedPrefs, recalled));
     }
 
     public async Task RecordSettledTurn(
         string conversationId, string runId, string agentId, string? userText, string? replyText,
         string? memoryScopeKey = null, string? squadScopeKey = null, CancellationToken ct = default)
     {
-        var summary = BuildTurnSummary(userText, replyText, _options.MaxTurnSummaryLength);
-        if (summary.Length == 0) { return; }
+        var verbatim = BuildTurnTranscript(userText, replyText);
+        if (verbatim.Length == 0) { return; }
 
+        var summary = verbatim.Length <= _options.MaxTurnSummaryLength ? verbatim : verbatim[.._options.MaxTurnSummaryLength];
         var scope = NormalizeScope(memoryScopeKey ?? squadScopeKey ?? "owner");
         var embedding = await TryEmbedAsync(summary, ct);
+        var cid = await TryPutTranscriptAsync(verbatim, ct);
         var id = string.IsNullOrWhiteSpace(runId) ? Guid.NewGuid().ToString("N") : $"turn:{conversationId}:{runId}";
         _ = await _store.UpsertAsync(new MemoryItem(
-            Id: id,
-            BrainId: Id.Brain.Value,
-            ScopeId: scope,
-            Kind: MemoryKind.Episode,
-            Title: string.IsNullOrWhiteSpace(agentId) ? "turn" : agentId.Trim(),
-            Content: summary,
-            InformationCid: null,
-            Importance: 5,
-            OccurredAt: _clock.GetUtcNow(),
-            Embedding: embedding), ct);
-    }
-
-    private ValueTask<MemoryScopeAccess> AuthorizeReadAsync(string? requestedScope, CancellationToken ct)
-    {
-        var effectiveScope = string.IsNullOrWhiteSpace(requestedScope) ? ActiveScopeKey() : NormalizeScope(requestedScope);
-        return _authorizer.AuthorizeReadAsync(Id.Brain.Value, effectiveScope, principalId: null, ct);
-    }
-
-    private async Task<float[]?> TryEmbedAsync(string? text, CancellationToken ct)
-    {
-        if (embedder is null || string.IsNullOrWhiteSpace(text)) { return null; }
-        var vec = await embedder.EmbedAsync(text, ct);
-        return vec.Length > 0 ? vec : null;
-    }
-
-    private string ActiveScopeKey()
-        => string.Equals(Id.Key, IBrainMemory.DefaultKey, StringComparison.Ordinal) ? "owner" : NormalizeScope(Id.Key);
-
-    private static string NormalizeScope(string? scope)
-        => string.IsNullOrWhiteSpace(scope) ? "owner" : scope.Trim();
-
-    private static MemoryKind ParseKind(string? kind)
-        => (kind?.Trim().ToLowerInvariant() ?? "fact") switch
-        {
-            "rule" => MemoryKind.Rule,
-            "preference" => MemoryKind.Preference,
-            "decision" => MemoryKind.Decision,
-            "commitment" => MemoryKind.Commitment,
-            "episode" => MemoryKind.Episode,
-            _ => MemoryKind.Fact,
-        };
-
-    private static DateTimeOffset? ParseIso(string? iso)
-        => !string.IsNullOrWhiteSpace(iso) && DateTimeOffset.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt)
-            ? dt
-            : null;
-
-    private static string BuildTurnSummary(string? userText, string? replyText, int maxLength)
-    {
-        var u = userText?.Trim() ?? string.Empty;
-        var r = replyText?.Trim() ?? string.Empty;
-        if (u.Length == 0 && r.Length == 0) { return string.Empty; }
-        var combined = u.Length == 0 ? r : r.Length == 0 ? u : $"User: {u}\nAssistant: {r}";
-        return combined.Length <= maxLength ? combined : combined[..maxLength];
-    }
-
-    private static string FormatTurnBlock(string[] rules, string[] prefs, string[] recalled)
-    {
-        if (rules.Length == 0 && prefs.Length == 0 && recalled.Length == 0) { return string.Empty; }
-        var sb = new StringBuilder();
-        AppendSection(sb, "Standing Rules", rules);
-        AppendSection(sb, "Preferences", prefs);
-        AppendSection(sb, "Recalled Memory", recalled);
-        return sb.ToString().TrimEnd();
-    }
-
-    private static void AppendSection(StringBuilder sb, string heading, string[] lines)
-    {
-        if (lines.Length == 0) { return; }
-        _ = sb.AppendLine($"### {heading}");
-        foreach (var line in lines) { _ = sb.Append("- ").AppendLine(line); }
-        _ = sb.AppendLine();
+            id, Id.Brain.Value, scope, MemoryKind.Episode,
+            string.IsNullOrWhiteSpace(agentId) ? "turn" : agentId.Trim(),
+            summary, cid, 5, _clock.GetUtcNow(), embedding), ct);
     }
 }

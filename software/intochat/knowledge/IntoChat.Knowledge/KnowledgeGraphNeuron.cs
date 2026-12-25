@@ -82,4 +82,9 @@ public sealed class KnowledgeGraphNeuron(
 
         return importedKnots + mountedScripts;
     }
+
+    public Task<PortableKnowledgeMergeOutcome> MergePackAsync(
+        PortableKnowledgeGraph pack,
+        CancellationToken ct = default)
+        => arenaHost.MergeUpstreamPackAsync(Id.Brain, pack, ct);
 }

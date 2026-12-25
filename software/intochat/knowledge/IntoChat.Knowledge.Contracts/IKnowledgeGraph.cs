@@ -12,6 +12,15 @@ public sealed record KnowledgePackMounted(
     int MountedKnotCount,
     int MountedScriptCount) : Signal;
 
+[GenerateSerializer, Immutable, Alias("knowledge.merge-outcome")]
+public sealed record PortableKnowledgeMergeOutcome(
+    [property: Id(0)] string PackId,
+    [property: Id(1)] int MergedKnotCount,
+    [property: Id(2)] int MergedSynapseCount,
+    [property: Id(3)] int MergedRuleCount,
+    [property: Id(4)] int PreservedPersonalDeltaCount,
+    [property: Id(5)] int PreservedInhibitionCount);
+
 [NeuronAlias("knowledge.graph"), DefaultNeuronType("knowledge.graph"), DefaultNeuronKey(DefaultKey)]
 [Description("Observer-invariant Knowledge Graph facade for exporting and mounting PortableKnowledgeGraph v2 packs.")]
 public interface IKnowledgeGraph
@@ -28,5 +37,10 @@ public interface IKnowledgeGraph
     Task<int> ImportPackAsync(
         PortableKnowledgeGraph pack,
         bool mountVerifiedScripts = true,
+        CancellationToken ct = default);
+
+    [Description("Merge an upstream PortableKnowledgeGraph v2 pack while preserving local PersonalDelta knots and local inhibitory synapses.")]
+    Task<PortableKnowledgeMergeOutcome> MergePackAsync(
+        PortableKnowledgeGraph pack,
         CancellationToken ct = default);
 }

@@ -57,7 +57,8 @@ public sealed class Assistant : Grain, IAgentAsk
         return new AgentAskResult(
             Answer: turn.ReplyText,
             ModelId: turn.ModelId,
-            ToolsCalled: turn.Receipt.ActiveSkillIds);
+            ToolsCalled: turn.Receipt.ActiveSkillIds,
+            Receipt: turn.Receipt);
     }
 
     public async IAsyncEnumerable<AssistantTurnEvent> StreamAsk(

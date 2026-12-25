@@ -83,4 +83,13 @@ public interface IResonanceField
         PortableKnowledgeGraph graph,
         bool mountScripts = true,
         CancellationToken ct = default);
+
+    [Description("Record a System-1 reflex outcome (+w excitatory reinforcement on positive valence, or -1.0f inhibitory synapse on negative valence).")]
+    Task<bool> LearnReflexOutcome(
+        string utterance,
+        string routeId,
+        string groundedReply,
+        float valence,
+        string anchor = "conversations/main",
+        CancellationToken ct = default);
 }
