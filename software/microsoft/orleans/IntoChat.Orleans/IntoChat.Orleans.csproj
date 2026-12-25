@@ -34,6 +34,11 @@
     <ProjectReference Include="../../../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
     <ProjectReference Include="../../../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />

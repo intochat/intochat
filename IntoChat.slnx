@@ -17,12 +17,16 @@
   <Folder Name="/sdk/">
     <Project Path="sdk/IntoChat.Client/IntoChat.Client.csproj" />
     <Project Path="sdk/IntoChat.Generators/IntoChat.Generators.csproj" />
+    <Project Path="sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
+    <Project Path="sdk/IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
+    <Project Path="sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
+    <Project Path="sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />
     <Project Path="sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
     <Project Path="sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
     <Project Path="sdk/IntoChat/IntoChat.csproj" />

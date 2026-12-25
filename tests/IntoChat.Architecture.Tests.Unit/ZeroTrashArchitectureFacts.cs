@@ -139,6 +139,17 @@ public sealed class ZeroTrashArchitectureFacts
             "IntoChat.Modules.Apps.IAppSettings",
             "IntoChat.Sdk.IFolder",
             "IntoChat.UI.ScreenGrainBase`1",
+            "IntoChat.Contracts.ToolSchema",
+            "IntoChat.Contracts.ToolSchemas",
+            "IntoChat.Ask",
+            "IntoChat.Units.AskProgressHub",
+            "IntoChat.Signals.Watch.WatchStream`1",
+            "IntoChat.Signals.SignalTelemetry",
+            "IntoChat.Observation.IBrainActivityTap",
+            "IntoChat.Primitives.Caching.BoundedCache`2",
+            "IntoChat.Units.SynapseAttribute",
+            "IntoChat.Units.StateAttribute",
+            "IntoChat.Units.IStateReader",
         ];
 
         var found = ProductionArchitecture.Types

@@ -1,54 +1,9 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using IntoChat.Contracts;
 
 namespace IntoChat;
-
-[JsonConverter(typeof(JsonStringEnumConverter<Accelerator>))]
-public enum Accelerator
-{
-    Cpu,
-    Cuda,
-    DirectML,
-    Npu,
-    Metal,
-    Vulkan,
-}
-
-[GenerateSerializer, Alias("devices.hardware")]
-public sealed record Hardware(
-    [property: Id(0)] long RamBytes,
-    [property: Id(1)] long VramBytes,
-    [property: Id(2)] Accelerator[] Accelerators);
-
-public interface IConnectionHosts
-{
-    Task<IReadOnlyList<string>?> AllowedHosts(BrainId brain, string connectionKey, CancellationToken ct);
-
-    static string[] Parse(string? text)
-    {
-        var trimmed = (text ?? "").Trim();
-        if (trimmed.StartsWith('['))
-        {
-            using var json = JsonDocument.Parse(trimmed);
-            return [.. json.RootElement.EnumerateArray().Select(entry => (entry.GetString() ?? "").Trim()).Where(host => host.Length > 0)];
-        }
-
-        return [.. trimmed.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
-    }
-}
-
-[NeuronAlias("http.connection"), DefaultNeuronType(TypeName)]
-public interface IHttpConnection
-{
-    const string TypeName = "http";
-
-    [Orleans.Concurrency.ReadOnly]
-    Task<string[]> AllowedHosts();
-}
 
 public interface ILogic<TSignal> where TSignal : class
 {

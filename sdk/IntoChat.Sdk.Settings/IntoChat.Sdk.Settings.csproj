@@ -10,6 +10,7 @@
   <ItemGroup>
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
+    <Using Include="Orleans" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />

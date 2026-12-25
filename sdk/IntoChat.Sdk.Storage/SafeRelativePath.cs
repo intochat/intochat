@@ -2,11 +2,6 @@ using IntoChat.Capabilities.Storage.Confinement;
 
 namespace IntoChat.Host.Primitives;
 
-public static class AppGrainType
-{
-    public const string Name = "apps.app2";
-}
-
 [GenerateSerializer, Alias("os.safe-relative-path")]
 public readonly record struct SafeRelativePath
 {
