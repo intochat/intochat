@@ -5,7 +5,7 @@ extension _UiMixButtonRender on UiMixButton {
     var result = child;
     final tip = tooltip?.trim();
     if (tip != null && tip.isNotEmpty) {
-      result = Tooltip(
+      result = UiTooltip(
         message: tip,
         waitDuration: tokens.hintDelay,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

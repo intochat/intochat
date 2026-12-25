@@ -40,7 +40,7 @@ extension _UiMixFieldRender on _UiMixFieldState {
         widget.suffix ??
         (widget.secret && widget.showSecretToggle
             ? _FieldIconAction(
-                key: const ValueKey('ui_kit_field_secret_toggle'),
+                key: const ValueKey('ic_field_secret_toggle'),
                 tooltip: _obscured ? 'Show secret' : 'Hide secret',
                 icon: _obscured ? LucideIcons.eye : LucideIcons.eyeOff,
                 color: c.muted,
@@ -49,7 +49,7 @@ extension _UiMixFieldRender on _UiMixFieldState {
               )
             : canClear
             ? _FieldIconAction(
-                key: const ValueKey('ui_kit_field_clear'),
+                key: const ValueKey('ic_field_clear'),
                 tooltip: 'Clear',
                 icon: LucideIcons.x,
                 color: c.muted,
@@ -157,7 +157,7 @@ extension _UiMixFieldRender on _UiMixFieldState {
       behavior: HitTestBehavior.translucent,
       onTap: widget.enabled ? () => _focus.requestFocus() : null,
       child: Box(
-        key: const ValueKey('ui_kit_field_box'),
+        key: const ValueKey('ic_field_box'),
         style: boxStyle,
         child: widget.multiline
             ? ConstrainedBox(
@@ -216,7 +216,7 @@ extension _UiMixFieldRender on _UiMixFieldState {
                       bottom: -3,
                       child: IgnorePointer(
                         child: Box(
-                          key: const ValueKey('ui_kit_field_ring'),
+                          key: const ValueKey('ic_field_ring'),
                           style: BoxStyler()
                               .borderRadius(
                                 BorderRadiusGeometryMix.circular(radius + 3),
@@ -274,7 +274,7 @@ class _FieldIconAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
+    return UiTooltip(
       message: tooltip,
       child: NakedButton(
         enabled: enabled,

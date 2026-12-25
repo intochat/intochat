@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
@@ -10,6 +10,7 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../core/focus_stops.dart';
 import '../core/style.dart';
+import '../overlays/tooltip.dart';
 
 part 'button_parts.dart';
 
@@ -176,17 +177,17 @@ final class UiMixButton extends StatelessWidget {
                 null,
               ),
               UiMixButtonStyle.ghost => (
-                hover ? c.hoverOverlay : Colors.transparent,
+                hover ? c.hoverOverlay : UiColors.transparent,
                 hover ? c.textStrong : c.textBody,
                 null,
               ),
               UiMixButtonStyle.dangerPrimary => (
-                hover ? Color.lerp(c.error, Colors.black, 0.12)! : c.error,
-                Colors.white,
+                hover ? Color.lerp(c.error, UiColors.black, 0.12)! : c.error,
+                UiColors.white,
                 null,
               ),
               UiMixButtonStyle.danger => (
-                hover ? c.errorBg : Colors.transparent,
+                hover ? c.errorBg : UiColors.transparent,
                 c.textStrong,
                 c.error,
               ),

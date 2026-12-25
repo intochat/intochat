@@ -61,6 +61,10 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
   String? _inlineRedeemError;
   String? _copiedCode;
 
+  void _rebuild(VoidCallback fn) {
+    if (mounted) setState(fn);
+  }
+
   @override
   void initState() {
     super.initState();

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
@@ -78,11 +78,11 @@ final class UiListItem extends StatelessWidget {
                 ? c.selectedOverlay
                 : hovered
                 ? c.hoverOverlay
-                : Colors.transparent;
+                : UiColors.transparent;
 
             final borderColor = selected
                 ? c.accent.withValues(alpha: 0.24)
-                : Colors.transparent;
+                : UiColors.transparent;
 
             var style = BoxStyler()
                 .padding(

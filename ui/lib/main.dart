@@ -11,15 +11,14 @@ import 'auth/auth_gate.dart';
 import 'workspace/workspace_app.dart';
 import 'workspace/workspace_store.dart';
 
-// ignore: unused_element
-SemanticsHandle? _semantics;
+final List<SemanticsHandle> _retainedSemantics = [];
 
 Future<void> main([List<String> args = const []]) async {
   IntoChatOSHostEnv.setCliArguments(args);
   WidgetsFlutterBinding.ensureInitialized();
 
   if (kIsWeb && Uri.base.queryParameters['semantics'] == 'true') {
-    _semantics = SemanticsBinding.instance.ensureSemantics();
+    _retainedSemantics.add(SemanticsBinding.instance.ensureSemantics());
   }
 
   await IntoChatOSHostEnv.loadServedConfig();

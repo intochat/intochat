@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
@@ -66,7 +67,7 @@ final class UiMixExpander extends StatelessWidget {
                   ? colors.recessed
                   : hovered
                   ? colors.recessed.withValues(alpha: 0.6)
-                  : Colors.transparent;
+                  : UiColors.transparent;
 
               return Box(
                 style: BoxStyler()
@@ -77,7 +78,7 @@ final class UiMixExpander extends StatelessWidget {
                     .border(
                       BoxBorderMix.all(
                         BorderSideMix.color(
-                          focused ? colors.focus : Colors.transparent,
+                          focused ? colors.focus : UiColors.transparent,
                         ).width(focused ? 1.5 : 1.0),
                       ),
                     )
@@ -117,7 +118,7 @@ final class UiMixExpander extends StatelessWidget {
                       duration: duration,
                       curve: curve,
                       child: Icon(
-                        uiIcon('chevron-down') ?? Icons.expand_more,
+                        uiIcon('chevron-down') ?? LucideIcons.chevronDown,
                         size: 18,
                         color: colors.muted,
                       ),

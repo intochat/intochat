@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
@@ -134,7 +134,7 @@ class _UiMixSliderState extends State<UiMixSlider> {
                       style: BoxStyler()
                           .width(thumbSize)
                           .height(thumbSize)
-                          .color(Colors.white)
+                          .color(UiColors.white)
                           .borderRadius(BorderRadiusGeometryMix.circular(999))
                           .border(
                             BoxBorderMix.all(

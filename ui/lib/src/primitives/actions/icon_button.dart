@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
@@ -8,6 +8,7 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../core/focus_stops.dart';
 import '../core/style.dart';
+import '../overlays/tooltip.dart';
 
 final class UiMixIconButton extends StatelessWidget {
   const UiMixIconButton({
@@ -67,7 +68,7 @@ final class UiMixIconButton extends StatelessWidget {
           final bg = !isInteractive
               ? (active
                     ? colors.accentTint.withValues(alpha: 0.45)
-                    : Colors.transparent)
+                    : UiColors.transparent)
               : active
               ? colors.accentTint
               : hasToneOverride
@@ -76,7 +77,7 @@ final class UiMixIconButton extends StatelessWidget {
               ? colors.selectedOverlay
               : hovered
               ? colors.hoverOverlay
-              : Colors.transparent;
+              : UiColors.transparent;
 
           final fg =
               iconColor ??
@@ -121,7 +122,7 @@ final class UiMixIconButton extends StatelessWidget {
 
     final tip = tooltip?.trim();
     if (tip != null && tip.isNotEmpty) {
-      button = Tooltip(
+      button = UiTooltip(
         message: tip,
         waitDuration: tokens.hintDelay,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

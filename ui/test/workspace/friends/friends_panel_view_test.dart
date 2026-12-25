@@ -390,15 +390,15 @@ void main() {
         await tester.pump();
         expect(opened?.handle, 'sam');
 
-        await tester.tap(find.byTooltip('Voice call Sam Rivera'));
+        await tester.tap(find.bySemanticsLabel('Voice call Sam Rivera'));
         await tester.pump();
         expect(audioCalled?.handle, 'sam');
 
-        await tester.tap(find.byTooltip('Video call Sam Rivera'));
+        await tester.tap(find.bySemanticsLabel('Video call Sam Rivera'));
         await tester.pump();
         expect(videoCalled?.handle, 'sam');
 
-        await tester.tap(find.byTooltip('More actions').first);
+        await tester.tap(find.bySemanticsLabel('More actions').first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Remove friend…'));
         await tester.pumpAndSettle();

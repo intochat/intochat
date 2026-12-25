@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
@@ -219,12 +219,16 @@ class _UiMenuItem extends StatelessWidget {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
     final type = UiType.of(context);
-    final label = node['text'] as String? ?? '';
-    final icon = node['icon'] as String?;
-    final shortcut = node['shortcut'] as String?;
-    final tone = (node['tone'] as String? ?? '').trim().toLowerCase();
-    final styleStr = (node['style'] as String? ?? '').trim().toLowerCase();
+    final label = node['text'] is String ? node['text'] as String : '';
+    final icon = node['icon'] is String ? node['icon'] as String : null;
+    final shortcut = node['shortcut'] is String ? node['shortcut'] as String : null;
+    final rawTone = node['tone'];
+    final rawStyle = node['style'];
+    final tone = rawTone is String ? rawTone.trim().toLowerCase() : '';
+    final styleStr = rawStyle is String ? rawStyle.trim().toLowerCase() : '';
     final isDanger =
+        rawTone == 3 ||
+        rawStyle == 3 ||
         tone == 'error' ||
         tone == 'danger' ||
         styleStr == 'danger' ||
@@ -237,12 +241,12 @@ class _UiMenuItem extends StatelessWidget {
       semanticLabel: label,
       builder: (context, state, _) {
         final lit = (state.isHovered || state.isFocused) && !state.isDisabled;
-        final bg = lit ? (isDanger ? c.error : c.accent) : Colors.transparent;
+        final bg = lit ? (isDanger ? c.error : c.accent) : UiColors.transparent;
         final fg = lit
-            ? (isDanger ? Colors.white : c.onAccent)
+            ? (isDanger ? UiColors.white : c.onAccent)
             : (isDanger ? c.error : c.strong);
         final iconFg = lit
-            ? (isDanger ? Colors.white : c.onAccent)
+            ? (isDanger ? UiColors.white : c.onAccent)
             : (isDanger ? c.error : c.muted);
 
         return Opacity(

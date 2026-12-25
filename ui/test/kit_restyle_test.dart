@@ -17,7 +17,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.byType(SnackBar), findsNothing);
-    expect(find.byKey(const ValueKey('ui_kit_toast')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ic_toast')), findsOneWidget);
     expect(find.textContaining('Could not navigate'), findsOneWidget);
     await tester.pump(kitToastLifetime);
     await f.dispose();

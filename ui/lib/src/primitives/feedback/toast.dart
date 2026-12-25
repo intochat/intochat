@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
@@ -141,7 +141,7 @@ final class UiMixToastBody extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       child: Box(
-        key: const ValueKey('ui_kit_toast'),
+        key: const ValueKey('ic_toast'),
         style: BoxStyler()
             .color(c.surfaceInk)
             .padding(

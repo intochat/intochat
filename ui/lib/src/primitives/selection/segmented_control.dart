@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
@@ -114,7 +114,7 @@ final class UiSegmentedControl<T> extends StatelessWidget {
                     ? c.surface
                     : hovered
                     ? c.hoverOverlay
-                    : Colors.transparent,
+                    : UiColors.transparent,
               )
               .border(
                 BoxBorderMix.all(
@@ -123,7 +123,7 @@ final class UiSegmentedControl<T> extends StatelessWidget {
                         ? c.accent
                         : selected
                         ? c.hairline
-                        : Colors.transparent,
+                        : UiColors.transparent,
                   ).width(focused ? 1.5 : 1.0),
                 ),
               )

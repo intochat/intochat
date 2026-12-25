@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
@@ -120,7 +120,7 @@ Future<void> showErrorDiagnosticsDialog(
   required FriendlyError error,
 }) => showNakedDialog<void>(
   context: context,
-  barrierColor: Colors.black.withValues(alpha: 0.36),
+  barrierColor: UiColors.black.withValues(alpha: 0.36),
   builder: (_) => _ErrorDiagnosticsDialog(title: title, error: error),
 );
 
@@ -157,8 +157,8 @@ class _ErrorDiagnosticsDialogState extends State<_ErrorDiagnosticsDialog> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(20),
-        child: Material(
-          color: Colors.transparent,
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(decoration: TextDecoration.none),
           child: Container(
             key: const ValueKey('error-diagnostics-dialog'),
             constraints: const BoxConstraints(maxWidth: 520, maxHeight: 520),
@@ -215,7 +215,7 @@ class _ErrorDiagnosticsDialogState extends State<_ErrorDiagnosticsDialog> {
                       border: Border.all(color: c.borderHairline),
                     ),
                     child: SingleChildScrollView(
-                      child: SelectableText(
+                      child: Text(
                         details,
                         style: UiType.tabularStyle(
                           12,

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 
 import '../../theme/colors/ui_colors.dart';
@@ -137,40 +137,59 @@ Future<T?> showUiSheet<T>({
   final width = MediaQuery.sizeOf(context).width;
   final isCompact = width < compactBreakpoint;
 
+  final tokens = UiTokens.of(context);
   if (isCompact) {
-    return showModalBottomSheet<T>(
+    return showGeneralDialog<T>(
       context: context,
-      isScrollControlled: true,
-      isDismissible: barrierDismissible,
-      enableDrag: barrierDismissible,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => SafeArea(
+      barrierDismissible: barrierDismissible,
+      barrierLabel: 'Dismiss',
+      barrierColor: UiColors.scrim,
+      transitionDuration: tokens.base,
+      pageBuilder: (BuildContext ctx, _, _) => SafeArea(
         top: false,
-        child: Padding(
-          padding: EdgeInsets.only(
-            left: 8,
-            right: 8,
-            bottom: MediaQuery.viewInsetsOf(ctx).bottom + 8,
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 8,
+              right: 8,
+              bottom: MediaQuery.viewInsetsOf(ctx).bottom + 8,
+            ),
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(decoration: TextDecoration.none),
+              child: builder(ctx),
+            ),
           ),
-          child: builder(ctx),
         ),
       ),
+      transitionBuilder: (ctx, animation, _, child) {
+        final curved = CurvedAnimation(parent: animation, curve: tokens.ease);
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 1),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
     );
   }
 
-  final tokens = UiTokens.of(context);
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
-    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: Colors.black.withValues(alpha: 0.45),
+    barrierLabel: 'Dismiss',
+    barrierColor: UiColors.scrim,
     transitionDuration: tokens.base,
-    pageBuilder: (ctx, _, _) => SafeArea(
+    pageBuilder: (BuildContext ctx, _, _) => SafeArea(
       child: Align(
         alignment: sideSheet ? Alignment.centerRight : Alignment.center,
         child: Padding(
           padding: EdgeInsets.all(tokens.sheetPad),
-          child: Material(type: MaterialType.transparency, child: builder(ctx)),
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(decoration: TextDecoration.none),
+            child: builder(ctx),
+          ),
         ),
       ),
     ),
