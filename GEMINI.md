@@ -9,11 +9,11 @@ description: IntoChat workspace architecture, invariants, tooling, and verificat
 - **Stack**: `.NET 11` (`net11.0`, `TreatWarningsAsErrors=true`, `PublishAot=true` for Kernel, `EnableConfigurationBindingGenerator`), `Microsoft.Orleans.* 10.4.2`, frozen `DigitalBrain` kernel (`framework/src/DigitalBrain`, 0 NuGet deps), `xunit.v3.mtp-v2` + `Reqnroll.xunit.v3`, Flutter (`ui/`).
 - **Layers (`IntoChat.slnx`)**:
   - `framework/src/` — Frozen product-agnostic `DigitalBrain` cognitive runtime (`DigitalBrain`, `DigitalBrain.Engine`, `DigitalBrain.Runtime.Orleans`, `DigitalBrain.Testing`). Zero product references.
-  - `sdk/` — OS-agnostic SDK (`IntoChat`, `IntoChat.UI`, `IntoChat.Sdk.Wire`, `IntoChat.Generators`, `IntoChat.Testing`, `IntoChat.Client`). Zero `DigitalBrain.Engine`, MEAI, OS, Host, or Kernel leaks.
+  - `sdk/` — OS-agnostic modular SDK (`IntoChat`, `IntoChat.Sdk.{AI,Cloud,Connectors,Identity,Orleans,Sandbox,Secrets,Settings,Storage,Tools,UI}`, `IntoChat.Generators`, `IntoChat.Testing`, `IntoChat.Client`). Zero `DigitalBrain.Engine`, MEAI, OS, Host, or Kernel leaks.
   - `os/IntoChat.OS` — Ring-0 Native-AOT custody & supervisor. **Zero** `Microsoft.Orleans.*`, `DigitalBrain.Runtime.Orleans`, DB, AI, or `software/*` references.
   - `os/IntoChat.Kernel` — Native-AOT composition root (`CompiledSoftwareCatalog`). **Zero** Roslyn / collectible `AppLoadContext`.
   - `os/IntoChat.Sandbox` — Out-of-process `.pe` compiler & reactive script runner (`/compiler/compile`, `/apps/{deploy,dispatch,unload}`, `/rules/evaluate`, `/skills/verify`).
-  - `software/<owner>/<name>/` — Bounded-context `ISoftware` packages + pure `*.Contracts` + isolated `*.Tests.{Unit,Integration}`.
+  - `software/<owner>/<name>/` — Independent bounded-context `ISoftware` packages (including separate packages for independently updatable apps such as `tasks`, `markdraw`, `calculator`, `gallery`) + pure `*.Contracts` + isolated `*.Tests.{Unit,Integration}`.
   - `tools/` — `IntoChat.Aspire` (`AspireSoftwareProjector`) and `IntoChat.Release`.
   - `tests/` — `IntoChat.Architecture.Tests.Unit` (permanent ratchets), `IntoChat.Tests.{Unit,Integration,E2E,Support}`.
 
@@ -23,10 +23,10 @@ description: IntoChat workspace architecture, invariants, tooling, and verificat
 2. **Pure `*.Contracts`**: Every `*.Contracts` assembly sets `<IntoChatOSContractsHost>true</IntoChatOSContractsHost>` and `IsAotCompatible=true`, exposes `[NeuronAlias]`/`[Signal]`/`[GenerateSerializer]` DTOs and `: IGrainWithStringKey` domain contracts, and has **zero** implementation references. Never copy-paste `Contracts/External/**` or fake `*HostShims*`.
 3. **Orleans + DigitalBrain Separation & Naming**:
    - Stateful domain aggregates are native Orleans `Grain`s (`IPersistentState<TState>`, native timers/reminders) hosted via `software/microsoft/orleans` (`OrleansSoftware : ISoftware`).
-   - **Never add `Grain` postfix** to domain classes (e.g., `ArtCraftStudio`, `Conversation`, `Assistant` — never `ArtCraftStudioGrain`).
+   - **Never add `Grain` or `Neuron` postfix** to domain classes (e.g., `ArtCraftStudio`, `Conversation`, `Assistant` — never `ArtCraftStudioGrain`); SDK base classes use `Entity<TState>` (`IntoChat.Sdk.Orleans`) and `Screen<TState>` (`IntoChat.Sdk.UI`).
    - Reactive routing, inhibition, and plasticity live in `DigitalBrain` (`IBrain`, stateless `INeuron`, `BrainGraphGrain`, `.pe` `Brain.On<T>()` scripts).
    - No `.ConfigureAwait(false)` inside grains/neurons.
-4. **Cloud Boundary (`E:\intochat\cloud`)**: `sdk/IntoChat.Sdk.Wire` is the Published Language for the 3-container topology (`IntoChat.Cloud.Host`, `IntoChat.OS.Kernel`, `IntoChat.OS.Sandbox`). Any wire or config-key change must preserve Cloud compatibility and pass `E:\intochat\cloud` unit tests.
+4. **Cloud Boundary (`E:\intochat\cloud`)**: `sdk/IntoChat.Sdk.Cloud` and `sdk/IntoChat.Sdk.Connectors` form the Published Language for the 3-container topology (`IntoChat.Cloud.Host`, `IntoChat.OS.Kernel`, `IntoChat.OS.Sandbox`). Any wire or config-key change must preserve Cloud compatibility and pass `E:\intochat\cloud` unit tests.
 5. **C# & AOT Hygiene**:
    - Never use `global::` namespace aliases; use normal `using` directives or clean `using` aliases.
    - Never use `DateTime.UtcNow` / `DateTimeOffset.Now` (`RS0030`); inject `TimeProvider`.
@@ -45,7 +45,7 @@ description: IntoChat workspace architecture, invariants, tooling, and verificat
   - `csharp-refactoring` — Behavior-preserving C# refactoring safety gates.
   - `csharp-expert` — Idiomatic C# / .NET / Native AOT guidance.
   - `orleans` — Microsoft Orleans 10.x grain, persistence, serialization, streaming, and testing patterns.
-  - `dotnet-breaking-changes` — Public API / `*.Contracts` / `IntoChat.Sdk.Wire` compatibility checks.
+  - `dotnet-breaking-changes` — Public API / `*.Contracts` / `IntoChat.Sdk.Cloud` compatibility checks.
   - `system-text-json-net11` — .NET 11 AOT `System.Text.Json` source generation.
   - `dotnet-test-runner` & `dotnet-testability` — MTP test execution and test isolation patterns.
 
@@ -67,7 +67,7 @@ dotnet test --solution IntoChat.slnx -c Release --no-build -p:IntoChatOSNightly=
 # 4. Native AOT check (when touching Kernel, DI, Orleans codecs, or serialization)
 dotnet publish os/IntoChat.Kernel/IntoChat.Kernel.csproj -c Release -p:IntoChatOSAot=true
 
-# 5. Cross-repo Cloud parity (when touching IntoChat.Sdk.Wire or IntoChatOS:Software:* env keys)
+# 5. Cross-repo Cloud parity (when touching IntoChat.Sdk.Cloud/Connectors or IntoChatOS:Software:* env keys)
 dotnet build E:\intochat\cloud\IntoChat.Cloud.slnx -c Release
 dotnet test --project E:\intochat\cloud\tests\IntoChat.Cloud.Tests.Unit\IntoChat.Cloud.Tests.Unit.csproj -c Release
 ```

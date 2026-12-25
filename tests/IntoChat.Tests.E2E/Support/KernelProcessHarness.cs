@@ -31,6 +31,8 @@ public sealed record KernelProcessOptions
 
     public TimeSpan ReadyTimeout { get; init; } = TimeSpan.FromSeconds(45);
 
+    public Uri? OtlpEndpoint { get; init; }
+
     public IReadOnlyDictionary<string, string?>? ExtraConfiguration { get; init; }
 }
 
@@ -327,6 +329,16 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
     public string ReadDiagnostics()
         => FormatDiagnostics(_stdout, _stderr, _logLock);
 
+    public void AssertZeroConsoleErrors()
+    {
+        var diagnostics = ReadDiagnostics();
+        if (diagnostics.Contains("Unhandled exception", StringComparison.OrdinalIgnoreCase)
+            || diagnostics.Contains("crit:", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"IntoChat.Kernel emitted critical/unhandled console errors:\n{diagnostics}");
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -470,7 +482,21 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         psi.Environment["ASPNETCORE_URLS"] = "http://127.0.0.1:0";
         psi.Environment["DOTNET_ENVIRONMENT"] = "Production";
         psi.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
-        psi.Environment["OTEL_SDK_DISABLED"] = "true";
+        if (options.OtlpEndpoint is { } otlp)
+        {
+            psi.Environment["OTEL_SDK_DISABLED"] = "false";
+            psi.Environment["OTEL_EXPORTER_OTLP_ENDPOINT"] = otlp.ToString().TrimEnd('/');
+            psi.Environment["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf";
+            psi.Environment["OTEL_LOGS_EXPORTER"] = "otlp";
+            psi.Environment["OTEL_TRACES_EXPORTER"] = "otlp";
+            psi.Environment["OTEL_METRICS_EXPORTER"] = "none";
+            psi.Environment["OTEL_BSP_SCHEDULE_DELAY"] = "200";
+            psi.Environment["OTEL_BLRP_SCHEDULE_DELAY"] = "200";
+        }
+        else
+        {
+            psi.Environment["OTEL_SDK_DISABLED"] = "true";
+        }
         psi.Environment["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information";
         psi.Environment["Logging__Console__FormatterName"] = "simple";
 
