@@ -7,6 +7,7 @@ public static class KnownModels
 {
     private static readonly ModelPrice FreePrice = new(0m, 0m, 0m, 0m);
 
+    public static readonly ModelCard CloudProDefault = new(new("intochat-cloud-pro"), AiProvider.Host, "IntoChat Cloud Pro", "IntoChat Cloud Pro", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Vision | Abilities.Reasoning, Tier.Balanced);
     public static readonly ModelCard DeepSeekV41Flash = new(new("deepseek/deepseek-v4.1-flash"), AiProvider.OpenRouter, "DeepSeek V4", "DeepSeek V4.1 Flash", Where.Cloud, Abilities.Text | Abilities.Tools, Tier.Balanced);
     public static readonly ModelCard Gemma412B = new(new("gemma4:12b"), AiProvider.Ollama, "Gemma 4", "Gemma 4 12B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision, Tier.Deep, FreePrice, 8_100_000_000L, 131_072);
     public static readonly ModelCard Gemma4 = new(new("gemma4:e2b"), AiProvider.Ollama, "Gemma 4", "Gemma 4 E2B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision, Tier.Fast, FreePrice, 5_200_000_000L);
@@ -108,6 +109,7 @@ public static class KnownModels
             foreach (var a in aliases) { map[a] = c; }
         }
 
+        Add(CloudProDefault, "intochat-cloud", "cloud-pro");
         Add(DeepSeekV41Flash, "IDeepSeekV41Flash", "DeepSeekV41Flash", "deepseekv41flash");
         Add(Gemma412B, "IGemma412B", "Gemma412B", "gemma4-12b");
         Add(Gemma4, "IGemma4", "Gemma4", "gemma4");

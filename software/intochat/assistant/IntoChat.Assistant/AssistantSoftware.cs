@@ -2,6 +2,7 @@ using IntoChat.Capabilities;
 using IntoChat.AI.Agents;
 using IntoChat.AI.Agents.Tools;
 using IntoChat.AI.Models;
+using IntoChat.Devices.Runtimes.SherpaOnnx;
 using IntoChat.Settings;
 using IntoChat.Tools;
 using Microsoft.Extensions.Configuration;
@@ -24,7 +25,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(AssistantSoftware),
-        NeuronTypes = [typeof(Assistant), typeof(Work.Orchestrator), typeof(Work.Work)],
+        NeuronTypes = [typeof(Assistant), typeof(ToolApprovalPolicy), typeof(Work.Orchestrator), typeof(Work.Work)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IAgentAsk).Assembly,
         Provides = [new CapabilityId("assistant", 1)],
@@ -64,6 +65,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddSingleton<Work.EgmHarness>();
         services.TryAddSingleton<AssistantTurnPipeline>();
         services.TryAddSingleton<IToolExecutionGate, ToolExecutionGate>();
+        services.TryAddSingleton<ISherpaVoiceEngine, NativeSherpaVoiceEngine>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, AssistantSettingsContributor>());
     }
 }

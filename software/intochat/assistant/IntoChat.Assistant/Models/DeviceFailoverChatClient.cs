@@ -4,9 +4,17 @@ using Microsoft.Extensions.AI;
 
 namespace IntoChat.AI.Models;
 
+public interface ICloudFallbackResolver
+{
+    Task<(IChatClient Client, ChatOptions? Options)> ResolveAsync(
+        string reason,
+        ChatOptions? options,
+        CancellationToken ct = default);
+}
+
 internal sealed class DeviceFailoverChatClient(
     IChatClient primary,
-    Func<string, ChatOptions?, CancellationToken, Task<(IChatClient Client, ChatOptions? Options)>> resolveCloudFallback)
+    ICloudFallbackResolver fallbackResolver)
     : DelegatingChatClient(primary)
 {
     private IChatClient? _fallbackClient;
@@ -29,7 +37,7 @@ internal sealed class DeviceFailoverChatClient(
         }
         catch (DeviceUnavailableException unavailable) when (step == 0)
         {
-            var (client, fallbackOptions) = await resolveCloudFallback(unavailable.Message, options, cancellationToken).ConfigureAwait(false);
+            var (client, fallbackOptions) = await fallbackResolver.ResolveAsync(unavailable.Message, options, cancellationToken).ConfigureAwait(false);
             _fallbackClient = client;
             return await client.GetResponseAsync(messages, fallbackOptions ?? options, cancellationToken).ConfigureAwait(false);
         }
@@ -62,7 +70,7 @@ internal sealed class DeviceFailoverChatClient(
 
         if (fallbackReason is not null)
         {
-            var (client, fallbackOptions) = await resolveCloudFallback(fallbackReason, options, cancellationToken).ConfigureAwait(false);
+            var (client, fallbackOptions) = await fallbackResolver.ResolveAsync(fallbackReason, options, cancellationToken).ConfigureAwait(false);
             _fallbackClient = client;
             await foreach (var update in client.GetStreamingResponseAsync(messages, fallbackOptions ?? options, cancellationToken).ConfigureAwait(false)) { yield return update; }
         }
