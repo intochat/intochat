@@ -1,6 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Mesh;
+using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.UI;
@@ -78,6 +79,7 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
     private IAppStore? AppStore => TryNeuron<IAppStore>(IAppStore.Relative);
     private IBehaviorHost? BehaviorHost => TryNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey);
     private IResonanceField? ResonanceField => TryNeuron<IResonanceField>(IResonanceField.DefaultKey);
+    private IDecisionGate? DecisionGate => TryNeuron<IDecisionGate>(IDecisionGate.DefaultKey);
     private IMesh? MeshDirectory => TryNeuron<IMesh>(IMesh.DefaultKey);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)

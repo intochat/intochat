@@ -14,7 +14,7 @@ public sealed class Wave8MarketplaceAndPresetsFacts
     public void BuiltInKnowledgePacks_HaveValidCidsSignaturesAndDistinctEigenTrustScores()
     {
         var packs = BuiltInKnowledgePacksAndPresets.KnowledgePacks;
-        Assert.Equal(3, packs.Length);
+        Assert.Equal(10, packs.Length);
         Assert.All(packs, static p =>
         {
             Assert.Equal(64, p.PackCid.Value.Length);
@@ -29,7 +29,7 @@ public sealed class Wave8MarketplaceAndPresetsFacts
             .ToArray();
         var ranked = MarketplaceApp.RankKnowledgePacksByTrust(packs, edges, [], new HashSet<int>(), preTrust);
 
-        Assert.Equal(3, ranked.Count);
+        Assert.Equal(10, ranked.Count);
         Assert.True(ranked[0].TrustScore > ranked[1].TrustScore);
         Assert.True(ranked[1].TrustScore > ranked[2].TrustScore);
     }
@@ -80,7 +80,7 @@ public sealed class Wave8MarketplaceAndPresetsFacts
                 SkillFilter: "preset",
                 Skills: BuiltInKnowledgePacksAndPresets.Presets.Select(static p => p.Manifest).ToArray(),
                 KnowledgePacks: BuiltInKnowledgePacksAndPresets.KnowledgePacks,
-                KnowledgePackTrustScores: [0.55, 0.30, 0.15],
+                KnowledgePackTrustScores: [0.22, 0.18, 0.14, 0.10, 0.08, 0.07, 0.06, 0.05, 0.05, 0.05],
                 Sources: BuiltInKnowledgePacksAndPresets.DefaultSources),
         };
         var app = new MarketplaceApp(state, NullLogger<MarketplaceApp>.Instance);
