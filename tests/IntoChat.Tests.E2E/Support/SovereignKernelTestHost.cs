@@ -150,7 +150,7 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
             var userIntoChatRoot = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 ".intochat");
-            var devicesSection = SoftwareConfiguration.Section("intochat", "ino") + ":Devices";
+            var devicesSection = SoftwareConfiguration.Section("intochat", "assistant") + ":Devices";
             var configMap = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
             {
                 [IntoChatOSNames.HomeKey] = homePath,

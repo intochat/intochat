@@ -68,6 +68,7 @@ public sealed class MarketplacePackage : ISoftware
         services.TryAddSingleton<IFriendPeerDirectory>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
         services.TryAddSingleton<ArtCraftStudioDocumentNotifier>();
         services.TryAddSingleton<IStudioDocumentNotifier>(static sp => sp.GetRequiredService<ArtCraftStudioDocumentNotifier>());
+        services.TryAddSingleton<ArtCraft.Suite.IStudioWindowBridge, ArtCraftStudioWindowBridge>();
 
         if (SoftwareConfiguration.IsEnabled(configuration, "intochat", "ui"))
         {

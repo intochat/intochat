@@ -49,14 +49,17 @@
   <Folder Name="/software/github/">
     <Project Path="software/github/github/IntoChat.Connector.GitHub/IntoChat.Connector.GitHub.csproj" />
   </Folder>
+  <Folder Name="/software/google/">
+    <Project Path="software/google/drive/IntoChat.Connector.GoogleDrive/IntoChat.Connector.GoogleDrive.csproj" />
+  </Folder>
   <Folder Name="/software/hanzhad/">
     <Project Path="software/hanzhad/Hanzhad.DevTools/Hanzhad.DevTools.csproj" />
   </Folder>
-  <Folder Name="/software/ino/">
-    <Project Path="software/intochat/ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
-    <Project Path="software/intochat/ino/IntoChat.Ino/IntoChat.Ino.csproj" />
-    <Project Path="software/intochat/ino/IntoChat.Ino.Tests.Unit/IntoChat.Ino.Tests.Unit.csproj" />
-    <Project Path="software/intochat/ino/IntoChat.Ino.Tests.Integration/IntoChat.Ino.Tests.Integration.csproj" />
+  <Folder Name="/software/assistant/">
+    <Project Path="software/intochat/assistant/IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj" />
+    <Project Path="software/intochat/assistant/IntoChat.Assistant/IntoChat.Assistant.csproj" />
+    <Project Path="software/intochat/assistant/IntoChat.Assistant.Tests.Unit/IntoChat.Assistant.Tests.Unit.csproj" />
+    <Project Path="software/intochat/assistant/IntoChat.Assistant.Tests.Integration/IntoChat.Assistant.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/software/knowledge/">
     <Project Path="software/intochat/knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />

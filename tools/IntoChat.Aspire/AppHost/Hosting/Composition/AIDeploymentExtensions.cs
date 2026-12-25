@@ -23,7 +23,7 @@ public static class AIDeploymentExtensions
         configure(deployment);
 
         var plan = deployment.Resolve(profile, os.ApplicationBuilder.Configuration);
-        AspireSoftwareProjector.ProjectInoSoftware(os, plan.Ino);
+        AspireSoftwareProjector.ProjectAssistantSoftware(os, plan.Ino);
         os = ApplyDevicePlan(os, profile, plan.Devices);
         if (plan.Web is not null && profile.IsEnabled("intochat", "browser"))
         {
@@ -37,7 +37,7 @@ public static class AIDeploymentExtensions
     {
         if (devices is null)
         {
-            var section = $"{SoftwareConfiguration.Section("intochat", "ino")}:Devices";
+            var section = $"{SoftwareConfiguration.Section("intochat", "assistant")}:Devices";
             os.SetDefaultSetting($"{section}:Ollama:Enabled", "false");
             os.SetDefaultSetting($"{section}:FoundryLocal:Enabled", "false");
             os.SetDefaultSetting($"{section}:SherpaOnnx:Enabled", "false");

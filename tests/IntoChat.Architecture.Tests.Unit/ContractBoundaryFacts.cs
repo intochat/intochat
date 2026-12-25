@@ -14,7 +14,7 @@ public sealed class ContractBoundaryFacts
         "IntoChat.Chat",
         "IntoChat.Memory",
         "IntoChat.Knowledge",
-        "IntoChat.Ino",
+        "IntoChat.Assistant",
     ];
 
     [Fact]
@@ -58,7 +58,7 @@ public sealed class ContractBoundaryFacts
             "IntoChat.Marketplace",
             "IntoChat.UI.Host",
             "IntoChat.Knowledge",
-            "IntoChat.Ino",
+            "IntoChat.Assistant",
         ];
 
         foreach (var asm in contractAssemblies)

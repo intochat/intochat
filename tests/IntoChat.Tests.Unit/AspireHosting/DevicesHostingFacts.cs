@@ -4,7 +4,7 @@ using System.Text;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using IntoChat.Boot.Contracts;
-using IntoChat.Ino;
+using IntoChat.Assistant;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;
 
@@ -36,7 +36,7 @@ public sealed class DevicesHostingFacts
 
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
         var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions());
-        AspireSoftwareProjector.ProjectInoSoftware(brain, new InoOptions());
+        AspireSoftwareProjector.ProjectAssistantSoftware(brain, new AssistantOptions());
         _ = builder.AddExecutable("OperatingSystem", "unused", ".").WithReference(brain);
 
         Assert.DoesNotContain(

@@ -34,7 +34,7 @@
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
     <ProjectReference Include="../../chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
-    <ProjectReference Include="../../ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
+    <ProjectReference Include="../../assistant/IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj" />
     <ProjectReference Include="../../knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
     <ProjectReference Include="../../memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />

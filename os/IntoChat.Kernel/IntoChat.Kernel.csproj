@@ -82,7 +82,7 @@
     <ProjectReference Include="../../software/intochat/ui/IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
-    <ProjectReference Include="../../software/intochat/ino/IntoChat.Ino.Contracts/IntoChat.Ino.Contracts.csproj" />
+    <ProjectReference Include="../../software/intochat/assistant/IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../../software/microsoft/orleans/IntoChat.Orleans/IntoChat.Orleans.csproj" />
     <ProjectReference Include="../../software/intochat/settings/IntoChat.Settings/IntoChat.Settings.csproj" />
@@ -93,9 +93,11 @@
     <ProjectReference Include="../../software/intochat/marketplace/IntoChat.Marketplace/IntoChat.Marketplace.csproj" />
     <ProjectReference Include="../../software/intochat/ui/IntoChat.UI.Host/IntoChat.UI.Host.csproj" />
     <ProjectReference Include="../../software/intochat/knowledge/IntoChat.Knowledge/IntoChat.Knowledge.csproj" />
-    <ProjectReference Include="../../software/intochat/ino/IntoChat.Ino/IntoChat.Ino.csproj" />
+    <ProjectReference Include="../../software/intochat/assistant/IntoChat.Assistant/IntoChat.Assistant.csproj" />
     <ProjectReference Include="../../software/qdrant/qdrant/IntoChat.Qdrant/IntoChat.Qdrant.csproj" />
     <ProjectReference Include="../../software/hanzhad/Hanzhad.DevTools/Hanzhad.DevTools.csproj" />
+    <ProjectReference Include="../../software/artcraft/ArtCraft.Suite/ArtCraft.Suite.csproj" />
+    <ProjectReference Include="../../software/google/drive/IntoChat.Connector.GoogleDrive/IntoChat.Connector.GoogleDrive.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>

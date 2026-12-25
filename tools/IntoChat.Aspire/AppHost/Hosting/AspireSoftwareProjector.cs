@@ -2,7 +2,7 @@ using System.Globalization;
 using Aspire.Hosting.Azure;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Host.Configuration;
-using IntoChat.Ino;
+using IntoChat.Assistant;
 using IntoChat.Modules.Web;
 using IntoChat.Provisioning.Software;
 using IntoChat.Software;
@@ -36,7 +36,7 @@ public static class AspireSoftwareProjector
         $"{SoftwareConfiguration.Section("microsoft", "orleans")}:GrainStateContainer";
 
     private static readonly string InoSensitiveTelemetryEnvKey =
-        SoftwareConfiguration.EnvironmentName($"{SoftwareConfiguration.Section("intochat", "ino")}:{nameof(InoOptions.EnableSensitiveTelemetry)}");
+        SoftwareConfiguration.EnvironmentName($"{SoftwareConfiguration.Section("intochat", "assistant")}:{nameof(AssistantOptions.EnableSensitiveTelemetry)}");
 
     public static IResourceBuilder<ContainerResource> AddSoftwareContainer(
         this IDistributedApplicationBuilder builder,
@@ -187,7 +187,7 @@ public static class AspireSoftwareProjector
         }
     }
 
-    public static void ProjectInoSoftware(IntoChatOSBuilder brain, InoOptions options)
+    public static void ProjectAssistantSoftware(IntoChatOSBuilder brain, AssistantOptions options)
     {
         ArgumentNullException.ThrowIfNull(brain);
         ArgumentNullException.ThrowIfNull(options);

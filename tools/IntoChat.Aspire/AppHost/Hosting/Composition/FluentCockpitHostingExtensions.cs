@@ -66,7 +66,7 @@ public static class FluentCockpitHostingExtensions
             .WithEnvironment("IntoChatOS__Topology", "local")
             .WithEnvironment("IntoChatOS__Home", peerHome)
             .WithSovereignMesh(meshPort: meshPort)
-            .WithEnvironment("IntoChatOS__Software__intochat__ino__EnableSensitiveTelemetry", builder.ExecutionContext.IsRunMode ? "true" : "false")
+            .WithEnvironment("IntoChatOS__Software__intochat__assistant__EnableSensitiveTelemetry", builder.ExecutionContext.IsRunMode ? "true" : "false")
             .WithEnvironment("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", builder.ExecutionContext.IsRunMode ? "true" : "false")
             .WithOtlpExporter()
             .WithExplicitStart();

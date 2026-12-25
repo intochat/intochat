@@ -228,7 +228,7 @@ public sealed partial class NamespacePurityFacts
             "IntoChat.Marketplace",
             "IntoChat.UI.Host",
             "IntoChat.Knowledge",
-            "IntoChat.Ino",
+            "IntoChat.Assistant",
             "IntoChat.Worker",
             "IntoChat.Aspire",
             "Microsoft.Playwright",
@@ -257,7 +257,7 @@ public sealed partial class NamespacePurityFacts
             "IntoChat.Marketplace",
             "IntoChat.UI.Host",
             "IntoChat.Knowledge",
-            "IntoChat.Ino",
+            "IntoChat.Assistant",
         ];
         foreach (var bad in forbiddenIvt)
         {

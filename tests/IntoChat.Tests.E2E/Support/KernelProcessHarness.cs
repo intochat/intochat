@@ -526,7 +526,7 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         if (options.OllamaEndpoint is not null)
         {
             var ollamaOrigin = options.OllamaEndpoint.GetLeftPart(UriPartial.Authority);
-            var inoSection = IntoChat.Software.SoftwareConfiguration.Section("intochat", "ino");
+            var inoSection = IntoChat.Software.SoftwareConfiguration.Section("intochat", "assistant");
             SetNestedValue(root, $"{inoSection}:OllamaEndpoint", ollamaOrigin);
             SetNestedValue(root, $"{inoSection}:Devices:Ollama:Endpoint", ollamaOrigin);
             SetNestedValue(root, $"{inoSection}:Devices:Ollama:ProbeTimeoutMs", "10000");

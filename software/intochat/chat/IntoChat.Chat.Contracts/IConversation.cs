@@ -4,6 +4,13 @@ using IntoChat.Contracts;
 
 namespace IntoChat.Chat.Contracts;
 
+[Signal("chat.conversation.delta")]
+public sealed record ConversationDelta(
+    string ThreadId,
+    string ReplyId,
+    string Chunk,
+    long Revision) : Signal;
+
 [Shareable, NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
 [Description("Per-thread conversation neuron supporting 1:1 @Ino sessions and cross-brain shared rooms.")]
 public interface IConversation : IGrainWithStringKey

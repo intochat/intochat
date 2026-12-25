@@ -2,6 +2,8 @@ using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
 using IntoChat.Host.Http;
 using IntoChat.Provisioning.Mcp;
+using IntoChat.Provisioning.Software;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -22,7 +24,12 @@ public static class McpHosting
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddEgressClient(McpClientPool.HttpClientName, allowStdio ? EgressPolicy.LoopbackAllowed : EgressPolicy.Public);
-        services.TryAddSingleton(sp => new McpClientPool(sp.GetRequiredService<IEgress>(), allowStdio));
+        services.TryAddSingleton(sp => new McpClientPool(
+            sp.GetRequiredService<IEgress>(),
+            allowStdio,
+            sp.GetService<ISoftwareRegistry>(),
+            sp.GetServices<SoftwareDescriptor>()));
+        services.TryAddSingleton<ISoftwareMcpToolProvider>(sp => sp.GetRequiredService<McpClientPool>());
         return services;
     }
 
