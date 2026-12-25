@@ -14,8 +14,9 @@ namespace IntoChat.Aspire.Bridge;
 internal sealed partial class AspireBridgeClient(
     AspireHostStore store,
     IConfiguration configuration,
-    IServiceProvider services,
     ILogger<AspireBridgeClient> logger,
+    INeuronProxies? proxies = null,
+    CallerAuthority? edge = null,
     TimeProvider? clock = null)
     : BackgroundService, IAspireRuntimeBridge
 {
@@ -104,9 +105,7 @@ internal sealed partial class AspireBridgeClient(
 
     private async Task NotifyBrainsAsync(AspireResourceChanged[] changes, CancellationToken ct)
     {
-        var proxies = services.GetService<INeuronProxies>();
         if (proxies is null) { return; }
-        var edge = services.GetService<CallerAuthority>();
         foreach (var brain in store.Brains)
         {
             try

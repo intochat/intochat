@@ -11,7 +11,8 @@ namespace IntoChat.Knowledge;
 public sealed class KnowledgeGraphNeuron(
     NeuronId id,
     KnowledgeArenaHost arenaHost,
-    IServiceProvider? services = null) : IKnowledgeGraph
+    IContractBridgeResolver? contractBridge = null,
+    INeuronProxies? proxies = null) : IKnowledgeGraph
 {
     public NeuronId Id => id;
 
@@ -39,13 +40,12 @@ public sealed class KnowledgeGraphNeuron(
         var importedKnots = await arenaHost.ImportPackAsync(Id.Brain, pack, ct).ConfigureAwait(true);
         var mountedScripts = 0;
 
-        if (mountVerifiedScripts && pack.Scripts is { Length: > 0 } && services is not null)
+        if (mountVerifiedScripts && pack.Scripts is { Length: > 0 } && (contractBridge is not null || proxies is not null))
         {
             var behaviorHostId = new NeuronId(Id.Brain, "app.behavior-host", "default");
-            var behaviorHost = ContractGrainBridge.TryResolve(services, typeof(IBehaviorHost), behaviorHostId, out var resolved)
-                && resolved is IBehaviorHost typed
-                ? typed
-                : services.GetRequiredService<INeuronProxies>().Get<IBehaviorHost>(behaviorHostId);
+            var behaviorHost = contractBridge is not null && contractBridge.TryResolve<IBehaviorHost>(behaviorHostId, out var resolved) && resolved is not null
+                ? resolved
+                : proxies!.Get<IBehaviorHost>(behaviorHostId);
             foreach (var script in pack.Scripts)
             {
                 if (string.IsNullOrWhiteSpace(script.ScriptId) || string.IsNullOrWhiteSpace(script.CSharpSource))

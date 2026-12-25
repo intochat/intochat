@@ -1,18 +1,19 @@
 ﻿using IntoChat.Contracts;
 using IntoChat.Errors;
+using Orleans.Concurrency;
 
 namespace IntoChat.Modules.Postgres;
 
 [NeuronAlias("postgres"), DefaultNeuronType("postgres")]
 public interface IPostgresServer
 {
-    [global::Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<PostgresQueryResult> Query(PostgresQuery query);
 
-    [global::Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<PostgresSchema> ReadSchema(ReadPostgresSchema query);
 
-    [global::Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<PostgresConnection> ReadConnection();
 }
 

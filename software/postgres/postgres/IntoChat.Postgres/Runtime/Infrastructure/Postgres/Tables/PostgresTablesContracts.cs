@@ -1,6 +1,7 @@
 ﻿using IntoChat.Access;
 using IntoChat.Contracts;
 using Microsoft.Extensions.Options;
+using Orleans.Concurrency;
 
 namespace IntoChat.Modules.Postgres.Tables;
 
@@ -81,9 +82,9 @@ internal sealed class TablePlacements(IOptions<PostgresModuleOptions> options, B
 [NeuronAlias("postgres.table-index"), DefaultNeuronType(TableIndexNeuron.GrainType)]
 internal interface ITableIndex
 {
-    [global::Orleans.Concurrency.ReadOnly] Task<string[]> ReadTables();
-    [global::Orleans.Concurrency.AlwaysInterleave] Task Register(string tableId);
-    [global::Orleans.Concurrency.AlwaysInterleave] Task RequireOpen();
+    [ReadOnly] Task<string[]> ReadTables();
+    [AlwaysInterleave] Task Register(string tableId);
+    [AlwaysInterleave] Task RequireOpen();
     Task Retire();
     Task Reopen();
 }
@@ -91,7 +92,7 @@ internal interface ITableIndex
 [NeuronAlias("postgres.table-lifetime"), DefaultNeuronType(TableNeuron.GrainType)]
 internal interface ITableLifetime
 {
-    [global::Orleans.Concurrency.OneWay] Task Retire(string owner);
+    [OneWay] Task Retire(string owner);
 }
 
 [NeuronAlias("postgres.table-descriptor"), DefaultNeuronType(TableNeuron.GrainType)]

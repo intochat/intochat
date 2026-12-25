@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using IntoChat.Modules.AI.Models;
 using Microsoft.AI.Foundry.Local;
 using Microsoft.Extensions.Logging;
+using FoundryConfiguration = Microsoft.AI.Foundry.Local.Configuration;
+using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace IntoChat.Modules.Devices.Runtimes.FoundryLocal;
 
@@ -20,11 +22,11 @@ internal sealed partial class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> log
         }
         catch (FoundryLocalException)
         {
-            var config = new global::Microsoft.AI.Foundry.Local.Configuration
+            var config = new FoundryConfiguration
             {
                 AppName = "intochat-os",
                 ModelCacheDir = cacheDirectory,
-                Web = new global::Microsoft.AI.Foundry.Local.Configuration.WebService { Urls = "http://127.0.0.1:0" },
+                Web = new FoundryConfiguration.WebService { Urls = "http://127.0.0.1:0" },
             };
             await FoundryLocalManager.CreateAsync(config, logger, ct).ConfigureAwait(false);
         }
@@ -181,10 +183,10 @@ internal sealed partial class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> log
             || (executionProvider?.Contains("QNN", StringComparison.OrdinalIgnoreCase) == true)
             || (executionProvider?.Contains("NPU", StringComparison.OrdinalIgnoreCase) == true);
 
-    [LoggerMessage(Level = global::Microsoft.Extensions.Logging.LogLevel.Warning, Message = "registering Foundry Local execution providers")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "registering Foundry Local execution providers")]
     private static partial void Warn_registering_Foundry_Local_execution_(ILogger logger, Exception exception);
-    [LoggerMessage(Level = global::Microsoft.Extensions.Logging.LogLevel.Warning, Message = "unloading Foundry Local model '{modelId}' before cache removal")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "unloading Foundry Local model '{modelId}' before cache removal")]
     private static partial void Warn_unloading_Foundry_Local_model_before(ILogger logger, Exception exception, string modelId);
-    [LoggerMessage(Level = global::Microsoft.Extensions.Logging.LogLevel.Warning, Message = "unloading Foundry Local model '{modelId}'")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "unloading Foundry Local model '{modelId}'")]
     private static partial void Warn_unloading_Foundry_Local_model(ILogger logger, Exception exception, string modelId);
 }

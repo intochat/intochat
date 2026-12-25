@@ -59,6 +59,9 @@ public sealed class MarketplacePackage : ISoftware
 
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
         services.TryAddSingleton<ISandboxSignalForwarder>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
+        services.TryAddSingleton<AppRuntimePorts>();
+        services.TryAddSingleton<FriendsRuntimePorts>();
+        services.TryAddSingleton<AppInstallerPorts>();
         services.TryAddSingleton<MarketplaceView>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();
         services.TryAddSingleton<AppInstaller>();

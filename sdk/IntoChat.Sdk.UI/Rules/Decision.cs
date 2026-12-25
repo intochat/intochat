@@ -7,11 +7,10 @@ namespace IntoChat;
 public sealed record PredicateRule<TValue>(
     string Name,
     TValue Value,
-    Func<TValue, bool> IsBroken,
-    Func<TValue, string> FormatMessage) : Rule(Name)
+    Func<TValue, string?> EvaluateRefusal) : Rule(Name)
 {
-    public override bool Broken => IsBroken(Value);
-    public override string Message => FormatMessage(Value);
+    public override bool Broken => EvaluateRefusal(Value) is not null;
+    public override string Message => EvaluateRefusal(Value) ?? string.Empty;
     public override string ToString() => Broken ? $"{Name}: broken ({Message})" : $"{Name}: ok";
 }
 
@@ -83,7 +82,7 @@ public static class Decision
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(broken);
         ArgumentNullException.ThrowIfNull(message);
-        return new PredicateRule<TValue>(name, value, broken, _ => message);
+        return new PredicateRule<TValue>(name, value, v => broken(v) ? message : null);
     }
 
     public static Rule Rule<TValue>(string name, TValue value, Func<TValue, bool> broken, Func<TValue, string> message)
@@ -91,7 +90,7 @@ public static class Decision
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(broken);
         ArgumentNullException.ThrowIfNull(message);
-        return new PredicateRule<TValue>(name, value, broken, message);
+        return new PredicateRule<TValue>(name, value, v => broken(v) ? message(v) : null);
     }
 
     public static Rule Require<TValue>(string name, TValue value, Func<TValue, bool> valid, string message)

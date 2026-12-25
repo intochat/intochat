@@ -55,6 +55,7 @@ public static class OrleansNeuronProxyExtensions
     public static IServiceCollection AddNeuronProxies(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<IContractBridgeResolver, ServiceProviderContractBridgeResolver>();
         services.TryAddSingleton<INeuronProxies, OrleansNeuronProxies>();
         return services;
     }

@@ -121,7 +121,7 @@ internal static class BrainRelayStreamTestKit
         RingZeroTestHarness aliceOS,
         TestClock clock,
         Func<BrainId, BrainPublicKeys?>? lookup = null) =>
-        new(
+        TestRelayFactory.CreateReceiver(
             aliceBrain,
             aliceKeys,
             lookup ?? (_ => null),

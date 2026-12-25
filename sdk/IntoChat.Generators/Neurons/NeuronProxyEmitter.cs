@@ -24,7 +24,7 @@ internal static class NeuronProxyEmitter
 
         var sb = new StringBuilder();
         sb.Append("internal sealed class ").Append(className)
-            .Append(" : global::IntoChat.Invocation.NeuronProxy, ")
+            .Append(" : NeuronProxy, ")
             .AppendLine(contractTypeDisplay);
         sb.AppendLine("{");
         foreach (var method in methods)
@@ -106,7 +106,7 @@ internal static class NeuronProxyEmitter
         var returnFull = method.ReturnType.ToDisplayString(OsSymbolHelpers.FullFormat);
         var paramDecls = string.Join(", ", method.Parameters.Select(static (p, idx) => p.Type.ToDisplayString(OsSymbolHelpers.FullFormat) + " p" + idx));
 
-        var ctExpr = "global::System.Threading.CancellationToken.None";
+        var ctExpr = "CancellationToken.None";
         var encodedArgs = new List<string>();
         for (var idx = 0; idx < method.Parameters.Length; idx++)
         {
@@ -117,12 +117,12 @@ internal static class NeuronProxyEmitter
                 continue;
             }
 
-            encodedArgs.Add($"global::IntoChat.Invocation.RuntimeProtocol.SerializeToElement(p{idx}, typeof({p.Type.ToDisplayString(OsSymbolHelpers.BareTypeFormat)}))");
+            encodedArgs.Add($"RuntimeProtocol.SerializeToElement(p{idx}, typeof({p.Type.ToDisplayString(OsSymbolHelpers.BareTypeFormat)}))");
         }
 
         var argsExpr = encodedArgs.Count == 0
-            ? "global::System.Array.Empty<global::System.Text.Json.JsonElement>()"
-            : "new global::System.Text.Json.JsonElement[] { " + string.Join(", ", encodedArgs) + " }";
+            ? "Array.Empty<JsonElement>()"
+            : "new JsonElement[] { " + string.Join(", ", encodedArgs) + " }";
         var methodLit = SymbolDisplay.FormatLiteral(method.Name, quote: true);
         var interleaved = IsInterleaved(method) ? "true" : "false";
         var timeoutMs = GetTimeoutMs(method);
@@ -141,7 +141,7 @@ internal static class NeuronProxyEmitter
         if (isOneWay)
         {
             if (method.ReturnsVoid) { sb.AppendLine($"        => _ = base.CallOneWay({methodLit}, {argsExpr}, {interleaved});"); }
-            else if (retOriginal == "System.Threading.Tasks.ValueTask") { sb.AppendLine($"        => new global::System.Threading.Tasks.ValueTask(base.CallOneWay({methodLit}, {argsExpr}, {interleaved}));"); }
+            else if (retOriginal == "System.Threading.Tasks.ValueTask") { sb.AppendLine($"        => new ValueTask(base.CallOneWay({methodLit}, {argsExpr}, {interleaved}));"); }
             else { sb.AppendLine($"        => base.CallOneWay({methodLit}, {argsExpr}, {interleaved});"); }
             return;
         }
@@ -149,7 +149,7 @@ internal static class NeuronProxyEmitter
         var line = (retOriginal, retNamed) switch
         {
             ("System.Threading.Tasks.Task", _) => $"        => base.CallNone({methodLit}, {argsExpr}, {interleaved}, {timeoutMs}, {ctExpr});",
-            ("System.Threading.Tasks.ValueTask", _) => $"        => new global::System.Threading.Tasks.ValueTask(base.CallNone({methodLit}, {argsExpr}, {interleaved}, {timeoutMs}, {ctExpr}));",
+            ("System.Threading.Tasks.ValueTask", _) => $"        => new ValueTask(base.CallNone({methodLit}, {argsExpr}, {interleaved}, {timeoutMs}, {ctExpr}));",
             ("System.Threading.Tasks.Task`1", { TypeArguments.Length: 1 }) => $"        => base.CallTask<{retNamed.TypeArguments[0].ToDisplayString(OsSymbolHelpers.FullFormat)}>({methodLit}, {argsExpr}, {interleaved}, {timeoutMs}, {ctExpr});",
             ("System.Threading.Tasks.ValueTask`1", { TypeArguments.Length: 1 }) => $"        => base.CallValueTask<{retNamed.TypeArguments[0].ToDisplayString(OsSymbolHelpers.FullFormat)}>({methodLit}, {argsExpr}, {interleaved}, {timeoutMs}, {ctExpr});",
             ("System.Collections.Generic.IAsyncEnumerable`1", { TypeArguments.Length: 1 }) => $"        => base.CallStream<{retNamed.TypeArguments[0].ToDisplayString(OsSymbolHelpers.FullFormat)}>({methodLit}, {argsExpr}, {interleaved}, {ctExpr});",

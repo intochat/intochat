@@ -58,6 +58,6 @@ public static class IdentityAuthenticationHosting
             cookie.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
         }
 
-        public void Configure(CookieAuthenticationOptions options) => Configure(global::Microsoft.Extensions.Options.Options.DefaultName, options);
+        public void Configure(CookieAuthenticationOptions options) => Configure(Options.DefaultName, options);
     }
 }

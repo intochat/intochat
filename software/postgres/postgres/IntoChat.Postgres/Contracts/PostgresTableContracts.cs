@@ -1,5 +1,6 @@
 ﻿using IntoChat.Access;
 using IntoChat.Contracts;
+using Orleans.Concurrency;
 
 namespace IntoChat.Modules.Postgres.Tables
 {
@@ -10,8 +11,8 @@ namespace IntoChat.Modules.Postgres.Tables
         Task<AcceptedTable> Define(TableDefinition definition);
         [Shared] Task<bool> Upsert(TableValue[] key, TableValue[] values);
         [Shared] Task<bool> Delete(TableValue[] key);
-        [Shared, global::Orleans.Concurrency.ReadOnly] Task<TableValue[]?> Read(TableValue[] key);
-        [Shared, global::Orleans.Concurrency.ReadOnly] Task<TableValue[][]> Page(int offset = 0, int limit = 200);
+        [Shared, ReadOnly] Task<TableValue[]?> Read(TableValue[] key);
+        [Shared, ReadOnly] Task<TableValue[][]> Page(int offset = 0, int limit = 200);
     }
 
     public sealed record TableColumn(string Name, string Type);

@@ -20,12 +20,42 @@ public interface IInMemoryGrainAttachable
     Task ActivateInMemoryAsync(CancellationToken ct = default);
 }
 
+public interface IContractBridgeResolver
+{
+    bool TryResolve(Type contractType, NeuronId id, out object? resolved);
+    bool TryResolve<TContract>(NeuronId id, out TContract? resolved) where TContract : class;
+    TContract Resolve<TContract>(NeuronId id) where TContract : class;
+}
+
+public sealed class ServiceProviderContractBridgeResolver(IServiceProvider services) : IContractBridgeResolver
+{
+    public bool TryResolve(Type contractType, NeuronId id, out object? resolved)
+        => ContractGrainBridge.TryResolve(services, contractType, id, out resolved);
+
+    public bool TryResolve<TContract>(NeuronId id, out TContract? resolved) where TContract : class
+    {
+        if (ContractGrainBridge.TryResolve(services, typeof(TContract), id, out var obj) && obj is TContract typed)
+        {
+            resolved = typed;
+            return true;
+        }
+
+        resolved = null;
+        return false;
+    }
+
+    public TContract Resolve<TContract>(NeuronId id) where TContract : class
+        => ContractGrainBridge.Resolve<TContract>(services, id);
+}
+
 public static class ContractGrainBridge
 {
-    private sealed record Registration(
-        Func<IServiceProvider, NeuronId, object>? SiloResolver,
-        Func<IServiceProvider, NeuronId, object>? InMemoryFactory,
-        bool IsStateless);
+    private sealed class Registration
+    {
+        public Func<IServiceProvider, NeuronId, object>? SiloResolver { get; init; }
+        public Func<IServiceProvider, NeuronId, object>? InMemoryFactory { get; init; }
+        public required bool IsStateless { get; init; }
+    }
 
     private static readonly ConcurrentDictionary<(Type Contract, string Alias), Registration> ByContractAndAlias = new();
     private static readonly ConcurrentDictionary<Type, Registration> ByContract = new();
@@ -48,10 +78,12 @@ public static class ContractGrainBridge
         where TContract : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(alias);
-        var reg = new Registration(
-            siloResolver is null ? null : (sp, id) => siloResolver(sp, id),
-            inMemoryFactory is null ? null : (sp, id) => inMemoryFactory(sp, id),
-            IsStateless: false);
+        var reg = new Registration
+        {
+            SiloResolver = siloResolver is null ? null : (sp, id) => siloResolver(sp, id),
+            InMemoryFactory = inMemoryFactory is null ? null : (sp, id) => inMemoryFactory(sp, id),
+            IsStateless = false,
+        };
 
         TrackRegistration(typeof(TContract), alias, reg);
     }
@@ -63,10 +95,12 @@ public static class ContractGrainBridge
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(alias);
         ArgumentNullException.ThrowIfNull(factory);
-        var reg = new Registration(
-            (sp, id) => factory(sp, id),
-            (sp, id) => factory(sp, id),
-            IsStateless: true);
+        var reg = new Registration
+        {
+            SiloResolver = (sp, id) => factory(sp, id),
+            InMemoryFactory = (sp, id) => factory(sp, id),
+            IsStateless = true,
+        };
 
         TrackRegistration(typeof(TContract), alias, reg);
     }

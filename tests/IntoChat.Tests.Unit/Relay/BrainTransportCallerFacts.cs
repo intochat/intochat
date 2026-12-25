@@ -84,7 +84,7 @@ public sealed class BrainTransportCallerFacts
         bool stripTimestamp,
         CancellationToken ct)
     {
-        var transport = new SealedRelayBrainTransport(
+        var transport = TestRelayFactory.CreateTransport(
             bobBrain,
             bobKeys,
             brain => directory.TryGetValue(brain, out var k) ? k : null,
@@ -157,7 +157,7 @@ public sealed class BrainTransportCallerFacts
     private static BrainEnvelopeReceiver CreateAccountVerifyingReceiver(
         BrainId aliceBrain, BrainId bobBrain, BrainKeyPair aliceKeys, BrainKeyPair bobKeys,
         RingZeroTestHarness aliceOS, Action onInvoke, List<(BrainId, string)> verifiedPairs)
-        => new(
+        => TestRelayFactory.CreateReceiver(
             aliceBrain, aliceKeys, brain => brain == bobBrain ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge,
             (_, _, _) => { onInvoke(); return Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement("ok", RuntimeProtocol.Json)); },
             clock: new ManualTimeProvider(FixedNow),
@@ -177,7 +177,7 @@ public sealed class BrainTransportCallerFacts
         int invokeCount = 0;
         var hookCalled = false;
         await using var aliceOS = RingZeroTestHarness.Create();
-        var receiver = new BrainEnvelopeReceiver(
+        var receiver = TestRelayFactory.CreateReceiver(
             aliceBrain, aliceKeys, brain => brain == bobBrain ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge,
             (_, _, _) => { invokeCount++; return Task.FromResult<JsonElement?>(null); },
             clock: new ManualTimeProvider(FixedNow),

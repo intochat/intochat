@@ -4,7 +4,7 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace IntoChat.Invocation;
 
-public sealed class HttpBrainRelayClient : IBrainRelayClient
+public sealed class HttpBrainRelayClient : IBrainRelayClient, IBrainRelayStreamHooks
 {
     private static readonly BrainRelayJsonContext EnvelopeJsonContext = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
     {
@@ -43,9 +43,12 @@ public sealed class HttpBrainRelayClient : IBrainRelayClient
         _authorize = authorize;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _options = options ?? new BrainRelayClientOptions();
-        _stream = new BrainRelayWebSocketStream(_basePrefix, _authorize, _timeProvider, _options, PollOnceAsync);
+        _stream = new BrainRelayWebSocketStream(_basePrefix, this, _timeProvider, _options);
         _blobs = new HttpBrainRelayBlobClient(_http, _basePrefix, _authorize, _options);
     }
+
+    ValueTask IBrainRelayStreamHooks.AuthorizeAsync(HttpRequestMessage request, CancellationToken ct) => AuthorizeAsync(request, ct);
+    Task<bool> IBrainRelayStreamHooks.PollOnceAsync(BrainEnvelopeReceiver receiver, CancellationToken ct) => PollOnceAsync(receiver, ct);
 
     public async Task SendOneWayAsync(BrainEnvelope envelope, CancellationToken ct = default)
     {

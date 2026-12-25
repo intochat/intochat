@@ -30,7 +30,7 @@ public sealed class ConnectionStorageFacts
     {
         using var person = IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Tests.TestEdge.Authority.Person("owner", "owner", new BrainId("owner")));
         var backing = new InMemoryStorage();
-        await using var uploads = new StorageUploadSessions(() => backing, () => "authenticated-app");
+        await using var uploads = new StorageUploadSessions(backing, () => "authenticated-app");
         var storage = new ConnectionStorage(backing, "owner/connections/drive/left", uploads, edge: IntoChat.Tests.TestEdge.Authority);
         var root = Assert.Single(await storage.Roots(Ct));
         var bytes = new byte[900_001];

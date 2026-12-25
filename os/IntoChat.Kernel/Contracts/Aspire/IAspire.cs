@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
+using Orleans.Concurrency;
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
 
 namespace IntoChat.Aspire;
 
@@ -34,13 +36,13 @@ public interface IAspire
 {
     const string KeyPattern = "diagnostics/aspire";
 
-    [global::Orleans.Concurrency.ReadOnly, global::Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     Task<AspireResources> Resources();
 
-    [global::Orleans.Concurrency.ReadOnly, global::Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     Task<string[]> ConsoleLog(string resource, int tail = 50);
 
-    [global::Orleans.Concurrency.ReadOnly, global::Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     Task<AspireTelemetrySnapshot> TelemetrySnapshot(string? resourceFilter = null, int limit = 100)
         => Task.FromResult(new AspireTelemetrySnapshot([], [], 0, 0));
 

@@ -3,6 +3,7 @@ using System.Text.Json;
 using DigitalBrain.Engine;
 using IntoChat.Access;
 using IntoChat.Invocation;
+using IntoChat.Neurons;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,7 +46,9 @@ public sealed class InMemorySoftwareRuntime : IAsyncDisposable
             .AddSingleton(callerContext)
             .AddSingleton(secretStore)
             .AddSingleton(runtime)
-            .AddSingleton<IInvocationSink>(static _ => new NoOpInvocationSink());
+            .AddSingleton<IContractBridgeResolver, ServiceProviderContractBridgeResolver>()
+            .AddSingleton<IInvocationSink>(static _ => new NoOpInvocationSink())
+            .AddSingleton<INeuronProxies>(static sp => new BridgeNeuronProxies(sp, sp.GetRequiredService<IInvocationSink>()));
 
         if (descriptor.ConfigureServicesAction is { } configure)
         {
@@ -63,6 +66,16 @@ public sealed class InMemorySoftwareRuntime : IAsyncDisposable
     {
         public Task PublishAsync(NeuronId source, Signal signal, bool ephemeral = false, CancellationToken ct = default)
             => stream.PublishAsync(source.Brain, new Impulse<Signal>(CauseId.New(), source, signal), ct).AsTask();
+    }
+
+    internal sealed class BridgeNeuronProxies(IServiceProvider services, IInvocationSink? sink) : INeuronProxies
+    {
+        public T Get<T>(NeuronId id) where T : class
+            => ContractGrainBridge.TryResolve(services, typeof(T), id, out var bridged) && bridged is T typed
+                ? typed
+                : sink is not null
+                    ? NeuronProxy.Create<T>(id, sink)
+                    : throw new InvalidOperationException($"No contract bridge or invocation sink is registered for '{typeof(T).FullName}' ({id}).");
     }
 
     private sealed class NoOpInvocationSink : IInvocationSink

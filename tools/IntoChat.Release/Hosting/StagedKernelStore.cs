@@ -85,13 +85,14 @@ public static class StagedKernelStore
         string revision,
         IReadOnlyDictionary<string, string> instances,
         string? previousRevision = null,
-        DateTimeOffset? updatedAt = null)
+        DateTimeOffset? updatedAt = null,
+        TimeProvider? clock = null)
     {
         var pointer = new StagedKernelPointer(
             NormalizeRevisionTag(revision),
             new Dictionary<string, string>(instances, StringComparer.Ordinal),
             previousRevision,
-            updatedAt ?? DateTimeOffset.UtcNow);
+            updatedAt ?? (clock ?? TimeProvider.System).GetUtcNow());
         WritePointerAtomically(PointerPath(repoRoot), pointer);
         return pointer;
     }
@@ -102,7 +103,8 @@ public static class StagedKernelStore
         string revision,
         string binaryPath,
         string? previousRevision = null,
-        DateTimeOffset? updatedAt = null)
+        DateTimeOffset? updatedAt = null,
+        TimeProvider? clock = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(instanceName);
@@ -114,7 +116,7 @@ public static class StagedKernelStore
         var merged = current is not null ? new Dictionary<string, string>(current.Instances, StringComparer.Ordinal) : new Dictionary<string, string>(StringComparer.Ordinal);
         merged[instanceName] = Path.GetFullPath(binaryPath);
 
-        var timestamp = updatedAt ?? DateTimeOffset.UtcNow;
+        var timestamp = updatedAt ?? (clock ?? TimeProvider.System).GetUtcNow();
         var globalPointer = new StagedKernelPointer(revTag, merged, previousRevision ?? current?.Revision, timestamp);
         WritePointerAtomically(PointerPath(repoRoot), globalPointer);
 

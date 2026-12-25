@@ -7,14 +7,14 @@ internal static class SkillCliVerification
 {
     public static SoftwareSkillPackage BuildPackagedBundle(
         SoftwareSkillPackage? shipped, GiExportedExpertisePack? csrExpertise, string skillId, string normalizedSkillId,
-        string publisher, string slug, string? versionOverride, string? publisherOverride)
+        string publisher, string slug, string? versionOverride, string? publisherOverride, TimeProvider? clock = null)
     {
         if (shipped is not null)
         {
             return BuildFromShipped(shipped, csrExpertise, skillId, slug, versionOverride, publisherOverride);
         }
         var targetVer = string.IsNullOrWhiteSpace(versionOverride) ? "1.0.0" : versionOverride.Trim();
-        var now = DateTimeOffset.UtcNow;
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
         var feature = new SoftwareFeatureFile($"features/{slug}.feature",
             $"Feature: {slug} packaged skill\n  Scenario: Verify packaged GI expertise\n    Given a target brain with '{slug}' expertise\n    When the packaged skill bundle is inspected\n    Then safety checks pass with zero leaks\n");
         var manifest = new SoftwareSkillManifest(normalizedSkillId, publisher, targetVer, FormatTitle(slug),

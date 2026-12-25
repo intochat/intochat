@@ -15,12 +15,13 @@ public static class BrainEnvelopeSealer
         BrainPublicKeys recipientPublicKeys,
         string? replyToMessageId = null,
         DateTimeOffset? sentAtUtc = null,
-        bool oneWay = false)
+        bool oneWay = false,
+        TimeProvider? clock = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(messageId);
         ArgumentNullException.ThrowIfNull(senderKeys);
         ArgumentNullException.ThrowIfNull(recipientPublicKeys);
-        var timestamp = (sentAtUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var timestamp = (sentAtUtc ?? (clock ?? TimeProvider.System).GetUtcNow()).ToUniversalTime();
         var prepared = BrainEnvelopeCodec.Encrypt(from, to, messageId, plaintext, recipientPublicKeys, replyToMessageId, timestamp, oneWay);
         var signature = senderKeys.SigningKey.SignData(prepared.SigningInput, HashAlgorithmName.SHA256);
         return new BrainEnvelope(from, to, prepared.Ciphertext, signature, messageId, replyToMessageId, prepared.EphemeralPublicKey, prepared.Nonce, prepared.Tag, timestamp, oneWay);
@@ -36,12 +37,13 @@ public static class BrainEnvelopeSealer
         string? replyToMessageId = null,
         DateTimeOffset? sentAtUtc = null,
         bool oneWay = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        TimeProvider? clock = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(messageId);
         ArgumentNullException.ThrowIfNull(senderSigner);
         ArgumentNullException.ThrowIfNull(recipientPublicKeys);
-        var timestamp = (sentAtUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var timestamp = (sentAtUtc ?? (clock ?? TimeProvider.System).GetUtcNow()).ToUniversalTime();
         var prepared = BrainEnvelopeCodec.Encrypt(from, to, messageId, plaintext.Span, recipientPublicKeys, replyToMessageId, timestamp, oneWay);
         var signature = await senderSigner.SignDataAsync(from, prepared.SigningInput, ct).ConfigureAwait(false);
         return new BrainEnvelope(from, to, prepared.Ciphertext, signature, messageId, replyToMessageId, prepared.EphemeralPublicKey, prepared.Nonce, prepared.Tag, timestamp, oneWay);

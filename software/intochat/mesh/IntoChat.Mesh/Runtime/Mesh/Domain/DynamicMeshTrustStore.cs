@@ -8,7 +8,7 @@ using IntoChat.Modules.Apps;
 
 namespace IntoChat.Mesh.Domain;
 
-public sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IMasterKeyCustody? custody = null) : IDisposable
+public sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IMasterKeyCustody? custody = null) : ICapabilityGrantTrustPolicy, IDisposable
 {
     private const string LocalTlsCertAccount = "__mesh_tls__";
     private const string LocalTlsCertContext = "intochat.mesh.mtls-p256-pkcs8.v1";

@@ -29,16 +29,19 @@ public sealed class LocalFlightRecorder
     private readonly long _maxBytes;
     private readonly Queue<FlightRecordEntry> _ring;
     private readonly int _ringCapacity;
+    private readonly TimeProvider _clock;
 
     public LocalFlightRecorder(
         string? logPath = null,
         long maxBytes = DefaultMaxBytes,
-        int ringCapacity = DefaultRingCapacity)
+        int ringCapacity = DefaultRingCapacity,
+        TimeProvider? clock = null)
     {
         _logPath = string.IsNullOrWhiteSpace(logPath) ? ResolveDefaultLogPath() : logPath;
         _maxBytes = Math.Max(1024L, maxBytes);
         _ringCapacity = Math.Max(16, ringCapacity);
         _ring = new Queue<FlightRecordEntry>(_ringCapacity);
+        _clock = clock ?? TimeProvider.System;
     }
 
     public string LogPath => _logPath;
@@ -53,7 +56,7 @@ public sealed class LocalFlightRecorder
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(eventType);
         var entry = new FlightRecordEntry(
-            DateTimeOffset.UtcNow,
+            _clock.GetUtcNow(),
             eventType,
             softwareId ?? string.Empty,
             pid,

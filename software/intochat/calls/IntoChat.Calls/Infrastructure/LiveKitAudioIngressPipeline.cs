@@ -107,9 +107,23 @@ internal sealed class LiveKitAudioIngressPipeline(
         RemoteAudioTrack remoteAudio, string participantId, string participantName, CancellationToken ct)
         => new(
             hostBrain.Value, participantId, participantName, inputRate, voiceClients, callRecord, logger,
-            speechLanguage: locale.IsoCode,
-            onUtteranceAsync: (u, token) => HandleUtteranceAsync(remoteAudio.Sid, u, token, ct),
-            onUnavailableAsync: reason => eventSink.PublishErrorAsync($"Transcription unavailable: {reason}", CancellationToken.None));
+            sink: new TrackTranscriptionSink(this, remoteAudio.Sid, ct),
+            speechLanguage: locale.IsoCode);
+
+    private sealed class TrackTranscriptionSink(
+        LiveKitAudioIngressPipeline owner,
+        string? trackSid,
+        CancellationToken sessionCt) : IParticipantTranscriptionSink
+    {
+        public Task OnUtteranceAsync(ParticipantUtterance utterance, CancellationToken ct)
+            => owner.HandleUtteranceAsync(trackSid, utterance, ct, sessionCt);
+
+        public Task OnUnavailableAsync(string reason)
+            => owner.NotifyTranscriptionUnavailableAsync(reason);
+    }
+
+    private Task NotifyTranscriptionUnavailableAsync(string reason)
+        => eventSink.PublishErrorAsync($"Transcription unavailable: {reason}", CancellationToken.None);
 
     private async Task HandleUtteranceAsync(string? trackSid, ParticipantUtterance utterance, CancellationToken token, CancellationToken sessionCt)
     {

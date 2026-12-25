@@ -23,7 +23,6 @@ internal sealed class InoLiveKitSessionHost(
     CallerAuthority edge,
     TimeProvider clock,
     ILogger<InoLiveKitSessionHost> logger,
-    IServiceProvider services,
     object? identity = null,
     CallRecordRecorder? recordRecorder = null,
     object? surface = null,
@@ -134,7 +133,7 @@ internal sealed class InoLiveKitSessionHost(
     private async Task RunRoomSessionAsync(ActiveSession active, BrainId hostBrain, CallId roomId, string conversationId, bool videoEnabled, CallVoicePreferences? voicePreferences)
     {
         var ct = active.Cts.Token;
-        var callRecord = new CallRecord { Started = clock.GetTimestamp() };
+        var callRecord = new CallRecord(clock) { Started = clock.GetTimestamp() };
         var tracker = new LiveKitRoomParticipantTracker(active.Room, roomId, hostBrain, callRecord, clock, logger, active.Cts);
         var transcript = neuronProxies.Get<ICallTranscript>(ICallTranscript.IdOf(hostBrain, roomId.Value));
         var transcripts = new LiveKitTranscriptWriter(transcript, active.Room, logger);
@@ -142,7 +141,7 @@ internal sealed class InoLiveKitSessionHost(
         tracker.AttachEvents(fallbackSink);
         var runtime = new LiveKitSessionRunner(
             this, active, hostBrain, roomId, conversationId, videoEnabled, voicePreferences, callRecord, tracker, transcript, transcripts, fallbackSink,
-            voiceClients, neuronProxies, brains, edge, clock, logger, services, identity, recordRecorder, surface, vad);
+            voiceClients, neuronProxies, brains, edge, clock, logger, identity, recordRecorder, surface, vad);
         await runtime.RunAsync(ct).ConfigureAwait(false);
     }
 

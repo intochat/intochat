@@ -1,5 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Confirmation;
+using IntoChat.Operations;
 
 namespace IntoChat.Capabilities.Storage.Gating;
 
@@ -25,7 +26,7 @@ public static class StorageWriteGate
         if (brain is null || confirmations is null) { throw new Denied(plan.Source ?? plan.TargetFolder); }
         var descriptor = await storage.Describe(ct).ConfigureAwait(true);
         var connection = new StorageMount("storage", descriptor.Label, storage);
-        var runner = new StorageWriteRunner((_, _) => Task.FromResult(connection), (_, _, _) => throw new InvalidOperationException("A confirmation does not execute writes."));
+        var runner = new StorageWriteRunner(new ConfirmationOnlyCallbacks(connection));
         var question = await runner.Confirmation(plan, ct).ConfigureAwait(true);
         var answer = await ConfirmationAwaiter.ConfirmAsync(brain, confirmations, question, ct).ConfigureAwait(true);
         if (!answer.Approved) { throw new Denied(plan.Source ?? plan.TargetFolder); }
@@ -45,5 +46,12 @@ public static class StorageWriteGate
             Actor.Agent => !caller.RemoteVerified && caller.For is { Principal.Length: > 0 } p && !AppPrincipal.IsApp(p.Principal),
             _ => false,
         };
+    }
+
+    private sealed class ConfirmationOnlyCallbacks(StorageMount connection) : IStorageWriteCallbacks
+    {
+        public Task<StorageMount> ResolveOwnerAsync(ItemId item, CancellationToken ct) => Task.FromResult(connection);
+        public Task<OperationResult> FormatResultAsync(IStorage storage, OperationId id, CancellationToken ct)
+            => throw new InvalidOperationException("A confirmation does not execute writes.");
     }
 }

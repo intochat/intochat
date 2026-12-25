@@ -42,16 +42,22 @@ public interface ILocalDevBoxExecutor
 
 public static class DevBoxComputeLanes
 {
-    public static readonly ComputeLane<DevBoxAgentRequest, DevBoxAgentResponse> DevBox = new(
-        Name: "devbox",
-        Capability: DevBoxTunnelProtocol.RemoteSynapseCapability,
-        IsEligible: static node => node.IsEligibleForConnectedEngineering,
-        RequestJson: DevBoxWireJson.Default.DevBoxAgentRequest,
-        ResponseJson: DevBoxWireJson.Default.DevBoxAgentResponse,
-        Timeout: static (request, _) => TimeSpan.FromSeconds(Math.Clamp(request.TimeoutSeconds, 15, 900)),
-        StampExecutedBy: static (response, machine) => string.IsNullOrWhiteSpace(response.ExecutedByMachineId)
-            ? response with { ExecutedByMachineId = machine }
-            : response,
-        Target: "DevBox workspace execution (IDevBox)",
-        Fallback: "Cloud DevBox container or local direct workspace");
+    public static readonly ComputeLane<DevBoxAgentRequest, DevBoxAgentResponse> DevBox = new DevBoxComputeLane();
+
+    private sealed class DevBoxComputeLane() : ComputeLane<DevBoxAgentRequest, DevBoxAgentResponse>(
+        name: "devbox",
+        capability: DevBoxTunnelProtocol.RemoteSynapseCapability,
+        requestJson: DevBoxWireJson.Default.DevBoxAgentRequest,
+        responseJson: DevBoxWireJson.Default.DevBoxAgentResponse,
+        target: "DevBox workspace execution (IDevBox)",
+        fallback: "Cloud DevBox container or local direct workspace")
+    {
+        public override bool IsEligible(ConnectedComputeNode node) => node.IsEligibleForConnectedEngineering;
+        public override TimeSpan Timeout(DevBoxAgentRequest request, TimeSpan availability)
+            => TimeSpan.FromSeconds(Math.Clamp(request.TimeoutSeconds, 15, 900));
+        public override DevBoxAgentResponse StampExecutedBy(DevBoxAgentResponse response, string machineId)
+            => string.IsNullOrWhiteSpace(response.ExecutedByMachineId)
+                ? response with { ExecutedByMachineId = machineId }
+                : response;
+    }
 }

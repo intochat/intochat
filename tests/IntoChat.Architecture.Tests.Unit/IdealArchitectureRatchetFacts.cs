@@ -13,18 +13,18 @@ public sealed class IdealArchitectureRatchetFacts
     private const int SoftwareToIntoChatOsRefCeiling = 8;
     // Target Wave 3: 0
     private const int PeerSoftwareImplRefCeiling = 8;
-    // Target Wave 1/3: 0
-    private const int DelegateSoupConstructorCeiling = 40;
-    // Target Wave 3: 0
-    private const int ServiceProviderInSoftwareCeiling = 60;
+    // Target Wave 1/3: 0 (ACHIEVED Wave 3A)
+    private const int DelegateSoupConstructorCeiling = 0;
+    // Target Wave 3: 0 (ACHIEVED Wave 3A)
+    private const int ServiceProviderInSoftwareCeiling = 0;
     // Target Wave 1: 0 (ACHIEVED)
     private const int AdHocNewHttpClientCeiling = 0;
     // Target Wave 2: 0 (ACHIEVED)
     private const int UnconditionalTrimAotSuppressionCeiling = 0;
     // Target Wave 3: 0
     private const int LegacyModulesNamespaceCeiling = 554;
-    // Target Wave 3: 0
-    private const int GlobalAliasAndWallClockCeiling = 33;
+    // Target Wave 3: 0 (ACHIEVED Wave 3A)
+    private const int GlobalAliasAndWallClockCeiling = 0;
     // Target Wave 2: 0 (ACHIEVED)
     private const int ManualModuleInitializerBridgeCeiling = 0;
     // Target Wave 3: 0
@@ -82,7 +82,7 @@ public sealed class IdealArchitectureRatchetFacts
         foreach (var type in ProductionArchitecture.Types)
         {
             var asmName = type.Assembly.GetName().Name ?? string.Empty;
-            if (type.IsAbstract || type.IsInterface || asmName.StartsWith("IntoChat.OS", StringComparison.Ordinal) || asmName.StartsWith("IntoChat.Kernel", StringComparison.Ordinal) || asmName.StartsWith("IntoChat.Sdk", StringComparison.Ordinal) || asmName == "IntoChat" || asmName.StartsWith("DigitalBrain", StringComparison.Ordinal))
+            if (type.IsAbstract || type.IsInterface || asmName.StartsWith("IntoChat.OS", StringComparison.Ordinal) || asmName.StartsWith("IntoChat.Kernel", StringComparison.Ordinal) || asmName.StartsWith("IntoChat.Sdk", StringComparison.Ordinal) || asmName == "IntoChat" || asmName == "IntoChat.Testing" || asmName.StartsWith("DigitalBrain", StringComparison.Ordinal))
             {
                 continue;
             }

@@ -27,15 +27,15 @@ internal sealed class OrleansGrainSignalSink(
 
 internal sealed class OrleansGrainBrainResolver(
     OrleansBrainFactory factory,
-    IServiceProvider services) : IGrainBrainResolver
+    IContractBridgeResolver bridge) : IGrainBrainResolver
 {
     public IBrain ResolveBrain(BrainId brainId)
     {
         var brain = factory.CreateBrain(brainId);
-        return new ContractResolvingBrain(brain, services);
+        return new ContractResolvingBrain(brain, bridge);
     }
 
-    private sealed class ContractResolvingBrain(IBrain inner, IServiceProvider services) : IBrain
+    private sealed class ContractResolvingBrain(IBrain inner, IContractBridgeResolver bridge) : IBrain
     {
         public BrainId Id => inner.Id;
         public ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default) => inner.GetSynapsesAsync(ct);
@@ -51,7 +51,7 @@ internal sealed class OrleansGrainBrainResolver(
         public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(NeuronTarget source, CancellationToken ct = default) where TSignal : Signal => inner.On<TSignal>(source, ct);
         public ValueTask LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct = default) => inner.LearnAsync(cause, outcome, ct);
         public T Get<T>(NeuronId id) where T : class
-            => ContractGrainBridge.TryResolve(services, typeof(T), id, out var bridged) && bridged is T typed
+            => bridge.TryResolve<T>(id, out var typed) && typed is not null
                 ? typed
                 : inner.Get<T>(id);
         public ValueTask DisposeAsync() => inner.DisposeAsync();

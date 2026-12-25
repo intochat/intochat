@@ -27,7 +27,7 @@ public static class SovereignPeerInviteUri
     public const string SchemePrefix = "intochat://peer/v1?";
     private const string SignatureDomain = "intochat-sovereign-peer-card-v1\n";
 
-    public static string Encode(SovereignPeerCard card, ECDsa ownerSigningKey)
+    public static string Encode(SovereignPeerCard card, ECDsa ownerSigningKey, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(card);
         ArgumentNullException.ThrowIfNull(ownerSigningKey);
@@ -36,7 +36,7 @@ public static class SovereignPeerInviteUri
         {
             PeerSigningSpkiBase64 = expectedSpkiBase64,
             EndpointHints = card.EndpointHints ?? [],
-            IssuedAtUtc = card.IssuedAtUtc == default ? DateTimeOffset.UtcNow : card.IssuedAtUtc,
+            IssuedAtUtc = card.IssuedAtUtc == default ? (clock ?? TimeProvider.System).GetUtcNow() : card.IssuedAtUtc,
         };
 
         var sig = ownerSigningKey.SignData(BuildCanonicalBytes(normalized), HashAlgorithmName.SHA256);

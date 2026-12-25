@@ -4,13 +4,32 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;
 
-public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketplace, FeatureCatalog catalog, FeatureLoader loader,
-    ICapabilitySatisfaction capabilities, ILogger<AppInstaller> logger, IIdentity? directory = null)
+public sealed class AppInstallerPorts(
+    INeuronProxies proxies,
+    ICallerAmbient? callerAmbient = null,
+    ISoftwareAllowancePolicy? allowancePolicy = null,
+    IBehaviorScriptCompiler? scriptCompiler = null,
+    IIdentityClient? identityClient = null,
+    IGrants? grants = null,
+    TimeProvider? clock = null)
+{
+    public INeuronProxies Proxies => proxies;
+    public ICallerAmbient? CallerAmbient => callerAmbient;
+    public ISoftwareAllowancePolicy? AllowancePolicy => allowancePolicy;
+    public IBehaviorScriptCompiler? ScriptCompiler => scriptCompiler;
+    public IIdentityClient? IdentityClient => identityClient;
+    public IGrants? Grants => grants;
+    public TimeProvider Clock => clock ?? TimeProvider.System;
+}
+
+public sealed class AppInstaller(AppInstallerPorts ports, MarketplaceView marketplace, FeatureCatalog catalog, FeatureLoader loader,
+    ICapabilitySatisfaction capabilities, ILogger<AppInstaller> logger, IIdentity? directory = null, TimeProvider? clock = null)
 {
     private readonly ILogger _logger = logger;
+    private readonly TimeProvider _clock = clock ?? ports.Clock;
 
-    internal Caller? Caller => (plain.GetService(typeof(ICallerAmbient)) as ICallerAmbient)?.Current;
-    private ISoftwareAllowancePolicy? AllowancePolicy => plain.GetService(typeof(ISoftwareAllowancePolicy)) as ISoftwareAllowancePolicy;
+    internal Caller? Caller => ports.CallerAmbient?.Current;
+    private ISoftwareAllowancePolicy? AllowancePolicy => ports.AllowancePolicy;
 
     public const string OwnerOnly = "Only the brain owner can install apps that read your data.";
     public const string ReviewInApps = "Open Apps to review what this app needs.";
@@ -45,7 +64,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         await PrecompileAsync(bundle, ct).ConfigureAwait(true);
         await AppIn(scope, bundle.Name).Import(bundle).WaitAsync(ct).ConfigureAwait(true);
         var acc = Caller?.For?.Account ?? scope;
-        await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, bundle, new(acc, new AppSource.Brain(acc, scope), bundle.Name, bundle.Version), [], ct).ConfigureAwait(true);
+        await AppInstallerHelpers.RecordAppInstallationAsync(ports, scope, bundle, new(acc, new AppSource.Brain(acc, scope), bundle.Name, bundle.Version), [], ct).ConfigureAwait(true);
         return AppInstallOutcome.Installed(bundle.Name);
     }
 
@@ -97,7 +116,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     }
 
     internal Task<(Dictionary<string, string>? Canonical, string? Refusal)> ResolveBindings(string scope, SoftwareScreenSpec manifest, Dictionary<string, string>? bindings, CancellationToken ct)
-        => AppInstallerHelpers.ResolveBindingsAsync(plain, scope, manifest, bindings, ct);
+        => AppInstallerHelpers.ResolveBindingsAsync(ports.Proxies, scope, manifest, bindings, ct);
 
     internal async Task<string?> Unbound(string scope, SoftwareScreenSpec manifest, Dictionary<string, string>? bindings, CancellationToken ct)
         => (await ResolveBindings(scope, manifest, bindings, ct).ConfigureAwait(true)).Refusal;
@@ -105,7 +124,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     internal Task<bool> IsOwner(string scope, Caller? caller) => AppInstallerHelpers.IsOwnerAsync(directory, scope, caller);
 
     internal Task Grant(string appKey, string[]? types, Caller? caller, CancellationToken ct)
-        => AppInstallerHelpers.GrantAsync(plain, appKey, types, caller, OwnerOnly, ct);
+        => AppInstallerHelpers.GrantAsync(ports, appKey, types, caller, OwnerOnly, ct);
 
     internal static bool Unconfirmed(AppStatus status) => status is AppStatus.Deploying or AppStatus.Failed;
 
@@ -132,8 +151,8 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
             await Grant(key, requires.SemanticTypes, caller, ct).ConfigureAwait(true);
             if (resolvedBindings is { Count: > 0 }) { _ = await app.Configure([], resolvedBindings).WaitAsync(ct).ConfigureAwait(true); }
         }
-        catch { if (!existed) { await AppInstallerHelpers.RollBackAsync(plain, scope, name, key, requires.SemanticTypes, caller).ConfigureAwait(true); } throw; }
-        await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, bundle, origin, resolvedBindings, ct).ConfigureAwait(true);
+        catch { if (!existed) { await AppInstallerHelpers.RollBackAsync(ports, scope, name, key, requires.SemanticTypes, caller).ConfigureAwait(true); } throw; }
+        await AppInstallerHelpers.RecordAppInstallationAsync(ports, scope, bundle, origin, resolvedBindings, ct).ConfigureAwait(true);
         return AppInstallOutcome.Installed(name);
     }
 
@@ -143,7 +162,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         var listing = await marketplace.Read(r.Publisher, r.App, ct).ConfigureAwait(true);
         if (listing?.Source is not AppSource.Brain published || (source is not null && published != source)) { throw new KeyNotFoundException("This publication's source is unavailable."); }
         var bundle = await AppIn(published.Scope()!, r.App).ExportRelease(r.Version!, r.Digest!).WaitAsync(ct).ConfigureAwait(true);
-        var release = PublishedRelease.FromBundle(bundle, r.Publisher, published, DateTimeOffset.UtcNow);
+        var release = PublishedRelease.FromBundle(bundle, r.Publisher, published, _clock.GetUtcNow());
         release.EnsureMatches(r.Version!, r.Digest!);
         await CheckCapabilities(scope, bundle.Manifest, ct).ConfigureAwait(true);
         return (bundle, release.CreateOrigin(account), release.CreateInstallReceipt(opId, name, account));
@@ -168,7 +187,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         if (AppConsent.IsEmpty(added))
         {
             await loader.Load(scope, name, bundle, next with { Consented = origin.Consented is null || AppConsent.IsEmpty(requires) ? null : requires }, ct).ConfigureAwait(true);
-            await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, bundle, next, current.Connections, ct).ConfigureAwait(true);
+            await AppInstallerHelpers.RecordAppInstallationAsync(ports, scope, bundle, next, current.Connections, ct).ConfigureAwait(true);
             return AppInstallOutcome.Installed(name);
         }
         if (consent != AppConsent.Of(requires)) { return AppInstallOutcome.NeedsConsent(added, requires); }
@@ -176,7 +195,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         if (added.SemanticTypes is { Length: > 0 } && !await IsOwner(scope, caller).ConfigureAwait(true)) { return AppInstallOutcome.Refused(OwnerOnly); }
         await loader.Load(scope, name, bundle, next with { Consented = AppConsent.IsEmpty(requires) ? null : requires }, ct).ConfigureAwait(true);
         await Grant(key, added.SemanticTypes, caller, ct).ConfigureAwait(true);
-        await AppInstallerHelpers.RecordAppInstallationAsync(plain, scope, bundle, next, current.Connections, ct).ConfigureAwait(true);
+        await AppInstallerHelpers.RecordAppInstallationAsync(ports, scope, bundle, next, current.Connections, ct).ConfigureAwait(true);
         return AppInstallOutcome.Installed(name);
     }
 
@@ -190,12 +209,12 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
 
     private async Task PrecompileAsync(SoftwareAppPackage bundle, CancellationToken ct)
     {
-        if (plain.GetService(typeof(IBehaviorScriptCompiler)) is IBehaviorScriptCompiler compiler
+        if (ports.ScriptCompiler is { } compiler
             && AppPackageExtensions.TryFromFiles(bundle.Name, bundle.Version, bundle.Files, bundle.Manifest.Title, bundle.Manifest.Description, logger: _logger) is { } package)
         { _ = await compiler.CompilePackageAsync(package, ct).ConfigureAwait(true); }
     }
 
-    private IApp AppIn(string scope, string name) => AppInstallerHelpers.AppIn(plain, scope, name);
+    private IApp AppIn(string scope, string name) => AppInstallerHelpers.AppIn(ports.Proxies, scope, name);
     private string RequirePerson(string refusal, Caller? caller = null) => (caller ?? Caller) is { Actor: Actor.Person } p ? p.Brain.Value : throw new UnauthorizedAccessException(refusal);
     private static Exception Gone(AppSource source, string publisher, string name) => source is AppSource.Shipped
         ? new InvalidOperationException($"{publisher}/{name} no longer ships.") : new KeyNotFoundException($"{publisher}/{name} is not in the Marketplace.");

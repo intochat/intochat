@@ -141,6 +141,13 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
         sb.AppendLine("using System.Runtime.CompilerServices;");
+        if (proxyEntries.Length > 0)
+        {
+            sb.AppendLine("using System.Text.Json;");
+            sb.AppendLine("using System.Threading;");
+            sb.AppendLine("using System.Threading.Tasks;");
+            sb.AppendLine("using IntoChat.Invocation;");
+        }
         if (catalogEntries.Length > 0 || dispatchTypes.Length > 0) { sb.AppendLine("using IntoChat.Contracts;"); }
         sb.AppendLine();
         sb.AppendLine("namespace IntoChat.Generated;");
@@ -148,12 +155,12 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
 
         foreach (var e in proxyEntries)
         {
-            sb.AppendLine("[global::System.Runtime.CompilerServices.CompilerGenerated]");
+            sb.AppendLine("[CompilerGenerated]");
             sb.AppendLine(e.Proxy!.Source);
         }
 
         var registrarName = "NeuronContracts_" + OsSymbolHelpers.SanitizeIdentifier(flags.AssemblyName);
-        sb.AppendLine("[global::System.Runtime.CompilerServices.CompilerGenerated]");
+        sb.AppendLine("[CompilerGenerated]");
         sb.Append("internal static class ").AppendLine(registrarName);
         sb.AppendLine("{");
         sb.AppendLine("    [ModuleInitializer]");
@@ -163,9 +170,9 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
         foreach (var e in proxyEntries)
         {
             var p = e.Proxy!;
-            sb.Append("        global::IntoChat.Invocation.NeuronProxy.Register<")
+            sb.Append("        NeuronProxy.Register<")
                 .Append(p.ContractTypeDisplay)
-                .Append(">(static (id, sink) => global::IntoChat.Invocation.NeuronProxy.Initialize<")
+                .Append(">(static (id, sink) => NeuronProxy.Initialize<")
                 .Append(p.ContractTypeDisplay)
                 .Append(">(new ").Append(p.ClassName).AppendLine("(), id, sink));");
         }

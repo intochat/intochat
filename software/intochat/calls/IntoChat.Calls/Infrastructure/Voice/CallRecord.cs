@@ -3,9 +3,11 @@ using IntoChat.Chat;
 
 namespace IntoChat.Modules.AI.Voice;
 
-internal sealed class CallRecord
+internal sealed class CallRecord(TimeProvider? clock = null)
 {
     private const string AssistantId = "\u0001assistant";
+
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     private readonly CallTranscript _transcript = new();
     private readonly List<string> _tools = [];
@@ -31,7 +33,7 @@ internal sealed class CallRecord
             resolvedSpeaker,
             text,
             $"heard-{Interlocked.Increment(ref _turnSequence)}",
-            at ?? DateTimeOffset.UtcNow);
+            at ?? _clock.GetUtcNow());
     }
 
     public void RecordParticipant(string? participantId)
@@ -41,7 +43,7 @@ internal sealed class CallRecord
     }
 
     public void Replied(string? text, DateTimeOffset? at = null)
-        => _transcript.Append(AssistantId, "Assistant", text, $"reply-{Interlocked.Increment(ref _turnSequence)}", at ?? DateTimeOffset.UtcNow);
+        => _transcript.Append(AssistantId, "Assistant", text, $"reply-{Interlocked.Increment(ref _turnSequence)}", at ?? _clock.GetUtcNow());
 
     public void UsedTools(IEnumerable<string> names)
     {

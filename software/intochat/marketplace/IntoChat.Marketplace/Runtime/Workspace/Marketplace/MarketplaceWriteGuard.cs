@@ -1,8 +1,9 @@
 using IntoChat.Access;
+using IntoChat.Modules.Apps;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Marketplace;
 
-internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, IServiceProvider services) : IIncomingGrainCallFilter
+internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, ICallerAmbient? callerAmbient = null) : IIncomingGrainCallFilter
 {
     public async Task Invoke(IIncomingGrainCallContext context)
     {
@@ -55,7 +56,7 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, IServiceProv
     }
 
     private bool IsKernelOrModule()
-        => (services.GetService(typeof(ICallerAmbient)) as ICallerAmbient)?.Current?.Actor is Actor.Kernel or Actor.Module;
+        => callerAmbient?.Current?.Actor is Actor.Kernel or Actor.Module;
 
     private async Task<bool> IsReservedPublisherAsync(string? publisher)
     {

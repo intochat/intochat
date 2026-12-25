@@ -2,9 +2,14 @@ using DigitalBrain.Engine;
 
 namespace IntoChat.OS.Custody;
 
+public interface IAllowanceVetoPolicy
+{
+    (string SoftwareFullName, string Version)? ResolveSoftware(NeuronId target);
+    SoftwareAllowanceClaims? ResolveAllowance();
+}
+
 public sealed class AllowanceVetoSynapse(
-    Func<NeuronId, (string SoftwareFullName, string Version)?> resolveSoftware,
-    Func<SoftwareAllowanceClaims?> resolveAllowance,
+    IAllowanceVetoPolicy policy,
     TimeProvider clock) : IResonanceSynapse
 {
     public SynapseId Id { get; } = new("os.custody.allowance-veto");
@@ -20,12 +25,12 @@ public sealed class AllowanceVetoSynapse(
             return ResonanceSynapseEffect.None;
         }
 
-        if (resolveSoftware(context.Target) is not var (softwareFullName, version))
+        if (policy.ResolveSoftware(context.Target) is not var (softwareFullName, version))
         {
             return ResonanceSynapseEffect.None;
         }
 
-        var claims = resolveAllowance();
+        var claims = policy.ResolveAllowance();
         if (claims is null || claims.ExpiresAt <= clock.GetUtcNow())
         {
             return ResonanceSynapseEffect.Block;

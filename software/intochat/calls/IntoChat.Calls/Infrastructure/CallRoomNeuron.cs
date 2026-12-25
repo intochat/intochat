@@ -26,17 +26,18 @@ internal sealed record CallRoomPersistedState
 internal sealed class CallRoomNeuron : Entity<CallRoomPersistedState>, ICallRoom
 {
     private static readonly CallAuthority UnrosteredAuthority = new();
-    private readonly IServiceProvider? _services;
     private readonly CallAuthority? _authority;
+    private readonly CallerAuthority? _callerAuthority;
 
     [ActivatorUtilitiesConstructor]
     public CallRoomNeuron(
         [PersistentState("call-room", "brain-state")] IPersistentState<CallRoomPersistedState> state,
-        IServiceProvider? services = null)
+        CallAuthority? authority = null,
+        CallerAuthority? callerAuthority = null)
         : base(state)
     {
-        _services = services;
-        _authority = services?.GetService<CallAuthority>();
+        _authority = authority;
+        _callerAuthority = callerAuthority;
     }
 
     private CallAuthority Authority => _authority ?? UnrosteredAuthority;
@@ -207,7 +208,7 @@ internal sealed class CallRoomNeuron : Entity<CallRoomPersistedState>, ICallRoom
     private bool IsHostBrainCaller() => Caller is { } caller && caller.Brain == Id.Brain;
 
     private IDisposable? OwnModule()
-        => _services?.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Module(ICallRoom.Type, Id.Brain)) : null;
+        => _callerAuthority is { } edge ? edge.Enter(edge.Module(ICallRoom.Type, Id.Brain)) : null;
 
     private void RequireSameBrain()
     {

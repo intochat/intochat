@@ -158,7 +158,7 @@ public sealed class BrainTransportSecurityFacts
         RingZeroTestHarness aliceOS,
         TimeProvider clock,
         Action onInvoke) =>
-        new(
+        TestRelayFactory.CreateReceiver(
             aliceBrain,
             aliceKeys,
             brain => brain == bobBrain ? bobKeys.ExportPublicKeys() : null,

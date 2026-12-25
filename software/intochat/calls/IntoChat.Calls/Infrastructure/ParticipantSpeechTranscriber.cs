@@ -12,6 +12,12 @@ internal sealed record ParticipantUtterance(
     string TurnId,
     bool IsFinal);
 
+internal interface IParticipantTranscriptionSink
+{
+    Task OnUtteranceAsync(ParticipantUtterance utterance, CancellationToken ct);
+    Task OnUnavailableAsync(string reason);
+}
+
 internal sealed class ParticipantSpeechTranscriber(
     string brainId,
     string participantIdentity,
@@ -20,8 +26,7 @@ internal sealed class ParticipantSpeechTranscriber(
     IVoiceClients voiceClients,
     CallRecord callRecord,
     ILogger logger,
-    Func<ParticipantUtterance, CancellationToken, Task>? onUtteranceAsync = null,
-    Func<string, Task>? onUnavailableAsync = null,
+    IParticipantTranscriptionSink? sink = null,
     string? speechLanguage = null)
 {
     private const int SilenceTailFrames = 22;
@@ -69,9 +74,9 @@ internal sealed class ParticipantSpeechTranscriber(
             _inSpeech = true;
             _turnId = $"stt-{Guid.NewGuid().ToString("N")[..12]}";
             _lastInterimBytes = 0;
-            if (onUtteranceAsync is not null)
+            if (sink is not null)
             {
-                await onUtteranceAsync(new ParticipantUtterance(Speaker, participantIdentity, string.Empty, _turnId, false), ct).ConfigureAwait(false);
+                await sink.OnUtteranceAsync(new ParticipantUtterance(Speaker, participantIdentity, string.Empty, _turnId, false), ct).ConfigureAwait(false);
             }
         }
 
@@ -137,9 +142,9 @@ internal sealed class ParticipantSpeechTranscriber(
             if (string.IsNullOrWhiteSpace(text)) { return; }
 
             if (isFinal) { callRecord.HeardFrom(Speaker, text, participantIdentity); }
-            if (onUtteranceAsync is not null)
+            if (sink is not null)
             {
-                await onUtteranceAsync(new ParticipantUtterance(Speaker, participantIdentity, text, turnId, isFinal), ct).ConfigureAwait(false);
+                await sink.OnUtteranceAsync(new ParticipantUtterance(Speaker, participantIdentity, text, turnId, isFinal), ct).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) { return; }
@@ -174,8 +179,8 @@ internal sealed class ParticipantSpeechTranscriber(
 
     private async Task NotifyUnavailableAsync(string reason)
     {
-        if (onUnavailableAsync is null) { return; }
-        try { await onUnavailableAsync(reason).ConfigureAwait(false); }
+        if (sink is null) { return; }
+        try { await sink.OnUnavailableAsync(reason).ConfigureAwait(false); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogDebug(ex, "Publishing the transcription-unavailable notice failed.");

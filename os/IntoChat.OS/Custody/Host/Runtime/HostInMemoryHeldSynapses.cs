@@ -4,9 +4,10 @@ using IntoChat.Kernel;
 
 namespace IntoChat.Host.Runtime;
 
-public sealed class HostInMemoryHeldSynapses : IHeldSynapses
+public sealed class HostInMemoryHeldSynapses(TimeProvider? clock = null) : IHeldSynapses
 {
     private const int MaxBufferedSignals = 4096;
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<BrainId, BrainHeldBuffer> _buffers = new();
 
     public void Record(BrainId brainId, Impulse<Signal> impulse)
@@ -14,14 +15,14 @@ public sealed class HostInMemoryHeldSynapses : IHeldSynapses
         var publisher = impulse.Source ?? new NeuronId(brainId, "brain", "engine");
         var alias = SignalAliases.Of(impulse.Signal.GetType());
         var json = RuntimeProtocol.SerializeToUtf8Bytes(impulse.Signal, impulse.Signal.GetType());
-        _buffers.GetOrAdd(brainId, static _ => new BrainHeldBuffer()).Append(publisher, alias, json);
+        _buffers.GetOrAdd(brainId, _ => new BrainHeldBuffer(_clock)).Append(publisher, alias, json);
     }
 
     public Task Hold(HeldStream stream, long from, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ct.ThrowIfCancellationRequested();
-        _buffers.GetOrAdd(stream.Subscriber.Brain, static _ => new BrainHeldBuffer()).Hold(stream, from);
+        _buffers.GetOrAdd(stream.Subscriber.Brain, _ => new BrainHeldBuffer(_clock)).Hold(stream, from);
         return Task.CompletedTask;
     }
 
@@ -29,7 +30,7 @@ public sealed class HostInMemoryHeldSynapses : IHeldSynapses
     {
         ArgumentNullException.ThrowIfNull(stream);
         ct.ThrowIfCancellationRequested();
-        var buf = _buffers.GetOrAdd(stream.Subscriber.Brain, static _ => new BrainHeldBuffer());
+        var buf = _buffers.GetOrAdd(stream.Subscriber.Brain, _ => new BrainHeldBuffer(_clock));
         return Task.FromResult(buf.Read(stream, after, limit));
     }
 
@@ -37,14 +38,14 @@ public sealed class HostInMemoryHeldSynapses : IHeldSynapses
     {
         ArgumentNullException.ThrowIfNull(stream);
         ct.ThrowIfCancellationRequested();
-        _buffers.GetOrAdd(stream.Subscriber.Brain, static _ => new BrainHeldBuffer()).Advance(stream.Subscriber, position);
+        _buffers.GetOrAdd(stream.Subscriber.Brain, _ => new BrainHeldBuffer(_clock)).Advance(stream.Subscriber, position);
         return Task.CompletedTask;
     }
 
     public Task Arrival(HeldStream stream, long after, TimeSpan wait, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var buf = _buffers.GetOrAdd(stream.Subscriber.Brain, static _ => new BrainHeldBuffer());
+        var buf = _buffers.GetOrAdd(stream.Subscriber.Brain, _ => new BrainHeldBuffer(_clock));
         return buf.WaitForArrivalAsync(after, wait, ct);
     }
 
@@ -61,7 +62,7 @@ public sealed class HostInMemoryHeldSynapses : IHeldSynapses
         return Task.CompletedTask;
     }
 
-    private sealed class BrainHeldBuffer
+    private sealed class BrainHeldBuffer(TimeProvider clock)
     {
         private readonly Lock _gate = new();
         private readonly List<HeldSignal> _signals = [];
@@ -92,9 +93,10 @@ public sealed class HostInMemoryHeldSynapses : IHeldSynapses
         {
             lock (_gate)
             {
+                var now = clock.GetUtcNow();
                 _subscribers[stream.Subscriber] = _subscribers.TryGetValue(stream.Subscriber, out var entry)
-                    ? entry with { Stream = stream, LastActiveAt = DateTimeOffset.UtcNow }
-                    : new SubscriberEntry(stream, Math.Max(0, from), DateTimeOffset.UtcNow);
+                    ? entry with { Stream = stream, LastActiveAt = now }
+                    : new SubscriberEntry(stream, Math.Max(0, from), now);
             }
         }
 
@@ -143,7 +145,7 @@ public sealed class HostInMemoryHeldSynapses : IHeldSynapses
             {
                 if (_subscribers.TryGetValue(subscriber, out var entry) && position > entry.Cursor)
                 {
-                    _subscribers[subscriber] = entry with { Cursor = position, LastActiveAt = DateTimeOffset.UtcNow };
+                    _subscribers[subscriber] = entry with { Cursor = position, LastActiveAt = clock.GetUtcNow() };
                 }
             }
         }

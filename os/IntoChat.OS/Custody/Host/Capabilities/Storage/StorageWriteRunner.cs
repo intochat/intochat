@@ -3,10 +3,15 @@ using IntoChat.Operations;
 
 namespace IntoChat.Capabilities.Storage;
 
-public sealed class StorageWriteRunner(StorageOwner owner, StorageWriteResult result)
+public interface IStorageWriteCallbacks
 {
-    private readonly StorageOwner _owner = owner ?? throw new ArgumentNullException(nameof(owner));
-    private readonly StorageWriteResult _result = result ?? throw new ArgumentNullException(nameof(result));
+    Task<StorageMount> ResolveOwnerAsync(ItemId item, CancellationToken ct);
+    Task<OperationResult> FormatResultAsync(IStorage storage, OperationId id, CancellationToken ct);
+}
+
+public sealed class StorageWriteRunner(IStorageWriteCallbacks callbacks)
+{
+    private readonly IStorageWriteCallbacks _callbacks = callbacks ?? throw new ArgumentNullException(nameof(callbacks));
 
     public async Task<OperationResult> Run(WritePlan plan, IOperation operation)
     {
@@ -21,8 +26,8 @@ public sealed class StorageWriteRunner(StorageOwner owner, StorageWriteResult re
     private async Task<OperationResult> ExecutePlanAsync(WritePlan plan, IOperation operation, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var source = plan.Source is { } from ? await _owner(from, ct).ConfigureAwait(false) : null;
-        var target = plan.TargetFolder is { } folder ? await _owner(folder, ct).ConfigureAwait(false) : null;
+        var source = plan.Source is { } from ? await _callbacks.ResolveOwnerAsync(from, ct).ConfigureAwait(false) : null;
+        var target = plan.TargetFolder is { } folder ? await _callbacks.ResolveOwnerAsync(folder, ct).ConfigureAwait(false) : null;
         if (plan.Kind is WriteKind.Move or WriteKind.Copy && source is not null && target is not null
             && !string.Equals(source.ConnectionKey, target.ConnectionKey, StringComparison.Ordinal))
         {
@@ -41,8 +46,8 @@ public sealed class StorageWriteRunner(StorageOwner owner, StorageWriteResult re
     public async Task<IntoChat.Confirmation.ConfirmationRequest> Confirmation(WritePlan plan, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        var source = plan.Source is { } from ? await _owner(from, ct).ConfigureAwait(false) : null;
-        var target = plan.TargetFolder is { } into ? await _owner(into, ct).ConfigureAwait(false) : null;
+        var source = plan.Source is { } from ? await _callbacks.ResolveOwnerAsync(from, ct).ConfigureAwait(false) : null;
+        var target = plan.TargetFolder is { } into ? await _callbacks.ResolveOwnerAsync(into, ct).ConfigureAwait(false) : null;
         var cross = source is not null && target is not null && !string.Equals(source.ConnectionKey, target.ConnectionKey, StringComparison.Ordinal);
         var name = plan.Kind is WriteKind.CreateFolder or WriteKind.WriteFile ? plan.Name! : await NameOf(source, plan.Source, ct).ConfigureAwait(false);
         var sourceFolder = await ParentNameOf(source, plan.Source, ct).ConfigureAwait(false);
@@ -94,7 +99,7 @@ public sealed class StorageWriteRunner(StorageOwner owner, StorageWriteResult re
     internal async Task<OperationResult> Write(IStorage storage, WritePlan plan, CancellationToken ct)
     {
         var id = await storage.Write(plan, ct).ConfigureAwait(false);
-        return await _result(storage, id, ct).ConfigureAwait(false);
+        return await _callbacks.FormatResultAsync(storage, id, ct).ConfigureAwait(false);
     }
 
     internal static async Task<List<Item>> Children(IStorage storage, ItemId folder, CancellationToken ct)

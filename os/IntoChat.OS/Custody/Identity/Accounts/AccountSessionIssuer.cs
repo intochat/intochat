@@ -9,9 +9,10 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Identity.Accounts;
 
-internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<AccountSessionIssuer> logger) : ISessionIssuer
+internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<AccountSessionIssuer> logger, TimeProvider? clock = null) : ISessionIssuer
 {
     private readonly ILogger _logger = logger;
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     public async Task<SessionIssued> IssueAsync(HttpContext http, SessionRequest request, CancellationToken cancellationToken = default)
     {
@@ -55,6 +56,6 @@ internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<Ac
         await call().ConfigureAwait(false);
     }
 
-    private static DateTimeOffset Expires(SessionRequest request)
-        => DateTimeOffset.UtcNow + (request.Lifetime is { } lifetime && lifetime > TimeSpan.Zero ? lifetime : TimeSpan.FromDays(14));
+    private DateTimeOffset Expires(SessionRequest request)
+        => _clock.GetUtcNow() + (request.Lifetime is { } lifetime && lifetime > TimeSpan.Zero ? lifetime : TimeSpan.FromDays(14));
 }

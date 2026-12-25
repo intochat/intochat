@@ -41,12 +41,10 @@ internal sealed class ConnectionsSection : ISettingsSection
 
         groups.Add(GitHubGroup(state));
         groups.Add(new SettingsGroupModel("muncly", "Muncly CRM", [
-            new SettingsRowModel("conn:muncly-form", "Muncly CRM workspace", "Connect your Muncly CRM workspace and MCP tools on connection/mcp/muncly-crm",
-                Below: ctx => SettingsControls.MunclyConnectForm(ctx.Children, state)),
+            new SettingsRowModel("conn:muncly-form", "Muncly CRM workspace", "Connect your Muncly CRM workspace and MCP tools on connection/mcp/muncly-crm") { Below = ctx => SettingsControls.MunclyConnectForm(ctx.Children, state) },
         ]));
         groups.Add(new SettingsGroupModel("mcp-add", "Add Authenticated MCP Server", [
-            new SettingsRowModel("conn:mcp-add-form", "Streamable HTTP MCP server", "Connect any Streamable HTTP MCP server with an optional Bearer token sealed in your vault",
-                Below: ctx => SettingsControls.McpAddFormControl(ctx.Children, state)),
+            new SettingsRowModel("conn:mcp-add-form", "Streamable HTTP MCP server", "Connect any Streamable HTTP MCP server with an optional Bearer token sealed in your vault") { Below = ctx => SettingsControls.McpAddFormControl(ctx.Children, state) },
         ]));
 
         var deviceCount = (context.App.Devices.EnrolledDevices ?? []).Length;
@@ -58,8 +56,10 @@ internal sealed class ConnectionsSection : ISettingsSection
             new MetricTileNode("conn-devices-kpi", "settings", "Enrolled PCs", $"{deviceCount}", Delta: "Local compute & files", DeltaTone: deviceCount > 0 ? "done" : "neutral", StatusLabel: deviceCount > 0 ? "Paired" : "None", StatusTone: deviceCount > 0 ? "done" : "neutral")));
 
         return new SettingsPageModel("connections", "Connections", "Accounts, tool servers and devices this brain holds.", groups,
-            Trailing: _ => Kit.Button("Refresh", new SettingsRefreshConnections(), ButtonVariant.Soft, Icons.RefreshCw, "conn:refresh", small: true),
-            Leading: [summary]);
+            Leading: [summary])
+        {
+            Trailing = _ => Kit.Button("Refresh", new SettingsRefreshConnections(), ButtonVariant.Soft, Icons.RefreshCw, "conn:refresh", small: true),
+        };
     }
 
     private static SettingsRowModel AccountRow(ConnectionRow row)
@@ -125,9 +125,8 @@ internal sealed class ConnectionsSection : ISettingsSection
         var rows = new List<SettingsRowModel>
         {
             new("conn:github:device-flow", "GitHub Device Flow", "Sign in with GitHub; the brain registers its own webhook.",
-                Control: _ => Kit.Button("Sign in with GitHub (Device Flow)", new SettingsStartDeviceFlow("github", "main"), ButtonVariant.Primary, "log-in", "settings:github:device-flow-start", small: true),
-                Below: ctx => BuildDeviceFlowStatus(ctx.App.Connections)),
-            new("conn:github:pat", "Fine-Grained PAT", Below: ctx => SettingsControls.GitHubPatForm(ctx.Children, state)),
+                Control: _ => Kit.Button("Sign in with GitHub (Device Flow)", new SettingsStartDeviceFlow("github", "main"), ButtonVariant.Primary, "log-in", "settings:github:device-flow-start", small: true)) { Below = ctx => BuildDeviceFlowStatus(ctx.App.Connections) },
+            new("conn:github:pat", "Fine-Grained PAT") { Below = ctx => SettingsControls.GitHubPatForm(ctx.Children, state) },
         };
         return new SettingsGroupModel("github", "GitHub", rows, Description: "Sign in with GitHub (Device Flow) or connect a repository via Fine-Grained PAT; the brain registers its own webhook");
     }

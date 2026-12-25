@@ -4,7 +4,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IntoChat.Modules.Apps;
 
 [Neuron("os.appearance", Stateless = true)]
-internal sealed class AppearanceSettingsNeuron(NeuronId id, IServiceProvider services) : IAppearanceSettings
+internal sealed class AppearanceSettingsNeuron(
+    NeuronId id,
+    IContractBridgeResolver? contractBridge = null,
+    INeuronProxies? proxies = null) : IAppearanceSettings
 {
     public NeuronId Id => id;
 
@@ -36,8 +39,10 @@ internal sealed class AppearanceSettingsNeuron(NeuronId id, IServiceProvider ser
     private IUserSettings UserSettings()
     {
         var target = new DigitalBrain.NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey);
-        return ContractGrainBridge.TryResolve(services, typeof(IUserSettings), target, out var resolved) && resolved is IUserSettings typed
+        return contractBridge is not null && contractBridge.TryResolve<IUserSettings>(target, out var typed) && typed is not null
             ? typed
-            : services.GetRequiredService<INeuronProxies>().Get<IUserSettings>(target);
+            : proxies is not null
+                ? proxies.Get<IUserSettings>(target)
+                : throw new InvalidOperationException($"No contract bridge or neuron proxy is registered for '{typeof(IUserSettings).FullName}' ({target}).");
     }
 }

@@ -4,7 +4,7 @@ public sealed class StorageUploadSessions : IStorageUpload, IAsyncDisposable
 {
     public const int ChunkSize = 256 * 1024;
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
-    private readonly Func<WritePlan, CancellationToken, Task<StorageWriteStream>> _openWrite;
+    private readonly IStorage _storage;
     private readonly Func<string> _caller;
     private readonly TimeProvider _time;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -12,17 +12,9 @@ public sealed class StorageUploadSessions : IStorageUpload, IAsyncDisposable
     private readonly CancellationTokenSource _stopping = new();
     private readonly Task _sweeper;
 
-    public StorageUploadSessions(Func<IStorage> storage, Func<string> caller) : this(storage, caller, null) { }
-
-    public StorageUploadSessions(Func<IStorage> storage, Func<string> caller, TimeProvider? time)
-        : this((plan, ct) => storage().OpenWrite(plan, ct), caller, time)
+    public StorageUploadSessions(IStorage storage, Func<string> caller, TimeProvider? time = null)
     {
-        ArgumentNullException.ThrowIfNull(storage);
-    }
-
-    public StorageUploadSessions(Func<WritePlan, CancellationToken, Task<StorageWriteStream>> openWrite, Func<string> caller, TimeProvider? time)
-    {
-        _openWrite = openWrite ?? throw new ArgumentNullException(nameof(openWrite));
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
         _caller = caller ?? throw new ArgumentNullException(nameof(caller));
         _time = time ?? TimeProvider.System;
         _sweeper = Sweep();
@@ -39,7 +31,7 @@ public sealed class StorageUploadSessions : IStorageUpload, IAsyncDisposable
             ObjectDisposedException.ThrowIf(_stopping.IsCancellationRequested, this);
             await Expire().ConfigureAwait(false);
             if (_sessions.Count >= 32 || _sessions.Values.Count(s => s.Owner == caller) >= 8) { throw new Unavailable(plan.TargetFolder); }
-            var write = await _openWrite(plan, ct).ConfigureAwait(false);
+            var write = await _storage.OpenWrite(plan, ct).ConfigureAwait(false);
             var id = Guid.NewGuid().ToString("N");
             _sessions.Add(id, new Session(caller, write, _time.GetUtcNow() + Lifetime));
             return id;

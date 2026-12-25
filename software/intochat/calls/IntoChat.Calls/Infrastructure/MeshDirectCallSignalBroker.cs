@@ -14,9 +14,10 @@ public sealed record MeshWebRtcSignalEnvelope(
     string Payload,
     long SentAtUnixMs);
 
-public sealed class MeshDirectCallSignalBroker
+public sealed class MeshDirectCallSignalBroker(TimeProvider? clock = null)
 {
     private const int MaxSignalsPerCall = 128;
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     private readonly ConcurrentDictionary<string, ConcurrentQueue<MeshWebRtcSignalEnvelope>> _mailboxes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (string ServerUrl, DateTimeOffset AdvertisedAt)> _meshSfuCapabilities = new(StringComparer.Ordinal);
@@ -47,7 +48,7 @@ public sealed class MeshDirectCallSignalBroker
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(peerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(sfuWsUrl);
-        _meshSfuCapabilities[peerId] = (sfuWsUrl.Trim(), DateTimeOffset.UtcNow);
+        _meshSfuCapabilities[peerId] = (sfuWsUrl.Trim(), _clock.GetUtcNow());
     }
 
     public string? TryResolveMeshAdvertisedSfuUrl()

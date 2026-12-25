@@ -28,15 +28,14 @@ internal sealed class AppearanceSection : ISettingsSection
         return new SettingsPageModel("general", "General", "How IntoChat looks, reads and writes dates.", [
             new SettingsGroupModel("preferences", string.Empty,
             [
-                new SettingsRowModel("general:display-name", "Display name", "Shown on your profile, messages and shared rooms.", Below: _ => displayNameField),
+                new SettingsRowModel("general:display-name", "Display name", "Shown on your profile, messages and shared rooms.") { Below = _ => displayNameField },
                 new SettingsRowModel("general:theme-mode", "Appearance", "Light, dark, or follow your computer.",
                     Control: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.ThemeMode, "Appearance mode", state.ThemeMode,
-                        [.. SettingChoices.ThemeModes.Select(static c => new ComboBoxOption(c.Id, c.Label))]),
-                    Below: _ => new ActionRowNode([
+                        [.. SettingChoices.ThemeModes.Select(static c => new ComboBoxOption(c.Id, c.Label))])) { Below = _ => new ActionRowNode([
                         PrefButton(state, "mode-auto", "Auto", state.ThemeMode == "auto", themeMode: "auto"),
                         PrefButton(state, "mode-light", "Light", state.ThemeMode == "light", themeMode: "light"),
                         PrefButton(state, "mode-dark", "Dark", state.ThemeMode == "dark", themeMode: "dark"),
-                    ], MaxVisible: 3, AutomationName: "Theme mode choices")),
+                    ], MaxVisible: 3, AutomationName: "Theme mode choices") },
                 new SettingsRowModel("general:preview", "Today", $"Dates, times and the clock use {state.TimeZoneLabel}.",
                     Control: _ => new Text($"{state.DatePreview}  {state.TimePreview}  ·  {state.Language}") { Tone = "muted", Tabular = true }),
                 new SettingsRowModel("general:language", "Language", state.LanguageNote,
@@ -72,10 +71,10 @@ internal sealed class AppearanceSection : ISettingsSection
         [
             BuildDesktopSurfaceGroup(state),
             new SettingsGroupModel("appearance", "Size & motion", [
-                new SettingsRowModel("desktop:density", "Density", "How much space rows and controls take.", Below: _ => Pills("density", DensityChoices, state.Density, "density")),
-                new SettingsRowModel("desktop:radius", "Corners", "How rounded controls and surfaces are.", Below: _ => Pills("radius", RadiusChoices, state.Radius, "radius")),
-                new SettingsRowModel("desktop:motion", "Motion", "How much animation the shell uses.", Below: _ => Pills("motion", MotionChoices, state.Motion, "motion")),
-                new SettingsRowModel("desktop:accent", "Accent", "The colour used for actions and focus.", Below: _ => Pills("accent", AccentChoices, state.Accent, "accent")),
+                new SettingsRowModel("desktop:density", "Density", "How much space rows and controls take.") { Below = _ => Pills("density", DensityChoices, state.Density, "density") },
+                new SettingsRowModel("desktop:radius", "Corners", "How rounded controls and surfaces are.") { Below = _ => Pills("radius", RadiusChoices, state.Radius, "radius") },
+                new SettingsRowModel("desktop:motion", "Motion", "How much animation the shell uses.") { Below = _ => Pills("motion", MotionChoices, state.Motion, "motion") },
+                new SettingsRowModel("desktop:accent", "Accent", "The colour used for actions and focus.") { Below = _ => Pills("accent", AccentChoices, state.Accent, "accent") },
             ]),
             BuildDesktopBarGroup(state),
         ]);
@@ -83,8 +82,7 @@ internal sealed class AppearanceSection : ISettingsSection
 
     private static SettingsGroupModel BuildDesktopSurfaceGroup(GeneralAppearanceState state) => new("desktop", "Desktop",
     [
-        new SettingsRowModel("desktop:preview", "Preview", "Live desktop tone and bar widget layout.",
-            Below: _ => new Card("OS Bar Preview", $"{state.DesktopTone} tone · {state.StylePreset} · {state.BarLayout}",
+        new SettingsRowModel("desktop:preview", "Preview", "Live desktop tone and bar widget layout.") { Below = _ => new Card("OS Bar Preview", $"{state.DesktopTone} tone · {state.StylePreset} · {state.BarLayout}",
             [
                 HStack(
                     Space.Sm,
@@ -92,14 +90,13 @@ internal sealed class AppearanceSection : ISettingsSection
                     state.ShowOsBarComputeMeter ? StatusPill(StatusKind.Idle, "Tokens & compute") : null,
                     state.ShowOsBarNotifications ? StatusPill(StatusKind.Idle, "Notifications") : null,
                     state.ShowOsBarClock ? StatusPill(StatusKind.Idle, state.TimePreview) : null)
-            ])),
-        new SettingsRowModel("desktop:tone", "Desktop colour", "The plain colour behind your windows.",
-            Below: _ => new ActionRowNode([
+            ]) },
+        new SettingsRowModel("desktop:tone", "Desktop colour", "The plain colour behind your windows.") { Below = _ => new ActionRowNode([
                 PrefButton(state, "tone-cream", "Cream", state.DesktopTone == "cream", themeMode: state.ThemeMode, desktopTone: "cream"),
                 PrefButton(state, "tone-sand", "Sand", state.DesktopTone == "sand", themeMode: state.ThemeMode, desktopTone: "sand"),
                 PrefButton(state, "tone-peat", "Peat", state.DesktopTone == "peat", themeMode: state.ThemeMode, desktopTone: "peat"),
                 PrefButton(state, "tone-ink", "Ink", state.DesktopTone == "ink", themeMode: state.ThemeMode, desktopTone: "ink"),
-            ], MaxVisible: 4, AutomationName: "Desktop colour choices")),
+            ], MaxVisible: 4, AutomationName: "Desktop colour choices") },
         new SettingsRowModel("desktop:style-preset", "Style", "Choose how IntoChat looks.",
             Control: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.StylePreset, "Style preset", state.StylePreset,
                 [.. SettingChoices.StylePresets.Select(static c => new ComboBoxOption(c.Id, c.Label))])),

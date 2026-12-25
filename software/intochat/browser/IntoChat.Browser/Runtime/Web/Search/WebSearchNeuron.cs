@@ -17,7 +17,8 @@ internal sealed partial class WebSearchNeuron(
     IHttpClientFactory? clients = null,
     IEgress? egress = null,
     IOptions<WebModuleOptions>? options = null,
-    IServiceProvider? services = null,
+    IContractBridgeResolver? contractBridge = null,
+    INeuronProxies? proxies = null,
     IEnumerable<ISearchAdapter>? adapters = null,
     ILogger<WebSearchNeuron>? logger = null) : IWebSearch
 {
@@ -36,12 +37,12 @@ internal sealed partial class WebSearchNeuron(
 
     private IUserSettings? TryUserSettings()
     {
-        if (services is null) { return null; }
+        if (contractBridge is null && proxies is null) { return null; }
         var alias = IntoChat.Contracts.DefaultNeuronTypeAttribute.Of(typeof(IUserSettings)) ?? "user.settings";
         var target = new NeuronId(Id.Brain, alias, IUserSettings.DefaultKey);
-        return ContractGrainBridge.TryResolve(services, typeof(IUserSettings), target, out var resolved) && resolved is IUserSettings typed
+        return contractBridge is not null && contractBridge.TryResolve<IUserSettings>(target, out var typed)
             ? typed
-            : services.GetService<INeuronProxies>()?.Get<IUserSettings>(target);
+            : proxies?.Get<IUserSettings>(target);
     }
 
     internal const string ProviderVariable = "web.search.provider";

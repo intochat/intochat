@@ -23,7 +23,7 @@ internal static class CodebaseGuardianSamples
         string[] aot =
         [
             "Make serialization and logging Native AOT PublishAot=true trim-safe with [JsonSerializable] JsonSerializerContext and [LoggerMessage] source generator #{0}",
-            "Eliminate IL2026 IL3050 trim warnings in MCP DTOs using JsonSerializerContext source generation and TimeProvider instead of DateTime.UtcNow #{0}",
+            "Eliminate IL2026 IL3050 trim warnings in MCP DTOs using JsonSerializerContext source generation and TimeProvider instead of static wall-clock APIs #{0}",
             "Replace runtime reflection and string.Format logging with [LoggerMessage] partial void telemetry and IsAotCompatible sourcegen #{0}",
             "Configure Native AOT binary options binding with ConfigurationBindingGenerator and zero Reflection.Emit or dynamic Assembly.Load #{0}",
             "Ensure PublishAot closure uses static typed JsonTypeInfo<T> and TimeProvider clock abstraction #{0}",
@@ -69,7 +69,7 @@ internal static class CodebaseGuardianSamples
         [
             "Review diff: PublishAot project calls JsonSerializer.Serialize(obj) without JsonSerializerContext triggering IL2026 IL3050 reflection #{0}",
             "Review diff: uses Type.GetType Activator.CreateInstance and Assembly.LoadFrom inside AOT binary #{0}",
-            "Review diff: uses System.Reflection.Emit DynamicMethod and DateTime.UtcNow instead of TimeProvider in Native AOT #{0}",
+            "Review diff: uses System.Reflection.Emit DynamicMethod and static wall-clock APIs instead of TimeProvider in Native AOT #{0}",
             "Review diff: reflection GetProperties() and MakeGenericType breaks PublishAot trimming #{0}",
         ];
         string[] anemic =

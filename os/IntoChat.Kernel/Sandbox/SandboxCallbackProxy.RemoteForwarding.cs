@@ -14,9 +14,8 @@ internal sealed partial class SandboxCallbackProxy
             return existing;
         }
 
-        var created = remoteCallbackClientFactory is not null
-            ? remoteCallbackClientFactory()
-            : Egress.OwnedClient(
+        var created = host.CreateRemoteCallbackClient()
+            ?? Egress.OwnedClient(
                 SandboxCallbackUrlPolicy.Reach(options.Value.AllowLoopbackKernelCallback),
                 services.GetService<EgressHost>() ?? EgressHost.Hosted);
         var prior = Interlocked.CompareExchange(ref _remoteCallbackClient, created, null);

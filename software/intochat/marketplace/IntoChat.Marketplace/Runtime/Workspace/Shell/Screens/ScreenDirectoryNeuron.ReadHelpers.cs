@@ -8,18 +8,9 @@ using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
 namespace IntoChat.UI.Protocol.Screens;
 
-internal sealed partial class ScreenDirectoryReadHelpers(
-    Func<NeuronId, IScreen> resolveScreen,
-    Func<string, IView> resolveView,
-    Func<NeuronId, IViewReader> resolveViewReader,
-    Func<NeuronId, IInstalls> resolveInstalls,
-    Func<string, IApp> resolveApp,
-    Func<NeuronId, Type, bool> isDirectImplemented,
-    ScreenTreeNavigator navigator,
-    Func<string, Exception, Task> faulted,
-    ILogger? logger)
+internal sealed partial class ScreenDirectoryNeuron
 {
-    public static void MergeWorkspaceViews(string brainId, WorkspaceState? ws, Dictionary<string, int> pending, Dictionary<string, ScreenSummary> summaries)
+    private static void MergeWorkspaceViews(string brainId, WorkspaceState? ws, Dictionary<string, int> pending, Dictionary<string, ScreenSummary> summaries)
     {
         if (ws is null) { return; }
         foreach (var view in ws.OpenViews ?? [])
@@ -29,13 +20,13 @@ internal sealed partial class ScreenDirectoryReadHelpers(
             var isFocused = string.Equals(view.Id, ws.FocusedViewId, StringComparison.Ordinal)
                 || string.Equals(appId, ws.FocusedViewId, StringComparison.OrdinalIgnoreCase);
             summaries[appId] = new ScreenSummary(
-                appId, ScreenTreeNavigator.FormatTitle(appId),
+                appId, ScreenTreeHelpers.FormatTitle(appId),
                 view.Variant.Length > 0 ? view.Variant : "app",
                 true, isFocused, pending.GetValueOrDefault(appId, 0), view.Id);
         }
     }
 
-    public static void MergeCatalogEntries(string brainId, IReadOnlyList<GalleryEntry>? catalogEntries, Dictionary<string, int> pending, Dictionary<string, ScreenSummary> summaries)
+    private static void MergeCatalogEntries(string brainId, IReadOnlyList<GalleryEntry>? catalogEntries, Dictionary<string, int> pending, Dictionary<string, ScreenSummary> summaries)
     {
         if (catalogEntries is not { Count: > 0 }) { return; }
         foreach (var entry in catalogEntries)
@@ -45,14 +36,14 @@ internal sealed partial class ScreenDirectoryReadHelpers(
             if (!summaries.ContainsKey(appId))
             {
                 summaries[appId] = new ScreenSummary(
-                    appId, string.IsNullOrWhiteSpace(entry.Title) ? ScreenTreeNavigator.FormatTitle(appId) : entry.Title,
+                    appId, string.IsNullOrWhiteSpace(entry.Title) ? ScreenTreeHelpers.FormatTitle(appId) : entry.Title,
                     "app", false, false, pending.GetValueOrDefault(appId, 0), "main");
             }
         }
     }
 
-    public async Task<(View? View, JsonElement? Json, long Generation, string Kind)> TryReadConfirmationOrScreenAsync(
-        string brainId, string normalizedApp, ResolvedScreen? resolved, Func<IConfirmations> getInbox, Caller? caller)
+    private async Task<(View? View, JsonElement? Json, long Generation, string Kind)> TryReadConfirmationOrScreenAsync(
+        string brainId, string normalizedApp, ResolvedScreen? resolved, Caller? caller)
     {
         View? viewObject = null;
         JsonElement? viewJson = null;
@@ -61,43 +52,43 @@ internal sealed partial class ScreenDirectoryReadHelpers(
 
         if (resolved?.Kind == ScreenResolutionKind.Confirmation || normalizedApp == "confirmations")
         {
-            try { viewObject = ConfirmationView.Render(await getInbox().Pending(), caller, brainId); }
+            try { viewObject = ConfirmationView.Render(await ResolveNeuron<IConfirmations>(IConfirmations.Key(brainId)).Pending(), caller, brainId); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 if (logger is not null) { WarnConfirmationRenderFailed(logger, ex); }
-                await faulted("screen.directory.confirmations", ex).ConfigureAwait(true);
+                await Faulted("screen.directory.confirmations", ex).ConfigureAwait(true);
             }
         }
 
-        if (viewObject is null && resolved is { Kind: ScreenResolutionKind.Screen, ScreenId: { } screenId } && isDirectImplemented(screenId, typeof(IScreen)))
+        if (viewObject is null && resolved is { Kind: ScreenResolutionKind.Screen, ScreenId: { } screenId } && CanResolveContract(screenId, typeof(IScreen)))
         {
             (viewJson, generation, resolvedKind) = await ReadHostedScreenAsync(resolved, screenId, resolvedKind);
         }
         return (viewObject, viewJson, generation, resolvedKind);
     }
 
-    public async Task<(JsonElement? Json, long Generation)> TryReadViewAsync(string brainId, string appId, string normalizedApp, long generation)
+    private async Task<(JsonElement? Json, long Generation)> TryReadViewAsync(string brainId, string appId, string normalizedApp, long generation)
     {
         try
         {
             var viewName = appId.Contains('/') ? appId : HostAppRef.Of(new BrainId(brainId), normalizedApp).ViewKey;
-            if (await resolveView(viewName).Read() is { } pub) { return (ChildKeys.Hide(pub.View), pub.Generation); }
+            if (await ResolveNeuron<IView>(viewName).Read() is { } pub) { return (ChildKeys.Hide(pub.View), pub.Generation); }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (logger is not null) { WarnViewReadFailed(logger, ex); }
-            await faulted("screen.directory.view", ex).ConfigureAwait(true);
+            await Faulted("screen.directory.view", ex).ConfigureAwait(true);
         }
         return (null, generation);
     }
 
-    public async Task<(JsonElement? Json, long Generation, string Kind)> TryReadUnitViewReaderAsync(
+    private async Task<(JsonElement? Json, long Generation, string Kind)> TryReadUnitViewReaderAsync(
         string brainId, string normalizedApp, long generation, string kind)
     {
         try
         {
             var unitNeuronId = new NeuronId(new BrainId(brainId), normalizedApp, "default");
-            if (isDirectImplemented(unitNeuronId, typeof(IViewReader)) && await resolveViewReader(unitNeuronId).Read(normalizedApp) is { } unitView)
+            if (CanResolveContract(unitNeuronId, typeof(IViewReader)) && await ResolveNeuron<IViewReader>(unitNeuronId).Read(normalizedApp) is { } unitView)
             {
                 return (ChildKeys.Hide(unitView.View), unitView.Generation, "unit");
             }
@@ -105,38 +96,38 @@ internal sealed partial class ScreenDirectoryReadHelpers(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (logger is not null) { WarnViewReaderFailed(logger, ex); }
-            await faulted("screen.directory.view-reader", ex).ConfigureAwait(true);
+            await Faulted("screen.directory.view-reader", ex).ConfigureAwait(true);
         }
         return (null, generation, kind);
     }
 
-    public async Task<ScreenSnapshot?> TryReadPendingInstallSnapshotAsync(string brainId, string normalizedApp, string instanceId)
+    private async Task<ScreenSnapshot?> TryReadPendingInstallSnapshotAsync(string brainId, string normalizedApp, string instanceId)
     {
         try
         {
-            var installs = resolveInstalls(new NeuronId(new BrainId(brainId), "synapse.installs", "default"));
+            var installs = ResolveNeuron<IInstalls>(new NeuronId(new BrainId(brainId), "synapse.installs", "default"));
             var isPending = (await installs.Pending(CancellationToken.None)).Any(p => string.Equals(p.Alias, normalizedApp, StringComparison.Ordinal));
             if (isPending || await installs.Describe(normalizedApp, CancellationToken.None) is not null)
             {
-                var unitApprovals = await navigator.ExtractApprovalsAsync(brainId, normalizedApp, null);
-                return new ScreenSnapshot(normalizedApp, instanceId, ScreenTreeNavigator.FormatTitle(normalizedApp), "unit", 0L, null, [], unitApprovals);
+                var unitApprovals = await ExtractApprovalsAsync(brainId, normalizedApp, null);
+                return new ScreenSnapshot(normalizedApp, instanceId, ScreenTreeHelpers.FormatTitle(normalizedApp), "unit", 0L, null, [], unitApprovals);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (logger is not null) { WarnInstallsCheckFailed(logger, ex); }
-            await faulted("screen.directory.installs", ex).ConfigureAwait(true);
+            await Faulted("screen.directory.installs", ex).ConfigureAwait(true);
         }
         return null;
     }
 
-    public async Task<(JsonElement? Json, long Generation, ScreenSnapshot? EarlyReturn)> TryAutoOpenAppFallbackAsync(
+    private async Task<(JsonElement? Json, long Generation, ScreenSnapshot? EarlyReturn)> TryAutoOpenAppFallbackAsync(
         string brainId, string appId, string normalizedApp, string instanceId, long generation)
     {
         try
         {
             var appKey = HostAppRef.Of(new BrainId(brainId), normalizedApp).Key;
-            var appNeuron = resolveApp(appKey);
+            var appNeuron = ResolveNeuron<IApp>(appKey);
             var app = await appNeuron.Read();
             if (app is null || string.IsNullOrWhiteSpace(app.Manifest.Title)) { return (null, generation, null); }
 
@@ -147,7 +138,7 @@ internal sealed partial class ScreenDirectoryReadHelpers(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (logger is not null) { WarnAppReadFailed(logger, ex); }
-            await faulted("screen.directory.app", ex).ConfigureAwait(true);
+            await Faulted("screen.directory.app", ex).ConfigureAwait(true);
             return (null, generation, null);
         }
     }
@@ -156,24 +147,24 @@ internal sealed partial class ScreenDirectoryReadHelpers(
     {
         try
         {
-            var screen = resolveScreen(screenId);
+            var screen = ResolveNeuron<IScreen>(screenId);
             var pub = await screen.Read();
             if (pub is null && !resolved.IsAgentApp)
             {
                 var appPrefix = screenId.Type.StartsWith("app.", StringComparison.Ordinal) ? screenId.Type[4..] : screenId.Type;
-                await screen.Request($"{appPrefix}.open", ScreenTreeNavigator.EmptyObject);
+                await screen.Request($"{appPrefix}.open", ScreenTreeHelpers.EmptyObject);
                 pub = await screen.Read();
             }
             if (pub is not null)
             {
-                return (ChildKeys.Hide(await navigator.InlineChildrenAsync(pub.View)), pub.Generation,
+                return (ChildKeys.Hide(await InlineChildrenAsync(pub.View)), pub.Generation,
                     resolved.IsAgentApp ? IScreenTargetResolver.AgentAppKind : kind);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (logger is not null) { WarnScreenReadFailed(logger, ex); }
-            await faulted("screen.directory.screen", ex).ConfigureAwait(true);
+            await Faulted("screen.directory.screen", ex).ConfigureAwait(true);
         }
         return (null, 1L, kind);
     }
@@ -185,12 +176,12 @@ internal sealed partial class ScreenDirectoryReadHelpers(
         {
             await appNeuron.Request("open", "{}");
             var viewName = appId.Contains('/') ? appId : HostAppRef.Of(new BrainId(brainId), normalizedApp).ViewKey;
-            if (await resolveView(viewName).Read() is { } pub) { return (ChildKeys.Hide(pub.View), pub.Generation); }
+            if (await ResolveNeuron<IView>(viewName).Read() is { } pub) { return (ChildKeys.Hide(pub.View), pub.Generation); }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (logger is not null) { WarnAppOpenFailed(logger, ex); }
-            await faulted("screen.directory.app-open", ex).ConfigureAwait(true);
+            await Faulted("screen.directory.app-open", ex).ConfigureAwait(true);
         }
         return (null, generation);
     }

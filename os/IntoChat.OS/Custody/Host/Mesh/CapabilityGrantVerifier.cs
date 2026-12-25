@@ -53,10 +53,15 @@ public readonly record struct CapabilityGrantDecision(
     public static CapabilityGrantDecision Deny(CapabilityGrantFailure failure) => new(false, failure);
 }
 
+public interface ICapabilityGrantTrustPolicy
+{
+    bool IsTrustedGrantIssuer(string issuerBrainId, ReadOnlyMemory<byte> spki);
+    long GetMinimumRevocationEpoch(string issuerBrainId);
+}
+
 public sealed class CapabilityGrantVerifier(
     TimeProvider? clock = null,
-    Func<string, ReadOnlyMemory<byte>, bool>? issuerTrustPredicate = null,
-    Func<string, long>? minimumRevocationEpochLookup = null)
+    ICapabilityGrantTrustPolicy? trustPolicy = null)
 {
     private const int MaxRateWindowKeys = 4096;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -101,7 +106,7 @@ public sealed class CapabilityGrantVerifier(
         ArgumentException.ThrowIfNullOrWhiteSpace(requiredScope);
         if (!CapabilityGrantCodec.HasValidShapeAndKeys(grant)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.MalformedGrant); }
         if (!MatchesAuthenticatedPeer(grant!, authenticatedPeerSpki)) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.PeerCertificateMismatch); }
-        if (issuerTrustPredicate is not null && !issuerTrustPredicate(grant!.IssuerBrainId, grant.IssuerPublicKeySpki))
+        if (trustPolicy is not null && !trustPolicy.IsTrustedGrantIssuer(grant!.IssuerBrainId, grant.IssuerPublicKeySpki))
         {
             return CapabilityGrantDecision.Deny(CapabilityGrantFailure.UntrustedIssuer);
         }
@@ -114,7 +119,7 @@ public sealed class CapabilityGrantVerifier(
     {
         var now = _clock.GetUtcNow();
         if (now >= grant.ExpiresAtUtc) { return CapabilityGrantDecision.Deny(CapabilityGrantFailure.Expired); }
-        if (minimumRevocationEpochLookup is not null && grant.RevocationEpoch < minimumRevocationEpochLookup(grant.IssuerBrainId))
+        if (trustPolicy is not null && grant.RevocationEpoch < trustPolicy.GetMinimumRevocationEpoch(grant.IssuerBrainId))
         {
             return CapabilityGrantDecision.Deny(CapabilityGrantFailure.RevokedEpoch);
         }

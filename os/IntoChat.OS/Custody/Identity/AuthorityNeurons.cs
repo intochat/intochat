@@ -9,11 +9,16 @@ using IntoChat.Modules.Identity.Accounts;
 
 namespace IntoChat.Modules.Identity;
 
+internal interface IAuthorityConnectionOverrides
+{
+    IConnection? GetConnection(string connectionKey);
+    IConnectionInbound? GetConnectionInbound(string connectionKey);
+}
+
 internal sealed class AuthorityNeurons(
     IServiceProvider services,
     StateStorePrincipalCredentialStore? credentials = null,
-    Func<string, IConnection>? connectionOverride = null,
-    Func<string, IConnectionInbound>? connectionInboundOverride = null)
+    IAuthorityConnectionOverrides? overrides = null)
 {
     private readonly StateStorePrincipalCredentialStore _credentials = credentials ?? new StateStorePrincipalCredentialStore();
 
@@ -23,12 +28,12 @@ internal sealed class AuthorityNeurons(
     public IPrincipalCredential Credential(string principalId) => _credentials.For(principalId);
     public IConnectionCatalog Connections(string brainId) => SiloNeurons.Get<IConnectionCatalog>(services, IConnectionCatalog.Key(brainId));
     public IConnectionRequests ConnectionRequests(string brainId) => SiloNeurons.Get<IConnectionRequests>(services, IConnectionRequests.Key(brainId));
-    public IConnection Connection(string connectionKey) => connectionOverride is not null ? connectionOverride(connectionKey) : services.GetConnection(connectionKey);
-    public IConnectionInbound ConnectionInbound(string connectionKey) => connectionInboundOverride is not null ? connectionInboundOverride(connectionKey) : services.GetConnectionInbound(connectionKey);
+    public IConnection Connection(string connectionKey) => overrides?.GetConnection(connectionKey) ?? services.GetConnection(connectionKey);
+    public IConnectionInbound ConnectionInbound(string connectionKey) => overrides?.GetConnectionInbound(connectionKey) ?? services.GetConnectionInbound(connectionKey);
 
     public T CallerConnection<T>(IServiceProvider callerServices, string key) where T : class
-        => typeof(T) == typeof(IConnection) && connectionOverride is not null
-            ? (T)(object)connectionOverride(key)
+        => typeof(T) == typeof(IConnection) && overrides?.GetConnection(key) is { } conn
+            ? (T)(object)conn
             : callerServices.GetNeuron<T>(services, key);
 
     public IDisposable? Own()

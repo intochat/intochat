@@ -63,8 +63,7 @@ public sealed partial class MeshSoftware : ISoftware
             var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
             return new CapabilityGrantVerifier(
                 sp.GetService<TimeProvider>() ?? TimeProvider.System,
-                issuerTrustPredicate: trust.IsTrustedGrantIssuer,
-                minimumRevocationEpochLookup: trust.GetMinimumRevocationEpoch);
+                trust);
         });
 
         _ = MeshEgress.AddMeshEgressClient(services, MeshPeerClient.DefaultEgressName, sp =>

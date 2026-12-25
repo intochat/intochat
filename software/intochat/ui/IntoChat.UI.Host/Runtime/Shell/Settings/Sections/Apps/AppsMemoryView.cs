@@ -78,11 +78,11 @@ internal static class AppsMemory
         };
         pills.AddRange(discovered.Where(static s => s.StartsWith("experience:", StringComparison.OrdinalIgnoreCase) || s.StartsWith("repo:", StringComparison.OrdinalIgnoreCase)).Take(6).Select(e => ScopePill(e, e, selected)));
         return new SettingsGroupModel("memory-filter", "Search & Scope", [
-            new("memory:search", "Recall & filter", Below: _ => (Field("Search", FieldKind.Search, "Search memories (recall & lexical)…", "memory:search-field") with { Value = state.MemoryQuery }).SendsOnChange(new SettingsMemorySearch())),
-            new("memory:scope-select", "Scope filter", Below: ctx => VStack(
+            new("memory:search", "Recall & filter") { Below = _ => (Field("Search", FieldKind.Search, "Search memories (recall & lexical)…", "memory:search-field") with { Value = state.MemoryQuery }).SendsOnChange(new SettingsMemorySearch()) },
+            new("memory:scope-select", "Scope filter") { Below = ctx => VStack(
                 Space.Sm,
                 ctx.Children.ComboBox(SettingsControls.MemoryScope, "Scope", selected, options, Sends(new SettingsSelect(SettingsControls.MemoryScope)), true),
-                HStack(Space.Xs, [.. pills]))),
+                HStack(Space.Xs, [.. pills])) },
         ], Trailing: _ => new Text($"{filtered.Length} of {all.Length}") { Tone = "muted", Tabular = true });
     }
 
@@ -107,8 +107,7 @@ internal static class AppsMemory
                             $"{item.Kind} · {item.Scope} · p{item.Importance.ToString(CultureInfo.InvariantCulture)}"),
                         canEdit ? Kit.Button(isEditing ? "Close" : "Edit", new SettingsMemoryBeginEdit(item.Id), ButtonVariant.Ghost, "pencil", $"memory:edit:{item.Id}", small: true) : null,
                         Kit.Button("Delete", new SettingsMemoryDelete(item.Id), ButtonVariant.DangerSecondary, Icons.Trash2, $"memory:delete:{item.Id}", small: true),
-                    ]),
-                    Below: isEditing ? ctx => AppsMemoryForms.EditForm(ctx, item) : null);
+                    ])) { Below = isEditing ? ctx => AppsMemoryForms.EditForm(ctx, item) : null };
             }),
         ];
     }

@@ -3,14 +3,19 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.Kernel.Sandbox;
 
+internal interface ISandboxCallbackHost
+{
+    Task ForwardSignalAsync(string brainId, string signalName, string payloadJson, CancellationToken cancellationToken);
+    string CreateDeploymentKey(string brainId, string appKey);
+    HttpClient? CreateRemoteCallbackClient() => null;
+}
+
 internal sealed partial class SandboxCallbackProxy(
     IOptions<SandboxOptions> options,
     AppTokenService tokens,
     IServiceProvider services,
-    Func<string, string, string, CancellationToken, Task> forwardSignalAsync,
-    Func<string, string, string> deploymentKeyFactory,
-    ILogger logger,
-    Func<HttpClient>? remoteCallbackClientFactory = null) : IDisposable
+    ISandboxCallbackHost host,
+    ILogger logger) : IDisposable
 {
     private readonly Lock _remoteCallbackLock = new();
     private readonly Dictionary<string, List<RemoteCallbackRegistration>> _remoteCallbacks = new(StringComparer.Ordinal);
@@ -132,7 +137,7 @@ internal sealed partial class SandboxCallbackProxy(
     {
         if (!string.IsNullOrWhiteSpace(frame.BrainId) && !string.IsNullOrWhiteSpace(frame.AppKey))
         {
-            return TryGetActiveRemoteCallback(deploymentKeyFactory(frame.BrainId, frame.AppKey), out registration);
+            return TryGetActiveRemoteCallback(host.CreateDeploymentKey(frame.BrainId, frame.AppKey), out registration);
         }
 
         registration = default;
@@ -175,7 +180,7 @@ internal sealed partial class SandboxCallbackProxy(
             return new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: false, StatusCode: StatusCodes.Status401Unauthorized, Error: "Unauthorized.");
         }
 
-        await forwardSignalAsync(signalIdentity.BrainId, frame.Signal.SignalName, frame.Signal.PayloadJson, cancellationToken).ConfigureAwait(false);
+        await host.ForwardSignalAsync(signalIdentity.BrainId, frame.Signal.SignalName, frame.Signal.PayloadJson, cancellationToken).ConfigureAwait(false);
         return new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: true, StatusCode: StatusCodes.Status200OK);
     }
 

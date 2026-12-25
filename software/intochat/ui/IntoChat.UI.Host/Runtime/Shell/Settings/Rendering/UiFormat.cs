@@ -2,8 +2,9 @@ using System.Globalization;
 
 namespace IntoChat.Apps.Settings;
 
-public sealed class UiFormat(AppearanceSettings appearance) : IUiFormat
+public sealed class UiFormat(AppearanceSettings appearance, TimeProvider? clock = null) : IUiFormat
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     public const string LanguageNote = "Language is saved for Ino and future translations, but interface text is still English.";
 
     public string Date(DateTimeOffset value)
@@ -24,7 +25,7 @@ public sealed class UiFormat(AppearanceSettings appearance) : IUiFormat
         get
         {
             var zone = Zone(appearance.TimeZone);
-            var offset = zone.GetUtcOffset(DateTimeOffset.UtcNow);
+            var offset = zone.GetUtcOffset(_clock.GetUtcNow());
             if (offset == TimeSpan.Zero)
             {
                 return string.Equals(zone.Id, "UTC", StringComparison.OrdinalIgnoreCase) ? "UTC" : $"{zone.Id} (UTC)";

@@ -6,6 +6,12 @@ using Microsoft.Extensions.AI;
 
 namespace IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 
+internal interface IKokoroTtsResolver
+{
+    ISherpaTts ResolvePrimary();
+    ISherpaTts? TryResolveMultilingual();
+}
+
 internal sealed class KokoroSpeechClient : ITextToSpeechClient
 {
     private static readonly FrozenSet<string> CommonAbbreviations = new[]
@@ -15,21 +21,18 @@ internal sealed class KokoroSpeechClient : ITextToSpeechClient
         "jul", "aug", "sep", "sept", "oct", "nov", "dec", "м", "вул", "просп", "р", "ст", "ім", "т", "г",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
-    private readonly Func<ISherpaTts> _resolveTts;
-    private readonly Func<ISherpaTts?>? _tryResolveMultilingualTts;
+    private readonly IKokoroTtsResolver _resolver;
     private readonly bool _isSupertonicPrimary;
     private readonly string _modelId;
     private readonly TextToSpeechClientMetadata _metadata;
 
     public KokoroSpeechClient(
-        Func<ISherpaTts> resolveTts,
-        Func<ISherpaTts?>? tryResolveMultilingualTts = null,
+        IKokoroTtsResolver resolver,
         bool isSupertonicPrimary = false,
         string? modelId = null)
     {
-        ArgumentNullException.ThrowIfNull(resolveTts);
-        _resolveTts = resolveTts;
-        _tryResolveMultilingualTts = tryResolveMultilingualTts;
+        ArgumentNullException.ThrowIfNull(resolver);
+        _resolver = resolver;
         _isSupertonicPrimary = isSupertonicPrimary;
         _modelId = string.IsNullOrWhiteSpace(modelId) ? KnownModels.Kokoro82M.Id.Value : modelId;
         _metadata = new TextToSpeechClientMetadata("sherpa-onnx", defaultModelId: _modelId);
@@ -79,15 +82,15 @@ internal sealed class KokoroSpeechClient : ITextToSpeechClient
     {
         if (_isSupertonicPrimary)
         {
-            return (_resolveTts(), SherpaModels.ResolveSupertonicSpeakerId(voiceId), SherpaModels.DetectLanguage(text), SherpaModels.SupertonicSampleRate);
+            return (_resolver.ResolvePrimary(), SherpaModels.ResolveSupertonicSpeakerId(voiceId), SherpaModels.DetectLanguage(text), SherpaModels.SupertonicSampleRate);
         }
 
-        if (SherpaModels.ContainsCyrillic(text) && _tryResolveMultilingualTts?.Invoke() is { } supertonic)
+        if (SherpaModels.ContainsCyrillic(text) && _resolver.TryResolveMultilingual() is { } supertonic)
         {
             return (supertonic, SherpaModels.ResolveSupertonicSpeakerId(voiceId), SherpaModels.DetectLanguage(text), SherpaModels.SupertonicSampleRate);
         }
 
-        return (_resolveTts(), SherpaModels.ResolveSpeakerId(voiceId), null, SherpaModels.KokoroSampleRate);
+        return (_resolver.ResolvePrimary(), SherpaModels.ResolveSpeakerId(voiceId), null, SherpaModels.KokoroSampleRate);
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null)
