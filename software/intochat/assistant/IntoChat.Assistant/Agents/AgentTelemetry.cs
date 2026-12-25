@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using IntoChat.Contracts;
 using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 
@@ -18,40 +17,6 @@ internal static class AgentTelemetry
         activity?.SetTag("gen_ai.agent.name", agent);
         activity?.SetTag("gen_ai.conversation.id", conversation);
         activity?.SetTag("intochat.run.id", runId);
-        return activity;
-    }
-
-    internal static Activity? Tool(FunctionCallContent call, bool sensitive, ToolSchema? schema = null)
-    {
-        var activity = Source.StartActivity($"execute_tool {call.Name}", ActivityKind.Internal);
-        if (activity is null)
-        {
-            return null;
-        }
-
-        activity.SetTag("gen_ai.operation.name", "execute_tool");
-        activity.SetTag("gen_ai.tool.name", call.Name);
-        activity.SetTag("gen_ai.tool.call.id", call.CallId);
-        if ((schema?.Contract ?? Text(call, "contract")) is { } contract)
-        {
-            activity.SetTag("intochat.contract", contract);
-        }
-
-        if ((schema?.Method ?? Text(call, "method")) is { } method)
-        {
-            activity.SetTag("intochat.method", method);
-        }
-
-        if (Text(call, "key") is { } key)
-        {
-            activity.SetTag("intochat.key", key);
-        }
-
-        if (sensitive)
-        {
-            activity.SetTag("gen_ai.tool.call.arguments", Clip(ToolJson.Serialize(call.Arguments)));
-        }
-
         return activity;
     }
 

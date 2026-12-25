@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
     <ProjectReference Include="../IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
     <ProjectReference Include="../IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
   </ItemGroup>

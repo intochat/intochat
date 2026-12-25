@@ -16,6 +16,7 @@
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj" PrivateAssets="none" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
   </ItemGroup>

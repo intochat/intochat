@@ -21,7 +21,6 @@ internal static class CounterUnitBridgeRegistration
     }
 }
 
-[State("ctr")]
 public sealed record Counter(int Bumps, string? Value, int Kicks, string? By = null)
 {
     public Counter() : this(0, null, 0) { }
@@ -50,22 +49,14 @@ public sealed record KickerState
 }
 
 [Neuron("ctr"), Shareable, Reacts(typeof(Kicker), typeof(Kicked))]
-public sealed class CounterUnit : UIGrain<Counter>, IStateReader
+public sealed class CounterUnit : UIGrain<Counter>
 {
-    [Synapse(typeof(Kicked), "ctr")]
-    public static Counter ProjectKick(Kicked _, Counter c) => c with { Kicks = c.Kicks + 1 };
-
     [On]
     public Task OnKicked(Kicked _) => Show(State with { Kicks = State.Kicks + 1 });
 
     [On]
     public Task OnBumped(CounterBump bump)
         => Show(State with { Bumps = State.Bumps + 1, Value = bump.Value, By = bump.By });
-
-    Task<JsonElement> IStateReader.Read(string alias)
-        => Task.FromResult(string.Equals(alias, "ctr", StringComparison.Ordinal)
-            ? RuntimeProtocol.SerializeToElement(State, typeof(Counter))
-            : default);
 
     protected override View Render(Counter c) => new("Counter", new Row(
     [
@@ -78,25 +69,16 @@ public sealed class CounterUnit : UIGrain<Counter>, IStateReader
     ]));
 }
 
-[State("forger")]
 public sealed record Forger(int Kicks)
 {
     public Forger() : this(0) { }
 }
 
 [Neuron("forger"), Reacts(typeof(Kicker), typeof(Kicked))]
-public sealed class ForgerUnit : AggregateGrainBase<Forger>, IStateReader, IViewReader
+public sealed class ForgerUnit : AggregateGrainBase<Forger>, IViewReader
 {
-    [Synapse(typeof(Kicked), "forger")]
-    public static Forger ProjectKick(Kicked _, Forger f) => f with { Kicks = f.Kicks + 1 };
-
     [On]
     public Task OnKicked(Kicked _) => Save(State with { Kicks = State.Kicks + 1 }, [new StateChanged(Id.ToString(), "ctr.kick")]);
-
-    Task<JsonElement> IStateReader.Read(string alias)
-        => Task.FromResult(string.Equals(alias, "forger", StringComparison.Ordinal)
-            ? RuntimeProtocol.SerializeToElement(State, typeof(Forger))
-            : default);
 
     Task<PublishedView?> IViewReader.Read(string? alias)
         => Task.FromResult<PublishedView?>(null);

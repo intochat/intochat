@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>IntoChat.Sdk.Tools</PackageId>
+    <Description>IntoChat Tools &amp; Workspace SDK: ISoftwareMcpToolProvider, IMcpToolConnection, ITool, IToolSource, IShell, and IWorkspaceFs.</Description>
+    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;EnableGenerateDocumentationFile;IDE0004;IDE0040;IDE0065;IDE0290;IDE0305</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="Orleans" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+  </ItemGroup>
+</Project>

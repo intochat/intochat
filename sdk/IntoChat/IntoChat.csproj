@@ -27,6 +27,10 @@
     <InternalsVisibleTo Include="IntoChat.Sdk.Identity" />
     <InternalsVisibleTo Include="IntoChat.Sdk.Cloud" />
     <InternalsVisibleTo Include="IntoChat.Sdk.UI" />
+    <InternalsVisibleTo Include="IntoChat.Sdk.AI" />
+    <InternalsVisibleTo Include="IntoChat.Sdk.Storage" />
+    <InternalsVisibleTo Include="IntoChat.Sdk.Tools" />
+    <InternalsVisibleTo Include="IntoChat.Sdk.Sandbox" />
     <InternalsVisibleTo Include="IntoChat.OS" />
     <InternalsVisibleTo Include="IntoChat.Client" />
     <InternalsVisibleTo Include="IntoChat.Testing" />

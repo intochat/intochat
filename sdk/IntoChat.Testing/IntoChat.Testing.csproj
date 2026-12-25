@@ -14,6 +14,7 @@
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" PrivateAssets="none" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="DigitalBrain" />

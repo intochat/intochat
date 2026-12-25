@@ -27,6 +27,11 @@ public sealed class ModuleInventory : IContractAssemblySource
                 typeof(IntoChat.Capabilities.Connections.IConnection).Assembly,
                 typeof(IntoChat.Modules.Apps.IFriends).Assembly,
                 typeof(IntoChat.Modules.Devices.Link.IDeviceLink).Assembly,
+                typeof(IntoChat.Capabilities.Storage.IStorage).Assembly,
+                typeof(IntoChat.Capabilities.Tools.ITool).Assembly,
+                typeof(IntoChat.Sdk.IBrainNotifications).Assembly,
+                typeof(IntoChat.Modules.Apps.Scripts.IScriptCursor).Assembly,
+                typeof(IntoChat.Modules.AI.Models.ModelCard).Assembly,
                 ConnectionContracts(),
             }
             .OfType<Assembly>()
