@@ -22,6 +22,7 @@
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

@@ -5,11 +5,6 @@ using IntoChat.Contracts;
 
 namespace IntoChat;
 
-public interface ILogic<TSignal> where TSignal : class
-{
-    Verdict Validate(TSignal signal);
-}
-
 [GenerateSerializer, Alias("brain.verdict")]
 public sealed record Verdict([property: Id(0)] bool Allowed, [property: Id(1)] string Reason)
 {

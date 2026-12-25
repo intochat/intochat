@@ -106,30 +106,25 @@ internal sealed class CallCatalog
 
     private static List<CallDescriptor> DescribeMethods(Type contract, Type hostClass)
     {
-        var reentrant = hostClass.IsDefined(typeof(ReentrantAttribute), inherit: true);
-        var hasInterleavesWhen = hostClass.IsDefined(typeof(InterleavesWhenAttribute), inherit: true);
         var descriptors = new List<CallDescriptor>();
         foreach (var method in EligibleMethods(contract))
         {
-            descriptors.Add(BuildDescriptor(contract, hostClass, method, reentrant, hasInterleavesWhen));
+            descriptors.Add(BuildDescriptor(contract, hostClass, method));
         }
         return descriptors;
     }
 
-    private static CallDescriptor BuildDescriptor(Type contract, Type hostClass, MethodInfo method, bool reentrant, bool hasInterleavesWhen)
+    private static CallDescriptor BuildDescriptor(Type contract, Type hostClass, MethodInfo method)
     {
         var parameterTypes = method.GetParameters().Select(p => p.ParameterType).ToArray();
         var impl = hostClass != contract && contract.IsInterface && contract.IsAssignableFrom(hostClass)
             ? CallPolicy.FindImplementationMethod(hostClass, method) : null;
-        var readOnly = CallPolicy.Marked<Orleans.Concurrency.ReadOnlyAttribute>(method, impl);
-        var isInterleaved = reentrant || readOnly || CallPolicy.Marked<Orleans.Concurrency.AlwaysInterleaveAttribute>(method, impl);
-        var scheduling = isInterleaved ? CallScheduling.Interleaved : hasInterleavesWhen ? CallScheduling.Conditional : CallScheduling.Turn;
+        var readOnly = CallPolicy.IsReadOnly(method, impl);
         var (kind, resultType, isTask, streamer) = CallInvokerCompiler.AnalyzeReturnShape(method.ReturnType);
         return new CallDescriptor(method.Name, parameterTypes.Count(t => t != typeof(CancellationToken)), method.ReturnType, CallInvokerCompiler.CompileInvoker(method))
         {
             Contract = contract,
             Method = method,
-            Scheduling = scheduling,
             Access = CallPolicy.AccessOf(contract, method, impl),
             ReadOnly = readOnly,
             PersonOnly = CallPolicy.IsPersonOnly(contract, method, impl),
@@ -137,8 +132,6 @@ internal sealed class CallCatalog
             Kind = kind,
             ResultType = resultType,
             IsTask = isTask,
-            Timeout = CallPolicy.TimeoutOf(method, impl),
-            IsOneWay = CallPolicy.IsOneWay(method, impl),
             Streamer = streamer,
         };
     }

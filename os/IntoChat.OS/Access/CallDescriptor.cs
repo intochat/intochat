@@ -16,8 +16,6 @@ internal sealed record CallDescriptor(
 
     public required MethodInfo Method { get; init; }
 
-    public CallScheduling Scheduling { get; init; } = CallScheduling.Turn;
-
     public OperationAccess Access { get; init; } = OperationAccess.Owner;
 
     public bool ReadOnly { get; init; }
@@ -31,10 +29,6 @@ internal sealed record CallDescriptor(
     public Type? ResultType { get; init; }
 
     public bool IsTask { get; init; }
-
-    public TimeSpan? Timeout { get; init; }
-
-    public bool IsOneWay { get; init; }
 
     public Func<object, CancellationToken, IAsyncEnumerable<object?>>? Streamer { get; init; }
 

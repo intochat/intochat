@@ -26,7 +26,7 @@ public sealed class NeuronTypeSearch(
 
     public async Task<IReadOnlyList<NeuronType>> Capabilities(CancellationToken ct)
     {
-        List<NeuronType> entries = [.. (await kernel.Types(ct).ConfigureAwait(false)).Where(static type => type.Kind == TypeKind.Neuron).Select(NeuronType.From)];
+        List<NeuronType> entries = [.. (await kernel.Types(ct).ConfigureAwait(false)).Where(static type => type.Kind == TypeKind.Neuron).Select(FromBrainType)];
         if (callers?.Current is not { } caller) { return entries; }
         var brain = caller.Brain.Value;
         foreach (var source in live)
@@ -70,6 +70,13 @@ public sealed class NeuronTypeSearch(
     }
 
     public void Dispose() => _gate.Dispose();
+
+    private static NeuronType FromBrainType(BrainType entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var name = entry.Name[(entry.Name.LastIndexOf('.') + 1)..];
+        return new(entry.Alias, entry.Origin, name.StartsWith('I') ? name[1..] : name, entry.Description, entry.Shape, entry.Name);
+    }
 
     private static IEmbeddingGenerator<string, Embedding<float>>? Embeddings(IServiceProvider services)
     {

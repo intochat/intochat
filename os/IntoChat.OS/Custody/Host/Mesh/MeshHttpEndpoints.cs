@@ -144,9 +144,9 @@ public static class MeshHttpEndpoints
     {
         if (!MeshEndpointFilters.TryAuthorize(http, verifier, MeshScopes.EnvelopeRelay, 0, time, out _, out var denial)) { return denial!; }
         if (http.RequestServices.GetService<IBrainEnvelopeReceiver>() is not { } receiver) { return Results.StatusCode(StatusCodes.Status501NotImplemented); }
-        var (envelope, err) = await MeshEndpointFilters.ReadJsonAsync(http.Request, MeshJsonContext.Default.BrainEnvelope, "Malformed BrainEnvelope.", ct).ConfigureAwait(false);
+        var (envelope, err) = await MeshEndpointFilters.ReadJsonAsync(http.Request, BrainRelayJsonContext.Default.BrainEnvelope, "Malformed BrainEnvelope.", ct).ConfigureAwait(false);
         if (err is not null) { return err; }
         var response = await receiver.DeliverAsync(envelope!, ct).ConfigureAwait(false);
-        return Results.Json(response, MeshJsonContext.Default.BrainEnvelope);
+        return Results.Json(response, BrainRelayJsonContext.Default.BrainEnvelope);
     }
 }

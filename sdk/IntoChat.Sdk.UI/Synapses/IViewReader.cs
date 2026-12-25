@@ -1,6 +1,5 @@
 using System.Text.Json;
 using IntoChat.Contracts;
-using IntoChat.Kernel;
 
 namespace IntoChat.Units;
 
@@ -39,12 +38,4 @@ public sealed class ActivationRefusedException : InvalidOperationException
     public ActivationRefusedException(string message, Exception inner) : base(message, inner) => Reason = Unspecified;
 
     public string Reason { get; }
-}
-
-internal sealed record EmittedSignal(string Alias, JsonElement Payload) : Signal, IUntypedSignal
-{
-    public bool Equals(EmittedSignal? other) => other is not null && string.Equals(Alias, other.Alias, StringComparison.Ordinal)
-        && string.Equals(Payload.GetRawText(), other.Payload.GetRawText(), StringComparison.Ordinal);
-
-    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Alias);
 }
