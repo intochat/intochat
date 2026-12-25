@@ -41,8 +41,10 @@ public sealed class KnowledgeSoftware : ISoftware<KnowledgeOptions, KnowledgeOpt
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IGraphBCsrStore, FileSystemGraphBCsrStore>();
         services.TryAddSingleton<KnowledgeArenaHost>();
+        services.TryAddSingleton<DecisionGateHost>();
         services.TryAddSingleton<ManifestKnowledgeLoader>();
     }
 }
