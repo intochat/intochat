@@ -74,7 +74,6 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
                 configureFakes?.Invoke(services);
             });
             host = TestBrainHost.Create(brainId.Value, neuronRuntime: runtime.Runtime, signalStream: recorder);
-            ContractGrainBridge.BindBrain(host.Brain, runtime.Services);
             return new SoftwareTestHarness<TSoftware>(mode, brainId, recorder, callerContext, secretStore, runtime, host, cluster: null);
         }
 
@@ -117,7 +116,6 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
 
         var services = ((InProcessSiloHandle)_cluster!.Primary!).SiloHost.Services;
         var resolved = services.GetRequiredService<OrleansBrainFactory>().CreateBrain(targetBrain);
-        ContractGrainBridge.BindBrain(resolved, services);
         return new ContractResolvingBrain(resolved, services);
     }
 

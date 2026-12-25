@@ -1,5 +1,4 @@
 using System.Reflection;
-using IntoChat.Contracts;
 using IntoChat.Neurons;
 
 namespace IntoChat.Modules.Apps;
@@ -27,38 +26,7 @@ public abstract record AppAvailability
         {
             AddMissing(selfNeuronType, ref missing, ref seen);
         }
-        foreach (var react in appType.GetCustomAttributes<ReactsAttribute>(inherit: true))
-        {
-            CheckReactSource(react.Source, isNeuronTypeHosted, isContractHosted, ref missing, ref seen);
-        }
         return missing is null ? Ready.Instance : new NeedsProvisioning(missing);
-    }
-
-    private static void CheckReactSource(
-        Type? source,
-        Func<string, bool>? isNeuronTypeHosted,
-        Func<Type, bool>? isContractHosted,
-        ref List<string>? missing,
-        ref HashSet<string>? seen)
-    {
-        if (source is null) { return; }
-        if (source.IsInterface)
-        {
-            var defaultNeuronType = DefaultNeuronTypeAttribute.Of(source);
-            var contractHosted = isContractHosted?.Invoke(source);
-            var neuronHosted = defaultNeuronType is not null ? isNeuronTypeHosted?.Invoke(defaultNeuronType) : null;
-            if (contractHosted == false || (contractHosted is null && neuronHosted == false))
-            {
-                AddMissing(defaultNeuronType ?? source.FullName ?? source.Name, ref missing, ref seen);
-            }
-            return;
-        }
-        if (source.GetCustomAttribute<NeuronAttribute>(inherit: false) is { } sourceNeuron
-            && isNeuronTypeHosted is not null
-            && !isNeuronTypeHosted(sourceNeuron.Type))
-        {
-            AddMissing(sourceNeuron.Type, ref missing, ref seen);
-        }
     }
 
     private static void AddMissing(string? id, ref List<string>? missing, ref HashSet<string>? seen)

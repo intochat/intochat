@@ -26,7 +26,6 @@ public struct HostCallerWireSurrogate
     [Id(10)] public byte? Agency;
     [Id(11)] public string? AgencyName;
     [Id(12)] public bool AgencyOwnerPresentOrigin;
-    [Id(13)] public string[]? AgencyActs;
     [Id(14)] public bool RemoteVerified;
 }
 
@@ -48,7 +47,6 @@ public sealed class HostCallerWireSurrogateConverter : IConverter<HostCallerWire
         Agency = surrogate.Agency,
         AgencyName = surrogate.AgencyName,
         AgencyOwnerPresentOrigin = surrogate.AgencyOwnerPresentOrigin,
-        AgencyActs = surrogate.AgencyActs,
         RemoteVerified = surrogate.RemoteVerified,
     };
 
@@ -67,7 +65,6 @@ public sealed class HostCallerWireSurrogateConverter : IConverter<HostCallerWire
         Agency = value.Agency,
         AgencyName = value.AgencyName,
         AgencyOwnerPresentOrigin = value.AgencyOwnerPresentOrigin,
-        AgencyActs = value.AgencyActs,
         RemoteVerified = value.RemoteVerified,
     };
 }

@@ -24,7 +24,7 @@ internal static class KnowledgeGraphBridgeRegistration
     }
 }
 
-[Neuron("knowledge.graph"), StatelessNeuron]
+[Neuron("knowledge.graph")]
 public sealed class KnowledgeGraphNeuron(
     NeuronId id,
     KnowledgeArenaHost arenaHost,

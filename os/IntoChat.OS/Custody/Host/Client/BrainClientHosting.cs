@@ -1,4 +1,3 @@
-using IntoChat.Contracts;
 using IntoChat.Host.Brains;
 using IntoChat.Host.Http;
 using IntoChat.Host.Orleans;
@@ -21,28 +20,12 @@ public static class BrainClientHosting
     }
 }
 
-internal sealed class HostBrainProvider(IServiceProvider services) : IIntoChatOSBrains
+internal sealed class HostBrainProvider : IIntoChatOSBrains
 {
     public ISignalWatch Open(string brainId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         return new EmptySignalWatch();
-    }
-
-    public object Get(Type contract, string key)
-    {
-        ArgumentNullException.ThrowIfNull(contract);
-        ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        return SiloNeurons.Get(services, contract, PlainNeuronContracts.IdOf(contract, key));
-    }
-
-    public async IAsyncEnumerable<T> On<T>(object neuron, Func<Task> onSubscribed, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-        where T : Signal
-    {
-        ArgumentNullException.ThrowIfNull(neuron);
-        ArgumentNullException.ThrowIfNull(onSubscribed);
-        await onSubscribed().ConfigureAwait(false);
-        yield break;
     }
 
     private sealed class EmptySignalWatch : ISignalWatch

@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json.Serialization;
-using IntoChat.State;
 
 namespace IntoChat.Aspire;
 
@@ -12,7 +11,6 @@ internal sealed record AspirePendingCommand(
     string Command,
     DateTimeOffset RequestedAt = default);
 
-[ExportableState]
 internal sealed record AspireTelemetryState(
     AspireLogEntry[] StructuredLogs,
     AspireTraceSpan[] Traces)

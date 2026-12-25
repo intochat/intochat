@@ -9,7 +9,6 @@ using IntoChat.Neurons;
 using IntoChat.Runtime.Hosting;
 using IntoChat.Runtime.Relay;
 using IntoChat.Software;
-using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 

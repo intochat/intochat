@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using IntoChat.Contracts;
-using IntoChat.State;
 
 namespace IntoChat.UI.Protocol.WebBrowser;
 
@@ -15,7 +14,6 @@ public interface IWebBrowser
 [JsonConverter(typeof(JsonStringEnumConverter<BrowserConnection>))]
 public enum BrowserConnection { Waiting, Attached, Unavailable, Failed }
 
-[ExportableState]
 public sealed class WebBrowserState
 {
     public string Name { get; set; } = "";

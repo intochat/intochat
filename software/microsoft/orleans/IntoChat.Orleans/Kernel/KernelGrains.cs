@@ -1,6 +1,5 @@
 using IntoChat.Host.Kernel;
 using IntoChat.Kernel;
-using IntoChat.State;
 using Microsoft.Extensions.Options;
 using Orleans.Concurrency;
 using IntoChatOSNames = IntoChat.Host.Configuration.IntoChatOSNames;
@@ -38,7 +37,6 @@ internal sealed class InstanceDirectoryGrain(
     TimeProvider time) : Grain, IInstanceDirectory
 {
     [GenerateSerializer, Alias("kernel.instances.state")]
-    [ExportableState]
     public sealed class State
     {
         [Id(0)] public BrainInstance[] Entries { get; set; } = [];
@@ -78,7 +76,6 @@ internal sealed class InstanceTypesGrain(
     [PersistentState("types", IntoChatOSNames.ClusterGrainStorage)] IPersistentState<InstanceTypesGrain.State> store) : Grain, IInstanceTypes
 {
     [GenerateSerializer, Alias("kernel.types.state")]
-    [ExportableState]
     public sealed class State
     {
         [Id(0)] public string[] Types { get; set; } = [];
@@ -118,7 +115,6 @@ internal sealed class TypeTableGrain(
     [PersistentState("features", IntoChatOSNames.ClusterGrainStorage)] IPersistentState<TypeTableGrain.State> store) : Grain, ITypeTable
 {
     [GenerateSerializer, Alias("kernel.typetable.state")]
-    [ExportableState]
     public sealed class State
     {
         [Id(0)] public BrainType[] Features { get; set; } = [];

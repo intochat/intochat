@@ -18,3 +18,6 @@ public sealed class PersonOnlyAttribute(string? reason = null) : Attribute
 {
     public string? Reason { get; } = reason;
 }
+
+[AttributeUsage(AttributeTargets.Interface | AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
+public sealed class ShareableAttribute : Attribute;

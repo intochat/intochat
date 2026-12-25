@@ -24,7 +24,7 @@ internal static class ResonanceFieldBridgeRegistration
     }
 }
 
-[Neuron("ai.resonance"), StatelessNeuron]
+[Neuron("ai.resonance")]
 public sealed class ResonanceFieldNeuron(NeuronId id, KnowledgeArenaHost arenaHost) : IResonanceField
 {
     public NeuronId Id => id;

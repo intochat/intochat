@@ -18,10 +18,10 @@ public sealed class RouteRemintFacts
     {
         "remote" => Edge.VerifiedRemotePerson("ada", "ada", Brain),
         "relayed" => Edge.RelayedPerson("ada", "ada", Brain),
-        "delegated" => TestCallers.With(Edge.Person("ada", "ada", Brain), Standing.Owner, Agency.Delegated.Undeclared("flow")),
+        "delegated" => TestCallers.With(Edge.Person("ada", "ada", Brain), Standing.Owner, new Agency.Delegated("flow")),
         "remote-moved" => Edge.ActingIn(Edge.VerifiedRemotePerson("ada", "ada", Elsewhere), Brain),
         "relayed-moved" => Edge.ActingIn(Edge.RelayedPerson("ada", "ada", Elsewhere), Brain),
-        _ => Edge.ActingIn(TestCallers.With(Edge.Person("ada", "ada", Elsewhere), Standing.Owner, Agency.Delegated.Undeclared("flow")), Brain),
+        _ => Edge.ActingIn(TestCallers.With(Edge.Person("ada", "ada", Elsewhere), Standing.Owner, new Agency.Delegated("flow")), Brain),
     };
 
     [Theory]

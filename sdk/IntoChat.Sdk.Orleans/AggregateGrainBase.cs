@@ -44,7 +44,6 @@ public abstract class AggregateGrainBase : Grain, IInMemoryGrainAttachable
             var resolver = Services.GetService<IGrainBrainResolver>()
                 ?? throw new InvalidOperationException($"No {nameof(IGrainBrainResolver)} is registered in DI for grain '{Id}'.");
             _brain = resolver.ResolveBrain(Id.Brain);
-            ContractGrainBridge.BindBrain(_brain, Services);
             return _brain;
         }
     }

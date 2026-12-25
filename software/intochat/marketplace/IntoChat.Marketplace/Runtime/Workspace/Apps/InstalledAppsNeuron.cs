@@ -28,7 +28,7 @@ internal static class InstalledAppsBridgeRegistration
     }
 }
 
-[Neuron("apps.installed"), StatelessNeuron]
+[Neuron("apps.installed")]
 internal sealed partial class InstalledAppsNeuron(
     NeuronId id,
     ILogger<InstalledAppsNeuron> logger,

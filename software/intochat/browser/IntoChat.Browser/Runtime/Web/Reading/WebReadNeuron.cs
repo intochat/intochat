@@ -27,7 +27,7 @@ internal static class WebReadBridgeRegistration
     }
 }
 
-[Neuron("web.read"), StatelessNeuron]
+[Neuron("web.read")]
 internal sealed class WebReadNeuron(
     NeuronId id,
     IHttpClientFactory? clients = null,

@@ -180,6 +180,10 @@ public sealed class ZeroTrashArchitectureFacts
             "IntoChat.Software.SoftwareDescriptorResolver",
             "IntoChat.NeuronKeys",
             "IntoChat.Modules.Apps.AppSubscriptions",
+            "IntoChat.State.ExportableStateAttribute",
+            "IntoChat.Neurons.StatelessNeuronAttribute",
+            "IntoChat.Neurons.ReactsAttribute",
+            "IntoChat.Access.OwnerDelegateAttribute",
         ];
 
         var found = ProductionArchitecture.Types

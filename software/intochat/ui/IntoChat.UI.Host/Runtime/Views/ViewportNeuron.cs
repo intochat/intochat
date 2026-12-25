@@ -1,14 +1,12 @@
 using IntoChat.Access;
 using IntoChat.UI;
 using IntoChat.UI.Protocol.Workspace;
-using IntoChat.State;
 using Orleans;
 using Orleans.Runtime;
 
 namespace IntoChat.UI.Protocol.Viewport;
 
 [GenerateSerializer, Alias("ui.viewport-storage")]
-[ExportableState]
 internal sealed record ViewportStorage
 {
     [Id(0)] public string? Name { get; init; }

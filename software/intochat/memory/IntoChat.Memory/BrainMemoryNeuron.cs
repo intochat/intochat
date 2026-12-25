@@ -28,7 +28,7 @@ internal static class BrainMemoryBridgeRegistration
     }
 }
 
-[Neuron(IBrainMemory.NeuronType), StatelessNeuron]
+[Neuron(IBrainMemory.NeuronType)]
 public sealed class BrainMemoryNeuron(
     NeuronId id,
     IMemoryStore? store = null,

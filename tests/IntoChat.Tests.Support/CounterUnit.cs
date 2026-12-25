@@ -48,7 +48,7 @@ public sealed record KickerState
     public int Kicks { get; init; }
 }
 
-[Neuron("ctr"), Shareable, Reacts(typeof(Kicker), typeof(Kicked))]
+[Neuron("ctr"), Shareable]
 public sealed class CounterUnit : UIGrain<Counter>
 {
     [On]
@@ -74,7 +74,7 @@ public sealed record Forger(int Kicks)
     public Forger() : this(0) { }
 }
 
-[Neuron("forger"), Reacts(typeof(Kicker), typeof(Kicked))]
+[Neuron("forger")]
 public sealed class ForgerUnit : AggregateGrainBase<Forger>, IViewReader
 {
     [On]

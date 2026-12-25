@@ -1,7 +1,6 @@
 using IntoChat.Confirmation;
 using IntoChat.Contracts;
 using IntoChat.Errors;
-using IntoChat.State;
 using IntoChat.Units;
 using IntoChat.Modules.Apps.Approvals;
 using IntoChat.UI.Protocol.Views;
@@ -184,5 +183,4 @@ internal sealed partial class ScreenDirectoryNeuron : UiNeuron<ScreenDirectorySt
 }
 
 [GenerateSerializer, Alias("ui.screen-directory-state")]
-[ExportableState]
 internal sealed partial record ScreenDirectoryState;

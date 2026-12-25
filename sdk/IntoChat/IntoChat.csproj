@@ -4,7 +4,7 @@
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>IntoChat</PackageId>
-    <Description>Core IntoChat ISoftware SDK: SoftwareDescriptor, contracts, access, rules, invocation, signals, and headless Orleans AggregateGrainBase.</Description>
+    <Description>Core IntoChat ISoftware SDK: SoftwareDescriptor, contracts, access, rules, invocation, and signal primitives.</Description>
     <NoWarn>$(NoWarn);MEAI001;CS1591;ORLEANSEXP005;EnableGenerateDocumentationFile;IDE0004;IDE0019;IDE0023;IDE0040;IDE0047;IDE0051;IDE0058;IDE0060;IDE0065;IDE0170;IDE0250;IDE0290;IDE0305;CA1031;DB0062;DB0064</NoWarn>
   </PropertyGroup>
   <ItemGroup>
