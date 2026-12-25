@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
-using System.Runtime.Loader;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -72,8 +71,6 @@ public static class RuntimeProtocol
         return Json;
     }
 
-    public static void Forget(AssemblyLoadContext context) => ArgumentNullException.ThrowIfNull(context);
-
     private static void SerializeToWriter(Utf8JsonWriter writer, object? value, Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -101,15 +98,14 @@ public static class RuntimeProtocol
     private static bool IsPolymorphicContract(Type type, JsonTypeInfo info)
         => info.PolymorphismOptions is { DerivedTypes.Count: > 0 }
             || type.IsDefined(typeof(JsonPolymorphicAttribute), inherit: false)
-            || type.IsDefined(typeof(JsonDerivedTypeAttribute), inherit: false)
-            || (typeof(IUnion).IsAssignableFrom(type) && type.IsDefined(typeof(UnionAttribute), inherit: false));
+            || type.IsDefined(typeof(JsonDerivedTypeAttribute), inherit: false);
 
     private static JsonSerializerOptions BuildOptions()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
             MaxDepth = 128,
-            Converters = { BrainIdJsonConverter.Instance, NeuronIdJsonConverter.Instance, new UnionJsonConverterFactory() },
+            Converters = { BrainIdJsonConverter.Instance, NeuronIdJsonConverter.Instance },
         };
         foreach (var resolver in Resolvers)
         {

@@ -26,7 +26,11 @@ internal sealed class BrainSoftwareNeuron(
     ISoftwareRegistry registry,
     TimeProvider clock) : AggregateGrainBase<BrainSoftwareState>(state), IBrainSoftwareGrain
 {
-    static BrainSoftwareNeuron() => RuntimeProtocol.Register(SoftwareManifestJsonContext.Default);
+    static BrainSoftwareNeuron()
+    {
+        RuntimeProtocol.Register(SoftwareManifestJsonContext.Default);
+        RuntimeProtocol.Register(BrainSoftwareJsonContext.Default);
+    }
 
     public Task<BrainSoftwareEntry[]> ListAsync(CancellationToken ct = default)
     {

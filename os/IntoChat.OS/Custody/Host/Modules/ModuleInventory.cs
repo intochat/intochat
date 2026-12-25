@@ -22,7 +22,7 @@ public sealed class ModuleInventory : IContractAssemblySource
     public IReadOnlyList<Assembly> ContractAssemblies()
         => [.. new[]
             {
-                typeof(IBrainLifecycle).Assembly,
+                typeof(ISoftware).Assembly,
                 typeof(IntoChat.Capabilities.Secrets.ISecrets).Assembly,
                 typeof(IntoChat.Capabilities.Connections.IConnection).Assembly,
                 typeof(IntoChat.Modules.Apps.IFriends).Assembly,

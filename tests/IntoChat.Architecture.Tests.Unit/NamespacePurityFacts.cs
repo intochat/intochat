@@ -56,6 +56,7 @@ public sealed partial class NamespacePurityFacts
         Path.Combine("sdk", "IntoChat", "Observation"),
         Path.Combine("sdk", "IntoChat", "Operations"),
         Path.Combine("sdk", "IntoChat", "Synapses"),
+        Path.Combine("sdk", "IntoChat", "Signals", "Watch"),
         Path.Combine("software", "intochat", "shell"),
         Path.Combine("software", "intochat", "roslyn-compiler"),
         Path.Combine("src", "IntoChat.Worker"),
@@ -145,13 +146,20 @@ public sealed partial class NamespacePurityFacts
     [Fact]
     public void SdkAssemblyContainsZeroNeuronImplementations()
     {
-        var sdkAssembly = typeof(IBrainLifecycle).Assembly;
+        var sdkAssembly = typeof(ISoftware).Assembly;
         var neuronTypes = sdkAssembly.GetTypes()
             .Where(static t => t is { IsClass: true, IsAbstract: false } && t.IsDefined(typeof(NeuronAttribute), inherit: false))
             .Select(static t => t.FullName ?? t.Name)
             .ToList();
 
         Assert.True(neuronTypes.Count == 0, "sdk/IntoChat must declare 0 [Neuron] implementations:\n" + string.Join('\n', neuronTypes));
+
+        var aliasedContracts = sdkAssembly.GetTypes()
+            .Where(static t => t.IsInterface && t.IsDefined(typeof(IntoChat.Contracts.NeuronAliasAttribute), inherit: false))
+            .Select(static t => t.FullName ?? t.Name)
+            .ToList();
+
+        Assert.True(aliasedContracts.Count == 0, "sdk/IntoChat must declare 0 [NeuronAlias] contracts:\n" + string.Join('\n', aliasedContracts));
     }
 
     [Fact]

@@ -42,11 +42,3 @@ public sealed class DefaultNeuronKeyAttribute(string key) : Attribute
     }
 }
 
-[AttributeUsage(AttributeTargets.Interface, Inherited = false)]
-public sealed class EntityContractAttribute(string entityId) : Attribute
-{
-    public string EntityId { get; } = string.IsNullOrWhiteSpace(entityId)
-        ? throw new ArgumentException("Entity id must not be empty.", nameof(entityId))
-        : entityId;
-}
-

@@ -71,7 +71,7 @@ public sealed class PostgresSoftware : ISoftware<PostgresDataOptions, PostgresDa
         ],
         Category = SoftwareCategory.Storage,
         Delivery = SoftwareDeliveryKind.NativeBinary,
-        Provides = [Capability.Storage.V1],
+        Provides = [new CapabilityId("storage", 1)],
         ProvidedCapabilities = ["storage.state", "storage.sql", "storage.vector"],
     };
 

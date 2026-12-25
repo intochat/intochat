@@ -170,8 +170,8 @@ public sealed class OsKernel(
     {
         var restricted = new HashSet<string>(StringComparer.Ordinal) { "identity.vault" };
         IEnumerable<Assembly> assemblies = source is not null
-            ? [typeof(IBrainLifecycle).Assembly, typeof(OsKernel).Assembly, .. source.ContractAssemblies()]
-            : [typeof(IBrainLifecycle).Assembly, typeof(OsKernel).Assembly];
+            ? [typeof(ISoftware).Assembly, typeof(IBrainLifecycle).Assembly, typeof(OsKernel).Assembly, .. source.ContractAssemblies()]
+            : [typeof(ISoftware).Assembly, typeof(IBrainLifecycle).Assembly, typeof(OsKernel).Assembly];
         foreach (var assembly in assemblies.Distinct())
         {
             Type[] types;

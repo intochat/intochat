@@ -169,6 +169,17 @@ public sealed class ZeroTrashArchitectureFacts
             "IntoChat.Neurons.InterleavesWhenAttribute",
             "IntoChat.Neurons.ReentrantAttribute",
             "IntoChat.Neurons.DurableNeuronAttribute",
+            "IntoChat.Access.ICallerContext",
+            "IntoChat.Invocation.UnionJsonConverterFactory",
+            "IntoChat.Invocation.GrainContractAttribute",
+            "IntoChat.Gap",
+            "IntoChat.Signals.Watch.ISelectiveWatch",
+            "IntoChat.Signals.Watch.ISignalDelivery",
+            "IntoChat.Signals.Watch.SignalDeliveries",
+            "IntoChat.Software.ScreenDescriptor",
+            "IntoChat.Software.SoftwareDescriptorResolver",
+            "IntoChat.NeuronKeys",
+            "IntoChat.Modules.Apps.AppSubscriptions",
         ];
 
         var found = ProductionArchitecture.Types

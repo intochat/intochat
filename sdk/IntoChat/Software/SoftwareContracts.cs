@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -9,19 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software;
-
-public sealed record ScreenDescriptor(
-    Type ScreenType,
-    string NeuronType,
-    string AppName,
-    string Title,
-    string Description = "",
-    string? Icon = null,
-    string? Category = null,
-    int? Dock = null,
-    int LaunchMode = 0,
-    bool IsStudio = false,
-    Func<object?>? BundleAccessor = null);
 
 [GenerateSerializer, Alias("software.id")]
 public readonly record struct SoftwareId(
@@ -131,21 +117,6 @@ public sealed record SoftwareWebBundle(
     string? Sha256 = null,
     string? StaticPathPrefix = null);
 
-public sealed record SoftwareWebAsset(
-    Stream Content,
-    string? ContentEncoding = null);
-
-public interface ISoftwareWebBundleHost
-{
-    Task<string?> ReadIndexHtmlAsync(SoftwareDescriptor software, CancellationToken ct = default);
-
-    Task<SoftwareWebAsset?> OpenAssetAsync(
-        SoftwareDescriptor software,
-        string assetPath,
-        string? acceptEncoding,
-        CancellationToken ct = default);
-}
-
 public sealed record SoftwareHosting(
     string? ResourceName = null,
     string? IconName = null,
@@ -197,9 +168,6 @@ public sealed record SoftwareDescriptor(
     public IReadOnlyList<Type> NeuronTypes { get; init; } = [];
 
     [JsonIgnore]
-    public IReadOnlyList<ScreenDescriptor> Screens { get; init; } = [];
-
-    [JsonIgnore]
     public IReadOnlyList<CapabilityId> Provides { get; init; } = [];
 
     [JsonIgnore]
@@ -239,28 +207,6 @@ public sealed record SoftwareDescriptor(
     };
 }
 
-public static class SoftwareDescriptorResolver
-{
-    public static SoftwareDescriptor Resolve<TSoftware>() where TSoftware : ISoftware
-    {
-        var descriptor = TSoftware.Descriptor;
-        ValidateUniqueCapabilities(descriptor.Provides, $"Software '{descriptor.Id}' ({typeof(TSoftware).FullName}) Provides");
-        return descriptor;
-    }
-
-    private static void ValidateUniqueCapabilities(IReadOnlyList<CapabilityId> ids, string where)
-    {
-        var seen = new HashSet<CapabilityId>();
-        foreach (var id in ids)
-        {
-            if (!seen.Add(id))
-            {
-                throw new InvalidDataException($"{where} lists capability {id} more than once.");
-            }
-        }
-    }
-}
-
 [GenerateSerializer, Alias("software.override")]
 public sealed record SoftwareOverride(
     [property: Id(0)] SoftwareId Id,
@@ -269,39 +215,6 @@ public sealed record SoftwareOverride(
     [property: Id(3)] IReadOnlyDictionary<string, string>? SecretBindings = null,
     [property: Id(4)] SoftwareIsolation? IsolationOverride = null,
     [property: Id(5)] IReadOnlyDictionary<string, string>? Settings = null);
-
-public interface ISoftwareOverride
-{
-    Task<SoftwareOverride> Read();
-    Task<SoftwareOverride> Apply(SoftwareOverride next);
-}
-
-public sealed record SoftwareOverrideChanged(SoftwareId Id) : Signal;
-
-[GenerateSerializer, Alias("software.brain-entry")]
-public sealed record BrainSoftwareEntry(
-    [property: Id(0)] SoftwareId Id,
-    [property: Id(1)] string Version,
-    [property: Id(2)] string? MerkleRootCid,
-    [property: Id(3)] SoftwareOverride Override,
-    [property: Id(4)] DateTimeOffset InstalledAt);
-
-[IntoChat.Signal("software.installed")]
-public sealed record SoftwareInstalled(SoftwareId Id, string Version, string? MerkleRootCid) : Signal;
-
-[IntoChat.Signal("software.uninstalled")]
-public sealed record SoftwareUninstalled(SoftwareId Id) : Signal;
-
-public interface IBrainSoftware
-{
-    Task<BrainSoftwareEntry[]> ListAsync(CancellationToken ct = default);
-    Task<BrainSoftwareEntry?> GetAsync(SoftwareId id, CancellationToken ct = default);
-    Task<BrainSoftwareEntry> InstallAsync(SoftwareId id, SoftwareOverride? @override = null, CancellationToken ct = default);
-    Task<bool> UninstallAsync(SoftwareId id, CancellationToken ct = default);
-    Task<BrainSoftwareEntry> ApplyOverrideAsync(SoftwareOverride next, CancellationToken ct = default);
-}
-
-public sealed record SettingsNavigationRequested(string Route) : Signal;
 
 public interface ISoftware
 {
@@ -354,10 +267,6 @@ public sealed class ComposeSoftwareCatalogAttribute : Attribute;
 [JsonSerializable(typeof(SoftwareVolume))]
 [JsonSerializable(typeof(SoftwareMount))]
 [JsonSerializable(typeof(SoftwareOverride))]
-[JsonSerializable(typeof(BrainSoftwareEntry))]
-[JsonSerializable(typeof(BrainSoftwareEntry[]))]
-[JsonSerializable(typeof(SoftwareInstalled))]
-[JsonSerializable(typeof(SoftwareUninstalled))]
 [JsonSerializable(typeof(IReadOnlyList<SoftwareDescriptor>))]
 public partial class SoftwareManifestJsonContext : JsonSerializerContext;
 
