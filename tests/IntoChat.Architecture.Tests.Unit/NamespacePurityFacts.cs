@@ -52,6 +52,7 @@ public sealed partial class NamespacePurityFacts
         Path.Combine("sdk", "IntoChat", "Primitives", "Cryptography"),
         Path.Combine("sdk", "IntoChat", "Primitives", "Caching"),
         Path.Combine("sdk", "IntoChat", "Primitives", "Time"),
+        Path.Combine("sdk", "IntoChat", "Primitives", "State"),
         Path.Combine("sdk", "IntoChat", "Confirmation"),
         Path.Combine("sdk", "IntoChat", "Observation"),
         Path.Combine("sdk", "IntoChat", "Operations"),

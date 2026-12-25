@@ -1,10 +1,9 @@
-﻿using IntoChat.Access;
+using IntoChat.Access;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Errors;
 using IntoChat.Modules.Postgres.Tables.Signals;
 using IntoChat.Neurons;
-using IntoChat.State;
 using IntoChat.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,7 +12,7 @@ using Orleans.Runtime;
 
 namespace IntoChat.Modules.Postgres.Tables;
 
-[GenerateSerializer, Alias("postgres.table-state"), ExportableState]
+[GenerateSerializer, Alias("postgres.table-state")]
 internal sealed partial record TableState
 {
     [Id(0)] public string? Owner { get; init; }

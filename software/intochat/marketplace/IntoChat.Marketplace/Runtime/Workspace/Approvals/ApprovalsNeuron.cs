@@ -26,7 +26,7 @@ internal static class ApprovalsBridgeRegistration
     }
 }
 
-[Neuron("approvals"), StatelessNeuron]
+[Neuron("approvals")]
 public sealed class ApprovalsNeuron(
     NeuronId id,
     IServiceProvider services,

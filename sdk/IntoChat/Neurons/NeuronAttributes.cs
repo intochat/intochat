@@ -14,13 +14,17 @@ public sealed class OnAttribute : Attribute
     public OnAttribute() { }
 }
 
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class StatelessNeuronAttribute : Attribute;
-
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = true)]
-public sealed class ReactsAttribute(Type source, Type signal) : Attribute
+public sealed class RevisionConflictException : Exception
 {
-    public Type Source { get; } = source;
+    public RevisionConflictException() { }
 
-    public Type Signal { get; } = signal;
+    public RevisionConflictException(string message) : base(message) { }
+
+    public RevisionConflictException(string message, Exception innerException) : base(message, innerException) { }
+
+    public RevisionConflictException(string message, long currentRevision) : base(message) => CurrentRevision = currentRevision;
+
+    public long CurrentRevision { get; }
+
+    public const string Code = "RevisionConflict";
 }

@@ -33,7 +33,7 @@ public sealed record Caller
                 : !inside && surface.StartsWith(EdgeSurfacePrefix, StringComparison.Ordinal),
             _ => true,
         };
-        return holds ? agency : Agency.Delegated.Undeclared(via?.Type ?? InsideDelegate);
+        return holds ? agency : new Agency.Delegated(via?.Type ?? InsideDelegate);
     }
 
     private const string InsideDelegate = "inside";
@@ -98,13 +98,6 @@ public sealed record Caller
             && Agency is Agency.OwnerSurface;
     }
 
-    public bool IsOwnerAct(string act)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(act);
-        return IsOwnerPresent
-            || (Standing == Standing.Owner && Agency is Agency.Delegated { OwnerPresentOrigin: true, Acts: var acts } && acts.Contains(act, StringComparer.Ordinal));
-    }
-
     public static string EdgeSurface(string appKey) => EdgeSurfacePrefix + appKey;
 
     public bool Direct => Via is null && !Inside;
@@ -146,7 +139,7 @@ public sealed record Caller
 
     public Caller AsReaction()
         => Agency is Agency.Direct or Agency.OwnerSurface
-            ? new(Actor, Brain, Conversation, Via, Inside, Software, RemoteVerified, Standing, Agency.Delegated.Undeclared(ReactionDelegate, IsOwnerPresent))
+            ? new(Actor, Brain, Conversation, Via, Inside, Software, RemoteVerified, Standing, new Agency.Delegated(ReactionDelegate, IsOwnerPresent))
             : this;
 
     private const string ReactionDelegate = "reaction";

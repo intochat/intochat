@@ -1,6 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Apps.Marketplace;
-using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Apps;

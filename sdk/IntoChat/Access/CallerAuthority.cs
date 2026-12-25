@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 
 namespace IntoChat.Access;
 
@@ -67,19 +66,10 @@ public sealed class CallerAuthority
             throw new ArgumentException("Verified remote Via neuron must belong to the authenticated sender brain.", nameof(via));
         }
         return new(new Actor.Person(principal, account), brain, conversation, via, inside: via is not null, remoteVerified: true,
-            agency: Agency.Delegated.Undeclared(via?.Type ?? RemoteDelegate));
+            agency: new Agency.Delegated(via?.Type ?? RemoteDelegate));
     }
 
     private const string RemoteDelegate = "remote";
-
-    public Caller OnBehalfOf(Actor.Person forPerson, BrainId brain, Type @delegate, NeuronId? via = null, string? conversation = null)
-    {
-        ArgumentNullException.ThrowIfNull(forPerson);
-        ArgumentNullException.ThrowIfNull(@delegate);
-        var declared = @delegate.GetCustomAttribute<OwnerDelegateAttribute>(inherit: false)
-            ?? throw new ArgumentException($"{@delegate.Name} is not a declared [OwnerDelegate].", nameof(@delegate));
-        return new(forPerson, brain, conversation, via, inside: true, agency: new Agency.Delegated(declared.Name, OwnerPresentOrigin: false, declared.Acts));
-    }
 
     internal Caller Stand(Caller caller, Standing standing, bool presentEdgeApp = false)
     {

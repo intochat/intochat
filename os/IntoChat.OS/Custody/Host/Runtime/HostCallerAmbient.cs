@@ -69,7 +69,6 @@ public sealed class HostCallerWire
     public byte? Agency;
     public string? AgencyName;
     public bool AgencyOwnerPresentOrigin;
-    public string[]? AgencyActs;
     public bool RemoteVerified;
 
     public HostCallerWire Clone() => (HostCallerWire)MemberwiseClone();
@@ -209,7 +208,7 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
     {
         HostCallerWire.AgencyDirect => new Agency.Direct(),
         HostCallerWire.AgencyOwnerSurface when !string.IsNullOrEmpty(wire.AgencyName) => new Agency.OwnerSurface(wire.AgencyName),
-        HostCallerWire.AgencyDelegated when !string.IsNullOrEmpty(wire.AgencyName) => new Agency.Delegated(wire.AgencyName, wire.AgencyOwnerPresentOrigin, wire.AgencyActs ?? []),
+        HostCallerWire.AgencyDelegated when !string.IsNullOrEmpty(wire.AgencyName) => new Agency.Delegated(wire.AgencyName, wire.AgencyOwnerPresentOrigin),
         HostCallerWire.AgencyApp when !string.IsNullOrEmpty(wire.AgencyName) => new Agency.App(wire.AgencyName),
         HostCallerWire.AgencyPlatform => new Agency.Platform(),
         _ => null,
@@ -223,7 +222,6 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
         wire.Agency = person ? HostCallerWire.AgencyDelegated : null;
         wire.AgencyName = person ? "cluster-client" : null;
         wire.AgencyOwnerPresentOrigin = false;
-        wire.AgencyActs = null;
         wire.RemoteVerified = false;
     }
 
@@ -233,7 +231,6 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
         wire.Agency = HostCallerWire.AgencyDelegated;
         wire.AgencyName = @delegate;
         wire.AgencyOwnerPresentOrigin = false;
-        wire.AgencyActs = null;
     }
 
     public static HostCallerWire Write(Caller caller)
@@ -264,7 +261,6 @@ public sealed class OrleansCallerAmbient : ICallerCarrier
                 wire.Agency = HostCallerWire.AgencyDelegated;
                 wire.AgencyName = delegated.Delegate;
                 wire.AgencyOwnerPresentOrigin = delegated.OwnerPresentOrigin;
-                wire.AgencyActs = delegated.Acts.Count == 0 ? null : [.. delegated.Acts];
                 break;
             case Agency.App app: wire.Agency = HostCallerWire.AgencyApp; wire.AgencyName = app.Key; break;
             case Agency.Platform: wire.Agency = HostCallerWire.AgencyPlatform; break;

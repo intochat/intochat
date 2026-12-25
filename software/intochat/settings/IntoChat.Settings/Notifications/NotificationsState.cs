@@ -1,5 +1,4 @@
 using IntoChat.Sdk;
-using IntoChat.State;
 
 namespace IntoChat.Modules.Notifications;
 
@@ -20,7 +19,7 @@ internal sealed record StoredNotification
     [Id(1)] public string? DedupeKey { get; init; }
 }
 
-[GenerateSerializer, Alias("notifications.inbox-state"), ExportableState]
+[GenerateSerializer, Alias("notifications.inbox-state")]
 internal sealed record NotificationsState
 {
     [Id(0)] public StoredNotification[] Items { get; init; } = [];

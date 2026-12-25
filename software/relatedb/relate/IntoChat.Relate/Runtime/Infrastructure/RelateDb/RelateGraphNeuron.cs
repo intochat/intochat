@@ -25,7 +25,7 @@ internal static class RelateGraphBridgeRegistration
     }
 }
 
-[Neuron(IRelateGraph.TypeName), StatelessNeuron]
+[Neuron(IRelateGraph.TypeName)]
 internal sealed class RelateGraphNeuron(
     NeuronId id,
     IRelateGraphs graphs,

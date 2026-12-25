@@ -1,5 +1,4 @@
 using IntoChat.Access;
-using IntoChat.State;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
@@ -8,7 +7,7 @@ using Orleans.Runtime;
 
 namespace Hanzhad.DevTools;
 
-[GenerateSerializer, Alias("devtools.ci-runner-state"), ExportableState]
+[GenerateSerializer, Alias("devtools.ci-runner-state")]
 internal sealed record CiRunnerNeuronState(
     [property: Id(0)] string[] MonitoredRepositories,
     [property: Id(1)] bool Paused,

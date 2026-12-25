@@ -2,7 +2,6 @@ using System.Text;
 using IntoChat.Access;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
-using IntoChat.State;
 using IntoChat.Units;
 using Orleans;
 using Orleans.Runtime;
@@ -127,7 +126,6 @@ internal sealed class ViewNeuron(
 }
 
 [GenerateSerializer, Alias("ui.view-state.v2")]
-[ExportableState]
 internal sealed class ViewState
 {
     [Id(0)] public string? Json { get; set; }

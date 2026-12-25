@@ -1,5 +1,4 @@
-﻿using IntoChat.Contracts;
-using IntoChat.State;
+using IntoChat.Contracts;
 using IntoChat.UI;
 using Orleans;
 using Orleans.Concurrency;
@@ -7,7 +6,7 @@ using Orleans.Runtime;
 
 namespace IntoChat.Modules.Postgres.Tables;
 
-[GenerateSerializer, Alias("postgres.table-index-state"), ExportableState]
+[GenerateSerializer, Alias("postgres.table-index-state")]
 internal sealed record TableIndexState
 {
     [Id(0)] public string[] Tables { get; init; } = [];

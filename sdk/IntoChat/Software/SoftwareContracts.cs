@@ -272,16 +272,6 @@ public partial class SoftwareManifestJsonContext : JsonSerializerContext;
 
 public static class SoftwareManifestCodec
 {
-    public static string SerializeManifest(SoftwareManifest manifest)
-    {
-        ArgumentNullException.ThrowIfNull(manifest);
-        return JsonSerializer.Serialize(manifest, SoftwareManifestJsonContext.Default.SoftwareManifest);
-    }
-
-    public static SoftwareManifest DeserializeManifest(ReadOnlySpan<byte> utf8Json)
-        => JsonSerializer.Deserialize(utf8Json, SoftwareManifestJsonContext.Default.SoftwareManifest)
-            ?? throw new InvalidDataException("Invalid SoftwareManifest JSON.");
-
     public static string SerializeDescriptor(SoftwareDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);

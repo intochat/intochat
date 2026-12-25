@@ -1,7 +1,6 @@
 using IntoChat.Chat;
 using IntoChat.Chat.Contracts;
 using IntoChat.Invocation;
-using IntoChat.State;
 using IntoChat.UI;
 using Orleans;
 using Orleans.Runtime;
@@ -9,7 +8,6 @@ using Orleans.Runtime;
 namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("chat.shelf-state")]
-[ExportableState]
 internal sealed record ChatShelfState
 {
     [Id(0)] public long Revision { get; init; }

@@ -1,8 +1,7 @@
-using IntoChat.State;
 
 namespace IntoChat.Modules.Devices;
 
-[GenerateSerializer, Alias("devices.device-state"), ExportableState]
+[GenerateSerializer, Alias("devices.device-state")]
 internal sealed record DeviceState
 {
     [Id(0)] public Install[] Queue { get; init; } = [];

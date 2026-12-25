@@ -2,11 +2,9 @@ using System.Text.Json.Serialization;
 using IntoChat.Chat;
 using IntoChat.Access;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.State;
 
 namespace IntoChat.Modules.AI.Conversations;
 
-[ExportableState]
 internal sealed record ConversationState
 {
     public int SchemaVersion { get; init; }

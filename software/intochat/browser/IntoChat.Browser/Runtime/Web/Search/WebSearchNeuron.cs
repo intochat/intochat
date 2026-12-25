@@ -39,7 +39,7 @@ internal static class WebSearchBridgeRegistration
     }
 }
 
-[Neuron("web.search"), StatelessNeuron]
+[Neuron("web.search")]
 internal sealed partial class WebSearchNeuron(
     NeuronId id,
     IHttpClientFactory? clients = null,

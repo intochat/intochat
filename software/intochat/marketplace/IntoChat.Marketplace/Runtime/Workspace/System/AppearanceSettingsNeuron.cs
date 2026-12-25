@@ -17,7 +17,7 @@ internal static class AppearanceSettingsBridgeRegistration
     }
 }
 
-[Neuron("os.appearance"), StatelessNeuron]
+[Neuron("os.appearance")]
 internal sealed class AppearanceSettingsNeuron(NeuronId id, IServiceProvider services) : IAppearanceSettings
 {
     public NeuronId Id => id;

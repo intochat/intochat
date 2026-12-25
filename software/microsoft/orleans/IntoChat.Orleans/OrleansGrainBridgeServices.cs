@@ -32,7 +32,6 @@ internal sealed class OrleansGrainBrainResolver(
     public IBrain ResolveBrain(BrainId brainId)
     {
         var brain = factory.CreateBrain(brainId);
-        ContractGrainBridge.BindBrain(brain, services);
         return new ContractResolvingBrain(brain, services);
     }
 

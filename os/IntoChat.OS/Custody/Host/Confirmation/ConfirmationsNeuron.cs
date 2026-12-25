@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Host;
 using IntoChat.Invocation;
-using IntoChat.State;
 
 namespace IntoChat.Confirmation;
 
@@ -19,7 +18,6 @@ internal static class ConfirmationsBridgeRegistration
     }
 }
 
-[ExportableState]
 public sealed record ConfirmationsState
 {
     public const int MaxEntries = 50;

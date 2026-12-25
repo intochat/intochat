@@ -1,4 +1,5 @@
 using Aspire.Hosting.Dotnet;
+using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Software;
 
@@ -97,7 +98,7 @@ public static partial class IntoChatOSHostingExtensions
     {
         builder.WithEnvironment(context =>
         {
-            var origin = SoftwareConfiguration.EnvironmentName(SoftwareConfiguration.ConnectionsPublicOriginKey);
+            var origin = SoftwareConfiguration.EnvironmentName(ConnectionsConfiguration.PublicOriginKey);
             if (!context.EnvironmentVariables.ContainsKey(origin))
             {
                 context.EnvironmentVariables[origin] = builder.GetEndpoint("http");

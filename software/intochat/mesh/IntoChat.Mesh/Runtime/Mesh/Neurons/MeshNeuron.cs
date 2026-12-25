@@ -1,12 +1,11 @@
 using IntoChat.Access;
 using IntoChat.Mesh.Domain;
-using IntoChat.State;
 using Orleans;
 using Orleans.Runtime;
 
 namespace IntoChat.Mesh;
 
-[GenerateSerializer, Alias("mesh.neuron-state"), ExportableState]
+[GenerateSerializer, Alias("mesh.neuron-state")]
 internal sealed record MeshNeuronState(
     [property: Id(0)] long RevocationEpoch,
     [property: Id(1)] MeshPeerTarget[] Peers)

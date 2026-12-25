@@ -39,7 +39,7 @@ public static class KernelGatewayHosting
     public static readonly string[] ModelIntegrations = ["openai", "anthropic", "google", "xai", "openrouter", "typesafe"];
 
     public static string CandidateModelVariable => SoftwareConfiguration.EnvironmentName(AspireModule.Integration.Key(AspireModule.CandidateModelField));
-    public static string IntegrationVariable(string id, string field) => SoftwareConfiguration.IntegrationEnvironmentName(id, field);
+    public static string IntegrationVariable(string id, string field) => IntegrationSchema.EnvironmentName(id, field);
     public static string FrontsVariable => SoftwareConfiguration.EnvironmentName(AspireModule.Integration.Key(AspireModule.FrontsField));
 
     public static void ConfigureBridge(IntoChatOSBuilder brain)

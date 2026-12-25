@@ -11,16 +11,7 @@ public abstract record Agency
 
     public sealed record OwnerSurface(string Surface) : Agency;
 
-    public sealed record Delegated(string Delegate, bool OwnerPresentOrigin, IReadOnlyList<string> Acts) : Agency
-    {
-        public static Delegated Undeclared(string @delegate, bool ownerPresentOrigin = false) => new(@delegate, ownerPresentOrigin, []);
-
-        public bool Equals(Delegated? other)
-            => other is not null && string.Equals(Delegate, other.Delegate, StringComparison.Ordinal)
-                && OwnerPresentOrigin == other.OwnerPresentOrigin && Acts.SequenceEqual(other.Acts, StringComparer.Ordinal);
-
-        public override int GetHashCode() => HashCode.Combine(Delegate, OwnerPresentOrigin, Acts.Count);
-    }
+    public sealed record Delegated(string Delegate, bool OwnerPresentOrigin = false) : Agency;
 
     public sealed record App(string Key) : Agency;
 
@@ -32,8 +23,8 @@ public abstract record Agency
         return actor switch
         {
             Actor.Person when via is null && !inside => new Direct(),
-            Actor.Person => Delegated.Undeclared(via?.Type ?? "inside"),
-            Actor.Agent => Delegated.Undeclared("agent"),
+            Actor.Person => new Delegated(via?.Type ?? "inside"),
+            Actor.Agent => new Delegated("agent"),
             Actor.App app => new App(app.Key),
             _ => new Platform(),
         };
@@ -43,7 +34,7 @@ public abstract record Agency
     {
         if (via is not { } neuron || current is not (Direct or OwnerSurface)) { return current; }
         var surface = neuron.Brain == brain && viaClass is not null && IsOwnerSurface(viaClass);
-        return surface ? new OwnerSurface(neuron.Type) : Delegated.Undeclared(neuron.Type, ownerPresent);
+        return surface ? new OwnerSurface(neuron.Type) : new Delegated(neuron.Type, ownerPresent);
     }
 
     private static readonly ConditionalWeakTable<Type, StrongBox<bool>> Surfaces = new();
@@ -61,11 +52,3 @@ public abstract record Agency
 
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface, Inherited = true, AllowMultiple = false)]
 public sealed class OwnerSurfaceAttribute : Attribute;
-
-[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
-public sealed class OwnerDelegateAttribute(string name) : Attribute
-{
-    public string Name { get; } = name;
-
-    public string[] Acts { get; init; } = [];
-}

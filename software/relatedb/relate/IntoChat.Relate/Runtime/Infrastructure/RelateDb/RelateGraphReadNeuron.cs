@@ -22,7 +22,7 @@ internal static class RelateGraphReadBridgeRegistration
     }
 }
 
-[Neuron(IRelateGraphRead.TypeName), StatelessNeuron]
+[Neuron(IRelateGraphRead.TypeName)]
 internal sealed class RelateGraphReadNeuron(
     NeuronId id,
     IServiceProvider services,

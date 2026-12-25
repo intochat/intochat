@@ -23,7 +23,7 @@ internal static class OrleansClusterBridgeRegistration
     }
 }
 
-[Neuron("orleans.cluster"), StatelessNeuron]
+[Neuron("orleans.cluster")]
 public sealed class OrleansClusterNeuron(
     NeuronId id,
     IOptions<OrleansOptions> options,

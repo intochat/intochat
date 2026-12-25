@@ -2,7 +2,6 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Orleans;
-using IntoChat.State;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 using Idn = IntoChat.Capabilities.Identity;
 

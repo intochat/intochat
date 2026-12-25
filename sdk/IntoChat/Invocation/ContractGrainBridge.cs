@@ -29,9 +29,7 @@ public static class ContractGrainBridge
 
     private static readonly ConcurrentDictionary<(Type Contract, string Alias), Registration> ByContractAndAlias = new();
     private static readonly ConcurrentDictionary<Type, Registration> ByContract = new();
-    private static readonly ConditionalWeakTable<IBrain, IServiceProvider> BrainServices = new();
     private static readonly ConditionalWeakTable<IServiceProvider, ConcurrentDictionary<(Type, NeuronId), object>> InMemoryInstances = new();
-    private static readonly AsyncLocal<IServiceProvider?> AmbientServices = new();
 
     private static Func<IServiceProvider, bool>? s_hasSiloGrainFactory;
 
@@ -39,21 +37,6 @@ public static class ContractGrainBridge
     {
         ArgumentNullException.ThrowIfNull(detector);
         s_hasSiloGrainFactory = detector;
-    }
-
-    public static void BindBrain(IBrain brain, IServiceProvider services)
-    {
-        ArgumentNullException.ThrowIfNull(brain);
-        ArgumentNullException.ThrowIfNull(services);
-        BrainServices.AddOrUpdate(brain, services);
-    }
-
-    public static IDisposable EnterAmbientServices(IServiceProvider services)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        var prior = AmbientServices.Value;
-        AmbientServices.Value = services;
-        return new AmbientScope(prior);
     }
 
     public static void Register<TContract>(
@@ -197,26 +180,4 @@ public static class ContractGrainBridge
         => TryResolve(services, typeof(TContract), id, out var resolved) && resolved is TContract typed
             ? typed
             : throw new InvalidOperationException($"No grain or neuron contract bridge is registered for '{typeof(TContract).FullName}' ({id}).");
-
-    public static TContract ResolveForBrain<TContract>(IBrain brain, NeuronId id) where TContract : class
-    {
-        ArgumentNullException.ThrowIfNull(brain);
-        if (!BrainServices.TryGetValue(brain, out var services))
-        {
-            services = AmbientServices.Value;
-        }
-
-        if (services is null)
-        {
-            throw new InvalidOperationException(
-                $"No IServiceProvider is bound to brain '{brain.Id}' for resolving '{typeof(TContract).FullName}' ({id}).");
-        }
-
-        return Resolve<TContract>(services, id);
-    }
-
-    private sealed class AmbientScope(IServiceProvider? prior) : IDisposable
-    {
-        public void Dispose() => AmbientServices.Value = prior;
-    }
 }

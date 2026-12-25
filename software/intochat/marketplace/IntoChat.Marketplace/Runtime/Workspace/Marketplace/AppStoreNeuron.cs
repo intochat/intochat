@@ -30,7 +30,7 @@ internal static class AppStoreBridgeRegistration
     }
 }
 
-[Neuron("apps.store"), StatelessNeuron]
+[Neuron("apps.store")]
 [OwnerSurface]
 internal sealed partial class AppStoreNeuron(
     NeuronId id,

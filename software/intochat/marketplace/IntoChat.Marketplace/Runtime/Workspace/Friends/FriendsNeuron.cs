@@ -4,7 +4,6 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Invocation;
 using IntoChat.Modules.Invites.Contracts;
-using IntoChat.State;
 using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -14,7 +13,6 @@ using Orleans.Runtime;
 namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("friends.record")]
-[ExportableState]
 internal sealed class FriendsRecord
 {
     [Id(0)] public PendingFriendCode[] Pending { get; set; } = [];

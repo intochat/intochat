@@ -1,9 +1,7 @@
-using IntoChat.State;
 
 namespace IntoChat.UI.Protocol.Workspace;
 
 [GenerateSerializer, Alias("ui.workspace-storage")]
-[ExportableState]
 internal sealed record WorkspaceStorage
 {
     [Id(0)] public long Revision { get; init; }

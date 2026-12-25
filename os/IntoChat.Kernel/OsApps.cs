@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Host.Brains;
+using IntoChat.Neurons;
 using IntoChat.Host.Http;
 using IntoChat.Signals;
 using IntoChat.UI.Protocol;
@@ -45,7 +45,7 @@ public static class OsAppsHosting
 }
 
 internal sealed partial class OsBootBrainRouteInitializer(
-    IIntoChatOSBrains brains,
+    INeuronProxies proxies,
     CallerAuthority edge,
     ICallerAmbient callers,
     ILogger<OsBootBrainRouteInitializer> logger) : IBrainRouteInitializer
@@ -71,7 +71,7 @@ internal sealed partial class OsBootBrainRouteInitializer(
             ? capturedCaller
             : edge.Person(accountId, accountId, new BrainId(scope));
         using var _ = edge.Enter(scopedCaller);
-        var brain = brains.Get<IBrainLifecycle>(IBrainLifecycle.Key(scope));
+        var brain = proxies.Get<IBrainLifecycle>(IBrainLifecycle.Key(scope));
         await brain.Create(new Owner(accountId)).ConfigureAwait(false);
     }
 
