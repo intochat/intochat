@@ -5,6 +5,7 @@ using System.Text;
 using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Software;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -13,12 +14,14 @@ namespace IntoChat.Provisioning.Software;
 public sealed class SoftwareWebBundleOptions
 {
     public string? CacheRoot { get; set; }
+    public Dictionary<string, string>? LocalDirectories { get; set; }
 }
 
 public sealed partial class LocalSoftwareWebBundleHost(
     IEgress egress,
     IOptions<SoftwareWebBundleOptions> options,
-    ILogger<LocalSoftwareWebBundleHost> logger) : ISoftwareWebBundleHost
+    ILogger<LocalSoftwareWebBundleHost> logger,
+    IHostEnvironment? hostEnvironment = null) : ISoftwareWebBundleHost
 {
     public const string EgressClientName = "software.web-bundles";
 
@@ -59,6 +62,7 @@ public sealed partial class LocalSoftwareWebBundleHost(
 
     private async Task<string?> EnsureInstalledAsync(SoftwareDescriptor software, CancellationToken ct)
     {
+        if (TryResolveLocalDirectory(software) is { } localDir) { return localDir; }
         var bundle = software.Hosting?.WebBundle;
         if (bundle is null || string.IsNullOrWhiteSpace(bundle.ReleaseZipUrl)) { return null; }
         var targetDir = GetBundleDirectory(software);
@@ -72,6 +76,39 @@ public sealed partial class LocalSoftwareWebBundleHost(
             return await DownloadVerifyAndExtractAsync(software, bundle, targetDir, ct).ConfigureAwait(false);
         }
         finally { gate.Release(); }
+    }
+
+    private string? TryResolveLocalDirectory(SoftwareDescriptor software)
+    {
+        if (options.Value.LocalDirectories is { Count: > 0 } localDirs)
+        {
+            foreach (var (key, dir) in localDirs)
+            {
+                if (string.Equals(key, software.Id.FullName, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(dir)
+                    && File.Exists(Path.Combine(dir, "index.html")))
+                {
+                    return dir;
+                }
+            }
+        }
+
+        if (!string.Equals(software.Id.FullName, "intochat/ui", StringComparison.OrdinalIgnoreCase)) { return null; }
+        return ProbeRelativeBundle(hostEnvironment?.ContentRootPath)
+            ?? ProbeRelativeBundle(Directory.GetCurrentDirectory())
+            ?? ProbeRelativeBundle(AppContext.BaseDirectory);
+    }
+
+    private static string? ProbeRelativeBundle(string? startDir)
+    {
+        if (string.IsNullOrWhiteSpace(startDir)) { return null; }
+        var current = new DirectoryInfo(startDir);
+        for (var depth = 0; depth <= 6 && current is not null; depth++, current = current.Parent)
+        {
+            var candidate = Path.Combine(current.FullName, "ui", "build", "web");
+            if (File.Exists(Path.Combine(candidate, "index.html"))) { return candidate; }
+        }
+        return null;
     }
 
     private async Task<string?> DownloadVerifyAndExtractAsync(

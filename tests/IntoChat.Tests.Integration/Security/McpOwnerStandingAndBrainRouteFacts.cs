@@ -4,7 +4,10 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Confirmation;
+using IntoChat.Invocation;
 using IntoChat.Neurons;
+using IntoChat.Signals;
+using IntoChat.Signals.Watch;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
@@ -113,6 +116,32 @@ public sealed class McpOwnerStandingAndBrainRouteFacts(McpOwnerStandingAndBrainR
             });
             Assert.Equal(HttpStatusCode.Unauthorized, forwarded.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task SignalsWait_IsListed_ReceivesPublishedSignal_AndRefusesGuestCallers()
+    {
+        var scope = Host.Scope;
+        await using var client = await McpClientAsync($"/brains/{scope}/mcp", presenceToken: null);
+        var tools = await client.ListToolsAsync(cancellationToken: Ct);
+        Assert.Contains(tools, t => string.Equals(t.Name, "signals_wait", StringComparison.Ordinal));
+
+        var workId = "work-" + Guid.NewGuid().ToString("N")[..8];
+        var waitTask = client.CallToolAsync("signals_wait", new Dictionary<string, object?> { ["workId"] = workId, ["timeoutSeconds"] = 10 }, cancellationToken: Ct).AsTask();
+        await Task.Delay(150, Ct);
+        await Host.Services.GetRequiredService<IGrainSignalSink>().PublishAsync(
+            new NeuronId(new BrainId(scope), "test.source", workId),
+            new WorkUpdated(workId, "owner", "Test", WorkStatus.Completed, 1, 1, "done"),
+            ct: Ct);
+
+        var result = await waitTask;
+        Assert.True(result.IsError != true, ExtractText(result));
+        Assert.Contains(workId, ExtractText(result), StringComparison.Ordinal);
+
+        var edge = Edge();
+        using var guestScope = Host.Services.CreateScope();
+        using var _ = edge.Enter(edge.App(GuestSurface.AppId, new Actor.Person("try-guest", "try-guest"), new BrainId(scope)));
+        Assert.Throws<UnauthorizedAccessException>(guestScope.ServiceProvider.GetRequiredService<ISignalWatch>);
     }
 
     private async Task<string> RaisePendingPlanAsync(string scope, string title)

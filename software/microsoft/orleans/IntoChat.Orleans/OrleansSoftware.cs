@@ -1,5 +1,6 @@
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.Host.Brains;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Runtime;
 using IntoChat.Invocation;
@@ -62,6 +63,7 @@ public sealed class OrleansSoftware : ISoftware
         services.TryAddSingleton<IHostBrainOpener, OrleansHostBrainOpener>();
         services.TryAddSingleton<IGrainSignalSink, OrleansGrainSignalSink>();
         services.TryAddSingleton<IGrainBrainResolver, OrleansGrainBrainResolver>();
+        services.Replace(ServiceDescriptor.Singleton<IIntoChatOSBrains, OrleansBrainProvider>());
         services.AddIntoChatOSValueTypeOrleansAotCodecs();
     }
 

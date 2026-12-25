@@ -28,7 +28,8 @@ public static class McpHosting
             sp.GetRequiredService<IEgress>(),
             allowStdio,
             sp.GetService<ISoftwareRegistry>(),
-            sp.GetServices<SoftwareDescriptor>()));
+            sp.GetServices<SoftwareDescriptor>(),
+            sp.GetService<McpVaultSecretResolver>()));
         services.TryAddSingleton<ISoftwareMcpToolProvider>(sp => sp.GetRequiredService<McpClientPool>());
         return services;
     }

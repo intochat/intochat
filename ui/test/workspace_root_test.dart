@@ -88,7 +88,7 @@ void main() {
     fixture.link.events.add(
       const NeuronSignal(
         source: 'brain-1/apps/assistant/surface',
-        type: 'FlutterViewChanged',
+        type: 'ViewChanged',
         publisher: 'brain-1/apps/assistant/surface',
         sequence: 0,
         payload: {},

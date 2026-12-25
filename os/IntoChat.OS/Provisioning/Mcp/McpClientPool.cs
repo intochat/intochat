@@ -13,12 +13,14 @@ public sealed class McpClientPool(
     IEgress egress,
     bool allowStdio = true,
     ISoftwareRegistry? registry = null,
-    IEnumerable<SoftwareDescriptor>? compiledDescriptors = null) : ISoftwareMcpToolProvider, IAsyncDisposable
+    IEnumerable<SoftwareDescriptor>? compiledDescriptors = null,
+    McpVaultSecretResolver? vaultSecretResolver = null) : ISoftwareMcpToolProvider, IAsyncDisposable
 {
     public const string HttpClientName = "IntoChat.Provisioning.Mcp";
 
     private readonly IEgress _egress = egress ?? throw new ArgumentNullException(nameof(egress));
     private readonly ISoftwareRegistry? _registry = registry;
+    private readonly McpVaultSecretResolver? _vaultSecretResolver = vaultSecretResolver;
     private readonly IReadOnlyDictionary<SoftwareId, SoftwareDescriptor> _compiled =
         (compiledDescriptors ?? [])
             .GroupBy(static d => d.Id)
@@ -59,7 +61,7 @@ public sealed class McpClientPool(
     {
         var descriptor = ResolveDescriptor(softwareId);
         var mcp = descriptor.Mcp ?? throw new InvalidOperationException($"Software '{softwareId}' has no MCP endpoint.");
-        var client = await GetOrConnectAsync(descriptor.Id.FullName, mcp, authHeaders, ct).ConfigureAwait(false);
+        var client = await GetOrConnectAsync(descriptor, mcp, authHeaders, ct).ConfigureAwait(false);
         var tools = await client.ListToolsAsync(cancellationToken: ct).ConfigureAwait(false);
         return
         [
@@ -80,7 +82,7 @@ public sealed class McpClientPool(
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
         var descriptor = ResolveDescriptor(softwareId);
         var mcp = descriptor.Mcp ?? throw new InvalidOperationException($"Software '{softwareId}' has no MCP endpoint.");
-        var client = await GetOrConnectAsync(descriptor.Id.FullName, mcp, authHeaders, ct).ConfigureAwait(false);
+        var client = await GetOrConnectAsync(descriptor, mcp, authHeaders, ct).ConfigureAwait(false);
 
         var args = ParseArguments(argumentsJson);
         var response = await client.CallToolAsync(toolName, args, cancellationToken: ct).ConfigureAwait(false);
@@ -101,7 +103,7 @@ public sealed class McpClientPool(
     {
         ArgumentNullException.ThrowIfNull(software);
         var mcp = software.Mcp ?? throw new InvalidOperationException($"Software '{software.Id}' has no MCP endpoint.");
-        var client = await GetOrConnectAsync(software.Id.FullName, mcp, authHeaders, ct).ConfigureAwait(false);
+        var client = await GetOrConnectAsync(software, mcp, authHeaders, ct).ConfigureAwait(false);
         var tools = await client.ListToolsAsync(cancellationToken: ct).ConfigureAwait(false);
         return allowedTools is null
             ? [.. tools]
@@ -164,30 +166,33 @@ public sealed class McpClientPool(
     }
 
     private async Task<McpClient> GetOrConnectAsync(
-        string key,
+        SoftwareDescriptor descriptor,
         SoftwareMcp mcp,
         IReadOnlyDictionary<string, string>? authHeaders,
         CancellationToken ct)
     {
+        var key = descriptor.Id.FullName;
         if (_clients.TryGetValue(key, out var existing)) { return existing; }
 
-        var transport = CreateTransport(key, mcp, authHeaders);
+        var transport = await CreateTransportAsync(key, mcp, authHeaders, descriptor.AllowedEgressSniHosts, ct).ConfigureAwait(false);
         var created = await McpClient.CreateAsync(transport, cancellationToken: ct).ConfigureAwait(false);
         if (_clients.TryAdd(key, created)) { return created; }
         await created.DisposeAsync().ConfigureAwait(false);
         return _clients[key];
     }
 
-    internal IClientTransport CreateTransport(
+    internal async Task<IClientTransport> CreateTransportAsync(
         string key,
         SoftwareMcp mcp,
-        IReadOnlyDictionary<string, string>? authHeaders) => mcp.Transport switch
+        IReadOnlyDictionary<string, string>? authHeaders,
+        IReadOnlyList<string>? allowedEgressSniHosts = null,
+        CancellationToken ct = default) => mcp.Transport switch
     {
         SoftwareMcpTransport.StreamableHttp or SoftwareMcpTransport.Sse => new HttpClientTransport(
             new HttpClientTransportOptions
             {
-                Endpoint = ValidateHttpEndpoint(mcp.CommandOrEndpoint),
-                AdditionalHeaders = authHeaders is null ? null : new Dictionary<string, string>(authHeaders, StringComparer.OrdinalIgnoreCase),
+                Endpoint = McpTransportSecurity.ValidateHttpEndpoint(mcp.CommandOrEndpoint, allowedEgressSniHosts, AllowStdio),
+                AdditionalHeaders = await McpTransportSecurity.ResolveAuthHeadersAsync(authHeaders, _vaultSecretResolver, ct).ConfigureAwait(false),
             },
             _egress.Client(HttpClientName),
             ownsHttpClient: true),
@@ -205,19 +210,6 @@ public sealed class McpClientPool(
 
         _ => throw new NotSupportedException($"Unsupported MCP transport '{mcp.Transport}'."),
     };
-
-    private static Uri ValidateHttpEndpoint(string url)
-    {
-        if (string.IsNullOrWhiteSpace(url)
-            || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
-            || uri.Scheme is not ("http" or "https")
-            || !string.IsNullOrEmpty(uri.UserInfo))
-        {
-            throw new ArgumentException("An MCP HTTP endpoint must be an absolute http(s) URL without credentials.", nameof(url));
-        }
-
-        return uri;
-    }
 
     public async ValueTask DisposeAsync()
     {

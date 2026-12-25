@@ -48,7 +48,7 @@ internal sealed record RelateQueryWireRequest(string? Cypher, Dictionary<string,
 [JsonSerializable(typeof(ConfirmationRequested[]))]
 [JsonSerializable(typeof(ConfirmationRequest))]
 [JsonSerializable(typeof(ConfirmationAnswer))]
-[JsonSerializable(typeof(ConfirmationDecisionResult))]
+[JsonSerializable(typeof(SignalWaitResult))]
 [JsonSerializable(typeof(ToolDescriptor))]
 [JsonSerializable(typeof(ToolDescriptor[]))]
 [JsonSerializable(typeof(ToolBlob))]
