@@ -3,7 +3,7 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.Identity;
+using IntoChat.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

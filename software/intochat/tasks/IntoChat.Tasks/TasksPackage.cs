@@ -1,6 +1,5 @@
 using IntoChat.Apps.Tasks;
 using IntoChat.Marketplace.Contracts;
-using IntoChat.Modules.Apps.Tasks;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,16 +1,16 @@
 using System.Collections.Concurrent;
 using IntoChat.Access;
 using IntoChat.Host.Brains;
-using IntoChat.Modules.AI.Calls.Application;
-using IntoChat.Modules.AI.Calls.Domain;
-using IntoChat.Modules.AI.Conversations;
-using IntoChat.Modules.AI.Voice;
-using IntoChat.Modules.Devices.Voice;
+using IntoChat.AI.Calls.Application;
+using IntoChat.AI.Calls.Domain;
+using IntoChat.AI.Conversations;
+using IntoChat.AI.Voice;
+using IntoChat.Devices.Voice;
 using IntoChat.Capabilities.Identity;
 using LiveKit.Rtc;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.AI.Calls.Infrastructure;
 
 internal sealed class LiveKitSessionRunner(
     InoLiveKitSessionHost host,

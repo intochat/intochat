@@ -1,11 +1,11 @@
 using System.Threading.Channels;
-using IntoChat.Modules.AI.Calls.Domain;
-using IntoChat.Modules.AI.Voice;
+using IntoChat.AI.Calls.Domain;
+using IntoChat.AI.Voice;
 using LiveKit.Rtc;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.AI.Calls.Infrastructure;
 
 internal sealed class LiveKitAudioEgressPipeline : ICallAudioOutput, ICallEventSink, IAsyncDisposable
 {

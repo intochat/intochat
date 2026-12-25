@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer, Alias("apps.public-profile-metadata")]
 public sealed record PublicProfileMetadata(

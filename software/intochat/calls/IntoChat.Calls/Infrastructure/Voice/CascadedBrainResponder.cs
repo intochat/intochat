@@ -1,13 +1,13 @@
 using System.Text;
 using System.Threading.Channels;
-using IntoChat.Modules.AI.Calls;
-using IntoChat.Modules.AI.Calls.Application;
-using IntoChat.Modules.AI.Calls.Domain;
-using IntoChat.Modules.AI.Calls.Infrastructure;
+using IntoChat.AI.Calls;
+using IntoChat.AI.Calls.Application;
+using IntoChat.AI.Calls.Domain;
+using IntoChat.AI.Calls.Infrastructure;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.AI.Voice;
+namespace IntoChat.AI.Voice;
 
 internal sealed class CascadedBrainResponder(
     string agentIdentity,

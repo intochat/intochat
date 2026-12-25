@@ -1,7 +1,7 @@
 using IntoChat.Chat;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static partial class ChatWorkspaceDomain
 {

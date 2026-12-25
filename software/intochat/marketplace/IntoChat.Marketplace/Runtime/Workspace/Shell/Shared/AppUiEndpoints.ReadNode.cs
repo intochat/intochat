@@ -3,7 +3,7 @@ using IntoChat.BrainHost.Runtime;
 using IntoChat.Confirmation;
 using IntoChat.Contracts;
 using IntoChat.Host.Kernel;
-using IntoChat.Modules.Apps.Debugger;
+using IntoChat.Apps.Debugger;
 using IntoChat.UI.Protocol.Screens;
 using IntoChat.UI.Protocol.Viewport;
 using IntoChat.UI.Protocol.Views;

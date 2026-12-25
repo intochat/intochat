@@ -4,7 +4,7 @@ using IntoChat.Apps.Settings;
 using IntoChat.Apps.Usage;
 using IntoChat.Apps.WorkspaceApps;
 using IntoChat.Marketplace.Contracts;
-using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.AI.Agents.Tools;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

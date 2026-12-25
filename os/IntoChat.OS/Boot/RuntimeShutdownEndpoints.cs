@@ -1,6 +1,6 @@
 using System.Net;
 using IntoChat.Boot.Contracts;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IntoChat.Kernel;

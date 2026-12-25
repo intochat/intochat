@@ -1,7 +1,7 @@
 using IntoChat.Capabilities.Http;
-using IntoChat.Modules.Plugins.ConnectorKit;
+using IntoChat.Plugins.ConnectorKit;
 
-namespace IntoChat.Modules.Web.Search;
+namespace IntoChat.Web.Search;
 
 internal sealed class SearxngSearch(HttpClient client, Uri baseUrl) : ISearchAdapter
 {

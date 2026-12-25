@@ -4,14 +4,14 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Http;
 using IntoChat.Confirmation;
-using IntoChat.Modules.Tools;
+using IntoChat.Tools;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 
-namespace IntoChat.Modules.Mcp;
+namespace IntoChat.Mcp;
 
 [Neuron(IMcpToolConnection.TypeName)]
 internal sealed partial class McpToolConnection : OsConnectionServiceBase<McpToolConnectionState>, IMcpToolConnection

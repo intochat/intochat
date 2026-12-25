@@ -3,7 +3,7 @@ using IntoChat.Graph;
 using Orleans.Concurrency;
 using Orleans.Metadata;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [Alias("apps.marketplace")]
 [DefaultGrainType("apps.marketplace")]

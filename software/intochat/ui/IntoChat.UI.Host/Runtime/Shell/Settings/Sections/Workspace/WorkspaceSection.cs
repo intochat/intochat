@@ -79,7 +79,7 @@ internal sealed class WorkspaceSection : ISettingsSection
         return rows;
     }
 
-    private static List<SettingsRowModel> BuildMembersRows(IntoChat.Modules.Apps.Friend[] roster, IReadOnlyList<string>[] memberRows)
+    private static List<SettingsRowModel> BuildMembersRows(IntoChat.Apps.Friend[] roster, IReadOnlyList<string>[] memberRows)
     {
         var rows = new List<SettingsRowModel>
         {

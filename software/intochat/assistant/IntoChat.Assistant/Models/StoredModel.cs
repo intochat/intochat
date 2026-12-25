@@ -1,6 +1,6 @@
-using IntoChat.Modules.Devices;
+using IntoChat.Devices;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 internal enum StoredModelKind
 {

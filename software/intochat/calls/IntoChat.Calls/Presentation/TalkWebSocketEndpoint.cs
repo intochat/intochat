@@ -3,14 +3,14 @@ using System.Net.WebSockets;
 using System.Text;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.AI.Calls.Infrastructure;
-using IntoChat.Modules.AI.Media;
-using IntoChat.Modules.AI.Voice;
+using IntoChat.AI.Calls.Infrastructure;
+using IntoChat.AI.Media;
+using IntoChat.AI.Voice;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.Modules.AI.Calls.Presentation;
+namespace IntoChat.AI.Calls.Presentation;
 
 internal static class TalkWebSocketEndpoint
 {

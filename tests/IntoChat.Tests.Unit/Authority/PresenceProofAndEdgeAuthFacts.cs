@@ -12,8 +12,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using DbIdentity = IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Authority;
+using IntoChat.Identity.Accounts;
+using IntoChat.Identity.Authority;
 using IntoChat.Boot.Contracts;
 
 namespace IntoChat.Tests.Unit.Authority;

@@ -3,7 +3,7 @@ using Aspire.Hosting.Azure;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Host.Configuration;
 using IntoChat.Assistant;
-using IntoChat.Modules.Web;
+using IntoChat.Web;
 using IntoChat.Provisioning.Software;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;

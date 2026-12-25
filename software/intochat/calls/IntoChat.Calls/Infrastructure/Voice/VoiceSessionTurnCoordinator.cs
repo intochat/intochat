@@ -1,10 +1,10 @@
-using IntoChat.Modules.AI.Calls.Domain;
-using IntoChat.Modules.AI.Calls.Infrastructure;
-using IntoChat.Modules.AI.Conversations;
+using IntoChat.AI.Calls.Domain;
+using IntoChat.AI.Calls.Infrastructure;
+using IntoChat.AI.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.AI.Voice;
+namespace IntoChat.AI.Voice;
 
 internal interface IVoiceTurnCallbacks
 {

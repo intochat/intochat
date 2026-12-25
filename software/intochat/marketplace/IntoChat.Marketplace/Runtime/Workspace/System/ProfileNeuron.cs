@@ -3,7 +3,7 @@ using IntoChat.UI;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 
 [GrainType("os.profile")]

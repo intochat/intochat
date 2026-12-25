@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 public sealed record EnrolledDevice(string MachineId, string Name, string KeyThumbprint, DateTimeOffset EnrolledAt, bool Revoked = false);
 

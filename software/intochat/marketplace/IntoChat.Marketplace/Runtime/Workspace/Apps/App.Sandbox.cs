@@ -3,11 +3,11 @@ using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Kernel;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using IntoChat.UI.Protocol;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed partial class App
 {
@@ -160,7 +160,7 @@ internal sealed partial class App
         var name = Name();
         var isUneditedShipped = BuiltInSoftware.Is(Describe(State, []), name);
         if (hosted is not null && isUneditedShipped && hosted.IsHostLoaded(name)) { return; }
-        if (IntoChat.Modules.AI.Agents.Tools.ScreenOperationsCatalog.IsRegisteredScreenType(typeName)) { return; }
+        if (IntoChat.AI.Agents.Tools.ScreenOperationsCatalog.IsRegisteredScreenType(typeName)) { return; }
         if (allowRetiredShipped && isUneditedShipped && hosted is not null && !hosted.IsHostLoaded(name) && !BuiltInSoftware.Roots.Contains(name))
         {
             logger.LogInformation("Skipping restore of retired shipped app {App}; compiled type '{Type}' is no longer hosted.", Key, typeName);

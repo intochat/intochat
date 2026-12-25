@@ -1,8 +1,8 @@
 using DigitalBrain;
 using IntoChat.Capabilities.Cas;
 using IntoChat.Memory;
-using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.RelateDb;
+using IntoChat.AI.Memory;
+using IntoChat.RelateDb;
 using Microsoft.Extensions.Options;
 using Xunit;
 

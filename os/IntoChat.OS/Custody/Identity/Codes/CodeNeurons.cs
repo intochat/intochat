@@ -2,11 +2,11 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Host;
-using IntoChat.Modules.Invites.Contracts;
+using IntoChat.Invites.Contracts;
 using IntoChat.Rules;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.Modules.Identity.Codes;
+namespace IntoChat.Identity.Codes;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(CodeIndexRecord))]

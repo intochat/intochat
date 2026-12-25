@@ -63,7 +63,7 @@ public sealed class QdrantAndLiveKitAppHostReferenceFacts
     public void UseProfile_OmitsArtCraftContainer_WhenUnconfigured()
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
-        _ = IntoChat.AppHost.AppHostProfiles.AddIntoChatOS(builder, "os", IntoChat.Modules.AI.Models.AIProfile.Local);
+        _ = IntoChat.AppHost.AppHostProfiles.AddIntoChatOS(builder, "os", IntoChat.AI.Models.AIProfile.Local);
 
         Assert.Empty(builder.Resources.OfType<ContainerResource>());
     }
@@ -73,7 +73,7 @@ public sealed class QdrantAndLiveKitAppHostReferenceFacts
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
         builder.Configuration["IntoChatOS:Software:artcraft:suite:Enabled"] = "true";
-        _ = IntoChat.AppHost.AppHostProfiles.AddIntoChatOS(builder, "os", IntoChat.Modules.AI.Models.AIProfile.Local);
+        _ = IntoChat.AppHost.AppHostProfiles.AddIntoChatOS(builder, "os", IntoChat.AI.Models.AIProfile.Local);
 
         Assert.Contains(builder.Resources.OfType<ContainerResource>(), static r => r.Name.EndsWith("artcraft-mcp", StringComparison.Ordinal));
     }

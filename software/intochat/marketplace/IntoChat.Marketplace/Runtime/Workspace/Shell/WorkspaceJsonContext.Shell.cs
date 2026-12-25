@@ -2,13 +2,13 @@ using IntoChat.UI;
 using System.Text.Json.Serialization;
 using IntoChat.Invocation;
 using IntoChat.Units;
-using IntoChat.Modules.Apps.Scripts;
-using IntoChat.Modules.Apps.Social;
+using IntoChat.Apps.Scripts;
+using IntoChat.Apps.Social;
 using IntoChat.UI.Protocol;
 using IntoChat.UI.Protocol.WebBrowser;
 using IntoChat.UI.Protocol.Workspace;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [JsonSerializable(typeof(WorkspaceErrorResponse))]
 [JsonSerializable(typeof(RuleViolationResponse))]

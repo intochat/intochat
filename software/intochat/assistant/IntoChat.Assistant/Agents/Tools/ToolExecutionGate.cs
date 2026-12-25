@@ -1,7 +1,7 @@
 using IntoChat.Capabilities.Cas;
 using IntoChat.Tools;
 
-namespace IntoChat.Modules.AI.Agents.Tools;
+namespace IntoChat.AI.Agents.Tools;
 
 public sealed class ToolExecutionGate : IToolExecutionGate
 {

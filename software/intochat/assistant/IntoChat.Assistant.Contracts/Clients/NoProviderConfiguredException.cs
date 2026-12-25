@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.AI;
+namespace IntoChat.AI;
 
 public sealed class NoProviderConfiguredException : InvalidOperationException
 {

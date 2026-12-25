@@ -5,7 +5,7 @@ using IntoChat.Host.Machine;
 using IntoChat.Rules;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Apps.Settings.Sections;
-using IntoChat.Modules.Devices;
+using IntoChat.Devices;
 using IntoChat.Capabilities.Connections;
 using IntoChat.UI;
 using Microsoft.Extensions.Configuration;

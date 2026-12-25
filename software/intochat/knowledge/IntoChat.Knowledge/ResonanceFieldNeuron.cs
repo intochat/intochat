@@ -1,9 +1,9 @@
 using IntoChat.Chat.Contracts;
 using IntoChat.Graph;
-using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.DevBox;
-using IntoChat.Modules.Behaviors;
+using IntoChat.AI.Memory;
+using IntoChat.AI.Resonance;
+using IntoChat.Apps.DevBox;
+using IntoChat.Behaviors;
 using IntoChat.Neurons;
 
 namespace IntoChat.Knowledge;

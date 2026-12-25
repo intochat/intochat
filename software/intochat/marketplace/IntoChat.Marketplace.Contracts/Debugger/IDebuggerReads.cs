@@ -1,7 +1,7 @@
 using IntoChat.Contracts;
-using IntoChat.Modules.Apps.Trace;
+using IntoChat.Apps.Trace;
 
-namespace IntoChat.Modules.Apps
+namespace IntoChat.Apps
 {
     public sealed record BrainTopologyNode(string Id, string Label, string Role)
     {
@@ -44,7 +44,7 @@ namespace IntoChat.Modules.Apps
     }
 }
 
-namespace IntoChat.Modules.Apps.Debugger
+namespace IntoChat.Apps.Debugger
 {
     [NeuronAlias("creator.reads"), DefaultNeuronType("creator.reads"), DefaultNeuronKey(DefaultKey)]
     public interface IDebuggerReads

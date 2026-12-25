@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Modules.Identity.Accounts;
+namespace IntoChat.Identity.Accounts;
 
 public static class IdentityAuthenticationHosting
 {

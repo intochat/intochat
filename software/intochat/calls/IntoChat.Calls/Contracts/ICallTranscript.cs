@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.AI.Calls;
+namespace IntoChat.AI.Calls;
 
 [NeuronAlias(ICallTranscript.Type), DefaultNeuronType(ICallTranscript.Type), DefaultNeuronKey(DefaultKey)]
 public interface ICallTranscript : Orleans.IGrainWithStringKey

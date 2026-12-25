@@ -1,7 +1,7 @@
 using IntoChat.UI;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed record PackageCompileResponse(
     bool Succeeded,

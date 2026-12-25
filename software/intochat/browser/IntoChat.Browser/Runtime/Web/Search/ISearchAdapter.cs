@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Web.Search;
+namespace IntoChat.Web.Search;
 
 internal interface ISearchAdapter
 {

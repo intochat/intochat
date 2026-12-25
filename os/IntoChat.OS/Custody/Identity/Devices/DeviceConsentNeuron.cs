@@ -1,9 +1,9 @@
 using IntoChat.Access;
 using IntoChat.Host;
-using IntoChat.Modules.Devices.Contracts;
+using IntoChat.Devices.Contracts;
 using IntoChat.Neurons;
 
-namespace IntoChat.Modules.Identity.Devices;
+namespace IntoChat.Identity.Devices;
 
 [OwnerSurface]
 [Neuron("identity.device-consent")]

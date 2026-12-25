@@ -4,15 +4,15 @@ using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Host.Kernel;
 using IntoChat.Host.Primitives;
 using IntoChat.Marketplace;
-using IntoChat.Modules.Apps.Rules;
-using IntoChat.Modules.Apps.Signals;
+using IntoChat.Apps.Rules;
+using IntoChat.Apps.Signals;
 using IntoChat.Units;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GrainType(AppGrainType.Name)]
 internal sealed partial class App(

@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.Modules.AI.Attachments;
+namespace IntoChat.AI.Attachments;
 
 internal static class AttachmentMagicBytes
 {

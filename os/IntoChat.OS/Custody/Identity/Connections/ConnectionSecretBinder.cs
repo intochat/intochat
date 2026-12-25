@@ -3,7 +3,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Secrets;
 
-namespace IntoChat.Modules.Identity.Connections;
+namespace IntoChat.Identity.Connections;
 
 internal sealed class ConnectionSecretBinder(
     AuthorityNeurons neurons,

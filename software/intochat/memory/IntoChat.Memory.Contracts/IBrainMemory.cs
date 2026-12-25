@@ -2,7 +2,7 @@ using System.ComponentModel;
 using IntoChat.Access;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.AI.Memory;
+namespace IntoChat.AI.Memory;
 
 [GenerateSerializer, Alias("ai.brain-memory.turn-pack")]
 public sealed record BrainMemoryTurnPack(

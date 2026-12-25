@@ -126,7 +126,7 @@ internal static partial class AppUiEndpoints
                 && screenId.Key.Split('/') is ["apps", var appSlug, ..]
                 && HostAppRef.TryOf(new BrainId(scope), appSlug, out var appRef))
             {
-                await IntoChat.Modules.Apps.AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key).WaitAsync(ct);
+                await IntoChat.Apps.AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key).WaitAsync(ct);
             }
             return OkJson(new ActDeliveredResponse(true), WorkspaceJsonContext.Default.ActDeliveredResponse);
         }

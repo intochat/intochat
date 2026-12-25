@@ -2,15 +2,15 @@ using System.Security.Claims;
 using IntoChat.Access;
 using IntoChat.Boot.Contracts;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Edge;
+using IntoChat.Identity.Authority;
+using IntoChat.Identity.Edge;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Modules.Identity.Accounts;
+namespace IntoChat.Identity.Accounts;
 
 public static partial class AccountSession
 {

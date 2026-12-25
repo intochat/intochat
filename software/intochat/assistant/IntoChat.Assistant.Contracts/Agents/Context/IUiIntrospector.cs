@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.AI.Agents.Context;
+namespace IntoChat.AI.Agents.Context;
 
 [GenerateSerializer, Alias("ui.introspector.screen-node")]
 public sealed record UiScreenNode([property: Id(0)] string Key, [property: Id(1)] string Kind, [property: Id(2)] string Label, [property: Id(3)] string? Value = null);

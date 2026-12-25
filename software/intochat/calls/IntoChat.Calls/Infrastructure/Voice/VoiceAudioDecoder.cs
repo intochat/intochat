@@ -5,7 +5,7 @@ using Microsoft.Extensions.AI;
 using NAudio.Wave;
 using NLayer;
 
-namespace IntoChat.Modules.AI.Voice;
+namespace IntoChat.AI.Voice;
 
 internal static class VoiceAudioDecoder
 {

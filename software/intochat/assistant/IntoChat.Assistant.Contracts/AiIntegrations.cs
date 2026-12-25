@@ -1,7 +1,7 @@
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.AI;
+namespace IntoChat.AI;
 
 public static class AiIntegrations
 {

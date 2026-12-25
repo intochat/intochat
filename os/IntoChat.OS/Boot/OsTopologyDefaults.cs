@@ -2,7 +2,7 @@ using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Memory;
 
-namespace IntoChat.Modules.Configuration;
+namespace IntoChat.Configuration;
 
 public static class OsTopologyDefaults
 {

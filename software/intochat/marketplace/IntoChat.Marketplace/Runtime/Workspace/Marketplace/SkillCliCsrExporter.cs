@@ -1,10 +1,10 @@
 using IntoChat.Host.Custody;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Strategies;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static class SkillCliCsrExporter
 {

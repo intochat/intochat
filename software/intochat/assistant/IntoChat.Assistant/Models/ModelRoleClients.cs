@@ -1,8 +1,8 @@
-using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Inference;
+using IntoChat.AI.Agents;
+using IntoChat.AI.Inference;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 public sealed class ModelRoleClients(
     ModelClientFactory factory,

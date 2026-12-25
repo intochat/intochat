@@ -1,5 +1,5 @@
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 [GenerateSerializer, Alias("devices.device-state")]
 internal sealed record DeviceState

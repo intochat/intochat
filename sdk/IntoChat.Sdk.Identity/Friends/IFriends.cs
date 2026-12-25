@@ -4,7 +4,7 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer, Alias("friends.friend")]
 public sealed record Friend(

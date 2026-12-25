@@ -1,7 +1,7 @@
 using IntoChat.Contracts;
 using IntoChat.Signals;
 
-namespace IntoChat.Modules.AI;
+namespace IntoChat.AI;
 
 [NeuronAlias("ino.work-radar"), DefaultNeuronType("ino.work-radar"), DefaultNeuronKey(DefaultKey)]
 public interface IWorkRadar

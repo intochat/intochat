@@ -61,7 +61,7 @@ public static class ShippedSkillCatalog
         }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException)
         {
-            Trace.TraceWarning($"[ShippedSkillCatalog] Skipping invalid seed '{seedFile}': {ex.Message}");
+            System.Diagnostics.Trace.TraceWarning($"[ShippedSkillCatalog] Skipping invalid seed '{seedFile}': {ex.Message}");
         }
     }
 
@@ -81,7 +81,7 @@ public static class ShippedSkillCatalog
             }
             catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException)
             {
-                Trace.TraceWarning($"[ShippedSkillCatalog] Skipping skill directory '{dir}': {ex.Message}");
+                System.Diagnostics.Trace.TraceWarning($"[ShippedSkillCatalog] Skipping skill directory '{dir}': {ex.Message}");
             }
         }
     }
@@ -137,7 +137,7 @@ public static class ShippedSkillCatalog
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException)
             {
-                Trace.TraceWarning($"[ShippedSkillCatalog] Skipping failed shipped skill bundle: {ex.GetType().Name}: {ex.Message}");
+                System.Diagnostics.Trace.TraceWarning($"[ShippedSkillCatalog] Skipping failed shipped skill bundle: {ex.GetType().Name}: {ex.Message}");
             }
         }
 

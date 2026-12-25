@@ -3,7 +3,7 @@ using System.Reflection;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Access;
 
-namespace IntoChat.Modules.Identity.Hosting;
+namespace IntoChat.Identity.Hosting;
 
 public sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient) : IIncomingGrainCallFilter
 {

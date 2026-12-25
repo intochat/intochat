@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using IntoChat.UI;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer]
 public sealed record SoftwareScreenSpec(

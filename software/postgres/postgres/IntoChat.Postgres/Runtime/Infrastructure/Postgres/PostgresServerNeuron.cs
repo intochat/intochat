@@ -1,9 +1,9 @@
-﻿using IntoChat.Capabilities.Connections;
-using IntoChat.Modules.Postgres.Tables;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Postgres.Tables;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Postgres;
+namespace IntoChat.Postgres;
 
 [GenerateSerializer, Alias("postgres.connection-state")]
 internal sealed record PostgresConnectionState : ConnectionState;

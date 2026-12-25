@@ -12,7 +12,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using IntoChat.Boot.Contracts;
 
 namespace IntoChat.Tests.Unit.Authority;

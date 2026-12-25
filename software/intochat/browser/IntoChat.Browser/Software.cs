@@ -1,6 +1,6 @@
 using IntoChat.Capabilities.Http;
-using IntoChat.Modules.Web;
-using IntoChat.Modules.Web.Search;
+using IntoChat.Web;
+using IntoChat.Web.Search;
 using IntoChat.Secrets;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;

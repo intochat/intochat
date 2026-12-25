@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Tools.Tests.Unit;
+namespace IntoChat.Tools.Tests.Unit;
 
 public sealed class ToolSourcesFacts
 {

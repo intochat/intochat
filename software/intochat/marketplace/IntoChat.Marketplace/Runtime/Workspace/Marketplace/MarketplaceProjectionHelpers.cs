@@ -1,6 +1,6 @@
 using IntoChat.Apps.Marketplace;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static class MarketplaceProjectionHelpers
 {

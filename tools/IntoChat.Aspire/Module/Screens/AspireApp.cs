@@ -1,5 +1,5 @@
 using IntoChat.Access;
-using IntoChat.Modules.Apps;
+using IntoChat.Apps;
 using IntoChat.Neurons;
 using IntoChat.UI;
 using Microsoft.Extensions.Configuration;

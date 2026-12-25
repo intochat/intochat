@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using IntoChat.Confirmation;
-using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Apps.Approvals;
 using IntoChat.Units;
 using IntoChat.UI.Protocol.Views;
 using Microsoft.Extensions.Logging;

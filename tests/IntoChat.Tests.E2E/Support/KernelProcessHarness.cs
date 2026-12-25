@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using IntoChat.Testing.Orleans;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using IntoChat.Boot.Contracts;
 
 namespace IntoChat.Tests.Support;

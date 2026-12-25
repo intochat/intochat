@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
 using IntoChat.Access;
-using IntoChat.Modules.AI.Calls.Domain;
-using IntoChat.Modules.AI.Voice;
+using IntoChat.AI.Calls.Domain;
+using IntoChat.AI.Voice;
 using IntoChat.Capabilities.Identity;
 using LiveKit.Rtc;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.AI.Calls.Infrastructure;
 
 internal sealed class LiveKitRoomParticipantTracker
 {

@@ -1,10 +1,10 @@
-using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.AI.Calls.Domain;
 using IntoChat.UI;
 using Orleans;
 using Orleans.Concurrency;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.AI.Calls.Infrastructure;
 
 [GenerateSerializer, Alias("calls.transcript-state")]
 internal sealed record CallTranscriptState

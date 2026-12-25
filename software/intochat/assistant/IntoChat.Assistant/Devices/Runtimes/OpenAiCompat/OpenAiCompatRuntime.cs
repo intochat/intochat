@@ -1,14 +1,14 @@
 using System.ClientModel;
 using System.Runtime.CompilerServices;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Devices.Runtimes;
-using IntoChat.Modules.Devices.Runtimes.OpenAiCompat;
+using IntoChat.AI.Models;
+using IntoChat.Devices.Runtimes;
+using IntoChat.Devices.Runtimes.OpenAiCompat;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenAI;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 internal sealed partial class OpenAiCompatRuntime : ILocalRuntime, IDisposable
 {

@@ -1,7 +1,7 @@
 using IntoChat.Chat.Contracts;
 using IntoChat.Chat;
 
-namespace IntoChat.Modules.AI.Voice;
+namespace IntoChat.AI.Voice;
 
 internal sealed class CallRecord(TimeProvider? clock = null)
 {

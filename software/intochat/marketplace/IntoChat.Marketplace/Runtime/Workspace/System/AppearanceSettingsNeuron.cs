@@ -1,7 +1,7 @@
 using IntoChat.Invocation;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [Neuron("os.appearance", Stateless = true)]
 internal sealed class AppearanceSettingsNeuron(

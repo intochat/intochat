@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public sealed record AppearancePreferences(
     ThemeMode Mode,

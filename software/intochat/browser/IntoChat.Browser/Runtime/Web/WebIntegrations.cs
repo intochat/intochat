@@ -1,6 +1,6 @@
 using IntoChat.Capabilities.Connections.Connectors;
 
-namespace IntoChat.Modules.Web;
+namespace IntoChat.Web;
 
 internal static class WebIntegrations
 {

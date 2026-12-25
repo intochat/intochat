@@ -5,7 +5,7 @@ using IntoChat.UI;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.AI.Conversations;
+namespace IntoChat.AI.Conversations;
 
 [GenerateSerializer, Alias("chat.conversation-grain-state")]
 internal sealed record ConversationGrainState

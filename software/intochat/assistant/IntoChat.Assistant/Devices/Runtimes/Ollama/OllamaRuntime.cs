@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Devices.Runtimes;
-using IntoChat.Modules.Devices.Runtimes.Ollama;
+using IntoChat.AI.Models;
+using IntoChat.Devices.Runtimes;
+using IntoChat.Devices.Runtimes.Ollama;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -9,7 +9,7 @@ using OllamaSharp;
 using OllamaSharp.Models;
 using OllamaSharp.Models.Exceptions;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 public sealed partial class OllamaRuntime : ILocalRuntime, IDisposable
 {

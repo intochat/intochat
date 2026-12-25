@@ -1,6 +1,6 @@
-using IntoChat.Modules.AI.Memory;
+using IntoChat.AI.Memory;
 
-namespace IntoChat.Modules.AI.Agents;
+namespace IntoChat.AI.Agents;
 
 public static class UniversalAgentCapabilities
 {
@@ -13,7 +13,7 @@ public static class UniversalAgentCapabilities
 
     public static string[] SpecialistContexts(string appId)
     {
-        var normalized = IntoChat.Modules.AI.Memory.MemoryScope.Agent(appId).Owner;
+        var normalized = IntoChat.AI.Memory.MemoryScope.Agent(appId).Owner;
         return [.. SharedContextNames.Select(static name => "context/" + name), .. OwnContextNames.Select(name => $"context/bots/{normalized}/context/{name}")];
     }
 

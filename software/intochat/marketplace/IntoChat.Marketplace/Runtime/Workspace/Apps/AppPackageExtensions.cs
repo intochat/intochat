@@ -3,7 +3,7 @@ using IntoChat.Invocation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static partial class AppPackageExtensions
 {

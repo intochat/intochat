@@ -1,6 +1,6 @@
 using IntoChat.Capabilities;
 using IntoChat.Knowledge.Contracts;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

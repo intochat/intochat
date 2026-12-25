@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Contracts;
-using IntoChat.Modules.Invites.Contracts;
+using IntoChat.Invites.Contracts;
 
-namespace IntoChat.Modules.Identity.Codes;
+namespace IntoChat.Identity.Codes;
 
 [NeuronAlias("circles.invite-key"), DefaultNeuronType("circles.invite-key"), Internal]
 internal interface ICodeKey

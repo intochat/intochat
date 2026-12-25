@@ -2,7 +2,7 @@ using System.ComponentModel;
 using IntoChat.Contracts;
 using IntoChat.Signals;
 
-namespace IntoChat.Modules.Apps.DevBox;
+namespace IntoChat.Apps.DevBox;
 
 [NeuronAlias("ino.workbench"), DefaultNeuronType("ino.workbench"), DefaultNeuronKey(DefaultKey)]
 [Description("Owner-only software engineering workbench for Ino: isolated git worktrees with remote branch push, Passenger IDE MCP codebase analysis, Dart/Flutter analysis, and Windows FigCraft design sync.")]

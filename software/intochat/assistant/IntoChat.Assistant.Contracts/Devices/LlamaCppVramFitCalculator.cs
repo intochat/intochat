@@ -1,7 +1,7 @@
 using System.Globalization;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.Devices.Runtimes.LlamaCpp;
+namespace IntoChat.Devices.Runtimes.LlamaCpp;
 
 public sealed record LlamaCppVramFitVerdict(
     ModelId ModelId,
@@ -141,21 +141,21 @@ public static class HardwareReadinessTierEvaluator
         var vram = LlamaCppVramFitCalculator.ResolveAvailableVramBytes(hardware);
         if ((isMetal && hardware.RamBytes >= 48L * GiB) || (!isMetal && vram >= 32L * GiB))
         {
-            return new("Local Heavy", KnownModels.MuseGlimmer15.Id.Value, Fit.Good, 1_048_576, "32 GB+ VRAM / 48 GB+ unified memory · Full 1M local flagship ready.");
+            return new("Local Heavy", KnownModels.MuseGlimmer15.Id.Value, Fit.Good, 1_048_576, "32 GB+ VRAM / 48 GB+ unified memory ï¿½ Full 1M local flagship ready.");
         }
 
         if ((isMetal && hardware.RamBytes >= 32L * GiB) || (!isMetal && vram >= 24L * GiB))
         {
-            return new("Hybrid", KnownModels.MuseGlimmer15.Id.Value, Fit.Good, 524_288, "24 GB VRAM / 32 GB unified memory · 256K–512K q8_0 KV fit; cloud optional for 1M.");
+            return new("Hybrid", KnownModels.MuseGlimmer15.Id.Value, Fit.Good, 524_288, "24 GB VRAM / 32 GB unified memory ï¿½ 256Kï¿½512K q8_0 KV fit; cloud optional for 1M.");
         }
 
         if ((isMetal && hardware.RamBytes >= 16L * GiB) || (!isMetal && vram >= 12L * GiB))
         {
-            return new("Hybrid", KnownModels.Qwen25Coder14BUncensored.Id.Value, Fit.Good, 32_768, "12–16 GB VRAM · 14B–15B local models fit cleanly; 30B runs with CPU spill.");
+            return new("Hybrid", KnownModels.Qwen25Coder14BUncensored.Id.Value, Fit.Good, 32_768, "12ï¿½16 GB VRAM ï¿½ 14Bï¿½15B local models fit cleanly; 30B runs with CPU spill.");
         }
 
         var smallFit = FitRule.Of(KnownModels.Qwen35, hardware);
-        return new("Cloud Offload", KnownModels.Qwen35.Id.Value, smallFit, 16_384, "Low VRAM / thin-client profile · Route heavy tasks to Cloud or CLI subscription.");
+        return new("Cloud Offload", KnownModels.Qwen35.Id.Value, smallFit, 16_384, "Low VRAM / thin-client profile ï¿½ Route heavy tasks to Cloud or CLI subscription.");
     }
 
     public static Fit EvaluateModelFit(ModelCard card, Hardware hardware)

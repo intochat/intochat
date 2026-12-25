@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Invocation;
-using IntoChat.Modules.Invites.Contracts;
+using IntoChat.Invites.Contracts;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed partial class FriendsNeuron
 {

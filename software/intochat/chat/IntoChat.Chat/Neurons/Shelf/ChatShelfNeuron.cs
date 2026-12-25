@@ -1,13 +1,13 @@
 using IntoChat.Chat;
 using IntoChat.Chat.Contracts;
 using IntoChat.Invocation;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer, Alias("chat.shelf-state")]
 internal sealed record ChatShelfState

@@ -1,7 +1,7 @@
 using IntoChat.Capabilities;
-using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Agents.Tools;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Agents;
+using IntoChat.AI.Agents.Tools;
+using IntoChat.AI.Models;
 using IntoChat.Settings;
 using IntoChat.Tools;
 using Microsoft.Extensions.Configuration;
@@ -52,7 +52,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.TryAddSingleton(TimeProvider.System);
-        services.Configure<IntoChat.Modules.Devices.DevicesOptions>(
+        services.Configure<IntoChat.Devices.DevicesOptions>(
             configuration.GetSection($"{SoftwareConfiguration.Section(PackageId)}:Devices"));
         services.TryAddSingleton<CliToolDiscovery>();
         services.TryAddSingleton<ICliProcessRunner, SystemCliProcessRunner>();

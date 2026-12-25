@@ -1,12 +1,12 @@
 using IntoChat.Access;
 using IntoChat.Host.Brains;
-using IntoChat.Modules.AI.Calls;
-using IntoChat.Modules.AI.Calls.Domain;
-using IntoChat.Modules.AI.Conversations;
+using IntoChat.AI.Calls;
+using IntoChat.AI.Calls.Domain;
+using IntoChat.AI.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.AI.Conversations
+namespace IntoChat.AI.Conversations
 {
     internal sealed record ConversationToolEvent(string Id, string Name, string Status, string? Label = null);
 
@@ -49,7 +49,7 @@ namespace IntoChat.Modules.AI.Conversations
     }
 }
 
-namespace IntoChat.Modules.AI.Voice
+namespace IntoChat.AI.Voice
 {
     internal interface IInterruptibleRealtimeSession
     {

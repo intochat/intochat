@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace IntoChat.Modules.AI;
+namespace IntoChat.AI;
 
 internal static class AiToolArgumentsJson
 {

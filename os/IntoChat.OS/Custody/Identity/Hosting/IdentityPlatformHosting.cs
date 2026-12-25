@@ -1,13 +1,13 @@
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
-namespace IntoChat.Modules.Identity.Hosting;
+namespace IntoChat.Identity.Hosting;
 
 internal sealed class IdentityBrainMembership(IIdentityClient identity) : Host.Brains.IBrainMembership
 {

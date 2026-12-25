@@ -3,14 +3,14 @@ using System.Text;
 using IntoChat.Access;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Http;
-using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.AI.Agents.Tools;
 using ArtCraft.Suite;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static partial class ArtCraftWebEndpoints
 {

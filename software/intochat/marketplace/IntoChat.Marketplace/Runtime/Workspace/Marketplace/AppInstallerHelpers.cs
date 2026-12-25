@@ -5,7 +5,7 @@ using IntoChat.Host.Orleans;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 using Idn = IntoChat.Capabilities.Identity;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static class AppInstallerHelpers
 {

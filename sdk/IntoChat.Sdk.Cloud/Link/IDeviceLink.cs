@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Devices.Link;
+namespace IntoChat.Devices.Link;
 
 [NeuronAlias("devices.link"), DefaultNeuronType("devices.link")]
 public interface IDeviceLink

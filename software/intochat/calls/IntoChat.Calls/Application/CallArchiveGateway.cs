@@ -1,6 +1,6 @@
 using IntoChat.Access;
 
-namespace IntoChat.Modules.AI.Calls.Application;
+namespace IntoChat.AI.Calls.Application;
 
 internal sealed class CallArchiveGateway(
     INeuronProxies brains,

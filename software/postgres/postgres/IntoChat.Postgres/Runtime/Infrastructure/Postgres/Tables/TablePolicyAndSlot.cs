@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,7 +9,7 @@ using IntoChat.Neurons;
 using IntoChat.Units;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Modules.Postgres.Tables;
+namespace IntoChat.Postgres.Tables;
 
 internal static class TablePolicy
 {

@@ -1,10 +1,10 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using Ambystech.Relate;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.RelateDb;
+namespace IntoChat.RelateDb;
 
 internal sealed partial class RelateCheckpointSync(
     BlobClient? checkpointBlob,

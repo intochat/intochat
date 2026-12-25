@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 using IntoChat.Contracts;
 using Orleans;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer, Alias("os.profile.embedded-app")]
 public sealed record PostEmbeddedApp(

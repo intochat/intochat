@@ -1,6 +1,6 @@
 using System.Net.Http.Headers;
 
-namespace IntoChat.Modules.AI.Attachments;
+namespace IntoChat.AI.Attachments;
 
 internal sealed record ValidatedAttachment(
     string Kind,

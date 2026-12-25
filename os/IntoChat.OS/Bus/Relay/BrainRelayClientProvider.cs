@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Invocation;
-using IntoChat.Modules.Devices.Link;
+using IntoChat.Devices.Link;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 

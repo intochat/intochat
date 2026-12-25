@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using IntoChat.Graph;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 
 namespace IntoChat.Knowledge;
 

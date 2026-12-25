@@ -1,6 +1,6 @@
-using IntoChat.Modules.AI.Inference;
+using IntoChat.AI.Inference;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 public interface IModelInference
 {

@@ -1,6 +1,6 @@
 using IntoChat.Kernel;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static class InstalledApps
 {

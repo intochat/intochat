@@ -5,7 +5,7 @@ using IntoChat.Capabilities.Secrets;
 using IntoChat.Cryptography;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Vault;
-using IntoChat.Modules.Devices.Link;
+using IntoChat.Devices.Link;
 
 namespace IntoChat.Tests.Unit.Custody;
 

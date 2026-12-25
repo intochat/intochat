@@ -5,7 +5,7 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Modules.Identity.Accounts;
+namespace IntoChat.Identity.Accounts;
 
 public static partial class AccountSession
 {

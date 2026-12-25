@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 using IntoChat.Chat.Contracts;
-using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Agents;
+using IntoChat.AI.Models;
+using IntoChat.AI.Resonance;
 using IntoChat.UI;
 
 namespace IntoChat.Chat
@@ -117,7 +117,7 @@ internal static class InoAssistantDefinition
     public const string DefaultAgentId = "ino";
     public const string DefaultHandle = "ino";
 
-    public static AgentDefinition For(IntoChat.Modules.Apps.UserSettingsState? settings, ModelId? explicitModel = null)
+    public static AgentDefinition For(IntoChat.Apps.UserSettingsState? settings, ModelId? explicitModel = null)
     {
         _ = settings;
         _ = explicitModel;
@@ -131,7 +131,7 @@ internal static class InoAssistantDefinition
 }
 }
 
-namespace IntoChat.Modules.AI.Attachments
+namespace IntoChat.AI.Attachments
 {
     using IntoChat.Chat.Contracts;
 

@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Apps.Signals;
+namespace IntoChat.Apps.Signals;
 
 [IntoChat.Signal("apps.presentation-changed")]
 [IntoChat.EphemeralSignal]

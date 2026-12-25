@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 using FoundryRequest = Microsoft.AI.Foundry.Local.Request;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
-namespace IntoChat.Modules.Devices.Runtimes.FoundryLocal;
+namespace IntoChat.Devices.Runtimes.FoundryLocal;
 
 internal sealed partial class FoundryLocalAudioModel(string modelId, ILogger logger)
 {

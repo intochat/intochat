@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer, Alias("apps.marketplace-listing")]
 public sealed record MarketplaceListing(

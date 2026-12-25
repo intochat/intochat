@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Devices.Link;
+namespace IntoChat.Devices.Link;
 
 internal readonly record struct RemoteSynapseFrame(string PayloadJson, bool Done);
 

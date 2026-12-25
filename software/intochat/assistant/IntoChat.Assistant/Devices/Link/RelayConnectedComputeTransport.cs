@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Modules.Devices.Link;
+namespace IntoChat.Devices.Link;
 
 internal sealed class RelayConnectedComputeTransport(
     ICloudBrainRelayClient relay,

@@ -1,9 +1,9 @@
 using IntoChat.Host.Configuration;
 using IntoChat.Assistant;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Devices;
-using IntoChat.Modules.Mcp;
-using IntoChat.Modules.Web;
+using IntoChat.AI.Models;
+using IntoChat.Devices;
+using IntoChat.Mcp;
+using IntoChat.Web;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;

@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using IntoChat.Modules.Mcp;
-using IntoChat.Modules.Tools;
+using IntoChat.Mcp;
+using IntoChat.Tools;
 
-namespace IntoChat.Modules.Plugins;
+namespace IntoChat.Plugins;
 
 internal sealed record McpSeedPayloadWire(
     [property: JsonPropertyName("url")] string? Url,

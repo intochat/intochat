@@ -1,11 +1,11 @@
 using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Http;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using OllamaSharp;
 using OllamaSharp.Models;
 using OllamaSharp.Models.Exceptions;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 public sealed partial class OllamaRuntime
 {

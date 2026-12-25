@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
-using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Devices;
-using IntoChat.Modules.Devices.Runtimes;
+using IntoChat.AI.Agents;
+using IntoChat.AI.Models;
+using IntoChat.Devices;
+using IntoChat.Devices.Runtimes;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Xunit;

@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.AI.SystemOne;
+namespace IntoChat.AI.SystemOne;
 
 internal static class ConversationRoutingPolicy
 {

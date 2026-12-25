@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 

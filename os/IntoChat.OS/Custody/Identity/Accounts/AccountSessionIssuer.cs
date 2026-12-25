@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Identity.Accounts;
+namespace IntoChat.Identity.Accounts;
 
 internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<AccountSessionIssuer> logger, TimeProvider? clock = null) : ISessionIssuer
 {

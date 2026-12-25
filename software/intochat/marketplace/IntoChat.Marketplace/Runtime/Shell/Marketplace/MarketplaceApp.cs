@@ -1,9 +1,9 @@
 using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Mesh;
-using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.Scripts;
+using IntoChat.AI.Decisions;
+using IntoChat.AI.Resonance;
+using IntoChat.Apps.Scripts;
 using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

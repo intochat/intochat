@@ -1,9 +1,9 @@
-﻿using IntoChat.Access;
+using IntoChat.Access;
 using IntoChat.Contracts;
 using Microsoft.Extensions.Options;
 using Orleans.Concurrency;
 
-namespace IntoChat.Modules.Postgres.Tables;
+namespace IntoChat.Postgres.Tables;
 
 internal enum TablePlacementKind { Shared, BrainDatabase, Connection }
 

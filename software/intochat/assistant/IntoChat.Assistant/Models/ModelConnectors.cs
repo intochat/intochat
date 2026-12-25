@@ -1,9 +1,9 @@
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Modules.AI.Connections;
-using IntoChat.Modules.AI.Media;
-using IntoChat.Modules.AI.Models.Signals;
+using IntoChat.AI.Connections;
+using IntoChat.AI.Media;
+using IntoChat.AI.Models.Signals;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 internal static class ModelConnectors
 {

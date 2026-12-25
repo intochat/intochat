@@ -3,7 +3,7 @@ using Orleans;
 using Orleans.Concurrency;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.AI.Calls.Infrastructure;
 
 [GenerateSerializer, Alias("calls.archive-state")]
 internal sealed record CallArchiveState

@@ -1,6 +1,6 @@
-using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.AI.Agents.Context;
 
-namespace IntoChat.Modules.AI.Agents;
+namespace IntoChat.AI.Agents;
 
 internal static class AgentTurnHelpers
 {

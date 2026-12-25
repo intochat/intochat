@@ -1,7 +1,7 @@
 using IntoChat.UI;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed record StudioDocumentUpdatedWire(
     [property: JsonPropertyName("brain")] string Brain,

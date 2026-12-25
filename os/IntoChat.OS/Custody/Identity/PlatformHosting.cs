@@ -6,15 +6,15 @@ using IntoChat.Host.Http.OAuth;
 using IntoChat.Host.Modules;
 using IntoChat.Host.Http;
 using IntoChat.Invocation;
-using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Codes;
-using IntoChat.Modules.Identity.Connections;
+using IntoChat.Identity.Accounts;
+using IntoChat.Identity.Authority;
+using IntoChat.Identity.Codes;
+using IntoChat.Identity.Connections;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Invites.Contracts;
-using IntoChat.Modules.Identity.Directory;
-using IntoChat.Modules.Identity.Hosting;
-using IntoChat.Modules.Identity.Keys;
+using IntoChat.Invites.Contracts;
+using IntoChat.Identity.Directory;
+using IntoChat.Identity.Hosting;
+using IntoChat.Identity.Keys;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Vault;
 using Microsoft.AspNetCore.Routing;
@@ -22,7 +22,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.Modules.Identity;
+namespace IntoChat.Identity;
 
 public static class PlatformHosting
 {

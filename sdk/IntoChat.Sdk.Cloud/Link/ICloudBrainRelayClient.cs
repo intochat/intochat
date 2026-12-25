@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Devices.Link;
+namespace IntoChat.Devices.Link;
 
 public interface ICloudBrainRelayClient
 {

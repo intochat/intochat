@@ -4,7 +4,7 @@ using IntoChat.UI;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Apps.Social;
+namespace IntoChat.Apps.Social;
 
 
 [GrainType(PostsType)]

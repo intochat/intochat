@@ -1,9 +1,9 @@
-using IntoChat.Modules.AI.Calls.Application;
-using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.AI.Calls.Application;
+using IntoChat.AI.Calls.Domain;
 using LiveKit.Rtc;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.AI.Calls.Infrastructure;
 
 internal sealed partial class LiveKitTranscriptWriter(
     ICallTranscript durable,

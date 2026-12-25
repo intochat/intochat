@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using IntoChat.Graph;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 
 namespace IntoChat.Knowledge;
 

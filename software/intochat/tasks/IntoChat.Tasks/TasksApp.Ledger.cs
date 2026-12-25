@@ -1,8 +1,8 @@
 using IntoChat.Confirmation;
 using IntoChat.Rules;
-using IntoChat.Modules.Apps.Approvals;
-using IntoChat.Modules.Apps.Scripts;
-using IntoChat.Modules.Apps.Tasks;
+using IntoChat.Apps.Approvals;
+using IntoChat.Apps.Scripts;
+using IntoChat.Apps.Tasks;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Tasks;

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 [JsonSerializable(typeof(RuntimeId))]
 [JsonSerializable(typeof(InstallProgress))]

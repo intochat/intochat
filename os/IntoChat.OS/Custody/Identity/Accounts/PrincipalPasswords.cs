@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.External;
+using IntoChat.Identity.External;
 using Microsoft.AspNetCore.Identity;
 
-namespace IntoChat.Modules.Identity.Accounts;
+namespace IntoChat.Identity.Accounts;
 
 internal sealed partial class PrincipalPasswords(IIdentityClient identity, BrainBirths births, AuthorityNeurons neurons)
 {

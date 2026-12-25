@@ -1,8 +1,8 @@
 using IntoChat.Access;
-using IntoChat.Modules.Apps.Rules;
+using IntoChat.Apps.Rules;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed partial class App
 {

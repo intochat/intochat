@@ -27,9 +27,9 @@ public sealed class AuthorityMetadataParityFacts
         typeof(IntoChat.Capabilities.Identity.IServiceAssertionSigner),
         typeof(IntoChat.Capabilities.Connections.IConnectionSecretBinder),
         typeof(IntoChat.Host.Vault.IVault),
-        typeof(IntoChat.Modules.Identity.Codes.ICodeKey),
-        typeof(IntoChat.Modules.Identity.Codes.ICodeIndex),
-        typeof(IntoChat.Modules.Invites.Contracts.ICodeBook),
+        typeof(IntoChat.Identity.Codes.ICodeKey),
+        typeof(IntoChat.Identity.Codes.ICodeIndex),
+        typeof(IntoChat.Invites.Contracts.ICodeBook),
     };
 
     [Theory]
@@ -49,7 +49,7 @@ public sealed class AuthorityMetadataParityFacts
     [InlineData("IntoChat.Capabilities.Identity")]
     [InlineData("IntoChat.Capabilities.Secrets")]
     [InlineData("IntoChat.Capabilities.Connections.Sealing")]
-    [InlineData("IntoChat.Modules.Identity")]
+    [InlineData("IntoChat.Identity")]
     public void NamespacesWithAttributedAuthorityTypesStayProtected(string @namespace)
         => Assert.True(ContractCatalog.IsAuthority(@namespace), $"{@namespace} still contains authority contracts.");
 
@@ -59,8 +59,8 @@ public sealed class AuthorityMetadataParityFacts
         // Contracts scripts legitimately use stay outside the authority set (Ai.Memory is script-facing via ai.memory).
         Type[] ordinary =
         [
-            typeof(IntoChat.Modules.AI.Memory.IBrainMemory),
-            typeof(IntoChat.Modules.AI.Agents.IAgentAsk),
+            typeof(IntoChat.AI.Memory.IBrainMemory),
+            typeof(IntoChat.AI.Agents.IAgentAsk),
         ];
 
         foreach (var contract in ordinary)
@@ -72,9 +72,9 @@ public sealed class AuthorityMetadataParityFacts
     [Fact]
     public void MethodLevelInternalOrchestrationOperationsAreFilteredFromTheDescribedContract()
     {
-        var described = ContractCatalog.Describe(typeof(IntoChat.Modules.AI.Memory.IBrainMemory));
+        var described = ContractCatalog.Describe(typeof(IntoChat.AI.Memory.IBrainMemory));
 
-        Assert.DoesNotContain(described.Methods, static m => m.Name is nameof(IntoChat.Modules.AI.Memory.IBrainMemory.AssembleTurnPack) or nameof(IntoChat.Modules.AI.Memory.IBrainMemory.RecordSettledTurn));
-        Assert.Contains(described.Methods, static m => m.Name == nameof(IntoChat.Modules.AI.Memory.IBrainMemory.SearchMemory));
+        Assert.DoesNotContain(described.Methods, static m => m.Name is nameof(IntoChat.AI.Memory.IBrainMemory.AssembleTurnPack) or nameof(IntoChat.AI.Memory.IBrainMemory.RecordSettledTurn));
+        Assert.Contains(described.Methods, static m => m.Name == nameof(IntoChat.AI.Memory.IBrainMemory.SearchMemory));
     }
 }

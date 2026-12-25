@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 using IntoChat.Host.Custody;
 using IntoChat.Invocation;
 
-namespace IntoChat.Modules.Identity.Keys;
+namespace IntoChat.Identity.Keys;
 
 internal sealed record SealedBrainKeyRecord(
     byte[] WrappedSigningPkcs8,

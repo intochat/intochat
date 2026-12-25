@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Devices;
+using IntoChat.AI.Models;
+using IntoChat.Devices;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Modules.AI.Agents;
+namespace IntoChat.AI.Agents;
 
 public sealed class CliSubscriptionChatClient : IChatClient
 {

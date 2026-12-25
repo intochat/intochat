@@ -1,5 +1,5 @@
 using IntoChat.Memory;
-using IntoChat.Modules.AI.Memory;
+using IntoChat.AI.Memory;
 using IntoChat.Software;
 using IntoChat.Testing;
 using Microsoft.Extensions.Configuration;

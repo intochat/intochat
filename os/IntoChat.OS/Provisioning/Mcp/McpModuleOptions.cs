@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using IntoChat.Modules.Plugins.ConnectorKit;
+using IntoChat.Plugins.ConnectorKit;
 
-namespace IntoChat.Modules.Mcp;
+namespace IntoChat.Mcp;
 
 public sealed class McpServerOptions
 {

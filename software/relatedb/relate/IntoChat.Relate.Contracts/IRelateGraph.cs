@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.RelateDb;
+namespace IntoChat.RelateDb;
 
 public static class RelateDbTelemetry
 {

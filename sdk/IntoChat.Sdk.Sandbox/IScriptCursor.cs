@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Apps.Scripts;
+namespace IntoChat.Apps.Scripts;
 
 [NeuronAlias("script.cursor"), DefaultNeuronType("script.cursor")]
 public interface IScriptCursor

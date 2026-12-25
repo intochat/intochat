@@ -2,8 +2,8 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using IntoChat.Access;
 using IntoChat.Invocation;
-using IntoChat.Modules.Apps;
-using IntoChat.Modules.Identity;
+using IntoChat.Apps;
+using IntoChat.Identity;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Options;
 

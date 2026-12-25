@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
 using ArtCraft.Suite;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public static class AppAliases
 {

@@ -1,7 +1,7 @@
 using IntoChat.Rules;
-using IntoChat.Modules.AI.Agents.Context;
-using IntoChat.Modules.Apps.Scripts;
-using IntoChat.Modules.Apps.Social;
+using IntoChat.AI.Agents.Context;
+using IntoChat.Apps.Scripts;
+using IntoChat.Apps.Social;
 
 namespace IntoChat.Apps.Settings.Sections;
 

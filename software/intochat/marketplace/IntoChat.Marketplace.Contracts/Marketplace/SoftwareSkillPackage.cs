@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer, Alias("apps.experience-behavior-script")]
 public sealed record SoftwareBehaviorScript(

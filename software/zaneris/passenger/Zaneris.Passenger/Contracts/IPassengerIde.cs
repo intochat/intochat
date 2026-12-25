@@ -1,5 +1,5 @@
 using IntoChat.Contracts;
-using IntoChat.Modules.Tools;
+using IntoChat.Tools;
 
 namespace Zaneris.Passenger;
 

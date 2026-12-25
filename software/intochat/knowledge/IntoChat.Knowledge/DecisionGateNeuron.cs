@@ -1,4 +1,4 @@
-using IntoChat.Modules.AI.Decisions;
+using IntoChat.AI.Decisions;
 using IntoChat.Neurons;
 
 namespace IntoChat.Knowledge;

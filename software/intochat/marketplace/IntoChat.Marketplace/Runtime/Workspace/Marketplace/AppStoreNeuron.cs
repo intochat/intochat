@@ -4,7 +4,7 @@ using IntoChat.Kernel;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [Neuron("apps.store", Stateless = true)]
 [OwnerSurface]

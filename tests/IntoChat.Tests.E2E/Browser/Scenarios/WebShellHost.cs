@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
 using Yarp.ReverseProxy.Transforms;
 using IntoChatOSNames = IntoChat.Host.Configuration.IntoChatOSNames;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Boot.Contracts;
 

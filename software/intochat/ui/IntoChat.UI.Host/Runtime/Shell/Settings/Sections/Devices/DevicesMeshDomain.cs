@@ -3,7 +3,7 @@ using IntoChat.Capabilities.Mesh;
 using IntoChat.Rules;
 using IntoChat.Mesh;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.Devices.Link;
+using IntoChat.Devices.Link;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;

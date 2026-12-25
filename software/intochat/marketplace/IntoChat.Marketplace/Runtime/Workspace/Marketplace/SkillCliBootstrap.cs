@@ -1,6 +1,6 @@
 using IntoChat.Host.Configuration;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public static class SkillCliBootstrap
 {

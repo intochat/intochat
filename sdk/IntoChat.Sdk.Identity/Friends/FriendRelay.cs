@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public static class FriendRelay
 {

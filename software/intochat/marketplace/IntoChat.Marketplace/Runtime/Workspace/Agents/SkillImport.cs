@@ -1,7 +1,7 @@
 using IntoChat.UI;
 using System.Globalization;
 using System.Text;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 
 namespace IntoChat.Treg;
 

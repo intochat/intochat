@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
 
-namespace IntoChat.Modules.RelateDb;
+namespace IntoChat.RelateDb;
 
 [Neuron(IRelateGraphRead.TypeName, Stateless = true)]
 internal sealed class RelateGraphReadNeuron(

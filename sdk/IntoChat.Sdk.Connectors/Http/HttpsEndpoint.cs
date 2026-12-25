@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Plugins.ConnectorKit;
+namespace IntoChat.Plugins.ConnectorKit;
 
 public static class HttpsEndpoint
 {

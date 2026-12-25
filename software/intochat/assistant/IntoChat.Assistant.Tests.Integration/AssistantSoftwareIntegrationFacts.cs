@@ -2,7 +2,7 @@ using DigitalBrain;
 using IntoChat.Contracts;
 using IntoChat.Assistant;
 using IntoChat.Invocation;
-using IntoChat.Modules.AI.Agents;
+using IntoChat.AI.Agents;
 using IntoChat.Software;
 using IntoChat.Testing;
 using Microsoft.Extensions.AI;

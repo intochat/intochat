@@ -1,6 +1,6 @@
 using PlaywrightSdk = Microsoft.Playwright;
 
-namespace IntoChat.Modules.Microsoft.Playwright;
+namespace IntoChat.Tests.E2E.Browser;
 
 public static partial class UiNeuronPlaywrightExtensions
 {

@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace IntoChat.Modules.AI.Memory;
+namespace IntoChat.AI.Memory;
 
 public readonly partial record struct MemoryScope
 {

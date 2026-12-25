@@ -1,11 +1,11 @@
-using IntoChat.Modules.Time.Reminders.Signals;
-using IntoChat.Modules.Time.Timers.Signals;
+using IntoChat.Time.Reminders.Signals;
+using IntoChat.Time.Timers.Signals;
 using IntoChat.UI;
 using Microsoft.Extensions.Options;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Time.Reminders
+namespace IntoChat.Time.Reminders
 {
     [GrainType("reminder")]
     internal sealed class ReminderNeuron : Entity, IReminder, IRemindable
@@ -52,7 +52,7 @@ namespace IntoChat.Modules.Time.Reminders
     }
 }
 
-namespace IntoChat.Modules.Time.Timers
+namespace IntoChat.Time.Timers
 {
     [GrainType("timer")]
     internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null) : Entity, ITimer

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 [GenerateSerializer, Alias("devices.runtime-id"), JsonConverter(typeof(RuntimeIdJsonConverter))]
 public readonly record struct RuntimeId([property: Id(0)] string Value)

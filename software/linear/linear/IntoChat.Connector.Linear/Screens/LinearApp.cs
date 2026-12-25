@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Linear.Screens;
+namespace IntoChat.Linear.Screens;
 
 [Signal("linear.select-issue")]
 public sealed record LinearSelectIssue(string? IssueId = null) : Signal;

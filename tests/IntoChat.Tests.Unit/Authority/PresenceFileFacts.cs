@@ -1,7 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using Microsoft.Extensions.Configuration;
 using IntoChat.Boot.Contracts;
 

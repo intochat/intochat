@@ -5,7 +5,7 @@ using Orleans;
 using Orleans.Concurrency;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Apps.Scripts;
+namespace IntoChat.Apps.Scripts;
 
 [GrainType("behavior.host")]
 [OwnerSurface]

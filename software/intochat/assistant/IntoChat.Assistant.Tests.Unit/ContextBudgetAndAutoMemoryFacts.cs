@@ -1,4 +1,4 @@
-using IntoChat.Modules.AI.Memory;
+using IntoChat.AI.Memory;
 using Microsoft.Extensions.Options;
 using Xunit;
 

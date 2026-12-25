@@ -6,7 +6,7 @@ using IntoChat.Host.Http.Surface;
 using IntoChat.Units;
 using IntoChat.Host.Kernel;
 using IntoChat.Chat;
-using IntoChat.Modules.Apps.Trace;
+using IntoChat.Apps.Trace;
 using IntoChat.UI.Protocol.Screens;
 using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Builder;

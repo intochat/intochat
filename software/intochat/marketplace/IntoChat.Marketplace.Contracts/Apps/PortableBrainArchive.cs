@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Modules.Apps.Scripts;
-using IntoChat.Modules.Apps.Social;
+using IntoChat.Apps.Scripts;
+using IntoChat.Apps.Social;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public sealed record PortableBrainSnapshot(
     string BrainId,

@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Devices.Contracts;
+namespace IntoChat.Devices.Contracts;
 
 public static class DeviceConsentKeys
 {

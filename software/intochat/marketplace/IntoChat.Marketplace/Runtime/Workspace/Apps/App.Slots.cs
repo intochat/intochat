@@ -3,7 +3,7 @@ using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Invocation;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed partial class App
 {

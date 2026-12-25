@@ -1,7 +1,7 @@
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.Modules.Mcp;
+using IntoChat.Mcp;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;

@@ -13,7 +13,7 @@
   <ItemGroup>
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
-    <Using Include="IntoChat.Modules.Apps" />
+    <Using Include="IntoChat.Apps" />
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
     <Using Include="IntoChat.UI" />

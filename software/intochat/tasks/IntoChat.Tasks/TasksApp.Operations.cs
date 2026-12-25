@@ -1,6 +1,6 @@
 using System.Globalization;
-using IntoChat.Modules.Apps.Tasks;
-using TaskStatus = IntoChat.Modules.Apps.Tasks.TaskStatus;
+using IntoChat.Apps.Tasks;
+using TaskStatus = IntoChat.Apps.Tasks.TaskStatus;
 
 namespace IntoChat.Apps.Tasks;
 

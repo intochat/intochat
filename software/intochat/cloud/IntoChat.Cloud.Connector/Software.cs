@@ -1,5 +1,5 @@
 using IntoChat.Capabilities.Http;
-using IntoChat.Modules.Devices.Link;
+using IntoChat.Devices.Link;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 using IntoChat.Contracts;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 [JsonConverter(typeof(JsonStringEnumConverter<Fit>))]
 public enum Fit { Good, Slow, WontFit }

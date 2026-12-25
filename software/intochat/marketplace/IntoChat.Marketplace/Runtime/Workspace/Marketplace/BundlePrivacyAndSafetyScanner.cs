@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static class BundlePrivacyAndSafetyScanner
 {

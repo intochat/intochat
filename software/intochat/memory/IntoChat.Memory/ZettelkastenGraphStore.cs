@@ -3,7 +3,7 @@ using System.Numerics.Tensors;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using IntoChat.Modules.RelateDb;
+using IntoChat.RelateDb;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Memory;

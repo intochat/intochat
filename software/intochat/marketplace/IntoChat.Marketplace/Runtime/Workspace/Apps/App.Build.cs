@@ -1,8 +1,8 @@
-using IntoChat.Modules.Apps.Rules;
+using IntoChat.Apps.Rules;
 using IntoChat.Units;
-using PresentationCollaborator = IntoChat.Modules.Apps.Presentations.AppPresentation;
+using PresentationCollaborator = IntoChat.Apps.Presentations.AppPresentation;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed partial class App
 {

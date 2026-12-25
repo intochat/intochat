@@ -2,11 +2,11 @@ using IntoChat.Capabilities.Connections.Catalog;
 using IntoChat.Rules;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.AI.Connections;
+using IntoChat.AI.Connections;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Devices;
+using IntoChat.AI.Models;
+using IntoChat.Devices;
 using IntoChat.UI.Protocol.Compute;
 using Microsoft.Extensions.Logging;
 

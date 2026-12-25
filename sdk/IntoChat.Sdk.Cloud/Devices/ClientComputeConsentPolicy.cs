@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 [JsonConverter(typeof(JsonStringEnumConverter<ComputeConsentMode>))]
 public enum ComputeConsentMode

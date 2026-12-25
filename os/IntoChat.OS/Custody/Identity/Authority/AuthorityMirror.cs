@@ -3,7 +3,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
 
-namespace IntoChat.Modules.Identity.Authority;
+namespace IntoChat.Identity.Authority;
 
 internal static class DefaultOwner
 {

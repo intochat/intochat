@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Apps.Marketplace;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public sealed class MarketplaceView(
     FeatureCatalog catalog,

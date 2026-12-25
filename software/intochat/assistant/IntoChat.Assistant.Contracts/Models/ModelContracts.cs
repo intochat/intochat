@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.AI.Models
+namespace IntoChat.AI.Models
 {
     public static class ModelAddress
     {
@@ -72,7 +72,7 @@ namespace IntoChat.Modules.AI.Models
     }
 }
 
-namespace IntoChat.Modules.AI.Models.Signals
+namespace IntoChat.AI.Models.Signals
 {
     [Signal("ai.inference-started")] public sealed record InferenceStarted(string NeuronId, string OperationId) : Signal;
     [Signal("ai.inference-completed")] public sealed record InferenceCompleted(string NeuronId, string OperationId) : Signal;

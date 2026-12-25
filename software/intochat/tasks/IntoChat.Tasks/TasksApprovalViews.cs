@@ -3,9 +3,9 @@ using System.Text.RegularExpressions;
 using IntoChat.Confirmation;
 using IntoChat.Rules;
 using IntoChat.Host.Visuals;
-using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Apps.Approvals;
 using static IntoChat.UI.Kit;
-using TaskStatus = IntoChat.Modules.Apps.Tasks.TaskStatus;
+using TaskStatus = IntoChat.Apps.Tasks.TaskStatus;
 
 namespace IntoChat.Apps.Tasks;
 

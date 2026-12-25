@@ -1,8 +1,8 @@
-﻿using System.Text.Json.Serialization;
-using IntoChat.Modules.Notifications;
+using System.Text.Json.Serialization;
+using IntoChat.Notifications;
 using IntoChat.Sdk;
 
-namespace IntoChat.Modules;
+namespace IntoChat;
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

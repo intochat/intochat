@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using PlaywrightSdk = Microsoft.Playwright;
 
-namespace IntoChat.Modules.Microsoft.Playwright;
+namespace IntoChat.Tests.E2E.Browser;
 
 public sealed record UiGeometryBox(float X, float Y, float Width, float Height)
 {

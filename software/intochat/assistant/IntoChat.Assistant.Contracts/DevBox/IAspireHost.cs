@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Apps.DevBox;
+namespace IntoChat.Apps.DevBox;
 
 [Signal("devbox.aspire.lifecycle-changed")]
 public sealed record AspireHostLifecycleChanged(

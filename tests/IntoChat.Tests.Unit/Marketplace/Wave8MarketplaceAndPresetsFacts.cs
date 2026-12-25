@@ -1,7 +1,7 @@
 using System.Text.Json;
 using IntoChat.Apps.Marketplace;
 using IntoChat.Graph;
-using IntoChat.Modules.Apps;
+using IntoChat.Apps;
 using IntoChat.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;

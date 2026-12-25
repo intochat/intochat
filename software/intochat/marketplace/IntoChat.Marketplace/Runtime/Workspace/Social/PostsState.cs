@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Apps.Social;
+namespace IntoChat.Apps.Social;
 
 internal sealed partial record PostsState(SocialPost[] Posts, long NextSequence)
 {

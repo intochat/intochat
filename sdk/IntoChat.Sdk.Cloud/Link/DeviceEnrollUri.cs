@@ -1,6 +1,6 @@
 using System.Web;
 
-namespace IntoChat.Modules.Devices.Link;
+namespace IntoChat.Devices.Link;
 
 public static class DeviceEnrollUri
 {

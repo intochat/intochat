@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [Orleans.GenerateSerializer]
 public sealed record AppOperation([property: Orleans.Id(0)] string Name, [property: Orleans.Id(1)] string Description);

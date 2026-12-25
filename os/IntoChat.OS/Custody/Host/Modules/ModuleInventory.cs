@@ -25,13 +25,13 @@ public sealed class ModuleInventory : IModuleAssemblyInventory
                 typeof(ISoftware).Assembly,
                 typeof(IntoChat.Capabilities.Secrets.ISecrets).Assembly,
                 typeof(IntoChat.Capabilities.Connections.IConnection).Assembly,
-                typeof(IntoChat.Modules.Apps.IFriends).Assembly,
-                typeof(IntoChat.Modules.Devices.Link.IDeviceLink).Assembly,
+                typeof(IntoChat.Apps.IFriends).Assembly,
+                typeof(IntoChat.Devices.Link.IDeviceLink).Assembly,
                 typeof(IntoChat.Capabilities.Storage.IStorage).Assembly,
                 typeof(IntoChat.Capabilities.Tools.ITool).Assembly,
                 typeof(IntoChat.Sdk.IBrainNotifications).Assembly,
-                typeof(IntoChat.Modules.Apps.Scripts.IScriptCursor).Assembly,
-                typeof(IntoChat.Modules.AI.Models.ModelCard).Assembly,
+                typeof(IntoChat.Apps.Scripts.IScriptCursor).Assembly,
+                typeof(IntoChat.AI.Models.ModelCard).Assembly,
                 ConnectionContracts(),
             }
             .OfType<Assembly>()

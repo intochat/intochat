@@ -12,7 +12,7 @@ using Orleans;
 using Orleans.Concurrency;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Notifications;
+namespace IntoChat.Notifications;
 
 internal sealed record NotificationListResponse(NotificationItem[] Items, int UnreadCount);
 

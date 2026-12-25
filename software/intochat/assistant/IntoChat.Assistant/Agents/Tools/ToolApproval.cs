@@ -3,7 +3,7 @@ using IntoChat.Confirmation;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Modules.AI.Agents.Tools;
+namespace IntoChat.AI.Agents.Tools;
 
 internal static class ToolApproval
 {

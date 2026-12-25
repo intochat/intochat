@@ -1,7 +1,7 @@
 using System.Net;
-using IntoChat.Modules.Web.Reading;
+using IntoChat.Web.Reading;
 
-namespace IntoChat.Modules.Web.Search;
+namespace IntoChat.Web.Search;
 
 internal static class DuckDuckGoHtmlParser
 {

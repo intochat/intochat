@@ -1,9 +1,9 @@
 using System.Collections.Frozen;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.Devices.Runtimes.LlamaCpp;
+namespace IntoChat.Devices.Runtimes.LlamaCpp;
 
 public sealed record LlamaCppAssetFile(string FileName, Uri Url, long Bytes, string? Sha256);
 

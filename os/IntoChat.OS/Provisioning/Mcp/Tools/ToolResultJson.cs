@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Mcp;
+namespace IntoChat.Mcp;
 
 internal static partial class ToolResultJson
 {

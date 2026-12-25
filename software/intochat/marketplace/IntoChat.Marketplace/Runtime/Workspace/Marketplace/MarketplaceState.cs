@@ -1,6 +1,6 @@
 using IntoChat.Graph;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer, Alias("apps.marketplace-state")]
 internal sealed record MarketplaceState

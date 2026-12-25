@@ -1,4 +1,4 @@
-using IntoChat.Modules.Apps.Tasks;
+using IntoChat.Apps.Tasks;
 
 namespace IntoChat.Apps.Tasks;
 

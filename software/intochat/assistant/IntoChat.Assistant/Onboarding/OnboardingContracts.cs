@@ -1,6 +1,6 @@
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.AI.Onboarding;
+namespace IntoChat.AI.Onboarding;
 
 public enum IntelligenceMode
 {

@@ -1,6 +1,6 @@
 using IntoChat.Capabilities.Connections;
 
-namespace IntoChat.Modules.Identity.Connections;
+namespace IntoChat.Identity.Connections;
 
 internal static class ConnectionKeyMatcher
 {

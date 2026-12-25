@@ -1,5 +1,5 @@
 using IntoChat.Rules;
-using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Apps.Approvals;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Identity;
 using Microsoft.Extensions.Logging;

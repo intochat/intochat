@@ -1,7 +1,7 @@
 using IntoChat.Contracts;
 using Orleans;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [NeuronAlias("vibe.studio"), DefaultNeuronType("vibe.studio"), DefaultNeuronKey("default")]
 public interface IVibeAppStudio : IGrainWithStringKey

@@ -3,11 +3,11 @@ using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Contracts;
 using IntoChat.Host.Orleans;
 using IntoChat.Kernel;
-using IntoChat.Modules.Mcp;
+using IntoChat.Mcp;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.Modules.Tools;
+namespace IntoChat.Tools;
 
 public sealed partial class ToolCapabilitySource(
     IBrainObserver kernel,

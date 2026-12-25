@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.AI.Calls;
+namespace IntoChat.AI.Calls;
 
 [NeuronAlias(ICallRoom.Type), DefaultNeuronType(ICallRoom.Type), Shareable]
 public interface ICallRoom : Orleans.IGrainWithStringKey

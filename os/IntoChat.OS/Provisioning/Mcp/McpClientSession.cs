@@ -2,15 +2,15 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.Capabilities.Http;
-using IntoChat.Modules.Plugins.ConnectorKit;
-using IntoChat.Modules.Tools;
+using IntoChat.Plugins.ConnectorKit;
+using IntoChat.Tools;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-namespace IntoChat.Modules.Mcp;
+namespace IntoChat.Mcp;
 
 internal sealed partial class McpClientSession(IEgress? egress = null, ILogger? logger = null, IHttpClientFactory? clients = null) : IAsyncDisposable
 {

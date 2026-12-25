@@ -1,7 +1,7 @@
-﻿using IntoChat.Modules.Web;
+using IntoChat.Web;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.Modules.AI.Connections;
+using IntoChat.AI.Connections;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;

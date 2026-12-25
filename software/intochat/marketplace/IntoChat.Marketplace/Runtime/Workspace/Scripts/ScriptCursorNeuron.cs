@@ -3,7 +3,7 @@ using IntoChat.UI;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Apps.Scripts;
+namespace IntoChat.Apps.Scripts;
 
 [GenerateSerializer, Alias("scripts.cursor-state")]
 internal sealed record ScriptCursorState([property: Id(0)] long Position)

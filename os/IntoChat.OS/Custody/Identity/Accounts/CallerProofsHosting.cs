@@ -1,13 +1,13 @@
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.Identity.Edge;
-using IntoChat.Modules.Identity.Edge.Proofs;
-using IntoChat.Modules.Identity.External;
+using IntoChat.Identity.Edge;
+using IntoChat.Identity.Edge.Proofs;
+using IntoChat.Identity.External;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Modules.Identity.Accounts;
+namespace IntoChat.Identity.Accounts;
 
 public static class CallerProofsHosting
 {

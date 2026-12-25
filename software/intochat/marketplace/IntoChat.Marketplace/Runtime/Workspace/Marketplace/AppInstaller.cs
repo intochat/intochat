@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public sealed class AppInstallerPorts(
     INeuronProxies proxies,

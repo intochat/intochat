@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Notifications;
+namespace IntoChat.Notifications;
 
 [Shared]
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]

@@ -1,8 +1,8 @@
 using IntoChat.Rules;
 using IntoChat.Mesh;
-using IntoChat.Modules.Devices;
-using IntoChat.Modules.Devices.Link;
-using IntoChat.Modules.Devices.Contracts;
+using IntoChat.Devices;
+using IntoChat.Devices.Link;
+using IntoChat.Devices.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 

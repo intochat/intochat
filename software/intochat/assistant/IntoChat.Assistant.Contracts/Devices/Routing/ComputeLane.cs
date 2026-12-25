@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.Modules.Devices.Link;
+using IntoChat.Devices.Link;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 public interface IComputeLaneStream<TRequest, TResponse>
     where TRequest : class where TResponse : class

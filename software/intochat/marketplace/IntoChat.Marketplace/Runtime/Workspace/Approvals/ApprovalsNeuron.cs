@@ -4,7 +4,7 @@ using IntoChat.Invocation;
 using IntoChat.Units;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Modules.Apps.Approvals;
+namespace IntoChat.Apps.Approvals;
 
 [Neuron("approvals", Stateless = true)]
 public sealed class ApprovalsNeuron(

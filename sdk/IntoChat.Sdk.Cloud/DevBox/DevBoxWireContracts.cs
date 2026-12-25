@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Apps.DevBox;
+namespace IntoChat.Apps.DevBox;
 
 public static class DevBoxTunnelProtocol
 {

@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 using IntoChat.Confirmation;
 using IntoChat.Rules;
-using IntoChat.Modules.Apps.Approvals;
-using TaskStatus = IntoChat.Modules.Apps.Tasks.TaskStatus;
+using IntoChat.Apps.Approvals;
+using TaskStatus = IntoChat.Apps.Tasks.TaskStatus;
 
 namespace IntoChat.Apps.Tasks;
 

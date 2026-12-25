@@ -2,7 +2,7 @@ using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Graph;
 using IntoChat.Knowledge.Contracts;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Marketplace;

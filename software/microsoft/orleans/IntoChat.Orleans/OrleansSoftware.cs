@@ -5,7 +5,7 @@ using IntoChat.Host.Brains;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Runtime;
 using IntoChat.Invocation;
-using IntoChat.Modules.Identity.Hosting;
+using IntoChat.Identity.Hosting;
 using IntoChat.Orleans.Contracts;
 using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;

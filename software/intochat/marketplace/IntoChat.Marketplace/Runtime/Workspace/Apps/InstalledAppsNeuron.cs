@@ -3,7 +3,7 @@ using IntoChat.Kernel;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [Neuron("apps.installed", Stateless = true)]
 internal sealed partial class InstalledAppsNeuron(

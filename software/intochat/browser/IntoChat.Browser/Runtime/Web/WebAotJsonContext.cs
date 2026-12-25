@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.Modules.Web.Search;
+using IntoChat.Web.Search;
 
-namespace IntoChat.Modules.Web;
+namespace IntoChat.Web;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(SearxngResponse))]

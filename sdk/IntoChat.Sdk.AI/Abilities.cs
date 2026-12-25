@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 [Flags, JsonConverter(typeof(JsonStringEnumConverter<Abilities>))]
 public enum Abilities

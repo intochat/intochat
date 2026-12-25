@@ -18,14 +18,13 @@ using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Kernel.Platform;
 using IntoChat.Kernel.Sandbox;
-using IntoChat.Modules;
-using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.Scripts;
-using IntoChat.Modules.Configuration;
-using IntoChat.Modules.Devices;
-using IntoChat.Modules.Identity;
-using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Hosting;
+using IntoChat.Apps;
+using IntoChat.Apps.Scripts;
+using IntoChat.Configuration;
+using IntoChat.Devices;
+using IntoChat.Identity;
+using IntoChat.Identity.Accounts;
+using IntoChat.Identity.Hosting;
 using IntoChat.OrleansHost;
 using IntoChat.Runtime.Orleans;
 using IntoChat.Runtime.Relay;
@@ -268,9 +267,9 @@ public static class RuntimeHostExtensions
                 return await next(context).ConfigureAwait(false);
             }
 
-            var session = IntoChat.Modules.Identity.Edge.CallerSession.Current(http);
-            var authOptions = http.RequestServices.GetRequiredService<IOptions<IntoChat.Modules.Identity.Accounts.AuthOptions>>().Value;
-            var caller = session?.Caller ?? IntoChat.Modules.Identity.Accounts.AccountSession.ResolveCaller(http, authOptions);
+            var session = IntoChat.Identity.Edge.CallerSession.Current(http);
+            var authOptions = http.RequestServices.GetRequiredService<IOptions<IntoChat.Identity.Accounts.AuthOptions>>().Value;
+            var caller = session?.Caller ?? IntoChat.Identity.Accounts.AccountSession.ResolveCaller(http, authOptions);
             if (caller is null)
             {
                 return await next(context).ConfigureAwait(false);

@@ -1,7 +1,7 @@
 using IntoChat.Chat.Contracts;
 using IntoChat.Chat.Spaces;
 using IntoChat.Invocation;
-using IntoChat.Modules.AI.Conversations;
+using IntoChat.AI.Conversations;
 using IntoChat.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

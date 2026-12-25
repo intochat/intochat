@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public static class AppConsent
 {

@@ -1,7 +1,7 @@
 using System.Reflection;
 using IntoChat.Neurons;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public abstract record AppAvailability
 {

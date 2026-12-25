@@ -1,9 +1,9 @@
 using IntoChat.Access;
 using IntoChat.Host.Orleans;
-using IntoChat.Modules.Invites.Contracts;
+using IntoChat.Invites.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Modules.Identity.Codes;
+namespace IntoChat.Identity.Codes;
 
 internal sealed class CodeBook : ICodeBook
 {

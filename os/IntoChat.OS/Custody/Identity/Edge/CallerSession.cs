@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Modules.Identity.Edge;
+namespace IntoChat.Identity.Edge;
 
 public interface ICallerProof
 {

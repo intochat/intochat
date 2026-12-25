@@ -1,4 +1,4 @@
-using IntoChat.Modules.Devices;
+using IntoChat.Devices;
 using IntoChat.Software;
 
 namespace IntoChat.Aspire.Hosting;

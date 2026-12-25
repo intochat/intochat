@@ -1,9 +1,9 @@
 using IntoChat.Host.Http.Surface;
 using ArtCraft.Suite;
-using IntoChat.Modules.Microsoft.Playwright;
+using IntoChat.Marketplace.WebViewRpc;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static partial class ArtCraftWebEndpoints
 {
@@ -11,7 +11,7 @@ internal static partial class ArtCraftWebEndpoints
 
     static ArtCraftWebEndpoints()
     {
-        IntoChat.Modules.AI.Agents.Tools.StudioMountWaiterRegistry.Register(WaitForStudioBridgeReadyAsync);
+        IntoChat.AI.Agents.Tools.StudioMountWaiterRegistry.Register(WaitForStudioBridgeReadyAsync);
     }
 
     internal static StudioMountHandshake MountHandshake => DefaultMountHandshake;

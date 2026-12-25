@@ -5,7 +5,7 @@ using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Capabilities.Storage;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Connections;
-using IntoChat.Modules.Identity.Directory;
+using IntoChat.Identity.Directory;
 using IntoChat.Host.Vault;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

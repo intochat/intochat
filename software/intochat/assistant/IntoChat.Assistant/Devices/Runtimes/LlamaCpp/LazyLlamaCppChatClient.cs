@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.Extensions.AI;
 using OpenAI;
 
-namespace IntoChat.Modules.Devices.Runtimes.LlamaCpp;
+namespace IntoChat.Devices.Runtimes.LlamaCpp;
 
 internal sealed class LazyLlamaCppChatClient(string modelId, Func<CancellationToken, Task<Uri>> ensureEndpoint) : IChatClient
 {

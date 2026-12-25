@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Sdk;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer, Alias("apps.slot-spec")]
 public sealed record AppSlotSpec(

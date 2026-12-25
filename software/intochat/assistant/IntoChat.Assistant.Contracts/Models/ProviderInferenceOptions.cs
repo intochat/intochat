@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.AI.Models
+namespace IntoChat.AI.Models
 {
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "$provider")]
     [JsonDerivedType(typeof(OpenAI.OpenAIInferenceOptions), "openai")]
@@ -8,12 +8,12 @@ namespace IntoChat.Modules.AI.Models
     public abstract record ProviderInferenceOptions;
 }
 
-namespace IntoChat.Modules.AI.Models.Ollama
+namespace IntoChat.AI.Models.Ollama
 {
     public sealed record OllamaInferenceOptions(int? ContextWindowTokens = null, bool? Think = null) : ProviderInferenceOptions;
 }
 
-namespace IntoChat.Modules.AI.Models.OpenAI
+namespace IntoChat.AI.Models.OpenAI
 {
     public sealed record OpenAIInferenceOptions(bool? ParallelToolCalls = null) : ProviderInferenceOptions;
 }

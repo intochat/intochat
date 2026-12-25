@@ -16,7 +16,7 @@ using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 using HostUnitAlias = IntoChat.Host.Primitives.UnitAlias;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static partial class AppsEndpoints
 {
@@ -220,7 +220,7 @@ internal static partial class AppsEndpoints
 
     private static async Task SendScreenSignalAsync(IScreen screen, string signal, string operation, string input, JsonElement? args, ILogger? logger, CancellationToken ct)
     {
-        if (!IntoChat.Modules.Apps.App.IsParameterlessOpen(operation, input))
+        if (!IntoChat.Apps.App.IsParameterlessOpen(operation, input))
         {
             await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false);
             return;

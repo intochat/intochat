@@ -2,7 +2,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using IntoChat.Capabilities.Cas;
-using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.AI.Agents.Tools;
 using IntoChat.Provisioning.Execution.Processes;
 using IntoChat.Provisioning.Http;
 using IntoChat.Software;

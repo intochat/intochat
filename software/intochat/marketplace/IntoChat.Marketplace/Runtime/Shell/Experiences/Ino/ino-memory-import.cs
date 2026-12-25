@@ -1,7 +1,7 @@
 using DigitalBrain;
 using IntoChat.Chat;
-using IntoChat.Modules.AI.Attachments;
-using IntoChat.Modules.AI.Memory;
+using IntoChat.AI.Attachments;
+using IntoChat.AI.Memory;
 
 const string Script = "ino/ino-memory-import";
 await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))

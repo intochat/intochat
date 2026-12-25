@@ -1,4 +1,4 @@
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 
 namespace IntoChat.Knowledge;
 

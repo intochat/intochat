@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Numerics.Tensors;
 using DigitalBrain;
 using IntoChat.Knowledge.Engine;
-using IntoChat.Modules.AI.Decisions;
+using IntoChat.AI.Decisions;
 using Xunit;
 
 namespace IntoChat.Knowledge.Tests.Unit;

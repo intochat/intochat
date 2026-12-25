@@ -1,13 +1,13 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Modules.Identity.Directory;
+namespace IntoChat.Identity.Directory;
 
 public interface IIdentityDirectoryStore
 {

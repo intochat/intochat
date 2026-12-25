@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using IntoChat.Modules.Apps;
+using IntoChat.Apps;
 
 namespace IntoChat.UI.Protocol;
 

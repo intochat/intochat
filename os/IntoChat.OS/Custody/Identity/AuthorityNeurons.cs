@@ -5,9 +5,9 @@ using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Host.Connections;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 
-namespace IntoChat.Modules.Identity;
+namespace IntoChat.Identity;
 
 internal interface IAuthorityConnectionOverrides
 {

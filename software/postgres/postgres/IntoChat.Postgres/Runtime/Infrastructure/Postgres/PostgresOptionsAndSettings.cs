@@ -1,9 +1,9 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
 
-namespace IntoChat.Modules.Postgres;
+namespace IntoChat.Postgres;
 
 public enum PostgresIsolation { Shared, DatabasePerBrain }
 

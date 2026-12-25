@@ -1,5 +1,5 @@
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.Notifications;
+using IntoChat.Notifications;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -13,7 +13,7 @@ public sealed class SettingsPackage : ISoftware
     public static SoftwareDescriptor Descriptor => new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(SettingsPackage),
-        ContractsAssembly = typeof(IntoChat.Modules.Apps.UserVariableEntry).Assembly,
+        ContractsAssembly = typeof(IntoChat.Apps.UserVariableEntry).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "IntoChat Settings",
         Description = "Native settings application for AI providers, local models, software overrides, notifications, and appearance.",
@@ -30,7 +30,7 @@ public sealed class SettingsPackage : ISoftware
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        IntoChat.Invocation.RuntimeProtocol.Register(IntoChat.Modules.InfrastructureJsonContext.Default);
+        IntoChat.Invocation.RuntimeProtocol.Register(IntoChat.InfrastructureJsonContext.Default);
         _ = services.AddOptions<NotificationsOptions>()
             .BindConfiguration($"{SoftwareConfiguration.Section(PackageId)}:Notifications")
             .Validate(static options => options.MaxItems > 0, "Notifications MaxItems must be positive.")

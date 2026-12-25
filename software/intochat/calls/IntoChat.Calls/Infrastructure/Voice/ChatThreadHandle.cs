@@ -1,8 +1,8 @@
 using IntoChat.Chat.Contracts;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Modules.AI.Conversations;
+namespace IntoChat.AI.Conversations;
 
 public readonly record struct ChatThreadHandle(INeuronProxies? Proxies, NeuronId Id)
 {

@@ -1,6 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Authority;
+using IntoChat.Identity.Authority;
 
 namespace IntoChat.Authority;
 

@@ -1,6 +1,6 @@
 using IntoChat.Treg;
 
-namespace IntoChat.Modules.Apps.Agents;
+namespace IntoChat.Apps.Agents;
 
 public sealed record SpecialistDraft(
     string? Title,

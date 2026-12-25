@@ -1,6 +1,6 @@
 using System.Text.Json;
 using IntoChat.Assistant.Work;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

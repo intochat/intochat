@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using Microsoft.AI.Foundry.Local;
 using Microsoft.Extensions.Logging;
 using FoundryConfiguration = Microsoft.AI.Foundry.Local.Configuration;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
-namespace IntoChat.Modules.Devices.Runtimes.FoundryLocal;
+namespace IntoChat.Devices.Runtimes.FoundryLocal;
 
 internal sealed partial class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : IFoundryLocalApi
 {

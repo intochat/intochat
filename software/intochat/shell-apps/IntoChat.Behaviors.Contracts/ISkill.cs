@@ -2,7 +2,7 @@ using System.ComponentModel;
 using IntoChat.Access;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Behaviors;
+namespace IntoChat.Behaviors;
 
 [NeuronAlias("workspace.skill"), DefaultNeuronType("workspace.skill")]
 public interface ISkill

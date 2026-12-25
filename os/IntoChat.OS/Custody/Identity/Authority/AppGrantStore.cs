@@ -1,12 +1,12 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Invocation;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Modules.Identity.Authority;
+namespace IntoChat.Identity.Authority;
 
 public static class AppGrantHosting
 {

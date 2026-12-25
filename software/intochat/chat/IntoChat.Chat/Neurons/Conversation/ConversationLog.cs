@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Text;
 using IntoChat.Chat;
 
-namespace IntoChat.Modules.AI.Conversations;
+namespace IntoChat.AI.Conversations;
 
 internal static class ConversationLog
 {

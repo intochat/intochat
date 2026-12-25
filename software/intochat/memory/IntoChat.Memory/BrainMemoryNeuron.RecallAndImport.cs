@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Capabilities.Mesh;
-using IntoChat.Modules.AI.Memory;
+using IntoChat.AI.Memory;
 
 namespace IntoChat.Memory;
 

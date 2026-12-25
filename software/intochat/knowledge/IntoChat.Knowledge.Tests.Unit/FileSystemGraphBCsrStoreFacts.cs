@@ -2,7 +2,7 @@ using DigitalBrain;
 using IntoChat.Graph;
 using IntoChat.Knowledge;
 using IntoChat.Knowledge.Contracts;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 using Xunit;
 
 namespace IntoChat.Knowledge.Tests.Unit;

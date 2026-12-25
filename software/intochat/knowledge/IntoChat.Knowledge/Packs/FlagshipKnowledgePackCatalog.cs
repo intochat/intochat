@@ -5,8 +5,8 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.Graph;
 using IntoChat.Knowledge.Contracts;
-using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Decisions;
+using IntoChat.AI.Resonance;
 
 namespace IntoChat.Knowledge.Packs;
 

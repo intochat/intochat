@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Graph;
 using IntoChat.Host.Configuration;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GrainType("apps.marketplace")]
 internal sealed class MarketplaceNeuron(

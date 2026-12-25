@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Modules.Mcp;
+using IntoChat.Mcp;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.AI.Agents.Context
+namespace IntoChat.AI.Agents.Context
 {
     [NeuronAlias("agent-context"), DefaultNeuronType("agent-context")]
     public interface IAgentContext
@@ -47,7 +47,7 @@ namespace IntoChat.Modules.AI.Agents.Context
     }
 }
 
-namespace IntoChat.Modules.AI.Agents.Context.Signals
+namespace IntoChat.AI.Agents.Context.Signals
 {
     [Signal("agent-context.updated")] public sealed record ContextUpdated(string ContextId, long Revision, string Name, bool Ignored = false) : Signal;
     [Signal("agent-context.removed")] public sealed record ContextRemoved(string ContextId, long Revision, string Name) : Signal;

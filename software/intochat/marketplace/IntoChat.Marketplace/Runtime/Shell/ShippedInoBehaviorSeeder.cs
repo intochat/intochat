@@ -1,7 +1,7 @@
 using IntoChat.Apps.Skills;
-using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.Scripts;
-using IntoChat.Modules.Behaviors;
+using IntoChat.Apps;
+using IntoChat.Apps.Scripts;
+using IntoChat.Behaviors;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Marketplace;

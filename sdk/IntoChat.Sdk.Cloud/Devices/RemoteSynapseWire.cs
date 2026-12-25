@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Devices.Link;
+namespace IntoChat.Devices.Link;
 
 public enum LinkState { NotJoined = 0, Connected = 1, Offline = 2, Revoked = 3 }
 

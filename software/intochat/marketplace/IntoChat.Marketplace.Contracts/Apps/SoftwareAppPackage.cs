@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Reflection;
 using IntoChat.UI;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer]
 public sealed record SoftwareAppPackage(

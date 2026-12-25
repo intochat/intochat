@@ -1,7 +1,7 @@
 using IntoChat.Chat.Contracts;
 using IntoChat.Chat;
 
-namespace IntoChat.Modules.AI.Calls.Presentation;
+namespace IntoChat.AI.Calls.Presentation;
 
 internal static class CallTargetResolver
 {

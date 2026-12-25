@@ -3,7 +3,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Custody;
-using IntoChat.Modules.Configuration;
+using IntoChat.Configuration;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Host.Vault;

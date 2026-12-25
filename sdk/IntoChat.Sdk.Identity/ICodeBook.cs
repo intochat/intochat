@@ -1,6 +1,6 @@
 using IntoChat.Access;
 
-namespace IntoChat.Modules.Invites.Contracts;
+namespace IntoChat.Invites.Contracts;
 
 public enum CodePurpose
 {

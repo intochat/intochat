@@ -1,11 +1,11 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Modules.Postgres.Tables;
+using IntoChat.Postgres.Tables;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
-namespace IntoChat.Modules.Postgres;
+namespace IntoChat.Postgres;
 
 internal static class PostgresExceptionClassifier
 {
