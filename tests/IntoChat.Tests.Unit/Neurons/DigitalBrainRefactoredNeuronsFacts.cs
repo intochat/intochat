@@ -2,7 +2,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Hanzhad.DevTools;
-using IntoChat.Ino;
+using IntoChat.Assistant;
 using IntoChat.Runtime.Hosting;
 using IntoChat.Sandbox;
 using IntoChat.Sandbox.Wire;

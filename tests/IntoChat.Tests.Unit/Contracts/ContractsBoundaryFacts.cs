@@ -13,7 +13,7 @@ public sealed class ContractsBoundaryFacts
         "IntoChat.Knowledge.Contracts",
         "IntoChat.Chat.Contracts",
         "IntoChat.Behaviors.Contracts",
-        "IntoChat.Ino.Contracts",
+        "IntoChat.Assistant.Contracts",
     ];
 
     [Fact]

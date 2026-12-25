@@ -1,5 +1,5 @@
 using IntoChat.Host.Configuration;
-using IntoChat.Ino;
+using IntoChat.Assistant;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Mcp;
@@ -9,7 +9,7 @@ using Microsoft.Extensions.Configuration;
 namespace IntoChat.Aspire.Hosting;
 
 internal sealed record AIDeploymentPlan(
-    InoOptions Ino,
+    AssistantOptions Ino,
     DevicesOptions? Devices,
     WebModuleOptions? Web,
     McpModuleOptions? Mcp);
@@ -71,7 +71,7 @@ public sealed class AIDeployment
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        var ino = new InoOptions();
+        var ino = new AssistantOptions();
         var devices = ResolveDevicePlan(profile, configuration);
         var (web, mcp) = ResolveWebPlan(profile);
         return new AIDeploymentPlan(ino, devices, web, mcp);

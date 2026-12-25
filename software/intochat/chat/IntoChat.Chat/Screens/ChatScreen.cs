@@ -79,6 +79,44 @@ public sealed class ChatScreen : ScreenGrainBase<ChatScreenState>
             : Task.CompletedTask;
 
     [On]
+    public Task HandleConversationDelta(ConversationDelta delta)
+    {
+        if (delta is null || !string.Equals(delta.ThreadId, State.ActiveThreadId, StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.CompletedTask;
+        }
+
+        var messages = State.Messages ?? [];
+        var existingIdx = Array.FindIndex(messages, m => string.Equals(m.EntryId, delta.ReplyId, StringComparison.Ordinal));
+        ChatMessageDto[] updated;
+        if (existingIdx >= 0)
+        {
+            updated = (ChatMessageDto[])messages.Clone();
+            updated[existingIdx] = updated[existingIdx] with { Text = updated[existingIdx].Text + delta.Chunk };
+        }
+        else
+        {
+            var streamingMsg = new ChatMessageDto(
+                EntryId: delta.ReplyId,
+                Role: "assistant",
+                AuthorId: "assistant",
+                AuthorName: "Assistant",
+                Text: delta.Chunk,
+                At: Clock.GetUtcNow(),
+                ModelId: null,
+                ReplyToEntryId: null,
+                Attachments: [],
+                Reactions: [],
+                EditedAt: null,
+                Deleted: false,
+                IsSelf: false);
+            updated = [.. messages, streamingMsg];
+        }
+
+        return Show(State with { Messages = updated, Status = "Streaming..." });
+    }
+
+    [On]
     public Task Open(ChatScreenOpen req, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(req);

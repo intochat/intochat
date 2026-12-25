@@ -29,7 +29,7 @@ public sealed class KnowledgeSoftwareUnitFacts
         Assert.DoesNotContain(referencedNames, static n => n!.Contains("Microsoft.Extensions.AI", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(referencedNames, static n => string.Equals(n, "IntoChat.OS", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(referencedNames, static n => string.Equals(n, "IntoChat.Software", StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(referencedNames, static n => string.Equals(n, "IntoChat.Ino", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(referencedNames, static n => string.Equals(n, "IntoChat.Assistant", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

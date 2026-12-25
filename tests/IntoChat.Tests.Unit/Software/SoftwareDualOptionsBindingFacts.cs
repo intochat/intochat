@@ -24,7 +24,7 @@ public sealed class SoftwareDualOptionsBindingFacts
 
     public sealed class SampleSoftware : ISoftware<SampleOptions, SampleOptionsValidator>
     {
-        public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", "ino"), "1.0.0")
+        public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", "assistant"), "1.0.0")
         {
             Title = "Ino",
         };
@@ -52,8 +52,8 @@ public sealed class SoftwareDualOptionsBindingFacts
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["IntoChatOS:Software:intochat:ino:Model"] = "canonical-model",
-                ["IntoChatOS:Software:intochat:ino:MaxTokens"] = "2048",
+                ["IntoChatOS:Software:intochat:assistant:Model"] = "canonical-model",
+                ["IntoChatOS:Software:intochat:assistant:MaxTokens"] = "2048",
             })
             .Build();
 

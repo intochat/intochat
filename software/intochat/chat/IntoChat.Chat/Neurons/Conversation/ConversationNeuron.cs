@@ -138,19 +138,19 @@ internal sealed class ConversationNeuron(
         return Task.FromResult(replyId);
     }
 
-    public Task StreamDeltaAsync(string replyId, string chunk, CancellationToken ct = default)
+    public async Task StreamDeltaAsync(string replyId, string chunk, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
         ct.ThrowIfCancellationRequested();
 
         if (!string.Equals(_activeReplyId, replyId, StringComparison.Ordinal))
         {
-            return Task.CompletedTask;
+            return;
         }
 
         _activeReplyBuffer.Append(chunk);
         _ephemeralRevision = CurrentRevision + 1;
-        return Task.CompletedTask;
+        await Publish(new ConversationDelta(Id.Key, replyId, chunk, _ephemeralRevision)).ConfigureAwait(true);
     }
 
     public async Task CompleteReplyAsync(string replyId, CancellationToken ct = default)

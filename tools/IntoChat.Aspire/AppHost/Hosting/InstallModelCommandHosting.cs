@@ -21,7 +21,7 @@ internal sealed partial class InstallModelCommandJson : JsonSerializerContext;
 public static class InstallModelCommandHosting
 {
     public const string InstallModelCommandName = "install-model";
-    internal static readonly string DevicesSectionKey = $"{SoftwareConfiguration.Section("intochat", "ino")}:Devices";
+    internal static readonly string DevicesSectionKey = $"{SoftwareConfiguration.Section("intochat", "assistant")}:Devices";
     internal static readonly string OllamaEndpointKey = $"{DevicesSectionKey}:Ollama:Endpoint";
     internal static readonly string PrefetchSectionKey = $"{DevicesSectionKey}:Prefetch";
 
