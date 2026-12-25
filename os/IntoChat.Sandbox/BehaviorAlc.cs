@@ -51,6 +51,11 @@ public sealed class BehaviorBrain : IAsyncDisposable
 
     public async Task<DispatchAppResponse> DispatchAsync(DispatchAppRequest request, CancellationToken ct)
     {
+        if (!SandboxHopPolicy.TryAdvanceHop(request.HopCount, out _, out var hopError))
+        {
+            return new DispatchAppResponse(false, null, StateJson, null, hopError);
+        }
+
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {

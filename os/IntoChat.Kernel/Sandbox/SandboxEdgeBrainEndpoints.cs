@@ -3,6 +3,7 @@ using System.Reflection;
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Invocation;
+using IntoChat.Sandbox;
 using IntoChat.Sandbox.Wire;
 using Microsoft.AspNetCore.Mvc;
 
@@ -55,6 +56,11 @@ internal static partial class SandboxEdgeEndpoints
         HttpRequest httpRequest, SandboxSignalRequest request, [FromServices] AppTokenService tokens, [FromServices] IServiceProvider services, CancellationToken ct)
     {
         if (!TryAuthenticate(httpRequest, tokens, out var identity)) { return Results.Unauthorized(); }
+        if (!SandboxHopPolicy.TryAdvanceHop(request.HopCount, out _, out var hopError))
+        {
+            return Results.UnprocessableEntity(new EdgeStreamError(hopError!));
+        }
+
         if (!TryDecodeSignal(request.SignalName, request.PayloadJson, out var signal))
         {
             return Results.UnprocessableEntity(new EdgeStreamError($"Unknown signal '{request.SignalName}'."));
@@ -89,6 +95,11 @@ internal static partial class SandboxEdgeEndpoints
         HttpRequest httpRequest, SandboxSignalRequest request, [FromServices] AppTokenService tokens, [FromServices] IServiceProvider services, CancellationToken ct)
     {
         if (!TryAuthenticate(httpRequest, tokens, out var identity)) { return Results.Unauthorized(); }
+        if (!SandboxHopPolicy.TryAdvanceHop(request.HopCount, out _, out var hopError))
+        {
+            return Results.UnprocessableEntity(new EdgeStreamError(hopError!));
+        }
+
         if (!TryDecodeSignal(request.SignalName, request.PayloadJson, out var signal))
         {
             return Results.UnprocessableEntity(new EdgeStreamError($"Unknown signal '{request.SignalName}'."));

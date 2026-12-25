@@ -179,17 +179,31 @@ extension _ChatThreadViewTimeline on _ChatThreadViewState {
       );
     }
     if (entry.isIno) {
+      final vibeSpecs = extractVibeA2UiSpecs(entry.text);
+      final displayText = vibeSpecs.isEmpty
+          ? entry.text
+          : stripVibeA2UiBlocks(entry.text);
+      final assistantEmbeds = [
+        ...embeds,
+        for (final spec in vibeSpecs)
+          VibeAppCanvasCard(
+            spec: spec,
+            onPinApp: widget.onPinVibeApp,
+            onForkApp: widget.onForkVibeApp,
+            onOpenInWindow: widget.onOpenVibeAppWindow,
+          ),
+      ];
       return Align(
         alignment: Alignment.centerLeft,
         child: ChatThreadAssistantTile(
           key: ValueKey('msg-ino:${entry.id}'),
           entryId: entry.id,
-          text: entry.text,
+          text: displayText,
           modelLabel: entry.modelLabel ?? entry.modelId,
           roomOnly: isRoom && entry.roomOnly,
           toolNames: entry.toolNames,
           reactions: reactions,
-          embeds: embeds,
+          embeds: assistantEmbeds,
           threadReplyCount: entry.threadReplyCount,
           onOpenSubThread: onOpenSubThread,
           errorText: entry.errorText,

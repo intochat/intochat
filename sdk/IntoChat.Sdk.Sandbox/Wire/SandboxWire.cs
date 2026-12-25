@@ -39,7 +39,8 @@ public sealed record DispatchAppRequest(
     string? StateJson = null,
     string? SettingsJson = null,
     string? KernelUrl = null,
-    string? AppToken = null);
+    string? AppToken = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int HopCount = 0);
 
 public sealed record DispatchAppResponse(
     bool Handled,
@@ -56,7 +57,10 @@ public sealed record SandboxInvokeRequest(string Contract, string Method, string
 
 public sealed record SandboxInvokeResponse(string? ResultJson, string? Error = null);
 
-public sealed record SandboxSignalRequest(string SignalName, string PayloadJson);
+public sealed record SandboxSignalRequest(
+    string SignalName,
+    string PayloadJson,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int HopCount = 0);
 
 public sealed record SandboxLogRequest(string Message, DateTimeOffset TimestampUtc);
 
