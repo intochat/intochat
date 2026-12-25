@@ -291,8 +291,17 @@ public static class SoftwareManifestCodec
         }
 
         var mcp = baseDescriptor.Mcp;
-        if (mcp is not null && (@override.ExtraArguments is { Count: > 0 } || @override.SecretBindings is { Count: > 0 }))
+        var overrideUrl = @override.Settings is not null
+            && @override.Settings.TryGetValue("mcp.url", out var configuredUrl)
+            && !string.IsNullOrWhiteSpace(configuredUrl)
+            ? configuredUrl.Trim()
+            : null;
+        if (mcp is not null && (overrideUrl is not null || @override.ExtraArguments is { Count: > 0 } || @override.SecretBindings is { Count: > 0 }))
         {
+            if (overrideUrl is not null)
+            {
+                mcp = mcp with { CommandOrEndpoint = overrideUrl };
+            }
             var mergedArgs = @override.ExtraArguments is { Count: > 0 } extra
                 ? [.. mcp.Arguments, .. extra]
                 : mcp.Arguments;

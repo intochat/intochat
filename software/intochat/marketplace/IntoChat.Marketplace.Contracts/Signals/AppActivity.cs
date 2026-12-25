@@ -1,11 +1,12 @@
 namespace IntoChat.Apps.Signals;
 
+[GenerateSerializer, Alias("apps.app-activity")]
 [IntoChat.Signal("apps.app-activity")]
 [IntoChat.EphemeralSignal]
 public sealed record AppActivity(
-    string App,
-    string State,
-    string Detail) : DigitalBrain.Signal
+    [property: Id(0)] string App,
+    [property: Id(1)] string State,
+    [property: Id(2)] string Detail) : DigitalBrain.Signal
 {
     public static readonly string[] States =
         ["idle", "listening", "accepted", "working", "reading", "searching", "waiting", "completed", "attention", "disconnected"];

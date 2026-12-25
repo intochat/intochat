@@ -79,8 +79,9 @@ internal sealed class ConnectionsSection : ISettingsSection
         return new SettingsRowModel($"mcp:row:{row.ConnectionId}", row.DisplayName, row.Subtitle,
             Control: _ => new ActionRowNode([
                 StatusPill(kind, label),
+                Kit.Button("Probe", new SettingsProbeConnection("mcp", row.ConnectionId), ButtonVariant.Soft, Icons.RefreshCw, $"mcp:probe:{row.ConnectionId}", small: true),
                 Kit.Button("Remove", new SettingsMcpRemove(row.ConnectionId), ButtonVariant.DangerSecondary, Icons.Trash2, $"mcp:{row.ConnectionId}", small: true),
-            ], MaxVisible: 2, AutomationName: $"{row.DisplayName} actions"));
+            ], MaxVisible: 3, AutomationName: $"{row.DisplayName} actions"));
     }
 
     private static SettingsRowModel OfferRow(ConnectorOfferRow offer)

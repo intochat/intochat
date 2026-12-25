@@ -13,6 +13,7 @@ using IntoChat.Tools;
 using IntoChat.Sdk;
 using IntoChat.UI;
 using IntoChat.UI.Protocol;
+using IntoChat.UI.Protocol.Screens;
 using IntoChat.Units;
 
 namespace IntoChat.Kernel.Mcp;
@@ -49,6 +50,11 @@ internal sealed record RelateQueryWireRequest(string? Cypher, Dictionary<string,
 [JsonSerializable(typeof(ConfirmationRequest))]
 [JsonSerializable(typeof(ConfirmationAnswer))]
 [JsonSerializable(typeof(SignalWaitResult))]
+[JsonSerializable(typeof(IReadOnlyList<ScreenSummary>))]
+[JsonSerializable(typeof(ScreenSummary[]))]
+[JsonSerializable(typeof(ScreenSummary))]
+[JsonSerializable(typeof(ScreenSnapshot))]
+[JsonSerializable(typeof(ScreenActionResult))]
 [JsonSerializable(typeof(ToolDescriptor))]
 [JsonSerializable(typeof(ToolDescriptor[]))]
 [JsonSerializable(typeof(ToolBlob))]

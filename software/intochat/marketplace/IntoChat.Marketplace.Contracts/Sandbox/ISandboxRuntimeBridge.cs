@@ -57,7 +57,7 @@ public interface ISandboxRuntimeBridge : ISandboxSignalForwarder
         CancellationToken cancellationToken = default);
 }
 
-internal sealed class NullSandboxRuntimeBridge : ISandboxRuntimeBridge
+public sealed class NullSandboxRuntimeBridge : ISandboxRuntimeBridge
 {
     public Task<SandboxDeploymentResult> DeployPackageAsync(
         string brainId, AppPackage package, byte[] assemblyBytes, string? stateJson, string? settingsJson, CancellationToken cancellationToken = default)

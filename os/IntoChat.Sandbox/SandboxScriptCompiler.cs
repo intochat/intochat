@@ -28,7 +28,13 @@ public sealed class SandboxScriptCompiler
 
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         var trees = request.Files
-            .Select(f => CSharpSyntaxTree.ParseText(f.Code ?? string.Empty, parseOptions, path: f.Path ?? "script.cs"))
+            .Select(f =>
+            {
+                var parsed = CSharpSyntaxTree.ParseText(f.Code ?? string.Empty, parseOptions, path: f.Path ?? "script.cs");
+                return !request.IsPackage && request.Files.Length == 1
+                    ? SandboxTopLevelScriptRewriter.WrapIfTopLevel(parsed, parseOptions)
+                    : parsed;
+            })
             .ToArray();
 
         var compilation = CSharpCompilation.Create(

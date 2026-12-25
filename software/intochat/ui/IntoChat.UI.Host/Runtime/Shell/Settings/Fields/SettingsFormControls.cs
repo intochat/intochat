@@ -199,7 +199,8 @@ internal static partial class SettingsControls
             [
                 new FormInput("name", "Server name", Value: "", Placeholder: "docs", MaxLength: 32),
                 new FormInput("url", "Server URL", Value: "", Placeholder: "https://example.org/mcp", MaxLength: 512),
-                new FormInput("token", "Bearer token (optional)", FormFieldKind.Secret, Placeholder: "Bearer tokenâ€¦"),
+                new FormInput("token", "Bearer token (optional)", FormFieldKind.Secret, Placeholder: "Bearer token…"),
+                new FormInput("confirmation", "Confirmation mode (changes | none | session | every)", Value: "changes", Placeholder: "changes", MaxLength: 24),
             ], "Add MCP server", "Add MCP server", Sends(new SettingsSubmitForm(McpAddForm)), !state.IsManaged(McpAddForm));
 
     public static Node InferenceNodeAddFormControl(SettingsChildren children, ModelsBillingSettingsState state)
