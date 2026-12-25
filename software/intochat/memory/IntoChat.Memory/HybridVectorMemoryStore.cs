@@ -1,37 +1,60 @@
 using System.Collections.Concurrent;
-using System.Numerics.Tensors;
 using IntoChat.Modules.RelateDb;
+using Microsoft.Extensions.Options;
 
 namespace IntoChat.Memory;
 
-internal sealed class HybridVectorMemoryStore(
-    IRelateGraphs? relateGraphs = null,
-    IMemoryEmbedder? embedder = null) : IMemoryStore
+internal sealed class HybridVectorMemoryStore : IMemoryStore
 {
-    private const double VectorWeight = 0.60;
-    private const double LexicalWeight = 0.40;
-    private const double PureCosineThreshold = 0.35;
-
+    private readonly IRelateGraphs? _relateGraphs;
+    private readonly IMemoryEmbedder? _embedder;
+    private readonly MemoryOptions _options;
+    private readonly TimeProvider _timeProvider;
+    private readonly HybridMemoryPersistence _persistence;
     private readonly ConcurrentDictionary<(string BrainId, string MemoryId), MemoryItem> _items = new();
+
+    public HybridVectorMemoryStore(
+        IRelateGraphs? relateGraphs = null,
+        IMemoryEmbedder? embedder = null,
+        IOptions<MemoryOptions>? options = null,
+        TimeProvider? timeProvider = null)
+    {
+        _relateGraphs = relateGraphs;
+        _embedder = embedder;
+        _options = options?.Value ?? new MemoryOptions();
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _persistence = new HybridMemoryPersistence(_options.StorageDirectory);
+        LoadPersistedItems();
+    }
 
     public async Task<string> UpsertAsync(MemoryItem item, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(item);
         ct.ThrowIfCancellationRequested();
 
+        VerbatimGroundingGate.Enforce(item, _options.RequireVerbatimGrounding);
+
         var id = string.IsNullOrWhiteSpace(item.Id) ? Guid.NewGuid().ToString("N") : item.Id;
         var embedding = await EnsureEmbeddingAsync(item, ct);
         var stored = item with { Id = id, Embedding = embedding };
         _items[(stored.BrainId, stored.Id)] = stored;
 
+        await _persistence.SaveSnapshotAsync(_items.Values, ct);
         await TrySyncRelateNodeAsync(stored, ct);
         return stored.Id;
     }
 
-    public Task<bool> DeleteAsync(string brainId, string memoryId, CancellationToken ct = default)
+    public async Task<bool> DeleteAsync(string brainId, string memoryId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(_items.TryRemove((brainId, memoryId), out _));
+        if (!_items.TryRemove((brainId, memoryId), out _))
+        {
+            return false;
+        }
+
+        await _persistence.SaveSnapshotAsync(_items.Values, ct);
+        await TryDeleteRelateNodeAsync(brainId, memoryId, ct);
+        return true;
     }
 
     public Task<MemoryItem?> GetAsync(string brainId, string memoryId, string[] allowedScopes, CancellationToken ct = default)
@@ -52,27 +75,13 @@ internal sealed class HybridVectorMemoryStore(
         ArgumentNullException.ThrowIfNull(query);
         ct.ThrowIfCancellationRequested();
 
+        var candidates = _items.Values.Where(item => MatchesFilters(item, query)).ToArray();
         var tokens = SplitTokens(query.Text);
         var queryVec = query.QueryEmbedding is { Length: DeterministicMemoryEmbedder.Dimensions } qv ? qv : null;
-        var matches = new List<MemorySearchResult>();
+        var limit = Math.Clamp(query.Limit, 1, 64);
 
-        foreach (var item in _items.Values)
-        {
-            if (!MatchesFilters(item, query)) { continue; }
-            if (TryScore(item, tokens, queryVec, out var score))
-            {
-                matches.Add(new MemorySearchResult(item, score));
-            }
-        }
-
-        var ordered = matches
-            .OrderByDescending(static m => m.Score)
-            .ThenByDescending(static m => m.Item.Importance)
-            .ThenByDescending(static m => m.Item.OccurredAt)
-            .Take(Math.Clamp(query.Limit, 1, 64))
-            .ToArray();
-
-        return Task.FromResult(ordered);
+        var ranked = HybridMemoryRanker.Rank(candidates, tokens, queryVec, _timeProvider.GetUtcNow(), limit);
+        return Task.FromResult(ranked);
     }
 
     public Task<MemoryItem[]> ListByKindAsync(
@@ -91,6 +100,14 @@ internal sealed class HybridVectorMemoryStore(
         return Task.FromResult(results);
     }
 
+    private void LoadPersistedItems()
+    {
+        foreach (var item in _persistence.LoadSnapshot())
+        {
+            _items[(item.BrainId, item.Id)] = item;
+        }
+    }
+
     private async Task<float[]?> EnsureEmbeddingAsync(MemoryItem item, CancellationToken ct)
     {
         if (item.Embedding is { Length: DeterministicMemoryEmbedder.Dimensions })
@@ -99,9 +116,9 @@ internal sealed class HybridVectorMemoryStore(
         }
 
         var text = $"{item.Title}\n{item.Content}";
-        if (embedder is not null)
+        if (_embedder is not null)
         {
-            var vec = await embedder.EmbedAsync(text, ct);
+            var vec = await _embedder.EmbedAsync(text, ct);
             if (vec.Length == DeterministicMemoryEmbedder.Dimensions) { return vec; }
         }
 
@@ -110,8 +127,8 @@ internal sealed class HybridVectorMemoryStore(
 
     private async Task TrySyncRelateNodeAsync(MemoryItem item, CancellationToken ct)
     {
-        if (relateGraphs is null || string.IsNullOrWhiteSpace(item.BrainId)) { return; }
-        var graph = relateGraphs.For(new BrainId(item.BrainId));
+        if (_relateGraphs is null || string.IsNullOrWhiteSpace(item.BrainId)) { return; }
+        var graph = _relateGraphs.For(new BrainId(item.BrainId));
         if (!graph.IsAvailable) { return; }
 
         var props = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -122,6 +139,18 @@ internal sealed class HybridVectorMemoryStore(
             ["importance"] = item.Importance,
         };
         _ = await graph.UpsertNodeAsync("MemoryItem", "memoryId", item.Id, props, ct);
+    }
+
+    private async Task TryDeleteRelateNodeAsync(string brainId, string memoryId, CancellationToken ct)
+    {
+        if (_relateGraphs is null || string.IsNullOrWhiteSpace(brainId)) { return; }
+        var graph = _relateGraphs.For(new BrainId(brainId));
+        if (!graph.IsAvailable) { return; }
+
+        await graph.QueryAsync(
+            "MATCH (n:MemoryItem {memoryId: $memoryId}) DETACH DELETE n",
+            new Dictionary<string, object?>(StringComparer.Ordinal) { ["memoryId"] = memoryId },
+            ct);
     }
 
     private static bool MatchesFilters(MemoryItem item, MemorySearchQuery query)
@@ -138,55 +167,6 @@ internal sealed class HybridVectorMemoryStore(
         }
 
         return true;
-    }
-
-    private static bool TryScore(MemoryItem item, string[] tokens, float[]? queryVec, out double score)
-    {
-        if (tokens.Length == 0 && queryVec is null)
-        {
-            score = 1.0;
-            return true;
-        }
-
-        var lexical = ComputeLexicalScore(item, tokens);
-        var hasVector = queryVec is not null && item.Embedding is { Length: DeterministicMemoryEmbedder.Dimensions };
-        if (hasVector)
-        {
-            var cosine = Math.Clamp((double)TensorPrimitives.CosineSimilarity(queryVec!, item.Embedding!), 0.0, 1.0);
-            if (tokens.Length == 0)
-            {
-                score = cosine;
-                return cosine >= PureCosineThreshold;
-            }
-
-            if (lexical <= 0.0 && cosine < PureCosineThreshold)
-            {
-                score = 0.0;
-                return false;
-            }
-
-            score = (VectorWeight * cosine) + (LexicalWeight * lexical);
-            return true;
-        }
-
-        score = lexical;
-        return lexical > 0.0;
-    }
-
-    private static double ComputeLexicalScore(MemoryItem item, string[] tokens)
-    {
-        if (tokens.Length == 0) { return 0.0; }
-        var hits = 0;
-        foreach (var token in tokens)
-        {
-            if (item.Title.Contains(token, StringComparison.OrdinalIgnoreCase)
-                || item.Content.Contains(token, StringComparison.OrdinalIgnoreCase))
-            {
-                hits++;
-            }
-        }
-
-        return (double)hits / tokens.Length;
     }
 
     private static bool IsScopeAllowed(string scopeId, string[] allowedScopes)
