@@ -31,4 +31,8 @@
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="System.Numerics.Tensors" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Packs\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
