@@ -112,6 +112,10 @@ public static partial class VisualCatalog
             ("OpenAI-Compatible", "provider:openaicompatible", "#10A37F", "OpenAI-Compatible", ["openaicompatible", "openai-compatible", "openai-compat", "provider:openaicompatible"]),
             ("sherpa-onnx", "provider:sherpaonnx", "#10A37F", "sherpa-onnx", ["sherpaonnx", "sherpa-onnx", "provider:sherpaonnx"]),
             ("llama.cpp (Local GGUF)", "provider:llamacpp", "#F59E0B", "llama.cpp (Local GGUF)", ["llamacpp", "llama-cpp", "llama.cpp", "provider:llamacpp"]),
+            ("Gemini CLI", "provider:geminicli", "#4285F4", "Gemini CLI", ["geminicli", "gemini-cli", "provider:geminicli"]),
+            ("Antigravity", "provider:antigravity", "#6366F1", "Antigravity", ["antigravity", "agy", "provider:antigravity"]),
+            ("Claude Code CLI", "provider:claudecli", "#D97757", "Claude Code CLI", ["claudecli", "claude-cli", "provider:claudecli"]),
+            ("Codex CLI", "provider:codexcli", "#10A37F", "Codex CLI", ["codexcli", "codex-cli", "provider:codexcli"]),
         ], includeLabel: false);
         return d.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }

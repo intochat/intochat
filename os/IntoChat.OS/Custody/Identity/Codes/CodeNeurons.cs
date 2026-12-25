@@ -18,12 +18,14 @@ internal static class CodesBridgeRegistration
 #pragma warning restore CA2255
     internal static void Register()
     {
-        ContractGrainBridge.RegisterStateless<ICodeIndex>(
+        ContractGrainBridge.Register<ICodeIndex>(
             ICodeIndex.Type,
-            static (sp, id) => new CodeIndexNeuron(id, sp));
-        ContractGrainBridge.RegisterStateless<ICodeKey>(
+            siloResolver: null,
+            inMemoryFactory: static (sp, id) => new CodeIndexNeuron(id, sp));
+        ContractGrainBridge.Register<ICodeKey>(
             ICodeKey.Type,
-            static (sp, id) => new CodeKeyNeuron(id, sp, sp.GetService<IConfiguration>()));
+            siloResolver: null,
+            inMemoryFactory: static (sp, id) => new CodeKeyNeuron(id, sp, sp.GetService<IConfiguration>()));
     }
 }
 

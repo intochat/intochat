@@ -1,5 +1,6 @@
 using IntoChat.Capabilities;
 using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Models;
 using IntoChat.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,6 +51,11 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddSingleton(TimeProvider.System);
         services.Configure<IntoChat.Modules.Devices.DevicesOptions>(
             configuration.GetSection($"{SoftwareConfiguration.Section(PackageId)}:Devices"));
+        services.TryAddSingleton<CliToolDiscovery>();
+        services.TryAddSingleton<ICliProcessRunner, SystemCliProcessRunner>();
+        services.TryAddSingleton<ICredentialResolver, VaultCredentialResolver>();
+        services.TryAddSingleton<ModelClientFactory>();
+        services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
         services.TryAddSingleton<CognitiveTurnPreflight>();
         services.TryAddSingleton<CapabilityGapAdvisor>();
         services.TryAddSingleton<AssistantTurnPipeline>();

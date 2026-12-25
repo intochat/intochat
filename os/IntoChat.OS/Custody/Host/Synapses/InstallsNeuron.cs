@@ -12,9 +12,10 @@ internal static class InstallsBridgeRegistration
 #pragma warning restore CA2255
     internal static void Register()
     {
-        ContractGrainBridge.RegisterStateless<IInstalls>(
+        ContractGrainBridge.Register<IInstalls>(
             "synapse.installs",
-            static (sp, id) => new InstallsNeuron(id, sp));
+            siloResolver: null,
+            inMemoryFactory: static (sp, id) => new InstallsNeuron(id, sp));
     }
 }
 

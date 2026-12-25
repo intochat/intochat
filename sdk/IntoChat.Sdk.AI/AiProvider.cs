@@ -19,4 +19,5 @@ public enum AiProvider
     Antigravity,
     ClaudeCli,
     CodexCli,
+    GeminiCli,
 }

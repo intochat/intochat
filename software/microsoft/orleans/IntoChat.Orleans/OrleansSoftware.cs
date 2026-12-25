@@ -61,6 +61,7 @@ public sealed class OrleansSoftware : ISoftware
         services.TryAddSingleton<IOptions<BrainOptions>>(
             Options.Create(new BrainOptions { Learning = new LearningOptions { EnableCausalShortcuts = true } }));
         services.TryAddSingleton<IHostBrainOpener, OrleansHostBrainOpener>();
+        services.TryAddSingleton<ISignalStream, InMemorySignalStream>();
         services.TryAddSingleton<IGrainSignalSink, OrleansGrainSignalSink>();
         services.TryAddSingleton<IGrainBrainResolver, OrleansGrainBrainResolver>();
         services.Replace(ServiceDescriptor.Singleton<IIntoChatOSBrains, OrleansBrainProvider>());

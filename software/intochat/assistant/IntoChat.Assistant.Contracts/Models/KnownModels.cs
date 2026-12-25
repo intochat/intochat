@@ -51,6 +51,8 @@ public static class KnownModels
     public static readonly ModelCard ClaudeCliOpus = new(new("claude-opus-4-6"), AiProvider.ClaudeCli, "Claude Code CLI", "Claude Opus 4.6 (CLI)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep);
     public static readonly ModelCard CodexCliGpt54 = new(new("gpt-5.4"), AiProvider.CodexCli, "Codex CLI", "GPT-5.4 (Codex CLI)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep);
     public static readonly ModelCard CodexCliO4Mini = new(new("o4-mini-codex"), AiProvider.CodexCli, "Codex CLI", "o4-mini (Codex CLI)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Balanced);
+    public static readonly ModelCard GeminiCliPro = new(new("gemini-2.5-pro"), AiProvider.GeminiCli, "Gemini CLI", "Gemini 2.5 Pro (CLI)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep);
+    public static readonly ModelCard GeminiCliFlash = new(new("gemini-2.5-flash"), AiProvider.GeminiCli, "Gemini CLI", "Gemini 2.5 Flash (CLI)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Balanced);
 
     private static readonly ConcurrentDictionary<string, ModelCard> Registry = BuildInitialRegistry();
 
@@ -150,6 +152,8 @@ public static class KnownModels
         Add(ClaudeCliOpus, "claude-cli/opus");
         Add(CodexCliGpt54, "codex-cli", "codex-cli/gpt-5.4");
         Add(CodexCliO4Mini, "codex-cli/o4-mini");
+        Add(GeminiCliPro, "gemini-cli", "gemini-cli/pro");
+        Add(GeminiCliFlash, "gemini-cli/flash");
         return map;
     }
 }
