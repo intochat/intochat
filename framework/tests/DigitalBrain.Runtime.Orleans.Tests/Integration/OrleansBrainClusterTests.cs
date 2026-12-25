@@ -211,4 +211,65 @@ public sealed class OrleansBrainClusterTests
             await cluster.StopAllSilosAsync(ct);
         }
     }
+
+    [Fact]
+    public async Task BrainGraphGrainHardVetoesInhibitedTargetAndPersistsAcrossReactivation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var builder = new TestClusterBuilder(initialSilosCount: 1);
+        builder.AddSiloBuilderConfigurator<SiloConfig>();
+        builder.AddClientBuilderConfigurator<ClientConfig>();
+        var cluster = builder.Build();
+        await cluster.DeployAsync(ct);
+        try
+        {
+            var brainId = new BrainId("veto-brain");
+            var sinkId = new NeuronId(brainId, "test.sink", "s-veto");
+            var echoId = new NeuronId(brainId, "test.echo", "e-inhibitor");
+            var graph = cluster.GrainFactory.GetGrain<IBrainGraph>(brainId.Value);
+
+            var excitatory = new SynapseEdge(
+                new SynapseId("exc-to-sink"),
+                Source: NeuronTarget.All,
+                Target: sinkId,
+                BaseWeight: 0.8f,
+                IsPlastic: true,
+                SignalType: nameof(PongSignal));
+
+            var inhibitory = new SynapseEdge(
+                new SynapseId("inh-to-sink"),
+                Source: echoId,
+                Target: sinkId,
+                BaseWeight: -1.0f,
+                IsPlastic: false,
+                SignalType: nameof(PongSignal));
+
+            await graph.ConnectAsync(excitatory, ct);
+            await graph.ConnectAsync(inhibitory, ct);
+
+            var matchedBefore = await graph.MatchAndRecordAsync(
+                CauseId.New(),
+                nameof(PongSignal),
+                typeof(PongSignal).FullName,
+                ct);
+            Assert.Empty(matchedBefore);
+
+            var management = cluster.GrainFactory.GetGrain<IManagementGrain>(0);
+            await management.ForceActivationCollection(TimeSpan.Zero, ct);
+
+            var persisted = await graph.GetSynapsesAsync(ct);
+            Assert.Equal(2, persisted.Length);
+
+            var matchedAfter = await graph.MatchAndRecordAsync(
+                CauseId.New(),
+                nameof(PongSignal),
+                typeof(PongSignal).FullName,
+                ct);
+            Assert.Empty(matchedAfter);
+        }
+        finally
+        {
+            await cluster.StopAllSilosAsync(ct);
+        }
+    }
 }

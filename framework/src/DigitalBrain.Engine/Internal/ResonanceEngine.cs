@@ -5,7 +5,6 @@ namespace DigitalBrain.Engine;
 
 internal sealed partial class ResonanceEngine
 {
-    private const float HardInhibitionThreshold = -0.15f;
     private const int HubDampingDegree = 12;
 
     private readonly BrainOptions _options;
@@ -104,7 +103,7 @@ internal sealed partial class ResonanceEngine
         if (edge.Weight < 0f)
         {
             var inhCurrent = active.Activation * edge.Weight;
-            if (inhCurrent <= HardInhibitionThreshold) { vetoed[edge.TargetIndex] = true; }
+            if (inhCurrent <= CsrSynapseField.HardInhibitionThreshold) { vetoed[edge.TargetIndex] = true; }
             else { potentials[edge.TargetIndex] += inhCurrent; }
             if (edge.IsPlastic) { eligibility.Add((edge.SynapseId, edge.TargetIndex, active.Activation)); }
             return;
@@ -152,7 +151,7 @@ internal sealed partial class ResonanceEngine
             if (!dyn.Target.Matches(neurons[t])) { continue; }
             var ctx = new ResonanceSynapseContext(active.Impulse, active.Activation, neurons[t], thresholds[t], hopDepth);
             var effect = dyn.Evaluate(in ctx);
-            if (effect.Veto || effect.Current <= HardInhibitionThreshold) { vetoed[t] = true; continue; }
+            if (effect.Veto || effect.Current <= CsrSynapseField.HardInhibitionThreshold) { vetoed[t] = true; continue; }
             if (effect.Current != 0f) { potentials[t] += effect.Current; }
             if (effect.Current > 0f) { (signals[t] ??= []).Add(active.Impulse.Signal); }
             if (effect.TrackLearning) { eligibility.Add((dyn.Id, t, active.Activation)); }

@@ -1,14 +1,16 @@
 namespace DigitalBrain.Engine;
 
-internal readonly record struct CsrEdge(
+public readonly record struct CsrEdge(
     int TargetIndex,
     float Weight,
     SynapseId SynapseId,
     string? SignalType,
     bool IsPlastic);
 
-internal sealed class CsrSynapseField
+public sealed class CsrSynapseField
 {
+    public const float HardInhibitionThreshold = -0.15f;
+
     private readonly NeuronId[] _neurons;
     private readonly float[] _thresholds;
     private readonly Dictionary<NeuronId, int> _neuronIndex;

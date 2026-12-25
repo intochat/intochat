@@ -15,6 +15,8 @@ public sealed class KnowledgeOptions
     public int IdleSleepDelaySeconds { get; set; } = 15;
 
     public bool AutoMountManifestKnowledge { get; set; } = true;
+
+    public string? CsrStoreDirectory { get; set; }
 }
 
 [OptionsValidator]
