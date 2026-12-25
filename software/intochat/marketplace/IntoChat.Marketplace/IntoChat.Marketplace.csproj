@@ -20,9 +20,16 @@
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
     <Using Include="IntoChat.Sdk.Cloud" />
+    <Using Include="IntoChat.UI" />
     <Using Include="IntoChat.UI.Protocol" />
     <Using Include="IntoChat.UI.Views" />
+    <Using Include="Orleans.Serialization.WireProtocol.Field" Alias="Field" />
     <Using Include="System.Text.Json" />
+    <Compile Remove="Runtime\Shell\Skills\Scripts\*.cs" />
+    <EmbeddedResource Include="Runtime\Shell\Skills\Scripts\*.cs" />
+    <EmbeddedResource Include="Runtime\Shell\Skills\*.feature" />
+    <Compile Remove="Runtime\Shell\Experiences\**\*.cs" />
+    <EmbeddedResource Include="Runtime\Shell\Experiences\**\*.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -43,13 +50,13 @@
     <ProjectReference Include="../../assistant/IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj" />
     <ProjectReference Include="../../knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
     <ProjectReference Include="../../memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
+    <ProjectReference Include="../../mesh/IntoChat.Mesh.Contracts/IntoChat.Mesh.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
     <ProjectReference Include="../../settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
-    <ProjectReference Include="../../settings/IntoChat.Settings/IntoChat.Settings.csproj" />
     <ProjectReference Include="../../ui/IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
     <ProjectReference Include="../../shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
     <ProjectReference Include="../../../relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
-    <ProjectReference Include="../../../artcraft/suite/ArtCraft.Suite/ArtCraft.Suite.csproj" />
+    <ProjectReference Include="../../../artcraft/suite/ArtCraft.Suite.Contracts/ArtCraft.Suite.Contracts.csproj" />
     <ProjectReference Include="../../tasks/IntoChat.Tasks.Contracts/IntoChat.Tasks.Contracts.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

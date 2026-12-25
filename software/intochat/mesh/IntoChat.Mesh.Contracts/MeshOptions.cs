@@ -18,11 +18,16 @@ public sealed class MeshOptions
 
     public bool Tls13Only { get; set; } = true;
 
+    private static bool UsesLocalDefaults(string? topology)
+        => string.IsNullOrWhiteSpace(topology)
+            || string.Equals(topology.Trim(), "local", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(topology.Trim(), "desktop", StringComparison.OrdinalIgnoreCase);
+
     public static MeshOptions ResolveDesktopAware(
         MeshOptions? configured, string? topology = null, string? instanceName = null, bool isCandidate = false)
     {
         var opts = configured ?? new MeshOptions();
-        if (isCandidate || opts.Enabled || !IntoChat.Host.Configuration.IntoChatOSNames.UsesLocalModuleDefaults(topology))
+        if (isCandidate || opts.Enabled || !UsesLocalDefaults(topology))
         {
             return opts;
         }

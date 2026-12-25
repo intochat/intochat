@@ -52,6 +52,7 @@ public sealed class ArtCraftSuiteSoftware : ISoftware
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.AddSingleton(sp => new ArtCraftHeadlessWorkspaceEngine(clock: sp.GetService<TimeProvider>()));
+        services.AddSingleton<IArtCraftWorkspaceEngine>(static sp => sp.GetRequiredService<ArtCraftHeadlessWorkspaceEngine>());
         foreach (var descriptor in AllStudioDescriptors)
         {
             services.AddSingleton(descriptor);

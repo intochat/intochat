@@ -1,6 +1,6 @@
-﻿namespace IntoChat.Host.Storage;
+namespace IntoChat.Host.Storage;
 
-internal static class ReciprocalRankFusion
+public static class ReciprocalRankFusion
 {
     public const double DenseWeight = 0.65;
     public const double LexicalWeight = 0.35;

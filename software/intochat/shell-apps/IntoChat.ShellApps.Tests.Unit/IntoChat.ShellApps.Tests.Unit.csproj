@@ -13,6 +13,8 @@
     <ProjectReference Include="../../gallery/IntoChat.Gallery/IntoChat.Gallery.csproj" />
     <ProjectReference Include="../../markdraw/IntoChat.Markdraw/IntoChat.Markdraw.csproj" />
     <ProjectReference Include="../../marketplace/IntoChat.Marketplace/IntoChat.Marketplace.csproj" />
+    <ProjectReference Include="../../mesh/IntoChat.Mesh/IntoChat.Mesh.csproj" />
+    <ProjectReference Include="../../../linear/linear/IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />
     <ProjectReference Include="../../tasks/IntoChat.Tasks/IntoChat.Tasks.csproj" />
     <ProjectReference Include="../../ui/IntoChat.UI.Host/IntoChat.UI.Host.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />

@@ -80,7 +80,6 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
     private IBehaviorHost? BehaviorHost => TryNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey);
     private IResonanceField? ResonanceField => TryNeuron<IResonanceField>(IResonanceField.DefaultKey);
     private IDecisionGate? DecisionGate => TryNeuron<IDecisionGate>(IDecisionGate.DefaultKey);
-    private IMesh? MeshDirectory => TryNeuron<IMesh>(IMesh.DefaultKey);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {

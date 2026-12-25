@@ -15,6 +15,8 @@
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" PrivateAssets="none" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Orleans.Server" />
   </ItemGroup>

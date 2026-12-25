@@ -11,8 +11,8 @@ public sealed class IdealArchitectureRatchetFacts
 {
     // Target Wave 3: 0
     private const int SoftwareToIntoChatOsRefCeiling = 8;
-    // Target Wave 3: 0
-    private const int PeerSoftwareImplRefCeiling = 8;
+    // Target Wave 3: 0 (ACHIEVED Wave 3C-1)
+    private const int PeerSoftwareImplRefCeiling = 0;
     // Target Wave 1/3: 0 (ACHIEVED Wave 3A)
     private const int DelegateSoupConstructorCeiling = 0;
     // Target Wave 3: 0 (ACHIEVED Wave 3A)

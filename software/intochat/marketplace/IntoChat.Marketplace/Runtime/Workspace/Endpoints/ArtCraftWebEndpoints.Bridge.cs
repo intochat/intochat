@@ -88,10 +88,11 @@ internal static partial class ArtCraftWebEndpoints
             return EndpointErrorResults.Error(StatusCodes.Status404NotFound, $"Unknown ArtCraft studio '{studioId}'.");
         }
 
-        var engine = context.RequestServices.GetService(typeof(ArtCraftHeadlessWorkspaceEngine)) as ArtCraftHeadlessWorkspaceEngine
-            ?? new ArtCraftHeadlessWorkspaceEngine(clock: ArtCraftStudioAssets.ClockOf(context));
+        var engine = context.RequestServices.GetService(typeof(IArtCraftWorkspaceEngine)) as IArtCraftWorkspaceEngine;
         var doc = context.Request.Query["doc"].FirstOrDefault();
-        var stateJson = await engine.ReadStateJsonAsync(brain, descriptor.Id, doc, ct).ConfigureAwait(false);
+        var stateJson = engine is not null
+            ? await engine.ReadStateJsonAsync(brain, descriptor.Id, doc, ct).ConfigureAwait(false)
+            : "{}";
         return Results.Content(stateJson, "application/json; charset=utf-8");
     }
 
