@@ -6,8 +6,11 @@ using IntoChat.Host.Client;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Kernel;
 using IntoChat.Host.Machine;
 using IntoChat.Host.Mesh;
+using IntoChat.Host.Modules;
 using IntoChat.Invocation;
 using IntoChat.Kernel;
 using IntoChat.Kernel.Composition.Capabilities;
@@ -56,10 +59,10 @@ public static class RuntimeHostExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(modules);
         options ??= new RuntimeHostOptions();
-        LoadOptionalConfigurationFile(builder.Configuration);
+        RuntimeHostStorageConfiguration.LoadOptionalConfigurationFile(builder.Configuration);
         _ = builder.AddRuntimeDefaults();
         ConfigureJsonSerialization(builder);
-        ConfigureShutdownTimeout(builder);
+        RuntimeHostStorageConfiguration.ConfigureShutdownTimeout(builder);
         var active = SelectEnabledModules(modules, builder.Configuration);
         _ = builder.Services.AddSingleton(options);
         configureServices?.Invoke(builder.Services);
@@ -97,14 +100,6 @@ public static class RuntimeHostExtensions
     public static TimeSpan ShutdownTimeout(TimeSpan? drainDelay, TimeSpan deactivationTimeout)
         => (drainDelay is { } delay && delay > TimeSpan.Zero ? delay : TimeSpan.Zero) + deactivationTimeout + ShutdownMargin;
 
-    private static void LoadOptionalConfigurationFile(IConfigurationBuilder configuration)
-    {
-        if (configuration is IConfiguration config && config[ConfigurationFileKey] is { Length: > 0 } configurationFile)
-        {
-            _ = configuration.AddJsonFile(configurationFile, optional: false, reloadOnChange: false);
-        }
-    }
-
     private static IntoChat.Software.SoftwareDescriptor[] SelectEnabledModules(IReadOnlyList<IntoChat.Software.SoftwareDescriptor> modules, IConfiguration configuration)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -135,13 +130,12 @@ public static class RuntimeHostExtensions
         });
     }
 
-    private static void ConfigureShutdownTimeout(IHostApplicationBuilder builder)
-        => _ = builder.Services.AddOptions<HostOptions>().Configure<IOptions<GrainCollectionOptions>, IConfiguration>(
-            static (options, grains, configuration) =>
-                options.ShutdownTimeout = ShutdownTimeout(configuration.GetValue<TimeSpan?>("IntoChatOS:Http:DrainDelay"), grains.Value.DeactivationTimeout));
-
     private static void ConfigureClusterAndCapabilities(IHostApplicationBuilder builder, IntoChat.Software.SoftwareDescriptor[] modules)
     {
+        var inventory = new ModuleInventory(modules);
+        _ = builder.Services.AddSingleton(inventory);
+        _ = builder.Services.AddSingleton<IContractAssemblySource>(inventory);
+        _ = builder.Services.AddSingleton<CompiledTypes>();
         _ = builder.Services.AddSingleton(new ConnectionNeuronTypes(modules));
         IntoChat.Capabilities.Http.Egress.AddEgressClient(
             builder.Services,
@@ -170,7 +164,7 @@ public static class RuntimeHostExtensions
         });
         _ = silo.Services.AddSingleton<IGrainStorageSerializer>(static sp =>
             new OrleansGrainStorageSerializer(sp.GetRequiredService<Serializer>()));
-        ConfigureSingleSiloTimeouts(silo, builder);
+        RuntimeHostStorageConfiguration.ConfigureSingleSiloTimeouts(silo, builder);
         _ = silo.Services.AddIntoChatOSClient();
 #if !INTOCHAT_OS_AOT
         if (options.EnableOrleansDashboard)
@@ -185,66 +179,7 @@ public static class RuntimeHostExtensions
             module.ConfigureServices(silo.Services, silo.Configuration);
         }
 
-        ConfigureOrleansStorageProvider(silo, builder.Configuration);
-    }
-
-    private static void ConfigureOrleansStorageProvider(ISiloBuilder silo, IConfiguration configuration)
-    {
-        if (string.Equals(configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
-        {
-            new IntoChat.Orleans.InMemoryOrleansStorageProvider().Configure(silo, configuration);
-            return;
-        }
-
-        var providers = new List<IntoChat.Orleans.IOrleansStorageProvider>();
-#if INTOCHAT_OS_AZURE_STORAGE
-        providers.Add(new AzureStorageOrleansStorageProvider());
-#endif
-        foreach (var descriptor in silo.Services)
-        {
-            if (descriptor.ServiceType != typeof(IntoChat.Orleans.IOrleansStorageProvider))
-            {
-                continue;
-            }
-
-            if (descriptor.ImplementationInstance is IntoChat.Orleans.IOrleansStorageProvider instance)
-            {
-                providers.Add(instance);
-            }
-            else if (descriptor.ImplementationType == typeof(IntoChat.Postgres.PostgresOrleansStorageProvider))
-            {
-                providers.Add(new IntoChat.Postgres.PostgresOrleansStorageProvider());
-            }
-            else if (descriptor.ImplementationType == typeof(IntoChat.Orleans.InMemoryOrleansStorageProvider))
-            {
-                providers.Add(new IntoChat.Orleans.InMemoryOrleansStorageProvider());
-            }
-        }
-
-        var selected = providers
-            .OrderByDescending(static p => p.Priority)
-            .FirstOrDefault(p => p.CanConfigure(configuration))
-            ?? new IntoChat.Orleans.InMemoryOrleansStorageProvider();
-
-        selected.Configure(silo, configuration);
-    }
-
-    private static void ConfigureSingleSiloTimeouts(ISiloBuilder silo, IHostApplicationBuilder builder)
-    {
-        if (string.Equals(builder.Configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
-        {
-            _ = silo.UseLocalhostClustering();
-        }
-
-        var isDevelopment = builder.Environment.IsDevelopment();
-        var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
-        var isLocalhostSingleSilo = IntoChatOSNames.IsSovereignTopology(topology)
-            || string.Equals(topology, IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase);
-        _ = silo.Configure<ClusterMembershipOptions>(membership =>
-            OrleansHostHostingExtensions.ConfigureSingleSiloMembership(membership, isDevelopment, isLocalhostSingleSilo));
-        if (!isLocalhostSingleSilo) { return; }
-        _ = silo.Configure<SiloMessagingOptions>(static msg => msg.ResponseTimeout = msg.ResponseTimeout < TimeSpan.FromMinutes(15) ? TimeSpan.FromMinutes(15) : msg.ResponseTimeout);
-        _ = silo.Configure<ClientMessagingOptions>(static msg => msg.ResponseTimeout = msg.ResponseTimeout < TimeSpan.FromMinutes(15) ? TimeSpan.FromMinutes(15) : msg.ResponseTimeout);
+        RuntimeHostStorageConfiguration.ConfigureOrleansStorageProvider(silo, builder.Configuration);
     }
 
     private static void ConfigureSandboxAndComputeServices(IHostApplicationBuilder builder)

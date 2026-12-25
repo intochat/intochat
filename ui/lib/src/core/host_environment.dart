@@ -84,6 +84,8 @@ abstract final class IntoChatOSHostEnv {
 
   static String? cliWindowKind;
 
+  static String? cliWindowUri;
+
   static bool get isStandaloneConsoleWindow =>
       cliWindowKind?.trim().toLowerCase() == 'console';
 
@@ -92,6 +94,7 @@ abstract final class IntoChatOSHostEnv {
     cliShellMode = parseCliOption(args, '--shell-mode');
     cliWindowApp = parseCliOption(args, '--into-window-app');
     cliWindowKind = parseCliOption(args, '--into-window-kind');
+    cliWindowUri = parseCliOption(args, '--into-window-uri');
   }
 
   static String? parsePresenceTokenArg(List<String> args) =>

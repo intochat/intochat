@@ -9,6 +9,10 @@
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;CA1812;IDE0058;IDE0290;IDE0059;IDE0051;CA1031;CA2007</NoWarn>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(IntoChatOSAot)' == 'true'">
+    <DefineConstants>$(DefineConstants);INTOCHAT_OS_AOT</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Using Include="DigitalBrain" />
@@ -51,7 +55,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Orleans.Client" />
-    <PackageReference Include="Microsoft.Orleans.Dashboard" />
+    <PackageReference Include="Microsoft.Orleans.Dashboard" Condition="'$(IntoChatOSAot)' != 'true'" />
     <PackageReference Include="Microsoft.Orleans.Journaling" />
     <PackageReference Include="Microsoft.Orleans.Reminders" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />

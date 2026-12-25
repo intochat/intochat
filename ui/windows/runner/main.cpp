@@ -7,6 +7,7 @@
 
 #include "flutter_window.h"
 #include "utils.h"
+#include "window_geometry_persistence.h"
 
 namespace {
 
@@ -45,6 +46,8 @@ FlutterWindow::LaunchConfig ParseLaunchConfig(
       config.app_id = arg.substr(std::char_traits<char>::length("--into-window-app="));
     } else if (StartsWith(arg, "--into-window-title=")) {
       config.title = arg.substr(std::char_traits<char>::length("--into-window-title="));
+    } else if (StartsWith(arg, "--into-window-uri=")) {
+      config.uri = arg.substr(std::char_traits<char>::length("--into-window-uri="));
     } else if (arg == "--background") {
       config.start_hidden = true;
     } else if (arg == "--quit-on-close") {
@@ -98,6 +101,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   } else if (config.is_secondary) {
     Win32Window::Point origin(48, 48);
     Win32Window::Size size(1120, 760);
+    if (auto saved = window_geometry::LoadWindowGeometry(config.app_id)) {
+      origin = Win32Window::Point(saved->x, saved->y);
+      size = Win32Window::Size(saved->width, saved->height);
+    }
     if (!window.Create(window_title, origin, size)) {
       ::CoUninitialize();
       return EXIT_FAILURE;
@@ -107,6 +114,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   } else {
     Win32Window::Point origin(10, 10);
     Win32Window::Size size(1280, 720);
+    if (auto saved = window_geometry::LoadWindowGeometry("main")) {
+      origin = Win32Window::Point(saved->x, saved->y);
+      size = Win32Window::Size(saved->width, saved->height);
+    }
     if (!window.Create(window_title, origin, size)) {
       ::CoUninitialize();
       return EXIT_FAILURE;

@@ -28,6 +28,20 @@ class DesktopWindowBridge {
     }
   }
 
+  static int _nextChatInstance = 1;
+
+  Future<bool> openNewChatWindow({
+    required String brainId,
+    int? instanceIndex,
+  }) {
+    final idx = instanceIndex ?? _nextChatInstance++;
+    return openWindow(
+      appId: 'chat-$idx',
+      title: 'IntoChat · Chat',
+      uri: '$brainId/apps/ino',
+    );
+  }
+
   Future<bool> focusWindow(String appId) async {
     if (kIsWeb) return false;
     try {

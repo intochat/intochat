@@ -4,6 +4,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 part 'command_palette_models.dart';
 part 'command_palette_entries.dart';
+part 'command_palette_actions.dart';
 part 'command_palette_view.dart';
 
 class CommandPalette extends StatefulWidget {
@@ -11,33 +12,61 @@ class CommandPalette extends StatefulWidget {
     super.key,
     required this.onClose,
     this.apps = const [],
+    this.sessions = const [],
+    this.files = const [],
+    this.pinnedAppIds = const {},
+    this.isDarkMode = false,
+    this.reducedMotion = false,
     this.standalone = false,
     this.onLaunchApp,
+    this.onOpenInNewWindow,
+    this.onTogglePinApp,
+    this.onOpenAppSettings,
+    this.onOpenSession,
+    this.onOpenFile,
+    this.onAttachFileToChat,
     this.onAskIno,
     this.onJoinCall,
     this.onCycleBarLayout,
     this.onSelectDensity,
     this.activeDensity,
+    this.onToggleDarkMode,
+    this.onToggleReducedMotion,
     this.onStartVoiceRecord,
     this.onSwitchMascot,
     this.onToggleCompanion,
     this.onCheckForUpdates,
+    this.onInstallPackage,
     this.focusNonce = 0,
   });
 
   final VoidCallback onClose;
   final List<SmartAppTileSpec> apps;
+  final List<CommandPaletteSessionRef> sessions;
+  final List<CommandPaletteFileRef> files;
+  final Set<String> pinnedAppIds;
+  final bool isDarkMode;
+  final bool reducedMotion;
   final bool standalone;
   final ValueChanged<String>? onLaunchApp;
+  final ValueChanged<String>? onOpenInNewWindow;
+  final ValueChanged<String>? onTogglePinApp;
+  final ValueChanged<String>? onOpenAppSettings;
+  final ValueChanged<String>? onOpenSession;
+  final ValueChanged<String>? onOpenFile;
+  final ValueChanged<String>? onAttachFileToChat;
   final ValueChanged<String>? onAskIno;
   final VoidCallback? onJoinCall;
   final VoidCallback? onCycleBarLayout;
   final ValueChanged<UiDensity>? onSelectDensity;
   final UiDensity? activeDensity;
+  final VoidCallback? onToggleDarkMode;
+  final VoidCallback? onToggleReducedMotion;
   final VoidCallback? onStartVoiceRecord;
   final ValueChanged<String>? onSwitchMascot;
   final VoidCallback? onToggleCompanion;
   final VoidCallback? onCheckForUpdates;
+  final ValueChanged<CommandPaletteInstallTarget>? onInstallPackage;
   final int focusNonce;
 
   @override
@@ -48,6 +77,8 @@ class _CommandPaletteState extends State<CommandPalette> {
   final _text = TextEditingController();
   final _focus = FocusNode();
   int _selectedIndex = 0;
+  bool _actionsOpen = false;
+  int _actionSelectedIndex = 0;
   List<CommandPaletteEntry>? _cachedBaseEntries;
   List<CommandPaletteEntry>? _cachedQuickCommands;
   List<String>? _cachedBaseSearchKeys;
@@ -60,15 +91,26 @@ class _CommandPaletteState extends State<CommandPalette> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
 
-  void _onQueryChanged() => setState(() => _selectedIndex = 0);
+  void _onQueryChanged() => setState(() {
+    _selectedIndex = 0;
+    _actionsOpen = false;
+    _actionSelectedIndex = 0;
+  });
 
   @override
   void didUpdateWidget(covariant CommandPalette oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.apps != widget.apps ||
+        oldWidget.sessions != widget.sessions ||
+        oldWidget.files != widget.files ||
+        oldWidget.pinnedAppIds != widget.pinnedAppIds ||
+        oldWidget.isDarkMode != widget.isDarkMode ||
+        oldWidget.reducedMotion != widget.reducedMotion ||
         oldWidget.activeDensity != widget.activeDensity ||
         oldWidget.onCycleBarLayout != widget.onCycleBarLayout ||
-        oldWidget.onSelectDensity != widget.onSelectDensity) {
+        oldWidget.onSelectDensity != widget.onSelectDensity ||
+        oldWidget.onToggleDarkMode != widget.onToggleDarkMode ||
+        oldWidget.onToggleReducedMotion != widget.onToggleReducedMotion) {
       _cachedBaseEntries = null;
       _cachedBaseSearchKeys = null;
     }

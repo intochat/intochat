@@ -26,6 +26,8 @@ struct _MyApplication {
   FlMethodChannel* host_shell_channel;
   GPid orb_pid;
   GPid console_pid;
+  GHashTable* spawned_windows;
+  gchar* app_id;
   gboolean is_console;
   gboolean is_orb;
   gboolean is_secondary;
@@ -88,6 +90,114 @@ static void kill_console_if_running(MyApplication* self) {
     g_spawn_close_pid(self->console_pid);
     self->console_pid = 0;
   }
+}
+
+static void terminate_spawned_windows(MyApplication* self) {
+  if (self->spawned_windows == nullptr) {
+    return;
+  }
+  GHashTableIter iter;
+  gpointer key = nullptr;
+  gpointer value = nullptr;
+  g_hash_table_iter_init(&iter, self->spawned_windows);
+  while (g_hash_table_iter_next(&iter, &key, &value)) {
+    GPid pid = GPOINTER_TO_INT(value);
+    if (pid > 0) {
+      if (kill(pid, 0) == 0) {
+        kill(pid, SIGTERM);
+      }
+      g_spawn_close_pid(pid);
+    }
+  }
+  g_hash_table_remove_all(self->spawned_windows);
+}
+
+static gchar* window_geometry_ini_path() {
+  return g_build_filename(g_get_user_config_dir(), "intochat",
+                          "window-geometry.ini", nullptr);
+}
+
+static const gchar* window_geometry_group(MyApplication* self) {
+  return (self->is_secondary && self->app_id != nullptr &&
+          self->app_id[0] != '\0')
+             ? self->app_id
+             : "main";
+}
+
+static void restore_window_geometry(MyApplication* self,
+                                    GtkWindow* window,
+                                    gint default_width,
+                                    gint default_height) {
+  gint width = default_width;
+  gint height = default_height;
+  gboolean has_pos = FALSE;
+  gint x = 0;
+  gint y = 0;
+
+  g_autofree gchar* path = window_geometry_ini_path();
+  g_autoptr(GKeyFile) key_file = g_key_file_new();
+  if (g_key_file_load_from_file(key_file, path, G_KEY_FILE_NONE, nullptr)) {
+    const gchar* group = window_geometry_group(self);
+    if (g_key_file_has_group(key_file, group)) {
+      g_autoptr(GError) err = nullptr;
+      gint saved_w = g_key_file_get_integer(key_file, group, "width", &err);
+      if (err == nullptr && saved_w >= 320) {
+        width = saved_w;
+      }
+      g_clear_error(&err);
+      gint saved_h = g_key_file_get_integer(key_file, group, "height", &err);
+      if (err == nullptr && saved_h >= 240) {
+        height = saved_h;
+      }
+      g_clear_error(&err);
+      gint saved_x = g_key_file_get_integer(key_file, group, "x", &err);
+      gboolean got_x = (err == nullptr);
+      g_clear_error(&err);
+      gint saved_y = g_key_file_get_integer(key_file, group, "y", &err);
+      gboolean got_y = (err == nullptr);
+      if (got_x && got_y) {
+        x = saved_x;
+        y = saved_y;
+        has_pos = TRUE;
+      }
+    }
+  }
+
+  gtk_window_set_default_size(window, width, height);
+  if (has_pos) {
+    gtk_window_move(window, x, y);
+  }
+}
+
+static gboolean save_window_geometry_cb(GtkWidget* widget,
+                                        GdkEvent* event,
+                                        gpointer user_data) {
+  (void)event;
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (self->is_orb || self->is_console) {
+    return FALSE;
+  }
+  GtkWindow* window = GTK_WINDOW(widget);
+  gint x = 0, y = 0, w = 0, h = 0;
+  gtk_window_get_position(window, &x, &y);
+  gtk_window_get_size(window, &w, &h);
+  if (w < 320 || h < 240) {
+    return FALSE;
+  }
+
+  g_autofree gchar* path = window_geometry_ini_path();
+  g_autofree gchar* dir = g_path_get_dirname(path);
+  g_mkdir_with_parents(dir, 0755);
+
+  g_autoptr(GKeyFile) key_file = g_key_file_new();
+  g_key_file_load_from_file(key_file, path, G_KEY_FILE_NONE, nullptr);
+  const gchar* group = window_geometry_group(self);
+  g_key_file_set_integer(key_file, group, "x", x);
+  g_key_file_set_integer(key_file, group, "y", y);
+  g_key_file_set_integer(key_file, group, "width", w);
+  g_key_file_set_integer(key_file, group, "height", h);
+  g_key_file_save_to_file(key_file, path, nullptr);
+  return FALSE;
 }
 
 static gboolean summon_console_window(MyApplication* self) {
@@ -410,34 +520,121 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
         response = FL_METHOD_RESPONSE(fl_method_error_response_new(
             "INVALID_ARGS", "Missing required appId.", nullptr));
       } else {
-        g_autofree gchar* exe = resolve_self_executable();
-        g_autofree gchar* app_arg =
-            g_strdup_printf("--into-window-app=%s", app_id);
-        g_autofree gchar* title_arg =
-            g_strdup_printf("--into-window-title=%s", title);
-        g_autofree gchar* uri_arg =
-            (uri != nullptr && uri[0] != '\0')
-                ? g_strdup_printf("--into-window-uri=%s", uri)
-                : nullptr;
-
-        gchar* argv[5];
-        int idx = 0;
-        argv[idx++] = exe;
-        argv[idx++] = app_arg;
-        argv[idx++] = title_arg;
-        if (uri_arg != nullptr) {
-          argv[idx++] = uri_arg;
+        if (self->spawned_windows != nullptr) {
+          gpointer existing_val =
+              g_hash_table_lookup(self->spawned_windows, app_id);
+          if (existing_val != nullptr) {
+            GPid existing_pid = GPOINTER_TO_INT(existing_val);
+            if (existing_pid > 0 && kill(existing_pid, 0) == 0) {
+              response = FL_METHOD_RESPONSE(
+                  fl_method_success_response_new(fl_value_new_bool(TRUE)));
+            } else {
+              if (existing_pid > 0) {
+                g_spawn_close_pid(existing_pid);
+              }
+              g_hash_table_remove(self->spawned_windows, app_id);
+            }
+          }
         }
-        argv[idx] = nullptr;
+        if (response == nullptr) {
+          g_autofree gchar* exe = resolve_self_executable();
+          g_autofree gchar* app_arg =
+              g_strdup_printf("--into-window-app=%s", app_id);
+          g_autofree gchar* title_arg =
+              g_strdup_printf("--into-window-title=%s", title);
+          g_autofree gchar* uri_arg =
+              (uri != nullptr && uri[0] != '\0')
+                  ? g_strdup_printf("--into-window-uri=%s", uri)
+                  : nullptr;
 
-        g_autoptr(GError) error = nullptr;
-        gboolean spawned =
-            exe != nullptr &&
-            g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DEFAULT, nullptr,
-                          nullptr, nullptr, &error);
-        response = FL_METHOD_RESPONSE(
-            fl_method_success_response_new(fl_value_new_bool(spawned)));
+          gchar* argv[5];
+          int idx = 0;
+          argv[idx++] = exe;
+          argv[idx++] = app_arg;
+          argv[idx++] = title_arg;
+          if (uri_arg != nullptr) {
+            argv[idx++] = uri_arg;
+          }
+          argv[idx] = nullptr;
+
+          GPid pid = 0;
+          g_autoptr(GError) error = nullptr;
+          gboolean spawned =
+              exe != nullptr &&
+              g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DO_NOT_REAP_CHILD,
+                            nullptr, nullptr, &pid, &error);
+          if (spawned && self->spawned_windows != nullptr) {
+            g_hash_table_insert(self->spawned_windows, g_strdup(app_id),
+                                GINT_TO_POINTER(pid));
+          }
+          response = FL_METHOD_RESPONSE(
+              fl_method_success_response_new(fl_value_new_bool(spawned)));
+        }
       }
+    }
+  } else if (g_strcmp0(method, "focusNativeWindow") == 0) {
+    FlValue* app_id_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "appId")
+            : nullptr;
+    const gchar* app_id =
+        (app_id_val && fl_value_get_type(app_id_val) == FL_VALUE_TYPE_STRING)
+            ? fl_value_get_string(app_id_val)
+            : nullptr;
+    if (app_id == nullptr || app_id[0] == '\0') {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "INVALID_ARGS", "Missing required appId.", nullptr));
+    } else {
+      gboolean alive = FALSE;
+      if (self->spawned_windows != nullptr) {
+        gpointer existing_val =
+            g_hash_table_lookup(self->spawned_windows, app_id);
+        if (existing_val != nullptr) {
+          GPid pid = GPOINTER_TO_INT(existing_val);
+          if (pid > 0 && kill(pid, 0) == 0) {
+            alive = TRUE;
+          } else {
+            if (pid > 0) {
+              g_spawn_close_pid(pid);
+            }
+            g_hash_table_remove(self->spawned_windows, app_id);
+          }
+        }
+      }
+      response = FL_METHOD_RESPONSE(
+          fl_method_success_response_new(fl_value_new_bool(alive)));
+    }
+  } else if (g_strcmp0(method, "closeNativeWindow") == 0) {
+    FlValue* app_id_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "appId")
+            : nullptr;
+    const gchar* app_id =
+        (app_id_val && fl_value_get_type(app_id_val) == FL_VALUE_TYPE_STRING)
+            ? fl_value_get_string(app_id_val)
+            : nullptr;
+    if (app_id == nullptr || app_id[0] == '\0') {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "INVALID_ARGS", "Missing required appId.", nullptr));
+    } else {
+      gboolean closed = FALSE;
+      if (self->spawned_windows != nullptr) {
+        gpointer existing_val =
+            g_hash_table_lookup(self->spawned_windows, app_id);
+        if (existing_val != nullptr) {
+          GPid pid = GPOINTER_TO_INT(existing_val);
+          if (pid > 0) {
+            if (kill(pid, 0) == 0) {
+              kill(pid, SIGTERM);
+            }
+            g_spawn_close_pid(pid);
+          }
+          g_hash_table_remove(self->spawned_windows, app_id);
+          closed = TRUE;
+        }
+      }
+      response = FL_METHOD_RESPONSE(
+          fl_method_success_response_new(fl_value_new_bool(closed)));
     }
   } else if (g_strcmp0(method, "setCompanionOrbVisible") == 0) {
     FlValue* visible_val =
@@ -631,10 +828,14 @@ static void my_application_activate(GApplication* application) {
   self->is_orb = is_orb;
   const char* custom_title =
       find_arg_value(self->dart_entrypoint_arguments, "--into-window-title=");
-  const gboolean is_secondary =
-      find_arg_value(self->dart_entrypoint_arguments, "--into-window-app=") !=
-      nullptr;
+  const char* app_id_arg =
+      find_arg_value(self->dart_entrypoint_arguments, "--into-window-app=");
+  const gboolean is_secondary = app_id_arg != nullptr;
   self->is_secondary = is_secondary;
+  g_clear_pointer(&self->app_id, g_free);
+  if (app_id_arg != nullptr && app_id_arg[0] != '\0') {
+    self->app_id = g_strdup(app_id_arg);
+  }
   const char* window_title =
       (custom_title != nullptr && custom_title[0] != '\0')
           ? custom_title
@@ -699,10 +900,12 @@ static void my_application_activate(GApplication* application) {
     }
 
     if (is_secondary) {
-      gtk_window_set_default_size(window, 1120, 760);
+      restore_window_geometry(self, window, 1120, 760);
     } else {
-      gtk_window_set_default_size(window, 1280, 720);
+      restore_window_geometry(self, window, 1280, 720);
     }
+    g_signal_connect(window, "delete-event",
+                     G_CALLBACK(save_window_geometry_cb), self);
   }
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
@@ -782,6 +985,7 @@ static void my_application_shutdown(GApplication* application) {
 #endif
   kill_orb_if_running(self);
   kill_console_if_running(self);
+  terminate_spawned_windows(self);
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 
@@ -793,6 +997,9 @@ static void my_application_dispose(GObject* object) {
 #endif
   kill_orb_if_running(self);
   kill_console_if_running(self);
+  terminate_spawned_windows(self);
+  g_clear_pointer(&self->spawned_windows, g_hash_table_destroy);
+  g_clear_pointer(&self->app_id, g_free);
   g_clear_pointer(&self->active_mascot, g_free);
   g_clear_object(&self->host_shell_channel);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
@@ -814,6 +1021,9 @@ static void my_application_init(MyApplication* self) {
   self->host_shell_channel = nullptr;
   self->orb_pid = 0;
   self->console_pid = 0;
+  self->spawned_windows =
+      g_hash_table_new_full(g_str_hash, g_str_equal, g_free, nullptr);
+  self->app_id = nullptr;
   self->is_console = FALSE;
   self->x11_hotkey_grabbed = FALSE;
   self->x11_hotkey_keycode = 0;

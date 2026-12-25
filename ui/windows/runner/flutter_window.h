@@ -25,6 +25,7 @@ class FlutterWindow : public Win32Window {
     bool quit_on_close = false;
     std::string app_id;
     std::string title = "IntoChat";
+    std::string uri;
   };
 
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
@@ -67,6 +68,9 @@ class FlutterWindow : public Win32Window {
   bool OpenOrFocusNativeWindow(const std::string& app_id,
                                const std::string& title,
                                const std::string& uri);
+  bool FocusNativeWindow(const std::string& app_id);
+  bool CloseNativeWindow(const std::string& app_id);
+  void PersistWindowGeometry();
   bool SetCompanionOrbVisible(bool visible);
   bool FocusProcessWindow(DWORD pid);
   void TerminateChildProcesses();

@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../host/console/command_palette.dart';
 import '../host/chat_first_shell.dart';
+import '../host/desktop_window_bridge.dart';
 import 'guest/guest_status_pill.dart';
 import '../src/calls/calls.dart';
 import 'app_surface_factory.dart';
@@ -30,6 +31,7 @@ part 'workspace_app_session.dart';
 part 'workspace_app_calls.dart';
 part 'workspace_app_theme.dart';
 part 'workspace_app_overlays.dart';
+part 'workspace_app_palette.dart';
 
 class WorkspaceApp extends StatefulWidget {
   const WorkspaceApp({
@@ -240,6 +242,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
     super.initState();
     _pendingLocation = widget.initialLocation;
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_handleGlobalPaletteKey);
     store.addListener(_changed);
     unawaited(_start());
   }
@@ -273,6 +276,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleGlobalPaletteKey);
     WidgetsBinding.instance.removeObserver(this);
     _navigationCoordinator.dispose();
     _session?.dispose();

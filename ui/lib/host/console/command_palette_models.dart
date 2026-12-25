@@ -1,5 +1,63 @@
 ﻿part of 'command_palette.dart';
 
+class CommandPaletteSessionRef {
+  const CommandPaletteSessionRef({
+    required this.id,
+    required this.title,
+    this.preview,
+    this.updatedAtLabel,
+  });
+
+  final String id;
+  final String title;
+  final String? preview;
+  final String? updatedAtLabel;
+}
+
+class CommandPaletteFileRef {
+  const CommandPaletteFileRef({
+    required this.path,
+    required this.name,
+    this.sizeLabel,
+    this.mimeType,
+  });
+
+  final String path;
+  final String name;
+  final String? sizeLabel;
+  final String? mimeType;
+}
+
+class CommandPaletteInstallTarget {
+  const CommandPaletteInstallTarget({
+    required this.owner,
+    required this.app,
+    required this.source,
+  });
+
+  final String owner;
+  final String app;
+  final String source;
+
+  String get slug => '$owner/$app';
+}
+
+class CommandPaletteAction {
+  const CommandPaletteAction({
+    required this.id,
+    required this.label,
+    required this.icon,
+    required this.onRun,
+    this.shortcut,
+  });
+
+  final String id;
+  final String label;
+  final IconData icon;
+  final String? shortcut;
+  final VoidCallback onRun;
+}
+
 class CommandPaletteEntry {
   const CommandPaletteEntry({
     required this.id,
@@ -12,6 +70,7 @@ class CommandPaletteEntry {
     this.shortcut,
     this.appId,
     this.accentHex,
+    this.onShiftEnter,
   });
 
   final String id;
@@ -24,6 +83,40 @@ class CommandPaletteEntry {
   final VoidCallback onRun;
   final String? appId;
   final String? accentHex;
+  final VoidCallback? onShiftEnter;
+}
+
+final _slugPattern = RegExp(
+  r'^([a-zA-Z0-9][a-zA-Z0-9._-]*)/([a-zA-Z0-9][a-zA-Z0-9._-]*)$',
+);
+
+CommandPaletteInstallTarget? parsePaletteInstallTarget(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final uri = Uri.tryParse(trimmed);
+  if (uri != null &&
+      (uri.scheme == 'https' || uri.scheme == 'http') &&
+      uri.host.toLowerCase() == 'intochat.io') {
+    final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (segs.length == 3 && segs[0].toLowerCase() == 'a') {
+      final slug = '${segs[1]}/${segs[2]}';
+      if (_slugPattern.hasMatch(slug)) {
+        return CommandPaletteInstallTarget(
+          owner: segs[1],
+          app: segs[2],
+          source: trimmed,
+        );
+      }
+    }
+    return null;
+  }
+  final match = _slugPattern.firstMatch(trimmed);
+  if (match == null) return null;
+  return CommandPaletteInstallTarget(
+    owner: match.group(1)!,
+    app: match.group(2)!,
+    source: trimmed,
+  );
 }
 
 double? evaluateConsoleExpression(String raw) {

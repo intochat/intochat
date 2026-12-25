@@ -290,40 +290,4 @@ extension _WorkspaceAppOverlays on WorkspaceAppState {
       ),
     ),
   );
-
-  Widget _buildCommandPalette(UiThemeSeeds activeSeeds) => CommandPalette(
-    apps: const [],
-    onClose: () => _update(() => _paletteOpen = false),
-    onJoinCall: () => unawaited(_promptJoinCall()),
-    onLaunchApp: (appId) {
-      if (appId == 'settings') {
-        unawaited(_activate(WorkspaceAppActivation.settings()));
-      } else {
-        unawaited(
-          _activate(
-            WorkspaceAppActivation(application: appId, operation: 'open'),
-          ),
-        );
-      }
-    },
-    onAskIno: (prompt) => unawaited(
-      _activate(
-        WorkspaceAppActivation(
-          application: 'ino',
-          operation: 'send',
-          input: prompt,
-        ),
-      ),
-    ),
-    onCycleBarLayout: () {
-      final next =
-          BarLayout.values[(_barLayout.index + 1) % BarLayout.values.length];
-      _update(() => _barLayout = next);
-      if (_session case final session?) {
-        unawaited(_persistBarLayout(session, next));
-      }
-    },
-    activeDensity: activeSeeds.density,
-    onSelectDensity: setOsDensity,
-  );
 }

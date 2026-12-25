@@ -8,6 +8,10 @@ extension _CommandPaletteView on _CommandPaletteState {
   ) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
+    final selectedEntry = entries.isNotEmpty ? entries[safeIndex] : null;
+    final actions = selectedEntry != null
+        ? _actionsForEntry(selectedEntry)
+        : const <CommandPaletteAction>[];
     return UiAcrylicSurface(
       radius: widget.standalone ? 14 : tokens.panel,
       color: c.chrome,
@@ -21,8 +25,10 @@ extension _CommandPaletteView on _CommandPaletteState {
           _buildSearchHeader(c, entries, safeIndex),
           Container(height: 1, color: c.borderHairline),
           _buildEntriesList(c, tokens, entries, safeIndex),
+          if (_actionsOpen && selectedEntry != null && actions.isNotEmpty)
+            _buildActionsSubmenu(c, tokens, selectedEntry, actions),
           Container(height: 1, color: c.borderHairline),
-          _buildFooterBar(c),
+          _buildFooterBar(c, selectedEntry, hasActions: actions.isNotEmpty),
         ],
       ),
     );
@@ -197,7 +203,11 @@ extension _CommandPaletteView on _CommandPaletteState {
     );
   }
 
-  Widget _buildFooterBar(UiColors c) => Padding(
+  Widget _buildFooterBar(
+    UiColors c,
+    CommandPaletteEntry? selectedEntry, {
+    required bool hasActions,
+  }) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
     child: Row(
       children: [
@@ -222,6 +232,14 @@ extension _CommandPaletteView on _CommandPaletteState {
           ),
         ),
         const Spacer(),
+        if (selectedEntry?.onShiftEnter != null) ...[
+          Text('Attach ⇧↵', style: UiType.textStyle(12, color: c.textMuted)),
+          const SizedBox(width: 10),
+        ],
+        if (hasActions) ...[
+          Text('Actions ⌘.', style: UiType.textStyle(12, color: c.textMuted)),
+          const SizedBox(width: 10),
+        ],
         Text('Open ↵', style: UiType.textStyle(12, color: c.textBody)),
         const SizedBox(width: 10),
         Text('Ask Ino ⌘↵', style: UiType.textStyle(12, color: c.textMuted)),
@@ -230,54 +248,6 @@ extension _CommandPaletteView on _CommandPaletteState {
       ],
     ),
   );
-
-  KeyEventResult _handleKeyEvent(
-    KeyEvent event,
-    List<CommandPaletteEntry> entries,
-    int safeIndex,
-  ) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
-      widget.onClose();
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.arrowDown &&
-        entries.isNotEmpty) {
-      _rebuild(() => _selectedIndex = (_selectedIndex + 1) % entries.length);
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.arrowUp && entries.isNotEmpty) {
-      _rebuild(
-        () => _selectedIndex =
-            (_selectedIndex - 1 + entries.length) % entries.length,
-      );
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.enter) {
-      return _handleEnterKey(entries, safeIndex);
-    }
-    return KeyEventResult.ignored;
-  }
-
-  KeyEventResult _handleEnterKey(
-    List<CommandPaletteEntry> entries,
-    int safeIndex,
-  ) {
-    final isMetaOrCtrl =
-        HardwareKeyboard.instance.isMetaPressed ||
-        HardwareKeyboard.instance.isControlPressed;
-    if (isMetaOrCtrl && _text.text.trim().isNotEmpty) {
-      final prompt = _text.text.trim();
-      widget.onClose();
-      widget.onAskIno?.call(prompt);
-      return KeyEventResult.handled;
-    }
-    if (entries.isNotEmpty) {
-      entries[safeIndex].onRun();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
 
   Widget _buildPalette(BuildContext context) {
     final entries = _buildEntries();
