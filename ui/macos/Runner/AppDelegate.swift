@@ -106,6 +106,15 @@ class AppDelegate: FlutterAppDelegate {
       )
     }
 
+    if !CommandLine.arguments.contains("--into-window-kind=orb") && !isConsoleWindow {
+      let appArgPrefix = "--into-window-app="
+      let key = CommandLine.arguments
+        .first(where: { $0.hasPrefix(appArgPrefix) })
+        .map { String($0.dropFirst(appArgPrefix.count)) }
+        .flatMap { $0.isEmpty ? nil : $0 } ?? "main"
+      mainFlutterWindow?.setFrameAutosaveName("IntoChatWindow.\(key)")
+    }
+
     if CommandLine.arguments.contains("--background") && !isSecondaryOrOrb {
       mainFlutterWindow?.orderOut(nil)
     }
@@ -160,6 +169,38 @@ class AppDelegate: FlutterAppDelegate {
       let title = (args?["title"] as? String) ?? "IntoChat"
       let uri = args?["uri"] as? String
       result(openOrFocusNativeWindow(appId: appId, title: title, uri: uri))
+
+    case "focusNativeWindow":
+      guard let appId = args?["appId"] as? String, !appId.isEmpty else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required appId.", details: nil))
+        return
+      }
+      if let existing = spawnedWindows[appId] {
+        if existing.isRunning {
+          let focused = NSRunningApplication(processIdentifier: existing.processIdentifier)?
+            .activate(options: .activateIgnoringOtherApps) ?? false
+          result(focused)
+        } else {
+          spawnedWindows.removeValue(forKey: appId)
+          result(false)
+        }
+      } else {
+        result(false)
+      }
+
+    case "closeNativeWindow":
+      guard let appId = args?["appId"] as? String, !appId.isEmpty else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required appId.", details: nil))
+        return
+      }
+      if let existing = spawnedWindows.removeValue(forKey: appId) {
+        if existing.isRunning {
+          existing.terminate()
+        }
+        result(true)
+      } else {
+        result(false)
+      }
 
     case "focusMainWindow":
       if isSecondaryOrOrb {

@@ -13,6 +13,8 @@ import '../workspace/friends/friends_controller.dart';
 import '../workspace/shell_activation_router.dart';
 import 'desktop_window_bridge.dart';
 
+export 'live_desktop_shell.dart';
+
 part 'chat_first_shell_split.dart';
 
 class ChatFirstShell extends StatefulWidget {
@@ -58,6 +60,7 @@ class ChatFirstShellState extends State<ChatFirstShell> {
   String? _chatThreadId;
   FriendsTab? _chatFriendsTab;
   int _chatNavigationNonce = 0;
+  int _chatWindowNonce = 0;
 
   bool get _isMac => defaultTargetPlatform == TargetPlatform.macOS;
   String get _brainId =>
@@ -134,7 +137,7 @@ class ChatFirstShellState extends State<ChatFirstShell> {
       DesktopWindowProjection(
         id: 'split:$norm',
         appId: norm,
-        title: norm,
+        title: formatAppTitle(norm),
         viewportUri: viewportUri,
         activeTabId: 'split:$norm',
       ),
@@ -207,6 +210,16 @@ class ChatFirstShellState extends State<ChatFirstShell> {
     );
   }
 
+  void _triggerNewChatWindow() {
+    if (kIsWeb) return _triggerNewSession();
+    unawaited(
+      widget.desktopBridge.openNewChatWindow(
+        brainId: _brainId,
+        instanceIndex: ++_chatWindowNonce,
+      ),
+    );
+  }
+
   void _openSettings({String? section}) {
     final uri = section == null
         ? '$_brainId/apps/settings'
@@ -228,21 +241,16 @@ class ChatFirstShellState extends State<ChatFirstShell> {
   Map<ShortcutActivator, VoidCallback> _buildShortcuts() => {
     SingleActivator(LogicalKeyboardKey.keyN, meta: _isMac, control: !_isMac):
         _triggerNewSession,
+    SingleActivator(LogicalKeyboardKey.keyN, meta: _isMac, control: !_isMac, shift: true):
+        _triggerNewChatWindow,
     SingleActivator(LogicalKeyboardKey.keyK, meta: _isMac, control: !_isMac):
         widget.onTogglePalette,
     SingleActivator(LogicalKeyboardKey.comma, meta: _isMac, control: !_isMac):
         _openSettings,
-    SingleActivator(
-      LogicalKeyboardKey.backslash,
-      meta: _isMac,
-      control: !_isMac,
-    ): () {
-      if (_splitPane != null) {
-        setState(() => _splitPane = null);
-      } else {
-        unawaited(_openAppById('codebase'));
-      }
-    },
+    SingleActivator(LogicalKeyboardKey.backslash, meta: _isMac, control: !_isMac):
+        () => _splitPane != null
+            ? setState(() => _splitPane = null)
+            : unawaited(_openAppById('codebase')),
   };
 
   @override

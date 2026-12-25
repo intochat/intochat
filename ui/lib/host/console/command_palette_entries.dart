@@ -8,10 +8,13 @@ extension _CommandPaletteEntries on _CommandPaletteState {
   ];
 
   static const _sectionOrder = {
-    'Pinned': 0,
-    'Commands': 1,
-    'Studios': 2,
-    'System': 3,
+    'Install': 0,
+    'Pinned': 1,
+    'Sessions': 2,
+    'Files': 3,
+    'Commands': 4,
+    'Studios': 5,
+    'System': 6,
   };
 
   List<CommandPaletteEntry> _quickCommands() {
@@ -107,6 +110,8 @@ extension _CommandPaletteEntries on _CommandPaletteState {
     final apps = List<SmartAppTileSpec>.of(widget.apps)..sort(_compareApps);
     final built = <CommandPaletteEntry>[
       for (final spec in apps) _entryForApp(spec),
+      for (final session in widget.sessions) _entryForSession(session),
+      for (final file in widget.files) _entryForFile(file),
       _quickEntry(
         id: 'call:join',
         label: 'Join a call',
@@ -115,6 +120,8 @@ extension _CommandPaletteEntries on _CommandPaletteState {
         icon: LucideIcons.phoneCall,
         action: () => widget.onJoinCall?.call(),
       ),
+      if (widget.onToggleDarkMode != null) _themeToggleEntry(),
+      if (widget.onToggleReducedMotion != null) _motionToggleEntry(),
       if (widget.onCycleBarLayout != null) _barLayoutEntry(),
       if (widget.onSelectDensity != null)
         for (final d in UiDensity.values) _densityEntry(d),
@@ -123,6 +130,60 @@ extension _CommandPaletteEntries on _CommandPaletteState {
     _cachedBaseSearchKeys = [for (final e in built) _entrySearchKey(e)];
     return built;
   }
+
+  CommandPaletteEntry _entryForSession(CommandPaletteSessionRef session) =>
+      CommandPaletteEntry(
+        id: 'session:${session.id}',
+        label: session.title,
+        kind: 'Session',
+        section: 'Sessions',
+        detail: session.preview ?? session.updatedAtLabel,
+        icon: LucideIcons.messageSquare,
+        onRun: () {
+          widget.onClose();
+          widget.onOpenSession?.call(session.id);
+        },
+      );
+
+  CommandPaletteEntry _entryForFile(CommandPaletteFileRef file) =>
+      CommandPaletteEntry(
+        id: 'file:${file.path}',
+        label: file.name,
+        kind: 'File',
+        section: 'Files',
+        detail: file.sizeLabel ?? file.path,
+        icon: LucideIcons.fileText,
+        onRun: () {
+          widget.onClose();
+          widget.onOpenFile?.call(file.path);
+        },
+        onShiftEnter: widget.onAttachFileToChat == null
+            ? null
+            : () {
+                widget.onClose();
+                widget.onAttachFileToChat!(file.path);
+              },
+      );
+
+  CommandPaletteEntry _themeToggleEntry() => CommandPaletteEntry(
+    id: 'setting:theme',
+    label: widget.isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+    kind: 'Appearance',
+    section: 'System',
+    detail: 'Toggle dark / light theme',
+    icon: widget.isDarkMode ? LucideIcons.sun : LucideIcons.moon,
+    onRun: () { widget.onToggleDarkMode?.call(); widget.onClose(); },
+  );
+
+  CommandPaletteEntry _motionToggleEntry() => CommandPaletteEntry(
+    id: 'setting:motion',
+    label: widget.reducedMotion ? 'Disable Reduced Motion' : 'Enable Reduced Motion',
+    kind: 'Appearance',
+    section: 'System',
+    detail: 'Toggle motion and animations',
+    icon: LucideIcons.sparkles,
+    onRun: () { widget.onToggleReducedMotion?.call(); widget.onClose(); },
+  );
 
   static int _compareApps(SmartAppTileSpec a, SmartAppTileSpec b) {
     final sa = _sectionOrder[_CommandPaletteState._sectionForApp(a)] ?? 9;
@@ -195,9 +256,29 @@ extension _CommandPaletteEntries on _CommandPaletteState {
     final q = raw.toLowerCase();
     if (q.isEmpty) return base;
     final filtered = _filterEntries(base, _cachedBaseSearchKeys, q);
-    filtered.insert(0, _askInoEntry(raw));
+    final installTarget = parsePaletteInstallTarget(raw);
+    if (installTarget != null) {
+      filtered.insert(0, _installEntry(installTarget));
+    } else {
+      filtered.insert(0, _askInoEntry(raw));
+    }
     return filtered;
   }
+
+  CommandPaletteEntry _installEntry(CommandPaletteInstallTarget target) =>
+      CommandPaletteEntry(
+        id: 'install:${target.slug}',
+        label: 'Install ${target.slug}',
+        kind: 'Install',
+        section: 'Install',
+        detail: target.source,
+        shortcut: '↵',
+        icon: LucideIcons.download,
+        onRun: () {
+          widget.onClose();
+          widget.onInstallPackage?.call(target);
+        },
+      );
 
   List<CommandPaletteEntry> _filterEntries(
     List<CommandPaletteEntry> entries,

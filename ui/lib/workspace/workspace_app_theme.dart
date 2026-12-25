@@ -104,39 +104,65 @@ extension _WorkspaceAppTheme on WorkspaceAppState {
     return _buildHostChatFirstShell();
   }
 
-  Widget _buildStandaloneSurface(String appId) => AppSurfaceFactory.build(
-    windowId: 'standalone:$appId',
-    appId: appId,
-    viewportUri: AppSurfaceFactory.defaultViewportUriFor(
-      appId,
-      brainId: _brain!,
-    ),
-    session: _session!,
-    router: _activationRouter,
-    onLaunchApp: (nextAppId, {openInput}) => unawaited(
-      _activationRouter.launchOrFocusApp(nextAppId, openInput: openInput),
-    ),
-    keyPrefix: 'standalone',
-  );
+  Widget _buildStandaloneSurface(String appId) {
+    final cliUri = IntoChatOSHostEnv.cliWindowUri?.trim();
+    final viewportUri = (cliUri != null && cliUri.isNotEmpty)
+        ? cliUri
+        : AppSurfaceFactory.defaultViewportUriFor(appId, brainId: _brain!);
+    return AppSurfaceFactory.build(
+      windowId: 'standalone:$appId',
+      appId: appId,
+      viewportUri: viewportUri,
+      session: _session!,
+      router: _activationRouter,
+      onLaunchApp: (nextAppId, {openInput}) => unawaited(
+        _activationRouter.launchOrFocusApp(nextAppId, openInput: openInput),
+      ),
+      keyPrefix: 'standalone',
+    );
+  }
+
+  bool get _useLiveDesktopShell {
+    final mode = widget.shellModeOverride ?? IntoChatOSHostEnv.resolveShellMode();
+    if (mode == ShellMode.sovereignBareMetal) return true;
+    const isWeb = bool.fromEnvironment('dart.library.js_interop');
+    return isWeb && Uri.base.queryParameters['shell'] == 'desktop';
+  }
 
   Widget _buildHostChatFirstShell() {
     final client = widget.programmingClient;
+    final onSelectBrain = client != null
+        ? (String targetBrain) => _selectWorkspaceBrain(client, targetBrain)
+        : null;
+    final onOpenProfile = client != null ? () => unawaited(_tool('profile')) : null;
+    final onDownloadApps = client != null ? () => unawaited(_tool('downloads')) : null;
+    final onSaveBrain = _isGuestSession ? _triggerSaveGuestBrain : null;
+    final onSignOut = !_isGuestSession && widget.onSwitchAccount != null
+        ? () => unawaited(_tool('switch'))
+        : null;
+    if (_useLiveDesktopShell) {
+      return LiveDesktopShell(
+        key: ValueKey('host-live-shell:$_rootName'),
+        activationRouter: _activationRouter,
+        onTogglePalette: () => _update(() => _paletteOpen = !_paletteOpen),
+        isGuest: _isGuestSession,
+        onSelectBrain: onSelectBrain,
+        onOpenProfile: onOpenProfile,
+        onDownloadApps: onDownloadApps,
+        onSaveBrain: onSaveBrain,
+        onSignOut: onSignOut,
+      );
+    }
     return ChatFirstShell(
       key: ValueKey('host-shell:$_rootName'),
       activationRouter: _activationRouter,
       onTogglePalette: () => _update(() => _paletteOpen = !_paletteOpen),
       isGuest: _isGuestSession,
-      onSelectBrain: client != null
-          ? (targetBrain) => _selectWorkspaceBrain(client, targetBrain)
-          : null,
-      onOpenProfile: client != null ? () => unawaited(_tool('profile')) : null,
-      onDownloadApps: client != null
-          ? () => unawaited(_tool('downloads'))
-          : null,
-      onSaveBrain: _isGuestSession ? _triggerSaveGuestBrain : null,
-      onSignOut: !_isGuestSession && widget.onSwitchAccount != null
-          ? () => unawaited(_tool('switch'))
-          : null,
+      onSelectBrain: onSelectBrain,
+      onOpenProfile: onOpenProfile,
+      onDownloadApps: onDownloadApps,
+      onSaveBrain: onSaveBrain,
+      onSignOut: onSignOut,
     );
   }
 }

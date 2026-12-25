@@ -11,6 +11,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "window_geometry_persistence.h"
 
 namespace {
 
@@ -303,6 +304,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  PersistWindowGeometry();
   UnregisterConsoleHotkey();
   RemoveTrayIcon();
   TerminateChildProcesses();
@@ -353,6 +355,36 @@ void FlutterWindow::HandleHostShellCall(
     }
     result->Success(flutter::EncodableValue(
         OpenOrFocusNativeWindow(*app_id, title, uri)));
+    return;
+  }
+
+  if (method == "focusNativeWindow") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("INVALID_ARGS", "Expected map arguments.");
+      return;
+    }
+    const auto app_id = GetStringArg(*args, "appId");
+    if (!app_id || app_id->empty()) {
+      result->Error("INVALID_ARGS", "Missing required appId.");
+      return;
+    }
+    result->Success(flutter::EncodableValue(FocusNativeWindow(*app_id)));
+    return;
+  }
+
+  if (method == "closeNativeWindow") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("INVALID_ARGS", "Expected map arguments.");
+      return;
+    }
+    const auto app_id = GetStringArg(*args, "appId");
+    if (!app_id || app_id->empty()) {
+      result->Error("INVALID_ARGS", "Missing required appId.");
+      return;
+    }
+    result->Success(flutter::EncodableValue(CloseNativeWindow(*app_id)));
     return;
   }
 
@@ -927,6 +959,48 @@ bool FlutterWindow::OpenOrFocusNativeWindow(const std::string& app_id,
   return true;
 }
 
+bool FlutterWindow::FocusNativeWindow(const std::string& app_id) {
+  auto existing = spawned_windows_.find(app_id);
+  if (existing == spawned_windows_.end()) {
+    return false;
+  }
+  if (!IsProcessAlive(existing->second)) {
+    CloseProcessHandles(existing->second);
+    spawned_windows_.erase(existing);
+    return false;
+  }
+  return FocusProcessWindow(existing->second.dwProcessId);
+}
+
+bool FlutterWindow::CloseNativeWindow(const std::string& app_id) {
+  auto existing = spawned_windows_.find(app_id);
+  if (existing == spawned_windows_.end()) {
+    return false;
+  }
+  if (IsProcessAlive(existing->second)) {
+    EnumWindowMatch match{existing->second.dwProcessId, nullptr};
+    EnumWindows(EnumTopLevelForPid, reinterpret_cast<LPARAM>(&match));
+    if (match.hwnd) {
+      PostMessageW(match.hwnd, WM_CLOSE, 0, 0);
+    } else {
+      TerminateProcess(existing->second.hProcess, 0);
+    }
+  }
+  CloseProcessHandles(existing->second);
+  spawned_windows_.erase(existing);
+  return true;
+}
+
+void FlutterWindow::PersistWindowGeometry() {
+  if (config_.is_orb || config_.is_console) {
+    return;
+  }
+  const std::string app_key =
+      (config_.is_secondary && !config_.app_id.empty()) ? config_.app_id
+                                                        : "main";
+  window_geometry::SaveWindowGeometry(app_key, GetHandle());
+}
+
 bool FlutterWindow::SetCompanionOrbVisible(bool visible) {
   if (visible) {
     if (IsProcessAlive(orb_process_)) {
@@ -1044,6 +1118,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         if (GetWindowRect(hwnd, &rect)) {
           SaveOrbPosition(rect.left, rect.top);
         }
+        return 0;
+      }
+      if (!config_.is_console) {
+        PersistWindowGeometry();
         return 0;
       }
       break;

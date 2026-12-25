@@ -100,6 +100,7 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
 
         return new GrainBridgeEntry(
             symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            symbol.ToDisplayString(),
             stateType,
             bindings.Distinct().ToArray());
     }
@@ -208,6 +209,7 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
 
         foreach (var entry in entries.OrderBy(static e => e.GrainClassDisplay, StringComparer.Ordinal))
         {
+            var prefixLit = SymbolDisplay.FormatLiteral(entry.GrainClassPrefix, quote: true);
             foreach (var binding in entry.Bindings)
             {
                 var aliasLit = SymbolDisplay.FormatLiteral(binding.Alias, quote: true);
@@ -217,7 +219,7 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
 
                 sb.Append("        ContractGrainBridge.Register<").Append(binding.ContractDisplay).AppendLine(">(");
                 sb.Append("            ").Append(aliasLit).AppendLine(",");
-                sb.Append("            static (sp, id) => sp.GetRequiredService<global::Orleans.IGrainFactory>().GetGrain<").Append(binding.GrainInterfaceDisplay).AppendLine(">(id.ToString()),");
+                sb.Append("            static (sp, id) => sp.GetRequiredService<global::Orleans.IGrainFactory>().GetGrain<").Append(binding.GrainInterfaceDisplay).Append(">(id.ToString(), ").Append(prefixLit).AppendLine("),");
                 sb.Append("            ").Append(inMemExpr).AppendLine(");");
             }
         }
@@ -230,5 +232,5 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
 
     private sealed record GeneratorEnv(string AssemblyName, bool Enabled, bool HasInMemoryState);
     private sealed record ContractBinding(string ContractDisplay, string GrainInterfaceDisplay, string Alias);
-    private sealed record GrainBridgeEntry(string GrainClassDisplay, string? PersistentStateTypeDisplay, ContractBinding[] Bindings);
+    private sealed record GrainBridgeEntry(string GrainClassDisplay, string GrainClassPrefix, string? PersistentStateTypeDisplay, ContractBinding[] Bindings);
 }

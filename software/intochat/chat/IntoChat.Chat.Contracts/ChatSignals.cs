@@ -1,235 +1,126 @@
-using System.Text.Json.Serialization;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.AI.Models;
 using IntoChat.UI;
 using IntoChat.Units;
+using Orleans;
 
 namespace IntoChat.Chat.Contracts;
 
-[Signal("chat.shelf.read")]
-public sealed record ReadChatShelf(bool IncludeArchived = false) : Signal;
+[GenerateSerializer, Signal("chat.shelf.read")]
+public sealed record ReadChatShelf([property: Id(0)] bool IncludeArchived = false) : Signal;
 
-[Signal("chat.shelf.snapshot")]
-public sealed record ChatShelfSnapshot(ChatShelfDto Shelf) : Signal;
+[GenerateSerializer, Signal("chat.shelf.snapshot")]
+public sealed record ChatShelfSnapshot([property: Id(0)] ChatShelfDto Shelf) : Signal;
 
-[Signal("chat.thread.read")]
-public sealed record ReadChatThread(string ThreadId, long SinceRevision = 0) : Signal;
+[GenerateSerializer, Signal("chat.thread.read")]
+public sealed record ReadChatThread([property: Id(0)] string ThreadId, [property: Id(1)] long SinceRevision = 0) : Signal;
 
-[Signal("chat.thread.snapshot")]
-public sealed record ChatThreadSnapshot(ChatThreadPageDto Page) : Signal;
+[GenerateSerializer, Signal("chat.thread.snapshot")]
+public sealed record ChatThreadSnapshot([property: Id(0)] ChatThreadPageDto Page) : Signal;
 
-[Signal("chat.presence.read")]
-public sealed record ReadChatPresence(string ThreadId) : Signal;
+[GenerateSerializer, Signal("chat.presence.read")]
+public sealed record ReadChatPresence([property: Id(0)] string ThreadId) : Signal;
 
-[Signal("chat.presence.snapshot")]
-public sealed record ChatPresenceSnapshot(string ThreadId, ChatPresenceMemberDto[] Members) : Signal;
+[GenerateSerializer, Signal("chat.presence.snapshot")]
+public sealed record ChatPresenceSnapshot([property: Id(0)] string ThreadId, [property: Id(1)] ChatPresenceMemberDto[] Members) : Signal;
 
-[Signal("chat.directory.list")]
-public sealed record ListChatDirectory(bool Archived = false, int Skip = 0, int Take = Threads.MaxPage, ThreadKind? Kind = null) : Signal;
+[GenerateSerializer, Signal("chat.directory.list")]
+public sealed record ListChatDirectory(
+    [property: Id(0)] bool Archived = false,
+    [property: Id(1)] int Skip = 0,
+    [property: Id(2)] int Take = Threads.MaxPage,
+    [property: Id(3)] ThreadKind? Kind = null) : Signal;
 
-[Signal("chat.directory.page")]
-public sealed record ChatDirectoryPage(ThreadEntry[] Entries, int Total, string? Current = null) : Signal;
+[GenerateSerializer, Signal("chat.directory.page")]
+public sealed record ChatDirectoryPage(
+    [property: Id(0)] ThreadEntry[] Entries,
+    [property: Id(1)] int Total,
+    [property: Id(2)] string? Current = null) : Signal;
 
-[Signal("chat.directory.entry.read")]
-public sealed record ReadChatDirectoryEntry(string ThreadId) : Signal;
+[GenerateSerializer, Signal("chat.directory.entry.read")]
+public sealed record ReadChatDirectoryEntry([property: Id(0)] string ThreadId) : Signal;
 
-[Signal("chat.directory.entry.snapshot")]
-public sealed record ChatDirectoryEntrySnapshot(ThreadEntry? Entry) : Signal;
+[GenerateSerializer, Signal("chat.directory.entry.snapshot")]
+public sealed record ChatDirectoryEntrySnapshot([property: Id(0)] ThreadEntry? Entry) : Signal;
 
-[Signal("chat.directory.last-revision.read")]
-public sealed record ReadChatLastRevision(NeuronId Thread) : Signal;
+[GenerateSerializer, Signal("chat.directory.last-revision.read")]
+public sealed record ReadChatLastRevision([property: Id(0)] NeuronId Thread) : Signal;
 
-[Signal("chat.directory.last-revision.snapshot")]
-public sealed record ChatLastRevisionSnapshot(long Revision) : Signal;
+[GenerateSerializer, Signal("chat.directory.last-revision.snapshot")]
+public sealed record ChatLastRevisionSnapshot([property: Id(0)] long Revision) : Signal;
 
-[Signal("chat.message.send")]
-public sealed record SendChatMessage(
-    string ThreadId,
-    string Text,
-    ModelId? Model = null,
-    AttachmentRef[]? Attachments = null,
-    string? ClientMessageId = null,
-    string? ReplyToEntryId = null,
-    bool AutoSeatAssistant = true,
-    bool StartTurn = true) : Signal;
+[GenerateSerializer, Signal("chat.thread.create-session")]
+public sealed record CreateChatSession([property: Id(0)] string? Title = null, [property: Id(1)] ModelId? Model = null) : Signal;
 
-[Signal("chat.message.sent")]
-public sealed record ChatMessageSent(
-    string ThreadId,
-    string? RunId,
-    long Revision,
-    string? ModelId,
-    EntryId? EntryId = null) : Signal;
+[GenerateSerializer, Signal("chat.thread.create-dm")]
+public sealed record CreateChatDm([property: Id(0)] AccountId FriendAccount) : Signal;
 
-[Signal("chat.agent.turn-requested")]
-public sealed record AgentTurnRequested(
-    NeuronId Thread,
-    string AgentHandle,
-    string UserMessage,
-    string? MessageId = null,
-    string? ModelId = null,
-    string? OriginPersonAccount = null) : Signal;
-
-[Signal("chat.agent.turn-cancelled")]
-public sealed record AgentTurnCancelled(
-    NeuronId Thread,
-    string RunId) : Signal;
-
-[Signal("chat.turn.stop")]
-public sealed record StopChatTurn(string ThreadId) : Signal;
-
-[Signal("chat.reply.regenerate")]
-public sealed record RegenerateChatReply(string ThreadId, string ReplyEntryId) : Signal;
-
-[Signal("chat.reply.post")]
-public sealed record PostChatAssistantReply(
-    string ThreadId,
-    string AgentHandle,
-    string Text,
-    UiCardPayload[]? Cards = null) : Signal;
-
-[Signal("chat.note.post")]
-public sealed record PostChatNote(
-    string ThreadId,
-    string Text,
-    string Id,
-    Visibility Visibility = Visibility.Everyone,
-    string? RunId = null) : Signal;
-
-[Signal("chat.call.summary")]
-public sealed record PostChatCallSummary(string ThreadId, CallSummaryDto Summary, string PostId) : Signal;
-
-[Signal("chat.voice.recorded")]
-public sealed record RecordChatVoiceExchange(
-    string ThreadId,
-    string Heard,
-    string Reply,
-    ModelId Model,
-    string ExchangeId) : Signal;
-
-[Signal("chat.call.activity")]
-public sealed record NotifyChatCallActivity(
-    string ThreadId,
-    string RoomId,
-    bool Active,
-    bool VideoEnabled = false,
-    string? HostBrain = null,
-    string? CallerName = null) : Signal;
-
-[Signal("chat.entry.edit")]
-public sealed record EditChatMessage(string ThreadId, string EntryId, string Text) : Signal;
-
-[Signal("chat.entry.delete")]
-public sealed record DeleteChatMessage(string ThreadId, string EntryId) : Signal;
-
-[Signal("chat.entry.react")]
-public sealed record ReactChatMessage(string ThreadId, string EntryId, string Emoji, bool Remove = false) : Signal;
-
-[Signal("chat.thread.create-session")]
-public sealed record CreateChatSession(string? Title = null, ModelId? Model = null) : Signal;
-
-[Signal("chat.thread.create-dm")]
-public sealed record CreateChatDm(AccountId FriendAccount) : Signal;
-
-[Signal("chat.thread.create-room")]
+[GenerateSerializer, Signal("chat.thread.create-room")]
 public sealed record CreateChatRoom(
-    string Title,
-    AccountId[] FriendAccounts,
-    bool IncludeAssistant = true,
-    string? ThreadKey = null) : Signal;
+    [property: Id(0)] string Title,
+    [property: Id(1)] AccountId[] FriendAccounts,
+    [property: Id(2)] bool IncludeAssistant = true,
+    [property: Id(3)] string? ThreadKey = null) : Signal;
 
-[Signal("chat.directory.create")]
+[GenerateSerializer, Signal("chat.directory.create")]
 public sealed record CreateChatDirectoryThread(
-    string Id,
-    string Title,
-    ThreadTrustPosture Posture = ThreadTrustPosture.OwnerTrusted,
-    ThreadKind Kind = ThreadKind.DirectAssistant,
-    bool? IncludeIno = null) : Signal;
+    [property: Id(0)] string Id,
+    [property: Id(1)] string Title,
+    [property: Id(2)] ThreadTrustPosture Posture = ThreadTrustPosture.OwnerTrusted,
+    [property: Id(3)] ThreadKind Kind = ThreadKind.DirectAssistant,
+    [property: Id(4)] bool? IncludeIno = null) : Signal;
 
-[Signal("chat.directory.created")]
-public sealed record ChatDirectoryThreadCreated(ThreadEntry Entry, NeuronId Thread) : Signal;
+[GenerateSerializer, Signal("chat.directory.created")]
+public sealed record ChatDirectoryThreadCreated([property: Id(0)] ThreadEntry Entry, [property: Id(1)] NeuronId Thread) : Signal;
 
-[Signal("chat.thread.summary")]
-public sealed record ChatThreadResult(ChatThreadSummaryDto Thread) : Signal;
+[GenerateSerializer, Signal("chat.thread.summary")]
+public sealed record ChatThreadResult([property: Id(0)] ChatThreadSummaryDto Thread) : Signal;
 
-[Signal("chat.thread.configure")]
+[GenerateSerializer, Signal("chat.thread.configure")]
 public sealed record ConfigureChatThread(
-    string ThreadId,
-    ThreadTrustPosture Posture,
-    ThreadKind Kind,
-    string? Title = null,
-    string? LeadAgentId = null) : Signal;
+    [property: Id(0)] string ThreadId,
+    [property: Id(1)] ThreadTrustPosture Posture,
+    [property: Id(2)] ThreadKind Kind,
+    [property: Id(3)] string? Title = null,
+    [property: Id(4)] string? LeadAgentId = null) : Signal;
 
-[Signal("chat.thread.invite")]
+[GenerateSerializer, Signal("chat.thread.invite")]
 public sealed record InviteChatMembers(
-    string ThreadId,
-    AccountId[] Accounts,
-    BrainId? ExplicitFriendBrain = null,
-    Role Role = Role.Editor) : Signal;
+    [property: Id(0)] string ThreadId,
+    [property: Id(1)] AccountId[] Accounts,
+    [property: Id(2)] BrainId? ExplicitFriendBrain = null,
+    [property: Id(3)] Role Role = Role.Editor) : Signal;
 
-[Signal("chat.thread.remove-member")]
-public sealed record RemoveChatMember(string ThreadId, AccountId Account) : Signal;
+[GenerateSerializer, Signal("chat.thread.remove-member")]
+public sealed record RemoveChatMember([property: Id(0)] string ThreadId, [property: Id(1)] AccountId Account) : Signal;
 
-[Signal("chat.thread.manage")]
+[GenerateSerializer, Signal("chat.thread.manage")]
 public sealed record ManageChatThread(
-    string ThreadId,
-    ChatThreadAction Action,
-    string? Value = null,
-    bool Flag = false,
-    long Revision = 0) : Signal;
+    [property: Id(0)] string ThreadId,
+    [property: Id(1)] ChatThreadAction Action,
+    [property: Id(2)] string? Value = null,
+    [property: Id(3)] bool Flag = false,
+    [property: Id(4)] long Revision = 0) : Signal;
 
-[Signal("chat.thread.pin-screen")]
-public sealed record PinChatScreen(string ThreadId, string ScreenType, string ScreenKey = "default") : Signal;
+[GenerateSerializer, Signal("chat.thread.pin-screen")]
+public sealed record PinChatScreen(
+    [property: Id(0)] string ThreadId,
+    [property: Id(1)] string ScreenType,
+    [property: Id(2)] string ScreenKey = "default") : Signal;
 
-[Signal("chat.thread.act-screen")]
+[GenerateSerializer, Signal("chat.thread.act-screen")]
 public sealed record ActOnChatPinnedScreen(
-    string ThreadId,
-    string ScreenType,
-    string ScreenKey,
-    Command Command) : Signal;
+    [property: Id(0)] string ThreadId,
+    [property: Id(1)] string ScreenType,
+    [property: Id(2)] string ScreenKey,
+    [property: Id(3)] Command Command) : Signal;
 
-[Signal("chat.thread.screen-view")]
-public sealed record ChatPinnedScreenResult(PublishedView View) : Signal;
+[GenerateSerializer, Signal("chat.thread.screen-view")]
+public sealed record ChatPinnedScreenResult([property: Id(0)] PublishedView View) : Signal;
 
-[Signal("chat.presence.typing")]
-public sealed record SetChatTyping(string ThreadId, bool IsTyping) : Signal;
+[GenerateSerializer, Signal("chat.presence.typing")]
+public sealed record SetChatTyping([property: Id(0)] string ThreadId, [property: Id(1)] bool IsTyping) : Signal;
 
-[Signal("chat.presence.heartbeat")]
-public sealed record HeartbeatChatPresence(string ThreadId) : Signal;
-
-[Signal("chat.reply.begin")]
-public sealed record BeginChatReply(string ThreadId, string AgentHandle, string? InReplyToId = null) : Signal;
-
-[Signal("chat.reply.started")]
-public sealed record ChatReplyStarted(ReplyHandle Handle) : Signal;
-
-[Signal("chat.reply.delta")]
-public sealed record StreamChatDelta(string ThreadId, string ReplyId, string TextDelta) : Signal;
-
-[Signal("chat.reply.complete")]
-public sealed record CompleteChatReply(
-    string ThreadId,
-    string ReplyId,
-    UiCardPayload[]? Cards = null,
-    string? SingleTool = null,
-    string? ModelId = null) : Signal;
-
-[Signal("chat.reply.fail")]
-public sealed record FailChatReply(string ThreadId, string ReplyId, string Error) : Signal;
-
-[Signal("chat.relay.invite")]
-public sealed record RelayChatInvite(NeuronId Thread, string? Title = null, ThreadKind? Kind = null) : Signal;
-
-[Signal("chat.relay.changed")]
-public sealed record RelayChatRevisionChanged(NeuronId Thread, long Revision, string? Preview = null) : Signal;
-
-[Signal("chat.relay.removed")]
-public sealed record RelayChatRemoved(NeuronId Thread) : Signal;
-
-[Signal("chat.ack")]
-public sealed record ChatAck(
-    string ThreadId,
-    long Revision = 0,
-    int Count = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChatThreadSummaryDto? Thread = null) : Signal;
+[GenerateSerializer, Signal("chat.presence.heartbeat")]
+public sealed record HeartbeatChatPresence([property: Id(0)] string ThreadId) : Signal;
