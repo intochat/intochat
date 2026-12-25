@@ -2,7 +2,7 @@
   <ItemGroup>
     <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
-    <ArchitectureProject Include="../../os/*/*.csproj;../../sdk/*/*.csproj;../../software/*.csproj;../../software/**/IntoChat.*.csproj;../../tools/*/*.csproj"
+    <ArchitectureProject Include="../../os/*/*.csproj;../../sdk/*/*.csproj;../../software/*.csproj;../../software/**/*.csproj;../../tools/*/*.csproj"
                          Exclude="../../sdk/IntoChat.Generators/*.csproj;../../software/**/*.Tests.*.csproj;../../software/**/*.Tests.csproj" />
     <ProjectReference Include="@(ArchitectureProject)" />
   </ItemGroup>

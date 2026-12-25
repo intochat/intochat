@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>ArtCraft.Suite.Tests.Unit</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../ArtCraft.Suite/ArtCraft.Suite.csproj" />
+    <ProjectReference Include="../ArtCraft.Suite.Contracts/ArtCraft.Suite.Contracts.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Hanzhad.DevTools.Tests.Unit</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Hanzhad.DevTools/Hanzhad.DevTools.csproj" />
+    <ProjectReference Include="../Hanzhad.DevTools.Contracts/Hanzhad.DevTools.Contracts.csproj" />
+  </ItemGroup>
+</Project>

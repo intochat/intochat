@@ -1,0 +1,11 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Zaneris.Passenger.Tests.Unit</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Zaneris.Passenger/Zaneris.Passenger.csproj" />
+    <ProjectReference Include="../Zaneris.Passenger.Contracts/Zaneris.Passenger.Contracts.csproj" />
+  </ItemGroup>
+</Project>

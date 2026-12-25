@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.DataStudio.Tests.Unit</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../IntoChat.DataStudio/IntoChat.DataStudio.csproj" />
+    <ProjectReference Include="../IntoChat.DataStudio.Contracts/IntoChat.DataStudio.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,10 +1,8 @@
 using IntoChat.Apps.DevUI;
 using IntoChat.Apps.Gallery;
 using IntoChat.Apps.Marketplace;
-using IntoChat.Apps.MediaGallery;
 using IntoChat.Apps.Settings;
 using IntoChat.Apps.Skills;
-using IntoChat.Apps.Tasks;
 using IntoChat.Apps.Usage;
 using IntoChat.Apps.WorkspaceApps;
 using IntoChat.Modules.Apps;
@@ -60,14 +58,9 @@ public sealed class UiHostPackage : ISoftware
         FeatureCatalog.RegisterScreen(typeof(SettingsApp), static () => SettingsApp.Bundle);
         FeatureCatalog.RegisterScreen(typeof(MarketplaceApp), static () => MarketplaceApp.Bundle);
         FeatureCatalog.RegisterScreen(typeof(GalleryApp), static () => GalleryApp.Bundle);
-        FeatureCatalog.RegisterScreen(typeof(MediaGalleryApp), static () => MediaGalleryApp.Bundle);
-        FeatureCatalog.RegisterScreen(typeof(TasksApp), static () => TasksApp.Bundle);
         FeatureCatalog.RegisterScreen(typeof(LinearApp), static () => LinearApp.Bundle);
         FeatureCatalog.RegisterScreen(typeof(UsageApp), static () => UsageApp.Bundle);
         FeatureCatalog.RegisterScreen(typeof(DevUiApp), static () => DevUiApp.Bundle);
-        FeatureCatalog.RegisterScreen(typeof(DataStudioApp), static () => DataStudioApp.Bundle);
-        FeatureCatalog.RegisterScreen(typeof(MarkdrawApp), static () => MarkdrawApp.Bundle);
-        FeatureCatalog.RegisterScreen(typeof(CalculatorApp), static () => CalculatorApp.Bundle);
         FeatureCatalog.RegisterScreen(typeof(BrowserApp), static () => BrowserApp.Bundle);
         FeatureCatalog.RegisterScreen(typeof(MemoryApp), static () => MemoryApp.Bundle);
     }

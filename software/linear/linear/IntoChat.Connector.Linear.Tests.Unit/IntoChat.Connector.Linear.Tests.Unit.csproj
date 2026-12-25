@@ -1,0 +1,11 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.Connector.Linear.Tests.Unit</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />
+    <ProjectReference Include="../IntoChat.Connector.Linear.Contracts/IntoChat.Connector.Linear.Contracts.csproj" />
+  </ItemGroup>
+</Project>

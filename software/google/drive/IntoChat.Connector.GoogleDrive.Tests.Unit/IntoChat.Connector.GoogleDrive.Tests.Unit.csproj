@@ -1,0 +1,11 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.Connector.GoogleDrive.Tests.Unit</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../IntoChat.Connector.GoogleDrive/IntoChat.Connector.GoogleDrive.csproj" />
+    <ProjectReference Include="../IntoChat.Connector.GoogleDrive.Contracts/IntoChat.Connector.GoogleDrive.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>IntoChat.Browser.Tests.Unit</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../IntoChat.Browser/IntoChat.Browser.csproj" />
+    <ProjectReference Include="../IntoChat.Browser.Contracts/IntoChat.Browser.Contracts.csproj" />
+  </ItemGroup>
+</Project>
