@@ -39,6 +39,9 @@ public interface IConversation : IGrainWithStringKey
     Task ReactAsync(string entryId, string emoji, CancellationToken ct = default);
 
     [Shared]
+    Task RemoveReactionAsync(string entryId, string emoji, CancellationToken ct = default);
+
+    [Shared]
     Task EditMessageAsync(string entryId, string newText, CancellationToken ct = default);
 
     [Shared]

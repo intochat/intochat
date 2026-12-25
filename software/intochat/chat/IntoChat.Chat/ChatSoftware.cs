@@ -1,4 +1,5 @@
 using IntoChat.Chat.Contracts;
+using IntoChat.Chat.Spaces;
 using IntoChat.Invocation;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Settings;
@@ -26,6 +27,8 @@ public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>
         [
             typeof(ChatShelfNeuron),
             typeof(ConversationNeuron),
+            typeof(SpacesDirectory),
+            typeof(Space),
         ],
     };
 
@@ -42,6 +45,7 @@ public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, ChatSettingsContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IBrainSignalResponder, ChatSignalResponder>());
         RuntimeProtocol.Register(ChatContractsJsonContext.Default);
     }
 }

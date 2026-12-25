@@ -10,6 +10,7 @@ namespace IntoChat.Modules.AI.Voice;
 [JsonDerivedType(typeof(TalkTool), "tool")]
 [JsonDerivedType(typeof(TalkError), "error")]
 [JsonDerivedType(typeof(TalkInterrupt), "interrupt")]
+[JsonDerivedType(typeof(TalkBargeInAck), "barge_in_ack")]
 [JsonDerivedType(typeof(TalkEnd), "end")]
 internal abstract record TalkEvent;
 
@@ -20,6 +21,7 @@ internal sealed record TalkCancel : TalkEvent;
 internal sealed record TalkTool(string CallId, string Name, string Status, string? Label = null) : TalkEvent;
 internal sealed record TalkError(string Message) : TalkEvent;
 internal sealed record TalkInterrupt : TalkEvent;
+internal sealed record TalkBargeInAck : TalkEvent;
 internal sealed record TalkEnd : TalkEvent;
 
 internal sealed record SpeechRequest(string Text, string? Voice = null);

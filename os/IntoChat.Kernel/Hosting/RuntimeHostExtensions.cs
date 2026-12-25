@@ -94,6 +94,7 @@ public static class RuntimeHostExtensions
         MapCoreEndpoints(app);
         _ = app.MapIntoChatOSModules();
         _ = app.MapIntoChatOSPlatform();
+        MapCallsEndpoints(app);
         _ = app.MapGrpcService<NeuronsGrpcService>().WithMetadata(IntoChat.Capabilities.Identity.GuestSurface.Door.Instance);
         return app;
     }
@@ -241,5 +242,33 @@ public static class RuntimeHostExtensions
         _ = app.MapDownloadHub();
         RuntimeShutdownEndpoints.Map(app);
         SandboxEdgeEndpoints.Map(app);
+    }
+
+    private static void MapCallsEndpoints(WebApplication app)
+    {
+        var callsGroup = app.MapGroup(string.Empty);
+        callsGroup.AddEndpointFilter(static async (context, next) =>
+        {
+            var http = context.HttpContext;
+            if (http.RequestServices.GetService<IntoChat.Access.ICallerAmbient>()?.Current is not null)
+            {
+                return await next(context).ConfigureAwait(false);
+            }
+
+            var session = IntoChat.Modules.Identity.Edge.CallerSession.Current(http);
+            var authOptions = http.RequestServices.GetRequiredService<IOptions<IntoChat.Modules.Identity.Accounts.AuthOptions>>().Value;
+            var caller = session?.Caller ?? IntoChat.Modules.Identity.Accounts.AccountSession.ResolveCaller(http, authOptions);
+            if (caller is null)
+            {
+                return await next(context).ConfigureAwait(false);
+            }
+
+            var edge = http.RequestServices.GetRequiredService<IntoChat.Access.CallerAuthority>();
+            using (edge.Enter(caller))
+            {
+                return await next(context).ConfigureAwait(false);
+            }
+        });
+        IntoChat.Calls.CallsSoftware.MapEndpoints(callsGroup);
     }
 }

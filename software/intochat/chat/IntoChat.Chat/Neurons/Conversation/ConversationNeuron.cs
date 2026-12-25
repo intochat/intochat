@@ -250,6 +250,43 @@ internal sealed class ConversationNeuron(
         await Store(State with { Revision = State.Revision + 1, Messages = messages }).ConfigureAwait(true);
     }
 
+    public async Task RemoveReactionAsync(string entryId, string emoji, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(entryId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(emoji);
+        ct.ThrowIfCancellationRequested();
+
+        var index = Array.FindIndex(State.Messages, m => string.Equals(m.EntryId, entryId, StringComparison.Ordinal));
+        if (index < 0)
+        {
+            throw new KeyNotFoundException($"Message '{entryId}' not found.");
+        }
+
+        var target = State.Messages[index];
+        var reactions = new List<ChatReactionDto>(target.Reactions);
+        var existingIdx = reactions.FindIndex(r => string.Equals(r.Emoji, emoji, StringComparison.Ordinal));
+        if (existingIdx < 0)
+        {
+            return;
+        }
+
+        var remaining = reactions[existingIdx].Accounts
+            .Where(a => !string.Equals(a, Id.Brain.Value, StringComparison.Ordinal))
+            .ToArray();
+        if (remaining.Length == 0)
+        {
+            reactions.RemoveAt(existingIdx);
+        }
+        else
+        {
+            reactions[existingIdx] = reactions[existingIdx] with { Accounts = remaining };
+        }
+
+        var messages = (ChatMessageDto[])State.Messages.Clone();
+        messages[index] = target with { Reactions = [.. reactions] };
+        await Store(State with { Revision = State.Revision + 1, Messages = messages }).ConfigureAwait(true);
+    }
+
     public async Task EditMessageAsync(string entryId, string newText, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entryId);
