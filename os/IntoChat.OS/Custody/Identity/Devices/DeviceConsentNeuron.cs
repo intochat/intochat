@@ -13,9 +13,10 @@ internal static class DeviceConsentBridgeRegistration
 #pragma warning restore CA2255
     internal static void Register()
     {
-        ContractGrainBridge.RegisterStateless<IDeviceAuthority>(
+        ContractGrainBridge.Register<IDeviceAuthority>(
             "identity.device-consent",
-            static (sp, id) => new DeviceConsentNeuron(id, sp));
+            siloResolver: null,
+            inMemoryFactory: static (sp, id) => new DeviceConsentNeuron(id, sp));
     }
 }
 

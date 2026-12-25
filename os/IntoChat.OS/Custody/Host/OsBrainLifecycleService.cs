@@ -11,9 +11,10 @@ internal static class OsBrainLifecycleBridgeRegistration
 #pragma warning restore CA2255
     internal static void Register()
     {
-        ContractGrainBridge.RegisterStateless<IBrainLifecycle>(
+        ContractGrainBridge.Register<IBrainLifecycle>(
             IBrainLifecycle.Type,
-            static (sp, id) => new OsBrainLifecycleService(id, sp));
+            siloResolver: null,
+            inMemoryFactory: static (sp, id) => new OsBrainLifecycleService(id, sp));
     }
 }
 

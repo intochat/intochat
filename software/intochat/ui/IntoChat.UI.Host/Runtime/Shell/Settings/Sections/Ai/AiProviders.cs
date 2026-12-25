@@ -82,6 +82,10 @@ internal static class SettingsProviderProjection
             AiProvider.Google => HasVaultEntry(state, "GOOGLE_API_KEY"),
             AiProvider.OpenRouter => HasVaultEntry(state, "OPENROUTER_API_KEY"),
             AiProvider.XAI => HasVaultEntry(state, "XAI_API_KEY"),
+            AiProvider.GeminiCli => !state.IsCloudTopology && IsCliOnPath("gemini"),
+            AiProvider.Antigravity => !state.IsCloudTopology && IsCliOnPath("agy"),
+            AiProvider.ClaudeCli => !state.IsCloudTopology && IsCliOnPath("claude"),
+            AiProvider.CodexCli => !state.IsCloudTopology && IsCliOnPath("codex"),
             _ => false,
         }, state.IsCloudTopology);
 
@@ -112,6 +116,7 @@ internal static class SettingsProviderProjection
         AiProvider.Antigravity => "Antigravity",
         AiProvider.ClaudeCli => "Claude Code CLI",
         AiProvider.CodexCli => "Codex CLI",
+        AiProvider.GeminiCli => "Gemini CLI",
         AiProvider.AzureFoundry => "Azure AI Foundry (Cloud Platform)",
         _ => ProviderTable.Get(provider)?.DisplayName ?? fallback,
     };
@@ -123,6 +128,7 @@ internal static class SettingsProviderProjection
             AiProvider.Antigravity => isCloudProviderReady(provider) ? "Ready · agy CLI" : "Not detected (install agy CLI)",
             AiProvider.ClaudeCli => isCloudProviderReady(provider) ? "Ready · claude CLI" : "Not detected (install claude CLI)",
             AiProvider.CodexCli => isCloudProviderReady(provider) ? "Ready · codex CLI" : "Not detected (install codex CLI)",
+            AiProvider.GeminiCli => isCloudProviderReady(provider) ? "Ready · gemini CLI" : "Not detected (install gemini CLI)",
             AiProvider.FoundryLocal => FormatDeviceRuntime(deviceView, RuntimeId.FoundryLocal, "Not available"),
             AiProvider.LlamaCpp => FormatDeviceRuntime(deviceView, RuntimeId.LlamaCpp, "On-demand · 0 installed"),
             AiProvider.Ollama => FormatOllamaStatus(deviceView, localEndpoint, readyLocalOllamaCount),
@@ -198,4 +204,19 @@ internal static class SettingsProviderProjection
 
     public static bool HasVaultEntry(ModelsBillingSettingsState state, string variableKey)
         => (state.Variables ?? []).Any(v => string.Equals(v.Key, variableKey, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(v.Value));
+
+    private static bool IsCliOnPath(string binary)
+    {
+        var pathVar = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(pathVar)) { return false; }
+        ReadOnlySpan<string> exts = OperatingSystem.IsWindows() ? [".cmd", ".exe", ".bat", ""] : [""];
+        foreach (var dir in pathVar.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            foreach (var ext in exts)
+            {
+                if (File.Exists(Path.Combine(dir, binary + ext))) { return true; }
+            }
+        }
+        return false;
+    }
 }

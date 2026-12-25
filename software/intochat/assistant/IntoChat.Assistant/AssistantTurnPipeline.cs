@@ -71,7 +71,7 @@ public sealed class AssistantTurnPipeline
         var opts = _options.Value;
         var preflightResult = await PreparePreflightAsync(request, opts, cancellationToken).ConfigureAwait(false);
         var advisory = _advisor.Evaluate(preflightResult, request.RequiredCapabilities);
-        var messages = BuildMessages(request, preflightResult, advisory);
+        var messages = AssistantTurnExecution.BuildMessages(request, preflightResult, advisory);
 
         var replyId = request.Conversation is not null
             ? await request.Conversation.BeginReplyAsync("assistant", ct: cancellationToken).ConfigureAwait(false)
@@ -83,50 +83,30 @@ public sealed class AssistantTurnPipeline
 
         if (request.ChatClient is not null)
         {
-            var dispatcher = request.ContractDispatcher ?? _contractDispatcher;
-            var mcpTools = request.McpTools ?? _mcpTools;
-            SoftwareContractToolset? toolset = (dispatcher is not null || mcpTools is not null)
-                ? new SoftwareContractToolset(dispatcher, mcpTools, request.BrainId)
-                : null;
-            var builtTools = toolset?.BuildTools();
-            var chatOptions = builtTools is { Count: > 0 }
-                ? new ChatOptions { Tools = builtTools }
-                : null;
+            using var prepared = await AssistantTurnExecution.BuildChatPipelineAsync(
+                request, preflightResult, opts, _contractDispatcher, _mcpTools, cancellationToken).ConfigureAwait(false);
 
-            IChatClient innerClient = builtTools is { Count: > 0 }
-                ? new FunctionInvokingChatClient(request.ChatClient)
-                : request.ChatClient;
-            using var fastPathClient = new SystemOneFastPathChatClient(
-                innerClient,
-                preflightResult,
-                opts.EnableSystemOneFastPath);
-
-            await foreach (var update in fastPathClient
-                .GetStreamingResponseAsync(messages, chatOptions, cancellationToken: cancellationToken)
+            await foreach (var update in prepared.Client
+                .GetStreamingResponseAsync(messages, prepared.Options, cancellationToken: cancellationToken)
                 .ConfigureAwait(false))
             {
-                if (!string.IsNullOrWhiteSpace(update.ModelId))
+                if (!string.IsNullOrWhiteSpace(update.ModelId)) { modelId = update.ModelId; }
+                if (string.IsNullOrEmpty(update.Text)) { continue; }
+
+                fullReply.Append(update.Text);
+                if (request.Conversation is not null)
                 {
-                    modelId = update.ModelId;
+                    await request.Conversation.StreamDeltaAsync(replyId, update.Text, cancellationToken).ConfigureAwait(false);
                 }
 
-                if (!string.IsNullOrEmpty(update.Text))
-                {
-                    fullReply.Append(update.Text);
-                    if (request.Conversation is not null)
-                    {
-                        await request.Conversation.StreamDeltaAsync(replyId, update.Text, cancellationToken).ConfigureAwait(false);
-                    }
-
-                    yield return new AssistantTurnEvent(replyId, "delta", update.Text, modelId);
-                }
+                yield return new AssistantTurnEvent(replyId, "delta", update.Text, modelId);
             }
 
-            toolsCalled = toolset?.ToolsCalled ?? [];
+            toolsCalled = prepared.Belt?.ToolsCalled ?? [];
         }
         else
         {
-            var fallbackText = BuildFallbackReply(request, preflightResult, opts, out modelId, out _);
+            var fallbackText = AssistantTurnExecution.BuildFallbackReply(request, preflightResult, opts, out modelId, out _);
             fullReply.Append(fallbackText);
             if (request.Conversation is not null && !string.IsNullOrWhiteSpace(fallbackText))
             {
@@ -142,16 +122,8 @@ public sealed class AssistantTurnPipeline
         }
 
         var turnId = Guid.NewGuid().ToString("N");
-        if (_signalSink is not null)
-        {
-            var source = new NeuronId(new BrainId(request.BrainId), "ai.ask", "default");
-            await _signalSink.PublishAsync(
-                source,
-                new AssistantTurnCompleted(turnId, request.BrainId, fullReply.ToString(), toolsCalled),
-                ephemeral: false,
-                ct: cancellationToken).ConfigureAwait(false);
-        }
-
+        await AssistantTurnExecution.PublishCompletedAsync(
+            _signalSink, turnId, request.BrainId, fullReply.ToString(), toolsCalled, cancellationToken).ConfigureAwait(false);
         yield return new AssistantTurnEvent(replyId, "completed", fullReply.ToString(), modelId);
     }
 
@@ -165,115 +137,82 @@ public sealed class AssistantTurnPipeline
 
         var preflightResult = await PreparePreflightAsync(request, opts, cancellationToken).ConfigureAwait(false);
         var advisory = _advisor.Evaluate(preflightResult, request.RequiredCapabilities);
-        var messages = BuildMessages(request, preflightResult, advisory);
+        var messages = AssistantTurnExecution.BuildMessages(request, preflightResult, advisory);
+
+        var (replyText, modelId, usedFastPath, toolsCalled) = request.ChatClient is not null
+            ? await ExecuteWithChatClientAsync(request, preflightResult, opts, messages, cancellationToken).ConfigureAwait(false)
+            : await ExecuteFallbackAsync(request, preflightResult, opts, cancellationToken).ConfigureAwait(false);
+
+        sw.Stop();
+        var turnId = Guid.NewGuid().ToString("N");
+        await AssistantTurnExecution.PublishCompletedAsync(
+            _signalSink, turnId, request.BrainId, replyText, toolsCalled, cancellationToken).ConfigureAwait(false);
+
+        var receipt = AssistantTurnExecution.BuildReceipt(
+            turnId, _time.GetUtcNow(), preflightResult, usedFastPath, replyText, toolsCalled, sw.Elapsed.TotalMilliseconds);
+        return new ResonanceTurnResult(replyText, modelId, receipt, advisory);
+    }
+
+    private async Task<(string ReplyText, string? ModelId, bool UsedFastPath, string[] ToolsCalled)> ExecuteWithChatClientAsync(
+        ResonanceTurnRequest request,
+        CognitivePreflightResult preflightResult,
+        AssistantOptions opts,
+        List<ChatMessage> messages,
+        CancellationToken cancellationToken)
+    {
+        using var prepared = await AssistantTurnExecution.BuildChatPipelineAsync(
+            request, preflightResult, opts, _contractDispatcher, _mcpTools, cancellationToken).ConfigureAwait(false);
 
         string replyText;
         string? modelId = null;
-        bool usedFastPath;
-        string[] toolsCalled = [];
-        var dispatcher = request.ContractDispatcher ?? _contractDispatcher;
-        var mcpTools = request.McpTools ?? _mcpTools;
 
-        if (request.ChatClient is not null)
+        if (request.Conversation is not null)
         {
-            SoftwareContractToolset? toolset = (dispatcher is not null || mcpTools is not null)
-                ? new SoftwareContractToolset(dispatcher, mcpTools, request.BrainId)
-                : null;
-            var builtTools = toolset?.BuildTools();
-            var chatOptions = builtTools is { Count: > 0 }
-                ? new ChatOptions { Tools = builtTools }
-                : null;
-
-            IChatClient innerClient = builtTools is { Count: > 0 }
-                ? new FunctionInvokingChatClient(request.ChatClient)
-                : request.ChatClient;
-            using var fastPathClient = new SystemOneFastPathChatClient(
-                innerClient,
-                preflightResult,
-                opts.EnableSystemOneFastPath);
-
-            if (request.Conversation is not null)
+            var replyId = await request.Conversation.BeginReplyAsync("assistant", ct: cancellationToken).ConfigureAwait(false);
+            var sb = new StringBuilder();
+            await foreach (var update in prepared.Client
+                .GetStreamingResponseAsync(messages, prepared.Options, cancellationToken: cancellationToken)
+                .ConfigureAwait(false))
             {
-                var replyId = await request.Conversation.BeginReplyAsync("assistant", ct: cancellationToken).ConfigureAwait(false);
-                var sb = new StringBuilder();
-                await foreach (var update in fastPathClient
-                    .GetStreamingResponseAsync(messages, chatOptions, cancellationToken: cancellationToken)
-                    .ConfigureAwait(false))
-                {
-                    if (!string.IsNullOrWhiteSpace(update.ModelId)) { modelId = update.ModelId; }
-                    if (!string.IsNullOrEmpty(update.Text))
-                    {
-                        sb.Append(update.Text);
-                        await request.Conversation.StreamDeltaAsync(replyId, update.Text, cancellationToken).ConfigureAwait(false);
-                    }
-                }
-
-                replyText = sb.ToString();
-                if (!string.IsNullOrWhiteSpace(replyText))
-                {
-                    await request.Conversation.CompleteReplyAsync(replyId, cancellationToken).ConfigureAwait(false);
-                }
-            }
-            else
-            {
-                var response = await fastPathClient
-                    .GetResponseAsync(messages, chatOptions, cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
-                replyText = response.Text ?? string.Empty;
-                modelId = response.ModelId;
+                if (!string.IsNullOrWhiteSpace(update.ModelId)) { modelId = update.ModelId; }
+                if (string.IsNullOrEmpty(update.Text)) { continue; }
+                sb.Append(update.Text);
+                await request.Conversation.StreamDeltaAsync(replyId, update.Text, cancellationToken).ConfigureAwait(false);
             }
 
-            usedFastPath = fastPathClient.UsedSystemOneFastPath;
-            toolsCalled = toolset?.ToolsCalled ?? [];
-        }
-        else
-        {
-            replyText = BuildFallbackReply(request, preflightResult, opts, out modelId, out usedFastPath);
-            if (request.Conversation is not null && !string.IsNullOrWhiteSpace(replyText))
+            replyText = sb.ToString();
+            if (!string.IsNullOrWhiteSpace(replyText))
             {
-                var replyId = await request.Conversation.BeginReplyAsync("assistant", ct: cancellationToken).ConfigureAwait(false);
-                await request.Conversation.StreamDeltaAsync(replyId, replyText, cancellationToken).ConfigureAwait(false);
                 await request.Conversation.CompleteReplyAsync(replyId, cancellationToken).ConfigureAwait(false);
             }
         }
-
-        sw.Stop();
-
-        var turnId = Guid.NewGuid().ToString("N");
-        var combinedSkills = toolsCalled.Length == 0
-            ? preflightResult.ActiveSkillIds
-            : [.. preflightResult.ActiveSkillIds, .. toolsCalled];
-
-        if (_signalSink is not null)
+        else
         {
-            var source = new NeuronId(new BrainId(request.BrainId), "ai.ask", "default");
-            await _signalSink.PublishAsync(
-                source,
-                new AssistantTurnCompleted(turnId, request.BrainId, replyText, toolsCalled),
-                ephemeral: false,
-                ct: cancellationToken).ConfigureAwait(false);
+            var response = await prepared.Client
+                .GetResponseAsync(messages, prepared.Options, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            replyText = response.Text ?? string.Empty;
+            modelId = response.ModelId;
         }
 
-        var receipt = new GiTurnReceipt(
-            TurnId: turnId,
-            TimestampUtc: _time.GetUtcNow(),
-            UsedSystemOneFastPath: usedFastPath,
-            ExecutionPath: usedFastPath ? "system-1-fast-path" : "system-2-assisted",
-            DecisionGateMode: usedFastPath ? "VennCompiled" : "Abstain",
-            ActiveVennHeadId: preflightResult.FastPathRoute,
-            SelectedRoute: preflightResult.FastPathRoute ?? "system-2",
-            Confidence: preflightResult.Confidence,
-            GateLatencyMs: sw.Elapsed.TotalMilliseconds,
-            WokenZettelCount: preflightResult.WokenZettelIds.Length,
-            WokenZettelIds: preflightResult.WokenZettelIds,
-            StoredEntityIds: [],
-            EstimatedTokensOffloaded: usedFastPath ? Math.Max(256, replyText.Length / 4) : 0,
-            ActiveSkillIds: combinedSkills,
-            OutcomeStatus: "Completed",
-            TriggeredRecompile: false,
-            AutoCompileVersion: 1);
+        return (replyText, modelId, prepared.Client.UsedSystemOneFastPath, prepared.Belt?.ToolsCalled ?? []);
+    }
 
-        return new ResonanceTurnResult(replyText, modelId, receipt, advisory);
+    private static async Task<(string ReplyText, string? ModelId, bool UsedFastPath, string[] ToolsCalled)> ExecuteFallbackAsync(
+        ResonanceTurnRequest request,
+        CognitivePreflightResult preflightResult,
+        AssistantOptions opts,
+        CancellationToken cancellationToken)
+    {
+        var replyText = AssistantTurnExecution.BuildFallbackReply(request, preflightResult, opts, out var modelId, out var usedFastPath);
+        if (request.Conversation is not null && !string.IsNullOrWhiteSpace(replyText))
+        {
+            var replyId = await request.Conversation.BeginReplyAsync("assistant", ct: cancellationToken).ConfigureAwait(false);
+            await request.Conversation.StreamDeltaAsync(replyId, replyText, cancellationToken).ConfigureAwait(false);
+            await request.Conversation.CompleteReplyAsync(replyId, cancellationToken).ConfigureAwait(false);
+        }
+
+        return (replyText, modelId, usedFastPath, []);
     }
 
     private Task<CognitivePreflightResult> PreparePreflightAsync(
@@ -291,50 +230,4 @@ public sealed class AssistantTurnPipeline
                 SystemOneThreshold: opts.SystemOneConfidenceThreshold,
                 MaxWokenZettels: opts.MaxWokenZettels),
             cancellationToken);
-
-    private static List<ChatMessage> BuildMessages(
-        ResonanceTurnRequest request,
-        CognitivePreflightResult preflightResult,
-        CapabilityGapAdvisory advisory)
-    {
-        var contextProvider = new ResonanceContextProvider(preflightResult, advisory);
-        var contextInstructions = contextProvider.BuildInstructions();
-        var messages = new List<ChatMessage>(3);
-        var combinedSystem = CombineSystemPrompt(request.Instructions, contextInstructions);
-        if (!string.IsNullOrWhiteSpace(combinedSystem))
-        {
-            messages.Add(new ChatMessage(ChatRole.System, combinedSystem));
-        }
-
-        messages.Add(new ChatMessage(ChatRole.User, request.Prompt));
-        return messages;
-    }
-
-    private static string BuildFallbackReply(
-        ResonanceTurnRequest request,
-        CognitivePreflightResult preflightResult,
-        AssistantOptions opts,
-        out string modelId,
-        out bool usedFastPath)
-    {
-        if (opts.EnableSystemOneFastPath && preflightResult.CanUseSystemOneFastPath && preflightResult.FastPathReply is not null)
-        {
-            modelId = $"gi-system1:{preflightResult.FastPathRoute}";
-            usedFastPath = true;
-            return preflightResult.FastPathReply;
-        }
-
-        modelId = "assistant-local-fallback";
-        usedFastPath = false;
-        return preflightResult.PlaybookInstructions is not null
-            ? $"[assistant-local] {preflightResult.PlaybookInstructions}"
-            : $"[assistant-local] {request.Prompt}";
-    }
-
-    private static string? CombineSystemPrompt(string? explicitInstructions, string? contextInstructions)
-    {
-        if (string.IsNullOrWhiteSpace(explicitInstructions)) { return contextInstructions; }
-        if (string.IsNullOrWhiteSpace(contextInstructions)) { return explicitInstructions; }
-        return $"{explicitInstructions}\n\n{contextInstructions}";
-    }
 }

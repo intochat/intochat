@@ -12,9 +12,10 @@ internal static class ConfirmationsBridgeRegistration
 #pragma warning restore CA2255
     internal static void Register()
     {
-        ContractGrainBridge.RegisterStateless<IConfirmations>(
+        ContractGrainBridge.Register<IConfirmations>(
             IConfirmations.NeuronType,
-            static (sp, id) => new ConfirmationsNeuron(id, sp));
+            siloResolver: null,
+            inMemoryFactory: static (sp, id) => new ConfirmationsNeuron(id, sp));
     }
 }
 

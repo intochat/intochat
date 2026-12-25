@@ -24,6 +24,7 @@ public static class ProviderTable
         new(AiProvider.Antigravity, "Antigravity", ModelSection.Agent, RequiresApiKey: false),
         new(AiProvider.ClaudeCli, "Claude Code CLI", ModelSection.Agent, RequiresApiKey: false),
         new(AiProvider.CodexCli, "Codex CLI", ModelSection.Agent, RequiresApiKey: false),
+        new(AiProvider.GeminiCli, "Gemini CLI", ModelSection.Agent, RequiresApiKey: false),
         new(AiProvider.AzureFoundry, "Azure AI Foundry", ModelSection.Cloud, RequiresApiKey: true),
         new(AiProvider.OpenAI, "OpenAI", ModelSection.Cloud, RequiresApiKey: true),
         new(AiProvider.Anthropic, "Anthropic", ModelSection.Cloud, RequiresApiKey: true),

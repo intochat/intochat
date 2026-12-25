@@ -16,8 +16,9 @@ internal sealed record VerifiedAssetRequest(
     int BufferSize = 262_144,
     long ProgressReportStrideCap = 4_194_304L);
 
-internal static class VerifiedAssetDownloader
+public static class VerifiedAssetDownloader
 {
+    public const double RequiredDiskHeadroomFactor = 1.15;
     private const int MaxRedirects = 5;
 
     private static readonly ResiliencePipeline RetryPipeline = new ResiliencePipelineBuilder()
@@ -29,12 +30,13 @@ internal static class VerifiedAssetDownloader
             ShouldHandle = new PredicateBuilder().Handle<HttpRequestException>().Handle<IOException>(),
         }).Build();
 
-    public static async Task<long> DownloadAndVerifyAsync(
+    internal static async Task<long> DownloadAndVerifyAsync(
         HttpClient client, VerifiedAssetRequest asset, string destinationPath, long baseBytes, long totalBytes,
         Action<long> reportBytes, Action reportVerifying, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(asset);
+        EnsureDiskHeadroom(destinationPath, asset.ExpectedBytes, ResolveExistingOffset(destinationPath, asset));
 
         var (written, remoteSha) = await RetryPipeline.ExecuteAsync(
             async token => await DownloadCoreAsync(client, asset, destinationPath, baseBytes, totalBytes, reportBytes, token).ConfigureAwait(false),
@@ -202,6 +204,30 @@ internal static class VerifiedAssetDownloader
         {
             response.Dispose();
         }
+    }
+
+    public static void EnsureDiskHeadroom(
+        string destinationPath,
+        long? expectedBytes,
+        long existingOffset,
+        Func<string, long>? getAvailableFreeBytes = null)
+    {
+        if (expectedBytes is not { } expected || expected <= existingOffset) { return; }
+        var remaining = expected - existingOffset;
+        var required = (long)Math.Ceiling(remaining * RequiredDiskHeadroomFactor);
+        var available = (getAvailableFreeBytes ?? GetDriveFreeBytes)(destinationPath);
+        if (available < required)
+        {
+            throw new IOException(
+                $"Insufficient disk space for '{Path.GetFileName(destinationPath)}': need {required} bytes (1.15x headroom), available {available} bytes.");
+        }
+    }
+
+    private static long GetDriveFreeBytes(string destinationPath)
+    {
+        var full = Path.GetFullPath(destinationPath);
+        var root = Path.GetPathRoot(full) ?? full;
+        return new DriveInfo(root).AvailableFreeSpace;
     }
 
     internal static void TryDeleteFile(string path)

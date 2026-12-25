@@ -74,15 +74,26 @@ public static class McpHosting
 
     private static async ValueTask<IResult?> RequireExistingBrainAsync(HttpContext http)
     {
-        if (http.Request.RouteValues["brainId"] is not string { Length: > 0 } brainId
-            || http.RequestServices.GetService<INeuronProxies>() is not { } proxies)
+        if (http.Request.RouteValues["brainId"] is not string { Length: > 0 } brainId)
+        {
+            return Results.NotFound();
+        }
+
+        if (http.RequestServices.GetService<IIdentityClient>() is { } identity)
+        {
+            return await identity.BrainExists(brainId).WaitAsync(http.RequestAborted).ConfigureAwait(false)
+                ? null
+                : Results.NotFound();
+        }
+
+        if (http.RequestServices.GetService<INeuronProxies>() is not { } proxies)
         {
             return Results.NotFound();
         }
 
         try
         {
-            _ = await proxies.Get<IBrainLifecycle>(new BrainId(brainId)).Read().WaitAsync(http.RequestAborted).ConfigureAwait(false);
+            _ = await proxies.Get<IBrainLifecycle>(IBrainLifecycle.Key(brainId)).Read().WaitAsync(http.RequestAborted).ConfigureAwait(false);
             return null;
         }
         catch (InvalidOperationException)
