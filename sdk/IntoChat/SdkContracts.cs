@@ -6,34 +6,6 @@ public enum FolderAccess
     ReadWrite = 1,
 }
 
-[GenerateSerializer, Alias("sdk.folder-entry")]
-public sealed record FolderEntry(
-    [property: Id(0)] string Name,
-    [property: Id(1)] string RelativePath,
-    [property: Id(2)] bool IsDirectory,
-    [property: Id(3)] long SizeBytes,
-    [property: Id(4)] DateTimeOffset ModifiedUtc);
-
-[IntoChat.Signal("windows.file-changed")]
-public sealed record FileChanged(
-    string Slot,
-    string Kind,
-    string RelativePath,
-    long SizeBytes,
-    DateTimeOffset OccurredUtc) : DigitalBrain.Signal;
-
-public interface IFolder
-{
-    Task<FolderEntry[]> ListAsync(string relativePath = "", CancellationToken cancellationToken = default);
-    Task<string> ReadTextAsync(string relativePath, CancellationToken cancellationToken = default);
-    Task<byte[]> ReadBytesAsync(string relativePath, CancellationToken cancellationToken = default);
-    Task WriteTextAsync(string relativePath, string content, CancellationToken cancellationToken = default);
-    Task WriteBytesAsync(string relativePath, byte[] content, CancellationToken cancellationToken = default);
-    Task<bool> ExistsAsync(string relativePath, CancellationToken cancellationToken = default);
-    Task DeleteAsync(string relativePath, CancellationToken cancellationToken = default);
-    Task MoveAsync(string sourceRelativePath, string destinationRelativePath, CancellationToken cancellationToken = default);
-}
-
 public enum NotificationPriority
 {
     Low = 0,

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using IntoChat.Chat;
 using IntoChat.Graph;
-using IntoChat.Sdk.Wire;
 using IntoChat.Signals;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance;

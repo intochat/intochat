@@ -7,7 +7,6 @@ using IntoChat.Apps.Settings.Fields;
 using IntoChat.Apps.Settings.Sections;
 using IntoChat.Modules.Devices;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -53,7 +52,6 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
         MachineId? machineId = null,
         IServiceProvider? services = null,
         ISecretVaultPort? secretVaultPort = null,
-        IEnumerable<ICredentialVault>? credentialVaults = null,
         ILogger<SettingsApp>? logger = null,
         IHostHardwareStatusPort? hostHardwarePort = null,
         IMeshSettingsPort? meshSettingsPort = null)
@@ -61,7 +59,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
             new InMemoryPersistentState<SettingsAppState>(),
             preferenceStore, configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent,
             engineeringConsent, openBrowser, brainOwners, connectionCommands, deviceFlow, secretBinder,
-            connectorDefinitions, machineId, services, secretVaultPort, credentialVaults, logger, hostHardwarePort, meshSettingsPort)
+            connectorDefinitions, machineId, services, secretVaultPort, logger, hostHardwarePort, meshSettingsPort)
     {
     }
 
@@ -84,7 +82,6 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
         MachineId? machineId = null,
         IServiceProvider? services = null,
         ISecretVaultPort? secretVaultPort = null,
-        IEnumerable<ICredentialVault>? credentialVaults = null,
         ILogger<SettingsApp>? logger = null,
         IHostHardwareStatusPort? hostHardwarePort = null,
         IMeshSettingsPort? meshSettingsPort = null)
@@ -95,7 +92,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
             new AppearanceDomain(preferenceStore),
             new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser, hostHardwarePort, meshSettingsPort),
             new ConnectionsSettingsDomain(connectionCommands, deviceFlow, secretBinder, connectorDefinitions),
-            new ModelsSettingsDomain(machineId, services, secretVaultPort, credentialVaults?.ToArray() ?? [], configuration, secretBinder),
+            new ModelsSettingsDomain(machineId, services, secretVaultPort, configuration, secretBinder),
             new WorkspaceSettingsDomain(),
             new AppsSettingsDomain(),
             hostHardwarePort);
@@ -139,11 +136,8 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
         SettingsControls.RenderForm,
         static (key, label, isOn, cmd, enabled) => new CheckBox(key, label, isOn, cmd ?? Sends(new SettingsSetToggle(key, isOn)), enabled));
 
-    protected override async Task OnActivate(CancellationToken cancellationToken)
-    {
-        await base.OnActivate(cancellationToken);
-        if (Router.Models.MachineId is { Value.Length: > 0 } m) { await FollowOptionalAsync<IDevice, InstallChanged>($"devices/{m.Value}", Log); }
-    }
+    protected override Task OnActivate(CancellationToken cancellationToken)
+        => base.OnActivate(cancellationToken);
 
     protected override Node RenderNode(SettingsAppState state)
     {

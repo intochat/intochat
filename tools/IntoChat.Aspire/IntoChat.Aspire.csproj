@@ -28,7 +28,10 @@
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../os/IntoChat.OS/IntoChat.OS.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../os/IntoChat.Kernel/IntoChat.Kernel.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.Release/IntoChat.Release.csproj" IsAspireProjectResource="false" />

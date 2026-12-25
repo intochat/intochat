@@ -19,7 +19,7 @@
     <Using Include="IntoChat.Modules.Apps" />
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
-    <Using Include="IntoChat.Sdk.Wire" />
+    <Using Include="IntoChat.Sdk.Cloud" />
     <Using Include="IntoChat.UI.Protocol" />
     <Using Include="IntoChat.UI.Views" />
     <Using Include="System.Text.Json" />
@@ -30,9 +30,12 @@
     <ProjectReference Include="../../../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
     <ProjectReference Include="../../../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../../../../os/IntoChat.OS/IntoChat.OS.csproj" />
-    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
-    <ProjectReference Include="../../../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
     <ProjectReference Include="../../chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
     <ProjectReference Include="../../assistant/IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj" />
     <ProjectReference Include="../../knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />

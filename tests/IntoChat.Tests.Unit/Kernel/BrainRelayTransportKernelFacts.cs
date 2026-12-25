@@ -39,7 +39,7 @@ internal static class KernelRelayEchoBridgeRegistration
 }
 
 [Neuron("facts.kernel.relay.note")]
-public sealed class KernelRelayEchoNeuron : IntoChat.UI.AggregateGrainBase<KernelRelayEchoState>, IKernelRelayEcho
+public sealed class KernelRelayEchoNeuron : AggregateGrainBase<KernelRelayEchoState>, IKernelRelayEcho
 {
     [global::Orleans.Concurrency.ReadOnly]
     public Task<string> Echo(string text) => Task.FromResult($"echo:{text}");

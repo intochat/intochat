@@ -6,21 +6,12 @@ using IntoChat.Modules.AI.Connections;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
 using IntoChat.UI.Protocol.Compute;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
 namespace IntoChat.Apps.Settings.Sections;
 
 public sealed record SettingsModelChoice(string Id, string Label, bool Available = true, string? Reason = null);
 public sealed record SettingsRoleRow(ModelRole Role, string? Selected, SettingsModelChoice[] Choices);
 public sealed record SettingsProviderRow(AiProvider Provider, string Label, string Icon, string Status);
-
-public sealed record CredentialVaultStatus(
-    string Scheme,
-    string Title,
-    string ConfigSection,
-    string Detail,
-    bool Connected,
-    IReadOnlyList<VaultItemSummary> Items);
 
 public sealed record ModelsBillingSettingsState(
     string DefaultModel = "",
@@ -39,7 +30,6 @@ public sealed record ModelsBillingSettingsState(
     string ComputeRowsSummary = "0 model(s) metered",
     IReadOnlyDictionary<string, bool>? SecretStatuses = null,
     IReadOnlyList<UserVariableEntry>? Variables = null,
-    IReadOnlyList<CredentialVaultStatus>? ExternalVaults = null,
     bool IsCloudTopology = false,
     InferenceNodeView[]? InferenceNodes = null)
 {

@@ -34,7 +34,7 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
         var hasBridge = compilation.GetTypeByMetadataName("IntoChat.Invocation.ContractGrainBridge") is not null;
         var hasGrainFactory = compilation.GetTypeByMetadataName("Orleans.IGrainFactory") is not null;
         var hasDi = compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.ActivatorUtilities") is not null;
-        var hasInMemoryState = compilation.GetTypeByMetadataName("IntoChat.UI.InMemoryPersistentState`1") is not null;
+        var hasInMemoryState = compilation.GetTypeByMetadataName("IntoChat.InMemoryPersistentState`1") is not null;
         return new GeneratorEnv(
             compilation.AssemblyName ?? "Assembly",
             hasBridge && hasGrainFactory && hasDi,
@@ -212,7 +212,7 @@ public sealed class ContractGrainBridgeGenerator : IIncrementalGenerator
             {
                 var aliasLit = SymbolDisplay.FormatLiteral(binding.Alias, quote: true);
                 var inMemExpr = entry.PersistentStateTypeDisplay is not null && env.HasInMemoryState
-                    ? $"static (sp, _) => ActivatorUtilities.CreateInstance<{entry.GrainClassDisplay}>(sp, new global::IntoChat.UI.InMemoryPersistentState<{entry.PersistentStateTypeDisplay}>())"
+                    ? $"static (sp, _) => ActivatorUtilities.CreateInstance<{entry.GrainClassDisplay}>(sp, new global::IntoChat.InMemoryPersistentState<{entry.PersistentStateTypeDisplay}>())"
                     : $"static (sp, _) => ActivatorUtilities.CreateInstance<{entry.GrainClassDisplay}>(sp)";
 
                 sb.Append("        ContractGrainBridge.Register<").Append(binding.ContractDisplay).AppendLine(">(");

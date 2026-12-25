@@ -40,7 +40,7 @@ internal sealed partial class ScreenDirectoryNeuron : UiNeuron<ScreenDirectorySt
         string? brainOverride,
         ILogger<ScreenDirectoryNeuron>? logger = null,
         IScreenTargetResolver? targetResolver = null)
-        : this(new IntoChat.UI.InMemoryPersistentState<ScreenDirectoryState>(), proxies, logger, targetResolver)
+        : this(new InMemoryPersistentState<ScreenDirectoryState>(), proxies, logger, targetResolver)
         => _brainOverride = brainOverride;
 
     private ScreenTreeNavigator Navigator => new(

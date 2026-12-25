@@ -14,8 +14,13 @@ public static class PeAssemblyVerifier
     private static readonly FrozenSet<string> AdmittedAssemblies = FrozenSet.ToFrozenSet(
     [
         "IntoChat",
-        "IntoChat.Sdk.Wire",
-        "IntoChat.UI",
+        "IntoChat.Sdk.Orleans",
+        "IntoChat.Sdk.Secrets",
+        "IntoChat.Sdk.Connectors",
+        "IntoChat.Sdk.Settings",
+        "IntoChat.Sdk.Identity",
+        "IntoChat.Sdk.Cloud",
+        "IntoChat.Sdk.UI",
         "DigitalBrain",
         "Orleans.Core.Abstractions",
         "Microsoft.Extensions.Logging.Abstractions",

@@ -15,7 +15,7 @@ internal interface IAspireAppGrain : IScreen, IGrainWithStringKey;
 
 [GrainType("app.aspire")]
 [Screen("app.aspire", Title = ".NET Aspire", Icon = "activity", Category = "Developer", Launch = AppLaunch.Maximized)]
-public sealed partial class AspireApp : ScreenGrainBase<AspireAppState>, IAspireAppGrain
+public sealed partial class AspireApp : UIGrain<AspireAppState>, IAspireAppGrain
 {
     public const string AppName = "aspire";
 

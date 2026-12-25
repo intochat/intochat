@@ -15,7 +15,7 @@ public sealed class BrowserPackage : ISoftware
     internal const string PublicHttpClientName = "IntoChat.Modules.Web.Public";
     internal const string SearchHttpClientName = "IntoChat.Modules.Web.Search";
 
-    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", ManifestName), "1.0.0")
+    public static SoftwareDescriptor Descriptor { get; } = new SoftwareDescriptor(new SoftwareId("intochat", ManifestName), "1.0.0")
     {
         SoftwareType = typeof(BrowserPackage),
         ConfigureServicesAction = ConfigureServices,
@@ -24,9 +24,7 @@ public sealed class BrowserPackage : ISoftware
         Description = "Web reading, search, and isolated browser sessions (local or IntoChat Cloud).",
         Isolation = SoftwareIsolation.OsNativeSandbox,
         AllowOsNativeFallback = true,
-        Integrations = WebIntegrations.All,
-        Connectors = WebIntegrations.Connectors,
-    };
+    }.WithConnectors(WebIntegrations.Connectors);
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

@@ -1,4 +1,3 @@
-using IntoChat.Sdk.Wire;
 using IntoChat.Secrets;
 
 namespace IntoChat.Software;

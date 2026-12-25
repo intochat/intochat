@@ -4,7 +4,6 @@ using IntoChat.Capabilities.Secrets;
 using IntoChat.Contracts;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Orleans;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -26,8 +25,7 @@ public static class VaultServiceCollectionExtensions
             sp.GetService<CallerAuthority>(),
             sp.GetService<ICallerAmbient>(),
             sp.GetService<ISecretSealer>(),
-            sp.GetService<CachingSecretValueSource>(),
-            sp.GetServices<ICredentialVault>()));
+            sp.GetService<CachingSecretValueSource>()));
         services.TryAddSingleton<ISecretVaultPort>(static sp => sp.GetRequiredService<LocalVaultPort>());
 
         services.TryAddSingleton(static sp => new CachingSecretValueSource(

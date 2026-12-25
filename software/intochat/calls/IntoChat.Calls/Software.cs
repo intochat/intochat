@@ -7,8 +7,8 @@ public sealed class CallsSoftware : ISoftware
     {
         Title = "IntoChat Calls",
         Description = "Audio/video rooms over IntoChat Cloud RTC, P2P Mesh, or optional LiveKit, emitting CallStarted, SpeechTranscribed, and CallEnded signals.",
-        Category = global::IntoChat.Sdk.Wire.SoftwareCategory.App,
-        Delivery = global::IntoChat.Sdk.Wire.SoftwareDeliveryKind.BuiltIn,
+        Category = SoftwareCategory.App,
+        Delivery = SoftwareDeliveryKind.BuiltIn,
         Isolation = SoftwareIsolation.SandboxScript,
         AllowOsNativeFallback = true,
         Hosting = new SoftwareHosting(

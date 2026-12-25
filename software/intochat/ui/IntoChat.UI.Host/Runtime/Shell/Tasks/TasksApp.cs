@@ -96,8 +96,6 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        await FollowOptionalAsync<ITasks, TasksChanged>(ITasks.DefaultKey, _logger);
-        await FollowOptionalAsync<ITasks, TaskAsked>(ITasks.DefaultKey, _logger);
         await RefreshTasksAndSyncAsync();
     }
 

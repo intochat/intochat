@@ -279,8 +279,13 @@ public sealed class SandboxScriptCompiler
             "DigitalBrain.dll",
             "Orleans.Core.Abstractions.dll",
             "IntoChat.dll",
-            "IntoChat.Sdk.Wire.dll",
-            "IntoChat.UI.dll",
+            "IntoChat.Sdk.Orleans.dll",
+            "IntoChat.Sdk.Secrets.dll",
+            "IntoChat.Sdk.Connectors.dll",
+            "IntoChat.Sdk.Settings.dll",
+            "IntoChat.Sdk.Identity.dll",
+            "IntoChat.Sdk.Cloud.dll",
+            "IntoChat.Sdk.UI.dll",
             "Microsoft.Extensions.Logging.Abstractions.dll",
         ];
         foreach (var dll in sdkDlls)

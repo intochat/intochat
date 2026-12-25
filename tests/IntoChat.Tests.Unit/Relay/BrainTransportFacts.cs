@@ -43,7 +43,7 @@ internal static class RemoteSecretNoteBridgeRegistration
 }
 
 [Neuron("facts.transport.note")]
-public sealed class RemoteSecretNoteNeuron : IntoChat.UI.AggregateGrainBase<RemoteSecretNoteState>, IRemoteSecretNote
+public sealed class RemoteSecretNoteNeuron : AggregateGrainBase<RemoteSecretNoteState>, IRemoteSecretNote
 {
     [global::Orleans.Concurrency.ReadOnly]
     public Task<string> Read() => Task.FromResult(State.Text);

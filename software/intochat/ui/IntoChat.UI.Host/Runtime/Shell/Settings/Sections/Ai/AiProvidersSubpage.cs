@@ -107,12 +107,11 @@ internal static class AiProvidersSubpage
     {
         var state = context.App.Models;
         var keyRows = BuildProviderKeyRows(state);
-        var vaultItems = state.ExternalVaults ?? [];
-        var vaultRows = BuildSecretVaultRows(vaultItems);
+        var vaultRows = BuildSecretVaultRows();
         return new SettingsPageModel("keys", "API keys",
-            "Use your own provider keys in your encrypted vault, seal custom secrets, or link 1Password Connect / Vaultwarden.",
+            "Use your own provider keys in your encrypted vault or seal custom secrets.",
             [new SettingsGroupModel("vault-keys", "Provider keys", keyRows), new SettingsGroupModel("credential-vault", "Secret vault", vaultRows)],
-            Leading: [BuildKeysSummaryField(context, state, vaultItems)]);
+            Leading: [BuildKeysSummaryField(context, state)]);
     }
 
     private static SettingsRowModel[] BuildProviderKeyRows(ModelsBillingSettingsState state) =>
@@ -132,41 +131,30 @@ internal static class AiProvidersSubpage
         }),
     ];
 
-    private static SettingsCustomField BuildKeysSummaryField(SettingsContext context, ModelsBillingSettingsState state, IReadOnlyList<CredentialVaultStatus> vaultItems)
+    private static SettingsCustomField BuildKeysSummaryField(SettingsContext context, ModelsBillingSettingsState state)
     {
         _ = context;
-        var connectedVaults = vaultItems.Count(static v => v.Connected);
         var configuredCount = ProviderCredentialCatalog.All.Count(p => ProviderCredentialCatalog.ResolveSource(state, p) != CredentialSource.Unset);
         return new SettingsCustomField(_ => VStack(
             Space.Md,
             Grid(
-                3,
+                2,
                 Space.Sm,
                 new MetricTileNode("keys-configured", "settings", "Configured Keys", $"{configuredCount}/{ProviderCredentialCatalog.All.Length}", Delta: "7 supported providers", DeltaTone: configuredCount > 0 ? "done" : "neutral", StatusLabel: configuredCount > 0 ? "Ready" : "Unset", StatusTone: configuredCount > 0 ? "done" : "neutral"),
-                new MetricTileNode("keys-pin-custody", "settings", "Secret Custody", "Sealed", Delta: "secret:// isolation", DeltaTone: "accent", StatusLabel: "Protected", StatusTone: "accent"),
-                new MetricTileNode("keys-external-vaults", "settings", "External Vaults", $"{connectedVaults}", Delta: "1Password Â· Vaultwarden Â· PinVault", DeltaTone: connectedVaults > 0 ? "done" : "neutral", StatusLabel: connectedVaults > 0 ? "Linked" : "Optional", StatusTone: connectedVaults > 0 ? "done" : "neutral")),
+                new MetricTileNode("keys-pin-custody", "settings", "Secret Custody", "Sealed", Delta: "secret:// isolation", DeltaTone: "accent", StatusLabel: "Protected", StatusTone: "accent")),
             VaultCustodyPromptView.Build("Personal encrypted vault",
                 "All 7 provider credentials seal directly into your encrypted brain vault via control.form; secret values never return to the UI.",
                 secretName: "PROVIDER_API_KEYS", isUnlocked: false, keyPrefix: "keys-pin-custody")));
     }
 
-    private static List<SettingsRowModel> BuildSecretVaultRows(IReadOnlyList<CredentialVaultStatus> vaultItems)
+    private static List<SettingsRowModel> BuildSecretVaultRows()
     {
-        var connected = vaultItems.Count(static v => v.Connected);
-        var rows = new List<SettingsRowModel>
-        {
+        return
+        [
             new("keys:seal-custom-secret", "Personal encrypted vault", "Seal any custom secret or token directly into your brain vault; apps only ever receive its secret:// reference.",
                 Control: _ => Kit.Button("Seal custom secret", new Intent(IntentKind.OpenWindow, "os://window/secure"), ButtonVariant.Soft, Icons.KeyRound, "keys:open-secret-vault", small: true)),
-            new("keys:external-vault", "External credential vault", connected > 0 ? $"{connected} provider(s) linked; item references resolve at use." : "Link 1Password Connect or Vaultwarden on the Vault page.",
+            new("keys:vault", "Brain vault", "Manage sealed credentials and secret custody.",
                 Control: _ => Kit.Button("Open vault", new SettingsNavigate(VaultSection.SectionId), ButtonVariant.Soft, Icons.KeyRound, "keys:open-vault", small: true)),
-        };
-        foreach (var vault in vaultItems.Where(static v => v.Items.Count > 0))
-        {
-            IReadOnlyList<string>[] itemTable = [.. vault.Items.Select(static i => (IReadOnlyList<string>)[i.Title, i.VaultName, i.Category])];
-            rows.Add(new SettingsRowModel($"keys:vault-table:{vault.Scheme}", $"{vault.Title} items",
-                Custom: new SettingsCustomField(_ => new DataTable($"{vault.Title} items", ["Item", "Vault", "Category"], itemTable))));
-        }
-
-        return rows;
+        ];
     }
 }

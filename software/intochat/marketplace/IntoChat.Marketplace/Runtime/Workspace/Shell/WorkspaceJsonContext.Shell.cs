@@ -7,7 +7,6 @@ using IntoChat.Modules.Apps.Social;
 using IntoChat.UI.Protocol;
 using IntoChat.UI.Protocol.WebBrowser;
 using IntoChat.UI.Protocol.Workspace;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
 namespace IntoChat.Modules.Apps;
 

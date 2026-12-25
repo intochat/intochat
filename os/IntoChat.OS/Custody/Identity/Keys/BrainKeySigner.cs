@@ -61,7 +61,7 @@ public sealed class BrainKeySigner(IMasterKeyCustody custody) : IBrainKeySigner
             ecdh.ImportPkcs8PrivateKey(pkcs8, out _);
             using var peer = ECDiffieHellman.Create();
             peer.ImportSubjectPublicKeyInfo(peerEphemeralPublicKeySpki.Span, out _);
-            return ecdh.DeriveKeyMaterial(peer.PublicKey);
+            return ecdh.DeriveRawSecretAgreement(peer.PublicKey);
         }
         finally
         {

@@ -2,14 +2,16 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.UI.Protocol.Workspace;
 
-public sealed record WorkspaceViewRef(string Id, string App,
-    string Variant, string Context);
+[GenerateSerializer]
+public sealed record WorkspaceViewRef([property: Id(0)] string Id, [property: Id(1)] string App,
+    [property: Id(2)] string Variant, [property: Id(3)] string Context);
 
-public sealed record WorkspaceUpdate(WorkspaceViewRef[] OpenViews,
-    string? FocusedViewId, WorkspaceViewRef[] Pins)
+[GenerateSerializer]
+public sealed record WorkspaceUpdate([property: Id(0)] WorkspaceViewRef[] OpenViews,
+    [property: Id(1)] string? FocusedViewId, [property: Id(2)] WorkspaceViewRef[] Pins)
 {
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [Id(3), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WorkspaceWindow[]? Windows { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [Id(4), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WorkspaceViewRef[]? Favourites { get; init; }
 }

@@ -4,7 +4,6 @@ using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Custody;
 using IntoChat.Modules.Configuration;
-using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Host.Vault;
@@ -16,15 +15,13 @@ public sealed class LocalVaultPort(
     CallerAuthority? edge = null,
     ICallerAmbient? callers = null,
     ISecretSealer? sealer = null,
-    CachingSecretValueSource? redactionCache = null,
-    IEnumerable<ICredentialVault>? credentialVaults = null) : ISecretVaultPort
+    CachingSecretValueSource? redactionCache = null) : ISecretVaultPort
 {
     private const string SecretScheme = "secret://";
     private readonly Func<Type, string, object> _neuronResolver = neuronResolver ?? throw new ArgumentNullException(nameof(neuronResolver));
     private readonly ISecretSealer _sealer = sealer ?? new SecretEnvelope(custody ?? throw new ArgumentNullException(nameof(custody)));
     private readonly IConfiguration? _configuration = configuration;
     private readonly CachingSecretValueSource? _redactionCache = redactionCache;
-    private readonly ICredentialVault[] _credentialVaults = credentialVaults?.ToArray() ?? [];
 
     public async Task<SecretVaultResult> Set(string name, string label, string value, CancellationToken cancellationToken)
     {
@@ -71,11 +68,6 @@ public sealed class LocalVaultPort(
             return !string.IsNullOrEmpty(deployed) ? SecretVaultResult.Resolved(deployed) : SecretVaultResult.NotFound;
         }
         var reference = secret.Reference ?? "";
-        var schemeSeparator = reference.IndexOf("://", StringComparison.Ordinal);
-        if (schemeSeparator > 0 && !reference.StartsWith(SecretScheme, StringComparison.OrdinalIgnoreCase))
-        {
-            return await ResolveExternalAsync(caller, reference, cancellationToken).ConfigureAwait(false);
-        }
         return await ResolveOwnedSecretAsync(caller, secret, reference).ConfigureAwait(false);
     }
 
@@ -116,23 +108,6 @@ public sealed class LocalVaultPort(
         cancellationToken.ThrowIfCancellationRequested();
         if (edge is null || string.IsNullOrWhiteSpace(owner)) { return []; }
         return await AsPlatform(() => Vault(owner).Values()).ConfigureAwait(false);
-    }
-
-    private async Task<SecretVaultResult> ResolveExternalAsync(Caller caller, string reference, CancellationToken cancellationToken)
-    {
-        var extOwner = VaultPolicy.VaultOwner(caller);
-        if (extOwner is null) { return SecretVaultResult.Denied; }
-        var vaultRef = new VaultSecretRef(reference);
-        foreach (var vault in _credentialVaults)
-        {
-            if (!string.Equals(vault.Scheme, vaultRef.Scheme, StringComparison.OrdinalIgnoreCase)) { continue; }
-            if (await vault.ResolveAsync(vaultRef, cancellationToken).ConfigureAwait(false) is { Length: > 0 } extVal)
-            {
-                _redactionCache?.Invalidate(extOwner);
-                return SecretVaultResult.Resolved(extVal);
-            }
-        }
-        return SecretVaultResult.NotFound;
     }
 
     private async Task<SecretVaultResult> ResolveOwnedSecretAsync(Caller caller, SecretRef secret, string reference)

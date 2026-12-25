@@ -57,7 +57,7 @@ internal sealed record RelateQueryWireRequest(string? Cypher, Dictionary<string,
 [JsonSerializable(typeof(IntoChat.Kernel.RuntimeShutdownEndpoints.RuntimeShutdownPayload))]
 [JsonSerializable(typeof(IntoChat.Signals.WorkUpdated))]
 [JsonSerializable(typeof(IntoChat.Signals.WorkUpdated[]))]
-[JsonSerializable(typeof(IntoChat.Sdk.Wire.WorkStatus))]
+[JsonSerializable(typeof(IntoChat.Signals.WorkStatus))]
 [JsonSerializable(typeof(DecisionOutcomeResult))]
 [JsonSerializable(typeof(BrainSynapseDto))]
 [JsonSerializable(typeof(BrainSynapseDto[]))]

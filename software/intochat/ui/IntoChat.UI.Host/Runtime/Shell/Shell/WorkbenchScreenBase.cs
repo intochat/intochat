@@ -6,7 +6,7 @@ using Orleans.Runtime;
 
 namespace IntoChat.Apps;
 
-public abstract class WorkbenchScreenBase<TState> : ScreenGrainBase<TState>
+public abstract class WorkbenchScreenBase<TState> : UIGrain<TState>
     where TState : class, new()
 {
     protected WorkbenchScreenBase(IPersistentState<TState> state) : base(state) { }
@@ -38,28 +38,9 @@ public abstract class WorkbenchScreenBase<TState> : ScreenGrainBase<TState>
         return TryNeuron<T>(key);
     }
 
-    protected async Task FollowOptionalAsync<TNeuron, TSignal>(string key, ILogger logger)
-        where TNeuron : class
-        where TSignal : Signal
-    {
-        ArgumentNullException.ThrowIfNull(logger);
-        var type = DefaultNeuronTypeAttribute.Of(typeof(TNeuron));
-        if (type is not null && HasContract(type)) { await Follow<TNeuron, TSignal>(key); }
-    }
-
     protected BrainId? ResolveBrainId()
         => IsAttached ? Id.Brain : null;
 
     protected DateTimeOffset CurrentUtcNow(TimeProvider? overrideTime = null)
         => (overrideTime ?? (IsAttached ? Clock : TimeProvider.System)).GetUtcNow();
-
-    protected async Task FollowChildrenAsync<TControl, TSignal>(params string[] keys)
-        where TControl : class, IScreen
-        where TSignal : Signal
-    {
-        foreach (var key in keys)
-        {
-            await FollowChild<TControl, TSignal>(key);
-        }
-    }
 }

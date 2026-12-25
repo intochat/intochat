@@ -39,7 +39,7 @@ public sealed record ChatScreenState(
 }
 
 [GrainType("app.chat"), Screen("app.chat", Title = "Chat", Icon = "message-square", Category = "Social", Dock = 1)]
-public sealed class ChatScreen : ScreenGrainBase<ChatScreenState>
+public sealed class ChatScreen : UIGrain<ChatScreenState>
 {
     private readonly ILogger _logger;
 

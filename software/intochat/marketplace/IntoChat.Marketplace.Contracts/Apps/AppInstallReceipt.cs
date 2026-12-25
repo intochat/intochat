@@ -1,7 +1,8 @@
 namespace IntoChat.Modules.Apps;
 
+[GenerateSerializer]
 public sealed record AppInstallReceipt(
-    Guid OperationId,
-    AppPublicationRef Publication,
-    string TargetName,
-    string AccountId);
+    [property: Id(0)] Guid OperationId,
+    [property: Id(1)] AppPublicationRef Publication,
+    [property: Id(2)] string TargetName,
+    [property: Id(3)] string AccountId);

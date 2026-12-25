@@ -11,16 +11,15 @@ public sealed class AppsSettingsDomain
         var nextApps = basis.Apps with { Apps = await TryListAppsAsync(turn, basis.Apps), Error = null };
         if (string.IsNullOrWhiteSpace(subPage))
         {
-            nextApps = nextApps with { Page = null, ToolQuery = "" };
+            nextApps = nextApps with { ToolQuery = "" };
         }
         else if (IsBuiltInAppsPage(subPage))
         {
-            nextApps = await AppsMemoryLoader.LoadMemoryAsync(turn, nextApps with { Page = null, ToolQuery = "", MemoryEditingId = null });
+            nextApps = await AppsMemoryLoader.LoadMemoryAsync(turn, nextApps with { ToolQuery = "", MemoryEditingId = null });
         }
-        else
+        else if (!string.Equals(subPage, currentSubPage, StringComparison.Ordinal))
         {
-            if (!string.Equals(subPage, currentSubPage, StringComparison.Ordinal)) { nextApps = nextApps with { ToolQuery = "" }; }
-            nextApps = nextApps with { Page = await TryReadAppPageAsync(turn, subPage) };
+            nextApps = nextApps with { ToolQuery = "" };
         }
 
         return basis with { Apps = nextApps };
@@ -35,29 +34,6 @@ public sealed class AppsSettingsDomain
     public Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryBulkClearAsync(SettingsTurn turn, SettingsAppState state, SettingsMemoryBulkClear req) => AppsMemoryDomain.MemoryBulkClearAsync(turn, state, req);
     public Task<(SettingsAppState Next, SettingsActionResult Outcome)?> HandleMemorySubmittedAsync(SettingsTurn turn, SettingsAppState state, string form, Func<string, string> val, Func<string, int, int> intVal)
         => AppsMemoryDomain.HandleMemorySubmittedAsync(turn, state, form, val, intVal);
-
-    public async Task<SettingsAppState?> ApplyAppSettingAsync(SettingsTurn turn, SettingsAppState state, string app, AppSettingChange change)
-    {
-        if (string.IsNullOrWhiteSpace(app) || turn.BrainId is not { } brain) { return null; }
-        try
-        {
-            var page = await turn.Brain.Get<IAppSettings>(IAppSettings.NeuronIdOf(brain, app)).Apply(change);
-            var nextApps = state.Apps with { Page = page, Error = null };
-            return state with { Apps = nextApps, Status = page.Notice ?? $"Saved {nextApps.AppTitleOf(app)} settings." };
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            turn.Log.LogWarning(error, "Applying {Row} on {App}'s settings failed.", change.RowId, app);
-            return state with { Apps = state.Apps with { Error = error.Message }, Status = error.Message };
-        }
-    }
-
-    private static async Task<AppSettingsPage?> TryReadAppPageAsync(SettingsTurn turn, string app)
-    {
-        if (turn.BrainId is not { } brain) { return null; }
-        try { return await turn.Brain.Get<IAppSettings>(IAppSettings.NeuronIdOf(brain, app)).Read(); }
-        catch (Exception error) when (error is not OperationCanceledException) { turn.Log.LogDebug(error, "{App} has no settings of its own.", app); return null; }
-    }
 
     private static async Task<AppTile[]> TryListAppsAsync(SettingsTurn turn, AppsSettingsState current)
         => await turn.ReadOptionalAsync<IInstalledApps, AppTile[]>(IInstalledApps.DefaultKey,

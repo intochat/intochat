@@ -12,7 +12,11 @@ namespace IntoChat.Modules.AI.Models
         public static bool IsKnown(string model) => KnownModels.Find(model) is not null;
     }
 
-    public sealed record ModelSelection(string? Model = null, string? Reasoning = null, int? MaxOutputTokens = null);
+    [Orleans.GenerateSerializer]
+    public sealed record ModelSelection(
+        [property: Orleans.Id(0)] string? Model = null,
+        [property: Orleans.Id(1)] string? Reasoning = null,
+        [property: Orleans.Id(2)] int? MaxOutputTokens = null);
 
     public sealed record ResolvedModel(
         AiProvider Provider,

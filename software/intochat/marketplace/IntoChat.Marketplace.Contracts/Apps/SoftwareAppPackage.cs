@@ -4,13 +4,14 @@ using IntoChat.UI;
 
 namespace IntoChat.Modules.Apps;
 
+[GenerateSerializer]
 public sealed record SoftwareAppPackage(
-    string Name,
-    string Version,
-    SoftwareScreenSpec Manifest,
-    string Spec,
-    Dictionary<string, string> Files,
-    string? CompiledType = null)
+    [property: Id(0)] string Name,
+    [property: Id(1)] string Version,
+    [property: Id(2)] SoftwareScreenSpec Manifest,
+    [property: Id(3)] string Spec,
+    [property: Id(4)] Dictionary<string, string> Files,
+    [property: Id(5)] string? CompiledType = null)
 {
     public static SoftwareAppPackage FromScreen<TApp>(
         string name,

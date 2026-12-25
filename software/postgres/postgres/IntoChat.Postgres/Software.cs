@@ -69,8 +69,8 @@ public sealed class PostgresSoftware : ISoftware<PostgresDataOptions, PostgresDa
                 "e9d3398e10c2ec926395498b03e75ad1a24eeaed82895e756a7e173b202cf6de",
                 "bin/postgres"),
         ],
-        Category = IntoChat.Sdk.Wire.SoftwareCategory.Storage,
-        Delivery = IntoChat.Sdk.Wire.SoftwareDeliveryKind.NativeBinary,
+        Category = SoftwareCategory.Storage,
+        Delivery = SoftwareDeliveryKind.NativeBinary,
         Provides = [Capability.Storage.V1],
         ProvidedCapabilities = ["storage.state", "storage.sql", "storage.vector"],
     };
