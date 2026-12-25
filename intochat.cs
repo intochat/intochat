@@ -29,7 +29,7 @@ Task<int>? directStep = args switch
     ["gi-scorecard", .. var giArgs] =>
         GiScorecardCommand.RunAsync(giArgs, Console.Out),
     ["ensure-local-models", .. var ensureModelArgs] =>
-        IntoChat.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync(ensureModelArgs, Console.Out, CancellationToken.None),
+        LocalModelReadinessCommand.RunAsync(ensureModelArgs, Console.Out, CancellationToken.None),
     ["skill", .. var skillArgs] =>
         IntoChat.Modules.Apps.SkillCliBootstrap.RunAsync(skillArgs, Console.Out, Console.Error, PostSkillRequestAsync, CancellationToken.None),
     _ => null,
