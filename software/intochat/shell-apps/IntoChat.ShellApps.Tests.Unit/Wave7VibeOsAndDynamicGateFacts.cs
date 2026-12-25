@@ -1,7 +1,7 @@
 using System.Text.Json;
 using DigitalBrain;
 using IntoChat.Marketplace.Runtime.Workspace.VibeOs;
-using IntoChat.Modules.Apps;
+using IntoChat.Apps;
 using IntoChat.UI;
 using IntoChat.UI.Protocol;
 using IntoChat.UI.Protocol.Views;

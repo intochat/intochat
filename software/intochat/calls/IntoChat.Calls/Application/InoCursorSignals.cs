@@ -3,9 +3,9 @@ using System.Text;
 using System.Text.Json.Serialization;
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage;
-using IntoChat.Modules.AI.Media;
+using IntoChat.AI.Media;
 
-namespace IntoChat.Modules.AI.Calls.Application;
+namespace IntoChat.AI.Calls.Application;
 
 public sealed record InoCursorPacket(
     [property: JsonPropertyName("type")] string Type,

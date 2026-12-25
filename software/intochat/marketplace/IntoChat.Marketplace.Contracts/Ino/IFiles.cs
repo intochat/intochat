@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public sealed record InoFileWrite(string Operation, string Conversation, string Name, string Folder, string? Outcome = null);
 

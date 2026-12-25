@@ -3,9 +3,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using IntoChat.Access;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Edge;
+using IntoChat.Identity.Edge;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Server;
 

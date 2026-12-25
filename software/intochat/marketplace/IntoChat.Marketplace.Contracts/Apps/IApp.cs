@@ -1,6 +1,6 @@
 using IntoChat.Access;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [IntoChat.Contracts.NeuronAlias("apps.app2"), IntoChat.Contracts.DefaultNeuronType("apps.app2")]
 public interface IApp : Orleans.IGrainWithStringKey

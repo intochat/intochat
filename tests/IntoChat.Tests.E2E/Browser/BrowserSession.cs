@@ -1,6 +1,6 @@
 using Microsoft.Playwright;
 
-namespace IntoChat.Modules.Microsoft.Playwright.Tests.Browser;
+namespace IntoChat.Tests.E2E.Browser;
 
 public sealed class BrowserSession : IAsyncDisposable
 {

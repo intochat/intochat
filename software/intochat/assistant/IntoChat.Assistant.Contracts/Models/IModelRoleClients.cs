@@ -1,7 +1,7 @@
-using IntoChat.Modules.AI.Inference;
+using IntoChat.AI.Inference;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 public interface IModelRoleClients
 {

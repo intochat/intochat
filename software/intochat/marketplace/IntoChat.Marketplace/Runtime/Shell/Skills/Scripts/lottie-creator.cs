@@ -2,9 +2,9 @@ using System.Text.Json;
 using IntoChat.Chat;
 using IntoChat.Graph;
 using IntoChat.Signals;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.ArtCraft;
+using IntoChat.AI.Models;
+using IntoChat.AI.Resonance;
+using IntoChat.ArtCraft;
 
 HashSet<string> seenEntries = new(StringComparer.Ordinal);
 

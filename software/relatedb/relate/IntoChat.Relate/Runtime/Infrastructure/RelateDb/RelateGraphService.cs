@@ -1,10 +1,10 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using Ambystech.Relate;
 using Azure.Storage.Blobs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.Modules.RelateDb;
+namespace IntoChat.RelateDb;
 
 internal sealed partial class RelateGraphService : IRelateGraphStore
 {

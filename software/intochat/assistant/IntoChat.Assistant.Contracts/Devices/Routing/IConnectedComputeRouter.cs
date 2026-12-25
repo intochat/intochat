@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 public interface IClientCodeSandboxConsent
 {

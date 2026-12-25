@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Apps.Tools;
+namespace IntoChat.Apps.Tools;
 
 [GenerateSerializer, Alias("apps.tool-metadata")]
 public sealed record AppToolMetadata(

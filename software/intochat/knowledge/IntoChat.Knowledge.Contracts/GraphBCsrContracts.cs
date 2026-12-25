@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.AI.Resonance;
+namespace IntoChat.AI.Resonance;
 
 public interface IGraphBCsrStore
 {

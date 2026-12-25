@@ -1,9 +1,9 @@
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using IntoChat.Capabilities.Identity;
 
-namespace IntoChat.Modules.Identity.Hosting;
+namespace IntoChat.Identity.Hosting;
 
 public sealed class AccessPolicyValidation(
     IEnumerable<IIncomingGrainCallFilter> filters,

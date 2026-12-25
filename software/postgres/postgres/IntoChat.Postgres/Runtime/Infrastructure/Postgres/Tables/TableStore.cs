@@ -1,8 +1,8 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
 
-namespace IntoChat.Modules.Postgres.Tables;
+namespace IntoChat.Postgres.Tables;
 
 internal sealed class TableStore : ITableStore
 {

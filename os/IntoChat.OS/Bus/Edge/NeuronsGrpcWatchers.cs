@@ -6,7 +6,7 @@ using IntoChat.Invocation;
 using Google.Protobuf;
 using Grpc.Core;
 using IntoChat.Kernel.Platform.Proto;
-using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Apps.Scripts;
 using ProtoSignalEnvelope = IntoChat.Kernel.Platform.Proto.SignalEnvelope;
 
 namespace IntoChat.Kernel.Platform;

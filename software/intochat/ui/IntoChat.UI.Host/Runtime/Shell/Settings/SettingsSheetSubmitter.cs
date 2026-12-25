@@ -1,6 +1,6 @@
 using IntoChat.Rules;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.Modules.AI.Connections;
+using IntoChat.AI.Connections;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings;

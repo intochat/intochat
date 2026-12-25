@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.AI.Calls.Domain;
+namespace IntoChat.AI.Calls.Domain;
 
 internal sealed record TranscriptSegment(
     string SegmentId,

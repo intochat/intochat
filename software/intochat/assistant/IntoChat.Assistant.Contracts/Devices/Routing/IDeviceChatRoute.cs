@@ -1,7 +1,7 @@
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 public interface IDeviceChatRoute
 {

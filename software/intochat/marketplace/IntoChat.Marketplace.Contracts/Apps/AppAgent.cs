@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public enum MemoryScope
 {

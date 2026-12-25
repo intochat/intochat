@@ -1,9 +1,9 @@
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Directory;
+using IntoChat.Identity.Directory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.Modules.Identity.Accounts;
+namespace IntoChat.Identity.Accounts;
 
 public sealed class AuthOptions
 {

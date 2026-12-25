@@ -5,7 +5,7 @@ using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.UI;
 using Grpc.Core;
-using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Apps.Scripts;
 using Polly;
 using ProtoSignalEnvelope = IntoChat.Kernel.Platform.Proto.SignalEnvelope;
 

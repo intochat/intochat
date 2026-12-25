@@ -1,9 +1,9 @@
-﻿using IntoChat.Connector.Linear;
+using IntoChat.Connector.Linear;
 using System.Globalization;
 using IntoChat.Capabilities.Connections;
 using static IntoChat.UI.Kit;
 
-namespace IntoChat.Modules.Linear.Screens;
+namespace IntoChat.Linear.Screens;
 
 internal static class LinearAppView
 {

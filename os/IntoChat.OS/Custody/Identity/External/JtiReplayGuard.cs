@@ -1,7 +1,7 @@
 using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Caching.Memory;
 
-namespace IntoChat.Modules.Identity.External;
+namespace IntoChat.Identity.External;
 
 internal sealed class JtiReplayGuard(IMemoryCache cache, TimeProvider clock)
 {

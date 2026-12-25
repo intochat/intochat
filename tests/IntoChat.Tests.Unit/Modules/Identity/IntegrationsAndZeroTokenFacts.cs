@@ -5,8 +5,8 @@ using IntoChat.Host.Http.OAuth;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
-using IntoChat.Modules.Identity.Connections;
-using IntoChat.Modules.Identity.Authority;
+using IntoChat.Identity.Connections;
+using IntoChat.Identity.Authority;
 
 namespace IntoChat.Authority;
 

@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Apps.Approvals;
 
 namespace IntoChat.Apps.Settings.Sections;
 

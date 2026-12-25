@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Behaviors;
+namespace IntoChat.Behaviors;
 
 [Signal("behaviors.social.post")]
 public sealed record SocialPostReceived(

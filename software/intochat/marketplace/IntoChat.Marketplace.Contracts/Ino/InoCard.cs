@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public sealed record InoChartPoint(
     string Id,

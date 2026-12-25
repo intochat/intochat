@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Apps.Marketplace;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed class MarketplaceCore(
     IPersistentState<MarketplaceState> store,

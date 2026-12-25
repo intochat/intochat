@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using IntoChat.Capabilities.Identity;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed class FriendRoster(FriendsRecord state)
 {

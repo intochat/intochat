@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Identity;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer, Alias("identity.audience")]
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]

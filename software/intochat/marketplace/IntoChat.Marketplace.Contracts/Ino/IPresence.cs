@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [JsonConverter(typeof(JsonStringEnumConverter<PresenceState>))]
 public enum PresenceState { Idle, Listening, Working, Searching, Waiting, Attention, Paused, Disconnected }

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 public static class EnrollmentEdge
 {

@@ -5,7 +5,7 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.Modules.Identity.Authority;
+namespace IntoChat.Identity.Authority;
 
 internal static class BrainAuthorityDecisions
 {

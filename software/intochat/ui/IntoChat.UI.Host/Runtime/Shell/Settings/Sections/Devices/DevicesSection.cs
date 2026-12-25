@@ -1,6 +1,6 @@
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.Modules.Devices;
-using IntoChat.Modules.Devices.Link;
+using IntoChat.Devices;
+using IntoChat.Devices.Link;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;

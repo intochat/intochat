@@ -3,7 +3,7 @@ using IntoChat.Host.Configuration;
 using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
 {

@@ -1,8 +1,8 @@
 using IntoChat.Chat;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static partial class ChatWorkspaceQueryService
 {

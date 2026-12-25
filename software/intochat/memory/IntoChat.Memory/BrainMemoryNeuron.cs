@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using IntoChat.Capabilities.Cas;
-using IntoChat.Modules.AI.Memory;
+using IntoChat.AI.Memory;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Options;
 

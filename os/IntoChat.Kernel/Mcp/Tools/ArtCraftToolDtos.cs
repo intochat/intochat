@@ -1,4 +1,4 @@
-using IntoChat.Modules.Tools;
+using IntoChat.Tools;
 
 namespace IntoChat.Kernel.Mcp.Tools;
 

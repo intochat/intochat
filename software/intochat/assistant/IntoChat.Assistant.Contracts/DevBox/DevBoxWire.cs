@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.Modules.Devices;
+using IntoChat.Devices;
 
-namespace IntoChat.Modules.Apps.DevBox;
+namespace IntoChat.Apps.DevBox;
 
 [JsonSerializable(typeof(DevBoxPlacementKind))]
 [JsonSerializable(typeof(DevBoxLifecycleState))]

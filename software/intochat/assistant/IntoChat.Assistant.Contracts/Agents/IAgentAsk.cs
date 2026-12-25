@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 
-namespace IntoChat.Modules.AI.Agents;
+namespace IntoChat.AI.Agents;
 
 [GenerateSerializer, Alias("ai.ask-request")]
 public sealed record AgentAskRequest(

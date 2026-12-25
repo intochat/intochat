@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.AI.Decisions;
+namespace IntoChat.AI.Decisions;
 
 [Signal("ai.decision.stimulus")]
 public sealed record DecisionStimulus(

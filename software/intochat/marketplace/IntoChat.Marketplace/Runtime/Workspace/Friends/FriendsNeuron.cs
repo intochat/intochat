@@ -4,14 +4,14 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Invocation;
 using IntoChat.Marketplace;
-using IntoChat.Modules.Invites.Contracts;
+using IntoChat.Invites.Contracts;
 using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer, Alias("friends.record")]
 internal sealed class FriendsRecord

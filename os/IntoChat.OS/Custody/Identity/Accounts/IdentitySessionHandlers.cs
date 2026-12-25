@@ -4,7 +4,7 @@ using IntoChat.Boot.Contracts;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Http;
-using IntoChat.Modules.Identity.External;
+using IntoChat.Identity.External;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Modules.Identity.Accounts;
+namespace IntoChat.Identity.Accounts;
 
 internal static partial class IdentityEndpoints
 {

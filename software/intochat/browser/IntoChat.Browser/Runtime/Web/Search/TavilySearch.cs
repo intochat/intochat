@@ -1,6 +1,6 @@
 using System.Net.Http.Json;
 
-namespace IntoChat.Modules.Web.Search;
+namespace IntoChat.Web.Search;
 
 internal sealed class TavilySearch(HttpClient http) : ISearchAdapter
 {

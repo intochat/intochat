@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Apps.Marketplace;
 using IntoChat.Graph;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed class MarketplaceGrain(
     IPersistentState<MarketplaceState> store,

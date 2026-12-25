@@ -2,8 +2,8 @@ using System.Text;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Knowledge.Contracts;
-using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Agents;
+using IntoChat.AI.Resonance;
 using IntoChat.Software;
 using Microsoft.Extensions.AI;
 

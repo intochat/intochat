@@ -2,10 +2,10 @@ using System;
 using System.Linq;
 using DigitalBrain;
 using IntoChat.Chat;
-using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI.SystemOne;
-using IntoChat.Modules.Behaviors;
+using IntoChat.AI.Decisions;
+using IntoChat.AI.Memory;
+using IntoChat.AI.SystemOne;
+using IntoChat.Behaviors;
 
 static bool IsMountedExperience(string handle) => handle.Trim().TrimStart('@').ToLowerInvariant() is
     "architect" or "software-engineering" or "swe" or "self-hosting" or "swe-factory" or "intochat/self-hosting-factory"

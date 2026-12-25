@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 [GenerateSerializer, Alias("ai.model-id"), JsonConverter(typeof(ModelIdJsonConverter))]
 public readonly record struct ModelId([property: Id(0)] string Value)

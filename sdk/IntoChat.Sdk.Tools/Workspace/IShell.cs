@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Infrastructure.Workspace;
+namespace IntoChat.Infrastructure.Workspace;
 
 [GenerateSerializer, Alias("os.shell.run-result")]
 public sealed record ShellRunResult(

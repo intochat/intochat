@@ -3,8 +3,8 @@ using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Kernel;
 using IntoChat.Host.Orleans;
 using IntoChat.Invocation;
-using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Apps;
+using IntoChat.Apps.Scripts;
 using IntoChat.Sandbox.Wire;
 using IntoChat.Software;
 using Microsoft.AspNetCore.Routing;
@@ -53,7 +53,7 @@ public sealed class MarketplacePackage : ISoftware
         services.TryAddSingleton<FeatureLoader>();
         FeatureCatalog.RegisterScreen(typeof(IntoChat.Apps.Marketplace.MarketplaceApp), static () => IntoChat.Apps.Marketplace.MarketplaceApp.Bundle);
         IntoChat.Apps.Skills.ShippedSkillCatalog.Register(services);
-        services.TryAddSingleton<IntoChat.Modules.Apps.Scripts.IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
+        services.TryAddSingleton<IntoChat.Apps.Scripts.IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
         BuiltInSuiteDescriptors.Register(services);
         if (IBehaviorScriptCompiler.TestDefault is { } testCompiler)
         {

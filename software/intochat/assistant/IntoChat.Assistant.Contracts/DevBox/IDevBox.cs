@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Apps.DevBox;
+namespace IntoChat.Apps.DevBox;
 
 [Signal("devbox.ready-changed")]
 public sealed record DevBoxReadyChanged(

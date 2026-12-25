@@ -1,5 +1,5 @@
 using IntoChat.Marketplace.Contracts;
-using IntoChat.Modules.Linear.Screens;
+using IntoChat.Linear.Screens;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.AI.Resonance;
+namespace IntoChat.AI.Resonance;
 
 [GenerateSerializer, Alias("ai.resonance.gi-turn-receipt")]
 public sealed record GiTurnReceipt(

@@ -5,7 +5,7 @@ using IntoChat.Capabilities.Http;
 using Polly;
 using Polly.Retry;
 
-namespace IntoChat.Modules.Devices.Runtimes;
+namespace IntoChat.Devices.Runtimes;
 
 internal sealed record VerifiedAssetRequest(
     Uri Url,

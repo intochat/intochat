@@ -2,7 +2,7 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Rules;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using IntoChat.Modules.Identity.Authority;
+using IntoChat.Identity.Authority;
 
 namespace IntoChat.Authority.Rules;
 
@@ -35,7 +35,7 @@ public sealed class IdentityRulesFacts
     [Fact]
     public async Task DirectoryRefusesAccountOwnerConflict()
     {
-        var directory = new IntoChat.Modules.Identity.Directory.OsIdentityDirectory(new IntoChat.Modules.Identity.Directory.InMemoryIdentityDirectoryStore(), TimeProvider.System);
+        var directory = new IntoChat.Identity.Directory.OsIdentityDirectory(new IntoChat.Identity.Directory.InMemoryIdentityDirectoryStore(), TimeProvider.System);
 
         await directory.EnsureAccount(new Account { AccountId = "acct-1", OwnerPrincipalId = "alice", Name = "Alice" }, TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>

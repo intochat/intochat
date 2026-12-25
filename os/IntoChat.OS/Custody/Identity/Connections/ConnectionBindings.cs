@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Modules.Identity.Connections;
+namespace IntoChat.Identity.Connections;
 
 internal sealed class ConnectionBindings(
     AuthorityNeurons neurons,

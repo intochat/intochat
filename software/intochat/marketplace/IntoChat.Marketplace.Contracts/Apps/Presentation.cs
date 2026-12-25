@@ -1,6 +1,6 @@
 using IntoChat.UI.Protocol;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer]
 public sealed record Sphere([property: Id(0)] string Icon, [property: Id(1)] string[] BlackboardKeys);

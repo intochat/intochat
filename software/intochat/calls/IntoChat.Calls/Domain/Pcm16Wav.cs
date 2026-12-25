@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace IntoChat.Modules.AI.Calls.Domain;
+namespace IntoChat.AI.Calls.Domain;
 
 internal static class Pcm16Wav
 {

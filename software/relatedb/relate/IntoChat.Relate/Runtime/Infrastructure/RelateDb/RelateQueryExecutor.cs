@@ -1,10 +1,10 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Ambystech.Relate;
 
-namespace IntoChat.Modules.RelateDb;
+namespace IntoChat.RelateDb;
 
 internal static class RelateQueryExecutor
 {

@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
-using IntoChat.Modules.AI.Inference;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Inference;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.AI.Tests;
+namespace IntoChat.AI.Tests;
 
 // The model neurons' inference, faked (06-05): every Generate waits until Width generations are inside at once, so overlap is
 // measured, not elapsed time; Describe answers at once.

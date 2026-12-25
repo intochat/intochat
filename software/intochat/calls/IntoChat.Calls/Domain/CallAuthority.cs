@@ -1,6 +1,6 @@
 using IntoChat.Access;
 
-namespace IntoChat.Modules.AI.Calls.Domain;
+namespace IntoChat.AI.Calls.Domain;
 
 internal enum CallAct
 {

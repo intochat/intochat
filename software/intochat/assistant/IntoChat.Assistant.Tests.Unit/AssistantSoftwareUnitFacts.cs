@@ -1,10 +1,10 @@
 using DigitalBrain;
 using IntoChat.Assistant;
 using IntoChat.Knowledge.Contracts;
-using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.Scripts;
+using IntoChat.AI.Agents;
+using IntoChat.AI.Memory;
+using IntoChat.AI.Resonance;
+using IntoChat.Apps.Scripts;
 using IntoChat.Settings;
 using IntoChat.Software;
 using IntoChat.Testing;

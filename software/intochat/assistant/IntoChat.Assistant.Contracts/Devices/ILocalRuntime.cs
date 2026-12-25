@@ -1,7 +1,7 @@
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 [GenerateSerializer, Alias("devices.runtime-status")]
 public sealed record RuntimeStatus([property: Id(0)] RuntimeId Id, [property: Id(1)] bool Reachable, [property: Id(2)] string? Version, [property: Id(3)] Uri? Endpoint);

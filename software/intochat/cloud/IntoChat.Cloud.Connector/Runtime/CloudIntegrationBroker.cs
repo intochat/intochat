@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.Modules.Devices.Link;
+using IntoChat.Devices.Link;
 using IntoChat.Sdk.Wire.Cloud;
 
 namespace IntoChat.Cloud.Connector;

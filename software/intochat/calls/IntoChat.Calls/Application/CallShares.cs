@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.AI.Calls.Application;
+namespace IntoChat.AI.Calls.Application;
 
 internal static class CallShares
 {

@@ -1,8 +1,8 @@
 using IntoChat.Contracts;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using Orleans;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [GenerateSerializer, Alias("os.settings.var")]
 public sealed record UserVariableEntry([property: Id(0)] string Key, [property: Id(1)] string Value);

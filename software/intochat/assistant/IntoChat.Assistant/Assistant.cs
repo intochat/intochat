@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
-using IntoChat.Modules.AI;
-using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI;
+using IntoChat.AI.Agents;
+using IntoChat.AI.Models;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;

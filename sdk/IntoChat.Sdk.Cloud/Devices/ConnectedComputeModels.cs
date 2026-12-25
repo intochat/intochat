@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 [JsonConverter(typeof(JsonStringEnumConverter<ComputeNodeStatus>))]
 public enum ComputeNodeStatus

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization.Metadata;
 using IntoChat.Rules;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed record WorkspaceErrorResponse(string Error, string? Reason = null);
 

@@ -1,8 +1,8 @@
 using System.Diagnostics;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Modules.AI.Agents;
+namespace IntoChat.AI.Agents;
 
 internal static class AgentTelemetry
 {

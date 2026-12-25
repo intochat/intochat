@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Modules.Identity.External;
+namespace IntoChat.Identity.External;
 
 internal sealed partial class ServiceAssertionSigner : IServiceAssertionSigner, IDisposable
 {

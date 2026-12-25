@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static class PersonActs
 {

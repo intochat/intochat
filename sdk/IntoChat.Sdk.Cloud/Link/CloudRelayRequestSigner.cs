@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using IntoChat.Capabilities.Identity;
 
-namespace IntoChat.Modules.Devices.Link;
+namespace IntoChat.Devices.Link;
 
 public static class CloudRelayRequestSigner
 {

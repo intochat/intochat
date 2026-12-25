@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 public sealed record RealtimeEndpointSpec(
     AiProvider Provider,

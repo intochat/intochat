@@ -20,7 +20,7 @@
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
     <Using Include="IntoChat.Host.Configuration" />
-    <Using Include="IntoChat.Modules.Apps" />
+    <Using Include="IntoChat.Apps" />
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
   </ItemGroup>

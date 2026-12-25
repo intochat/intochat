@@ -1,7 +1,7 @@
 using IntoChat.Chat;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 
-namespace IntoChat.Modules.AI.Conversations;
+namespace IntoChat.AI.Conversations;
 
 [Signal("chat.internal.begin-slice")]
 internal sealed record BeginTurnSliceInternal(string AgentHandle, string? InReplyToId) : Signal;

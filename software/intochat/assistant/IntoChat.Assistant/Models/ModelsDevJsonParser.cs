@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 internal static class ModelsDevJsonParser
 {

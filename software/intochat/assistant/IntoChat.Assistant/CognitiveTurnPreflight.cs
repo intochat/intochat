@@ -1,6 +1,6 @@
-using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.Scripts;
+using IntoChat.AI.Memory;
+using IntoChat.AI.Resonance;
+using IntoChat.Apps.Scripts;
 
 namespace IntoChat.Assistant;
 

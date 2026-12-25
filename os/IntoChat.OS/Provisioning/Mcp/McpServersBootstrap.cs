@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 using Polly;
 using Polly.Retry;
 
-namespace IntoChat.Modules.Mcp;
+namespace IntoChat.Mcp;
 
 internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
 {

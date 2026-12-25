@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using IntoChat.Graph;
-using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Decisions;
+using IntoChat.AI.Resonance;
 
 namespace IntoChat.Knowledge.Contracts;
 

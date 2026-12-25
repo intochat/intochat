@@ -21,8 +21,8 @@ public sealed class IdealArchitectureRatchetFacts
     private const int AdHocNewHttpClientCeiling = 0;
     // Target Wave 2: 0 (ACHIEVED)
     private const int UnconditionalTrimAotSuppressionCeiling = 0;
-    // Target Wave 3: 0
-    private const int LegacyModulesNamespaceCeiling = 554;
+    // Target Wave 3: 0 (ACHIEVED Wave 3D)
+    private const int LegacyModulesNamespaceCeiling = 0;
     // Target Wave 3: 0 (ACHIEVED Wave 3A)
     private const int GlobalAliasAndWallClockCeiling = 0;
     // Target Wave 2: 0 (ACHIEVED)

@@ -5,12 +5,12 @@ using IntoChat.BrainHost.Runtime;
 using IntoChat.Host.Kernel;
 using IntoChat.Host.Orleans;
 using IntoChat.Marketplace.Contracts;
-using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.AI.Agents.Tools;
 using IntoChat.Software;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public sealed class FeatureCatalog : IHostedAppTypes
 {

@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Apps.Scripts;
+namespace IntoChat.Apps.Scripts;
 
 public interface IBehaviorSandboxExecutor
 {
@@ -31,7 +31,7 @@ public interface IDefaultBehaviorSeeder
     Task EnsureMountedAsync(
         IBehaviorHost host,
         CancellationToken ct = default,
-        Func<string, IntoChat.Modules.Behaviors.ISkill?>? skillResolver = null);
+        Func<string, IntoChat.Behaviors.ISkill?>? skillResolver = null);
 
     Task<string[]> GetMountedSpecialistHandlesAsync(
         IBehaviorHost host,

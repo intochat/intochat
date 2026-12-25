@@ -1,5 +1,5 @@
-using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Memory;
+using IntoChat.AI.Resonance;
 using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;

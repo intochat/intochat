@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Serialization.Metadata;
 
-namespace IntoChat.Modules.Web.Search;
+namespace IntoChat.Web.Search;
 
 internal static class WebSearchHttp
 {

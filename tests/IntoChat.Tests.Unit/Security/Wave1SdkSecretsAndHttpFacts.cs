@@ -3,7 +3,7 @@ using System.Text;
 using IntoChat.Browser;
 using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Modules.Web.Search;
+using IntoChat.Web.Search;
 using IntoChat.Provisioning.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

@@ -1,6 +1,6 @@
 using Orleans;
 
-namespace IntoChat.Modules.AI.Calls;
+namespace IntoChat.AI.Calls;
 
 public enum CallMediaKind { Audio = 0, Video = 1 }
 

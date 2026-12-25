@@ -1,7 +1,7 @@
 using IntoChat.Chat;
 using IntoChat.Chat.Contracts;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed partial class ChatShelfNeuron
 {

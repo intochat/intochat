@@ -1,13 +1,13 @@
 using System.Text.Json.Nodes;
 using IntoChat.Access;
-using IntoChat.Modules.AI.Agents.Context;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Agents.Context;
+using IntoChat.AI.Models;
 using IntoChat.UI;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 
 [GrainType("os.settings"), OwnerSurface]

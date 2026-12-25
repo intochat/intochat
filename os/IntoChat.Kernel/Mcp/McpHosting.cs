@@ -8,12 +8,13 @@ using IntoChat.Signals.Watch;
 using IntoChat.Host.Brains;
 using IntoChat.Host.Modules;
 using IntoChat.BrainHost.Kernel;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Edge;
+using IntoChat.Identity.Edge;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ModelContextProtocol;
 
+using Microsoft.Extensions.Options;
 namespace IntoChat.Kernel.Mcp;
 
 public static class McpHosting
@@ -22,7 +23,7 @@ public static class McpHosting
 
     public static void AddIntoChatOSMcp(this IServiceCollection services, IConfiguration? configuration = null)
     {
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeCapabilitySource, IntoChat.Modules.Tools.ToolCapabilitySource>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeCapabilitySource, IntoChat.Tools.ToolCapabilitySource>());
         services.AddIdentity();
         services.AddLocalPlatformClients();
         RegisterSignalWatch(services);
@@ -134,7 +135,7 @@ public static class McpHosting
             return session;
         }
 
-        var options = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthOptions>>().Value;
+        var options = http.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value;
         _ = AccountSession.ResolveCaller(http, options);
         return CallerSession.Current(http);
     }

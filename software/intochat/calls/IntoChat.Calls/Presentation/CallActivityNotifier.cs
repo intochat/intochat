@@ -1,12 +1,12 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.AI.Conversations;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI.Voice;
+using IntoChat.AI.Conversations;
+using IntoChat.AI.Models;
+using IntoChat.AI.Voice;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.AI.Calls.Presentation;
+namespace IntoChat.AI.Calls.Presentation;
 
 internal static class CallActivityNotifier
 {

@@ -1,4 +1,4 @@
-using IntoChat.Modules.Mcp;
+using IntoChat.Mcp;
 
 namespace IntoChat.Treg;
 

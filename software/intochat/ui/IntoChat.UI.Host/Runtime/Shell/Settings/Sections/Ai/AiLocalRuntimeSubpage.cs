@@ -1,9 +1,9 @@
-﻿using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
+using IntoChat.Devices.Runtimes.LlamaCpp;
 using System.Globalization;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Apps.Settings.Model;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Devices;
+using IntoChat.AI.Models;
+using IntoChat.Devices;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;

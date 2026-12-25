@@ -4,7 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Host.Custody;
 using IntoChat.Invocation;
-using IntoChat.Modules.Apps;
+using IntoChat.Apps;
 
 namespace IntoChat.Mesh.Domain;
 

@@ -1,7 +1,7 @@
 using System.Globalization;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Apps.Settings.Model;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;

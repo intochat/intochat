@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static partial class BundleSafetyRules
 {

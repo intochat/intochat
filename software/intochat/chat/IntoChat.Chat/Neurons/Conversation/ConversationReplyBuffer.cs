@@ -1,7 +1,7 @@
 using System.Text;
 using IntoChat.Chat;
 
-namespace IntoChat.Modules.AI.Conversations;
+namespace IntoChat.AI.Conversations;
 
 internal sealed class ConversationReplyBuffer(string agentHandle, EntryId entryId)
 {

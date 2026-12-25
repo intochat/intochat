@@ -1,11 +1,11 @@
 using IntoChat.Access;
-using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.AI.Calls.Domain;
 using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.AI.Calls.Infrastructure;
 
 [GenerateSerializer, Alias("calls.room-state")]
 internal sealed record CallRoomPersistedState

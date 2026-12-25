@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 [NeuronAlias("ai.models"), DefaultNeuronType("ai.models")]
 [Public]

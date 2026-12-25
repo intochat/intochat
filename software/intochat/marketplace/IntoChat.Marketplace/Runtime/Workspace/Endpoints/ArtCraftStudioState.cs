@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using ArtCraft.Suite;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed record ArtCraftCatalogItemWire(
     string Id,

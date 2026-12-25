@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.AI.Resonance;
+namespace IntoChat.AI.Resonance;
 
 [GenerateSerializer, Alias("gi.pkg.shared-neuron")]
 public sealed record SharedNeuronBinding(
@@ -59,7 +59,7 @@ public sealed record PortableKnowledgeGraph(
     [property: Id(9)] GiExportedRule[] Rules,
     [property: Id(10)] PortableKnowledgeScript[] Scripts,
     [property: Id(11)] string[] FeatureSpecs,
-    [property: Id(12)] IntoChat.Modules.AI.Decisions.CompiledDecisionHeadDto[]? DecisionHeads = null)
+    [property: Id(12)] IntoChat.AI.Decisions.CompiledDecisionHeadDto[]? DecisionHeads = null)
 {
     public const string CurrentSchemaVersion = "2.0";
 

@@ -1,8 +1,8 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Directory;
+using IntoChat.Identity.Accounts;
+using IntoChat.Identity.Authority;
+using IntoChat.Identity.Directory;
 using IntoChat.Testing;
 using Microsoft.Extensions.Options;
 

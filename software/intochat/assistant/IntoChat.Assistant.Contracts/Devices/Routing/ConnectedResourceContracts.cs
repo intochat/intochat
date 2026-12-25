@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 public interface IPendingDeviceEnrollmentStore
 {

@@ -2,9 +2,9 @@ using System.Text.Json.Serialization;
 using IntoChat.Rules;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.AI.Connections;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Devices;
+using IntoChat.AI.Connections;
+using IntoChat.AI.Models;
+using IntoChat.Devices;
 using IntoChat.UI.Protocol.Compute;
 
 namespace IntoChat.Apps.Settings.Sections;

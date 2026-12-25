@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Modules.Web.Reading;
+namespace IntoChat.Web.Reading;
 
 [Neuron("web.read", Stateless = true)]
 internal sealed class WebReadNeuron(

@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Apps.Signals;
+namespace IntoChat.Apps.Signals;
 
 [IntoChat.Signal("apps.app-rejected")]
 public sealed record AppRejected(string Operation, Verdict Verdict) : DigitalBrain.Signal

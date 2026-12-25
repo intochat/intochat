@@ -1,5 +1,5 @@
-using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.Agents;
+using IntoChat.AI.Resonance;
+using IntoChat.Apps.Agents;
 
 namespace IntoChat.Treg;
 
@@ -88,7 +88,7 @@ public static class AppAuthoringService
         CancellationToken ct = default)
     {
         var skill = await SkillDirectoryPackager.PackDirectoryAsync(directoryPath, publisherOverride, versionOverride, ct).ConfigureAwait(false);
-        var scan = IntoChat.Modules.Apps.BundlePrivacyAndSafetyScanner.Scan(skill, requireSigned: false, requireFeatureFiles: false);
+        var scan = IntoChat.Apps.BundlePrivacyAndSafetyScanner.Scan(skill, requireSigned: false, requireFeatureFiles: false);
         if (!scan.Passed)
         {
             throw new InvalidDataException($"Skill directory '{directoryPath}' failed verification: {string.Join("; ", scan.Findings)}");

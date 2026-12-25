@@ -3,7 +3,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Microsoft.Playwright;
+namespace IntoChat.Marketplace.WebViewRpc;
 
 public static partial class StudioLoopbackWebViewRpc
 {

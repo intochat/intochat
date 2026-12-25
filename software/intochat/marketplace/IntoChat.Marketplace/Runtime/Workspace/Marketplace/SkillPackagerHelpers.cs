@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Decisions;
+using IntoChat.AI.Resonance;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public static partial class SkillPackagerHelpers
 {

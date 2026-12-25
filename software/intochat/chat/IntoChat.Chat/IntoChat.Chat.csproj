@@ -13,8 +13,8 @@
     <Using Include="IntoChat" />
     <Using Include="IntoChat.Capabilities.Secrets" />
     <Using Include="IntoChat.Chat.Contracts" />
-    <Using Include="IntoChat.Modules.Apps" />
-    <Using Include="IntoChat.Modules.Notifications" />
+    <Using Include="IntoChat.Apps" />
+    <Using Include="IntoChat.Notifications" />
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
     <Using Include="System.Text.Json" />

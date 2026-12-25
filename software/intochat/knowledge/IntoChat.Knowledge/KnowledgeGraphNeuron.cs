@@ -1,7 +1,7 @@
 using IntoChat.Invocation;
 using IntoChat.Knowledge.Contracts;
-using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.Scripts;
+using IntoChat.AI.Resonance;
+using IntoChat.Apps.Scripts;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 

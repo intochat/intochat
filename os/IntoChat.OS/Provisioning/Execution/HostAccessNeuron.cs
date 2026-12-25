@@ -4,7 +4,7 @@ using IntoChat.Host;
 using IntoChat.Host.Machine;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Strategies;
-using IntoChat.Modules.Devices;
+using IntoChat.Devices;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Configuration;
 

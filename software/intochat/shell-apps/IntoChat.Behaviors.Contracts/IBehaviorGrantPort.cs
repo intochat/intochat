@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Apps.Scripts;
+namespace IntoChat.Apps.Scripts;
 
 public interface IBehaviorGrantPort
 {

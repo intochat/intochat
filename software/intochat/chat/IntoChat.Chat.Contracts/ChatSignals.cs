@@ -1,6 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using IntoChat.UI;
 using IntoChat.Units;
 using Orleans;

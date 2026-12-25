@@ -62,7 +62,7 @@ public sealed class InfrastructureBackingBuilder
     }
 
     public static string DerivePostgresDatabaseName(string deploymentName)
-        => PostgresModuleOptions.DeriveDatabaseName(deploymentName);
+        => IntoChat.Postgres.PostgresModuleOptions.DeriveDatabaseName(deploymentName);
 
     internal IntoChatOSBuilder ApplyTo(IntoChatOSBuilder os, DeploymentProfile profile)
     {

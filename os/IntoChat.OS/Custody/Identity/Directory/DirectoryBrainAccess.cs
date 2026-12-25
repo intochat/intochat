@@ -1,8 +1,8 @@
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 
-namespace IntoChat.Modules.Identity.Directory;
+namespace IntoChat.Identity.Directory;
 
 internal sealed class DirectoryBrainAccess(IIdentityClient identity) : IBrainAccess
 {

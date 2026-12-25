@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 public sealed record AIProfile
 {

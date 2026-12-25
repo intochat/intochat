@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [JsonSourceGenerationOptions(
     JsonSerializerDefaults.Web,

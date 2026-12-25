@@ -1,9 +1,9 @@
 using System.Text.Json.Serialization;
-using IntoChat.Modules.AI.Inference;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Inference;
+using IntoChat.AI.Models;
+using IntoChat.AI.Resonance;
 
-namespace IntoChat.Modules.AI.Agents;
+namespace IntoChat.AI.Agents;
 
 public enum AgentFailure { Unknown = 0, NoProvider = 1, ProviderRejectedKey = 2, ProviderUnavailable = 3, ToolFailed = 4, TimedOut = 5 }
 

@@ -1,6 +1,6 @@
 using IntoChat.Sdk;
 
-namespace IntoChat.Modules.Notifications;
+namespace IntoChat.Notifications;
 
 public sealed class NotificationsOptions
 {

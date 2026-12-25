@@ -1,9 +1,9 @@
 using IntoChat.Capabilities;
 using IntoChat.Host.Devices;
 using IntoChat.Host.Execution;
-using IntoChat.Modules.Devices;
-using IntoChat.Modules.Mcp;
-using IntoChat.Modules.Tools;
+using IntoChat.Devices;
+using IntoChat.Mcp;
+using IntoChat.Tools;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

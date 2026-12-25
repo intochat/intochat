@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using IntoChat.Modules.Apps;
+using IntoChat.Apps;
 
 namespace IntoChat.Marketplace.Contracts;
 

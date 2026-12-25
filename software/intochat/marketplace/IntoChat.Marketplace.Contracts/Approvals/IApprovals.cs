@@ -1,7 +1,7 @@
 using IntoChat.Contracts;
 using IntoChat.Access;
 
-namespace IntoChat.Modules.Apps.Approvals;
+namespace IntoChat.Apps.Approvals;
 
 [NeuronAlias("approvals"), DefaultNeuronType("approvals")]
 [Internal]

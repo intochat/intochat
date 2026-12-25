@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 [GenerateSerializer, Alias("devices.compute.pc-resource-request")]
 public sealed record PcResourceRequest(

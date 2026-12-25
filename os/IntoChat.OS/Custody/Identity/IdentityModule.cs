@@ -1,6 +1,6 @@
 using IntoChat.Software;
 
-namespace IntoChat.Modules.Identity;
+namespace IntoChat.Identity;
 
 [SoftwarePackage("intochat", Id, "1.0.0")]
 public sealed class IdentityModule : ISoftware

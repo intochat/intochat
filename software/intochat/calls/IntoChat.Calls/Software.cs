@@ -1,8 +1,8 @@
 using IntoChat.Capabilities.Http;
-using IntoChat.Modules.AI.Calls.Application;
-using IntoChat.Modules.AI.Calls.Infrastructure;
-using IntoChat.Modules.AI.Calls.Presentation;
-using IntoChat.Modules.AI.Voice;
+using IntoChat.AI.Calls.Application;
+using IntoChat.AI.Calls.Infrastructure;
+using IntoChat.AI.Calls.Presentation;
+using IntoChat.AI.Voice;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,7 +48,7 @@ public sealed class CallsSoftware : ISoftware
         services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.LoopbackAllowed);
         services.AddEgressClient(CloudRtcCallTransport.HttpClientName, EgressPolicy.Public);
         services.TryAddSingleton<IVoiceClients, UnavailableVoiceClients>();
-        services.TryAddSingleton<IntoChat.Modules.AI.Calls.Domain.CallAuthority>();
+        services.TryAddSingleton<IntoChat.AI.Calls.Domain.CallAuthority>();
         services.TryAddSingleton<ICallRoomRepository, NeuronCallRoomRepository>();
         services.TryAddSingleton<MeshDirectCallSignalBroker>();
         services.TryAddSingleton<IMediaRoomPort, LiveKitMediaRoomAdapter>();

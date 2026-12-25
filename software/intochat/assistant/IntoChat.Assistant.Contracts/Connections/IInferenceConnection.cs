@@ -1,9 +1,9 @@
 using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Contracts;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.AI.Connections;
+namespace IntoChat.AI.Connections;
 
 [GenerateSerializer, Alias("ai.node-kind")]
 [JsonConverter(typeof(JsonStringEnumConverter<InferenceNodeKind>))]

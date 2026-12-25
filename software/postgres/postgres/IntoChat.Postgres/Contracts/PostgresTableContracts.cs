@@ -1,8 +1,8 @@
-﻿using IntoChat.Access;
+using IntoChat.Access;
 using IntoChat.Contracts;
 using Orleans.Concurrency;
 
-namespace IntoChat.Modules.Postgres.Tables
+namespace IntoChat.Postgres.Tables
 {
     [Shareable]
     [NeuronAlias("postgres.table"), DefaultNeuronType("postgres.table")]
@@ -24,7 +24,7 @@ namespace IntoChat.Modules.Postgres.Tables
     public sealed record AcceptedTable(string Table, TableDefinition Definition, long Revision);
 }
 
-namespace IntoChat.Modules.Postgres.Tables.Signals
+namespace IntoChat.Postgres.Tables.Signals
 {
     [Signal("postgres.table.deleted")]
     public sealed record RowDeleted(string Table, TableValue[] Key) : Signal;

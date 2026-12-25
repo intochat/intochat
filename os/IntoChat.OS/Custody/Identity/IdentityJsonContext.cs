@@ -6,11 +6,11 @@ using IntoChat.Capabilities.Connections.Integrations;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Modules.Identity.Accounts;
-using IntoChat.Modules.Identity.Connections;
+using IntoChat.Identity.Accounts;
+using IntoChat.Identity.Connections;
 using IntoChat.Host.Vault;
 
-namespace IntoChat.Modules.Identity;
+namespace IntoChat.Identity;
 
 internal sealed record IdentityErrorPayload(string Error);
 

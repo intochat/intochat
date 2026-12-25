@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using static IntoChat.Boot.Contracts.PresenceProof;
 
-namespace IntoChat.Modules.Identity.Accounts;
+namespace IntoChat.Identity.Accounts;
 
 internal sealed class DisabledPresenceProof : IPresenceProof
 {

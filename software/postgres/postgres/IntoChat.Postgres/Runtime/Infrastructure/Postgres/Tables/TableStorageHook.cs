@@ -1,10 +1,10 @@
-﻿using IntoChat.Access;
+using IntoChat.Access;
 using IntoChat.Host.Modules;
 using IntoChat.Host.Orleans;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Modules.Postgres.Tables;
+namespace IntoChat.Postgres.Tables;
 
 internal sealed class TableStorageHook(
     INeuronProxies proxies,

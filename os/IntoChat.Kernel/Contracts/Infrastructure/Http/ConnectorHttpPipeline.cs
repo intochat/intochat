@@ -2,7 +2,7 @@ using System.Text.Json;
 using IntoChat.Capabilities.Http;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Modules.Infrastructure.Contracts.Http;
+namespace IntoChat.Infrastructure.Contracts.Http;
 
 public sealed class BoundedResponseDelegatingHandler : DelegatingHandler
 {

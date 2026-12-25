@@ -2,7 +2,7 @@ using System.Reflection;
 using IntoChat.Invocation;
 using IntoChat.Host.Cluster;
 
-namespace IntoChat.Modules.Microsoft.Orleans.Tests.Unit;
+namespace IntoChat.Tests.Unit.Orleans;
 
 public sealed class OrleansContractsFacts
 {

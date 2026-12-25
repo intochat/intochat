@@ -6,8 +6,8 @@ using IntoChat.Knowledge;
 using IntoChat.Knowledge.Contracts;
 using IntoChat.Knowledge.Engine;
 using IntoChat.Knowledge.Packs;
-using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Decisions;
+using IntoChat.AI.Resonance;
 using Xunit;
 
 namespace IntoChat.Knowledge.Tests.Integration.Benchmarks;

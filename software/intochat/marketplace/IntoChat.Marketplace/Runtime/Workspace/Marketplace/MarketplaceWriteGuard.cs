@@ -1,5 +1,5 @@
 using IntoChat.Access;
-using IntoChat.Modules.Apps;
+using IntoChat.Apps;
 
 namespace IntoChat.Marketplace;
 

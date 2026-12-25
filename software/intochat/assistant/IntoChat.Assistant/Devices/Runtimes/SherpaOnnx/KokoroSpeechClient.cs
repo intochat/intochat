@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
+namespace IntoChat.Devices.Runtimes.SherpaOnnx;
 
 internal interface IKokoroTtsResolver
 {

@@ -1,15 +1,15 @@
 using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Invocation;
-using IntoChat.Modules.Apps;
-using IntoChat.Modules.Plugins.ConnectorKit;
+using IntoChat.Apps;
+using IntoChat.Plugins.ConnectorKit;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Modules.Web.Search;
+namespace IntoChat.Web.Search;
 
 [Neuron("web.search", Stateless = true)]
 internal sealed partial class WebSearchNeuron(

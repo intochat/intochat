@@ -1,7 +1,7 @@
-﻿using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Host.Primitives;
 
-namespace IntoChat.Modules.RelateDb;
+namespace IntoChat.RelateDb;
 
 internal sealed class BrainWorkspaceRoots(string home, string temp)
 {

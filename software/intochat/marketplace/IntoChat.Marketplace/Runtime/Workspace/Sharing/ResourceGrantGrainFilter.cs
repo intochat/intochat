@@ -4,7 +4,7 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.UI;
 using Orleans.Concurrency;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed class ResourceGrantGrainFilter(
     ICallerAmbient callers,

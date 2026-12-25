@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Tools;
+namespace IntoChat.Tools;
 
 [GenerateSerializer]
 public sealed record ToolDescriptor(

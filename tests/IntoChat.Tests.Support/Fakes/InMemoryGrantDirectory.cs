@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Directory;
-using IntoChat.Modules.Identity.Authority;
+using IntoChat.Identity.Authority;
 
 namespace IntoChat.Tests.Support.Fakes;
 

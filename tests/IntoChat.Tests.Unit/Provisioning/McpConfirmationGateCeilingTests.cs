@@ -1,6 +1,6 @@
 using IntoChat.Confirmation;
-using IntoChat.Modules.Mcp;
-using IntoChat.Modules.Tools;
+using IntoChat.Mcp;
+using IntoChat.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 

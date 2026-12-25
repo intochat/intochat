@@ -5,7 +5,7 @@ using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
 using ArtCraft.Suite;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static partial class ArtCraftWebAssets
 {

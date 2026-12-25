@@ -3,8 +3,8 @@ using System.Text.Json;
 using IntoChat.Neurons;
 using IntoChat.Rules;
 using IntoChat.Testing;
-using IntoChat.Modules.Identity.Codes;
-using IntoChat.Modules.Invites.Contracts;
+using IntoChat.Identity.Codes;
+using IntoChat.Invites.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

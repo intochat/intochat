@@ -1,8 +1,8 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 
-namespace IntoChat.Modules.Infrastructure.Common;
+namespace IntoChat.Infrastructure.Common;
 
 internal static class SqlCellFormatter
 {

@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Invocation;
-using IntoChat.Modules.Apps;
+using IntoChat.Apps;
 
 namespace IntoChat.Marketplace;
 

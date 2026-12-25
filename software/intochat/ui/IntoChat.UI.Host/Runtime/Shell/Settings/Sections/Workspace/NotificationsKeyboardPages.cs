@@ -1,5 +1,5 @@
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Apps.Approvals;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;

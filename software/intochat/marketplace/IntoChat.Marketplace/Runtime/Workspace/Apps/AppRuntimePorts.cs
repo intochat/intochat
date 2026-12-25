@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Kernel;
 using IntoChat.Kernel;
-using IntoChat.Modules.Apps;
+using IntoChat.Apps;
 using IntoChat.Neurons;
 using Orleans;
 

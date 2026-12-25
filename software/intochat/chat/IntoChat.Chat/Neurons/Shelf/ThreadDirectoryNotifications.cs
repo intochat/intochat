@@ -1,7 +1,7 @@
 using IntoChat.Chat;
 using IntoChat.Sdk;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static class ThreadDirectoryNotifications
 {

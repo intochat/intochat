@@ -1,9 +1,9 @@
 using System.Text.Json.Serialization;
 using IntoChat.Mesh;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.Modules.Devices;
-using IntoChat.Modules.Devices.Link;
-using IntoChat.Modules.Devices.Contracts;
+using IntoChat.Devices;
+using IntoChat.Devices.Link;
+using IntoChat.Devices.Contracts;
 
 namespace IntoChat.Apps.Settings.Sections;
 

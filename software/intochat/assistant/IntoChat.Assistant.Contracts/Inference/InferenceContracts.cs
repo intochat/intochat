@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 using IntoChat.UI;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.AI.Inference;
+namespace IntoChat.AI.Inference;
 
 public sealed record AiMessage(string Role, IReadOnlyList<AiContent> Content)
 {

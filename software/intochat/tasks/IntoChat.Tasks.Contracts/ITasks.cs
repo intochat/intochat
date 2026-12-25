@@ -1,6 +1,6 @@
-﻿using IntoChat.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Apps.Tasks;
+namespace IntoChat.Apps.Tasks;
 
 public enum TaskStatus
 {

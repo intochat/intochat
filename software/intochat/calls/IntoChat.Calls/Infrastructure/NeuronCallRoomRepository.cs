@@ -1,8 +1,8 @@
 using IntoChat.Access;
-using IntoChat.Modules.AI.Calls.Application;
-using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.AI.Calls.Application;
+using IntoChat.AI.Calls.Domain;
 
-namespace IntoChat.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.AI.Calls.Infrastructure;
 
 internal sealed class NeuronCallRoomRepository(
     INeuronProxies brains,

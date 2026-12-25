@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
-using IntoChat.Modules.Apps.Rules;
-using IntoChat.Modules.Apps.Signals;
+using IntoChat.Apps.Rules;
+using IntoChat.Apps.Signals;
 using IntoChat.Rules;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static class AppSignalDispatchBarrier
 {

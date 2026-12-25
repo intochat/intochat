@@ -3,7 +3,7 @@ using LiveKit.Rtc;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.AI.Calls.Infrastructure;
 
 internal sealed class LiveKitVideoFramePump(TimeProvider clock, ILogger logger)
 {

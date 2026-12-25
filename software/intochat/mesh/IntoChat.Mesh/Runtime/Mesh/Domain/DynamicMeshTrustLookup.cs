@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using IntoChat.Invocation;
-using IntoChat.Modules.Apps;
+using IntoChat.Apps;
 
 namespace IntoChat.Mesh.Domain;
 

@@ -2,7 +2,7 @@ using System.Text;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Graph;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public static class BuiltInKnowledgePacksAndPresets
 {

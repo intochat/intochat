@@ -1,9 +1,9 @@
 using System.Text.Json;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Modules.Tools;
+using IntoChat.Tools;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Mcp;
+namespace IntoChat.Mcp;
 
 internal sealed record McpApprovedSingleCall(string SessionKey, string Tool);
 

@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Modules.AI.Models.Anthropic;
+namespace IntoChat.AI.Models.Anthropic;
 
 public sealed class AnthropicMessagesChatClient : IChatClient
 {

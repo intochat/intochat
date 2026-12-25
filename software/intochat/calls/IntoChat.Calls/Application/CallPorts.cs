@@ -1,6 +1,6 @@
-using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.AI.Calls.Domain;
 
-namespace IntoChat.Modules.AI.Calls.Application;
+namespace IntoChat.AI.Calls.Application;
 
 internal sealed record AgentDispatchResult(bool Dispatched, string? Error = null);
 

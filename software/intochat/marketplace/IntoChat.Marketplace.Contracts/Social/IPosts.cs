@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Apps.Social;
+namespace IntoChat.Apps.Social;
 
 [GenerateSerializer]
 public sealed record PostDraft(

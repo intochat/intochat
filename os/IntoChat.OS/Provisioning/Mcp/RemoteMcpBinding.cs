@@ -2,10 +2,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Catalog;
-using IntoChat.Modules.Plugins;
+using IntoChat.Plugins;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Mcp;
+namespace IntoChat.Mcp;
 
 internal sealed partial record RemoteMcpBinding(string ConnectorId, string McpKey, string Url, string Title, Func<string, bool> Accepts)
 {

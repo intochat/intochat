@@ -1,9 +1,9 @@
-﻿using System.Text;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
-namespace IntoChat.Modules.Postgres.Tables;
+namespace IntoChat.Postgres.Tables;
 
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class TableKeyAttribute : Attribute;

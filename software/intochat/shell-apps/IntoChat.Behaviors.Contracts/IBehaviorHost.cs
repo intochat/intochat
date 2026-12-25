@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using IntoChat.Access;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Apps.Scripts;
+namespace IntoChat.Apps.Scripts;
 
 [JsonConverter(typeof(JsonStringEnumConverter<BehaviorMountStatus>))]
 [GenerateSerializer, Alias("behavior.mount-status")]

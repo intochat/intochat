@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.AI.Attachments;
+namespace IntoChat.AI.Attachments;
 
 internal interface IAttachmentVoiceTranscriber
 {

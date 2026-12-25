@@ -1,7 +1,7 @@
-using IntoChat.Modules.AI.Inference;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Inference;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.AI.Agents;
+namespace IntoChat.AI.Agents;
 
 public sealed record AgentDefinition
 {

@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Identity.Accounts;
+namespace IntoChat.Identity.Accounts;
 
 public interface IPresenceProof
 {

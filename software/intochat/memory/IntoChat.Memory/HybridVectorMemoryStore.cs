@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using IntoChat.Modules.RelateDb;
+using IntoChat.RelateDb;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Memory;

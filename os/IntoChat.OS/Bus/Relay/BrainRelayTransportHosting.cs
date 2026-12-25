@@ -5,8 +5,8 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Orleans;
 using IntoChat.Invocation;
 using IntoChat.Relay;
-using IntoChat.Modules.Apps;
-using IntoChat.Modules.Devices.Link;
+using IntoChat.Apps;
+using IntoChat.Devices.Link;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 

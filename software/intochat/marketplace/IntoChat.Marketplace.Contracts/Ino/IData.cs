@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public sealed record InoDataState(string? ConnectedDatabase, InoCard[] Charts)
 {

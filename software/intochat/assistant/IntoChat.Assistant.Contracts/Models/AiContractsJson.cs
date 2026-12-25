@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using IntoChat.Assistant.Work;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 [JsonSerializable(typeof(ModelCard))]
 [JsonSerializable(typeof(ModelCard[]))]

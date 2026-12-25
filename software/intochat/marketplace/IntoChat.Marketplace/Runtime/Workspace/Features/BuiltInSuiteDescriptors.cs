@@ -1,7 +1,7 @@
 using IntoChat.Software;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static class BuiltInSuiteDescriptors
 {

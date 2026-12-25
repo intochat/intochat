@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.AI.Media;
+namespace IntoChat.AI.Media;
 
 public enum MediaOperation { ImageGeneration, Embedding, SpeechRecognition, SpeechSynthesis }
 

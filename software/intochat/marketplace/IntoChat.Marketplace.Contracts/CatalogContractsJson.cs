@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.Modules.Apps.Scripts;
-using IntoChat.Modules.Apps.Social;
+using IntoChat.Apps.Scripts;
+using IntoChat.Apps.Social;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ProfileState))]

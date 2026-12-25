@@ -1,7 +1,7 @@
 using IntoChat.Knowledge;
 using IntoChat.Knowledge.Contracts;
 using IntoChat.Knowledge.Packs;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 
 namespace IntoChat.Runtime.Hosting;
 

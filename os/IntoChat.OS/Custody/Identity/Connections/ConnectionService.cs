@@ -4,7 +4,7 @@ using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Requests;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Identity.Connections;
+namespace IntoChat.Identity.Connections;
 
 internal sealed class ConnectionService(
     AuthorityNeurons neurons,

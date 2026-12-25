@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.Modules.Identity.Connections;
+namespace IntoChat.Identity.Connections;
 
 internal sealed record ConnectInput(string? ConnectorId, string? AuthMethodId, string? Value);
 internal sealed record LoginInput(string? ConnectorId, string? AuthMethodId, string? Target);

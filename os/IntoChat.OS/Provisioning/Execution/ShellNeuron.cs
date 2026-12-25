@@ -1,7 +1,7 @@
 using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Host;
 using IntoChat.Host.Machine;
-using IntoChat.Modules.Infrastructure.Workspace;
+using IntoChat.Infrastructure.Workspace;
 using IntoChat.Neurons;
 
 namespace IntoChat.Host.Execution;

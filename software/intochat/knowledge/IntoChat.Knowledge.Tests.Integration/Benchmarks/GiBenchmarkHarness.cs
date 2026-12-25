@@ -127,7 +127,7 @@ internal sealed class GiBenchmarkHarness(KnowledgeArenaHost arenaHost, TimeProvi
         return queries.Count > 0 ? f1Sum / queries.Count : 0.0;
     }
 
-    private async Task<IntoChat.Modules.AI.Resonance.ResonanceFieldGateOutcome> MeasureTurnAsync(
+    private async Task<IntoChat.AI.Resonance.ResonanceFieldGateOutcome> MeasureTurnAsync(
         BrainId brain, string utterance, string anchor, List<double> latenciesMs, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();

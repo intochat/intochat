@@ -1,6 +1,6 @@
-using IntoChat.Modules.Plugins.ConnectorKit;
+using IntoChat.Plugins.ConnectorKit;
 
-namespace IntoChat.Modules.Web;
+namespace IntoChat.Web;
 
 public sealed class WebModuleOptions
 {

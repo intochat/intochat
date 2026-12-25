@@ -1,6 +1,6 @@
 using System.Text;
 using IntoChat.Graph;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 
 namespace IntoChat.Apps.Skills;
 

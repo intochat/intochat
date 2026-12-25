@@ -1,7 +1,7 @@
 using IntoChat.Capabilities.Identity;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Identity.External;
+namespace IntoChat.Identity.External;
 
 internal sealed class ServiceAssertions(
     TrustedIssuerKeys issuers,

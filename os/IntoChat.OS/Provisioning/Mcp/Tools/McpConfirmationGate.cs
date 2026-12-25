@@ -1,9 +1,9 @@
 using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Confirmation;
-using IntoChat.Modules.Tools;
+using IntoChat.Tools;
 
-namespace IntoChat.Modules.Mcp;
+namespace IntoChat.Mcp;
 
 internal static class McpConfirmationGate
 {

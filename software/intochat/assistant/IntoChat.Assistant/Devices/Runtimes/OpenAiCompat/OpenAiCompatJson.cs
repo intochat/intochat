@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Modules.Devices.Runtimes.OpenAiCompat;
+namespace IntoChat.Devices.Runtimes.OpenAiCompat;
 
 internal sealed record ModelsResponse(ModelEntry[]? Data);
 

@@ -1,9 +1,9 @@
 using ArtCraft.Suite;
-using IntoChat.Modules.Microsoft.Playwright;
+using IntoChat.Marketplace.WebViewRpc;
 using IntoChat.UI.Protocol.Workspace;
 using Orleans;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal sealed class ArtCraftStudioWindowBridge(
     IGrainFactory? grainFactory = null,

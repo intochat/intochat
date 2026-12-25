@@ -6,7 +6,7 @@ using IntoChat.Capabilities.Http;
 using Microsoft.Extensions.AI;
 using OpenAI;
 
-namespace IntoChat.Modules.AI.Models.AzureFoundry;
+namespace IntoChat.AI.Models.AzureFoundry;
 
 internal sealed class AzureFoundryProviderFactory
 {

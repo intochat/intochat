@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Web;
+namespace IntoChat.Web;
 
 [NeuronAlias("web.read"), DefaultNeuronType("web.read"), DefaultNeuronKey(DefaultKey)]
 public interface IWebRead

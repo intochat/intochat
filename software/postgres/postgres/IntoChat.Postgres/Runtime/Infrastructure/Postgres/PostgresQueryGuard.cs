@@ -1,7 +1,7 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 using IntoChat.Host.Storage;
 
-namespace IntoChat.Modules.Postgres;
+namespace IntoChat.Postgres;
 
 internal static partial class PostgresQueryGuard
 {

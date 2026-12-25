@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 internal sealed class ClientCodeSandboxConsentStore : IClientCodeSandboxConsent, IClientResourceConsent, IClientEngineeringConsent
 {

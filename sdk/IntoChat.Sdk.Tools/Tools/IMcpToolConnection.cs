@@ -2,9 +2,9 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Tools;
 using IntoChat.Contracts;
-using IntoChat.Modules.Tools;
+using IntoChat.Tools;
 
-namespace IntoChat.Modules.Mcp;
+namespace IntoChat.Mcp;
 
 [JsonConverter(typeof(JsonStringEnumConverter<McpConfirmationMode>))]
 public enum McpConfirmationMode

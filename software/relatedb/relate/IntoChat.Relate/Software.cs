@@ -1,6 +1,6 @@
 using Azure.Storage.Blobs;
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.RelateDb;
+using IntoChat.RelateDb;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

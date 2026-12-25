@@ -1,7 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 public enum ThemeMode { Auto, Light, Dark }
 

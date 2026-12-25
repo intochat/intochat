@@ -4,7 +4,7 @@ using Orleans;
 using Orleans.Concurrency;
 using Orleans.Runtime;
 
-namespace IntoChat.Modules.Postgres.Tables;
+namespace IntoChat.Postgres.Tables;
 
 [GenerateSerializer, Alias("postgres.table-index-state")]
 internal sealed record TableIndexState

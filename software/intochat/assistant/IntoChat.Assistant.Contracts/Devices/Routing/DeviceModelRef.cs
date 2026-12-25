@@ -1,6 +1,6 @@
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Models;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 public readonly record struct DeviceModelRef(string Device, ModelId Model)
 {

@@ -1,7 +1,7 @@
 using System.Globalization;
 using IntoChat.Confirmation;
 using IntoChat.Rules;
-using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Apps.Approvals;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Apps.Tasks;

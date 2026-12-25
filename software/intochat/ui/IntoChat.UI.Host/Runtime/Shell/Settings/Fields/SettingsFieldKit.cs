@@ -1,7 +1,7 @@
-﻿using IntoChat.Modules.Web;
+using IntoChat.Web;
 using IntoChat.Apps.Settings.Sections;
-using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Devices;
+using IntoChat.AI.Models;
+using IntoChat.Devices;
 
 namespace IntoChat.Apps.Settings.Model
 {

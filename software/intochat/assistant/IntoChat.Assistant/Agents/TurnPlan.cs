@@ -1,9 +1,9 @@
 using IntoChat.Chat;
-using IntoChat.Modules.AI.Inference;
-using IntoChat.Modules.AI.Models;
+using IntoChat.AI.Inference;
+using IntoChat.AI.Models;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Modules.AI.Agents;
+namespace IntoChat.AI.Agents;
 
 internal sealed record TurnPlan(
     string ScopeId,

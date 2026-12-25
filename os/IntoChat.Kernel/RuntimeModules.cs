@@ -1,6 +1,6 @@
 using System.Reflection;
 using IntoChat.Kernel.Composition.Capabilities;
-using IntoChat.Modules.Identity;
+using IntoChat.Identity;
 using IntoChat.Provisioning;
 using IntoChat.Software;
 

@@ -3,7 +3,7 @@ using System.ClientModel.Primitives;
 using IntoChat.Capabilities.Http;
 using OpenAI;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 internal sealed record OpenAiEndpointSpec(
     Uri BaseV1Url,

@@ -1,5 +1,5 @@
 using IntoChat.Host.Configuration;
-using IntoChat.Modules.Configuration;
+using IntoChat.Configuration;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 

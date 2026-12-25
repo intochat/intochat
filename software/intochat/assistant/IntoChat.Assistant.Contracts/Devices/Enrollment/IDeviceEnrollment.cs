@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using IntoChat.Access;
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Devices;
+namespace IntoChat.Devices;
 
 [NeuronAlias("devices.enrollment"), DefaultNeuronType("devices.enrollment")]
 public interface IDeviceEnrollment

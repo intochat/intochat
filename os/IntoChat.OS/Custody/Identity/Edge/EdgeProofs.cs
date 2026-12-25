@@ -3,13 +3,13 @@ using System.Net.Sockets;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 
-namespace IntoChat.Modules.Identity.Edge.Proofs;
+namespace IntoChat.Identity.Edge.Proofs;
 
 internal sealed class BasicBootstrapProof(IOptions<AuthOptions> auth, CallerAuthority edge) : ICallerProof
 {

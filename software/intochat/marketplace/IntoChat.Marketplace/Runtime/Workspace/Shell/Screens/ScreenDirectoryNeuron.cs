@@ -2,7 +2,7 @@ using IntoChat.Confirmation;
 using IntoChat.Contracts;
 using IntoChat.Errors;
 using IntoChat.Units;
-using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Apps.Approvals;
 using IntoChat.UI.Protocol.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -152,7 +152,7 @@ internal sealed partial class ScreenDirectoryNeuron : UiNeuron<ScreenDirectorySt
                 && screen.Id.Key.Split('/') is ["apps", var appSlug, ..]
                 && IntoChat.Host.Primitives.AppRef.TryOf(new BrainId(brainId), appSlug, out var appRef))
             {
-                await IntoChat.Modules.Apps.AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key);
+                await IntoChat.Apps.AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key);
             }
         }
     }

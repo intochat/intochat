@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Apps;
 
 internal static class SkillBundleHttpValidator
 {

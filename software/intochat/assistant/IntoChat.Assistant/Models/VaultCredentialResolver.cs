@@ -1,7 +1,7 @@
 using IntoChat.Capabilities.Secrets;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 public sealed class VaultCredentialResolver(
     IConfiguration configuration,

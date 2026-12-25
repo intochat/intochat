@@ -1,5 +1,5 @@
 using IntoChat.Access;
-using IntoChat.Modules.RelateDb;
+using IntoChat.RelateDb;
 using IntoChat.Tests.Integration.Security;
 using Microsoft.Extensions.DependencyInjection;
 

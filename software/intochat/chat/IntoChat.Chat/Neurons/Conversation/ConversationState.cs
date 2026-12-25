@@ -1,9 +1,9 @@
 using System.Text.Json.Serialization;
 using IntoChat.Chat;
 using IntoChat.Access;
-using IntoChat.Modules.AI.Agents;
+using IntoChat.AI.Agents;
 
-namespace IntoChat.Modules.AI.Conversations;
+namespace IntoChat.AI.Conversations;
 
 internal sealed record ConversationState
 {

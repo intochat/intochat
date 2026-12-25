@@ -2,7 +2,7 @@ using IntoChat.Access;
 using IntoChat.Contracts;
 using Orleans;
 
-namespace IntoChat.Modules.AI.Calls;
+namespace IntoChat.AI.Calls;
 
 [GenerateSerializer]
 public sealed record CallRecordParticipantDto(

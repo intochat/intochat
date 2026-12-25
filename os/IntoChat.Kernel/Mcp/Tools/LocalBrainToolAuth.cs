@@ -1,8 +1,8 @@
 using System.Net;
 using IntoChat.Access;
-using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Identity.Accounts;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Identity.Edge;
+using IntoChat.Identity.Edge;
 
 namespace IntoChat.Kernel.Mcp.Tools;
 

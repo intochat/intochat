@@ -1,14 +1,14 @@
 using System.ClientModel;
 using IntoChat.Capabilities.Http;
-using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.AI.Models.Anthropic;
-using IntoChat.Modules.AI.Models.AzureFoundry;
-using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
+using IntoChat.AI.Agents;
+using IntoChat.AI.Models.Anthropic;
+using IntoChat.AI.Models.AzureFoundry;
+using IntoChat.Devices.Runtimes.LlamaCpp;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using OpenAI;
 
-namespace IntoChat.Modules.AI.Models;
+namespace IntoChat.AI.Models;
 
 public sealed class ModelClientFactory
 {

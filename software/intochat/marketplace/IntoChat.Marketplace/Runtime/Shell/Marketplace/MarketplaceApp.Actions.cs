@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using IntoChat.Access;
 using IntoChat.Mesh;
-using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.Scripts;
+using IntoChat.AI.Resonance;
+using IntoChat.Apps.Scripts;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Marketplace;

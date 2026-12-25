@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Time;
+namespace IntoChat.Time;
 
 public sealed class TimeModuleOptions
 {

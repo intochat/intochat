@@ -1,5 +1,5 @@
 using IntoChat.Browser.Contracts;
-using IntoChat.Modules.Web;
+using IntoChat.Web;
 using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;

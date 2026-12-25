@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
-using IntoChat.Modules.AI.Resonance;
+using IntoChat.AI.Resonance;
 
 namespace IntoChat.Knowledge.Contracts;
 
