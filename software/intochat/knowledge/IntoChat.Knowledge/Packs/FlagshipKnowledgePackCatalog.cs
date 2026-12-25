@@ -10,7 +10,7 @@ using IntoChat.Modules.AI.Resonance;
 
 namespace IntoChat.Knowledge.Packs;
 
-public static class FlagshipKnowledgePackCatalog
+public static partial class FlagshipKnowledgePackCatalog
 {
     public const string ZettelkastenPackId = "intochat/kp-zettelkasten-epistemic-memory";
     public const string DotNetAotPackId = "intochat/kp-dotnet11-native-aot-systems";
@@ -73,12 +73,15 @@ public static class FlagshipKnowledgePackCatalog
             "kp.clean-arch", "action:enforce-zero-trash-slice", 0.019),
     ];
 
+    private static PackSpec[] GetAllSpecs() => [.. Specs, .. SpecsSixToTen];
+
     public static IReadOnlyList<PortableKnowledgeGraph> GetAllPacks(TimeProvider? clock = null)
     {
-        var list = new PortableKnowledgeGraph[Specs.Length];
-        for (var i = 0; i < Specs.Length; i++)
+        var specs = GetAllSpecs();
+        var list = new PortableKnowledgeGraph[specs.Length];
+        for (var i = 0; i < specs.Length; i++)
         {
-            list[i] = BuildFromSpec(Specs[i], clock);
+            list[i] = BuildFromSpec(specs[i], clock);
         }
 
         return list;
@@ -87,7 +90,7 @@ public static class FlagshipKnowledgePackCatalog
     public static PortableKnowledgeGraph BuildPack(string packId, TimeProvider? clock = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packId);
-        foreach (var spec in Specs)
+        foreach (var spec in GetAllSpecs())
         {
             if (string.Equals(spec.PackId, packId.Trim(), StringComparison.OrdinalIgnoreCase))
             {
