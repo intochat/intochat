@@ -22,6 +22,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(AssistantSoftware),
+        NeuronTypes = [typeof(Assistant), typeof(Work.Orchestrator), typeof(Work.Work)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IAgentAsk).Assembly,
         Provides = [new CapabilityId("assistant", 1)],
@@ -58,6 +59,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
         services.TryAddSingleton<CognitiveTurnPreflight>();
         services.TryAddSingleton<CapabilityGapAdvisor>();
+        services.TryAddSingleton<Work.EgmHarness>();
         services.TryAddSingleton<AssistantTurnPipeline>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, AssistantSettingsContributor>());
     }

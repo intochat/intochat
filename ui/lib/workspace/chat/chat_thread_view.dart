@@ -16,6 +16,7 @@ import '../../src/chat/widgets/chat_thread_entry_tile.dart';
 import '../../src/chat/widgets/chat_thread_header_bar.dart';
 import '../../src/chat/widgets/chat_timeline_helpers.dart';
 import '../../src/chat/widgets/interactive_chat_cards.dart';
+import '../../src/chat/widgets/vibe_app_canvas_card.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/composition/shell_activation.dart';
 import '../../src/primitives/feedback/friendly_error_banner.dart';
@@ -32,6 +33,7 @@ import 'chat_workspace_controller.dart';
 import 'skill_bundle_card.dart';
 import 'slash_command_composer.dart';
 import 'spaces_client.dart';
+import 'vibe_a2ui_helper.dart';
 
 part 'chat_thread_view_actions.dart';
 part 'chat_thread_view_composer.dart';
@@ -54,6 +56,9 @@ class ChatThreadView extends StatefulWidget {
     this.onOpenSubThread,
     this.onInstallSkillEmbed,
     this.isSkillEmbedInstalled,
+    this.onPinVibeApp,
+    this.onForkVibeApp,
+    this.onOpenVibeAppWindow,
   });
 
   final ChatWorkspaceController controller;
@@ -69,6 +74,9 @@ class ChatThreadView extends StatefulWidget {
   final ValueChanged<String>? onOpenSubThread;
   final ValueChanged<RichEmbedDto>? onInstallSkillEmbed;
   final bool Function(String skillId)? isSkillEmbedInstalled;
+  final ValueChanged<VibeA2UiSpec>? onPinVibeApp;
+  final void Function(VibeA2UiSpec spec, String prompt)? onForkVibeApp;
+  final ValueChanged<VibeA2UiSpec>? onOpenVibeAppWindow;
 
   @override
   State<ChatThreadView> createState() => _ChatThreadViewState();
