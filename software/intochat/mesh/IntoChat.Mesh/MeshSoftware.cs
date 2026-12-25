@@ -78,5 +78,6 @@ public sealed partial class MeshSoftware : ISoftware
         services.TryAddSingleton(sp => new MeshPeerClient(sp.GetRequiredService<IEgress>()));
         services.TryAddSingleton<MeshDirectEnvelopeTransport>();
         services.TryAddSingleton<IntoChat.Relay.IDirectBrainEnvelopeTransport>(static sp => sp.GetRequiredService<MeshDirectEnvelopeTransport>());
+        services.TryAddSingleton<IntoChat.Apps.Settings.IMeshSettingsPort, IntoChat.Apps.Settings.KernelMeshSettingsPort>();
     }
 }

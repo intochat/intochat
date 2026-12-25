@@ -26,6 +26,6 @@
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
     <ProjectReference Include="../IntoChat.Browser.Contracts/IntoChat.Browser.Contracts.csproj" />
     <ProjectReference Include="../../settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
-    <ProjectReference Include="../../settings/IntoChat.Settings/IntoChat.Settings.csproj" />
+    <ProjectReference Include="../../settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
   </ItemGroup>
 </Project>

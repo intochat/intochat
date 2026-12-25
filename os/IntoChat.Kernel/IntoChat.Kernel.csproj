@@ -127,8 +127,10 @@
     <ProjectReference Include="../../software/intochat/browser/IntoChat.Browser/IntoChat.Browser.csproj" />
     <ProjectReference Include="../../software/intochat/calls/IntoChat.Calls/IntoChat.Calls.csproj" />
     <ProjectReference Include="../../software/intochat/cloud/IntoChat.Cloud.Connector/IntoChat.Cloud.Connector.csproj" />
+    <ProjectReference Include="../../software/intochat/mesh/IntoChat.Mesh.Contracts/IntoChat.Mesh.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/mesh/IntoChat.Mesh/IntoChat.Mesh.csproj" />
     <ProjectReference Include="../../software/github/github/IntoChat.Connector.GitHub/IntoChat.Connector.GitHub.csproj" />
+    <ProjectReference Include="../../software/linear/linear/IntoChat.Connector.Linear.Contracts/IntoChat.Connector.Linear.Contracts.csproj" />
     <ProjectReference Include="../../software/linear/linear/IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

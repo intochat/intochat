@@ -1,8 +1,8 @@
-﻿using System.Text;
+using System.Text;
 
-namespace IntoChat.Modules.Infrastructure.Common;
+namespace IntoChat.Host.Storage;
 
-internal sealed record SqlMaskOptions(
+public sealed record SqlMaskOptions(
     bool AllowBacktick = false,
     bool AllowBackslashEscapeInQuotes = false,
     bool RejectBackslashOutsideQuotes = false,
@@ -12,7 +12,7 @@ internal sealed record SqlMaskOptions(
     bool PreserveBacktickIdentifierText = false,
     bool RejectSlashSlashComment = false);
 
-internal static class SqlReadOnlyGuard
+public static class SqlReadOnlyGuard
 {
     public static string MaskSqlSyntax(string sql, SqlMaskOptions options, string reason)
     {

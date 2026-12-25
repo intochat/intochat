@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace ArtCraft.Suite;
 
-public sealed class ArtCraftHeadlessWorkspaceEngine(string? rootOverride = null, TimeProvider? clock = null)
+public sealed class ArtCraftHeadlessWorkspaceEngine(string? rootOverride = null, TimeProvider? clock = null) : IArtCraftWorkspaceEngine
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly string _rootDirectory = ResolveRootDirectory(rootOverride);

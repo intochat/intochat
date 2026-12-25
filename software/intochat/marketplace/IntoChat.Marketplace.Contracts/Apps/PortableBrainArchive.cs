@@ -38,13 +38,13 @@ public static class PortableBrainArchive
     public static string ToJson(PortableBrainSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        return JsonSerializer.Serialize(snapshot, WorkspaceJsonContext.Default.PortableBrainSnapshot);
+        return JsonSerializer.Serialize(snapshot, CatalogContractsJson.Default.PortableBrainSnapshot);
     }
 
     public static PortableBrainSnapshot FromJson(string json)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
-        return JsonSerializer.Deserialize(json, WorkspaceJsonContext.Default.PortableBrainSnapshot)
+        return JsonSerializer.Deserialize(json, CatalogContractsJson.Default.PortableBrainSnapshot)
             ?? throw new InvalidOperationException("Portable brain snapshot JSON is empty or invalid.");
     }
 
@@ -74,7 +74,7 @@ public static class PortableBrainArchive
             if (string.IsNullOrWhiteSpace(mounted.ScriptId)) { continue; }
             var files = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["manifest.json"] = JsonSerializer.Serialize(mounted, WorkspaceJsonContext.Default.BehaviorScriptManifest),
+                ["manifest.json"] = JsonSerializer.Serialize(mounted, CatalogContractsJson.Default.BehaviorScriptManifest),
             };
             if (!string.IsNullOrWhiteSpace(mounted.CSharpSource)) { files[$"{mounted.ScriptId}.cs"] = mounted.CSharpSource; }
             units[mounted.ScriptId] = files;
@@ -119,7 +119,7 @@ public static class PortableBrainArchive
     private static (string? ExperienceId, string? ManifestSource) ReadUnitManifest(IReadOnlyDictionary<string, string> files)
     {
         if (!files.TryGetValue("manifest.json", out var manifestJson) || string.IsNullOrWhiteSpace(manifestJson)) { return (null, null); }
-        var manifest = JsonSerializer.Deserialize(manifestJson, WorkspaceJsonContext.Default.BehaviorScriptManifest);
+        var manifest = JsonSerializer.Deserialize(manifestJson, CatalogContractsJson.Default.BehaviorScriptManifest);
         return (manifest?.ExperienceId, manifest?.CSharpSource);
     }
 }

@@ -51,6 +51,9 @@ public sealed class MarketplacePackage : ISoftware
         services.TryAddSingleton(FeatureCatalog.From);
         services.TryAddSingleton<IHostedAppTypes>(static sp => sp.GetRequiredService<FeatureCatalog>());
         services.TryAddSingleton<FeatureLoader>();
+        FeatureCatalog.RegisterScreen(typeof(IntoChat.Apps.Marketplace.MarketplaceApp), static () => IntoChat.Apps.Marketplace.MarketplaceApp.Bundle);
+        IntoChat.Apps.Skills.ShippedSkillCatalog.Register(services);
+        services.TryAddSingleton<IntoChat.Modules.Apps.Scripts.IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
         BuiltInSuiteDescriptors.Register(services);
         if (IBehaviorScriptCompiler.TestDefault is { } testCompiler)
         {

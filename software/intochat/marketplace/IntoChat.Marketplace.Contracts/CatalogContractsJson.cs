@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Apps.Social;
 
 namespace IntoChat.Modules.Apps;
@@ -16,4 +17,6 @@ namespace IntoChat.Modules.Apps;
 [JsonSerializable(typeof(AppTile[]))]
 [JsonSerializable(typeof(MarketplaceSourceDescriptor))]
 [JsonSerializable(typeof(MarketplaceSourceDescriptor[]))]
+[JsonSerializable(typeof(PortableBrainSnapshot))]
+[JsonSerializable(typeof(BehaviorScriptManifest))]
 public sealed partial class CatalogContractsJson : JsonSerializerContext;
