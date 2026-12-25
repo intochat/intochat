@@ -9,7 +9,8 @@ namespace IntoChat.Modules.Apps.Approvals;
 [Neuron("approvals", Stateless = true)]
 public sealed class ApprovalsNeuron(
     NeuronId id,
-    IServiceProvider services,
+    IContractBridgeResolver? contractBridge = null,
+    INeuronProxies? proxies = null,
     ISynapseHost? synapseHost = null,
     CallerAuthority? edge = null,
     ICallerAmbient? callerAmbient = null,
@@ -39,9 +40,11 @@ public sealed class ApprovalsNeuron(
         using (caller.Actor is Actor.Scheduler ? edge?.Enter(edge.Kernel(Id.Brain)) : null)
         {
             var target = IConfirmations.Of(Id.Brain);
-            var confirmations = ContractGrainBridge.TryResolve(services, typeof(IConfirmations), target, out var resolved) && resolved is IConfirmations typed
+            var confirmations = contractBridge is not null && contractBridge.TryResolve<IConfirmations>(target, out var typed) && typed is not null
                 ? typed
-                : services.GetRequiredService<INeuronProxies>().Get<IConfirmations>(target);
+                : proxies is not null
+                    ? proxies.Get<IConfirmations>(target)
+                    : throw new InvalidOperationException($"No contract bridge or neuron proxy is registered for '{typeof(IConfirmations).FullName}' ({target}).");
             pending = await confirmations.Pending().WaitAsync(ct);
         }
         if (pending.Length == 0) { return []; }

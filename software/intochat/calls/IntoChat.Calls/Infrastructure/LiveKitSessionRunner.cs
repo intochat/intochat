@@ -31,7 +31,6 @@ internal sealed class LiveKitSessionRunner(
     CallerAuthority edge,
     TimeProvider clock,
     ILogger logger,
-    IServiceProvider services,
     object? identity,
     CallRecordRecorder? recordRecorder,
     object? surface,
@@ -52,7 +51,7 @@ internal sealed class LiveKitSessionRunner(
             using var callerScope = edge.Enter(_sessionCaller);
             if (!await tracker.WaitForHumanOrDisconnectAsync(ct).ConfigureAwait(false)) { return; }
 
-            var (convKey, parsedConv, convSlot) = LiveKitSessionSetup.ResolveConversation(services, hostBrain, conversationId);
+            var (convKey, parsedConv, convSlot) = LiveKitSessionSetup.ResolveConversation(neuronProxies, hostBrain, conversationId);
             _conversation = convSlot;
             var talk = voicePreferences?.CaptionsOnly == true
                 ? new TalkVoice(null, null, false, 24_000, "The assistant is not in this call.")

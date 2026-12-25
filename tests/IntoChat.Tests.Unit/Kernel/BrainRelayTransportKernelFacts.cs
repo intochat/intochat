@@ -6,6 +6,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Contracts;
 using IntoChat.Host.Custody.Ephemeral;
+using IntoChat.Tests.Unit.Invocation;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
 using IntoChat.Testing;
@@ -140,7 +141,7 @@ public sealed class BrainRelayTransportKernelFacts
         var echoId = new NeuronId(aliceBrain, "facts.kernel.relay.note", "echo-1");
 
         // 4. Wire BrainEnvelopeReceiver with non-null fail-closed scoped verifyCallerAccount and SealedRelayBrainTransport.
-        var receiver = new BrainEnvelopeReceiver(
+        var receiver = TestRelayFactory.CreateReceiver(
             isLocalBrain: brain => brain == aliceBrain,
             signer: signer,
             scopedKeyLookup: kernelDirectory.GetPinnedKeysForAsync,
@@ -151,7 +152,7 @@ public sealed class BrainRelayTransportKernelFacts
             scopedVerifyCallerAccount: kernelDirectory.VerifyCallerAccountForAsync);
 
         var captured = new List<BrainEnvelope>();
-        var transport = new SealedRelayBrainTransport(
+        var transport = TestRelayFactory.CreateTransport(
             signer: signer,
             keyLookup: directory.GetPinnedKeysAsync,
             callers: os.Callers,

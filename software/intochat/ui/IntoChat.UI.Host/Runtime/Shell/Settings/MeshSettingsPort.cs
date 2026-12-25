@@ -12,10 +12,12 @@ namespace IntoChat.Apps.Settings;
 internal sealed partial class KernelMeshSettingsPort(
     MeshOptions options,
     DynamicMeshTrustStore trustStore,
-    ILogger<KernelMeshSettingsPort>? logger = null) : IMeshSettingsPort
+    ILogger<KernelMeshSettingsPort>? logger = null,
+    TimeProvider? clock = null) : IMeshSettingsPort
 {
     private const int MeshKestrelDefaultPort = 7443;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<KernelMeshSettingsPort>.Instance;
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     public string? LocalWireGuardPublicKeyBase64 => null;
 
@@ -33,7 +35,7 @@ internal sealed partial class KernelMeshSettingsPort(
             string.Empty,
             options.Socks5ProxyUri,
             null,
-            [.. peers.Select(p => new HostMeshPeerRoute(p.PeerId, HostMeshTunnelMode.DirectTls7443, p.EndpointUri, null, options.Socks5ProxyUri, DateTimeOffset.UtcNow))]));
+            [.. peers.Select(p => new HostMeshPeerRoute(p.PeerId, HostMeshTunnelMode.DirectTls7443, p.EndpointUri, null, options.Socks5ProxyUri, _clock.GetUtcNow()))]));
 
     public Task<HostGeneratedMeshInvite> GenerateInviteAsync(
         string brainId,

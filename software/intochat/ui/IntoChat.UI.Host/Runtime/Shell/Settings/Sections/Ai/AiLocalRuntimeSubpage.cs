@@ -85,8 +85,7 @@ internal static class AiLocalRuntimeSubpage
             $"models:catalog:{card.Id.Value}",
             card.Name,
             detail,
-            Control: _ => HStack(Space.Xs, StatusPill(fitKind, fitLabel), StatusPill(InstallStatusKind(installState), statusLabel)),
-            Below: _ => BuildCatalogCardBelow(card, fit, installState, activeInstall));
+            Control: _ => HStack(Space.Xs, StatusPill(fitKind, fitLabel), StatusPill(InstallStatusKind(installState), statusLabel))) { Below = _ => BuildCatalogCardBelow(card, fit, installState, activeInstall) };
     }
 
     private static Node BuildCatalogCardBelow(ModelCard card, Fit fit, InstallState installState, Install? activeInstall)

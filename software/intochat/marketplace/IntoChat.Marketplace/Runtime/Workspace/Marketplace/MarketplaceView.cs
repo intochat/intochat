@@ -4,7 +4,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Apps;
 
-public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog catalog)
+public sealed class MarketplaceView(
+    FeatureCatalog catalog,
+    IEnumerable<BuiltInSkillRegistration>? builtInSkills = null,
+    IGrainFactory? grainFactory = null,
+    INeuronProxies? proxies = null,
+    ICallerAmbient? callerAmbient = null,
+    CallerAuthority? callerAuthority = null)
 {
     public async Task<IReadOnlyList<MarketplaceListing>> List(CancellationToken ct)
         => [.. await catalog.Listings().ConfigureAwait(true), .. await ReadAsync(static mp => mp.List(), [], ct).ConfigureAwait(true)];
@@ -16,7 +22,7 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
     public async Task<IReadOnlyList<SoftwareSkillManifest>> ListSkills(CancellationToken ct)
     {
         var byId = new Dictionary<string, SoftwareSkillManifest>(StringComparer.OrdinalIgnoreCase);
-        foreach (var reg in services.GetServices<BuiltInSkillRegistration>())
+        foreach (var reg in builtInSkills ?? [])
         {
             if (reg?.Bundle?.Manifest is { SkillId.Length: > 0 } m)
             {
@@ -37,7 +43,7 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
     {
         var canonical = SkillIdentityMigration.NormalizeId(skillId);
         return await ReadAsync(mp => mp.ReadSkill(canonical), null, ct).ConfigureAwait(true)
-               ?? services.GetServices<BuiltInSkillRegistration>().Select(static r => r.Bundle)
+               ?? (builtInSkills ?? []).Select(static r => r.Bundle)
                    .FirstOrDefault(b => string.Equals(SkillIdentityMigration.NormalizeId(b.Manifest.SkillId), canonical, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -49,7 +55,7 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
     {
         ArgumentNullException.ThrowIfNull(listing);
         if (listing.Source is AppSource.Shipped) { return await catalog.Find(listing.Publisher, listing.Name).WaitAsync(ct).ConfigureAwait(true); }
-        if (listing.Source is AppSource.Brain published && published.Scope() is { } scope && services.GetService<INeuronProxies>() is { } proxies)
+        if (listing.Source is AppSource.Brain published && published.Scope() is { } scope && proxies is not null)
         {
             return await proxies.Get<IApp>(IntoChat.Host.Primitives.AppRef.Of(new BrainId(scope), listing.Name).Neuron).ExportPublished().WaitAsync(ct).ConfigureAwait(true);
         }
@@ -76,24 +82,22 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
 
     private async Task WriteAsync(Func<IMarketplace, Task> write, CancellationToken ct)
     {
-        if (services.GetService<IGrainFactory>() is { } grains) { await write(grains.GetGrain<IMarketplace>(IMarketplace.Key)).WaitAsync(ct).ConfigureAwait(true); return; }
-        if (services.GetService<INeuronProxies>() is not { } proxies) { return; }
+        if (grainFactory is not null) { await write(grainFactory.GetGrain<IMarketplace>(IMarketplace.Key)).WaitAsync(ct).ConfigureAwait(true); return; }
+        if (proxies is null) { return; }
         using var scope = AmbientScope();
         await write(proxies.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"))).WaitAsync(ct).ConfigureAwait(true);
     }
 
     private async Task<T> ReadAsync<T>(Func<IMarketplace, Task<T>> query, T fallback, CancellationToken ct)
     {
-        if (services.GetService<IGrainFactory>() is { } grains) { return await query(grains.GetGrain<IMarketplace>(IMarketplace.Key)).WaitAsync(ct).ConfigureAwait(true); }
-        if (services.GetService<INeuronProxies>() is not { } proxies) { return fallback; }
+        if (grainFactory is not null) { return await query(grainFactory.GetGrain<IMarketplace>(IMarketplace.Key)).WaitAsync(ct).ConfigureAwait(true); }
+        if (proxies is null) { return fallback; }
         using var scope = AmbientScope();
         return await query(proxies.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"))).WaitAsync(ct).ConfigureAwait(true);
     }
 
     private IDisposable? AmbientScope()
-    {
-        var ambient = services.GetService<ICallerAmbient>();
-        var edge = services.GetService<CallerAuthority>();
-        return ambient?.Current is null && edge is not null ? edge.Enter(edge.Module("apps", new BrainId("system"))) : null;
-    }
+        => callerAmbient?.Current is null && callerAuthority is not null
+            ? callerAuthority.Enter(callerAuthority.Module("apps", new BrainId("system")))
+            : null;
 }

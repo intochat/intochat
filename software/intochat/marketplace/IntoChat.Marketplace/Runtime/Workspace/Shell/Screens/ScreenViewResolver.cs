@@ -73,7 +73,7 @@ internal static partial class ScreenViewResolver
             if (pub is null)
             {
                 var appPrefix = screenId.Type.StartsWith("app.", StringComparison.Ordinal) ? screenId.Type["app.".Length..] : screenId.Type;
-                await screen.Request($"{appPrefix}.open", ScreenTreeNavigator.EmptyObject).WaitAsync(ct);
+                await screen.Request($"{appPrefix}.open", ScreenTreeHelpers.EmptyObject).WaitAsync(ct);
                 pub = await screen.Read().WaitAsync(ct);
             }
             return pub;

@@ -4,73 +4,55 @@ using IntoChat.Access;
 
 namespace IntoChat.Invocation;
 
+public interface IBrainRelayEndpoint
+{
+    ValueTask<BrainPublicKeys?> GetRecipientKeysAsync(BrainId targetBrain, CancellationToken ct);
+    Task<BrainEnvelope> SendAndWaitReplyAsync(BrainEnvelope envelope, CancellationToken ct);
+    Task SendOneWayAsync(BrainEnvelope envelope, CancellationToken ct) => SendAndWaitReplyAsync(envelope, ct);
+    bool SupportsOneWay => false;
+    bool? IsRemote(BrainId brain) => null;
+    bool IncludeSenderPublicKeys(NeuronId target, RuntimeInvocation call, Caller caller) => false;
+}
+
 public sealed class SealedRelayBrainTransport : IBrainTransport
 {
     internal static readonly TimeSpan DefaultMaxClockSkew = BrainEnvelopeSealer.DefaultMaxClockSkew;
 
     private readonly BrainId? _localBrain;
     private readonly IBrainKeySigner _signer;
-    private readonly Func<BrainId, CancellationToken, ValueTask<BrainPublicKeys?>> _keyLookup;
     private readonly ICallerAmbient _callers;
-    private readonly Func<BrainEnvelope, CancellationToken, Task<BrainEnvelope>> _relay;
-    private readonly Func<BrainEnvelope, CancellationToken, Task>? _postRelay;
-    private readonly Func<BrainId, bool>? _isRemote;
+    private readonly IBrainRelayEndpoint _endpoint;
     private readonly TimeProvider _clock;
     private readonly TimeSpan _maxClockSkew;
     private readonly BrainEnvelopeReplayCache _replayCache;
-    private readonly Func<NeuronId, RuntimeInvocation, Caller, bool>? _includeSenderPublicKeys;
 
     public SealedRelayBrainTransport(
-        BrainId localBrain,
-        BrainKeyPair localKeys,
-        Func<BrainId, BrainPublicKeys?> keyLookup,
+        IBrainKeySigner signer,
         ICallerAmbient callers,
-        Func<BrainEnvelope, CancellationToken, Task<BrainEnvelope>> relay,
-        Func<BrainId, bool>? isRemote = null,
-        TimeProvider? clock = null,
+        IBrainRelayEndpoint endpoint,
+        BrainId? localBrain = null,
+        TimeProvider? timeProvider = null,
         TimeSpan? maxClockSkew = null,
-        Func<BrainEnvelope, CancellationToken, Task>? postRelay = null,
-        BrainEnvelopeReplayCache? replayCache = null,
-        Func<NeuronId, RuntimeInvocation, Caller, bool>? includeSenderPublicKeys = null)
-        : this(
-            new BrainKeyPairSigner(localKeys),
-            (brain, _) => ValueTask.FromResult(keyLookup(brain)),
-            callers,
-            relay,
-            postRelay: postRelay,
-            isRemote: isRemote,
-            localBrain: localBrain,
-            timeProvider: clock,
-            maxClockSkew: maxClockSkew,
-            replayCache: replayCache,
-            includeSenderPublicKeys: includeSenderPublicKeys)
-    {
-        ArgumentNullException.ThrowIfNull(keyLookup);
-    }
-
-    public SealedRelayBrainTransport(
-        IBrainKeySigner signer, Func<BrainId, CancellationToken, ValueTask<BrainPublicKeys?>> keyLookup, ICallerAmbient callers,
-        Func<BrainEnvelope, CancellationToken, Task<BrainEnvelope>> relay, Func<BrainEnvelope, CancellationToken, Task>? postRelay = null,
-        Func<BrainId, bool>? isRemote = null, BrainId? localBrain = null, TimeProvider? timeProvider = null,
-        TimeSpan? maxClockSkew = null, BrainEnvelopeReplayCache? replayCache = null, Func<NeuronId, RuntimeInvocation, Caller, bool>? includeSenderPublicKeys = null)
+        BrainEnvelopeReplayCache? replayCache = null)
     {
         ArgumentNullException.ThrowIfNull(signer);
-        ArgumentNullException.ThrowIfNull(keyLookup);
         ArgumentNullException.ThrowIfNull(callers);
-        ArgumentNullException.ThrowIfNull(relay);
+        ArgumentNullException.ThrowIfNull(endpoint);
         var skew = maxClockSkew ?? DefaultMaxClockSkew;
         if (skew < TimeSpan.Zero) { throw new ArgumentOutOfRangeException(nameof(maxClockSkew), skew, "Maximum clock skew cannot be negative."); }
-        _signer = signer; _keyLookup = keyLookup; _callers = callers; _relay = relay; _postRelay = postRelay;
-        _isRemote = isRemote; _localBrain = localBrain; _clock = timeProvider ?? TimeProvider.System; _maxClockSkew = skew;
+        _signer = signer;
+        _callers = callers;
+        _endpoint = endpoint;
+        _localBrain = localBrain;
+        _clock = timeProvider ?? TimeProvider.System;
+        _maxClockSkew = skew;
         var retention = skew > TimeSpan.Zero ? skew + skew : TimeSpan.FromMinutes(1);
         _replayCache = replayCache ?? new BrainEnvelopeReplayCache(retentionWindow: retention);
-        _includeSenderPublicKeys = includeSenderPublicKeys;
     }
 
     public bool IsRemote(BrainId brain)
-        => _isRemote is not null
-            ? _isRemote(brain)
-            : _localBrain is { } local && !brain.IsSystem && brain != local;
+        => _endpoint.IsRemote(brain)
+            ?? (_localBrain is { } local && !brain.IsSystem && brain != local);
 
     public Task<JsonElement?> InvokeRemoteAsync(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken = default)
         => SendAsync(target, call, oneWay: false, cancellationToken);
@@ -86,13 +68,13 @@ public sealed class SealedRelayBrainTransport : IBrainTransport
         var caller = _callers.Current ?? throw new UnauthorizedAccessException($"Remote call {call.Contract}.{call.Method} on {target}: no caller is established.");
         var person = caller.For ?? throw new UnauthorizedAccessException($"Remote call {call.Contract}.{call.Method} on {target}: caller has no person account.");
         var senderBrain = _localBrain ?? caller.Brain;
-        var recipientKeys = await _keyLookup(target.Brain, cancellationToken).ConfigureAwait(false)
+        var recipientKeys = await _endpoint.GetRecipientKeysAsync(target.Brain, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"No public keys are known for remote brain '{target.Brain.Value}'.");
         var sentAtUtc = _clock.GetUtcNow();
         var messageId = Guid.NewGuid().ToString("N");
         var requestEnvelope = await SealOutboundAsync(target, call, oneWay, caller, person, senderBrain, recipientKeys, messageId, sentAtUtc, cancellationToken).ConfigureAwait(false);
-        if (oneWay && _postRelay is not null) { await _postRelay(requestEnvelope, cancellationToken).ConfigureAwait(false); return null; }
-        var replyEnvelope = await _relay(requestEnvelope, cancellationToken).ConfigureAwait(false);
+        if (oneWay && _endpoint.SupportsOneWay) { await _endpoint.SendOneWayAsync(requestEnvelope, cancellationToken).ConfigureAwait(false); return null; }
+        var replyEnvelope = await _endpoint.SendAndWaitReplyAsync(requestEnvelope, cancellationToken).ConfigureAwait(false);
         return await UnwrapReplyAsync(replyEnvelope, target.Brain, senderBrain, messageId, recipientKeys, cancellationToken).ConfigureAwait(false);
     }
 
@@ -109,7 +91,7 @@ public sealed class SealedRelayBrainTransport : IBrainTransport
         }
         var plaintext = JsonSerializer.SerializeToUtf8Bytes(new RemoteInvocationRequest(target, call, person.Account, person.Principal, caller.Brain, oneWay, viaProvenance), BrainRelayJsonContext.Default.RemoteInvocationRequest);
         var envelope = await BrainEnvelopeSealer.SealAsync(senderBrain, target.Brain, messageId, plaintext, _signer, recipientKeys, sentAtUtc: sentAtUtc, oneWay: oneWay, ct: ct).ConfigureAwait(false);
-        return _includeSenderPublicKeys is not null && _includeSenderPublicKeys(target, call, caller)
+        return _endpoint.IncludeSenderPublicKeys(target, call, caller)
             ? envelope with { SenderPublicKeys = await _signer.GetPublicKeysAsync(senderBrain, ct).ConfigureAwait(false) } : envelope;
     }
 

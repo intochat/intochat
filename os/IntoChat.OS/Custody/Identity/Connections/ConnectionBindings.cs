@@ -5,6 +5,7 @@ using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Host.Http.OAuth;
 using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Identity.Connections;
@@ -75,7 +76,7 @@ internal static class ConnectionLogin
         if (!string.IsNullOrWhiteSpace(authMethodId)
             && connector.OAuthMethods.FirstOrDefault(m => string.Equals(m.Id, authMethodId, StringComparison.Ordinal)) is { } oauth)
         {
-            var config = services.GetService<global::Microsoft.Extensions.Configuration.IConfiguration>();
+            var config = services.GetService<IConfiguration>();
             var id = config?.IntegrationValue(oauth.IntegrationId, oauth.ClientIdField);
             var secret = config?.IntegrationValue(oauth.IntegrationId, oauth.ClientSecretField);
             if (string.IsNullOrWhiteSpace(id) || (!oauth.PublicClient && string.IsNullOrWhiteSpace(secret)))

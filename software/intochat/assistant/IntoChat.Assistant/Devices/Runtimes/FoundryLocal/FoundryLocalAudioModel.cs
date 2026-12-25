@@ -1,6 +1,7 @@
 using Microsoft.AI.Foundry.Local;
 using Microsoft.Extensions.Logging;
 using FoundryRequest = Microsoft.AI.Foundry.Local.Request;
+using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace IntoChat.Modules.Devices.Runtimes.FoundryLocal;
 
@@ -144,8 +145,8 @@ internal sealed partial class FoundryLocalAudioModel(string modelId, ILogger log
             || error.ToString().Contains("CUDA", StringComparison.OrdinalIgnoreCase)
             || error.GetType().Name.Contains("OnnxRuntimeGenAI", StringComparison.OrdinalIgnoreCase);
 
-    [LoggerMessage(Level = global::Microsoft.Extensions.Logging.LogLevel.Warning, Message = "unloading Foundry Local audio model '{Value0}'")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "unloading Foundry Local audio model '{Value0}'")]
     private static partial void Warn_unloading_Foundry_Local_audio_model(ILogger logger, Exception exception, object Value0);
-    [LoggerMessage(Level = global::Microsoft.Extensions.Logging.LogLevel.Warning, Message = "unloading CUDA Foundry Local model before CPU fallback")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "unloading CUDA Foundry Local model before CPU fallback")]
     private static partial void Warn_unloading_CUDA_Foundry_Local_model_b(ILogger logger, Exception exception);
 }

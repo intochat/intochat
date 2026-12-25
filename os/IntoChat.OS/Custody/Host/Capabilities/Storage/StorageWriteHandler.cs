@@ -14,8 +14,7 @@ public sealed class StorageWriteHandler(IStorageOwnerSource ownerSource, Storage
         ArgumentNullException.ThrowIfNull(scope);
         if (plan.DryRun) { return null; }
         var owner = _ownerSource.For(scope.Brain, scope.Origin);
-        var resultHandler = _writeResult ?? (scope.Services.GetService(typeof(StorageWriteResult)) as StorageWriteResult) ?? Awaited(scope);
-        var question = await new StorageWriteRunner(owner, resultHandler).Confirmation(plan, ct).ConfigureAwait(false);
+        var question = await new StorageWriteRunner(new HandlerWriteCallbacks(_ownerSource, scope, _writeResult)).Confirmation(plan, ct).ConfigureAwait(false);
         if (!plan.RequiresPerson && !StorageConfirmation.IsDestructive(plan, crossConnection: false)) { return null; }
         var guard = plan.Source is { } item ? await Stamp(owner, item, ct).ConfigureAwait(false) : null;
         return new OperationApproval(question, guard);
@@ -39,8 +38,7 @@ public sealed class StorageWriteHandler(IStorageOwnerSource ownerSource, Storage
         }
 
         using var authorizer = (scope.Services.GetService(typeof(IStorageWriteAuthorizer)) as IStorageWriteAuthorizer)?.BeginApproved(scope.Brain, scope.Origin);
-        var resultHandler = _writeResult ?? (scope.Services.GetService(typeof(StorageWriteResult)) as StorageWriteResult) ?? Awaited(scope);
-        var runner = new StorageWriteRunner(owner, resultHandler);
+        var runner = new StorageWriteRunner(new HandlerWriteCallbacks(_ownerSource, scope, _writeResult));
         return await runner.Run(plan, operation).ConfigureAwait(false);
     }
 
@@ -64,4 +62,15 @@ public sealed class StorageWriteHandler(IStorageOwnerSource ownerSource, Storage
 
     private static Task<OperationResult> DefaultResult(IStorage storage, OperationId id, CancellationToken ct) =>
         throw new Unsupported(null, new NotSupportedException($"Storage connection {storage.GetType().Name} has no write result handler."));
+
+    private sealed class HandlerWriteCallbacks(IStorageOwnerSource ownerSource, OperationScope scope, StorageWriteResult? writeResult) : IStorageWriteCallbacks
+    {
+        public Task<StorageMount> ResolveOwnerAsync(ItemId item, CancellationToken ct) => ownerSource.For(scope.Brain, scope.Origin)(item, ct);
+
+        public Task<OperationResult> FormatResultAsync(IStorage storage, OperationId id, CancellationToken ct)
+        {
+            var handler = writeResult ?? (scope.Services.GetService(typeof(StorageWriteResult)) as StorageWriteResult) ?? Awaited(scope);
+            return handler(storage, id, ct);
+        }
+    }
 }

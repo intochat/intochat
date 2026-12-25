@@ -19,8 +19,7 @@ public sealed class FeatureCatalog : IHostedAppTypes
     private static readonly ConcurrentDictionary<Type, SoftwareDescriptor> RegisteredDescriptors = new();
 
     private readonly Assembly[] _modules;
-    private readonly Func<string, bool>? _isNeuronTypeHosted;
-    private readonly Func<Type, bool>? _isContractHosted;
+    private readonly IHostedNeuronTypes? _hostedNeurons;
     private readonly HashSet<string> _skillOwnedScreens;
     private readonly Lazy<Loaded> _loaded;
 
@@ -28,13 +27,11 @@ public sealed class FeatureCatalog : IHostedAppTypes
 
     public FeatureCatalog(
         IEnumerable<Assembly> modules,
-        Func<string, bool>? isNeuronTypeHosted = null,
-        Func<Type, bool>? isContractHosted = null,
+        IHostedNeuronTypes? hostedNeurons = null,
         IEnumerable<string>? experienceOwnedScreens = null)
     {
         _modules = [.. (modules ?? []).Where(a => a is not null).Distinct()];
-        _isNeuronTypeHosted = isNeuronTypeHosted;
-        _isContractHosted = isContractHosted;
+        _hostedNeurons = hostedNeurons;
         _skillOwnedScreens = new(
             (experienceOwnedScreens ?? [])
                 .Where(static s => !string.IsNullOrWhiteSpace(s))
@@ -66,13 +63,11 @@ public sealed class FeatureCatalog : IHostedAppTypes
         var registered = (inventory?.ModuleAssemblies() ?? []).ToList();
         if (!registered.Contains(typeof(IntoChat.Marketplace.MarketplacePackage).Assembly)) { registered.Insert(0, typeof(IntoChat.Marketplace.MarketplacePackage).Assembly); }
         var hosted = services.GetService<IHostedNeuronTypes>();
-        Func<string, bool>? isHosted = hosted is not null ? hosted.IsHosted : null;
-        Func<Type, bool>? isContractHosted = hosted is not null ? hosted.IsContractHosted : null;
         var skillOwnedScreens = services.GetServices<BuiltInSkillRegistration>()
             .SelectMany(static reg => reg?.Bundle?.Manifest?.ScreenAppKeys ?? [])
             .Where(static key => !string.IsNullOrWhiteSpace(key))
             .Select(static key => key.Trim());
-        return new(registered, isHosted, isContractHosted, skillOwnedScreens);
+        return new(registered, hosted, skillOwnedScreens);
     }
 
     public bool IsHostLoaded(string appKey)
@@ -178,7 +173,10 @@ public sealed class FeatureCatalog : IHostedAppTypes
         }
         bundles[key] = discovered.Bundle;
         origins[key] = discovered.Origin;
-        availabilities[key] = AppAvailability.Evaluate(discovered.AppType, _isNeuronTypeHosted, _isContractHosted);
+        availabilities[key] = AppAvailability.Evaluate(
+            discovered.AppType,
+            _hostedNeurons is not null ? _hostedNeurons.IsHosted : null,
+            _hostedNeurons is not null ? _hostedNeurons.IsContractHosted : null);
     }
 
     private sealed record Loaded(
@@ -187,7 +185,7 @@ public sealed class FeatureCatalog : IHostedAppTypes
         IReadOnlyDictionary<(string Owner, string Name), AppAvailability> Availabilities);
 }
 
-public sealed class FeatureLoader(IServiceProvider plain)
+public sealed class FeatureLoader(INeuronProxies proxies)
 {
     public Task<AppSnapshot> Create(string brain, string name, SoftwareAppPackage bundle, AppOrigin origin, AppInstallReceipt installation, CancellationToken ct)
         => AppIn(brain, name).Import(bundle with { Name = name }, origin, installation).WaitAsync(ct);
@@ -210,12 +208,7 @@ public sealed class FeatureLoader(IServiceProvider plain)
     }
 
     private IApp AppIn(string brain, string name)
-    {
-        var app = IntoChat.Host.Primitives.AppRef.Of(new BrainId(brain), name);
-        return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
-            ? proxies.Get<IApp>(app.Neuron)
-            : SiloNeurons.Get<IApp>(plain, app.Neuron);
-    }
+        => proxies.Get<IApp>(IntoChat.Host.Primitives.AppRef.Of(new BrainId(brain), name).Neuron);
 }
 
 public static partial class ShippedInstall

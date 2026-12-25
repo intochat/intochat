@@ -35,8 +35,7 @@ internal static class AiProvidersSubpage
         }
 
         rows.Add(new SettingsRowModel("models:node:add", "Connect NVIDIA DGX Spark or OpenAI-compatible server",
-            "Attach vLLM, NVIDIA NIM / Riva, Ollama, or llama.cpp over LAN or Sovereign WireGuard with an optional vault-sealed Bearer key.",
-            Below: ctx => SettingsControls.InferenceNodeAddFormControl(ctx.Children, state)));
+            "Attach vLLM, NVIDIA NIM / Riva, Ollama, or llama.cpp over LAN or Sovereign WireGuard with an optional vault-sealed Bearer key.") { Below = ctx => SettingsControls.InferenceNodeAddFormControl(ctx.Children, state) });
 
         return new SettingsGroupModel("inference-nodes", "Cluster & LAN inference nodes (DGX Spark Â· vLLM Â· NIM)", rows,
             Description: "Probe discovers /v1/models (including newly fine-tuned LoRA adapters) and makes them available across Chat, Think, Embed, Hear, and Speak.");
@@ -56,8 +55,7 @@ internal static class AiProvidersSubpage
             var source = credDesc is not null ? ProviderCredentialCatalog.ResolveSource(state, credDesc) : CredentialSource.Unset;
             rows.Add(new SettingsRowModel($"models:provider:{provider.Label}", provider.Label, credDesc?.ModelsSummary,
                 Control: _ => StatusPill(isReady ? StatusKind.Done : StatusKind.Idle, provider.Status),
-                Below: credDesc is not null ? ctx => SettingsControls.ProviderKeyInlineForm(ctx.Children, state, credDesc, hasVaultKey: source == CredentialSource.Vault) : null,
-                Icon: provider.Icon));
+                Icon: provider.Icon) { Below = credDesc is not null ? ctx => SettingsControls.ProviderKeyInlineForm(ctx.Children, state, credDesc, hasVaultKey: source == CredentialSource.Vault) : null });
         }
 
         return new SettingsGroupModel("providers", "Cloud & on-device runtimes", rows,
@@ -69,8 +67,7 @@ internal static class AiProvidersSubpage
         var selectedProvider = SettingsControls.ResolveWebSearchProvider(state);
         var rows = new List<SettingsRowModel>
         {
-            new("web:provider", "Web search provider", "External pages and MCP results are fenced as untrusted content.",
-                Below: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.WebSearchProvider, "Web search provider", selectedProvider,
+            new("web:provider", "Web search provider", "External pages and MCP results are fenced as untrusted content.") { Below = ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.WebSearchProvider, "Web search provider", selectedProvider,
                 [
                     new(nameof(SearchProvider.Off), "Off"),
                     new(nameof(SearchProvider.Free), "Free (SearXNG / DuckDuckGo) â€” built-in, zero key"),
@@ -78,11 +75,11 @@ internal static class AiProvidersSubpage
                     new(nameof(SearchProvider.Brave), "Brave â€” â‰ˆ $5 / 1k"),
                     new(nameof(SearchProvider.Tavily), "Tavily â€” 1k free / month"),
                     new(nameof(SearchProvider.Native), "Chat model's own search â€” billed by the provider"),
-                ])),
+                ]) },
         };
         if (string.Equals(selectedProvider, nameof(SearchProvider.Searxng), StringComparison.OrdinalIgnoreCase))
         {
-            rows.Add(new SettingsRowModel("web:searxng-url", "SearXNG endpoint", Below: ctx => SettingsControls.SearxngUrlForm(state, ctx.App.Status, ctx.App.LastRejection)));
+            rows.Add(new SettingsRowModel("web:searxng-url", "SearXNG endpoint") { Below = ctx => SettingsControls.SearxngUrlForm(state, ctx.App.Status, ctx.App.LastRejection) });
         }
 
         return new SettingsGroupModel("web-search", "Web search", rows,
@@ -96,10 +93,10 @@ internal static class AiProvidersSubpage
         return new SettingsGroupModel("search-keys", "Search API keys", [
             new("web:brave", "Brave Search", "BRAVE_API_KEY Â· â‰ˆ $5 / 1k", Control: _ => StatusPill(brave ? StatusKind.Done : StatusKind.Idle, brave ? "Configured" : "Not set")),
             new("web:tavily", "Tavily", "TAVILY_API_KEY Â· 1k free / month", Control: _ => StatusPill(tavily ? StatusKind.Done : StatusKind.Idle, tavily ? "Configured" : "Not set")),
-            new("web:manage", "Keys & MCP", Below: _ => new ActionRowNode([
+            new("web:manage", "Keys & MCP") { Below = _ => new ActionRowNode([
                 Kit.Button("API keys & vault", new SettingsNavigate("keys"), ButtonVariant.Soft, Icons.KeyRound, "models:open-keys", small: true),
                 Kit.Button("Manage MCP servers", new SettingsNavigate("connections"), ButtonVariant.Soft, "plug", "models:open-connections", small: true),
-            ], MaxVisible: 2, AutomationName: "Keys and MCP actions")),
+            ], MaxVisible: 2, AutomationName: "Keys and MCP actions") },
         ]);
     }
 
@@ -126,8 +123,7 @@ internal static class AiProvidersSubpage
                 _ => (StatusKind.Idle, "Not set"),
             };
             return new SettingsRowModel($"keys:{provider.SecretName}", provider.DisplayName, provider.ModelsSummary,
-                Control: _ => StatusPill(kind, label),
-                Below: ctx => SettingsControls.ProviderKeyInlineForm(ctx.Children, state, provider, hasVaultKey: source == CredentialSource.Vault));
+                Control: _ => StatusPill(kind, label)) { Below = ctx => SettingsControls.ProviderKeyInlineForm(ctx.Children, state, provider, hasVaultKey: source == CredentialSource.Vault) };
         }),
     ];
 

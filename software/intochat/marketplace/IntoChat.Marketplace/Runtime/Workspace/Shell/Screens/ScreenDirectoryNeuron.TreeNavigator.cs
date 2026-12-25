@@ -1,50 +1,44 @@
 using System.Text.Json.Nodes;
 using IntoChat.Confirmation;
-using IntoChat.Units;
 using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Units;
 using IntoChat.UI.Protocol.Views;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.UI.Protocol.Screens;
 
-internal sealed partial class ScreenTreeNavigator(
-    Func<NeuronId, IScreen> resolveScreen,
-    Func<string, IApprovals> resolveApprovals,
-    Func<string, IConfirmations> resolveInbox,
-    IScreenTargetResolver? targetResolver,
-    ILogger? log)
+internal sealed partial class ScreenDirectoryNeuron
 {
     private const int MaxChildDepth = 4;
-    internal static readonly JsonElement EmptyObject = ParseElement("{}");
 
-    public async Task<JsonElement> InlineChildrenAsync(JsonElement view)
+    private async Task<JsonElement> InlineChildrenAsync(JsonElement view)
     {
         if (!view.GetRawText().Contains("\"" + NeuronRef.ChildKind + "\"", StringComparison.Ordinal)) { return view; }
         var root = JsonNode.Parse(view.GetRawText());
         if (root is null) { return view; }
         await InlineAsync(root, "", 0);
-        return ParseElement(root.ToJsonString());
+        return ScreenTreeHelpers.ParseElement(root.ToJsonString());
     }
 
-    public async Task<(NeuronId Id, PublishedView View)?> TopScreenAsync(
+    private async Task<(NeuronId Id, PublishedView View)?> TopScreenAsync(
         string brainId, string appId, string normalizedApp, string kind, CancellationToken ct = default)
     {
-        if (!BrainId.IsValid(brainId)) { return null; }
+        if (!DigitalBrain.BrainId.IsValid(brainId)) { return null; }
         foreach (var id in await ScreenViewResolver.ScreenCandidatesAsync(new BrainId(brainId), appId, normalizedApp, kind, targetResolver, ct))
         {
             try
             {
-                if (await resolveScreen(id).Read() is { } view) { return (id, view); }
+                if (await ResolveNeuron<IScreen>(id).Read() is { } view) { return (id, view); }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                if (log is not null) { WarnCouldNotReadScreen(log, ex, id); }
+                if (logger is not null) { WarnCouldNotReadScreen(logger, ex, id); }
             }
         }
         return null;
     }
 
-    public async Task<(string Path, PublishedView View, string Key)> NodeViewAsync(NeuronId screen, PublishedView top, string key)
+    private async Task<(string Path, PublishedView View, string Key)> NodeViewAsync(NeuronId screen, PublishedView top, string key)
     {
         var path = "";
         var view = top;
@@ -54,35 +48,17 @@ internal sealed partial class ScreenTreeNavigator(
             var segment = rest[..slash];
             if (FindChild(view.View, segment) is null) { break; }
             path = path.Length == 0 ? segment : path + "/" + segment;
-            view = await resolveScreen(screen).ReadChild(path) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownChild);
+            view = await ResolveNeuron<IScreen>(screen).ReadChild(path) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownChild);
             rest = rest[(slash + 1)..];
         }
         return (path, view, rest);
     }
 
-    public static string Through(string path, Command command)
-    {
-        if (path.Length == 0) { return command.Target; }
-        if (ViewValidation.ToSelf(command)) { return path; }
-        return path + "/" + (command.Target.StartsWith("./", StringComparison.Ordinal) ? command.Target[2..] : command.Target);
-    }
-
-    public static bool IsIntent(JsonElement node)
-        => !HasObject(node, "command") && !HasObject(node, "onSubmit") && !HasObject(node, "close")
-            && (HasObject(node, "intent") || (node.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "intent"));
-
-    public static ScreenNodeItem[] ExtractNodes(JsonElement? root) => ScreenApprovalExtractor.ExtractNodes(root);
-
-    public Task<ScreenApprovalItem[]> ExtractApprovalsAsync(string brain, string appId, JsonElement? root)
-        => ScreenApprovalExtractor.ExtractApprovalsAsync(resolveApprovals, resolveInbox, log, brain, appId, root);
-
-    public static string FormatTitle(string appId) => ScreenApprovalExtractor.FormatTitle(appId);
-
-    private static JsonElement ParseElement(string json)
-    {
-        using var doc = JsonDocument.Parse(json);
-        return doc.RootElement.Clone();
-    }
+    private Task<ScreenApprovalItem[]> ExtractApprovalsAsync(string brain, string appId, JsonElement? root)
+        => ScreenApprovalExtractor.ExtractApprovalsAsync(
+            b => ResolveNeuron<IApprovals>(IApprovals.Key(b)),
+            b => ResolveNeuron<IConfirmations>(IConfirmations.Key(b)),
+            logger, brain, appId, root);
 
     private async Task InlineAsync(JsonNode node, string prefix, int depth)
     {
@@ -107,7 +83,7 @@ internal sealed partial class ScreenTreeNavigator(
     {
         try
         {
-            if (await resolveScreen(child.Id).Read() is not { } childView || !childView.View.TryGetProperty("root", out var childRoot)) { return; }
+            if (await ResolveNeuron<IScreen>(child.Id).Read() is not { } childView || !childView.View.TryGetProperty("root", out var childRoot)) { return; }
             var path = prefix + child.Key + "/";
             var inlined = JsonNode.Parse(childRoot.GetRawText())!.AsObject();
             PrefixKeys(inlined, path);
@@ -118,7 +94,7 @@ internal sealed partial class ScreenTreeNavigator(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            if (log is not null) { WarnChildReadFailed(log, ex); }
+            if (logger is not null) { WarnChildReadFailed(logger, ex); }
         }
     }
 
@@ -144,8 +120,6 @@ internal sealed partial class ScreenTreeNavigator(
             && id.Key.LastIndexOf('/') is var slash and > 0
                 ? (id.Key[(slash + 1)..], id)
                 : null;
-
-    private static bool HasObject(JsonElement node, string name) => node.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object;
 
     private static NeuronId? FindChild(JsonElement view, string childKey)
     {

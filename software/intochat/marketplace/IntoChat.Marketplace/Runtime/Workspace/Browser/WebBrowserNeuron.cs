@@ -10,7 +10,7 @@ namespace IntoChat.UI.Protocol.WebBrowser;
 
 internal interface IWebBrowserGrain : IWebBrowser, IWebBrowserConnector, IGrainWithStringKey;
 
-[GrainType(UIVocabulary.WebBrowserType), global::Orleans.Concurrency.Reentrant]
+[GrainType(UIVocabulary.WebBrowserType), Reentrant]
 internal sealed partial class WebBrowserNeuron(
     [PersistentState("web-browser", "brain-state")] IPersistentState<WebBrowserState> state,
     ILogger<WebBrowserNeuron> logger)

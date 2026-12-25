@@ -7,7 +7,8 @@ namespace IntoChat.Modules.RelateDb;
 [Neuron(IRelateGraphRead.TypeName, Stateless = true)]
 internal sealed class RelateGraphReadNeuron(
     NeuronId id,
-    IServiceProvider services,
+    IContractBridgeResolver? contractBridge = null,
+    INeuronProxies? proxies = null,
     ICallerAmbient? callerAmbient = null) : IRelateGraphRead
 {
     internal static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(10);
@@ -27,7 +28,20 @@ internal sealed class RelateGraphReadNeuron(
     }
 
     private IRelateGraph Primary
-        => ContractGrainBridge.Resolve<IRelateGraph>(services, new NeuronId(Id.Brain, IRelateGraph.TypeName, IRelateGraph.DefaultKey));
+    {
+        get
+        {
+            var target = new NeuronId(Id.Brain, IRelateGraph.TypeName, IRelateGraph.DefaultKey);
+            if (contractBridge is not null && contractBridge.TryResolve<IRelateGraph>(target, out var resolved) && resolved is not null)
+            {
+                return resolved;
+            }
+
+            return proxies is not null
+                ? proxies.Get<IRelateGraph>(target)
+                : throw new InvalidOperationException($"No contract bridge or neuron proxy is registered for '{typeof(IRelateGraph).FullName}' ({target}).");
+        }
+    }
 
     private void RequireSameBrain()
     {

@@ -2,39 +2,25 @@ using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Kernel;
-using IntoChat.UI.Protocol;
 using IntoChat.Modules.Identity.Accounts;
-using Microsoft.Extensions.DependencyInjection;
+using IntoChat.UI.Protocol;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;
 
-internal sealed partial class AppSandboxDeployer(
-    IServiceProvider? services,
-    ILogger<AppNeuron> logger,
-    TimeProvider clock,
-    Func<AppState> readState,
-    Func<string> appName,
-    Func<string> brainId,
-    Func<string> fullKey,
-    Func<bool> isOwnerInPerson)
+internal sealed partial class App
 {
-    private CallerAuthority? Edge => services?.GetService<CallerAuthority>();
-
-    internal AppPackage? TryExtractPackage(AppState state)
-        => TryExtractPackage(appName(), state, logger);
-
-    internal static AppPackage? TryExtractPackage(string name, AppState state, ILogger? logger = null)
+    internal static AppPackage? TryExtractPackage(string name, AppState state, ILogger? log = null)
         => AppPackageExtensions.TryFromFiles(
             name, state.Version, state.Files, state.Manifest?.Title,
-            state.Manifest?.Description, state.Publisher ?? state.Origin?.Publisher, logger);
+            state.Manifest?.Description, state.Publisher ?? state.Origin?.Publisher, log);
 
-    internal async Task DeployPackageAsync(AppPackage package, CancellationToken cancellationToken)
+    private async Task DeployPackageAsync(AppPackage package, CancellationToken cancellationToken)
     {
-        var compiler = services?.GetService<IBehaviorScriptCompiler>();
-        var bridge = services?.GetService<ISandboxRuntimeBridge>();
+        var compiler = ports?.ScriptCompiler;
+        var bridge = ports?.SandboxBridge;
         if (compiler is null || bridge is null) { return; }
-        var name = appName();
+        var name = Name();
         var compiled = await compiler.CompilePackageAsync(package, cancellationToken).ConfigureAwait(true);
         if (!compiled.Succeeded)
         {
@@ -42,14 +28,14 @@ internal sealed partial class AppSandboxDeployer(
         }
         var compiledPackage = compiled.EnrichedPackage ?? package;
         await EnsureAppViewGrantAsync(cancellationToken).ConfigureAwait(true);
-        var settingsJson = JsonSerializer.Serialize(readState().Settings, WorkspaceJsonContext.Default.DictionaryStringString);
+        var settingsJson = JsonSerializer.Serialize(State.Settings, WorkspaceJsonContext.Default.DictionaryStringString);
         var deployment = await bridge.DeployPackageAsync(
-            brainId(), compiledPackage, compiled.AssemblyBytes, null, settingsJson, cancellationToken).ConfigureAwait(true);
+            BrainId(), compiledPackage, compiled.AssemblyBytes, null, settingsJson, cancellationToken).ConfigureAwait(true);
         if (!deployment.Succeeded)
         {
             throw new InvalidOperationException(deployment.Error ?? $"Sandbox failed to deploy '{name}'.");
         }
-        var appRefKey = IntoChat.Host.Primitives.AppRef.Of(new BrainId(brainId()), name).Key;
+        var appRefKey = IntoChat.Host.Primitives.AppRef.Of(new BrainId(BrainId()), name).Key;
         AppSignalDispatchBarrier.RegisterDeployedSignals(
             appRefKey,
             [
@@ -60,19 +46,12 @@ internal sealed partial class AppSandboxDeployer(
             ]);
     }
 
-    internal async Task EnsureAppViewGrantAsync(CancellationToken cancellationToken)
+    private async Task EnsureAppViewGrantAsync(CancellationToken cancellationToken)
     {
-        if (services?.GetService<IIdentityClient>() is not { } identityClient)
-        {
-            return;
-        }
-
-        var brain = brainId();
-        var name = appName();
-        if (string.IsNullOrWhiteSpace(brain) || string.IsNullOrWhiteSpace(name))
-        {
-            return;
-        }
+        if (ports?.IdentityClient is not { } identityClient) { return; }
+        var brain = BrainId();
+        var name = Name();
+        if (string.IsNullOrWhiteSpace(brain) || string.IsNullOrWhiteSpace(name)) { return; }
 
         var caller = Edge?.Current;
         if (caller is null
@@ -85,23 +64,11 @@ internal sealed partial class AppSandboxDeployer(
         }
 
         var brainScope = new BrainId(brain);
-        if (!string.Equals(caller.Brain.Value, brain, StringComparison.Ordinal)
-            && caller.Actor is not Actor.Kernel)
-        {
-            return;
-        }
+        if (!string.Equals(caller.Brain.Value, brain, StringComparison.Ordinal) && caller.Actor is not Actor.Kernel) { return; }
+        if (caller.Actor is Actor.Person && !caller.IsPersonInPerson(brainScope) && !caller.IsOwnerPresent) { return; }
+        if (caller.Actor is not (Actor.Person or Actor.Agent or Actor.Kernel or Actor.Module)) { return; }
 
-        if (caller.Actor is Actor.Person && !caller.IsPersonInPerson(brainScope) && !caller.IsOwnerPresent)
-        {
-            return;
-        }
-
-        if (caller.Actor is not (Actor.Person or Actor.Agent or Actor.Kernel or Actor.Module))
-        {
-            return;
-        }
-
-        var appKey = CanonicalAppKey(brainScope, name, fullKey());
+        var appKey = CanonicalAppKey(brainScope, name, Key);
         var target = $"{UIVocabulary.ViewType}/{brain}/apps/{name}/*";
         var grant = Grant.Tuple($"brain:{brain}", AppPrincipal.Id(appKey), target, GrantRelations.Run);
 
@@ -111,9 +78,7 @@ internal sealed partial class AppSandboxDeployer(
             return;
         }
 
-        var owner = services.GetService<IIdentity>() is { } directory
-            ? await directory.OwnerOfBrain(brain, cancellationToken).ConfigureAwait(true)
-            : null;
+        var owner = ports.Identity is { } directory ? await directory.OwnerOfBrain(brain, cancellationToken).ConfigureAwait(true) : null;
         if (caller.Actor is Actor.Person or Actor.Agent)
         {
             if (owner is null
@@ -130,25 +95,23 @@ internal sealed partial class AppSandboxDeployer(
         await identityClient.GrantAsOwner(brain, grant).WaitAsync(cancellationToken).ConfigureAwait(true);
     }
 
-    internal async Task RecordFeatureAsync()
+    private async Task RecordFeatureAsync()
     {
-        var current = readState();
-        var brain = brainId();
-        if (services?.GetService<IKernel>() is not { } kernel || current.Manifest is null || brain.Length == 0) { return; }
-        var feature = new Feature(appName(), current.Version, current.Origin?.Publisher ?? brain);
+        var brain = BrainId();
+        if (ports?.Kernel is not { } kernel || State.Manifest is null || brain.Length == 0) { return; }
+        var feature = new Feature(Name(), State.Version, State.Origin?.Publisher ?? brain);
         await kernel.LoadFeature(brain, feature, []).ConfigureAwait(true);
     }
 
-    internal async Task EnsureAppPrincipalAsync()
+    private async Task EnsureAppPrincipalAsync()
     {
-        var current = readState();
-        if (services?.GetService<IIdentity>() is not { } directory || current.Manifest is not { } manifest || !isOwnerInPerson()) { return; }
-        var brain = brainId();
+        if (ports?.Identity is not { } directory || State.Manifest is not { } manifest || !IsOwnerInPerson()) { return; }
+        var brain = BrainId();
         try
         {
             var account = await directory.OwnerOfBrain(brain).ConfigureAwait(true);
             if (account is null) { return; }
-            var principalId = AppPrincipal.Id(CanonicalAppKey(new BrainId(brain), appName(), fullKey()));
+            var principalId = AppPrincipal.Id(CanonicalAppKey(new BrainId(brain), Name(), Key));
             if (await directory.Membership(brain, principalId).ConfigureAwait(true) is { Role: MemberRole.App }) { return; }
             using (Edge?.EnterInProcess())
             {
@@ -169,11 +132,11 @@ internal sealed partial class AppSandboxDeployer(
         }
     }
 
-    internal async Task RemoveAppPrincipalAsync()
+    private async Task RemoveAppPrincipalAsync()
     {
-        if (services?.GetService<IIdentity>() is not { } directory || !isOwnerInPerson()) { return; }
-        var brain = brainId();
-        var principal = AppPrincipal.Id(CanonicalAppKey(new BrainId(brain), appName(), fullKey()));
+        if (ports?.Identity is not { } directory || !IsOwnerInPerson()) { return; }
+        var brain = BrainId();
+        var principal = AppPrincipal.Id(CanonicalAppKey(new BrainId(brain), Name(), Key));
         try
         {
             var account = await directory.OwnerOfBrain(brain).ConfigureAwait(true);
@@ -186,24 +149,20 @@ internal sealed partial class AppSandboxDeployer(
         }
     }
 
-    internal void VerifyCompiledProgramType(
-        IHostedAppTypes? hostedAppTypes,
-        Func<AppState, Dictionary<string, string>, AppSnapshot> describe,
-        bool allowRetiredShipped)
+    private void VerifyCompiledProgramType(bool allowRetiredShipped)
     {
-        var current = readState();
-        if (!current.Settings.TryGetValue(AppTrust.CompiledTypeSetting, out var typeName) || string.IsNullOrWhiteSpace(typeName))
+        if (!State.Settings.TryGetValue(AppTrust.CompiledTypeSetting, out var typeName) || string.IsNullOrWhiteSpace(typeName))
         {
             return;
         }
-        var hosted = hostedAppTypes ?? services?.GetService<IHostedAppTypes>();
-        var name = appName();
-        var isUneditedShipped = BuiltInSoftware.Is(describe(current, []), name);
+        var hosted = ports?.HostedAppTypes;
+        var name = Name();
+        var isUneditedShipped = BuiltInSoftware.Is(Describe(State, []), name);
         if (hosted is not null && isUneditedShipped && hosted.IsHostLoaded(name)) { return; }
-        if (!string.IsNullOrWhiteSpace(typeName) && IntoChat.Modules.AI.Agents.Tools.ScreenOperationsCatalog.IsRegisteredScreenType(typeName)) { return; }
+        if (IntoChat.Modules.AI.Agents.Tools.ScreenOperationsCatalog.IsRegisteredScreenType(typeName)) { return; }
         if (allowRetiredShipped && isUneditedShipped && hosted is not null && !hosted.IsHostLoaded(name) && !BuiltInSoftware.Roots.Contains(name))
         {
-            logger.LogInformation("Skipping restore of retired shipped app {App}; compiled type '{Type}' is no longer hosted.", fullKey(), typeName);
+            logger.LogInformation("Skipping restore of retired shipped app {App}; compiled type '{Type}' is no longer hosted.", Key, typeName);
             return;
         }
         throw new InvalidOperationException($"Compiled app type '{typeName}' could not be resolved.");

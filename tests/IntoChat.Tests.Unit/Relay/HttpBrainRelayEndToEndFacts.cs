@@ -44,7 +44,7 @@ public sealed class HttpBrainRelayEndToEndFacts
         var receiver = CreateReceiver(aliceBrain, aliceKeys, directory, aliceOS);
 
         RingZeroTestHarness? bobOSRef = null;
-        var transport = new SealedRelayBrainTransport(bobBrain, bobKeys, b => directory.GetValueOrDefault(b), new DelegatingCallerAmbient(() => bobOSRef!.Callers), bobClient.SendAndWaitReplyAsync);
+        var transport = TestRelayFactory.CreateTransport(bobBrain, bobKeys, b => directory.GetValueOrDefault(b), new DelegatingCallerAmbient(() => bobOSRef!.Callers), bobClient.SendAndWaitReplyAsync);
         await using var bobOS = RingZeroTestHarness.Create(services: new SingleServiceProvider(typeof(IBrainTransport), transport));
         bobOSRef = bobOS;
 
@@ -59,7 +59,7 @@ public sealed class HttpBrainRelayEndToEndFacts
         BrainKeyPair aliceKeys,
         Dictionary<BrainId, BrainPublicKeys> directory,
         RingZeroTestHarness aliceOS) =>
-        new(
+        TestRelayFactory.CreateReceiver(
             aliceBrain,
             aliceKeys,
             brain => directory.TryGetValue(brain, out var keys) ? keys : null,

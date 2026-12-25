@@ -13,11 +13,12 @@ internal static class JoinCallInviteOperations
         string conversationId,
         TimeSpan ttl,
         BrainId resolvedHost,
-        CancellationToken ct)
+        CancellationToken ct,
+        TimeProvider? clock = null)
     {
         var randomHex = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
         var code = CallInviteCode.Format(resolvedHost.Value, callId, randomHex);
-        var expiresAt = DateTimeOffset.UtcNow.Add(ttl <= TimeSpan.Zero ? TimeSpan.FromHours(2) : ttl);
+        var expiresAt = (clock ?? TimeProvider.System).GetUtcNow().Add(ttl <= TimeSpan.Zero ? TimeSpan.FromHours(2) : ttl);
         var invite = await rooms.IssueInviteAsync(resolvedHost, callId, conversationId, code, expiresAt, ct).ConfigureAwait(false);
         return new CallInviteTicket(callId.Value, invite.Code, JoinPathFor(configuration, invite.Code), invite.ExpiresAtUtc);
     }
@@ -25,11 +26,11 @@ internal static class JoinCallInviteOperations
     internal static async Task<RoomJoinToken?> JoinByInviteAsync(
         ICallRoomRepository rooms, ICallTransport transport, IInoCallAgentHost? agentHost, string inviteCode, string displayName,
         ParticipantId? authenticatedParticipantId, Func<BrainId, CallId, string, bool, CancellationToken, Task<AgentDispatchResult>> joinInoAgentAsync,
-        Func<ParticipantId?, BrainId, CancellationToken, Task> syncGuestArchiveAsync, CancellationToken ct)
+        Func<ParticipantId?, BrainId, CancellationToken, Task> syncGuestArchiveAsync, CancellationToken ct, TimeProvider? clock = null)
     {
         if (string.IsNullOrWhiteSpace(inviteCode)) { return null; }
         var trimmed = inviteCode.Trim();
-        var existing = await rooms.FindByInviteCodeAsync(trimmed, DateTimeOffset.UtcNow, ct).ConfigureAwait(false);
+        var existing = await rooms.FindByInviteCodeAsync(trimmed, (clock ?? TimeProvider.System).GetUtcNow(), ct).ConfigureAwait(false);
         if (existing is null) { return null; }
 
         var participantId = authenticatedParticipantId ?? ParticipantId.From($"guest-{Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant()}");

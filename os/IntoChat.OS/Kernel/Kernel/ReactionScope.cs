@@ -5,19 +5,18 @@ internal sealed class ReactionScope : IDisposable
     private static readonly AsyncLocal<ReactionScope?> Current = new();
     private readonly NeuronId _subscriber;
     private readonly Func<long?, CursorMove?> _move;
-    private readonly Action? _carried;
     private readonly ReactionScope? _outer;
     private bool _closed;
 
+    public Action? CarriedCallback { get; init; }
     public long? Version { get; private set; }
     public bool Carried { get; private set; }
 
-    private ReactionScope(NeuronId subscriber, Func<long?, CursorMove?> move, long? version, Action? carried, ReactionScope? outer)
+    private ReactionScope(NeuronId subscriber, Func<long?, CursorMove?> move, long? version, ReactionScope? outer)
     {
         _subscriber = subscriber;
         _move = move;
         Version = version;
-        _carried = carried;
         _outer = outer;
     }
 
@@ -25,7 +24,7 @@ internal sealed class ReactionScope : IDisposable
 
     public static ReactionScope Open(NeuronId subscriber, Func<long?, CursorMove?> move, long? version, Action? carried = null)
     {
-        var scope = new ReactionScope(subscriber, move, version, carried, Current.Value);
+        var scope = new ReactionScope(subscriber, move, version, Current.Value) { CarriedCallback = carried };
         Current.Value = scope;
         return scope;
     }
@@ -41,7 +40,7 @@ internal sealed class ReactionScope : IDisposable
     {
         Version = version;
         Carried = true;
-        _carried?.Invoke();
+        CarriedCallback?.Invoke();
     }
 
     public void Dispose()

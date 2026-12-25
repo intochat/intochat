@@ -9,49 +9,38 @@ internal sealed class CodeBook : ICodeBook
 {
     private static readonly BrainId SystemBrain = new(ICodeKey.Key[..ICodeKey.Key.IndexOf('/')]);
 
-    private readonly IServiceProvider _services;
-    private readonly Func<IServiceProvider, ICodeKey> _key;
-    private readonly Func<IServiceProvider, string, ICodeIndex> _index;
+    private readonly INeuronProxies _proxies;
+    private readonly CallerAuthority? _edge;
 
     public CodeBook(IServiceProvider services)
         : this(
-            services,
-            static sp => SiloNeurons.Get<ICodeKey>(sp, ICodeKey.Key),
-            static (sp, hash) => SiloNeurons.Get<ICodeIndex>(sp, ICodeIndex.Key(hash)))
+            (services ?? throw new ArgumentNullException(nameof(services))).GetRequiredService<INeuronProxies>(),
+            services.GetService<CallerAuthority>())
     {
     }
 
-    internal CodeBook(
-        IServiceProvider services,
-        Func<IServiceProvider, ICodeKey> key,
-        Func<IServiceProvider, string, ICodeIndex> index)
+    internal CodeBook(INeuronProxies proxies, CallerAuthority? edge = null)
     {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(key);
-        ArgumentNullException.ThrowIfNull(index);
-        _services = services;
-        _key = key;
-        _index = index;
+        _proxies = proxies ?? throw new ArgumentNullException(nameof(proxies));
+        _edge = edge;
     }
 
     public async Task<string> Bind(Code code, CodePurpose purpose, BrainId brain, string reference, DateTimeOffset expiresAt)
     {
-        var edge = _services.GetService<CallerAuthority>();
-        using (edge?.Enter(edge.Module(IdentityModule.Id, SystemBrain)))
+        using (_edge?.Enter(_edge.Module(IdentityModule.Id, SystemBrain)))
         {
-            var key = await _key(_services).Get().ConfigureAwait(false);
+            var key = await _proxies.Get<ICodeKey>(ICodeKey.Key).Get().ConfigureAwait(false);
             var hash = code.Hash(key);
-            await _index(_services, hash).Bind(purpose, brain.Value, reference, expiresAt).ConfigureAwait(false);
+            await _proxies.Get<ICodeIndex>(ICodeIndex.Key(hash)).Bind(purpose, brain.Value, reference, expiresAt).ConfigureAwait(false);
             return hash;
         }
     }
 
     public async Task<string> HashOf(Code code)
     {
-        var edge = _services.GetService<CallerAuthority>();
-        using (edge?.Enter(edge.Module(IdentityModule.Id, SystemBrain)))
+        using (_edge?.Enter(_edge.Module(IdentityModule.Id, SystemBrain)))
         {
-            var key = await _key(_services).Get().ConfigureAwait(false);
+            var key = await _proxies.Get<ICodeKey>(ICodeKey.Key).Get().ConfigureAwait(false);
             return code.Hash(key);
         }
     }
@@ -59,30 +48,27 @@ internal sealed class CodeBook : ICodeBook
     public async Task<CodeTarget?> Find(CodePurpose purpose, string hash)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hash);
-        var edge = _services.GetService<CallerAuthority>();
-        using (edge?.Enter(edge.Module(IdentityModule.Id, SystemBrain)))
+        using (_edge?.Enter(_edge.Module(IdentityModule.Id, SystemBrain)))
         {
-            return await _index(_services, hash).Resolve(purpose).ConfigureAwait(false);
+            return await _proxies.Get<ICodeIndex>(ICodeIndex.Key(hash)).Resolve(purpose).ConfigureAwait(false);
         }
     }
 
     public async Task<CodeTarget?> Lookup(CodePurpose purpose, string hash)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hash);
-        var edge = _services.GetService<CallerAuthority>();
-        using (edge?.Enter(edge.Module(IdentityModule.Id, SystemBrain)))
+        using (_edge?.Enter(_edge.Module(IdentityModule.Id, SystemBrain)))
         {
-            return await _index(_services, hash).Lookup(purpose).ConfigureAwait(false);
+            return await _proxies.Get<ICodeIndex>(ICodeIndex.Key(hash)).Lookup(purpose).ConfigureAwait(false);
         }
     }
 
     public async Task Spend(string hash)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hash);
-        var edge = _services.GetService<CallerAuthority>();
-        using (edge?.Enter(edge.Module(IdentityModule.Id, SystemBrain)))
+        using (_edge?.Enter(_edge.Module(IdentityModule.Id, SystemBrain)))
         {
-            await _index(_services, hash).Spend().ConfigureAwait(false);
+            await _proxies.Get<ICodeIndex>(ICodeIndex.Key(hash)).Spend().ConfigureAwait(false);
         }
     }
 }

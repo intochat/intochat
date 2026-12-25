@@ -5,16 +5,9 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.Apps;
 
-internal sealed class AppSlotBindingService(
-    IEnumerable<IAppStorageHook> storageHooks,
-    ILogger<AppNeuron> logger,
-    Func<AppState> readState,
-    Func<string> brainId,
-    Func<string> fullKey,
-    Func<IConnectionRequests?> connectionCatalog,
-    Func<CancellationToken, Task<Dictionary<string, string>>> readConnections)
+internal sealed partial class App
 {
-    public async Task<(Dictionary<string, string>? Canonical, string? Refusal)> ResolveAsync(
+    private async Task<(Dictionary<string, string>? Canonical, string? Refusal)> ResolveSlotsAsync(
         SoftwareScreenSpec manifest, IReadOnlyDictionary<string, string> requested, CancellationToken ct)
     {
         var canonical = new Dictionary<string, string>(requested.Count, StringComparer.Ordinal);
@@ -45,7 +38,7 @@ internal sealed class AppSlotBindingService(
         if (!loaded) { cached = await TryLoadCatalogAsync(ct).ConfigureAwait(true); loaded = true; }
         if (ConnectionKeys.TryParse(target, out var parsed))
         {
-            if (!string.Equals(parsed.BrainId, brainId(), StringComparison.Ordinal))
+            if (!string.Equals(parsed.BrainId, BrainId(), StringComparison.Ordinal))
             {
                 return (null, $"Connection '{target}' does not belong to this brain.", cached, loaded);
             }
@@ -61,7 +54,7 @@ internal sealed class AppSlotBindingService(
         }
         if (!string.IsNullOrWhiteSpace(slot.Connector))
         {
-            return (ConnectionKeys.For(brainId(), slot.Connector, target), null, cached, loaded);
+            return (ConnectionKeys.For(BrainId(), slot.Connector, target), null, cached, loaded);
         }
         return (null, $"Choose a {slot.Binds} connection for {slot.Name} using its canonical connection key.", cached, loaded);
     }
@@ -88,37 +81,34 @@ internal sealed class AppSlotBindingService(
 
     private async Task<ConnectionSummary[]?> TryLoadCatalogAsync(CancellationToken ct)
     {
-        if (connectionCatalog() is not { } catalog) { return null; }
+        if (ConnectionCatalog is not { } catalog) { return null; }
         try { return await catalog.ListConnections().WaitAsync(ct).ConfigureAwait(true); }
         catch (Exception error) when (error is InvalidOperationException or BindingException)
         {
-            logger.LogDebug(error, "Connection catalog unavailable while validating slot bindings for app {App}.", fullKey());
+            logger.LogDebug(error, "Connection catalog unavailable while validating slot bindings for app {App}.", Key);
             return null;
         }
     }
 
-    public async Task RequireRebindableAsync(IReadOnlyDictionary<string, string> requested, CancellationToken ct)
+    private async Task RequireSlotsRebindableAsync(IReadOnlyDictionary<string, string> requested, CancellationToken ct)
     {
-        var bound = await readConnections(ct).ConfigureAwait(true);
+        var bound = await Connections(ct).ConfigureAwait(true);
         foreach (var (slot, id) in requested)
         {
             if (bound.TryGetValue(slot, out var current) && string.Equals(current, id, StringComparison.Ordinal)) { continue; }
             foreach (var hook in storageHooks)
             {
-                await hook.RequireRebindable(readState().BrainScopeId ?? string.Empty, fullKey(), slot, ct).ConfigureAwait(true);
+                await hook.RequireRebindable(State.BrainScopeId ?? string.Empty, Key, slot, ct).ConfigureAwait(true);
             }
         }
     }
 
-    public static async Task<string?> EnsureUniqueAgentHandleAsync(
-        IServiceProvider? services, string brainId, string selfName, string? handle)
+    private async Task<string?> EnsureUniqueAgentHandleAsync(string? handle)
     {
         if (string.IsNullOrWhiteSpace(handle)) { return null; }
-        if (services?.GetService(typeof(IntoChat.Neurons.INeuronProxies)) is not IntoChat.Neurons.INeuronProxies proxies
-            || services?.GetService(typeof(IntoChat.Kernel.IBrainObserver)) is not IntoChat.Kernel.IBrainObserver observer)
-        { return null; }
+        if (ports?.NeuronProxies is not { } proxies || ports.BrainObserver is not { } observer) { return null; }
         var normalized = AppAgentHandle.Normalize(handle);
-        var others = await InstalledApps.Read(proxies, observer, brainId, CancellationToken.None, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { selfName }).ConfigureAwait(true);
+        var others = await InstalledApps.Read(proxies, observer, BrainId(), CancellationToken.None, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Name() }).ConfigureAwait(true);
         foreach (var (otherName, snapshot) in others)
         {
             if (snapshot.Manifest?.Agent?.Handle is { Length: > 0 } existing && AppAgentHandle.TryNormalize(existing, out var otherNorm, out _)

@@ -123,12 +123,12 @@ public sealed class SandboxCollaboratorsFacts
             options,
             tokens,
             services,
-            (brainId, signalName, payloadJson, _) =>
-            {
-                forwardedSignals.Add((brainId, signalName, payloadJson));
-                return Task.CompletedTask;
-            },
-            static (brainId, appKey) => $"{brainId}/app/{appKey}",
+            new StubSandboxCallbackHost(
+                (brainId, signalName, payloadJson, _) =>
+                {
+                    forwardedSignals.Add((brainId, signalName, payloadJson));
+                    return Task.CompletedTask;
+                }),
             NullLogger.Instance);
 
         var validToken = tokens.Issue("brain-1", "app-1");
@@ -218,10 +218,10 @@ public sealed class SandboxCollaboratorsFacts
             options,
             tokens,
             services,
-            static (_, _, _, _) => Task.CompletedTask,
-            static (brainId, appKey) => $"{brainId}/app/{appKey}",
-            NullLogger.Instance,
-            remoteCallbackClientFactory: () => new HttpClient(blockingHandler, disposeHandler: false));
+            new StubSandboxCallbackHost(
+                static (_, _, _, _) => Task.CompletedTask,
+                () => new HttpClient(blockingHandler, disposeHandler: false)),
+            NullLogger.Instance);
 
         var regId = proxy.RegisterForRemoteJob(
             "brain-1/app/app-1",
@@ -262,5 +262,17 @@ public sealed class SandboxCollaboratorsFacts
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => sendAsync(request, cancellationToken);
+    }
+
+    private sealed class StubSandboxCallbackHost(
+        Func<string, string, string, CancellationToken, Task> forwardSignalAsync,
+        Func<HttpClient>? remoteCallbackClientFactory = null) : ISandboxCallbackHost
+    {
+        public Task ForwardSignalAsync(string brainId, string signalName, string payloadJson, CancellationToken cancellationToken)
+            => forwardSignalAsync(brainId, signalName, payloadJson, cancellationToken);
+
+        public string CreateDeploymentKey(string brainId, string appKey) => $"{brainId}/app/{appKey}";
+
+        public HttpClient? CreateRemoteCallbackClient() => remoteCallbackClientFactory?.Invoke();
     }
 }

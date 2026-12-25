@@ -3,12 +3,17 @@ using System.Net.WebSockets;
 
 namespace IntoChat.Invocation;
 
+internal interface IBrainRelayStreamHooks
+{
+    ValueTask AuthorizeAsync(HttpRequestMessage request, CancellationToken ct);
+    Task<bool> PollOnceAsync(BrainEnvelopeReceiver receiver, CancellationToken ct);
+}
+
 internal sealed class BrainRelayWebSocketStream(
     string basePrefix,
-    Func<HttpRequestMessage, CancellationToken, ValueTask>? authorize,
+    IBrainRelayStreamHooks hooks,
     TimeProvider timeProvider,
-    BrainRelayClientOptions options,
-    Func<BrainEnvelopeReceiver, CancellationToken, Task<bool>> pollOnceAsync)
+    BrainRelayClientOptions options)
 {
     private const string StreamPath = "/circle/v1/brains/stream";
 
@@ -139,9 +144,8 @@ internal sealed class BrainRelayWebSocketStream(
             await options.AuthorizeWebSocketAsync(httpStreamUri, headers, ct).ConfigureAwait(false);
             return headers;
         }
-        if (authorize is null) { return headers; }
         using var probe = new HttpRequestMessage(HttpMethod.Get, httpStreamUri);
-        await authorize(probe, ct).ConfigureAwait(false);
+        await hooks.AuthorizeAsync(probe, ct).ConfigureAwait(false);
         if (probe.Headers.Authorization is not null) { headers["Authorization"] = probe.Headers.Authorization.ToString(); }
         foreach (var header in probe.Headers)
         {
@@ -186,7 +190,7 @@ internal sealed class BrainRelayWebSocketStream(
         {
             try
             {
-                var delivered = await pollOnceAsync(receiver, ct).ConfigureAwait(false);
+                var delivered = await hooks.PollOnceAsync(receiver, ct).ConfigureAwait(false);
                 errors = 0;
                 if (!delivered && timeProvider.GetUtcNow() < deadline)
                 {

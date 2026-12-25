@@ -8,15 +8,21 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Voice;
 
+internal interface ITalkToolSessionCallbacks
+{
+    Task SendEventAsync(TalkEvent ev, CancellationToken ct);
+    Task<string> ExecuteBrainTurnAsync(string request, CancellationToken ct, Func<TalkTool, CancellationToken, Task> onTool);
+    bool AllowPrivateOwnerTools(string? speakerId) => true;
+    Task<(bool Allowed, string? DenialReason)> AuthorizeLocalToolAsync(string toolName, bool isPrivate, CancellationToken ct)
+        => Task.FromResult<(bool, string?)>((true, null));
+}
+
 internal sealed partial class TalkToolDispatcher(
-    Func<TalkEvent, CancellationToken, Task> sendEvent,
+    ITalkToolSessionCallbacks callbacks,
     IRealtimeClientSession session,
-    Func<string, CancellationToken, Func<TalkTool, CancellationToken, Task>, Task<string>> executeBrainTurn,
     ILogger? logger,
     int maxBrainTurnCalls = TalkToolDispatcher.MaxBrainTurnCallsPerSession,
-    IReadOnlyDictionary<string, AIFunction>? curatedTools = null,
-    Func<string?, bool>? allowPrivateOwnerTools = null,
-    Func<string, bool, CancellationToken, Task<(bool Allowed, string? DenialReason)>>? authorizeLocalTool = null)
+    IReadOnlyDictionary<string, AIFunction>? curatedTools = null)
 {
     internal const string BrainTurnToolName = "run_brain_turn";
     internal const int MaxBrainTurnCallsPerSession = 24;
@@ -109,7 +115,7 @@ internal sealed partial class TalkToolDispatcher(
             }
 
             executedAny = true;
-            await sendEvent(new TalkState("thinking"), sessionCt).ConfigureAwait(false);
+            await callbacks.SendEventAsync(new TalkState("thinking"), sessionCt).ConfigureAwait(false);
             var resultText = await ExecuteSingleCallAsync(call, peekHeard, markDelegated, ct, sessionCt, peekSpeaker).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             await session.SendAsync(new CreateConversationItemRealtimeClientMessage(new RealtimeConversationItem([new FunctionResultContent(callId, resultText)])), ct).ConfigureAwait(false);
@@ -143,15 +149,12 @@ internal sealed partial class TalkToolDispatcher(
         FunctionCallContent call, Func<string?> peekHeard, Action markDelegated,
         CancellationToken ct, CancellationToken sessionCt, Func<string?>? peekSpeaker)
     {
-        if (allowPrivateOwnerTools is not null && !allowPrivateOwnerTools(peekSpeaker?.Invoke()))
+        if (!callbacks.AllowPrivateOwnerTools(peekSpeaker?.Invoke()))
         {
             return "Private owner memory and brain tools are disabled while multiple people or guests are in the call.";
         }
-        if (authorizeLocalTool is not null)
-        {
-            var (allowed, denialReason) = await authorizeLocalTool(call.Name, RequiresPersonApproval(call), ct).ConfigureAwait(false);
-            if (!allowed) { return denialReason ?? "Denied locally by brain capability policy."; }
-        }
+        var (allowed, denialReason) = await callbacks.AuthorizeLocalToolAsync(call.Name, RequiresPersonApproval(call), ct).ConfigureAwait(false);
+        if (!allowed) { return denialReason ?? "Denied locally by brain capability policy."; }
         if (!string.Equals(call.Name, BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
         {
             return await ExecuteCuratedCallAsync(call, markDelegated, ct).ConfigureAwait(false);
@@ -162,7 +165,7 @@ internal sealed partial class TalkToolDispatcher(
         try
         {
             markDelegated();
-            return await executeBrainTurn(request, ct, (tool, token) => { token.ThrowIfCancellationRequested(); return sendEvent(tool, sessionCt); }).ConfigureAwait(false);
+            return await callbacks.ExecuteBrainTurnAsync(request, ct, (tool, token) => { token.ThrowIfCancellationRequested(); return callbacks.SendEventAsync(tool, sessionCt); }).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception error) { if (logger is not null) { WarnBrainTurnFailed(logger, error); } return "I could not complete that action right now."; }

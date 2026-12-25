@@ -14,7 +14,7 @@ public sealed record Grant
     public required GrantMode Mode { get; init; } = GrantMode.Always;
     public required string WorkspaceId { get; init; } = "";
     public string? ConversationId { get; init; }
-    public DateTimeOffset GrantedAt { get; init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset GrantedAt { get; init; } = TimeProvider.System.GetUtcNow();
     public bool Revoked { get; init; }
     public string? TargetNeuronKey { get; init; }
     public string Id { get; init; } = Guid.NewGuid().ToString("N");

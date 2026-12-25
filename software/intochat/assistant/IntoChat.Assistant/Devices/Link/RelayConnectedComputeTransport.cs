@@ -65,7 +65,7 @@ internal sealed class RelayConnectedComputeTransport(
         BrainId brainId,
         ConnectedComputeNode node,
         ComputeLane<TRequest, TResponse> lane,
-        ComputeLaneStream<TRequest, TResponse> stream,
+        IComputeLaneStream<TRequest, TResponse> stream,
         TRequest request,
         RemoteSynapseCall call,
         TimeSpan budget,

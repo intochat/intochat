@@ -4,18 +4,18 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.AI.Conversations;
 
-public readonly record struct ChatThreadHandle(IServiceProvider? Services, NeuronId Id)
+public readonly record struct ChatThreadHandle(INeuronProxies? Proxies, NeuronId Id)
 {
     public string ThreadKey => Id.Key;
 
-    public static ChatThreadHandle For(IServiceProvider? services, BrainId brain, ConversationId conversation)
-        => new(services, new NeuronId(brain, IConversation.TypeName, conversation.Value));
+    public static ChatThreadHandle For(INeuronProxies? proxies, BrainId brain, ConversationId conversation)
+        => new(proxies, new NeuronId(brain, IConversation.TypeName, conversation.Value));
 
-    public static ChatThreadHandle For(IServiceProvider? services, BrainId brain, string threadKey)
-        => new(services, new NeuronId(brain, IConversation.TypeName, threadKey));
+    public static ChatThreadHandle For(INeuronProxies? proxies, BrainId brain, string threadKey)
+        => new(proxies, new NeuronId(brain, IConversation.TypeName, threadKey));
 
     private IConversation? TryProxy()
-        => Services?.GetService<INeuronProxies>()?.Get<IConversation>(Id);
+        => Proxies?.Get<IConversation>(Id);
 
     public async Task<ChatThreadPageDto?> ReadAsync(long? since = null, CancellationToken ct = default)
         => TryProxy() is { } proxy

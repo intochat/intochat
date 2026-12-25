@@ -104,21 +104,27 @@ internal static class TablesSlot
 {
     public const string Name = AppTablesSlot.Name;
 
+    public static Task<string?> BoundConnection(INeuronProxies proxies, TableOwner owner)
+    {
+        ArgumentNullException.ThrowIfNull(proxies);
+        return new AppTablesSlot(proxies).BoundConnection(owner);
+    }
+
     public static Task<string?> BoundConnection(IServiceProvider services, TableOwner owner)
     {
         ArgumentNullException.ThrowIfNull(services);
-        return new AppTablesSlot(services).BoundConnection(owner);
+        return new AppTablesSlot(services.GetRequiredService<INeuronProxies>()).BoundConnection(owner);
     }
 }
 
-internal sealed class AppTablesSlot(IServiceProvider services)
+internal sealed class AppTablesSlot(INeuronProxies proxies)
 {
     public const string Name = "tables";
 
     public async Task<string?> BoundConnection(TableOwner owner)
     {
         if (!TryResolveApp(owner, out var brain, out var componentAlias)) { return null; }
-        var installs = GetNeuron<IInstalls>(new NeuronId(brain, "synapse.installs", "default"));
+        var installs = proxies.Get<IInstalls>(new NeuronId(brain, "synapse.installs", "default"));
         var record = await installs.Describe(componentAlias, CancellationToken.None).ConfigureAwait(false);
         if (record is null) { return null; }
         if (record?.Bindings is { Count: > 0 } bindings
@@ -129,9 +135,6 @@ internal sealed class AppTablesSlot(IServiceProvider services)
         }
         return null;
     }
-
-    private T GetNeuron<T>(NeuronId id) where T : class
-        => services.GetService<INeuronProxies>() is { } proxies ? proxies.Get<T>(id) : SiloNeurons.Get<T>(services, id);
 
     private static bool TryResolveApp(TableOwner owner, out BrainId brain, out string componentAlias)
     {

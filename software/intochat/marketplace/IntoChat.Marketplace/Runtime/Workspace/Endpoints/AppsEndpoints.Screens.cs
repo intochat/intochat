@@ -220,7 +220,7 @@ internal static partial class AppsEndpoints
 
     private static async Task SendScreenSignalAsync(IScreen screen, string signal, string operation, string input, JsonElement? args, ILogger? logger, CancellationToken ct)
     {
-        if (!AppNeuron.IsParameterlessOpen(operation, input))
+        if (!IntoChat.Modules.Apps.App.IsParameterlessOpen(operation, input))
         {
             await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false);
             return;

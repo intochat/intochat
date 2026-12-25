@@ -59,13 +59,13 @@ internal sealed class WorkspaceSection : ISettingsSection
     {
         var rows = new List<SettingsRowModel>
         {
-            new("team:actions", "Invitations & codes", Below: _ => new ActionRowNode([
+            new("team:actions", "Invitations & codes") { Below = _ => new ActionRowNode([
                 Kit.Button("Create 24-hour invite code", new SettingsMintFriendCode(), ButtonVariant.Primary, "key-round", "team:mint-code", small: true),
                 Kit.Button("Invite teammate", new SettingsNavigate("team", "", "invite"), ButtonVariant.Soft, "user-plus", "team:invite", small: true),
                 Kit.Button("Inspect owner grants", new SettingsNavigate("team", "owner"), ButtonVariant.Soft, "shield-check", "team:owner-grants", small: true),
-            ], MaxVisible: 3, AutomationName: "Team invitation actions")),
-            new("team:handle-lookup", "Look up @handle", Below: _ => SettingsControls.FriendHandleForm()),
-            new("team:redeem-code", "Enter invite code", Below: _ => SettingsControls.FriendRedeemForm()),
+            ], MaxVisible: 3, AutomationName: "Team invitation actions") },
+            new("team:handle-lookup", "Look up @handle") { Below = _ => SettingsControls.FriendHandleForm() },
+            new("team:redeem-code", "Enter invite code") { Below = _ => SettingsControls.FriendRedeemForm() },
         };
         if (!string.IsNullOrWhiteSpace(state.ActiveFriendCode))
         {
@@ -89,7 +89,7 @@ internal sealed class WorkspaceSection : ISettingsSection
         {
             var actions = roster.Select(static f => (Node)Kit.Button(string.IsNullOrWhiteSpace(f.Name) ? $"Manage @{f.Account.Value}" : $"Manage {f.Name}",
                 new SettingsNavigate("team", f.Account.Value), ButtonVariant.Soft, "user", $"team:person:{f.Account.Value}", small: true)).ToArray();
-            rows.Add(new("team:manage-friends", "Manage friends", Below: _ => new ActionRowNode(actions, MaxVisible: 3, AutomationName: "Manage friends")));
+            rows.Add(new("team:manage-friends", "Manage friends") { Below = _ => new ActionRowNode(actions, MaxVisible: 3, AutomationName: "Manage friends") });
         }
 
         return rows;
@@ -115,11 +115,14 @@ internal sealed class WorkspaceSection : ISettingsSection
         if (!isOwner)
         {
             groups.Add(new("person-permissions", "Permissions", [
-                new($"team:perms:{subPage}", "Friend access", Below: _ => new ActionRowNode([
-                    Kit.Button(canReadFiles ? "Revoke Files Read" : "Allow Files Read", new SettingsSetFriendPermission(subPage, "files.read", !canReadFiles), ButtonVariant.Soft, "folder", $"team:perm-files:{subPage}", small: true),
-                    Kit.Button(canUseRooms ? "Revoke Room Apps Edit" : "Allow Room Apps Edit", new SettingsSetFriendPermission(subPage, "rooms.edit", !canUseRooms), ButtonVariant.Soft, "check-square", $"team:perm-rooms:{subPage}", small: true),
-                    Kit.Button("Unfriend", new SettingsUnfriend(subPage), ButtonVariant.DangerSecondary, Icons.Trash2, $"team:unfriend:{subPage}", small: true),
-                ], MaxVisible: 3, AutomationName: "Friend permission actions")),
+                new($"team:perms:{subPage}", "Friend access")
+                {
+                    Below = _ => new ActionRowNode([
+                        Kit.Button(canReadFiles ? "Revoke Files Read" : "Allow Files Read", new SettingsSetFriendPermission(subPage, "files.read", !canReadFiles), ButtonVariant.Soft, "folder", $"team:perm-files:{subPage}", small: true),
+                        Kit.Button(canUseRooms ? "Revoke Room Apps Edit" : "Allow Room Apps Edit", new SettingsSetFriendPermission(subPage, "rooms.edit", !canUseRooms), ButtonVariant.Soft, "check-square", $"team:perm-rooms:{subPage}", small: true),
+                        Kit.Button("Unfriend", new SettingsUnfriend(subPage), ButtonVariant.DangerSecondary, Icons.Trash2, $"team:unfriend:{subPage}", small: true),
+                    ], MaxVisible: 3, AutomationName: "Friend permission actions"),
+                },
             ]));
         }
 

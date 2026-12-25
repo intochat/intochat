@@ -63,16 +63,12 @@ public static class BrainRelayTransportHosting
 
         return new SealedRelayBrainTransport(
             sp.GetRequiredService<IBrainKeySigner>(),
-            sp.GetRequiredService<IBrainKeyDirectory>().GetPinnedKeysAsync,
             callers,
-            (envelope, ct) => DeliverAsync(directMesh, relayProvider, envelope, waitForReply: true, ct).AsTask(),
-            async (envelope, ct) => _ = await DeliverAsync(directMesh, relayProvider, envelope, waitForReply: false, ct).ConfigureAwait(false),
-            brain => IsRemoteBrain(brain, directMesh, relayProvider, localBrain, callers),
+            new KernelBrainRelayEndpoint(sp.GetRequiredService<IBrainKeyDirectory>(), directMesh, relayProvider, localBrain, callers),
             localBrain,
             sp.GetService<TimeProvider>() ?? TimeProvider.System,
             skew,
-            sp.GetRequiredService<BrainEnvelopeReplayCache>(),
-            IsFriendHandshakeCall);
+            sp.GetRequiredService<BrainEnvelopeReplayCache>());
     }
 
     private static async ValueTask<BrainEnvelope> DeliverAsync(
@@ -118,18 +114,55 @@ public static class BrainRelayTransportHosting
         BrainId? localBrain = !string.IsNullOrWhiteSpace(opts.LocalBrainId) ? new BrainId(opts.LocalBrainId) : null;
 
         return new BrainEnvelopeReceiver(
-            brain => !brain.IsSystem && (localBrain is null || brain == localBrain.Value),
             sp.GetRequiredService<IBrainKeySigner>(),
-            relayDirectory is not null ? relayDirectory.GetPinnedKeysForAsync : (_, sender, ct) => directory.GetPinnedKeysAsync(sender, ct),
+            new KernelBrainEnvelopeTrustVerifier(localBrain, directory, relayDirectory),
             sp.GetRequiredService<CallerAuthority>(),
-            (target, call, ct) => ContractBridgeRuntimeInvoker.InvokeLocalAsync(sp, target, call, ct),
-            (target, call) => ContractBridgeRuntimeInvoker.InvokeLocalAsync(sp, target, call, CancellationToken.None),
+            new KernelBrainEnvelopeDispatcher(sp),
             sp.GetService<TimeProvider>() ?? TimeProvider.System,
             skew,
-            relayDirectory is not null ? relayDirectory.VerifyCallerAccountForAsync : static (_, _, _, _) => ValueTask.FromResult(false),
-            sp.GetRequiredService<BrainEnvelopeReplayCache>(),
-            verifyViaOffer: null,
-            allowUnpinnedHandshake: IsAllowedUnpinnedFriendHandshake);
+            sp.GetRequiredService<BrainEnvelopeReplayCache>());
+    }
+
+    private sealed class KernelBrainRelayEndpoint(
+        IBrainKeyDirectory keyDirectory,
+        IDirectBrainEnvelopeTransport? directMesh,
+        BrainRelayClientProvider relayProvider,
+        BrainId? localBrain,
+        ICallerAmbient callers) : IBrainRelayEndpoint
+    {
+        public bool SupportsOneWay => true;
+        public ValueTask<BrainPublicKeys?> GetRecipientKeysAsync(BrainId targetBrain, CancellationToken ct)
+            => keyDirectory.GetPinnedKeysAsync(targetBrain, ct);
+        public Task<BrainEnvelope> SendAndWaitReplyAsync(BrainEnvelope envelope, CancellationToken ct)
+            => DeliverAsync(directMesh, relayProvider, envelope, waitForReply: true, ct).AsTask();
+        public async Task SendOneWayAsync(BrainEnvelope envelope, CancellationToken ct)
+            => _ = await DeliverAsync(directMesh, relayProvider, envelope, waitForReply: false, ct).ConfigureAwait(false);
+        public bool? IsRemote(BrainId brain) => IsRemoteBrain(brain, directMesh, relayProvider, localBrain, callers);
+        public bool IncludeSenderPublicKeys(NeuronId target, RuntimeInvocation call, Caller caller)
+            => IsFriendHandshakeCall(target, call, caller);
+    }
+
+    private sealed class KernelBrainEnvelopeTrustVerifier(
+        BrainId? localBrain,
+        IBrainKeyDirectory directory,
+        BrainRelayKeyDirectory? relayDirectory) : IBrainEnvelopeTrustVerifier
+    {
+        public bool SupportsUnpinnedHandshake => true;
+        public bool IsLocalBrain(BrainId brain) => !brain.IsSystem && (localBrain is null || brain == localBrain.Value);
+        public ValueTask<BrainPublicKeys?> GetSenderKeysAsync(BrainId recipient, BrainId sender, CancellationToken ct)
+            => relayDirectory is not null ? relayDirectory.GetPinnedKeysForAsync(recipient, sender, ct) : directory.GetPinnedKeysAsync(sender, ct);
+        public ValueTask<bool> VerifyCallerAccountAsync(BrainId recipient, BrainId sender, string accountId, CancellationToken ct)
+            => relayDirectory is not null ? relayDirectory.VerifyCallerAccountForAsync(recipient, sender, accountId, ct) : ValueTask.FromResult(false);
+        public bool AllowUnpinnedHandshake(BrainEnvelope envelope, RemoteInvocationRequest request, BrainPublicKeys senderKeys)
+            => IsAllowedUnpinnedFriendHandshake(envelope, request, senderKeys);
+    }
+
+    private sealed class KernelBrainEnvelopeDispatcher(IServiceProvider sp) : IBrainEnvelopeDispatcher
+    {
+        public Task<JsonElement?> InvokeAsync(NeuronId target, RuntimeInvocation call, CancellationToken ct)
+            => ContractBridgeRuntimeInvoker.InvokeLocalAsync(sp, target, call, ct);
+        public Task PostAsync(NeuronId target, RuntimeInvocation call)
+            => ContractBridgeRuntimeInvoker.InvokeLocalAsync(sp, target, call, CancellationToken.None);
     }
 
     internal static bool IsFriendHandshakeCall(NeuronId target, RuntimeInvocation call, Caller caller)

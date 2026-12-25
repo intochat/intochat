@@ -197,11 +197,11 @@ public sealed partial class ModelsSettingsDomain
     private async Task<IReadOnlyDictionary<string, bool>> InspectSecretStatusesAsync(SettingsTurn turn)
     {
         HashSet<string> configured = new(StringComparer.Ordinal);
-        if (services is not null && turn.BrainId is { Value.Length: > 0 } brain)
+        if (neuronProxies is not null && turn.BrainId is { Value.Length: > 0 } brain)
         {
             try
             {
-                var secrets = await SiloNeurons.Get<IVault>(services, IVault.ForBrain(brain.Value)).List();
+                var secrets = await neuronProxies.Get<IVault>(IVault.ForBrain(brain.Value)).List();
                 foreach (var secret in secrets)
                 {
                     if (secret.Name.StartsWith("provider:", StringComparison.Ordinal))

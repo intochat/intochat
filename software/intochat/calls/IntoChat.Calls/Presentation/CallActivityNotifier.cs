@@ -26,7 +26,7 @@ internal static class CallActivityNotifier
         {
             var convKey = CallTargetResolver.NormalizeConversationKey(canonicalConversationId, hostBrain.Value);
             using var hostScope = await EnterHostScopeAsync(hostBrain, services).ConfigureAwait(false);
-            await ChatThreadHandle.For(services, hostBrain, convKey)
+            await ChatThreadHandle.For(brains, hostBrain, convKey)
                 .NotifyCallActivityAsync(roomId, active, videoEnabled, hostBrain: callHost)
                 .ConfigureAwait(false);
         }

@@ -4,6 +4,12 @@ using System.Text;
 
 namespace IntoChat.Host.Custody;
 
+public interface IRootKeyProtector
+{
+    byte[] Protect(byte[] plaintext);
+    byte[] Unprotect(byte[] ciphertext);
+}
+
 public sealed class DpapiRootKeyStore : IRootKeyStore
 {
     public const string KeyFileName = "dpapi-master.key";
@@ -12,24 +18,19 @@ public sealed class DpapiRootKeyStore : IRootKeyStore
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("IntoChat.OS.Host.Custody.DpapiUserMasterKey.v1");
 
     private readonly string _keyFilePath;
-    private readonly Func<byte[], byte[]> _protect;
-    private readonly Func<byte[], byte[]> _unprotect;
+    private readonly IRootKeyProtector _protector;
     private readonly Lock _gate = new();
     private byte[]? _cached;
 
     [SupportedOSPlatform("windows")]
     public DpapiRootKeyStore(string? directory = null)
-        : this(directory, SealCurrentUserDpapi, OpenCurrentUserDpapi)
+        : this(directory, WindowsDpapiRootKeyProtector.Instance)
     {
     }
 
-    public DpapiRootKeyStore(
-        string? directory,
-        Func<byte[], byte[]> protect,
-        Func<byte[], byte[]> unprotect)
+    public DpapiRootKeyStore(string? directory, IRootKeyProtector protector)
     {
-        _protect = protect ?? throw new ArgumentNullException(nameof(protect));
-        _unprotect = unprotect ?? throw new ArgumentNullException(nameof(unprotect));
+        _protector = protector ?? throw new ArgumentNullException(nameof(protector));
         var resolvedDir = string.IsNullOrWhiteSpace(directory) ? FileRootKeyStore.DefaultDirectory() : Path.GetFullPath(directory);
         _keyFilePath = Path.Combine(resolvedDir, KeyFileName);
     }
@@ -57,7 +58,7 @@ public sealed class DpapiRootKeyStore : IRootKeyStore
                 _ = System.IO.Directory.CreateDirectory(dir);
             }
 
-            var sealedBytes = _protect(created);
+            var sealedBytes = _protector.Protect(created);
             _ = AtomicKeyFile.WriteOwnerOnly(_keyFilePath, sealedBytes, applyWindowsAcl: true, useUnixLink: false);
             CryptographicOperations.ZeroMemory(created);
             return ReadAndCacheLocked();
@@ -66,7 +67,7 @@ public sealed class DpapiRootKeyStore : IRootKeyStore
 
     private byte[] ReadAndCacheLocked()
     {
-        var plain = _unprotect(File.ReadAllBytes(_keyFilePath));
+        var plain = _protector.Unprotect(File.ReadAllBytes(_keyFilePath));
         if (plain.Length != RootKeyBytes)
         {
             CryptographicOperations.ZeroMemory(plain);
@@ -78,10 +79,10 @@ public sealed class DpapiRootKeyStore : IRootKeyStore
     }
 
     [SupportedOSPlatform("windows")]
-    private static byte[] SealCurrentUserDpapi(byte[] plaintext)
-        => ProtectedData.Protect(plaintext, Entropy, DataProtectionScope.CurrentUser);
-
-    [SupportedOSPlatform("windows")]
-    private static byte[] OpenCurrentUserDpapi(byte[] ciphertext)
-        => ProtectedData.Unprotect(ciphertext, Entropy, DataProtectionScope.CurrentUser);
+    private sealed class WindowsDpapiRootKeyProtector : IRootKeyProtector
+    {
+        public static readonly WindowsDpapiRootKeyProtector Instance = new();
+        public byte[] Protect(byte[] plaintext) => ProtectedData.Protect(plaintext, Entropy, DataProtectionScope.CurrentUser);
+        public byte[] Unprotect(byte[] ciphertext) => ProtectedData.Unprotect(ciphertext, Entropy, DataProtectionScope.CurrentUser);
+    }
 }

@@ -127,7 +127,8 @@ public sealed record SoftwareSkillPackage(
         SoftwareFeatureFile[]? featureFiles = null,
         SoftwareOwnerRule[]? ownerRules = null,
         string[]? screenAppKeys = null,
-        string[]? requiredContracts = null)
+        string[]? requiredContracts = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentException.ThrowIfNullOrWhiteSpace(publisher);
@@ -142,6 +143,7 @@ public sealed record SoftwareSkillPackage(
         var cleanFeatures = featureFiles ?? [];
         var cleanRules = ownerRules;
         var taggedPack = pack with { SourceTag = normalizedId };
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
         var draftManifest = new SoftwareSkillManifest(
             normalizedId,
             cleanPublisher,
@@ -158,7 +160,7 @@ public sealed record SoftwareSkillPackage(
             FeatureCount: cleanFeatures.Length,
             TotalSizeBytes: 0L,
             Sha256: string.Empty,
-            PublishedAt: DateTimeOffset.UtcNow,
+            PublishedAt: now,
             ScreenAppKeys: screenAppKeys is { Length: > 0 } ? screenAppKeys : null,
             OwnerRuleCount: cleanRules?.Length ?? 0);
         var digest = ComputeDigest(draftManifest, [], [], taggedPack, cleanScripts, cleanFeatures, cleanRules);
@@ -169,7 +171,7 @@ public sealed record SoftwareSkillPackage(
             taggedPack,
             cleanScripts,
             cleanFeatures,
-            new EvalCertificate(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, cleanFeatures.Length, cleanFeatures.Length, DateTimeOffset.UtcNow, string.Empty, string.Empty),
+            new EvalCertificate(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, cleanFeatures.Length, cleanFeatures.Length, now, string.Empty, string.Empty),
             string.Empty,
             digest,
             cleanRules);

@@ -1,21 +1,25 @@
 ﻿using IntoChat.Access;
 using IntoChat.Host.Modules;
 using IntoChat.Host.Orleans;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Postgres.Tables;
 
-internal sealed class TableStorageHook(IServiceProvider services)
+internal sealed class TableStorageHook(
+    INeuronProxies proxies,
+    CallerAuthority? callerAuthority = null,
+    IReadOnlyList<ModuleStatus>? moduleStatuses = null)
 {
     private bool IsPostgresActive
-        => services.GetService<IReadOnlyList<ModuleStatus>>() is not { } statuses
-            || statuses.Any(status => status.Module.Name == "postgres" && status.State == ModuleState.Active);
+        => moduleStatuses is null
+            || moduleStatuses.Any(status => status.Module.Name == "postgres" && status.State == ModuleState.Active);
 
     private ITableIndex Index(string brainId, string appKey)
-        => SiloNeurons.Get<ITableIndex>(services, new TableOwner(brainId, appKey).Key);
+        => proxies.Get<ITableIndex>(new TableOwner(brainId, appKey).Key);
 
     private IDisposable? EnterKernelAuthority(string brainId)
-        => services.GetService<CallerAuthority>()?.EnterKernel(new BrainId(brainId));
+        => callerAuthority?.EnterKernel(new BrainId(brainId));
 
     public async Task OnRetired(string brainId, string appKey, CancellationToken cancellationToken)
     {

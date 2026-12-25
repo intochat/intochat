@@ -106,8 +106,7 @@ internal static partial class SettingsControls
         return new SettingsRowModel("models:install:custom-drawer", "Custom Ollama / GGUF ID",
             "Install any arbitrary Ollama tag or GGUF model ID.",
             Control: _ => Kit.Button(toggleLabel, new SettingsSetVariable(CustomModelDrawerVariable, nextValue), ButtonVariant.Soft, "chevron-down", "models:install:custom-toggle", small: true),
-            Below: isOpen ? _ => InstallModelForm(state) : null,
-            Tag: "Advanced");
+            Tag: "Advanced") { Below = isOpen ? _ => InstallModelForm(state) : null };
     }
 
     public static Node ModelCatalogCardActions(ModelCard card, Fit fit, InstallState installState)

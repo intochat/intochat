@@ -50,7 +50,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
         IConnectionSecretBinder? secretBinder = null,
         IReadOnlyList<ConnectorDefinition>? connectorDefinitions = null,
         MachineId? machineId = null,
-        IServiceProvider? services = null,
+        INeuronProxies? neuronProxies = null,
         ISecretVaultPort? secretVaultPort = null,
         ILogger<SettingsApp>? logger = null,
         IHostHardwareStatusPort? hostHardwarePort = null,
@@ -59,7 +59,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
             new InMemoryPersistentState<SettingsAppState>(),
             preferenceStore, configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent,
             engineeringConsent, openBrowser, brainOwners, connectionCommands, deviceFlow, secretBinder,
-            connectorDefinitions, machineId, services, secretVaultPort, logger, hostHardwarePort, meshSettingsPort)
+            connectorDefinitions, machineId, neuronProxies, secretVaultPort, logger, hostHardwarePort, meshSettingsPort)
     {
     }
 
@@ -80,7 +80,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
         IConnectionSecretBinder? secretBinder = null,
         IReadOnlyList<ConnectorDefinition>? connectorDefinitions = null,
         MachineId? machineId = null,
-        IServiceProvider? services = null,
+        INeuronProxies? neuronProxies = null,
         ISecretVaultPort? secretVaultPort = null,
         ILogger<SettingsApp>? logger = null,
         IHostHardwareStatusPort? hostHardwarePort = null,
@@ -92,7 +92,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
             new AppearanceDomain(preferenceStore),
             new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser, hostHardwarePort, meshSettingsPort),
             new ConnectionsSettingsDomain(connectionCommands, deviceFlow, secretBinder, connectorDefinitions),
-            new ModelsSettingsDomain(machineId, services, secretVaultPort, configuration, secretBinder),
+            new ModelsSettingsDomain(machineId, neuronProxies, secretVaultPort, configuration, secretBinder),
             new WorkspaceSettingsDomain(),
             new AppsSettingsDomain(),
             hostHardwarePort);
@@ -130,11 +130,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
     public View Render() => PreviewView(State);
     private SettingsHost Sections { get; } = SettingsHost.Default;
     private SettingsTurn Turn => new(Caller, Clock, Brain, ResolveBrainId(), Log);
-    private SettingsChildren ChildBuilders => new(
-        static (key, label, isOn, cmd, enabled) => new Toggle(key, label, isOn, cmd ?? Sends(new SettingsSetToggle(key, isOn)), enabled),
-        static (key, label, selectedId, options, cmd, enabled) => new Select(key, label, selectedId, options, cmd ?? Sends(new SettingsSelect(key)), enabled),
-        SettingsControls.RenderForm,
-        static (key, label, isOn, cmd, enabled) => new CheckBox(key, label, isOn, cmd ?? Sends(new SettingsSetToggle(key, isOn)), enabled));
+    private SettingsChildren ChildBuilders => new(Sends);
 
     protected override Task OnActivate(CancellationToken cancellationToken)
         => base.OnActivate(cancellationToken);

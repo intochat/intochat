@@ -24,8 +24,7 @@ internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
     private readonly IBrainObserver? _brains;
     private readonly ILogger _logger;
     private readonly IReadOnlyList<IMcpConnectionSeedProvider> _seedProviders;
-    private readonly Func<NeuronId, IMcpToolConnection> _resolveToolConnection;
-    private readonly Func<NeuronId, IConnection> _resolveConnection;
+    private readonly INeuronProxies? _neuronProxies;
     private readonly TimeSpan _retryBackoff;
     private readonly Lock _lock = new();
     private CancellationTokenSource? _cts;
@@ -41,7 +40,7 @@ internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
         IBrainObserver? brains = null,
         ILogger<McpServersBootstrap>? logger = null,
         IEnumerable<IMcpConnectionSeedProvider>? seedProviders = null)
-        : this(services, options, lifetime, brains, logger, seedProviders, null, null, null) { }
+        : this(services, options, lifetime, brains, logger, seedProviders, null, null) { }
 
     internal McpServersBootstrap(
         IServiceProvider services,
@@ -50,8 +49,7 @@ internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
         IBrainObserver? brains,
         ILogger<McpServersBootstrap>? logger = null,
         IEnumerable<IMcpConnectionSeedProvider>? seedProviders = null,
-        Func<NeuronId, IMcpToolConnection>? resolveToolConnection = null,
-        Func<NeuronId, IConnection>? resolveConnection = null,
+        INeuronProxies? neuronProxies = null,
         TimeSpan? retryBackoff = null)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -62,10 +60,15 @@ internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
         _brains = brains;
         _logger = (ILogger?)logger ?? NullLogger<McpServersBootstrap>.Instance;
         _seedProviders = seedProviders?.ToArray() ?? [];
-        _resolveToolConnection = resolveToolConnection ?? (id => SiloNeurons.Get<IMcpToolConnection>(services, id));
-        _resolveConnection = resolveConnection ?? (id => SiloNeurons.Get<IConnection>(services, id));
+        _neuronProxies = neuronProxies;
         _retryBackoff = retryBackoff ?? DefaultBackoff;
     }
+
+    private IMcpToolConnection ResolveToolConnection(NeuronId id)
+        => _neuronProxies?.Get<IMcpToolConnection>(id) ?? SiloNeurons.Get<IMcpToolConnection>(_services, id);
+
+    private IConnection ResolveConnection(NeuronId id)
+        => _neuronProxies?.Get<IConnection>(id) ?? SiloNeurons.Get<IConnection>(_services, id);
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -167,7 +170,7 @@ internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
         }
         if (brainIds.Contains(IntoChatOSNames.DefaultOwnerBrainId, StringComparer.Ordinal))
         {
-            anyPending |= await McpServerSeeder.ApplyOwnerSeedsAsync(_services, _seedProviders, _resolveToolConnection, _resolveConnection, new BrainId(IntoChatOSNames.DefaultOwnerBrainId), seeded, _logger, cancellationToken).ConfigureAwait(false);
+            anyPending |= await McpServerSeeder.ApplyOwnerSeedsAsync(_services, _seedProviders, ResolveToolConnection, ResolveConnection, new BrainId(IntoChatOSNames.DefaultOwnerBrainId), seeded, _logger, cancellationToken).ConfigureAwait(false);
         }
         return !anyPending;
     }
@@ -202,7 +205,7 @@ internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
     {
         var edge = _services.GetService<CallerAuthority>();
         using var edgeScope = edge?.Enter(edge.Module(McpHosting.ManifestName, brain));
-        var server = _resolveToolConnection(IMcpToolConnection.NeuronIdOf(brain, name));
+        var server = ResolveToolConnection(IMcpToolConnection.NeuronIdOf(brain, name));
         var state = await server.ReadState(cancellationToken).ConfigureAwait(false);
         if (!serverOptions.Enabled) { if (state.Connected) { await server.DisconnectServer(cancellationToken).ConfigureAwait(false); } return; }
         var title = string.IsNullOrWhiteSpace(serverOptions.Title) ? name : serverOptions.Title.Trim();

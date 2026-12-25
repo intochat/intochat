@@ -1,14 +1,12 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Requests;
-using IntoChat.Confirmation;
 using IntoChat.Host.Kernel;
 using IntoChat.Host.Primitives;
+using IntoChat.Marketplace;
 using IntoChat.Modules.Apps.Rules;
 using IntoChat.Modules.Apps.Signals;
 using IntoChat.Units;
-using IntoChat.UI;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orleans;
@@ -16,17 +14,14 @@ using Orleans.Runtime;
 
 namespace IntoChat.Modules.Apps;
 
-
 [GrainType(AppGrainType.Name)]
-internal sealed partial class AppNeuron(
+internal sealed partial class App(
     [PersistentState("app2", "brain-state")] IPersistentState<AppState> state,
     TimeProvider clock,
     IOptions<AppsOptions> options,
     IEnumerable<IAppStorageHook> storageHooks,
-    ILogger<AppNeuron> logger,
-    IMarketplace? marketplace = null,
-    IHostedAppTypes? hostedAppTypes = null,
-    IServiceProvider? services = null)
+    ILogger<App> logger,
+    AppRuntimePorts? ports = null)
     : Entity<AppState>(state), IApp
 {
     private const int MaxHistory = 3;
@@ -38,74 +33,26 @@ internal sealed partial class AppNeuron(
     internal const string OpenOperation = "open";
     private static readonly AppState Cleared = new();
 
-    private AppInstallationCollaborator? _installer;
-    private AppPublicationCollaborator? _publisher;
-    private AppSlotBindingService? _slots;
-    private AppLifecycleService? _lifecycle;
+    private IMarketplace Marketplace => ports?.Marketplace
+        ?? ports?.GrainFactory?.GetGrain<IMarketplace>(IMarketplace.Key)
+        ?? throw new InvalidOperationException("No IGrainFactory");
 
-    private IMarketplace Marketplace => marketplace ?? services?.GetService<IGrainFactory>()?.GetGrain<IMarketplace>(IMarketplace.Key) ?? throw new InvalidOperationException("No IGrainFactory");
-    private CallerAuthority? Edge => services?.GetService<CallerAuthority>();
+    private CallerAuthority? Edge => ports?.CallerAuthority;
     private IInstalls Installs => Get<IInstalls>(new DigitalBrain.NeuronId(Id.Brain, "synapse.installs", "default"));
     private IConnectionRequests? ConnectionCatalog => HasContract("integrations.accounts") ? Brain.Get<IConnectionRequests>("main") : null;
     private bool Exists => State.Manifest is not null;
     private string Key => Id.FullKey();
     private string AppComponentId => "app." + Name();
 
-    private Task CheckAgentHandleUniqueAsync(string? handle) => Lifecycle.CheckAgentHandleUniqueAsync(handle);
-
-    private AppInstallationCollaborator Installer => _installer ??= new(
-        services, hostedAppTypes, logger, clock, () => State, Name, BrainId, () => Key, () => Caller,
-        IsOwnerInPerson, CapturePublisher, Check, CheckAgentHandleUniqueAsync, ForgetConnections, Reopen,
-        AdvanceProgram, Record, Persist, Snapshot, Describe, MaxActivity);
-
-    private AppPublicationCollaborator Publisher => _publisher ??= new(
-        clock, Edge, () => Marketplace, () => State, Name, BrainId, () => Caller,
-        Check, (next, first, second) => Save(next, first, second), Snapshot);
-
-    private AppSlotBindingService Slots => _slots ??= new(
-        storageHooks, logger, () => State, BrainId, () => Key, () => ConnectionCatalog, Connections);
-
-    private AppLifecycleService Lifecycle => _lifecycle ??= new(
-        clock, options, storageHooks, services, Slots, Installer, () => State, Name, BrainId, () => Key,
-        IsOwnerInPerson, CapturePublisher, () => Marketplace, () => Edge, Check,
-        Persist, Store, (s, sig) => Save(s, sig), (s, f, sec) => Save(s, f, sec), PublishEphemeral,
-        Connections, BindConnections, ForgetConnections, ClearAndDeleteAsync, Snapshot, AdvanceProgram, Record);
-
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        await Lifecycle.InterruptAsync().ConfigureAwait(true);
+        await InterruptAsync().ConfigureAwait(true);
         if (State.Manifest is null || State.Refused is not null) { return; }
         await MigrateLegacyConnections(cancellationToken).ConfigureAwait(true);
-        if (AppInstallationCollaborator.HasProgram(State)) { _ = Installer.RestoreAsync(); }
+        if (HasProgram(State)) { _ = RestoreAsync(); }
     }
 
     public Task<AppSnapshot> Read() => Snapshot();
-    public Task<AppSnapshot> Create(SoftwareScreenSpec manifest, string spec) => Lifecycle.CreateAsync(manifest, spec);
-    internal Task<AppSnapshot> SaveSpec(string spec, Guid operationId) => Lifecycle.SaveSpecAsync(spec, operationId);
-    internal Task<AppSnapshot> SaveManifest(SoftwareScreenSpec manifest, Guid operationId) => Lifecycle.SaveManifestAsync(manifest, operationId);
-    public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => Lifecycle.ConfigureAsync(settings, connections);
-
-    [IntoChat.Neurons.On]
-    public Task OnConfirmationAnswered(ConfirmationAnswered answered)
-    {
-        ArgumentNullException.ThrowIfNull(answered);
-        return Lifecycle.OnConfirmationAnsweredAsync(answered);
-    }
-
-    public Task<AppSnapshot> Rollback(string version) => Lifecycle.RollbackAsync(version);
-    public Task<AppSnapshot> BeginBuild(string? instruction) => Lifecycle.BeginBuildAsync(instruction);
-    public Task<Guid> CurrentBuildAttempt() => Task.FromResult(State.BuildAttempt);
-    internal string BuildFlowKey(Guid attempt) => $"{Name()}-{attempt:N}";
-    internal Task<string?> BuildFlow() => Task.FromResult(State.BuildFlowId);
-    internal Task Progress(string state, string detail) => Lifecycle.ProgressAsync(state, detail);
-    public Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, InstallStatus status, string sentence) => Lifecycle.CompleteUnitBuildAsync(attempt, hash, status, sentence);
-
-    public async Task Delete()
-    {
-        if (State.Manifest is null) { return; }
-        await Installs.Uninstall(AppComponentId).ConfigureAwait(true);
-        await Lifecycle.DeleteAsync().ConfigureAwait(true);
-    }
 
     public async Task<Guid> Emit(string signal, string args)
     {
@@ -114,7 +61,7 @@ internal sealed partial class AppNeuron(
         await Check("Emit", new AppExists(Name(), State.Manifest), new RequestPayloadFits(args.Length)).ConfigureAwait(true);
         if (State.Status == AppStatus.Live
             && State.Files.Count > 0
-            && services?.GetService<ISandboxRuntimeBridge>() is { } bridge)
+            && ports?.SandboxBridge is { } bridge)
         {
             var brainId = BrainId();
             var appName = Name();
@@ -124,7 +71,7 @@ internal sealed partial class AppNeuron(
             string[] operations = [.. State.Manifest!.Operations.Select(static c => c.Name)];
             var isDeclaredOperation = operations.Contains(signal, StringComparer.Ordinal)
                 || (IsParameterlessOpen(signal, args) && !operations.Contains(OpenOperation, StringComparer.Ordinal));
-            var extracted = AppSandboxDeployer.TryExtractPackage(appName, State, logger);
+            var extracted = TryExtractPackage(appName, State, logger);
             var isDeclaredSignal = AppSignalDispatchBarrier.IsSignalDeclared(appRefKey, signal)
                 || (extracted?.Needs is { } needs
                     && (needs.Signals.Contains(signal, StringComparer.OrdinalIgnoreCase)
@@ -162,60 +109,40 @@ internal sealed partial class AppNeuron(
         next.RequestSequence = retained.Sequence;
         next.RequestRetention = [.. next.RequestRetention.TakeLast(RetainedCapacity - 1), retained];
         await Save(next, requested).ConfigureAwait(true);
-        if (State.Status == AppStatus.Live
-            && State.Files.Count > 0
-            && services?.GetService<ISandboxRuntimeBridge>() is { } bridge)
+        await TryDispatchSandboxRequestAsync(operation, input, requested).ConfigureAwait(true);
+        return id;
+    }
+
+    private async Task TryDispatchSandboxRequestAsync(string operation, string input, AppRequested requested)
+    {
+        if (State.Status != AppStatus.Live || State.Files.Count == 0 || ports?.SandboxBridge is not { } bridge) { return; }
+        try
         {
-            try
+            if (!string.Equals(operation, OpenOperation, StringComparison.Ordinal))
             {
-                if (!string.Equals(operation, OpenOperation, StringComparison.Ordinal))
+                var signalDispatch = await bridge.DispatchSignalAsync(BrainId(), Name(), operation, input, CancellationToken.None).ConfigureAwait(true);
+                if (signalDispatch.Handled)
                 {
-                    var signalDispatch = await bridge.DispatchSignalAsync(
-                        BrainId(),
-                        Name(),
-                        operation,
-                        input,
-                        CancellationToken.None).ConfigureAwait(true);
-                    if (signalDispatch.Handled)
-                    {
-                        if (!string.IsNullOrWhiteSpace(signalDispatch.Error))
-                        {
-                            throw new InvalidOperationException(signalDispatch.Error);
-                        }
-
-                        return id;
-                    }
-                }
-
-                var payloadJson = JsonSerializer.Serialize(requested, WorkspaceJsonContext.Default.AppRequested);
-                var dispatch = await bridge.DispatchSignalAsync(
-                    BrainId(),
-                    Name(),
-                    "apps.app-requested",
-                    payloadJson,
-                    CancellationToken.None).ConfigureAwait(true);
-                if (dispatch.Handled && !string.IsNullOrWhiteSpace(dispatch.Error))
-                {
-                    throw new InvalidOperationException(dispatch.Error);
+                    if (!string.IsNullOrWhiteSpace(signalDispatch.Error)) { throw new InvalidOperationException(signalDispatch.Error); }
+                    return;
                 }
             }
-            catch (KeyNotFoundException ex)
+
+            var payloadJson = JsonSerializer.Serialize(requested, WorkspaceJsonContext.Default.AppRequested);
+            var dispatch = await bridge.DispatchSignalAsync(BrainId(), Name(), "apps.app-requested", payloadJson, CancellationToken.None).ConfigureAwait(true);
+            if (dispatch.Handled && !string.IsNullOrWhiteSpace(dispatch.Error))
             {
-                logger.LogDebug(ex, "Sandbox app {App} is not currently deployed in worker; AppRequested recorded without live worker dispatch.", Key);
+                throw new InvalidOperationException(dispatch.Error);
             }
         }
-        return id;
+        catch (KeyNotFoundException ex)
+        {
+            logger.LogDebug(ex, "Sandbox app {App} is not currently deployed in worker; AppRequested recorded without live worker dispatch.", Key);
+        }
     }
 
     internal static bool IsParameterlessOpen(string operation, string input)
         => string.Equals(operation, OpenOperation, StringComparison.Ordinal) && input.Trim() is "" or "{}" or "null" or "\"\"";
-
-    public Task<AppSnapshot> Import(SoftwareAppPackage bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => Installer.ImportAsync(bundle, origin, installation);
-    public Task<AppSnapshot> Replace(SoftwareAppPackage bundle, AppOrigin? origin = null) => Installer.ReplaceAsync(bundle, origin);
-    public Task<SoftwareAppPackage> Export() => Publisher.ExportAsync();
-    public Task<AppSnapshot> Publish() => Publisher.PublishAsync();
-    public Task<SoftwareAppPackage> ExportPublished() => Publisher.ExportPublishedAsync();
-    public Task<SoftwareAppPackage> ExportRelease(string version, string digest) => Publisher.ExportReleaseAsync(version, digest);
 
     private bool IsOwnerInPerson() => Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
     private AppPublisher? CapturePublisher() => Caller is { For: { } person } caller && CallerRules.ActsFor(caller) is not null ? new AppPublisher(person.Account, caller.Brain.Value) : null;
@@ -227,6 +154,7 @@ internal sealed partial class AppNeuron(
     private Task Persist(AppState next) => next.ProgramRevision == State.ProgramRevision ? Save(next, new AppChanged(Name(), next.Version, next.Status)) : Save(next, new AppChanged(Name(), next.Version, next.Status), new PresentationChanged(Key, next.ProgramRevision, 0));
     private async Task<AppSnapshot> Snapshot() => Describe(State, await Connections(CancellationToken.None).ConfigureAwait(true));
     private AppSnapshot Describe(AppState state, Dictionary<string, string> connections) => new(Name(), state.Manifest ?? new("", "", [], [], []), state.Spec, new(state.Files, StringComparer.Ordinal), new(state.Settings, StringComparer.Ordinal), connections, state.Version, state.Status, [.. state.Activity], [.. state.History.Select(r => new AppVersionSummary(r.Version, r.SavedAt))], state.PublishedVersion, state.Origin, state.Edited, state.Installation, state.Presentation, state.ProgramRevision);
+
     private async Task ClearAndDeleteAsync()
     {
         if (IntoChat.Host.Primitives.AppRef.IsValidName(Name()))

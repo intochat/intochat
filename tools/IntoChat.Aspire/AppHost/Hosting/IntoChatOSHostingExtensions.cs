@@ -176,7 +176,7 @@ public static partial class IntoChatOSHostingExtensions
             .WithInitialState(new CustomResourceSnapshot
             {
                 ResourceType = "IntoChat",
-                CreationTimeStamp = DateTime.UtcNow,
+                CreationTimeStamp = TimeProvider.System.GetUtcNow().UtcDateTime,
                 State = KnownResourceStates.Running,
                 Properties = [new(CustomResourceKnownProperties.Source, "IntoChat components")],
             })

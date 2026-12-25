@@ -44,7 +44,7 @@ public sealed class AssistantTurnPipeline
     private readonly ISoftwareContractDispatcher? _contractDispatcher;
     private readonly ISoftwareMcpToolProvider? _mcpTools;
     private readonly IGrainSignalSink? _signalSink;
-    private readonly IServiceProvider? _services;
+    private readonly IContractBridgeResolver? _contractBridge;
     private readonly TurnZettelExtractor _zettelExtractor = new();
 
     public AssistantTurnPipeline(
@@ -55,7 +55,7 @@ public sealed class AssistantTurnPipeline
         ISoftwareContractDispatcher? contractDispatcher = null,
         IGrainSignalSink? signalSink = null,
         ISoftwareMcpToolProvider? mcpTools = null,
-        IServiceProvider? services = null)
+        IContractBridgeResolver? contractBridge = null)
     {
         _preflight = preflight ?? throw new ArgumentNullException(nameof(preflight));
         _advisor = advisor ?? throw new ArgumentNullException(nameof(advisor));
@@ -64,7 +64,7 @@ public sealed class AssistantTurnPipeline
         _contractDispatcher = contractDispatcher;
         _signalSink = signalSink;
         _mcpTools = mcpTools;
-        _services = services;
+        _contractBridge = contractBridge;
     }
 
     public async IAsyncEnumerable<AssistantTurnEvent> StreamTurnAsync(
@@ -243,5 +243,5 @@ public sealed class AssistantTurnPipeline
     }
 
     private TContract? TryResolveNeuron<TContract>(NeuronId id) where TContract : class
-        => _services is not null && ContractGrainBridge.TryResolve(_services, typeof(TContract), id, out var resolved) && resolved is TContract typed ? typed : null;
+        => _contractBridge is not null && _contractBridge.TryResolve<TContract>(id, out var typed) ? typed : null;
 }

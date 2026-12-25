@@ -22,7 +22,8 @@ internal static class ProductionArchitecture
         try
         {
             return type.Namespace?.StartsWith("OrleansCodeGen", StringComparison.Ordinal) != true
-                && !type.IsDefined(typeof(CompilerGeneratedAttribute), false);
+                && !type.IsDefined(typeof(CompilerGeneratedAttribute), false)
+                && !type.IsDefined(typeof(System.CodeDom.Compiler.GeneratedCodeAttribute), false);
         }
         catch (TypeLoadException)
         {

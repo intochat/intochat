@@ -129,11 +129,11 @@ internal sealed class AiSection : ISettingsSection
             new SettingsGroupModel("spending", "Spending", [
                 new("bill-credits", "Spent this month", state.ComputeRowsSummary, Control: _ => new Text(state.ComputeSpendUsd) { Tabular = true }),
                 new("bill-limit", "Monthly spend limit", state.ComputeBudgetExceeded ? "Cap reached" : "Within the cap", Control: _ => new Text(state.ComputeBudgetUsd) { Tabular = true }),
-                new("billing:caps", "Change the cap", "Cloud model requests stop at this amount each month.", Below: _ => new ActionRowNode([
+                new("billing:caps", "Change the cap", "Cloud model requests stop at this amount each month.") { Below = _ => new ActionRowNode([
                     CapButton(state, 10_000_000L, "$10"), CapButton(state, 50_000_000L, "$50"), CapButton(state, 200_000_000L, "$200"),
                     Kit.Button("Inherit deployment cap", new SettingsSetBudget(0), icon: "gauge", key: "billing-cap-inherit", small: true).Guard(SettingsRules.ValidateBudget(0)),
                     Kit.Button("Usage details", new Intent(IntentKind.OpenWindow, UsageDetailsUri), ButtonVariant.Soft, "wallet", "billing-open-usage", small: true),
-                ], MaxVisible: 4, AutomationName: "Monthly budget cap presets")),
+                ], MaxVisible: 4, AutomationName: "Monthly budget cap presets") },
             ]),
         ], Leading: [summary]);
     }

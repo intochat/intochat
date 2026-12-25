@@ -30,7 +30,6 @@ internal sealed class RealtimeVoiceTurnEngine(
     TimeProvider clock,
     ILogger logger,
     Func<string?>? lastUtterance = null,
-    Func<string, string, Task>? onAssistantReplyFinalAsync = null,
     ConversationFloor? floor = null)
 {
     private readonly VoiceSessionTurnCoordinator _coordinator = new(
@@ -46,18 +45,29 @@ internal sealed class RealtimeVoiceTurnEngine(
         floor: floor,
         outputSampleRate: 24_000,
         turnIdPrefix: "call",
-        lastUtterance: lastUtterance,
-        onAssistantTextAsync: (turnId, text, isFinal, token) => transcripts.WriteAsync(
-            new TranscriptSegment(
-                turnId,
-                ICallTranscript.AssistantSpeakerId,
-                agentDisplayName,
-                text,
-                isFinal,
-                clock.GetUtcNow(),
-                SenderIdentity: agentIdentity),
-            token),
-        onAssistantReplyFinalAsync: onAssistantReplyFinalAsync);
+        callbacks: new TurnCallbacks(transcripts, agentIdentity, agentDisplayName, clock, lastUtterance));
+
+    private sealed class TurnCallbacks(
+        ICallTranscriptWriter transcripts,
+        string agentIdentity,
+        string agentDisplayName,
+        TimeProvider clock,
+        Func<string?>? lastUtterance) : IVoiceTurnCallbacks
+    {
+        public string? GetLastUtterance() => lastUtterance?.Invoke();
+
+        public Task OnAssistantTextAsync(string turnId, string text, bool isFinal, CancellationToken ct)
+            => transcripts.WriteAsync(
+                new TranscriptSegment(
+                    turnId,
+                    ICallTranscript.AssistantSpeakerId,
+                    agentDisplayName,
+                    text,
+                    isFinal,
+                    clock.GetUtcNow(),
+                    SenderIdentity: agentIdentity),
+                ct);
+    }
 
     public bool IsSpeaking => _coordinator.IsSpeaking;
 

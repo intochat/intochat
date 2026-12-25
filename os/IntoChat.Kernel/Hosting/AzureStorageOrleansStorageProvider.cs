@@ -4,6 +4,7 @@ using Azure.Storage.Blobs;
 using IntoChat.Host.Configuration;
 using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
+using Orleans.Configuration;
 using Orleans.Hosting;
 
 namespace IntoChat.Runtime.Hosting;
@@ -30,7 +31,7 @@ public sealed class AzureStorageOrleansStorageProvider : IOrleansStorageProvider
                 ? new BlobServiceClient(uri, new DefaultAzureCredential())
                 : new BlobServiceClient(blobTarget);
 
-        void ConfigureBlob(global::Orleans.Configuration.AzureBlobStorageOptions opts)
+        void ConfigureBlob(AzureBlobStorageOptions opts)
         {
             opts.ContainerName = container;
             opts.BlobServiceClient = CreateBlobClient();

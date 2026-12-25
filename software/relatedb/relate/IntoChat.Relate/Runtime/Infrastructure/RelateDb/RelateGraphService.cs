@@ -13,6 +13,7 @@ internal sealed partial class RelateGraphService : IRelateGraphStore
     private readonly ILogger _logger;
     private readonly List<RelateMutationDelta> _pendingDeltas = [];
     private readonly RelateDatabase? _database;
+    private readonly TimeProvider _clock;
     private long _sequence;
     private bool _disposed;
 
@@ -20,8 +21,10 @@ internal sealed partial class RelateGraphService : IRelateGraphStore
         string? storePath = null,
         BlobClient? checkpointBlob = null,
         BlobContainerClient? checkpointContainer = null,
-        ILogger<RelateGraphService>? logger = null)
+        ILogger<RelateGraphService>? logger = null,
+        TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _logger = (ILogger?)logger ?? NullLogger<RelateGraphService>.Instance;
         _checkpointSync = new RelateCheckpointSync(checkpointBlob, checkpointContainer, _logger);
         var uri = string.IsNullOrWhiteSpace(storePath) ? RelateDatabase.InMemory : storePath;
@@ -213,7 +216,7 @@ internal sealed partial class RelateGraphService : IRelateGraphStore
     }
 
     private void RecordMutation(string cypher, IReadOnlyDictionary<string, object?>? parameters)
-        => _pendingDeltas.Add(new RelateMutationDelta(++_sequence, cypher, RelateDeltaParameters.Clone(parameters), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        => _pendingDeltas.Add(new RelateMutationDelta(++_sequence, cypher, RelateDeltaParameters.Clone(parameters), _clock.GetUtcNow().ToUnixTimeMilliseconds()));
 
     private List<RelateMutationDelta> DrainPendingDeltas()
     {

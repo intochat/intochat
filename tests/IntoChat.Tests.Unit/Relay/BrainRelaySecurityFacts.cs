@@ -87,10 +87,10 @@ public sealed class BrainRelaySecurityFacts
         var (aliceDir, bobDir) = await PinPairAsync(aliceBrain, aliceKeys, bobBrain, bobKeys, ct);
 
         await using var aliceOS = RingZeroTestHarness.Create();
-        var receiver = new BrainEnvelopeReceiver(b => b == aliceBrain, new BrainKeyPairSigner(aliceKeys), aliceDir.GetPinnedKeysAsync, aliceOS.Edge, aliceOS.InvokeLocalAsync, (t, c) => aliceOS.PostLocalAsync(t, c), timeProvider: clock);
+        var receiver = TestRelayFactory.CreateReceiver(b => b == aliceBrain, new BrainKeyPairSigner(aliceKeys), aliceDir.GetPinnedKeysAsync, aliceOS.Edge, aliceOS.InvokeLocalAsync, (t, c) => aliceOS.PostLocalAsync(t, c), timeProvider: clock);
         List<BrainEnvelope> oneWayPosted = [], rpcSent = [];
         RingZeroTestHarness? bobOSRef = null;
-        var transport = new SealedRelayBrainTransport(
+        var transport = TestRelayFactory.CreateTransport(
             new BrainKeyPairSigner(bobKeys), bobDir.GetPinnedKeysAsync, new DelegatingCallerAmbient(() => bobOSRef!.Callers),
             async (env, tok) => { rpcSent.Add(env); return await receiver.DeliverAsync(env, tok).ConfigureAwait(false); },
             async (env, tok) => { oneWayPosted.Add(env); _ = await receiver.DeliverAsync(env, tok).ConfigureAwait(false); },
@@ -161,7 +161,7 @@ public sealed class BrainRelaySecurityFacts
             await aliceOS.Get<IRemoteSecretNote>(noteId).Write("secret");
         }
 
-        var receiver = new BrainEnvelopeReceiver(aliceBrain, aliceKeys, b => b == bobBrain ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge, aliceOS.InvokeLocalAsync, clock: new FixedTimeProvider(baseTime));
+        var receiver = TestRelayFactory.CreateReceiver(aliceBrain, aliceKeys, b => b == bobBrain ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge, aliceOS.InvokeLocalAsync, clock: new FixedTimeProvider(baseTime));
         var plaintext = JsonSerializer.SerializeToUtf8Bytes(new RemoteInvocationRequest(noteId, new RuntimeInvocation(string.Empty, "facts.transport.note", noteId.ToString(), nameof(IRemoteSecretNote.Read), []), "bob", "bob", bobBrain), RuntimeProtocol.Json);
         await AssertTimestampsAndReplayRejectedAsync(receiver, bobBrain, aliceBrain, bobKeys, aliceKeys, baseTime, plaintext, ct);
     }

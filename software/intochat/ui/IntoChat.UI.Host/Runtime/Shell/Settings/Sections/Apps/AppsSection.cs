@@ -31,8 +31,10 @@ internal sealed class AppsSection : ISettingsSection
         }).ToList();
 
         return new SettingsPageModel("apps", "Apps", "Every app has a page here: what it is, and what Ino may do with it.",
-            [new SettingsGroupModel("installed", "Installed", rows.Count > 0 ? rows : [new SettingsRowModel("none", "No apps are installed yet.")])],
-            Trailing: _ => Kit.Button("Install app", new SettingsNavigate("apps", "", "install-link"), ButtonVariant.Primary, "plus", "apps:install-link", small: true));
+            [new SettingsGroupModel("installed", "Installed", rows.Count > 0 ? rows : [new SettingsRowModel("none", "No apps are installed yet.")])])
+        {
+            Trailing = _ => Kit.Button("Install app", new SettingsNavigate("apps", "", "install-link"), ButtonVariant.Primary, "plus", "apps:install-link", small: true),
+        };
     }
 
     private static SettingsPageModel AppPage(SettingsContext context, string appId)
@@ -43,8 +45,10 @@ internal sealed class AppsSection : ISettingsSection
         var leading = new List<SettingsCustomField>();
         if (state.Error is { Length: > 0 } error) { leading.Add(new(_ => new InfoBar("Could not save", error, "error"))); }
         return new SettingsPageModel($"apps-{appId}", title, tile?.Description, [], BackLabel: "Apps", Back: _ => Sends(new SettingsGoBack()),
-            Trailing: _ => Kit.Button("Open app", new Intent(IntentKind.OpenWindow, $"os://window/open?app={Uri.EscapeDataString(appId)}"), ButtonVariant.Soft, "external-link", $"apps:open-{appId}", small: true),
-            Leading: leading);
+            Leading: leading)
+        {
+            Trailing = _ => Kit.Button("Open app", new Intent(IntentKind.OpenWindow, $"os://window/open?app={Uri.EscapeDataString(appId)}"), ButtonVariant.Soft, "external-link", $"apps:open-{appId}", small: true),
+        };
     }
 
     internal static string CleanTitle(string title) => title.Split(" · ", 2)[0];

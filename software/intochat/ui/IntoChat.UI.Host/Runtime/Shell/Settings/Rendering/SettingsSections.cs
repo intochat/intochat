@@ -1,14 +1,24 @@
+using IntoChat.Apps.Settings.Fields;
 using IntoChat.Apps.Settings.Sections;
 
 namespace IntoChat.Apps.Settings;
 
 internal sealed record SettingsContext(SettingsAppState App, GeneralAppearanceState General, SettingsChildren Children);
 
-internal sealed record SettingsChildren(
-    Func<string, string, bool, Command?, bool, Node> ToggleSwitch,
-    Func<string, string, string?, IReadOnlyList<ComboBoxOption>, Command?, bool, Node> ComboBox,
-    Func<string, FormInput[], string, string, Command?, bool, Node> Form,
-    Func<string, string, bool, Command?, bool, Node> CheckBox);
+internal sealed class SettingsChildren(Func<Signal, Command> sends)
+{
+    public Node ToggleSwitch(string key, string label, bool isOn, Command? cmd, bool enabled)
+        => new Toggle(key, label, isOn, cmd ?? sends(new SettingsSetToggle(key, isOn)), enabled);
+
+    public Node ComboBox(string key, string label, string? selectedId, IReadOnlyList<ComboBoxOption> options, Command? cmd, bool enabled)
+        => new Select(key, label, selectedId, options, cmd ?? sends(new SettingsSelect(key)), enabled);
+
+    public Node Form(string key, FormInput[] inputs, string submitLabel, string cancelLabel, Command? onSubmit, bool enabled)
+        => SettingsControls.RenderForm(key, inputs, submitLabel, cancelLabel, onSubmit, enabled);
+
+    public Node CheckBox(string key, string label, bool isOn, Command? cmd, bool enabled)
+        => new CheckBox(key, label, isOn, cmd ?? sends(new SettingsSetToggle(key, isOn)), enabled);
+}
 
 internal interface ISettingsSection
 {
@@ -42,9 +52,11 @@ internal sealed record SettingsPageModel(
     IReadOnlyList<SettingsGroupModel> Groups,
     string? BackLabel = null,
     Func<SettingsContext, Command?>? Back = null,
-    Func<SettingsContext, Node?>? Trailing = null,
     bool Danger = false,
-    IReadOnlyList<SettingsCustomField>? Leading = null);
+    IReadOnlyList<SettingsCustomField>? Leading = null)
+{
+    public Func<SettingsContext, Node?>? Trailing { get; init; }
+}
 
 internal sealed record SettingsGroupModel(
     string Id,
@@ -58,10 +70,12 @@ internal sealed record SettingsRowModel(
     string Label,
     string? Detail = null,
     Func<SettingsContext, Node?>? Control = null,
-    Func<SettingsContext, Node?>? Below = null,
     string? Tag = null,
     string? Icon = null,
-    SettingsCustomField? Custom = null);
+    SettingsCustomField? Custom = null)
+{
+    public Func<SettingsContext, Node?>? Below { get; init; }
+}
 
 internal sealed record SettingsCustomField(Func<SettingsContext, Node> Render);
 

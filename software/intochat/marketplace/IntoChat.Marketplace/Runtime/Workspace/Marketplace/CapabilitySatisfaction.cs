@@ -1,10 +1,11 @@
 using System.Reflection;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Contracts;
+using IntoChat.Modules.Apps;
 using IntoChat.Modules.Workspace.Entities;
 using IntoChat.Runtime;
 
-namespace IntoChat.Modules.Apps;
+namespace IntoChat.Marketplace;
 
 internal enum EntityAdapterBindingKind
 {
@@ -16,7 +17,7 @@ internal enum EntityAdapterBindingKind
 
 internal sealed record EntityAdapterMatch(string EntityId, EntityAdapterBindingKind Kind, string AdapterId, string? NeuronKey);
 
-internal sealed class ConnectedModuleSatisfaction(INeuronProxies brains, IServiceProvider? services = null) : ICapabilitySatisfaction
+internal sealed class ConnectedModuleSatisfaction(INeuronProxies brains, bool includeBuiltinAdapters = true) : ICapabilitySatisfaction
 {
     private static readonly Type[] KnownEntityContractTypes =
     [
@@ -45,7 +46,7 @@ internal sealed class ConnectedModuleSatisfaction(INeuronProxies brains, IServic
         ArgumentException.ThrowIfNullOrWhiteSpace(capability);
         var connections = await brains.Get<IConnectionRequests>(IConnectionRequests.Key(brain)).ListConnections().WaitAsync(ct).ConfigureAwait(false);
         if (Satisfies(connections, capability)) { return true; }
-        return IsEntityContract(capability) && ResolveEntityAdapters(connections, capability, services).Count > 0;
+        return IsEntityContract(capability) && ResolveEntityAdapters(connections, capability, includeBuiltinAdapters).Count > 0;
     }
 
     public static bool Satisfies(IEnumerable<ConnectionSummary> connections, string capability)
@@ -63,7 +64,7 @@ internal sealed class ConnectedModuleSatisfaction(INeuronProxies brains, IServic
     }
 
     internal static IReadOnlyList<EntityAdapterMatch> ResolveEntityAdapters(
-        IEnumerable<ConnectionSummary> connections, string entityId, IServiceProvider? services = null)
+        IEnumerable<ConnectionSummary> connections, string entityId, bool includeBuiltinAdapters = false)
     {
         var matches = new List<EntityAdapterMatch>();
         var normalized = entityId.Trim();
@@ -73,7 +74,7 @@ internal sealed class ConnectedModuleSatisfaction(INeuronProxies brains, IServic
             var kind = string.Equals(c.Kind, "mcp", StringComparison.OrdinalIgnoreCase) ? EntityAdapterBindingKind.Mcp : EntityAdapterBindingKind.Connector;
             matches.Add(new(normalized, kind, $"{c.Kind}:{c.Id}", c.Neuron));
         }
-        AddBuiltinAdapters(services, normalized, matches);
+        AddBuiltinAdapters(includeBuiltinAdapters, normalized, matches);
         return matches;
     }
 
@@ -86,9 +87,9 @@ internal sealed class ConnectedModuleSatisfaction(INeuronProxies brains, IServic
             .Distinct(StringComparer.Ordinal)
             .OrderBy(static id => id, StringComparer.Ordinal)];
 
-    private static void AddBuiltinAdapters(IServiceProvider? services, string normalized, List<EntityAdapterMatch> matches)
+    private static void AddBuiltinAdapters(bool includeBuiltinAdapters, string normalized, List<EntityAdapterMatch> matches)
     {
-        if (services is null) { return; }
+        if (!includeBuiltinAdapters) { return; }
         if (string.Equals(normalized, "entity.docs.official", StringComparison.Ordinal))
         { matches.Add(new(normalized, EntityAdapterBindingKind.Builtin, "offline-docs-cache", null)); }
         else if (string.Equals(normalized, "entity.canvas.raster", StringComparison.Ordinal))

@@ -74,10 +74,10 @@ internal sealed record OperationIsDeclared(string Operation, string[] Operations
 
 internal sealed record FocusFits(string[] Keys) : Rule("apps.focus")
 {
-    public override bool Broken => Keys.Length > AppNeuron.MaxFocus || Keys.Any(static k => k.Length > AppNeuron.MaxFocusKeyLength);
-    public override string Message => Keys.Length > AppNeuron.MaxFocus
-        ? $"Focus on at most {AppNeuron.MaxFocus} neurons."
-        : $"A focus key is at most {AppNeuron.MaxFocusKeyLength} characters.";
+    public override bool Broken => Keys.Length > App.MaxFocus || Keys.Any(static k => k.Length > App.MaxFocusKeyLength);
+    public override string Message => Keys.Length > App.MaxFocus
+        ? $"Focus on at most {App.MaxFocus} neurons."
+        : $"A focus key is at most {App.MaxFocusKeyLength} characters.";
 }
 
 internal sealed record HasPublishedVersion(AppVersionRecord? Published) : Rule("apps.published-version")

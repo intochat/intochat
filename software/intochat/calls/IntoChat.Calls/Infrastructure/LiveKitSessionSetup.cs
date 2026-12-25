@@ -25,12 +25,12 @@ internal sealed record LiveKitVoiceSetupResult(
 internal static class LiveKitSessionSetup
 {
     internal static (string ConvKey, ConversationId ParsedConv, ChatThreadHandle Slot) ResolveConversation(
-        IServiceProvider services, BrainId hostBrain, string rawConvId)
+        INeuronProxies neuronProxies, BrainId hostBrain, string rawConvId)
     {
         var convKey = CallTargetResolver.NormalizeConversationKey(rawConvId, hostBrain.Value);
         var rawShort = convKey.StartsWith("conversations/", StringComparison.OrdinalIgnoreCase) ? convKey["conversations/".Length..] : convKey;
         if (!ConversationId.TryParse(rawShort, out var parsedConv)) { _ = ConversationId.TryParse("main", out parsedConv); }
-        return (convKey, parsedConv, ChatThreadHandle.For(services, hostBrain, convKey));
+        return (convKey, parsedConv, ChatThreadHandle.For(neuronProxies, hostBrain, convKey));
     }
 
     internal static async Task<LiveKitVoiceSetupResult> SetupVoiceAsync(
@@ -103,14 +103,12 @@ internal static class LiveKitSessionSetup
         var session = await client.CreateSessionAsync(options, ct).ConfigureAwait(false);
 
         var tools = new TalkToolDispatcher(
-            (ev, token) => LiveKitAudioEgressPipeline.ForwardTalkEventAsync(eventSink, ev, token),
+            new LiveKitTalkToolCallbacks(eventSink, convSlot, brains, hostBrain.Value, tracker),
             session,
-            (req, token, onTool) => TalkToolDispatcher.ExecuteBrainTurnAsync(convSlot, brains, hostBrain.Value, req, token, onTool),
             logger,
             curatedTools: curatedTools.OfType<AIFunction>()
                 .Where(static f => !string.Equals(f.Name, TalkToolDispatcher.BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
-                .ToDictionary(static f => f.Name, StringComparer.OrdinalIgnoreCase),
-            allowPrivateOwnerTools: speakerId => CallTurnPolicy.MayUseOwnerTools(tracker.Session, speakerId));
+                .ToDictionary(static f => f.Name, StringComparer.OrdinalIgnoreCase));
 
         var engine = new RealtimeVoiceTurnEngine(
             roomId, host.AgentIdentity, host.AgentDisplayName, convSlot, talk, session,
@@ -122,5 +120,22 @@ internal static class LiveKitSessionSetup
     {
         var card = model is { Value.Length: > 0 } ? KnownModels.Find(model.Value.Value) : null;
         return card?.Provider == AiProvider.Google ? rawVoice : VoiceSettings.ResolveOpenAiRealtimeVoice(rawVoice);
+    }
+
+    private sealed class LiveKitTalkToolCallbacks(
+        RoomDataChannelEventSink eventSink,
+        ChatThreadHandle convSlot,
+        IIntoChatOSBrains brains,
+        string hostBrainId,
+        LiveKitRoomParticipantTracker tracker) : ITalkToolSessionCallbacks
+    {
+        public Task SendEventAsync(TalkEvent ev, CancellationToken ct)
+            => LiveKitAudioEgressPipeline.ForwardTalkEventAsync(eventSink, ev, ct);
+
+        public Task<string> ExecuteBrainTurnAsync(string request, CancellationToken ct, Func<TalkTool, CancellationToken, Task> onTool)
+            => TalkToolDispatcher.ExecuteBrainTurnAsync(convSlot, brains, hostBrainId, request, ct, onTool);
+
+        public bool AllowPrivateOwnerTools(string? speakerId)
+            => CallTurnPolicy.MayUseOwnerTools(tracker.Session, speakerId);
     }
 }

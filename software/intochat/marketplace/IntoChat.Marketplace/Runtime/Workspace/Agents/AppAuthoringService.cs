@@ -40,7 +40,7 @@ public static class AppAuthoringService
 
     public static AuthoredCapability AuthorSkillFromMarkdown(
         string? fileName, string? markdown, string? handleOverride = null, string[]? toolSourcesOverride = null,
-        string? memoryScopeOverride = null, bool includeTregSlot = false, string? brainId = null)
+        string? memoryScopeOverride = null, bool includeTregSlot = false, string? brainId = null, TimeProvider? clock = null)
     {
         var result = SpecialistAuthoring.PrepareSkillImport(fileName, markdown, handleOverride, toolSourcesOverride, memoryScopeOverride, includeTregSlot, brainId);
         if (!result.Succeeded) { throw new InvalidDataException(result.Error ?? "Invalid SKILL.md."); }
@@ -49,18 +49,19 @@ public static class AppAuthoringService
         var bundle = new SoftwareAppPackage(id, "1.0.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
         var pub = (brainId ?? "local").Trim().ToLowerInvariant();
         var skillId = $"{pub}/{id.Trim().ToLowerInvariant()}";
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
         SoftwareBehaviorScript[] scripts = [new(id, "// SKILL.md authored instructions are represented by the agent manifest.")];
         var skillManifest = new SoftwareSkillManifest(skillId, pub, "1.0.0", manifest.Title, manifest.Description, manifest.Icon ?? "sparkles",
-            manifest.Category ?? "Skills", [], 0, 0, 0, scripts.Length, 0, 0L, string.Empty, DateTimeOffset.UtcNow);
+            manifest.Category ?? "Skills", [], 0, 0, 0, scripts.Length, 0, 0L, string.Empty, now);
         var digest = SoftwareSkillPackage.ComputeDigest(skillManifest, [], [], new GiExportedExpertisePack(skillId, 0, [], []), scripts, []);
         var skill = new SoftwareSkillPackage(skillManifest with { Sha256 = digest }, [], [], new(skillId, 0, [], []), scripts, [],
-            new(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, 0, 0, DateTimeOffset.UtcNow, string.Empty, string.Empty), string.Empty, digest);
+            new(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, 0, 0, now, string.Empty, string.Empty), string.Empty, digest);
         return new(AuthoredCapabilityKind.Skill, id, result.Handle, result.Title ?? manifest.Title, manifest, bundle, skill);
     }
 
     public static AuthoredCapability AuthorReactiveSkill(
         string skillId, string csharpSource, string? featureText = null, string? title = null, string? summary = null,
-        string publisher = "local", string[]? screenAppKeys = null, string[]? requiredContracts = null)
+        string publisher = "local", string[]? screenAppKeys = null, string[]? requiredContracts = null, TimeProvider? clock = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(skillId);
         var id = skillId.Contains('/', StringComparison.Ordinal) ? skillId[(skillId.LastIndexOf('/') + 1)..] : skillId;
@@ -69,14 +70,15 @@ public static class AppAuthoringService
         var bundle = new SoftwareAppPackage(id, "1.0.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
         var cleanPub = publisher.Trim().ToLowerInvariant();
         var canonicalSkillId = $"{cleanPub}/{id.Trim().ToLowerInvariant()}";
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
         SoftwareBehaviorScript[] scripts = [new(skillId, csharpSource)];
         SoftwareFeatureFile[] features = string.IsNullOrWhiteSpace(featureText) ? [] : [new("scenario.feature", featureText)];
         var skillManifest = new SoftwareSkillManifest(canonicalSkillId, cleanPub, "1.0.0", manifest.Title, manifest.Description, "sparkles", "Skills",
-            requiredContracts ?? [], 0, 0, 0, scripts.Length, features.Length, 0L, string.Empty, DateTimeOffset.UtcNow,
+            requiredContracts ?? [], 0, 0, 0, scripts.Length, features.Length, 0L, string.Empty, now,
             screenAppKeys is { Length: > 0 } ? screenAppKeys : null, 0);
         var digest = SoftwareSkillPackage.ComputeDigest(skillManifest, [], [], null, scripts, features);
         var skill = new SoftwareSkillPackage(skillManifest with { Sha256 = digest }, [], [], null, scripts, features,
-            new(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, features.Length, features.Length, DateTimeOffset.UtcNow, string.Empty, string.Empty),
+            new(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, features.Length, features.Length, now, string.Empty, string.Empty),
             string.Empty, digest);
         return new(AuthoredCapabilityKind.Skill, id, null, manifest.Title, manifest, bundle, skill);
     }

@@ -1,6 +1,7 @@
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Invocation;
+using IntoChat.Neurons;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +28,8 @@ public sealed class SoftwareSiloConfigurator<TSoftware> : ISiloConfigurator
             .UseDigitalBrainOrleans()
             .ConfigureServices(services =>
             {
+                services.TryAddSingleton<IContractBridgeResolver, ServiceProviderContractBridgeResolver>();
+                services.TryAddSingleton<INeuronProxies>(static sp => new InMemorySoftwareRuntime.BridgeNeuronProxies(sp, sp.GetService<IInvocationSink>()));
                 services.TryAddSingleton<IGrainBrainResolver, SiloGrainBrainResolver>();
                 services.TryAddSingleton<IGrainSignalSink, SiloGrainSignalSink>();
                 RegisterLoadedOrleansAotCodecs(services);

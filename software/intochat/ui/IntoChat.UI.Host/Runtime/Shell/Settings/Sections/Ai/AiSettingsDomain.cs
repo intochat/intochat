@@ -15,7 +15,7 @@ namespace IntoChat.Apps.Settings.Sections;
 
 public sealed partial class ModelsSettingsDomain(
     MachineId? machineId = null,
-    IServiceProvider? services = null,
+    INeuronProxies? neuronProxies = null,
     ISecretVaultPort? secretVaultPort = null,
     IConfiguration? configuration = null,
     IConnectionSecretBinder? secretBinder = null)
