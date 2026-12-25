@@ -1,5 +1,3 @@
-using IntoChat.Kernel;
-
 namespace IntoChat.Capabilities.Connections.Integrations;
 
 public sealed record IntegrationCapability(string IntegrationId, string Kind, string Id, string Display);
@@ -27,14 +25,6 @@ public sealed record NeuronType(
     IReadOnlyList<string> Methods,
     string Contract = "",
     string? Key = null,
-    string? Tool = null)
-{
-    public static NeuronType From(BrainType entry)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
-        var name = entry.Name[(entry.Name.LastIndexOf('.') + 1)..];
-        return new(entry.Alias, entry.Origin, name.StartsWith('I') ? name[1..] : name, entry.Description, entry.Shape, entry.Name);
-    }
-}
+    string? Tool = null);
 
 public sealed record NeuronTypeHit(NeuronType Type, double Score);

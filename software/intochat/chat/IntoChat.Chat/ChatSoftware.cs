@@ -27,10 +27,6 @@ public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>
             typeof(ChatShelfNeuron),
             typeof(ConversationNeuron),
         ],
-        TopologySeeds =
-        [
-            ChatTopologySeed.Shared,
-        ],
     };
 
     public static void BindOptions(ChatOptions options, IConfigurationSection section)

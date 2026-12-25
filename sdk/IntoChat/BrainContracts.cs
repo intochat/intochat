@@ -2,11 +2,6 @@ using IntoChat.Signals.Watch;
 
 namespace IntoChat.Host.Brains;
 
-public interface IBrainMembership
-{
-    Task<string[]> BrainsOf(string personId, CancellationToken cancellationToken = default);
-}
-
 public interface IIntoChatOSBrains
 {
     ISignalWatch Open(string brainId);

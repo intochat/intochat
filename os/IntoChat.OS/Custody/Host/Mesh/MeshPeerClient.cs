@@ -76,7 +76,7 @@ public sealed class MeshPeerClient
     public Task<BrainEnvelope> DeliverEnvelopeAsync(Uri peerBaseUri, PeerCapabilityGrant grant, BrainEnvelope envelope, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        return PostJsonAsync(peerBaseUri, "/mesh/v1/envelopes", grant, envelope, MeshJsonContext.Default.BrainEnvelope, MeshJsonContext.Default.BrainEnvelope, "Mesh peer returned an empty BrainEnvelope.", ct);
+        return PostJsonAsync(peerBaseUri, "/mesh/v1/envelopes", grant, envelope, BrainRelayJsonContext.Default.BrainEnvelope, BrainRelayJsonContext.Default.BrainEnvelope, "Mesh peer returned an empty BrainEnvelope.", ct);
     }
 
     private async Task<TRes> PostJsonAsync<TReq, TRes>(Uri peerBaseUri, string path, PeerCapabilityGrant grant, TReq payload, JsonTypeInfo<TReq> reqType, JsonTypeInfo<TRes> resType, string emptyError, CancellationToken ct)

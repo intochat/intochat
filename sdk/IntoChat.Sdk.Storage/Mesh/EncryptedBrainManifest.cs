@@ -32,5 +32,4 @@ public interface IMeshShardStore
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(EncryptedBrainManifest))]
-[JsonSerializable(typeof(IntoChat.Invocation.BrainEnvelope))]
 public sealed partial class MeshJsonContext : JsonSerializerContext;

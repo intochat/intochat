@@ -3,11 +3,9 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Capabilities;
-using IntoChat.Host.Runtime;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software;
@@ -199,9 +197,6 @@ public sealed record SoftwareDescriptor(
     public IReadOnlyList<Type> NeuronTypes { get; init; } = [];
 
     [JsonIgnore]
-    public IReadOnlyList<IBrainTopologySeed> TopologySeeds { get; init; } = [];
-
-    [JsonIgnore]
     public IReadOnlyList<ScreenDescriptor> Screens { get; init; } = [];
 
     [JsonIgnore]
@@ -327,10 +322,6 @@ public static class SoftwareServiceCollectionExtensions
 
         var descriptor = TSoftware.Descriptor;
         services.AddSingleton(descriptor);
-        foreach (var seed in descriptor.TopologySeeds)
-        {
-            services.TryAddEnumerable(ServiceDescriptor.Singleton(typeof(IBrainTopologySeed), seed));
-        }
 
         TSoftware.ConfigureServices(services, configuration);
         descriptor.ConfigureServices(services, configuration);

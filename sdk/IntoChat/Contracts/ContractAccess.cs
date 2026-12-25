@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using IntoChat.Access;
-using IntoChat.Confirmation;
 
 namespace IntoChat.Contracts;
 
@@ -223,7 +222,8 @@ public static class ContractCatalog
         => IsConfirmationType(method.ReturnType) || method.GetParameters().Any(static p => IsConfirmationType(p.ParameterType));
 
     private static bool IsConfirmationType(Type type)
-        => type == typeof(ConfirmationRequest) || type == typeof(ConfirmationAnswer)
+        => string.Equals(type.FullName, "IntoChat.Confirmation.ConfirmationRequest", StringComparison.Ordinal)
+            || string.Equals(type.FullName, "IntoChat.Confirmation.ConfirmationAnswer", StringComparison.Ordinal)
             || (type.IsGenericType && type.GetGenericArguments().Any(IsConfirmationType));
 
     private static string DeriveAlias(string name)

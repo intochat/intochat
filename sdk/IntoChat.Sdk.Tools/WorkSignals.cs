@@ -32,9 +32,3 @@ public sealed record WorkUpdated(
         return Convert.ToHexStringLower(SHA256.HashData(bytes))[..24];
     }
 }
-
-[Signal("work.input")]
-public sealed record WorkInputProvided(
-    string WorkId,
-    string Action,
-    string? Input = null) : Signal;

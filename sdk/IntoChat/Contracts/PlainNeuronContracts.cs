@@ -12,11 +12,14 @@ public static class PlainNeuronContracts
             && (type.IsDefined(typeof(DefaultNeuronTypeAttribute), inherit: false)
                 || IsConnection(type)
                 || IsScreenContract(type)
-                || type == typeof(Units.IViewReader));
+                || IsViewReaderContract(type));
     }
 
     internal static bool IsScreenContract(Type type)
         => string.Equals(type.FullName, "IntoChat.UI.IScreen", StringComparison.Ordinal);
+
+    internal static bool IsViewReaderContract(Type type)
+        => string.Equals(type.FullName, "IntoChat.Units.IViewReader", StringComparison.Ordinal);
 
     public static bool IsConnection(Type type)
     {
@@ -36,7 +39,7 @@ public static class PlainNeuronContracts
     {
         ArgumentNullException.ThrowIfNull(contract);
         if (IsScreenContract(contract)) { return "screen"; }
-        if (contract == typeof(Units.IViewReader)) { return "synapse.view"; }
+        if (IsViewReaderContract(contract)) { return "synapse.view"; }
         return Is(contract) ? contract.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type : null;
     }
 
