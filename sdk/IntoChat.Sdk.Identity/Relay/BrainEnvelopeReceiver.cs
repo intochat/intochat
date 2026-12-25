@@ -50,7 +50,7 @@ public sealed class BrainEnvelopeReceiver : IBrainEnvelopeReceiver
         ArgumentNullException.ThrowIfNull(trust);
         ArgumentNullException.ThrowIfNull(edge);
         ArgumentNullException.ThrowIfNull(dispatcher);
-        var skew = maxClockSkew ?? SealedRelayBrainTransport.DefaultMaxClockSkew;
+        var skew = maxClockSkew ?? TimeSpan.FromMinutes(5);
         if (skew < TimeSpan.Zero) { throw new ArgumentOutOfRangeException(nameof(maxClockSkew), skew, "Maximum clock skew cannot be negative."); }
         _signer = signer;
         _trust = trust;
@@ -72,7 +72,8 @@ public sealed class BrainEnvelopeReceiver : IBrainEnvelopeReceiver
         ArgumentNullException.ThrowIfNull(envelope);
         if (!_trust.IsLocalBrain(envelope.To)) { throw new CryptographicException($"Envelope target '{envelope.To.Value}' is not hosted by this receiver."); }
         var now = _clock.GetUtcNow();
-        SealedRelayBrainTransport.ValidateFreshnessAndReplayPrecheck(envelope, now, _maxClockSkew, _replayCache);
+        if (envelope.SentAtUtc is { } sentAt && !IsWithinClockSkew(sentAt, now, _maxClockSkew)) { throw new CryptographicException($"Envelope '{envelope.MessageId}' timestamp '{sentAt:O}' is outside the allowed clock skew."); }
+        if (_replayCache.Contains(envelope.From, envelope.MessageId, now)) { throw new CryptographicException($"Envelope '{envelope.MessageId}' from '{envelope.From.Value}' is a replay."); }
         var (senderKeys, isUnpinnedHandshake) = await ResolveSenderKeysAsync(envelope, cancellationToken).ConfigureAwait(false);
         var plaintext = await BrainEnvelopeSealer.OpenAsync(envelope, _signer, senderKeys, cancellationToken).ConfigureAwait(false);
         var request = JsonSerializer.Deserialize(plaintext, RequestJsonContext.RemoteInvocationRequest)

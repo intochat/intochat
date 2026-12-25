@@ -1,5 +1,4 @@
 using IntoChat.Capabilities.Mesh;
-using IntoChat.Host.Mesh;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -13,7 +12,7 @@ internal static class MeshSkillEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         var time = clock ?? TimeProvider.System;
         var maxSkillBytes = Math.Clamp(maxShardBytes, 1L, SoftwareSkillPackage.MaxBundleBytes);
-        var prefix = MeshHttpEndpoints.DefaultPrefix.TrimEnd('/');
+        var prefix = MeshGrantHeaders.DefaultPrefix.TrimEnd('/');
         var group = endpoints.MapGroup(prefix).AllowAnonymous();
         _ = group.MapMethods("/skills/{sha256}", ["HEAD"], (string sha256, HttpContext http, IMeshShardStore store, CapabilityGrantVerifier verifier, CancellationToken ct)
             => HandleHeadAsync(sha256, http, store, verifier, time, ct));
@@ -78,7 +77,7 @@ internal static class MeshSkillEndpoints
     {
         var peerSpki = PinnedPeerCertificateTools.ExtractVerifiedP256Spki(http.Connection.ClientCertificate, clock.GetUtcNow());
         if (peerSpki.Length == 0) { grant = null; denial = Results.StatusCode(StatusCodes.Status401Unauthorized); return false; }
-        grant = MeshHttpEndpoints.DecodeGrantHeader(http.Request.Headers[MeshHttpEndpoints.GrantHeaderName].FirstOrDefault());
+        grant = MeshGrantHeaders.DecodeGrantHeader(http.Request.Headers[MeshGrantHeaders.GrantHeaderName].FirstOrDefault());
         var decision = verifier.Verify(grant, peerSpki, requiredScope, projectedBytes);
         if (decision.Allowed) { denial = null; return true; }
         denial = MapFailureResult(decision.Failure);

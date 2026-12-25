@@ -2,8 +2,6 @@ using IntoChat.Software;
 
 namespace IntoChat.Provisioning.Software;
 
-public sealed record DiscoveredSoftware(SoftwareDescriptor Descriptor, string PackageDirectory);
-
 public static class SoftwareCatalog
 {
     public const string ManifestFileName = "package.manifest.json";

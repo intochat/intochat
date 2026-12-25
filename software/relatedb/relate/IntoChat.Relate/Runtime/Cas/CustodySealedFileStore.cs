@@ -9,7 +9,7 @@ internal static class CustodySealedFileStore
     public const byte SealedMarker = 0x01;
 
     public static byte[] WrapPayload(
-        IMasterKeyCustody? custody,
+        IPayloadEnvelopeSealer? custody,
         string account,
         string context,
         ReadOnlySpan<byte> plaintext)
@@ -27,7 +27,7 @@ internal static class CustodySealedFileStore
     }
 
     public static byte[] UnwrapPayload(
-        IMasterKeyCustody? custody,
+        IPayloadEnvelopeSealer? custody,
         string account,
         string context,
         byte[] stored,
@@ -60,7 +60,7 @@ internal static class CustodySealedFileStore
     }
 
     public static byte[]? TryUnwrapOrNull(
-        IMasterKeyCustody? custody,
+        IPayloadEnvelopeSealer? custody,
         string account,
         string context,
         byte[] raw)

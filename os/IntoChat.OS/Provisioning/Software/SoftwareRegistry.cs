@@ -3,18 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.Provisioning.Software;
 
-public sealed class SoftwareRegistryOptions
-{
-    public string? SoftwareRoot { get; set; }
-}
-
-public interface ISoftwareRegistry
-{
-    IReadOnlyList<DiscoveredSoftware> All { get; }
-    bool IsEnabled(SoftwareId id);
-    SoftwareDescriptor? Find(SoftwareId id);
-}
-
 public sealed class SoftwareRegistry : ISoftwareRegistry
 {
     private readonly IReadOnlyList<DiscoveredSoftware> _all;

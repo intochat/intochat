@@ -3,7 +3,6 @@ using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Contracts;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Workspace.Entities;
-using IntoChat.Runtime;
 
 namespace IntoChat.Marketplace;
 

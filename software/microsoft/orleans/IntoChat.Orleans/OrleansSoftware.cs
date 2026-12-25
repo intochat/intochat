@@ -1,10 +1,10 @@
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.Access;
 using IntoChat.Host.Brains;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Runtime;
 using IntoChat.Invocation;
-using IntoChat.Kernel.Platform;
 using IntoChat.Modules.Identity.Hosting;
 using IntoChat.Orleans.Contracts;
 using IntoChat.Sdk.Orleans;
@@ -57,11 +57,11 @@ public sealed class OrleansSoftware : ISoftware
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IOutgoingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, SiloAccessCallFilter>());
 
-        services.AddHostCapabilitiesAndCallerPropagation();
+        services.TryAddSingleton<ICallerAmbient>(OrleansCallerAmbient.Instance);
+        services.TryAddSingleton<ICallerCarrier>(OrleansCallerAmbient.Instance);
         services.AddNeuronProxies();
         services.TryAddSingleton<IOptions<BrainOptions>>(
             Options.Create(new BrainOptions { Learning = new LearningOptions { EnableCausalShortcuts = true } }));
-        services.TryAddSingleton<IHostBrainOpener, OrleansHostBrainOpener>();
         services.TryAddSingleton<ISignalStream, InMemorySignalStream>();
         services.TryAddSingleton<IGrainSignalSink, OrleansGrainSignalSink>();
         services.TryAddSingleton<IGrainBrainResolver, OrleansGrainBrainResolver>();

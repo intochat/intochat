@@ -100,7 +100,7 @@ public sealed class MeshPeerClient
     private static HttpRequestMessage CreateRequest(HttpMethod method, Uri uri, PeerCapabilityGrant grant)
     {
         var request = new HttpRequestMessage(method, uri);
-        request.Headers.TryAddWithoutValidation(MeshHttpEndpoints.GrantHeaderName, MeshHttpEndpoints.EncodeGrantHeader(grant));
+        request.Headers.TryAddWithoutValidation(MeshGrantHeaders.GrantHeaderName, MeshGrantHeaders.EncodeGrantHeader(grant));
         return request;
     }
 

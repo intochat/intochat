@@ -9,8 +9,8 @@ namespace IntoChat.Architecture.Tests.Unit;
 /// </summary>
 public sealed class IdealArchitectureRatchetFacts
 {
-    // Target Wave 3: 0
-    private const int SoftwareToIntoChatOsRefCeiling = 8;
+    // Target Wave 3: 0 (ACHIEVED Wave 3C-2)
+    private const int SoftwareToIntoChatOsRefCeiling = 0;
     // Target Wave 3: 0 (ACHIEVED Wave 3C-1)
     private const int PeerSoftwareImplRefCeiling = 0;
     // Target Wave 1/3: 0 (ACHIEVED Wave 3A)

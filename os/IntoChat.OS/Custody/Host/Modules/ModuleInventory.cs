@@ -5,7 +5,7 @@ using IntoChat.Software;
 
 namespace IntoChat.Host.Modules;
 
-public sealed class ModuleInventory : IContractAssemblySource
+public sealed class ModuleInventory : IModuleAssemblyInventory
 {
     public ModuleInventory(IEnumerable<SoftwareDescriptor> modules, IReadOnlyList<ModuleStatus>? statuses = null)
     {

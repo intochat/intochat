@@ -8,6 +8,7 @@
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;EnableGenerateDocumentationFile;IDE0004;IDE0040;IDE0058;IDE0065;IDE0290;IDE0305;CA1031</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
     <Using Include="Orleans" />

@@ -2,12 +2,13 @@ using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Host.Runtime;
 using IntoChat.Invocation;
+using IntoChat.Kernel;
 
 namespace IntoChat.Orleans;
 
 internal sealed class OrleansGrainSignalSink(
     ISignalStream? signalStream = null,
-    HostInMemoryHeldSynapses? heldSynapses = null) : IGrainSignalSink
+    IHeldSynapseRecorder? heldSynapses = null) : IGrainSignalSink
 {
     public async Task PublishAsync(NeuronId source, Signal signal, bool ephemeral = false, CancellationToken ct = default)
     {

@@ -128,7 +128,7 @@ public static class BrainRouteGroups
             http.Items[MemberKey] = admitted;
             return accountId;
         }
-        var identity = http.RequestServices.GetKeyedService<IIdentity>(Capability.Identity.V1Id);
+        var identity = http.RequestServices.GetKeyedService<IIdentity>("identity@1");
         if (identity is null) { return null; }
         var member = await identity.Membership(brainId, principalId, http.RequestAborted).ConfigureAwait(false);
         if (member is null) { return null; }
