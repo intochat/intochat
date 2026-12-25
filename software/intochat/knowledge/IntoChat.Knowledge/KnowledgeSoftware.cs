@@ -21,6 +21,7 @@ public sealed class KnowledgeSoftware : ISoftware<KnowledgeOptions, KnowledgeOpt
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(KnowledgeSoftware),
+        NeuronTypes = [typeof(DecisionGateNeuron), typeof(KnowledgeGraphNeuron), typeof(ResonanceFieldNeuron)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IKnowledgeGraph).Assembly,
         Provides = [new CapabilityId("knowledge", 1)],
@@ -41,8 +42,26 @@ public sealed class KnowledgeSoftware : ISoftware<KnowledgeOptions, KnowledgeOpt
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        var home = IntoChat.Host.Strategies.SovereignHome.Resolve(configuration);
+        if (!home.IsInMemory)
+        {
+            services.PostConfigure<KnowledgeOptions>(opts =>
+            {
+                if (string.IsNullOrWhiteSpace(opts.CsrStoreDirectory))
+                {
+                    opts.CsrStoreDirectory = Path.Combine(home.RootPath, "data", "knowledge", "csr");
+                }
+
+                if (string.IsNullOrWhiteSpace(opts.DecisionGateStoreDirectory))
+                {
+                    opts.DecisionGateStoreDirectory = Path.Combine(home.RootPath, "data", "knowledge", "gates");
+                }
+            });
+        }
+
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IGraphBCsrStore, FileSystemGraphBCsrStore>();
+        services.TryAddSingleton<DecisionGateSnapshotStore>();
         services.TryAddSingleton<KnowledgeArenaHost>();
         services.TryAddSingleton<DecisionGateHost>();
         services.TryAddSingleton<ManifestKnowledgeLoader>();

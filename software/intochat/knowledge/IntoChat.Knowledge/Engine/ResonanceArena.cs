@@ -41,6 +41,27 @@ public sealed class ResonanceArena(ResonanceParameters? parameters = null)
     public IReadOnlyList<StablePattern> ConsolidatedPatterns => _consolidatedPatterns;
     public IReadOnlyDictionary<string, RuleExpression> Rules => _rules;
 
+    public int CountInhibitoryEdges()
+    {
+        var count = 0;
+        for (var i = 0; i < _csrEdgeCount; i++)
+        {
+            if (_csrEdges[i].Weight < 0f) { count++; }
+        }
+
+        for (var i = 0; i < _nodeCount; i++)
+        {
+            var list = _deltaEdges[i];
+            if (list is null) { continue; }
+            for (var j = 0; j < list.Count; j++)
+            {
+                if (list[j].Weight < 0f) { count++; }
+            }
+        }
+
+        return count;
+    }
+
     public bool TryGetKnotSlot(string id, out KnotSlot slot) => TryGetNodeSlot(id, out slot);
 
     public bool TryGetNodeSlot(string id, out KnotSlot slot)

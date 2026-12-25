@@ -45,7 +45,7 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
         var stored = item with { Id = id, Embedding = embedding };
         _items[(stored.BrainId, stored.Id)] = stored;
 
-        await _persistence.SaveSnapshotAsync(_items.Values, ct);
+        await _persistence.UpsertItemAsync(stored, ct);
 
         var brainItems = _items.Values
             .Where(i => string.Equals(i.BrainId, stored.BrainId, StringComparison.Ordinal))
@@ -75,7 +75,7 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
             return false;
         }
 
-        await _persistence.SaveSnapshotAsync(_items.Values, ct);
+        await _persistence.DeleteItemAsync(brainId, memoryId, ct);
         await _graphStore.DeleteAsync(brainId, memoryId, ct);
         if (_qdrantIndex is { IsEnabled: true })
         {
@@ -122,7 +122,7 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
             }
         }
 
-        var seedIds = CollectSeedIds(candidates, tokens, qdrantScores);
+        var seedIds = CollectSeedIds(query.BrainId, candidates, tokens, qdrantScores);
         Dictionary<string, double>? graphNeighborScores = null;
         if (seedIds.Count > 0)
         {
@@ -167,7 +167,7 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
 
     private void LoadPersistedItems()
     {
-        foreach (var item in _persistence.LoadSnapshot())
+        foreach (var item in _persistence.LoadAll())
         {
             _items[(item.BrainId, item.Id)] = item;
         }
@@ -190,19 +190,17 @@ internal sealed class HybridVectorMemoryStore : IMemoryStore
         return DeterministicMemoryEmbedder.Embed(text);
     }
 
-    private static List<string> CollectSeedIds(
+    private List<string> CollectSeedIds(
+        string brainId,
         MemoryItem[] candidates,
         string[] tokens,
         Dictionary<string, double>? qdrantScores)
     {
         var seeds = new HashSet<string>(StringComparer.Ordinal);
-        if (qdrantScores is not null)
-        {
-            foreach (var id in qdrantScores.Keys) { seeds.Add(id); }
-        }
-
+        if (qdrantScores is not null) { foreach (var id in qdrantScores.Keys) { seeds.Add(id); } }
         if (tokens.Length > 0)
         {
+            foreach (var ftsId in _persistence.SearchFtsIds(brainId, tokens, 16)) { seeds.Add(ftsId); }
             foreach (var item in candidates)
             {
                 if (tokens.Any(t => item.Title.Contains(t, StringComparison.OrdinalIgnoreCase)

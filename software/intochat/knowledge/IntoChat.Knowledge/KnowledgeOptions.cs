@@ -17,6 +17,8 @@ public sealed class KnowledgeOptions
     public bool AutoMountManifestKnowledge { get; set; } = true;
 
     public string? CsrStoreDirectory { get; set; }
+
+    public string? DecisionGateStoreDirectory { get; set; }
 }
 
 [OptionsValidator]

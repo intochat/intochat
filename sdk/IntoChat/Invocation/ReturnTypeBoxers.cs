@@ -12,11 +12,16 @@ public static class ReturnTypeBoxers
     static ReturnTypeBoxers()
     {
         Register<string>();
+        Register<string[]>();
         Register<bool>();
         Register<int>();
+        Register<int[]>();
         Register<long>();
+        Register<long[]>();
         Register<double>();
+        Register<double[]>();
         Register<float>();
+        Register<float[]>();
         Register<byte[]>();
         Register<object>();
     }
