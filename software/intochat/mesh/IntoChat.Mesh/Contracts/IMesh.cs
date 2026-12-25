@@ -20,6 +20,23 @@ public sealed record MeshStatusSnapshot(
     [property: Id(1)] MeshPeerTarget[] Peers,
     [property: Id(2)] long LastReplicatedSequence = 0);
 
+[GenerateSerializer]
+public sealed record DeltaEnvelope(
+    [property: Id(0)] long Sequence,
+    [property: Id(1)] long RevocationEpoch,
+    [property: Id(2)] string StreamKey,
+    [property: Id(3)] byte[] SealedPayload,
+    [property: Id(4)] DateTimeOffset CreatedAtUtc,
+    [property: Id(5)] string[]? LazyCasCids = null);
+
+[GenerateSerializer]
+public sealed record MeshReplicationReport(
+    [property: Id(0)] int AppliedCount,
+    [property: Id(1)] int DuplicateCount,
+    [property: Id(2)] int RejectedStaleEpochCount,
+    [property: Id(3)] long LastReplicatedSequence,
+    [property: Id(4)] string[] PendingLazyCasCids);
+
 [Signal("mesh.peer-registered")]
 public sealed record MeshPeerRegistered(string PeerId) : Signal;
 
@@ -41,4 +58,11 @@ public interface IMesh : Orleans.IGrainWithStringKey
     Task<MeshStatusSnapshot> RevokePeer(string peerId);
 
     Task<long> BumpRevocationEpoch();
+
+    Task<MeshStatusSnapshot> AppendDelta(DeltaEnvelope envelope);
+
+    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    Task<DeltaEnvelope[]> PullDeltas(long afterSequence, int maxCount = 256);
+
+    Task<MeshReplicationReport> ReplicateDeltas(DeltaEnvelope[] envelopes);
 }

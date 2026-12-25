@@ -10,6 +10,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     private readonly ILogger _logger = logger;
 
     internal Caller? Caller => (plain.GetService(typeof(ICallerAmbient)) as ICallerAmbient)?.Current;
+    private ISoftwareAllowancePolicy? AllowancePolicy => plain.GetService(typeof(ISoftwareAllowancePolicy)) as ISoftwareAllowancePolicy;
 
     public const string OwnerOnly = "Only the brain owner can install apps that read your data.";
     public const string ReviewInApps = "Open Apps to review what this app needs.";
@@ -36,6 +37,8 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         if (bundle.Manifest is null) { throw new InvalidDataException("App manifest is required."); }
         var scope = RequirePerson("Only you can import apps.");
         if (BuiltInSoftware.Roots.Contains(bundle.Name)) { throw new UnauthorizedAccessException($"{bundle.Name} is part of IntoChat and is not replaced."); }
+        if (AllowancePolicy is { } policy && !policy.Allows(bundle.Name, bundle.Version))
+        { return AppInstallOutcome.Refused($"'{bundle.Name}' ({bundle.Version}) is not permitted by the organization's software allowance policy."); }
         var requires = bundle.Manifest.Requires ?? new AppRequirements();
         if ((consent ?? AppConsent.Of(null)) != AppConsent.Of(requires)) { return AppInstallOutcome.NeedsConsent(requires); }
         if (requires.SemanticTypes is { Length: > 0 } && !await IsOwner(scope, Caller).ConfigureAwait(true)) { return AppInstallOutcome.Refused(OwnerOnly); }
@@ -110,6 +113,9 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         string scope, string name, SoftwareAppPackage bundle, AppOrigin origin, AppInstallReceipt? receipt, AppInstallRequest request, bool exact, CancellationToken ct)
     {
         var caller = Caller;
+        var fullName = string.IsNullOrWhiteSpace(origin.Publisher) ? name : $"{origin.Publisher}/{name}";
+        if (AllowancePolicy is { } policy && !policy.Allows(fullName, bundle.Version))
+        { return AppInstallOutcome.Refused($"'{fullName}' ({bundle.Version}) is not permitted by the organization's software allowance policy."); }
         var requires = bundle.Manifest.Requires ?? new AppRequirements();
         if (request.Consent != AppConsent.Of(requires)) { return AppInstallOutcome.NeedsConsent(requires); }
         var (resolvedBindings, refusal) = await ResolveBindings(scope, bundle.Manifest, request.Bindings, ct).ConfigureAwait(true);

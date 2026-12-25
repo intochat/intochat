@@ -35,6 +35,11 @@ public interface IMarketplace : IGrainWithStringKey
 
     Task UpsertKnowledgePack(KnowledgePackManifest manifest) => Task.CompletedTask;
 
+    [ReadOnly, AlwaysInterleave]
+    Task<MarketplaceSourceDescriptor[]> ListSources() => Task.FromResult<MarketplaceSourceDescriptor[]>([]);
+
+    Task UpsertSource(MarketplaceSourceDescriptor source) => Task.CompletedTask;
+
     [ReadOnly, AlwaysInterleave] Task<PublicProfileMetadata?> ReadPublicProfile(string handle);
 
     [ReadOnly, AlwaysInterleave] Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10);

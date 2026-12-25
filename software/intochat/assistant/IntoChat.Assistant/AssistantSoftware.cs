@@ -1,7 +1,9 @@
 using IntoChat.Capabilities;
 using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Settings;
+using IntoChat.Tools;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -61,6 +63,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddSingleton<CapabilityGapAdvisor>();
         services.TryAddSingleton<Work.EgmHarness>();
         services.TryAddSingleton<AssistantTurnPipeline>();
+        services.TryAddSingleton<IToolExecutionGate, ToolExecutionGate>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, AssistantSettingsContributor>());
     }
 }

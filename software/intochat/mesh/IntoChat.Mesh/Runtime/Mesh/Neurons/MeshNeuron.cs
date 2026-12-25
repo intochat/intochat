@@ -8,9 +8,11 @@ namespace IntoChat.Mesh;
 [GenerateSerializer, Alias("mesh.neuron-state")]
 internal sealed record MeshNeuronState(
     [property: Id(0)] long RevocationEpoch,
-    [property: Id(1)] MeshPeerTarget[] Peers)
+    [property: Id(1)] MeshPeerTarget[] Peers,
+    [property: Id(2)] long LastReplicatedSequence = 0,
+    [property: Id(3)] DeltaEnvelope[]? Deltas = null)
 {
-    public MeshNeuronState() : this(0, []) { }
+    public MeshNeuronState() : this(0, [], 0, null) { }
 }
 
 
@@ -70,6 +72,124 @@ internal sealed partial class MeshNeuron(
         return next.RevocationEpoch;
     }
 
+    public async Task<MeshStatusSnapshot> AppendDelta(DeltaEnvelope envelope)
+    {
+        RequireOwnerOrModule();
+        ArgumentNullException.ThrowIfNull(envelope);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(envelope.Sequence);
+        ArgumentException.ThrowIfNullOrWhiteSpace(envelope.StreamKey);
+        ArgumentNullException.ThrowIfNull(envelope.SealedPayload);
+
+        if (envelope.RevocationEpoch < State.RevocationEpoch)
+        {
+            throw new InvalidOperationException(
+                $"Delta envelope revocation epoch {envelope.RevocationEpoch} is stale (current epoch is {State.RevocationEpoch}).");
+        }
+
+        var existing = State.Deltas ?? [];
+        if (existing.Any(delta => delta.Sequence == envelope.Sequence))
+        {
+            return ToSnapshot(State);
+        }
+
+        var nextDeltas = existing
+            .Append(envelope)
+            .OrderBy(static delta => delta.Sequence)
+            .ToArray();
+        var nextLastSeq = Math.Max(State.LastReplicatedSequence, envelope.Sequence);
+        var next = State with { LastReplicatedSequence = nextLastSeq, Deltas = nextDeltas };
+        await Store(next);
+        SyncTrustStore(next);
+        return ToSnapshot(next);
+    }
+
+    public Task<DeltaEnvelope[]> PullDeltas(long afterSequence, int maxCount = 256)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(afterSequence);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
+
+        var deltas = (State.Deltas ?? [])
+            .Where(delta => delta.Sequence > afterSequence)
+            .OrderBy(static delta => delta.Sequence)
+            .Take(maxCount)
+            .ToArray();
+        return Task.FromResult(deltas);
+    }
+
+    public async Task<MeshReplicationReport> ReplicateDeltas(DeltaEnvelope[] envelopes)
+    {
+        RequireOwnerOrModule();
+        ArgumentNullException.ThrowIfNull(envelopes);
+
+        var existing = State.Deltas ?? [];
+        var merged = new List<DeltaEnvelope>(existing.Length + envelopes.Length);
+        var seenSequences = new HashSet<long>();
+        foreach (var delta in existing)
+        {
+            merged.Add(delta);
+            seenSequences.Add(delta.Sequence);
+        }
+
+        var appliedCount = 0;
+        var duplicateCount = 0;
+        var rejectedStaleEpochCount = 0;
+        var lastSeq = State.LastReplicatedSequence;
+        var pendingLazyCas = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var envelope in envelopes)
+        {
+            ArgumentNullException.ThrowIfNull(envelope);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(envelope.Sequence);
+            ArgumentException.ThrowIfNullOrWhiteSpace(envelope.StreamKey);
+            ArgumentNullException.ThrowIfNull(envelope.SealedPayload);
+
+            if (envelope.RevocationEpoch < State.RevocationEpoch)
+            {
+                rejectedStaleEpochCount++;
+                continue;
+            }
+
+            if (!seenSequences.Add(envelope.Sequence))
+            {
+                duplicateCount++;
+                continue;
+            }
+
+            merged.Add(envelope);
+            appliedCount++;
+            if (envelope.Sequence > lastSeq)
+            {
+                lastSeq = envelope.Sequence;
+            }
+
+            if (envelope.LazyCasCids is { Length: > 0 })
+            {
+                foreach (var cid in envelope.LazyCasCids)
+                {
+                    if (!string.IsNullOrWhiteSpace(cid))
+                    {
+                        pendingLazyCas.Add(cid);
+                    }
+                }
+            }
+        }
+
+        if (appliedCount > 0)
+        {
+            merged.Sort(static (left, right) => left.Sequence.CompareTo(right.Sequence));
+            var next = State with { LastReplicatedSequence = lastSeq, Deltas = [.. merged] };
+            await Store(next);
+            SyncTrustStore(next);
+        }
+
+        return new MeshReplicationReport(
+            appliedCount,
+            duplicateCount,
+            rejectedStaleEpochCount,
+            lastSeq,
+            pendingLazyCas.OrderBy(static cid => cid, StringComparer.Ordinal).ToArray());
+    }
+
     private void SyncTrustStore(MeshNeuronState state)
     {
         if (trustStore is not null && !Id.Brain.IsSystem && !string.IsNullOrWhiteSpace(Id.Brain.Value))
@@ -89,5 +209,5 @@ internal sealed partial class MeshNeuron(
     }
 
     private static MeshStatusSnapshot ToSnapshot(MeshNeuronState state) =>
-        new(state.RevocationEpoch, state.Peers);
+        new(state.RevocationEpoch, state.Peers, state.LastReplicatedSequence);
 }

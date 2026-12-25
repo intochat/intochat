@@ -4,44 +4,47 @@ using IntoChat.Mesh;
 
 namespace IntoChat.Apps.Marketplace;
 
+[GenerateSerializer]
 public sealed record MarketplaceConsentSheet(
-    string Kind,
-    string TargetId,
-    string Title,
-    string Publisher,
-    string Version,
-    string ApprovedToken,
-    string[] RequiredRights,
-    string[] ScriptIds,
-    string[] ScreenKeys,
-    int OwnerRuleCount,
-    bool IsUpdate = false);
+    [property: Id(0)] string Kind,
+    [property: Id(1)] string TargetId,
+    [property: Id(2)] string Title,
+    [property: Id(3)] string Publisher,
+    [property: Id(4)] string Version,
+    [property: Id(5)] string ApprovedToken,
+    [property: Id(6)] string[] RequiredRights,
+    [property: Id(7)] string[] ScriptIds,
+    [property: Id(8)] string[] ScreenKeys,
+    [property: Id(9)] int OwnerRuleCount,
+    [property: Id(10)] bool IsUpdate = false);
 
+[GenerateSerializer(IncludePrimaryConstructorParameters = false)]
 public sealed record MarketplaceAppState(
-    string Tab = "apps",
-    string Category = "all",
-    string SearchQuery = "",
-    string? SelectedKind = null,
-    string? SelectedId = null,
+    [property: Id(0)] string Tab = "apps",
+    [property: Id(1)] string Category = "all",
+    [property: Id(2)] string SearchQuery = "",
+    [property: Id(3)] string? SelectedKind = null,
+    [property: Id(4)] string? SelectedId = null,
     GalleryEntry[]? Apps = null,
     AppDetail? SelectedApp = null,
-    MarketplaceConsentSheet? ConsentSheet = null,
-    string? SelectedFile = null,
-    string? Status = null,
-    string? Error = null,
-    SoftwareSkillManifest[]? Skills = null,
-    SoftwareSkillPackage? SelectedSkill = null,
-    string[]? InstalledSkillIds = null,
-    string[]? InhibitedSkillIds = null,
-    string[]? BoundEntities = null,
-    string[]? MissingEntities = null,
-    string? ShareTargetPeerId = null,
-    bool ShowVerificationDrawer = false,
-    string SkillFilter = "all",
-    KnowledgePackManifest[]? KnowledgePacks = null,
-    double[]? KnowledgePackTrustScores = null,
-    KnowledgePackManifest? SelectedKnowledgePack = null,
-    string[]? InstalledKnowledgePackCids = null)
+    [property: Id(7)] MarketplaceConsentSheet? ConsentSheet = null,
+    [property: Id(8)] string? SelectedFile = null,
+    [property: Id(9)] string? Status = null,
+    [property: Id(10)] string? Error = null,
+    [property: Id(11)] SoftwareSkillManifest[]? Skills = null,
+    [property: Id(12)] SoftwareSkillPackage? SelectedSkill = null,
+    [property: Id(13)] string[]? InstalledSkillIds = null,
+    [property: Id(14)] string[]? InhibitedSkillIds = null,
+    [property: Id(15)] string[]? BoundEntities = null,
+    [property: Id(16)] string[]? MissingEntities = null,
+    [property: Id(17)] string? ShareTargetPeerId = null,
+    [property: Id(18)] bool ShowVerificationDrawer = false,
+    [property: Id(19)] string SkillFilter = "all",
+    [property: Id(20)] KnowledgePackManifest[]? KnowledgePacks = null,
+    [property: Id(21)] double[]? KnowledgePackTrustScores = null,
+    [property: Id(22)] KnowledgePackManifest? SelectedKnowledgePack = null,
+    [property: Id(23)] string[]? InstalledKnowledgePackCids = null,
+    [property: Id(24)] MarketplaceSourceDescriptor[]? Sources = null)
 {
     public MarketplaceAppState() : this(Tab: "apps") { }
 }
@@ -74,6 +77,8 @@ public sealed record MarketplaceAppState(
 [JsonSerializable(typeof(MarketplaceAppState))]
 [JsonSerializable(typeof(KnowledgePackManifest))]
 [JsonSerializable(typeof(KnowledgePackManifest[]))]
+[JsonSerializable(typeof(MarketplaceSourceDescriptor))]
+[JsonSerializable(typeof(MarketplaceSourceDescriptor[]))]
 [JsonSerializable(typeof(SkillSharePayload))]
 [JsonSerializable(typeof(MarketplaceOpen))]
 [JsonSerializable(typeof(MarketplaceRefresh))]

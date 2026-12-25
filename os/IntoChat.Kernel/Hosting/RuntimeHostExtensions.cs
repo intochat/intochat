@@ -220,6 +220,8 @@ public static class RuntimeHostExtensions
         builder.Services.TryAddSingleton<IFastCdcInformationStore>(static sp => new FileSystemFastCdcInformationStore(
             Path.Combine(sp.GetRequiredService<IOptions<OsBrainStoreOptions>>().Value.Directory, "cas"),
             sp.GetRequiredService<TimeProvider>()));
+        builder.Services.TryAddSingleton<IntoChat.Capabilities.Mesh.IMeshShardStore>(static sp => new IntoChat.Capabilities.Mesh.FileSystemMeshShardStore(
+            Path.Combine(sp.GetRequiredService<IOptions<OsBrainStoreOptions>>().Value.Directory, "mesh")));
         builder.Services.TryAddSingleton<IntoChat.Host.Http.Surface.NeuronSurface>();
         builder.Services.TryAddSingleton<IntoChat.Contracts.ISoftwareContractDispatcher, IntoChat.Host.Http.Surface.NeuronSurfaceContractDispatcher>();
         _ = builder.Services.AddKernelBrainRelayTransport();
@@ -242,6 +244,7 @@ public static class RuntimeHostExtensions
         _ = app.MapDownloadHub();
         RuntimeShutdownEndpoints.Map(app);
         SandboxEdgeEndpoints.Map(app);
+        _ = app.MapBrainMesh("/mesh/v1", app.Services.GetService<TimeProvider>());
     }
 
     private static void MapCallsEndpoints(WebApplication app)

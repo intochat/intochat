@@ -32,6 +32,9 @@
     <CppCompilerAndLinker Condition="'$(CppCompilerAndLinker)' == ''">clang</CppCompilerAndLinker>
     <ObjCopyName Condition="'$(ObjCopyName)' == '' And '$(HostOS)' != 'linux-arm64'">aarch64-linux-gnu-objcopy</ObjCopyName>
   </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <TrimmerRootAssembly Include="Orleans.Journaling" />
+  </ItemGroup>
   <ItemGroup Condition="'$(PublishAot)' == 'true' And '$(RuntimeIdentifier)' == 'linux-arm64'">
     <LinkerArg Include="-Wl,-z,max-page-size=16384" />
   </ItemGroup>
@@ -110,6 +113,7 @@
     <ProjectReference Include="../../software/intochat/browser/IntoChat.Browser/IntoChat.Browser.csproj" />
     <ProjectReference Include="../../software/intochat/calls/IntoChat.Calls/IntoChat.Calls.csproj" />
     <ProjectReference Include="../../software/intochat/cloud/IntoChat.Cloud.Connector/IntoChat.Cloud.Connector.csproj" />
+    <ProjectReference Include="../../software/intochat/mesh/IntoChat.Mesh/IntoChat.Mesh.csproj" />
     <ProjectReference Include="../../software/github/github/IntoChat.Connector.GitHub/IntoChat.Connector.GitHub.csproj" />
     <ProjectReference Include="../../software/linear/linear/IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
@@ -118,7 +122,7 @@
     <PackageReference Include="Grpc.AspNetCore" />
     <PackageReference Include="Grpc.AspNetCore.Web" />
     <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" />
-    <PackageReference Include="Microsoft.Orleans.Journaling" Condition="'$(IntoChatOSBundleAzureStorage)' == 'true'" />
+    <PackageReference Include="Microsoft.Orleans.Journaling" />
     <PackageReference Include="Microsoft.Orleans.Reminders" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Orleans.Server" />
