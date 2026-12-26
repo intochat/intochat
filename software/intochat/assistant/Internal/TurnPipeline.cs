@@ -85,22 +85,38 @@ internal sealed class TurnPipeline(
 
         try
         {
-            // 1. System-1 Fast-Path via IDecisionGate (<1ms, 0 LLM tokens)
+            // 1. System-1 Fast-Path & Policy Gate via IDecisionGate (<1ms, 0 LLM tokens)
             if (options.Value.EnableSystemOneFastPath)
             {
                 var gate = getDecisionGate();
                 var receipt = await gate.EvaluateTurnAsync(req.ConversationId, req.AgentHandle, req.Prompt, ct);
-                if (receipt.Allowed && !string.IsNullOrWhiteSpace(receipt.Reason))
+                if (!receipt.Allowed)
                 {
+                    var blockedReason = string.IsNullOrWhiteSpace(receipt.Reason) ? "skill_inhibited" : receipt.Reason;
                     if (sink is not null && replyId is not null)
                     {
-                        await sink.StreamEventAsync(
-                            new AgentTurnStreamEvent(replyId, AgentTurnEventKind.TextDelta, receipt.Reason, ModelId: "system1/venn"),
-                            ct);
-                        await sink.CompleteReplyAsync(replyId, modelId: "system1/venn", ct: ct);
+                        await sink.FailReplyAsync(replyId, $"Turn inhibited by policy ({blockedReason}).", ct);
                     }
 
-                    return new AiAskResult(receipt.Reason, ModelId: "system1/venn");
+                    return new AiAskResult(string.Empty, Error: blockedReason);
+                }
+
+                if (!string.IsNullOrWhiteSpace(receipt.Reason)
+                    && receipt.Reason.StartsWith("fastpath:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var fastAnswer = receipt.Reason["fastpath:".Length..].Trim();
+                    if (fastAnswer.Length > 0)
+                    {
+                        if (sink is not null && replyId is not null)
+                        {
+                            await sink.StreamEventAsync(
+                                new AgentTurnStreamEvent(replyId, AgentTurnEventKind.TextDelta, fastAnswer, ModelId: "system1/venn"),
+                                ct);
+                            await sink.CompleteReplyAsync(replyId, modelId: "system1/venn", ct: ct);
+                        }
+
+                        return new AiAskResult(fastAnswer, ModelId: "system1/venn");
+                    }
                 }
             }
 

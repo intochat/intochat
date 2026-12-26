@@ -285,7 +285,7 @@ internal sealed partial class Conversation(
             Revision = State.Revision + 1,
         };
         ArmWatchdog(replyId);
-        await Save(next, new ConversationChanged(Id.Key, next.Revision));
+        await SaveAndPublishAsync(next, [new ConversationChanged(Id.Key, next.Revision)], ct);
         return replyId;
     }
 
@@ -477,15 +477,39 @@ internal sealed partial class Conversation(
 
         DisarmWatchdog();
         ClearActiveBuffers();
+
+        var agentHandle = State.ActiveAgentHandle ?? State.Meta.LeadAgentHandle;
+        var friendlyText = !string.IsNullOrWhiteSpace(error)
+            && error.Contains("no_provider_configured", StringComparison.OrdinalIgnoreCase)
+            ? "No AI model provider is configured yet. Open Settings -> AI & Routing to save an API key, or place a local GGUF model under ~/.intochat/models/llama-cpp."
+            : $"Couldn't complete reply: {(string.IsNullOrWhiteSpace(error) ? "Unknown error." : error)}";
+
+        var errorMsg = new ChatMessageDto(
+            EntryId: replyId,
+            Role: "assistant",
+            AuthorId: agentHandle,
+            AuthorName: agentHandle,
+            Text: friendlyText,
+            At: Clock.GetUtcNow(),
+            ModelId: "system/diagnostic");
+
+        var updatedMessages = new List<ChatMessageDto>(State.Messages) { errorMsg };
+        var max = Math.Max(1, options.Value.MaxRecentMessages);
+        if (updatedMessages.Count > max)
+        {
+            updatedMessages.RemoveRange(0, updatedMessages.Count - max);
+        }
+
         var next = State with
         {
+            Messages = updatedMessages,
             ActiveRunId = null,
             ActiveAgentHandle = null,
             ActiveInReplyTo = null,
             ActiveRunStartedAt = null,
             Revision = State.Revision + 1,
         };
-        await Save(next, new ConversationChanged(Id.Key, next.Revision));
+        await SaveAndPublishAsync(next, [new ConversationChanged(Id.Key, next.Revision)], ct);
     }
 
     public async Task StopActiveTurnAsync(CancellationToken ct = default)

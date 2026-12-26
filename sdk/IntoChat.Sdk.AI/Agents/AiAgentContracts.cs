@@ -88,14 +88,19 @@ public interface IAgentTurnSink : INeuron
 {
     public const string TypeName = "os.ai.turn-sink";
 
+    [AlwaysInterleave]
     Task<string> BeginReplyAsync(string agentHandle, string? inReplyToEntryId = null, CancellationToken ct = default);
 
+    [AlwaysInterleave]
     Task StreamEventAsync(AgentTurnStreamEvent evt, CancellationToken ct = default);
 
+    [AlwaysInterleave]
     Task StreamDeltaAsync(string replyId, string chunk, CancellationToken ct = default);
 
+    [AlwaysInterleave]
     Task CompleteReplyAsync(string replyId, UiCardPayload[]? cards = null, string? modelId = null, CancellationToken ct = default);
 
+    [AlwaysInterleave]
     Task FailReplyAsync(string replyId, string error, CancellationToken ct = default);
 }
 

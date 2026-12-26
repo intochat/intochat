@@ -8,6 +8,8 @@ import '../../core/kit/ic_button.dart';
 import '../../core/kit/ic_status.dart';
 import '../../core/neuron_ui/ic_view_host.dart';
 import '../../core/neuron_ui/screen_view_model.dart';
+import '../../core/neuron_ui/ui_node.dart';
+import '../../core/transport/host_env.dart';
 import '../calls/calls_stage_screen.dart';
 import '../studios/gridcraft_studio_screen.dart';
 
@@ -44,7 +46,20 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
     super.initState();
     _vm = ScreenViewModel(appId: _normApp, repository: widget.repository);
     if (_normApp != 'gridcraft' && _normApp != 'calls') {
-      unawaited(_vm.load());
+      unawaited(_loadInitial());
+    }
+  }
+
+  Future<void> _loadInitial() async {
+    await _vm.load();
+    final uri = IntoChatOSHostEnv.cliWindowUri?.trim().toLowerCase() ?? '';
+    if (_normApp == 'settings' && uri.startsWith('settings/')) {
+      final pane = uri.substring('settings/'.length).trim();
+      if (pane.isNotEmpty) {
+        await _vm.dispatch(
+          UiCommand(target: '.', signal: 'settings.select-pane', args: {'pane': pane}),
+        );
+      }
     }
   }
 

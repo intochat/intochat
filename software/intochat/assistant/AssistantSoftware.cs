@@ -93,6 +93,8 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             configure: static c => c.BaseAddress = new Uri("https://api.intochat.io/compute/v1/"));
 
         services.AddHttpClient<OllamaHttpClient>();
+        services.AddHttpClient<LocalLlamaCppHttpClient>(static c => c.Timeout = Timeout.InfiniteTimeSpan);
+        services.TryAddSingleton<LocalLlamaCppRuntime>();
 
         services.TryAddSingleton<IProviderChatClientFactory, SmartRoutingChatClientFactory>();
         services.TryAddSingleton<IAgentTurnDispatcher, OrleansAgentTurnDispatcher>();

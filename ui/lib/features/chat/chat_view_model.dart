@@ -30,7 +30,10 @@ final class ChatViewModel extends ChangeNotifier {
   String _streamThinking = '';
   List<ChatToolCallItem> _streamTools = const [];
   bool _streaming = false;
+  String? _errorMessage;
   StreamSubscription<NeuronSignal>? _watchSub;
+  Timer? _pollTimer;
+  bool _refreshInFlight = false;
 
   List<ChatThreadSummary> get threads => _threads;
   String get activeThreadId => _activeThreadId;
@@ -40,6 +43,25 @@ final class ChatViewModel extends ChangeNotifier {
   String get streamThinking => _streamThinking;
   List<ChatToolCallItem> get streamTools => _streamTools;
   bool get isStreaming => _streaming || _page?.activeRunId != null;
+  String? get errorMessage => _errorMessage;
+
+  void clearError() {
+    if (_errorMessage == null) return;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  void _ensurePollTimer() {
+    _pollTimer ??= Timer.periodic(
+      const Duration(milliseconds: 450),
+      (_) => unawaited(_refreshActivePage()),
+    );
+  }
+
+  void _stopPollTimer() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
 
   Future<Result<void>> _loadHistory() async {
     try {
@@ -60,6 +82,8 @@ final class ChatViewModel extends ChangeNotifier {
     _streamThinking = '';
     _streamTools = const [];
     _streaming = false;
+    _errorMessage = null;
+    _stopPollTimer();
     notifyListeners();
     try {
       _page = await _repository.readThread(threadId);
@@ -67,8 +91,11 @@ final class ChatViewModel extends ChangeNotifier {
       _streamThinking = _page?.activeThinkingBuffer ?? '';
       _streamTools = _page?.activeToolCalls ?? const [];
       _streaming = _page?.activeRunId != null;
+      if (_streaming) _ensurePollTimer();
       _subscribe(threadId);
-    } catch (_) {}
+    } catch (error) {
+      _errorMessage = error.toString();
+    }
     notifyListeners();
   }
 
@@ -115,16 +142,36 @@ final class ChatViewModel extends ChangeNotifier {
   }
 
   Future<void> _refreshActivePage() async {
+    if (_refreshInFlight) return;
+    _refreshInFlight = true;
     try {
-      _page = await _repository.readThread(_activeThreadId);
-      if (_page?.activeRunId == null) {
+      final latest = await _repository.readThread(_activeThreadId);
+      _page = latest;
+      if (latest.activeRunId != null) {
+        _streaming = true;
+        final buf = latest.activeStreamBuffer ?? '';
+        if (buf.length > _streamText.length) _streamText = buf;
+        final think = latest.activeThinkingBuffer ?? '';
+        if (think.length > _streamThinking.length) _streamThinking = think;
+        if (latest.activeToolCalls.isNotEmpty) {
+          _streamTools = latest.activeToolCalls;
+        }
+        _ensurePollTimer();
+      } else {
         _streaming = false;
         _streamText = '';
         _streamThinking = '';
         _streamTools = const [];
+        _stopPollTimer();
+        try {
+          _threads = await _repository.listHistory();
+        } catch (_) {}
       }
       notifyListeners();
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _refreshInFlight = false;
+    }
   }
 
   Future<Result<void>> _sendMessage(String rawText) async {
@@ -143,7 +190,9 @@ final class ChatViewModel extends ChangeNotifier {
       messages: [...messages, optimistic],
       revision: (_page?.revision ?? 0) + 1,
     );
+    _errorMessage = null;
     _streaming = true;
+    _ensurePollTimer();
     notifyListeners();
     try {
       await _repository.postMessage(_activeThreadId, text, clientMessageId: clientId);
@@ -151,6 +200,8 @@ final class ChatViewModel extends ChangeNotifier {
       return const Result.ok(null);
     } catch (error, st) {
       _streaming = false;
+      _stopPollTimer();
+      _errorMessage = error.toString();
       notifyListeners();
       return Result.err(error, st);
     }
@@ -169,6 +220,7 @@ final class ChatViewModel extends ChangeNotifier {
 
   Future<void> stopTurn() async {
     _streaming = false;
+    _stopPollTimer();
     notifyListeners();
     try {
       await _repository.stopActiveTurn(_activeThreadId);
@@ -177,6 +229,7 @@ final class ChatViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _stopPollTimer();
     unawaited(_watchSub?.cancel());
     loadHistory.dispose();
     sendMessage.dispose();
