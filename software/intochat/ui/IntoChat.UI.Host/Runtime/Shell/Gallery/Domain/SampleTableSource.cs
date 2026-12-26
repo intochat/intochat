@@ -13,7 +13,7 @@ internal interface ISampleTableSourceGrain : ITableSource, IGrainWithStringKey;
 [GrainType("control.sampleTableSource")]
 public sealed class SampleTableSource(
     [PersistentState("sample-table-source", "brain-state")] IPersistentState<SampleTableSourceState> state)
-    : Entity<SampleTableSourceState>(state), ISampleTableSourceGrain
+    : Neuron<SampleTableSourceState>(state), ISampleTableSourceGrain
 {
     internal SampleTableSource() : this(new InMemoryPersistentState<SampleTableSourceState>()) { }
     private static readonly string[] Statuses = ["active", "away", "offline"];

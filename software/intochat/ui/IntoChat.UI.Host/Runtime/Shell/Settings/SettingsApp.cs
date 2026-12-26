@@ -129,7 +129,7 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
     public Rejected? LastRejection => State.LastRejection;
     public View Render() => PreviewView(State);
     private SettingsHost Sections { get; } = SettingsHost.Default;
-    private SettingsTurn Turn => new(Caller, Clock, Brain, ResolveBrainId(), Log);
+    private SettingsTurn Turn => new(this.Caller, Clock, Brain, ResolveBrainId(), Log);
     private SettingsChildren ChildBuilders => new(Sends);
 
     protected override Task OnActivate(CancellationToken cancellationToken)
@@ -169,6 +169,6 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>
     }
 
     private Task RejectAsync(Rejected rejection) => RejectAsync(State, rejection);
-    private async Task RejectAsync(SettingsAppState basis, Rejected rejection) { await PublishEphemeral(rejection); await Show(basis with { LastRejection = rejection, Status = string.Join(" ", rejection.Messages) }); }
+    private async Task RejectAsync(SettingsAppState basis, Rejected rejection) { await EmitEphemeral(rejection); await Show(basis with { LastRejection = rejection, Status = string.Join(" ", rejection.Messages) }); }
     private Task UpdateAsync(SettingsAppState next) => Show(next with { LastRejection = null });
 }

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using IntoChat.Invocation;
 using System.Text;
 using IntoChat.Chat;
 using IntoChat.Chat.Contracts;
@@ -24,7 +26,7 @@ internal sealed record ConversationGrainState
 [GrainType(IConversation.TypeName)]
 internal sealed class ConversationNeuron(
     [PersistentState("chat-conversation", "brain-state")] IPersistentState<ConversationGrainState> state)
-    : Entity<ConversationGrainState>(state), IConversation
+    : Neuron<ConversationGrainState>(state), IConversation
 {
     // Ephemeral activation-only streaming buffer: never persisted per token.
     private string? _activeReplyId;
@@ -150,7 +152,7 @@ internal sealed class ConversationNeuron(
 
         _activeReplyBuffer.Append(chunk);
         _ephemeralRevision = CurrentRevision + 1;
-        await Publish(new ConversationDelta(Id.Key, replyId, chunk, _ephemeralRevision)).ConfigureAwait(true);
+        await Emit(new ConversationDelta(Id.Key, replyId, chunk, _ephemeralRevision), ct);
     }
 
     public async Task CompleteReplyAsync(string replyId, CancellationToken ct = default)

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orleans.Runtime;
+using Orleans.Streams;
 using Orleans.TestingHost;
 
 namespace IntoChat.Testing;
@@ -92,6 +93,17 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
             _ = builder.AddSiloBuilderConfigurator<HarnessSiloConfigurator>();
             var cluster = builder.Build();
             await cluster.DeployAsync(ct).ConfigureAwait(false);
+            var streamProvider = ((InProcessSiloHandle)cluster.Primary!).SiloHost.Services
+                .GetKeyedService<IStreamProvider>(BrainStorage.StreamProvider);
+            if (streamProvider is not null)
+            {
+                var allStream = streamProvider.GetStream<Impulse<Signal>>(StreamId.Create(brainId.Value, "*"));
+                _ = await allStream.SubscribeAsync(async (impulse, _) =>
+                {
+                    await recorder.PublishAsync(brainId, impulse, CancellationToken.None).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }
+
             return new SoftwareTestHarness<TSoftware>(mode, brainId, recorder, callerContext, secretStore, inMemoryRuntime: null, inMemoryHost: null, cluster);
         }
         finally
@@ -127,6 +139,7 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
                 if (token is not null && PendingClusterHooks.TryGetValue(token, out var hooks))
                 {
                     services.Replace(ServiceDescriptor.Singleton<ISignalStream>(hooks.Recorder));
+                    services.Replace(ServiceDescriptor.Singleton<IGrainSignalSink>(new RecordingGrainSignalSink(hooks.Recorder)));
                     hooks.ConfigureFakes?.Invoke(services);
                 }
             });
@@ -183,6 +196,12 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
             await _cluster.StopAllSilosAsync().ConfigureAwait(false);
             await _cluster.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    private sealed class RecordingGrainSignalSink(RecordingSignalStream recorder) : IGrainSignalSink
+    {
+        public Task PublishAsync(NeuronId source, Signal signal, bool ephemeral, CancellationToken ct = default)
+            => recorder.PublishAsync(source.Brain, new Impulse<Signal>(CauseId.New(), source, signal), ct).AsTask();
     }
 
     private sealed class DelegateBrainResolver(Func<IBrain> resolve) : IGrainBrainResolver

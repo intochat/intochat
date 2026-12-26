@@ -115,22 +115,22 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
 
         using var inspectDoc = await CallToolJsonAsync(journeyClient, "neurons_call", new Dictionary<string, object?>
         {
-            ["contract"] = typeof(IBehaviorHost).FullName,
-            ["key"] = $"{host.Scope}/{IBehaviorHost.DefaultKey}",
-            ["method"] = nameof(IBehaviorHost.InspectCapabilities),
-            ["arguments"] = JsonSerializer.Serialize(new { scriptId, csharpSource = behaviorSource }, Json),
+            ["contract"] = typeof(IntoChat.Sdk.Sandbox.ISoftwareHost).FullName,
+            ["key"] = $"{host.Scope}/{IntoChat.Sdk.Sandbox.ISoftwareHost.DefaultKey}",
+            ["method"] = nameof(IntoChat.Sdk.Sandbox.ISoftwareHost.InspectAsync),
+            ["arguments"] = JsonSerializer.Serialize(new { softwareKey = scriptId, csharpSource = behaviorSource }, Json),
         }, ct);
         Assert.True(inspectDoc.RootElement.GetProperty("isValid").GetBoolean());
         var sha256 = inspectDoc.RootElement.GetProperty("sha256").GetString();
         Assert.False(string.IsNullOrWhiteSpace(sha256));
 
-        // Zero-trust MCP: even loopback /mcp stays Actor.Agent, so IBehaviorHost.Mount is refused over MCP.
+        // Zero-trust MCP: even loopback /mcp stays Actor.Agent, so ISoftwareHost.MountAsync is refused over MCP.
         var mcpMountRefused = await ownerClient.CallToolAsync("neurons_call", new Dictionary<string, object?>
         {
-            ["contract"] = typeof(IBehaviorHost).FullName,
-            ["key"] = $"{host.Scope}/{IBehaviorHost.DefaultKey}",
-            ["method"] = nameof(IBehaviorHost.Mount),
-            ["arguments"] = JsonSerializer.Serialize(new { scriptId, csharpSource = behaviorSource, approvedSha256 = sha256 }, Json),
+            ["contract"] = typeof(IntoChat.Sdk.Sandbox.ISoftwareHost).FullName,
+            ["key"] = $"{host.Scope}/{IntoChat.Sdk.Sandbox.ISoftwareHost.DefaultKey}",
+            ["method"] = nameof(IntoChat.Sdk.Sandbox.ISoftwareHost.MountAsync),
+            ["arguments"] = JsonSerializer.Serialize(new { softwareKey = scriptId, csharpSource = behaviorSource, featureGherkin = (string?)null, approvedSha256 = sha256 }, Json),
         }, cancellationToken: ct);
         Assert.True(mcpMountRefused.IsError == true, $"Expected MCP Mount to be refused as Actor.Agent, got: {ExtractText(mcpMountRefused)}");
         Assert.Contains("Person or Kernel caller", ExtractText(mcpMountRefused), StringComparison.Ordinal);
@@ -138,23 +138,23 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
         // The direct owner caller (gRPC with PresenceProof) mounts the approved script.
         using var ownerEdge = new NeuronsEdge(host.BaseAddress, host.Scope, new CliProof(CliProofKind.Presence, host.Kernel.PresenceToken), app: null);
         var mountBytes = await ownerEdge.Call(
-            typeof(IBehaviorHost).FullName!,
-            $"{host.Scope}/{IBehaviorHost.DefaultKey}",
-            nameof(IBehaviorHost.Mount),
-            JsonSerializer.SerializeToUtf8Bytes(new { scriptId, csharpSource = behaviorSource, approvedSha256 = sha256 }, Json),
+            typeof(IntoChat.Sdk.Sandbox.ISoftwareHost).FullName!,
+            $"{host.Scope}/{IntoChat.Sdk.Sandbox.ISoftwareHost.DefaultKey}",
+            nameof(IntoChat.Sdk.Sandbox.ISoftwareHost.MountAsync),
+            JsonSerializer.SerializeToUtf8Bytes(new { softwareKey = scriptId, csharpSource = behaviorSource, featureGherkin = (string?)null, approvedSha256 = sha256 }, Json),
             ct);
         using var mountDoc = JsonDocument.Parse(mountBytes);
-        Assert.True(mountDoc.RootElement.GetProperty("succeeded").GetBoolean(), mountDoc.RootElement.GetRawText());
+        Assert.Equal(scriptId, mountDoc.RootElement.GetProperty("softwareKey").GetString());
 
         using var mountedDoc = await CallToolJsonAsync(ownerClient, "neurons_call", new Dictionary<string, object?>
         {
-            ["contract"] = typeof(IBehaviorHost).FullName,
-            ["key"] = $"{host.Scope}/{IBehaviorHost.DefaultKey}",
-            ["method"] = nameof(IBehaviorHost.ListMounted),
+            ["contract"] = typeof(IntoChat.Sdk.Sandbox.ISoftwareHost).FullName,
+            ["key"] = $"{host.Scope}/{IntoChat.Sdk.Sandbox.ISoftwareHost.DefaultKey}",
+            ["method"] = nameof(IntoChat.Sdk.Sandbox.ISoftwareHost.ListMountedAsync),
             ["arguments"] = "{}",
         }, ct);
         var mountedScripts = mountedDoc.RootElement.EnumerateArray()
-            .Select(m => m.GetProperty("scriptId").GetString())
+            .Select(m => m.GetProperty("softwareKey").GetString())
             .ToArray();
         Assert.Contains(scriptId, mountedScripts);
     }

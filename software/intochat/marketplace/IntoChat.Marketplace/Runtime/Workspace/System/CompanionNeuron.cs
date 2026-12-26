@@ -9,7 +9,7 @@ namespace IntoChat.Apps;
 [GrainType("os.companion"), OwnerSurface]
 public sealed partial class CompanionNeuron(
     [PersistentState("os-companion", "brain-state")] IPersistentState<CompanionConfig> state)
-    : Entity<CompanionConfig>(state), ICompanion
+    : Neuron<CompanionConfig>(state), ICompanion
 {
     private static readonly HashSet<string> ValidMascotIds = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -21,7 +21,7 @@ public sealed partial class CompanionNeuron(
 
     public async Task<CompanionConfig> SetEnabled(bool enabled)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         var next = State with { Enabled = enabled };
         await Save(next, new CompanionChanged(next)).ConfigureAwait(true);
         return next;
@@ -29,7 +29,7 @@ public sealed partial class CompanionNeuron(
 
     public async Task<CompanionConfig> SelectMascot(string mascotId)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         var normalized = string.IsNullOrWhiteSpace(mascotId) ? "ino" : mascotId.Trim().ToLowerInvariant();
         if (!ValidMascotIds.Contains(normalized))
         {
@@ -43,7 +43,7 @@ public sealed partial class CompanionNeuron(
 
     public async Task<CompanionConfig> SetMatchThemeFlavor(bool enabled)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         var next = State with { MatchThemeFlavor = enabled };
         await Save(next, new CompanionChanged(next)).ConfigureAwait(true);
         return next;

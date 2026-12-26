@@ -40,7 +40,7 @@ internal static class KernelRelayEchoBridgeRegistration
 }
 
 [Neuron("facts.kernel.relay.note")]
-public sealed class KernelRelayEchoNeuron : Entity<KernelRelayEchoState>, IKernelRelayEcho
+public sealed class KernelRelayEchoNeuron : Neuron<KernelRelayEchoState>, IKernelRelayEcho
 {
     [global::Orleans.Concurrency.ReadOnly]
     public Task<string> Echo(string text) => Task.FromResult($"echo:{text}");

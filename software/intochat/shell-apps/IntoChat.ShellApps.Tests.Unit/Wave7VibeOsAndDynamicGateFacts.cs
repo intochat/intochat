@@ -1,6 +1,5 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.Marketplace.Runtime.Workspace.VibeOs;
 using IntoChat.Apps;
 using IntoChat.UI;
 using IntoChat.UI.Protocol;
@@ -62,60 +61,6 @@ public sealed class Wave7VibeOsAndDynamicGateFacts
         var unconsentedResult = DynamicScreenGate.Evaluate(unconsentedDoc, new HashSet<string>(["timer.start"]), consentedPermissions: new HashSet<string>());
         Assert.False(unconsentedResult.Allowed);
         Assert.Contains(unconsentedResult.Violations, static v => v == "unconsented-permission:storage.local");
-    }
-
-    [Fact]
-    public async Task VibeAppStudio_ComposesPublishesActsPinsAndForksWith1Prompt()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 25, 8, 30, 0, TimeSpan.Zero));
-        var fakeBrain = new RecordingBrain(new BrainId("alice"));
-        var studio = new VibeAppStudio(time, fakeBrain);
-
-        var rejected = await studio.ComposeAsync(
-            new VibeComposeRequest("bad-app", "Bad", """<a2ui title="Bad"><button key="dead" label="Dead" /></a2ui>""", ["timer.start"]),
-            ct);
-        Assert.False(rejected.Accepted);
-        Assert.Empty(fakeBrain.PublishedViews);
-
-        var composed = await studio.ComposeAsync(
-            new VibeComposeRequest("focus-timer", "Focus Timer", ValidMarkup, ["timer.start"], ["storage.local"]),
-            ct);
-        Assert.True(composed.Accepted);
-        Assert.Equal(1, composed.Generation);
-        Assert.Equal("alice/view/apps/focus-timer/view", composed.ViewAddress);
-        Assert.True(fakeBrain.PublishedViews.ContainsKey("alice/view/apps/focus-timer/view"));
-
-        var badAct = await studio.ActAsync("focus-timer", "timer.delete", ct: ct);
-        Assert.False(badAct.Accepted);
-
-        var okAct = await studio.ActAsync("focus-timer", "timer.start", ct: ct);
-        Assert.True(okAct.Accepted);
-        Assert.Equal(2, okAct.Generation);
-
-        var pinned = await studio.PinAsAppAsync("focus-timer", "My Focus Timer", ct);
-        Assert.Equal("My Focus Timer", pinned.Title);
-        Assert.Equal(time.GetUtcNow(), pinned.PinnedAtUtc);
-
-        var forked = await studio.ForkAppAsync("focus-timer", "Add dark neon theme", "focus-timer-neon", ct);
-        Assert.Equal("focus-timer", forked.ForkedFromAppId);
-        Assert.Equal("Add dark neon theme", forked.ForkPrompt);
-        Assert.Equal("alice/view/apps/focus-timer-neon/view", forked.ViewAddress);
-        Assert.True(fakeBrain.PublishedViews.ContainsKey("alice/view/apps/focus-timer-neon/view"));
-    }
-
-    [Fact]
-    public void MarketplaceContractsJson_RoundTripsVibeOsDtos()
-    {
-        var req = new VibeComposeRequest("a1", "App", "<a2ui><text>Hi</text></a2ui>", ["go"], ["storage.local"]);
-        var res = new VibeComposeResult("a1", true, 1, "alice/view/apps/a1/view", []);
-        var act = new VibeActionResult("a1", "go", true, 2);
-        var pin = new VibePinnedApp("a1", "App", "alice/view/apps/a1/view", "<a2ui/>", ["go"], DateTimeOffset.UnixEpoch);
-
-        Assert.Equal(req.AppId, JsonSerializer.Deserialize(JsonSerializer.Serialize(req, MarketplaceContractsJson.Default.VibeComposeRequest), MarketplaceContractsJson.Default.VibeComposeRequest)!.AppId);
-        Assert.Equal(res.ViewAddress, JsonSerializer.Deserialize(JsonSerializer.Serialize(res, MarketplaceContractsJson.Default.VibeComposeResult), MarketplaceContractsJson.Default.VibeComposeResult)!.ViewAddress);
-        Assert.Equal(act.Generation, JsonSerializer.Deserialize(JsonSerializer.Serialize(act, MarketplaceContractsJson.Default.VibeActionResult), MarketplaceContractsJson.Default.VibeActionResult)!.Generation);
-        Assert.Equal(pin.Title, JsonSerializer.Deserialize(JsonSerializer.Serialize(pin, MarketplaceContractsJson.Default.VibePinnedApp), MarketplaceContractsJson.Default.VibePinnedApp)!.Title);
     }
 
     private sealed class RecordingBrain(BrainId id) : IBrain

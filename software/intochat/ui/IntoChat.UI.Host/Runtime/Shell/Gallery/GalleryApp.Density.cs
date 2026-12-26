@@ -15,14 +15,14 @@ public sealed partial class GalleryApp
     private async Task SyncDensityFromSettingsAsync(CancellationToken cancellationToken)
     {
         var settingsId = new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey);
-        if (!Implements<IUserSettings>(settingsId))
+        if (!this.Implements<IUserSettings>(settingsId))
         {
             return;
         }
 
         try
         {
-            var stored = await Get<IUserSettings>(settingsId).Read();
+            var stored = await ResolveContract<IUserSettings>(settingsId).Read();
             var density = NormalizeDensity(AppearanceSettingsMapping.From(stored).Density);
             if (!string.Equals(State.Density, density, StringComparison.Ordinal))
             {
@@ -39,11 +39,11 @@ public sealed partial class GalleryApp
     private async Task ApplyBrainDensityAsync(string density)
     {
         var appearanceId = new NeuronId(Id.Brain, "os.appearance", IAppearanceSettings.DefaultKey);
-        if (Implements<IAppearanceSettings>(appearanceId))
+        if (this.Implements<IAppearanceSettings>(appearanceId))
         {
             try
             {
-                var resolver = Get<IAppearanceSettings>(appearanceId);
+                var resolver = ResolveContract<IAppearanceSettings>(appearanceId);
                 await resolver.Apply(await resolver.Read() with { Density = density });
                 return;
             }
@@ -59,12 +59,12 @@ public sealed partial class GalleryApp
     private async Task WriteDensityVariableAsync(string density)
     {
         var settingsId = new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey);
-        if (!Implements<IUserSettings>(settingsId))
+        if (!this.Implements<IUserSettings>(settingsId))
         {
             return;
         }
 
-        try { await Get<IUserSettings>(settingsId).SetVariable(AppearanceSettingsKeys.Density, density); }
+        try { await ResolveContract<IUserSettings>(settingsId).SetVariable(AppearanceSettingsKeys.Density, density); }
         catch (Exception ex) when (ex is not OperationCanceledException) { WarnWriteDensityFailed(_logger, ex); }
     }
 

@@ -38,7 +38,7 @@ public interface IKicker
 }
 
 [Neuron("kicker")]
-public sealed class Kicker : Entity<KickerState>, IKicker
+public sealed class Kicker : Neuron<KickerState>, IKicker
 {
     public Task Kick() => Save(State with { Kicks = State.Kicks + 1 }, new Kicked());
 }
@@ -75,7 +75,7 @@ public sealed record Forger(int Kicks)
 }
 
 [Neuron("forger")]
-public sealed class ForgerUnit : Entity<Forger>, IViewReader
+public sealed class ForgerUnit : Neuron<Forger>, IViewReader
 {
     [On]
     public Task OnKicked(Kicked _) => Save(State with { Kicks = State.Kicks + 1 }, [new StateChanged(Id.ToString(), "ctr.kick")]);

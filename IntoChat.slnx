@@ -165,7 +165,6 @@
     <Project Path="software/intochat/settings/IntoChat.Settings.Tests.Unit/IntoChat.Settings.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/shell-apps/">
-    <Project Path="software/intochat/shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
     <Project Path="software/intochat/shell-apps/IntoChat.ShellApps.Tests.Unit/IntoChat.ShellApps.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/tasks/">

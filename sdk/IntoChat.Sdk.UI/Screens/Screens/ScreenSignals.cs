@@ -94,8 +94,8 @@ public static class ScreenSignals
 
     private static bool IsDirectScreenBase(Type baseType)
         => baseType == typeof(object)
-            || baseType == typeof(Entity)
-            || (baseType.IsGenericType && (baseType.GetGenericTypeDefinition() == typeof(Screen<>) || baseType.GetGenericTypeDefinition() == typeof(Entity<>)));
+            || baseType == typeof(Neuron)
+            || (baseType.IsGenericType && (baseType.GetGenericTypeDefinition() == typeof(Screen<>) || baseType.GetGenericTypeDefinition() == typeof(Neuron<>)));
 
     private static Dictionary<string, Type> Scan(Type screen)
     {

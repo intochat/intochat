@@ -44,7 +44,7 @@ internal static class NotificationsEndpoints
 internal sealed class NotificationsNeuron(
     [PersistentState("notifications", "brain-state")] IPersistentState<NotificationsState> state,
     IOptions<NotificationsOptions>? options = null)
-    : Entity<NotificationsState>(state), INotificationsInbox
+    : Neuron<NotificationsState>(state), INotificationsInbox
 {
     private const int DefaultMaxItems = 200;
 
@@ -128,7 +128,7 @@ internal sealed class NotificationsNeuron(
         return Task.FromResult(State.Items.Count(static e => !e.Item.Read));
     }
 
-    private string ResolveSourceApp() => Caller?.Actor switch
+    private string ResolveSourceApp() => this.Caller?.Actor switch
     {
         Actor.App app when !string.IsNullOrWhiteSpace(app.Key) => app.Key,
         Actor.Agent => "assistant",

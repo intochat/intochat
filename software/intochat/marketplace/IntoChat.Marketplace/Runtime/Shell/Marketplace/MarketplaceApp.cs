@@ -77,7 +77,7 @@ public sealed partial class MarketplaceApp : WorkbenchScreenBase<MarketplaceAppS
 
     private IMarketplace? MarketplaceDirectory => _grains?.GetGrain<IMarketplace>(IMarketplace.Key) ?? TrySystemNeuron<IMarketplace>("apps.marketplace", "main");
     private IAppStore? AppStore => TryNeuron<IAppStore>(IAppStore.Relative);
-    private IBehaviorHost? BehaviorHost => TryNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey);
+    private IntoChat.Sdk.Sandbox.ISoftwareHost? BehaviorHost => TryNeuron<IntoChat.Sdk.Sandbox.ISoftwareHost>(IntoChat.Sdk.Sandbox.ISoftwareHost.DefaultKey);
     private IResonanceField? ResonanceField => TryNeuron<IResonanceField>(IResonanceField.DefaultKey);
     private IDecisionGate? DecisionGate => TryNeuron<IDecisionGate>(IDecisionGate.DefaultKey);
 

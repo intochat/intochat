@@ -1,4 +1,7 @@
 using IntoChat.Access;
+using IntoChat.Invocation;
+using IntoChat.Neurons;
+using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Connections.Requests;
 using IntoChat.Host.Kernel;
@@ -22,7 +25,7 @@ internal sealed partial class App(
     IEnumerable<IAppStorageHook> storageHooks,
     ILogger<App> logger,
     AppRuntimePorts? ports = null)
-    : Entity<AppState>(state), IApp
+    : Neuron<AppState>(state), IApp
 {
     private const int MaxHistory = 3;
     internal const int MaxActivity = 50;
@@ -38,13 +41,13 @@ internal sealed partial class App(
         ?? throw new InvalidOperationException("No IGrainFactory");
 
     private CallerAuthority? Edge => ports?.CallerAuthority;
-    private IInstalls Installs => Get<IInstalls>(new DigitalBrain.NeuronId(Id.Brain, "synapse.installs", "default"));
-    private IConnectionRequests? ConnectionCatalog => HasContract("integrations.accounts") ? Brain.Get<IConnectionRequests>("main") : null;
+    private IInstalls Installs => Services.GetRequiredService<INeuronProxies>().Get<IInstalls>(new NeuronId(Id.Brain, "synapse.installs", "default"));
+    private IConnectionRequests? ConnectionCatalog => this.HasContract("integrations.accounts") ? Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IConnectionRequests>("main") : null;
     private bool Exists => State.Manifest is not null;
     private string Key => Id.FullKey();
     private string AppComponentId => "app." + Name();
 
-    protected override async Task OnActivate(CancellationToken cancellationToken)
+    public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
         await InterruptAsync().ConfigureAwait(true);
         if (State.Manifest is null || State.Refused is not null) { return; }
@@ -58,7 +61,7 @@ internal sealed partial class App(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(signal);
         ArgumentNullException.ThrowIfNull(args);
-        await Check("Emit", new AppExists(Name(), State.Manifest), new RequestPayloadFits(args.Length)).ConfigureAwait(true);
+        await this.Check("Emit", new AppExists(Name(), State.Manifest), new RequestPayloadFits(args.Length)).ConfigureAwait(true);
         if (State.Status == AppStatus.Live
             && State.Files.Count > 0
             && ports?.SandboxBridge is { } bridge)
@@ -93,7 +96,7 @@ internal sealed partial class App(
 
     public async Task<Guid> Request(string operation, string input)
     {
-        await Check("Request", new AppExists(Name(), State.Manifest)).ConfigureAwait(true);
+        await this.Check("Request", new AppExists(Name(), State.Manifest)).ConfigureAwait(true);
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
         ArgumentNullException.ThrowIfNull(input);
         string[] operations = [.. State.Manifest!.Operations.Select(static c => c.Name)];
@@ -101,7 +104,7 @@ internal sealed partial class App(
         {
             return Guid.NewGuid();
         }
-        await Check("Request", new OperationIsDeclared(operation, operations, Name()), new RequestPayloadFits(input.Length)).ConfigureAwait(true);
+        await this.Check("Request", new OperationIsDeclared(operation, operations, Name()), new RequestPayloadFits(input.Length)).ConfigureAwait(true);
         var id = Guid.NewGuid();
         var requested = new AppRequested(operation, input, id);
         var next = State.Clone();
@@ -144,8 +147,8 @@ internal sealed partial class App(
     internal static bool IsParameterlessOpen(string operation, string input)
         => string.Equals(operation, OpenOperation, StringComparison.Ordinal) && input.Trim() is "" or "{}" or "null" or "\"\"";
 
-    private bool IsOwnerInPerson() => Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
-    private AppPublisher? CapturePublisher() => Caller is { For: { } person } caller && CallerRules.ActsFor(caller) is not null ? new AppPublisher(person.Account, caller.Brain.Value) : null;
+    private bool IsOwnerInPerson() => this.Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
+    private AppPublisher? CapturePublisher() => this.Caller is { For: { } person } caller && CallerRules.ActsFor(caller) is not null ? new AppPublisher(person.Account, caller.Brain.Value) : null;
     private string Name() => IntoChat.Host.Primitives.AppRef.TryParse(Id.Brain, Key, out var app) ? app.Name : IntoChat.Host.Primitives.AppRef.TryParse(Id.Brain, Id.Key, out var alt) ? alt.Name : Id.Key;
     private string BrainId() => Id.Brain.Value;
     private async Task Reopen() { foreach (var hook in storageHooks) { await hook.OnCreated(BrainId(), Key, CancellationToken.None).ConfigureAwait(true); } }
@@ -162,7 +165,7 @@ internal sealed partial class App(
             AppSignalDispatchBarrier.ClearDeployedSignals(IntoChat.Host.Primitives.AppRef.Of(Id.Brain, Name()).Key);
         }
         await Store(Cleared).ConfigureAwait(true);
-        await Publish(new AppChanged(Name(), Cleared.Version, Cleared.Status)).ConfigureAwait(true);
+        await Emit(new AppChanged(Name(), Cleared.Version, Cleared.Status)).ConfigureAwait(true);
     }
 
     private async Task MigrateLegacyConnections(CancellationToken cancellationToken)

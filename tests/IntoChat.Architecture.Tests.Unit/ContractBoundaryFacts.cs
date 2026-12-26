@@ -115,7 +115,7 @@ public sealed class ContractBoundaryFacts
 
         // Verify PeAssemblyVerifier source retains forbidden core type / member blocking.
         var root = FindRepoRoot();
-        var verifierSource = File.ReadAllText(Path.Combine(root, "os", "IntoChat.OS", "Sandbox", "PeAssemblyVerifier.cs"));
+        var verifierSource = File.ReadAllText(Path.Combine(root, "sdk", "IntoChat.Sdk.Sandbox", "PeAssemblyVerifier.cs"));
         string[] requiredBlocks =
         [
             "System.AppDomain",

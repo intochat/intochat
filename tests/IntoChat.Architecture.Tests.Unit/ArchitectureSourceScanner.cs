@@ -141,7 +141,7 @@ internal static partial class ArchitectureSourceScanner
                 var csprojs = Directory.EnumerateFiles(pkgDir, "*.csproj", SearchOption.AllDirectories)
                     .Where(static p => !IsIgnoredPath(p))
                     .ToList();
-                if (csprojs.Count == 0) { continue; }
+                if (csprojs.Count == 0 || csprojs.All(static p => p.Contains(".Tests.", StringComparison.OrdinalIgnoreCase))) { continue; }
 
                 var isSingleProjectSoftware = csprojs.Count == 1
                     && XDocument.Load(csprojs[0]).Descendants("IntoChatOSSoftware")

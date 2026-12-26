@@ -21,7 +21,7 @@ public static class PortableBrainArchive
         string brainId,
         IUserSettings settings,
         IProfile profile,
-        IBehaviorHost? behaviorHost = null,
+        IntoChat.Sdk.Sandbox.ISoftwareHost? behaviorHost = null,
         IPosts? posts = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
@@ -52,7 +52,7 @@ public static class PortableBrainArchive
         PortableBrainSnapshot snapshot,
         IUserSettings settings,
         IProfile profile,
-        IBehaviorHost? behaviorHost = null,
+        IntoChat.Sdk.Sandbox.ISoftwareHost? behaviorHost = null,
         IPosts? posts = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -65,19 +65,26 @@ public static class PortableBrainArchive
         await ImportUnitsAsync(snapshot.Units, behaviorHost);
     }
 
-    private static async Task<Dictionary<string, IReadOnlyDictionary<string, string>>> ExportUnitsAsync(IBehaviorHost? behaviorHost)
+    private static async Task<Dictionary<string, IReadOnlyDictionary<string, string>>> ExportUnitsAsync(IntoChat.Sdk.Sandbox.ISoftwareHost? behaviorHost)
     {
         var units = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
         if (behaviorHost is null) { return units; }
-        foreach (var mounted in await behaviorHost.ListMounted())
+        foreach (var mounted in await behaviorHost.ListMountedAsync())
         {
-            if (string.IsNullOrWhiteSpace(mounted.ScriptId)) { continue; }
+            if (string.IsNullOrWhiteSpace(mounted.SoftwareKey)) { continue; }
+            var manifest = new BehaviorScriptManifest(
+                mounted.SoftwareKey,
+                mounted.Sha256,
+                mounted.ScopedContracts,
+                mounted.SubscribedSignals,
+                BehaviorMountStatus.Running,
+                [],
+                MountedAt: mounted.MountedAtUtc);
             var files = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["manifest.json"] = JsonSerializer.Serialize(mounted, CatalogContractsJson.Default.BehaviorScriptManifest),
+                ["manifest.json"] = JsonSerializer.Serialize(manifest, CatalogContractsJson.Default.BehaviorScriptManifest),
             };
-            if (!string.IsNullOrWhiteSpace(mounted.CSharpSource)) { files[$"{mounted.ScriptId}.cs"] = mounted.CSharpSource; }
-            units[mounted.ScriptId] = files;
+            units[mounted.SoftwareKey] = files;
         }
         return units;
     }
@@ -100,19 +107,19 @@ public static class PortableBrainArchive
         await profile.UpdateProfile(p.Handle, p.DisplayName, p.Bio, p.PinnedApps ?? [], p.AvatarUrl);
     }
 
-    private static async Task ImportUnitsAsync(IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? units, IBehaviorHost? behaviorHost)
+    private static async Task ImportUnitsAsync(IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? units, IntoChat.Sdk.Sandbox.ISoftwareHost? behaviorHost)
     {
         if (behaviorHost is null || units is not { Count: > 0 }) { return; }
         foreach (var (scriptId, files) in units)
         {
             if (string.IsNullOrWhiteSpace(scriptId) || files is not { Count: > 0 }) { continue; }
-            var (experienceId, manifestSource) = ReadUnitManifest(files);
+            var (_, manifestSource) = ReadUnitManifest(files);
             var csParts = files.Where(kv => kv.Key.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Value).ToArray();
             var csharpSource = csParts.Length > 0 ? string.Join("\n\n", csParts) : manifestSource;
             if (string.IsNullOrWhiteSpace(csharpSource)) { continue; }
             var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(csharpSource)));
-            await behaviorHost.Mount(scriptId, csharpSource, sha256, experienceId);
+            await behaviorHost.MountAsync(scriptId, csharpSource, featureGherkin: null, sha256);
         }
     }
 

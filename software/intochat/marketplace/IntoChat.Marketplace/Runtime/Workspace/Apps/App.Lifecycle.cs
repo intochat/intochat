@@ -9,7 +9,7 @@ internal sealed partial class App
     public async Task<AppSnapshot> Create(SoftwareScreenSpec manifest, string spec)
     {
         ArgumentNullException.ThrowIfNull(manifest);
-        await Check("Create", new AppNameIsFree(Name(), State.Manifest)).ConfigureAwait(true);
+        await this.Check("Create", new AppNameIsFree(Name(), State.Manifest)).ConfigureAwait(true);
         var validated = manifest.Validated();
         await CheckAgentHandleUniqueAsync(validated.Agent?.Handle).ConfigureAwait(true);
         var next = State.Clone();
@@ -30,7 +30,7 @@ internal sealed partial class App
 
     internal async Task<AppSnapshot> SaveSpec(string spec, Guid operationId)
     {
-        await Check("SaveSpec", new AppExists(Name(), State.Manifest)).ConfigureAwait(true);
+        await this.Check("SaveSpec", new AppExists(Name(), State.Manifest)).ConfigureAwait(true);
         ArgumentException.ThrowIfNullOrWhiteSpace(spec);
         if (State.HasReceipt(operationId)) { return await Snapshot().ConfigureAwait(true); }
         var next = State.Clone();
@@ -45,7 +45,7 @@ internal sealed partial class App
 
     internal async Task<AppSnapshot> SaveManifest(SoftwareScreenSpec manifest, Guid operationId)
     {
-        await Check("SaveManifest", new AppExists(Name(), State.Manifest)).ConfigureAwait(true);
+        await this.Check("SaveManifest", new AppExists(Name(), State.Manifest)).ConfigureAwait(true);
         ArgumentNullException.ThrowIfNull(manifest);
         if (State.HasReceipt(operationId)) { return await Snapshot().ConfigureAwait(true); }
         var validated = manifest.Validated();
@@ -63,7 +63,7 @@ internal sealed partial class App
 
     public async Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections)
     {
-        await Check("Configure",
+        await this.Check("Configure",
             new AppExists(Name(), State.Manifest),
             new AppRecordIsUsable(Name(), State.Refused),
             new SettingsAreNotReserved(settings?.Keys ?? (IReadOnlyCollection<string>)[])).ConfigureAwait(true);
@@ -101,7 +101,7 @@ internal sealed partial class App
     public async Task<AppSnapshot> Rollback(string version)
     {
         string[] known = [.. State.History.Select(static item => item.Version)];
-        await Check("Rollback",
+        await this.Check("Rollback",
             new AppExists(Name(), State.Manifest),
             new AppRecordIsUsable(Name(), State.Refused),
             new VersionExists(version, known)).ConfigureAwait(true);

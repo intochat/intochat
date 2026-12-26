@@ -13,7 +13,7 @@ public sealed class ToolApprovalPolicyState
     public HashSet<string> AlwaysAllowedTools { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
-public sealed class ToolApprovalPolicy : Entity<ToolApprovalPolicyState>, IToolApprovalPolicy
+public sealed class ToolApprovalPolicy : Neuron<ToolApprovalPolicyState>, IToolApprovalPolicy
 {
     private readonly TimeProvider _timeProvider;
 

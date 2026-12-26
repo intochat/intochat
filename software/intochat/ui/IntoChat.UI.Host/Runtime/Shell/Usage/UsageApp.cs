@@ -83,7 +83,7 @@ public sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
     {
     }
 
-    private ICompute? Compute => HasContract("ui.compute") ? Brain.Get<ICompute>("compute") : null;
+    private ICompute? Compute => this.HasContract("ui.compute") ? Brain.Get<ICompute>("compute") : null;
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<UsageApp>(
         "usage",

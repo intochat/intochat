@@ -16,7 +16,7 @@ internal interface IScriptCursorGrain : IScriptCursor, IGrainWithStringKey;
 [GrainType("script.cursor")]
 internal sealed class ScriptCursorNeuron(
     [PersistentState("script-cursor", "brain-state")] IPersistentState<ScriptCursorState> state,
-    IHeldSynapses held) : Entity<ScriptCursorState>(state), IScriptCursorGrain
+    IHeldSynapses held) : Neuron<ScriptCursorState>(state), IScriptCursorGrain
 {
     public Task Open(string[] aliases, string? from = null)
     {

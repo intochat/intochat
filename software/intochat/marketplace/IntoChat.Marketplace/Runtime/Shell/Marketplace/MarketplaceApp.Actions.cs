@@ -110,8 +110,9 @@ public sealed partial class MarketplaceApp
         }, err => LogSkillUninstallFailed(_logger, err, skillId));
     }
 
-    private async Task<string?> MountBundleScriptsAsync(IBehaviorHost host, SoftwareBehaviorScript[] scripts, string experienceId)
+    private async Task<string?> MountBundleScriptsAsync(IntoChat.Sdk.Sandbox.ISoftwareHost host, SoftwareBehaviorScript[] scripts, string experienceId)
     {
+        _ = experienceId;
         RequirePersonCaller();
         foreach (var script in scripts)
         {
@@ -119,10 +120,13 @@ public sealed partial class MarketplaceApp
             var normalizedId = IScriptCursor.Name(script.ScriptId.Trim());
             var source = script.Source ?? string.Empty;
             var sha = CanonicalSha256.Hex(source);
-            var mount = await host.Mount(normalizedId, source, sha, experienceId: experienceId);
-            if (!mount.Succeeded)
+            try
             {
-                return string.Join("; ", mount.Errors);
+                _ = await host.MountAsync(normalizedId, source, featureGherkin: null, sha);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ex.Message;
             }
         }
 
@@ -137,26 +141,18 @@ public sealed partial class MarketplaceApp
         return await UnmountScriptsByAnchorAsync(host, $"skill:{skillId}", scriptIds);
     }
 
-    private async Task<bool> UnmountScriptsByAnchorAsync(IBehaviorHost host, string anchorId, IEnumerable<string>? fallbackScriptIds)
+    private async Task<bool> UnmountScriptsByAnchorAsync(IntoChat.Sdk.Sandbox.ISoftwareHost host, string anchorId, IEnumerable<string>? fallbackScriptIds)
     {
+        _ = anchorId;
         RequirePersonCaller();
         var any = false;
-        var mounted = await host.ListMounted();
-        foreach (var item in mounted)
-        {
-            if (string.Equals(item.ExperienceId, anchorId, StringComparison.OrdinalIgnoreCase))
-            {
-                any = await host.Unmount(item.ScriptId) || any;
-            }
-        }
-
-        if (!any && fallbackScriptIds is not null)
+        if (fallbackScriptIds is not null)
         {
             foreach (var scriptId in fallbackScriptIds)
             {
                 if (!string.IsNullOrWhiteSpace(scriptId))
                 {
-                    any = await host.Unmount(scriptId.Trim()) || any;
+                    any = await host.UnmountAsync(scriptId.Trim()) || any;
                 }
             }
         }
@@ -284,7 +280,7 @@ public sealed partial class MarketplaceApp
 
     private void RequirePersonCaller()
     {
-        if (Caller is { } caller && (caller.Actor is not Actor.Person || caller.IsApp || !caller.CanInvokePersonOnly(Id.Brain)))
+        if (this.Caller is { } caller && (caller.Actor is not Actor.Person || caller.IsApp || !caller.CanInvokePersonOnly(Id.Brain)))
         {
             throw new UnauthorizedAccessException("Marketplace install and uninstall actions require a signed-in person.");
         }

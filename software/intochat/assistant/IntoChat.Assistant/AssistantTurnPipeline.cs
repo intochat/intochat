@@ -23,7 +23,7 @@ public sealed record ResonanceTurnRequest(
     IReadOnlyCollection<string>? RequiredCapabilities = null,
     IResonanceField? ResonanceField = null,
     IBrainMemory? BrainMemory = null,
-    IBehaviorHost? BehaviorHost = null,
+    IntoChat.Sdk.Sandbox.ISoftwareHost? BehaviorHost = null,
     IConversation? Conversation = null,
     IChatClient? ChatClient = null,
     ISoftwareContractDispatcher? ContractDispatcher = null,

@@ -1,4 +1,6 @@
 using System.Globalization;
+using IntoChat.Invocation;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Orleans;
 using Orleans.Runtime;
@@ -15,8 +17,20 @@ internal sealed record CalculatorState
 internal sealed class Calculator(
     [PersistentState("calculator", "brain-state")] IPersistentState<CalculatorState> state,
     IOptions<CalculatorOptions> options,
-    TimeProvider clock) : Entity<CalculatorState>(state), ICalculator
+    TimeProvider clock) : Neuron<CalculatorState>(state), ICalculator
 {
+    protected override async Task Save(CalculatorState next, IReadOnlyList<Signal> signals)
+    {
+        await base.Save(next, signals);
+        if (Services.GetService<IGrainSignalSink>() is { } sink)
+        {
+            for (var i = 0; i < signals.Count; i++)
+            {
+                await sink.PublishAsync(Id, signals[i], ephemeral: false);
+            }
+        }
+    }
+
     public async Task<CalculationEntry> EvaluateAsync(string expression, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();

@@ -100,7 +100,7 @@ public sealed partial class TasksApp
         }
     }
 
-    private async Task<BehaviorScriptManifest?> UnitOfAsync(string flowId)
+    private async Task<IntoChat.Sdk.Sandbox.UserSoftwareManifest?> UnitOfAsync(string flowId)
     {
         if (BehaviorHost is not { } host)
         {
@@ -108,7 +108,7 @@ public sealed partial class TasksApp
         }
 
         var key = FlowKey(flowId);
-        try { return (await host.ListMounted()).FirstOrDefault(m => string.Equals(m.ScriptId, key, StringComparison.Ordinal)); }
+        try { return (await host.ListMountedAsync()).FirstOrDefault(m => string.Equals(m.SoftwareKey, key, StringComparison.Ordinal)); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             WarnBehaviorHostOptional(_logger, error);
@@ -116,11 +116,11 @@ public sealed partial class TasksApp
         }
     }
 
-    private static string FormatUnitSource(BehaviorScriptManifest manifest)
+    private static string FormatUnitSource(IntoChat.Sdk.Sandbox.UserSoftwareManifest manifest)
     {
         var signals = manifest.SubscribedSignals.Length == 0 ? "none" : string.Join(", ", manifest.SubscribedSignals);
         var contracts = manifest.ScopedContracts.Length == 0 ? "none" : string.Join(", ", manifest.ScopedContracts);
-        return $"{manifest.ScriptId} · {manifest.Status} · sha256 {manifest.Sha256}\nSignals: {signals}\nContracts: {contracts}";
+        return $"{manifest.SoftwareKey} · running · sha256 {manifest.Sha256}\nSignals: {signals}\nContracts: {contracts}";
     }
 
     private static string FlowKey(string flowId) => flowId[(flowId.LastIndexOf('/') + 1)..];

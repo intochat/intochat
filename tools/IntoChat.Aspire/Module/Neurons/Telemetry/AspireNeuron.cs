@@ -1,3 +1,4 @@
+using IntoChat.Invocation;
 using System.Net.Sockets;
 using IntoChat.Access;
 using IntoChat.Confirmation;
@@ -17,13 +18,13 @@ namespace IntoChat.Aspire;
 internal interface IAspireGrain : IAspire, IAspireFeed, IGrainWithStringKey;
 
 [GrainType("aspire")]
-internal sealed partial class AspireNeuron : Entity<AspireTelemetryState>, IAspireGrain
+internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspireGrain
 {
     internal const string CommandKind = "aspire.command";
     private const int MaxPending = 16;
     private static readonly TimeSpan ConsoleLogTimeout = TimeSpan.FromSeconds(10);
 
-    private IConfirmations Confirmations => Brain.Get<IConfirmations>(IConfirmations.NeuronKey);
+    private IConfirmations Confirmations => Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IConfirmations>(IConfirmations.NeuronKey);
     private readonly AspireHostStore? _store;
     private readonly IAspireRuntimeBridge? _bridge;
     private readonly ILogger _logger;
@@ -49,7 +50,7 @@ internal sealed partial class AspireNeuron : Entity<AspireTelemetryState>, IAspi
         AspireLiveTelemetry.EnsureListener();
     }
 
-    protected override Task OnActivate(CancellationToken cancellationToken)
+    public override Task OnActivateAsync(CancellationToken cancellationToken)
     {
         _store?.Register(Id.Brain);
         return Task.CompletedTask;
@@ -83,8 +84,8 @@ internal sealed partial class AspireNeuron : Entity<AspireTelemetryState>, IAspi
     public async Task Changed(AspireResourceChanged[] changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
-        if (Caller is not { Actor: Actor.Module { Id: AspireModule.ManifestName } }) { throw new UnauthorizedAccessException("Only the aspire module may push resource change signals."); }
-        foreach (var change in changes) { await Publish(change); }
+        if (this.Caller is not { Actor: Actor.Module { Id: AspireModule.ManifestName } }) { throw new UnauthorizedAccessException("Only the aspire module may push resource change signals."); }
+        foreach (var change in changes) { await Emit(change); }
     }
 
     public async Task<AspireCommandResult> Execute(string resource, string command)
@@ -95,7 +96,7 @@ internal sealed partial class AspireNeuron : Entity<AspireTelemetryState>, IAspi
         var topology = _store?.Snapshot() ?? RuntimeTopology.Disconnected;
         var verifiedLease = _leaseVerifier?.HasVerifiedLease(command) ?? false;
         var decision = CommandPolicy.Evaluate(
-            topology, Caller?.IsPersonInPerson(Id.Brain) == true, resource, command, _self, _options.PersonOnlyCommands, verifiedLease);
+            topology, this.Caller?.IsPersonInPerson(Id.Brain) == true, resource, command, _self, _options.PersonOnlyCommands, verifiedLease);
         if (decision is RefuseCommand refused) { return refused.ToResult(); }
         await DropStale();
         if (decision is AllowCommandNow allow) { return await RunCommand(allow.Instance.Id, allow.Command.Name, Pending(), planId: null); }

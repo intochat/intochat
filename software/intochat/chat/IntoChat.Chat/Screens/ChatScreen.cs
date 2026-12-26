@@ -1,3 +1,4 @@
+using IntoChat.Invocation;
 using System.Globalization;
 using IntoChat.Chat.Contracts;
 using IntoChat.UI;
@@ -147,7 +148,7 @@ public sealed class ChatScreen : Screen<ChatScreenState>
         var target = string.IsNullOrWhiteSpace(req.ThreadId) ? State.ActiveThreadId : req.ThreadId.Trim();
         if (IsAttached)
         {
-            var shelf = Brain.Get<IChatShelf>(new NeuronId(Id.Brain, IChatShelf.TypeName, IChatShelf.DefaultKey));
+            var shelf = ResolveContract<IChatShelf>(new NeuronId(Id.Brain, IChatShelf.TypeName, IChatShelf.DefaultKey));
             _ = await shelf.SendMessageAsync(target, req.Text.Trim(), ct);
         }
 
@@ -164,12 +165,12 @@ public sealed class ChatScreen : Screen<ChatScreenState>
 
         try
         {
-            var shelf = Brain.Get<IChatShelf>(new NeuronId(Id.Brain, IChatShelf.TypeName, IChatShelf.DefaultKey));
+            var shelf = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IChatShelf>(new NeuronId(Id.Brain, IChatShelf.TypeName, IChatShelf.DefaultKey));
             var allThreads = await shelf.ListThreadsAsync(includeArchived: false, ct);
             var activeId = !string.IsNullOrWhiteSpace(preferredThreadId)
                 ? preferredThreadId
                 : (allThreads.FirstOrDefault()?.Id ?? ChatDefaults.MainThreadId);
-            var conv = Brain.Get<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, activeId));
+            var conv = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IConversation>(new NeuronId(Id.Brain, IConversation.TypeName, activeId));
             var page = await conv.ReadPageAsync(ct: ct);
             await Show(new ChatScreenState(
                 ActiveThreadId: page.Thread.Id,

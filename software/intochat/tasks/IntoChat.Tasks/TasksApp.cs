@@ -25,7 +25,7 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
 
     private ITasks? TasksStore => OptionalService<ITasks>(ITasks.DefaultKey);
     private IApprovals? Approvals => OptionalService<IApprovals>(ApprovalsKey);
-    private IBehaviorHost? BehaviorHost => OptionalService<IBehaviorHost>(IBehaviorHost.DefaultKey);
+    private IntoChat.Sdk.Sandbox.ISoftwareHost? BehaviorHost => OptionalService<IntoChat.Sdk.Sandbox.ISoftwareHost>(IntoChat.Sdk.Sandbox.ISoftwareHost.DefaultKey);
     private IConfirmations? ConfirmationInbox => OptionalService<IConfirmations>(IConfirmations.NeuronKey);
 
     private readonly ILogger _logger;
@@ -171,7 +171,7 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
         ArgumentNullException.ThrowIfNull(request);
         if (Blank(request.FlowId) is not { } flowId) { return; }
         var unit = await UnitOfAsync(flowId);
-        var alias = unit?.ScriptId ?? FlowKey(flowId);
+        var alias = unit?.SoftwareKey ?? FlowKey(flowId);
         await Show(State.WithStatus($"Asked Ino to change {alias}"));
     }
 

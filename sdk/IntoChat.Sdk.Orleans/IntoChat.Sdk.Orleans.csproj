@@ -5,7 +5,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>IntoChat.Sdk.Orleans</PackageId>
     <AssemblyName>IntoChat.Sdk.Orleans</AssemblyName>
-    <Description>IntoChat Orleans Grain SDK: Entity, IOrleansStorageProvider, InMemoryPersistentState, and JsonElementSurrogate.</Description>
+    <Description>IntoChat Orleans Grain SDK: NeuronAuthorityExtensions, IOrleansStorageProvider, InMemoryPersistentState, and JsonElementSurrogate.</Description>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>
   </PropertyGroup>
   <ItemGroup>
@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" PrivateAssets="none" />

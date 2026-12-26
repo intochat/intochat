@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using IntoChat.Invocation;
 using IntoChat.Access;
 using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
@@ -40,7 +42,7 @@ internal sealed partial class TableNeuron(
     ITablePlacements placements,
     ILogger<TableNeuron>? logger = null,
     CallerAuthority? edge = null)
-    : Entity<TableState>(state), ITableGrain
+    : Neuron<TableState>(state), ITableGrain
 {
     public const string GrainType = "postgres.table";
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<TableNeuron>.Instance;
@@ -49,7 +51,7 @@ internal sealed partial class TableNeuron(
 
     private string Scope()
     {
-        var caller = RequireCaller();
+        var caller = this.RequireCaller();
         if (caller.Brain != Id.Brain) { return State.Owner ?? throw new UnauthorizedAccessException("offer.none: this table has not been defined yet."); }
         var scope = TableOwner.Current(caller).Key;
         if (State.Owner is { } owner && owner != scope) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
@@ -59,7 +61,7 @@ internal sealed partial class TableNeuron(
     private async Task<AcceptedTable> CurrentAsync()
     {
         var scope = Scope();
-        using var _ = IsSameBrainCaller() ? null : edge?.Enter(edge.Module("postgres", Id.Brain));
+        using var _ = this.IsSameBrainCaller() ? null : edge?.Enter(edge.Module("postgres", Id.Brain));
         await TablesForOwner(scope).RequireOpen().ConfigureAwait(true);
         var accepted = State.Accepted ?? throw new PostgresQueryException("Define the table first.");
         return accepted;
@@ -67,18 +69,18 @@ internal sealed partial class TableNeuron(
 
     private ITableStore Tables(TablePlacement placement)
         => placement.Kind == TablePlacementKind.Connection
-            ? new HostedTables(Brain.Get<IPostgresTableHost>(ConnectionKeys.IdFor(placement.Name!)))
+            ? new HostedTables(Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IPostgresTableHost>(ConnectionKeys.IdFor(placement.Name!)))
             : provider;
 
     private ITableIndex TablesForOwner(string owner)
     {
         var brain = NeuronAddress.ScopeOf(owner) ?? throw new UnauthorizedAccessException("This storage key does not name a brain.");
-        return Brain.Get<ITableIndex>(new NeuronId(new BrainId(brain), TableIndexNeuron.GrainType, owner[(brain.Length + 1)..]));
+        return Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<ITableIndex>(new NeuronId(new BrainId(brain), TableIndexNeuron.GrainType, owner[(brain.Length + 1)..]));
     }
 
     public async Task Retire(string owner)
     {
-        RequireSameBrain(() => new UnauthorizedAccessException("Only the owning brain may retire a table."));
+        this.RequireSameBrain(() => new UnauthorizedAccessException("Only the owning brain may retire a table."));
         if (State.Owner != owner) { return; }
         var table = State.Accepted?.Table ?? State.PhysicalTable ?? TablePolicy.PhysicalName(owner, FullKey);
         try { await Tables(Pinned).DropAsync(Pinned, table, CancellationToken.None).ConfigureAwait(true); }
@@ -91,7 +93,7 @@ internal sealed partial class TableNeuron(
 
     public async Task<AcceptedTable> Define(TableDefinition definition)
     {
-        RequireSameBrain(() => new UnauthorizedAccessException("Only the owning brain may define a table."));
+        this.RequireSameBrain(() => new UnauthorizedAccessException("Only the owning brain may define a table."));
         var scope = Scope();
         var normalized = TablePolicy.Validate(definition);
         await TablesForOwner(scope).RequireOpen().ConfigureAwait(true);
@@ -111,7 +113,7 @@ internal sealed partial class TableNeuron(
         {
             throw new PostgresQueryException("Incompatible table redefinition; migrations are not supported.");
         }
-        var placement = State.Placement ?? await placements.Resolve(TableOwner.Current(Caller), CancellationToken.None).ConfigureAwait(true);
+        var placement = State.Placement ?? await placements.Resolve(TableOwner.Current(this.Caller), CancellationToken.None).ConfigureAwait(true);
         await TablesForOwner(scope).Register(FullKey).ConfigureAwait(true);
         await Save(State with { Owner = scope, Placement = placement, Pending = normalized }, new TablePending(table)).ConfigureAwait(true);
         await Tables(placement ?? TablePlacement.Shared).DefineAsync(placement ?? TablePlacement.Shared, table, normalized, CancellationToken.None).ConfigureAwait(true);
@@ -126,7 +128,7 @@ internal sealed partial class TableNeuron(
         key = TablePolicy.Values(current.Definition, key, true);
         values = TablePolicy.Values(current.Definition, values, false);
         var changed = await Tables(Pinned).UpsertAsync(Pinned, current.Table, current.Definition, key, values, CancellationToken.None).ConfigureAwait(true);
-        if (changed) { await Publish(new RowUpserted(current.Table, key)).ConfigureAwait(true); }
+        if (changed) { await Emit(new RowUpserted(current.Table, key)).ConfigureAwait(true); }
         return changed;
     }
 
@@ -135,7 +137,7 @@ internal sealed partial class TableNeuron(
         var current = await CurrentAsync().ConfigureAwait(true);
         key = TablePolicy.Values(current.Definition, key, true);
         var changed = await Tables(Pinned).DeleteAsync(Pinned, current.Table, current.Definition, key, CancellationToken.None).ConfigureAwait(true);
-        if (changed) { await Publish(new RowDeleted(current.Table, key)).ConfigureAwait(true); }
+        if (changed) { await Emit(new RowDeleted(current.Table, key)).ConfigureAwait(true); }
         return changed;
     }
 
@@ -158,7 +160,7 @@ internal sealed partial class TableNeuron(
 
     public async Task<TableDescription> Describe(string owner)
     {
-        if (Caller is not { } caller || CallerRules.IsApp(caller, out _)) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
+        if (this.Caller is not { } caller || CallerRules.IsApp(caller, out _)) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
         var scope = TableOwner.Parse(owner);
         if (scope.BrainId != IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId() || State.Owner != owner) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
         await TablesForOwner(owner).RequireOpen().ConfigureAwait(true);

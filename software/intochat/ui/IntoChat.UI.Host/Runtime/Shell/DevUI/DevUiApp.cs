@@ -60,7 +60,7 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
         ArgumentNullException.ThrowIfNull(decision);
         if (decision.IsRefused)
         {
-            await PublishEphemeral(decision.Rejection).ConfigureAwait(true);
+            await EmitEphemeral(decision.Rejection).ConfigureAwait(true);
             await Show(State with { LastRejection = decision.Rejection }).ConfigureAwait(true);
             return false;
         }

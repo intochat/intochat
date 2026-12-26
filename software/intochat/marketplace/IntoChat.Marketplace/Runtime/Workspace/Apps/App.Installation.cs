@@ -25,7 +25,7 @@ internal sealed partial class App
         ArgumentNullException.ThrowIfNull(bundle);
         if (bundle.Manifest is null) { throw new InvalidDataException("App manifest is required."); }
         RequireOriginWriter(origin);
-        await Check("Replace",
+        await this.Check("Replace",
             new AppExists(Name(), State.Manifest),
             new BundleNameIsValid(bundle.Name, Name()),
             new BundleVersionIsSemantic(bundle.Version)).ConfigureAwait(true);
@@ -48,14 +48,14 @@ internal sealed partial class App
         if (current.Manifest is null || current.Installation != installation) { return null; }
         if (current.Edited || current.Status == AppStatus.Live) { return await Snapshot().ConfigureAwait(true); }
         var held = new SoftwareAppPackage(Name(), current.Version, current.Manifest, current.Spec, new(current.Files, StringComparer.Ordinal));
-        await Check("Import", new InstalledCopyIsUnchanged(held, installation)).ConfigureAwait(true);
+        await this.Check("Import", new InstalledCopyIsUnchanged(held, installation)).ConfigureAwait(true);
         return await LandAsync(current.Clone()).ConfigureAwait(true);
     }
 
     private async Task<AppSnapshot> PerformFreshImportAsync(
         AppState current, SoftwareAppPackage bundle, AppOrigin? origin, AppInstallReceipt? installation)
     {
-        await Check("Import", new AppNameIsFree(Name(), current.Manifest)).ConfigureAwait(true);
+        await this.Check("Import", new AppNameIsFree(Name(), current.Manifest)).ConfigureAwait(true);
         var manifest = bundle.Manifest.Validated();
         await CheckAgentHandleUniqueAsync(manifest.Agent?.Handle).ConfigureAwait(true);
         var next = current.Clone();
@@ -114,7 +114,7 @@ internal sealed partial class App
 
     private void RequireOriginWriter(AppOrigin? origin)
     {
-        if (origin is not null && CallerRules.IsApp(Caller, out _))
+        if (origin is not null && CallerRules.IsApp(this.Caller, out _))
         {
             throw new UnauthorizedAccessException("Only the kernel or a person records where an app came from.");
         }
@@ -152,7 +152,7 @@ internal sealed partial class App
     }
 
     private Task RequireBundleForAsync(string operation, SoftwareAppPackage bundle)
-        => Check(operation, new BundleNameIsValid(bundle.Name, Name()), new BundleVersionIsSemantic(bundle.Version));
+        => this.Check(operation, new BundleNameIsValid(bundle.Name, Name()), new BundleVersionIsSemantic(bundle.Version));
 
     private async Task RestoreAsync()
     {
@@ -203,10 +203,10 @@ internal sealed partial class App
 
     private Task ValidateInstallationAsync(string operation, SoftwareAppPackage bundle, AppOrigin? origin, AppInstallReceipt installation)
     {
-        if (Caller is not { For.Account: var account } caller || account != installation.AccountId || caller.Brain.Value != BrainId())
+        if (this.Caller is not { For.Account: var account } caller || account != installation.AccountId || caller.Brain.Value != BrainId())
         {
             throw new UnauthorizedAccessException("An installation belongs to its initiating account and destination brain.");
         }
-        return Check(operation, new ReceiptMatchesPublication(installation, origin, bundle, Name(), account));
+        return this.Check(operation, new ReceiptMatchesPublication(installation, origin, bundle, Name(), account));
     }
 }

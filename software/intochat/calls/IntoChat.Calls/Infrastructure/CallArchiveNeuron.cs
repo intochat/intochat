@@ -15,7 +15,7 @@ internal sealed record CallArchiveState
 [GrainType(ICallArchive.Type)]
 internal sealed class CallArchiveNeuron(
     [PersistentState("call-archive", "brain-state")] IPersistentState<CallArchiveState> state)
-    : Entity<CallArchiveState>(state), ICallArchive
+    : Neuron<CallArchiveState>(state), ICallArchive
 {
     public async Task SaveHostedAsync(CallRecordDto record, CallShareDto[] shares, CancellationToken ct = default)
     {
@@ -65,7 +65,7 @@ internal sealed class CallArchiveNeuron(
     {
         var share = State.Shares.FirstOrDefault(s => string.Equals(s.ShareId, shareId, StringComparison.Ordinal));
         if (share is null) { return; }
-        if (Caller is { } caller
+        if (this.Caller is { } caller
             && !string.Equals(caller.Brain.Value, Id.Brain.Value, StringComparison.Ordinal)
             && !string.Equals(caller.Brain.Value, share.ToBrain, StringComparison.Ordinal))
         {
@@ -106,7 +106,7 @@ internal sealed class CallArchiveNeuron(
 
     private void RequireSelf()
     {
-        if (Caller is { } caller && !string.Equals(caller.Brain.Value, Id.Brain.Value, StringComparison.Ordinal))
+        if (this.Caller is { } caller && !string.Equals(caller.Brain.Value, Id.Brain.Value, StringComparison.Ordinal))
         {
             throw new UnauthorizedAccessException($"Call archive '{Id.Brain.Value}' admits only its own brain or its module scope.");
         }
@@ -114,7 +114,7 @@ internal sealed class CallArchiveNeuron(
 
     private void RequireSelfOr(BrainId participant)
     {
-        if (Caller is not { } caller) { return; }
+        if (this.Caller is not { } caller) { return; }
         if (string.Equals(caller.Brain.Value, Id.Brain.Value, StringComparison.Ordinal)
             || string.Equals(caller.Brain.Value, participant.Value, StringComparison.Ordinal))
         {

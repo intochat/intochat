@@ -14,7 +14,7 @@ internal sealed partial class App
 
     public async Task<AppSnapshot> BeginBuild(string? instruction)
     {
-        await Check("BeginBuild",
+        await this.Check("BeginBuild",
             new AppExists(Name(), State.Manifest),
             new BuilderIsIdle(State.Status, State.BuildStartedAt, TimeSpan.FromSeconds(options.Value.BuildFreshForSeconds), clock.GetUtcNow())).ConfigureAwait(true);
         var next = State.Clone();
@@ -44,7 +44,7 @@ internal sealed partial class App
     internal async Task Progress(string state, string detail)
     {
         if (State.Manifest is null) { return; }
-        await Check("Progress", new ActivityStateIsKnown(state ?? string.Empty)).ConfigureAwait(true);
+        await this.Check("Progress", new ActivityStateIsKnown(state ?? string.Empty)).ConfigureAwait(true);
         var trimmed = (detail ?? string.Empty).Trim();
         var next = State.Clone();
         if (next.Status == AppStatus.Building && trimmed.Length > 0 && next.Activity.LastOrDefault() != trimmed)
@@ -56,8 +56,8 @@ internal sealed partial class App
         next.LastActivity = activity;
         var presentation = PresentationCollaborator.ApplyActivity(next, Key, state!);
         await Store(next).ConfigureAwait(true);
-        await PublishEphemeral(activity).ConfigureAwait(true);
-        if (presentation is not null) { await PublishEphemeral(presentation).ConfigureAwait(true); }
+        await EmitEphemeral(activity).ConfigureAwait(true);
+        if (presentation is not null) { await EmitEphemeral(presentation).ConfigureAwait(true); }
     }
 
     public async Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, InstallStatus status, string sentence)

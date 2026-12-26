@@ -1,3 +1,4 @@
+using IntoChat.Invocation;
 using System.Text.Json;
 using IntoChat.Capabilities.Http;
 using IntoChat.Mcp;
@@ -18,7 +19,7 @@ internal sealed record PassengerIdeState(
 }
 
 [GrainType(IPassengerIde.TypeName)]
-internal sealed class PassengerIdeNeuron : Entity<PassengerIdeState>, IPassengerIde
+internal sealed class PassengerIdeNeuron : Neuron<PassengerIdeState>, IPassengerIde
 {
     private readonly PassengerBinary _binary;
     private readonly IConfiguration? _configuration;
@@ -43,7 +44,7 @@ internal sealed class PassengerIdeNeuron : Entity<PassengerIdeState>, IPassenger
         var exePath = await _binary.EnsureExecutableAsync(ct);
         var connectionId = IMcpToolConnection.NeuronIdOf(Id.Brain, IPassengerIde.McpConnectionName);
         var fullKey = connectionId.FullKey();
-        var connection = Brain.Get<IMcpToolConnection>(connectionId);
+        var connection = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IMcpToolConnection>(connectionId);
         var desiredUrl = BuildWorkspaceStdioUrl(resolvedWorkspace);
         var current = await connection.ReadState(ct);
         if (!current.Connected || !string.Equals(current.Url, desiredUrl, StringComparison.OrdinalIgnoreCase))
@@ -73,7 +74,7 @@ internal sealed class PassengerIdeNeuron : Entity<PassengerIdeState>, IPassenger
     public async Task<IReadOnlyList<ToolDescriptor>> ListTools(string? filter = null, CancellationToken ct = default)
     {
         await EnsureConnectedAsync(ct);
-        var connection = Brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(Id.Brain, IPassengerIde.McpConnectionName));
+        var connection = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(Id.Brain, IPassengerIde.McpConnectionName));
         var set = await connection.Tools(ct);
         return FilterTools(set.Tools, filter);
     }
@@ -83,7 +84,7 @@ internal sealed class PassengerIdeNeuron : Entity<PassengerIdeState>, IPassenger
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
         var normalized = NormalizeJsonObject(argsJson);
         await EnsureConnectedAsync(ct);
-        var connection = Brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(Id.Brain, IPassengerIde.McpConnectionName));
+        var connection = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(Id.Brain, IPassengerIde.McpConnectionName));
         return await connection.Run(toolName.Trim(), normalized, ct);
     }
 
