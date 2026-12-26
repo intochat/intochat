@@ -47,7 +47,8 @@ final class IntoChatOSHostEnv {
     if (fromDefine.isNotEmpty) return fromDefine;
     final p = processEnv ?? env.readProcessEnvironment();
     final fromEnv = p['INTOCHAT_PRESENCE_TOKEN']?.trim();
-    return (fromEnv != null && fromEnv.isNotEmpty) ? fromEnv : null;
+    if (fromEnv != null && fromEnv.isNotEmpty) return fromEnv;
+    return env.readLocalPresenceTokenFile(processEnv: p);
   }
 
   static Uri resolveBaseUri({Map<String, String>? processEnv}) {
@@ -57,7 +58,7 @@ final class IntoChatOSHostEnv {
     final fromEnv = p['INTOCHATOS_UI_BASE']?.trim();
     if (fromEnv != null && fromEnv.isNotEmpty) return Uri.parse(fromEnv);
     if (kIsWeb) return Uri.base.replace(path: '', query: '', fragment: '');
-    return Uri.parse('http://127.0.0.1:5050');
+    return Uri.parse('http://localhost:5310');
   }
 
   static String? _parseOption(List<String> args, String flag) {

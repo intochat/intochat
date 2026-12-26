@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import 'neuron_channel.dart';
@@ -28,7 +29,7 @@ final class KernelClient {
   Future<bool> ensureAuthenticated() =>
       !autoAuthenticate ? Future.value(false) : (_authFuture ??= authenticateLocalPresence());
 
-  String brainId = 'owner';
+  String brainId = 'local';
   String? principalId;
   String? displayName;
 
@@ -41,7 +42,7 @@ final class KernelClient {
   Map<String, String> _authHeaders() => {
     if (presenceToken != null && presenceToken!.isNotEmpty)
       'x-intochat-presence': presenceToken!,
-    if (_cookies.isNotEmpty)
+    if (!kIsWeb && _cookies.isNotEmpty)
       'cookie': _cookies.entries.map((e) => '${e.key}=${e.value}').join('; '),
   };
 
@@ -74,14 +75,14 @@ final class KernelClient {
       } catch (_) {}
     }
     try {
-      final check = await _http
-          .get(baseUri.resolve('/auth/check'), headers: _authHeaders())
+      final session = await _http
+          .get(baseUri.resolve('/identity/session'), headers: _authHeaders())
           .timeout(const Duration(seconds: 15));
-      _captureCookies(check);
-      if (check.statusCode == 200 && check.body.isNotEmpty) {
-        final map = jsonDecode(check.body);
+      _captureCookies(session);
+      if (session.statusCode == 200 && session.body.isNotEmpty) {
+        final map = jsonDecode(session.body);
         if (map is Map) {
-          final b = (map['defaultBrainId'] ?? map['brainId'])?.toString().trim();
+          final b = (map['brainId'] ?? map['defaultBrainId'])?.toString().trim();
           if (b != null && b.isNotEmpty) brainId = b;
           principalId = map['principalId']?.toString();
           displayName = map['displayName']?.toString();
@@ -141,16 +142,15 @@ final class KernelClient {
     await ensureAuthenticated();
     final encodedBrain = Uri.encodeComponent(brainId);
     final body = <String, Object?>{
-      'kind': 'act',
       'neuron': '$brainId/apps/$appId/view',
       'target': target,
       'signal': signal,
-      'args': args,
+      'args': ?args,
       'value': ?value,
     };
     final res = await _http
         .post(
-          baseUri.resolve('/brains/$encodedBrain/ui/events'),
+          baseUri.resolve('/brains/$encodedBrain/act'),
           headers: {'content-type': 'application/json', ..._authHeaders()},
           body: jsonEncode(body),
         )

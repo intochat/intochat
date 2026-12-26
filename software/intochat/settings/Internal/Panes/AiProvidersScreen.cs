@@ -40,9 +40,44 @@ public sealed record VerifyProviderConnection(string Provider = "openrouter") : 
 [GrainType("settings.ai")]
 internal sealed class AiProvidersScreen(
     [PersistentState("settings-ai", "brain-state")] IPersistentState<AiProvidersState> state,
-    ISecretVaultPort? vault = null)
+    ISecretVaultPort? vault = null,
+    ISecretStatus? secretStatus = null)
     : Screen<AiProvidersState>(state), IAiProvidersScreen
 {
+    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    {
+        await base.OnActivateAsync(cancellationToken);
+        if (secretStatus is null || !IsAttached)
+        {
+            return;
+        }
+
+        try
+        {
+            var hasOpenRouter = State.HasOpenRouterKey || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.openrouter.api_key", cancellationToken);
+            var hasOpenAi = State.HasOpenAiKey || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.openai.api_key", cancellationToken);
+            var hasAnthropic = State.HasAnthropicKey || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.anthropic.api_key", cancellationToken);
+            var hasGoogle = State.HasGoogleKey || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.google.api_key", cancellationToken);
+
+            if (hasOpenRouter != State.HasOpenRouterKey
+                || hasOpenAi != State.HasOpenAiKey
+                || hasAnthropic != State.HasAnthropicKey
+                || hasGoogle != State.HasGoogleKey)
+            {
+                await Show(State with
+                {
+                    HasOpenRouterKey = hasOpenRouter,
+                    HasOpenAiKey = hasOpenAi,
+                    HasAnthropicKey = hasAnthropic,
+                    HasGoogleKey = hasGoogle,
+                });
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+    }
     private static readonly ComboBoxOption[] Profiles =
     [
         new("balanced", "Balanced"),

@@ -86,6 +86,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _buildHeader(t, vm),
+                    if (vm.errorMessage != null) _buildErrorBanner(t, vm),
                     Expanded(child: _buildTimeline(t, vm)),
                     _buildComposer(t, vm),
                   ],
@@ -121,6 +122,34 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
           tone: IcButtonTone.soft,
           size: IcControlSize.sm,
           onPressed: () => widget.onOpenSettings('ai'),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildErrorBanner(IcThemeData t, ChatViewModel vm) => Container(
+    padding: EdgeInsets.symmetric(horizontal: t.space.p20, vertical: t.space.p8),
+    decoration: BoxDecoration(
+      color: t.colors.faultSoft,
+      border: Border(bottom: BorderSide(color: t.colors.fault)),
+    ),
+    child: Row(
+      spacing: t.space.p10,
+      children: [
+        const IcStatusPill(label: 'Error', tone: IcStatusTone.fault),
+        Expanded(
+          child: Text(
+            vm.errorMessage ?? '',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: t.type.caption.copyWith(color: t.colors.ink),
+          ),
+        ),
+        IcButton(
+          label: 'Dismiss',
+          size: IcControlSize.sm,
+          tone: IcButtonTone.ghost,
+          onPressed: vm.clearError,
         ),
       ],
     ),

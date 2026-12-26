@@ -3,17 +3,17 @@ using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Software.Settings.Contracts;
 
-[DefaultNeuronType("app.settings")]
+[NeuronAlias("app.settings"), DefaultNeuronType("app.settings")]
 public interface ISettingsScreen : IScreen;
 
-[DefaultNeuronType("settings.general")]
+[NeuronAlias("settings.general"), DefaultNeuronType("settings.general")]
 public interface IGeneralSettingsScreen : IScreen;
 
-[DefaultNeuronType("settings.ai")]
+[NeuronAlias("settings.ai"), DefaultNeuronType("settings.ai")]
 public interface IAiProvidersScreen : IScreen;
 
-[DefaultNeuronType("settings.connections")]
+[NeuronAlias("settings.connections"), DefaultNeuronType("settings.connections")]
 public interface IConnectionsScreen : IScreen;
 
-[DefaultNeuronType("settings.appearance")]
+[NeuronAlias("settings.appearance"), DefaultNeuronType("settings.appearance")]
 public interface IAppearanceScreen : IScreen;

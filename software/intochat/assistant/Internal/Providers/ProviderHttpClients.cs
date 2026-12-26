@@ -64,7 +64,9 @@ internal sealed class SmartRoutingChatClientFactory(
     CloudProHttpClient cloudPro,
     OllamaHttpClient ollama,
     ISecretStatus? secretStatus = null,
-    IOptions<AssistantOptions>? options = null) : IProviderChatClientFactory
+    IOptions<AssistantOptions>? options = null,
+    LocalLlamaCppRuntime? localLlama = null,
+    LocalLlamaCppHttpClient? localLlamaHttp = null) : IProviderChatClientFactory
 {
     public async Task<(IChatClient Client, string ModelId)> CreateAsync(
         BrainId brain,
@@ -122,6 +124,11 @@ internal sealed class SmartRoutingChatClientFactory(
             candidates.Add((new OllamaApiClient(ollamaUri, localModel), $"ollama/{localModel}"));
         }
 
+        if (localLlama is { HasLocalAssets: true } && localLlamaHttp is not null)
+        {
+            candidates.Add((new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http), "llamacpp/local"));
+        }
+
         if (candidates.Count == 0)
         {
             throw new NoProviderConfiguredException();
@@ -137,6 +144,13 @@ internal sealed class SmartRoutingChatClientFactory(
 
     private (IChatClient Client, string ModelId) BuildExplicit(string modelId)
     {
+        if (modelId.StartsWith("llamacpp/", StringComparison.OrdinalIgnoreCase)
+            && localLlama is not null
+            && localLlamaHttp is not null)
+        {
+            return (new LazyLlamaCppChatClient(localLlama, localLlamaHttp.Http), modelId);
+        }
+
         if (modelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase))
         {
             var tag = modelId["ollama/".Length..];
@@ -196,6 +210,47 @@ internal sealed class SmartRoutingChatClientFactory(
         };
         var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
         return sdkClient.GetChatClient(modelId).AsIChatClient();
+    }
+}
+
+internal sealed class LazyLlamaCppChatClient(LocalLlamaCppRuntime runtime, HttpClient http) : IChatClient
+{
+    public async Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        var (endpoint, alias) = await runtime.EnsureStartedAsync(cancellationToken);
+        using var inner = CreateLocalOpenAiClient(endpoint, alias);
+        return await inner.GetResponseAsync(messages, options, cancellationToken);
+    }
+
+    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var (endpoint, alias) = await runtime.EnsureStartedAsync(cancellationToken);
+        using var inner = CreateLocalOpenAiClient(endpoint, alias);
+        await foreach (var update in inner.GetStreamingResponseAsync(messages, options, cancellationToken))
+        {
+            yield return update;
+        }
+    }
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+    public void Dispose() { }
+
+    private IChatClient CreateLocalOpenAiClient(Uri endpoint, string modelAlias)
+    {
+        var clientOptions = new OpenAIClientOptions
+        {
+            Endpoint = endpoint,
+            Transport = new HttpClientPipelineTransport(http),
+        };
+        var sdkClient = new OpenAIClient(new ApiKeyCredential("local-llama"), clientOptions);
+        return sdkClient.GetChatClient(modelAlias).AsIChatClient();
     }
 }
 

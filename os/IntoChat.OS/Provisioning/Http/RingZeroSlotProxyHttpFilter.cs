@@ -63,61 +63,15 @@ internal sealed class RingZeroSlotProxyHttpFilter(IServiceProvider services) : I
             return false;
         }
 
-        private static async ValueTask<string?> ResolveRingZeroSecretAsync(
+        private static ValueTask<string?> ResolveRingZeroSecretAsync(
             IServiceProvider services,
             string secretKey,
             CancellationToken ct)
         {
             var slash = secretKey.IndexOf('/', StringComparison.Ordinal);
-            var brainId = slash > 0 ? secretKey[..slash] : "owner";
+            var brainId = slash > 0 ? secretKey[..slash] : "local";
             var name = slash > 0 ? secretKey[(slash + 1)..] : secretKey;
-
-            if (services.GetService<CallerAuthority>() is { } edge)
-            {
-                try
-                {
-                    var secretRef = new IntoChat.Sdk.Secrets.SecretRef
-                    {
-                        Reference = $"secret://{brainId}/{name}",
-                        Label = name,
-                        Status = IntoChat.Sdk.Secrets.SecretStatus.Set,
-                    };
-                    var resolved = await edge.AsKernel(
-                        new BrainId(brainId),
-                        () => SiloNeurons.Get<IVault>(services, IVault.ForBrain(brainId)).Resolve(secretRef).WaitAsync(ct))
-                        .ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(resolved))
-                    {
-                        return resolved;
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _ = ex;
-                }
-            }
-
-            if (services.GetService<IConfiguration>() is { } config)
-            {
-                var providerName = name.StartsWith("provider:", StringComparison.OrdinalIgnoreCase)
-                    ? name["provider:".Length..]
-                    : name;
-                var candidates = new[]
-                {
-                    config[$"IntoChatOS:Software:intochat:browser:Secrets:{providerName}"],
-                    config[$"IntoChatOS:Software:intochat:assistant:Providers:{providerName}:ApiKey"],
-                    config[$"Integrations:{providerName}:apiKey"],
-                };
-                foreach (var candidate in candidates)
-                {
-                    if (!string.IsNullOrWhiteSpace(candidate))
-                    {
-                        return candidate.Trim();
-                    }
-                }
-            }
-
-            return null;
+            return RingZeroSecretLookup.TryResolveAsync(services, brainId, name, ct);
         }
     }
 }
