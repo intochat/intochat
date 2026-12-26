@@ -34,6 +34,9 @@ public static class ViewValidation
         return true;
     }
 
+    private static bool IsActionProp(string name)
+        => name is "command" or "close" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "select";
+
     public static bool HasChildren(JsonElement root)
     {
         var pending = new Stack<JsonElement>([root]);
@@ -46,7 +49,7 @@ public static class ViewValidation
                 {
                     return true;
                 }
-                foreach (var property in element.EnumerateObject().Where(p => p.Name is not ("command" or "close" or "onSubmit" or "args"))) { pending.Push(property.Value); }
+                foreach (var property in element.EnumerateObject().Where(p => !IsActionProp(p.Name) && p.Name != "args")) { pending.Push(property.Value); }
             }
             else if (element.ValueKind == JsonValueKind.Array)
             {
@@ -93,7 +96,7 @@ public static class ViewValidation
             if (element.ValueKind == JsonValueKind.Object)
             {
                 if (IsMatchedKeyNode(element, key)) { return element; }
-                foreach (var property in element.EnumerateObject().Reverse().Where(p => p.Name is not ("command" or "close" or "onSubmit" or "args"))) { pending.Push(property.Value); }
+                foreach (var property in element.EnumerateObject().Reverse().Where(p => !IsActionProp(p.Name) && p.Name != "args")) { pending.Push(property.Value); }
             }
             else if (element.ValueKind == JsonValueKind.Array)
             {
@@ -113,7 +116,7 @@ public static class ViewValidation
             {
                 foreach (var property in element.EnumerateObject())
                 {
-                    if (property.Name is "command" or "close" or "onSubmit" && property.Value.ValueKind == JsonValueKind.Object
+                    if (IsActionProp(property.Name) && property.Value.ValueKind == JsonValueKind.Object
                         && Text(property.Value, "target") == SelfTarget && Text(property.Value, "signal") == signal)
                     {
                         return true;
@@ -137,7 +140,7 @@ public static class ViewValidation
             {
                 if (++depth > 32 || ++count > 512) { throw new ArgumentException("A view is a tree of at most 512 nodes and depth 32."); }
             }
-            foreach (var property in element.EnumerateObject().Where(p => p.Name is not ("command" or "close" or "onSubmit" or "args"))) { Walk(property.Value, depth, ref count); }
+            foreach (var property in element.EnumerateObject().Where(p => !IsActionProp(p.Name) && p.Name != "args")) { Walk(property.Value, depth, ref count); }
         }
         else if (element.ValueKind == JsonValueKind.Array)
         {
@@ -149,7 +152,9 @@ public static class ViewValidation
         => element.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == key
             && (Has(element, "kind", JsonValueKind.String) || Has(element, "command", JsonValueKind.Object)
                 || Has(element, "close", JsonValueKind.Object) || Has(element, "intent", JsonValueKind.Object)
-                || Has(element, "resolve", JsonValueKind.Object) || Has(element, "onSubmit", JsonValueKind.Object));
+                || Has(element, "resolve", JsonValueKind.Object) || Has(element, "onSubmit", JsonValueKind.Object)
+                || Has(element, "onToggle", JsonValueKind.Object) || Has(element, "onSelect", JsonValueKind.Object)
+                || Has(element, "onChange", JsonValueKind.Object) || Has(element, "select", JsonValueKind.Object));
 
     private static string? Text(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

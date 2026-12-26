@@ -25,5 +25,5 @@ internal sealed class FilesScreen(
     : Screen<FilesScreenState>(state)
 {
     protected override View Render(FilesScreenState state)
-        => new("Files", new EmptyStateNode("Files", $"{state.ActiveMountLabel}:{state.CurrentPath}"));
+        => new("Files", new EmptyState("Files", $"{state.ActiveMountLabel}:{state.CurrentPath}"));
 }

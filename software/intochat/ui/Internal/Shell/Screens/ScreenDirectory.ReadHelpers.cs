@@ -168,7 +168,8 @@ internal sealed partial class ScreenDirectory
             }
             if (pub is not null)
             {
-                return (ChildKeys.Hide(await InlineChildrenAsync(pub.View)), pub.Generation,
+                var (inlined, childDelta) = await InlineChildrenAsync(pub.View);
+                return (ChildKeys.Hide(inlined), pub.Generation + childDelta,
                     resolved.IsAgentApp ? IScreenTargetResolver.AgentAppKind : kind);
             }
         }

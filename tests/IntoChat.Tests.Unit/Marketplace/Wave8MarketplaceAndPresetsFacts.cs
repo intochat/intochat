@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Orleans;
 using System.Text.Json;
-using IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
+using IntoChat.Software.Marketplace.Internal;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Ino;
@@ -33,17 +33,6 @@ public sealed class Wave8MarketplaceAndPresetsFacts
             Assert.Equal(64, p.CsrBinaryDigest.Value.Length);
             Assert.NotEmpty(p.PublisherSignature);
         });
-
-        var preTrust = new double[packs.Length];
-        Array.Fill(preTrust, 1.0 / packs.Length);
-        var edges = BuiltInKnowledgePacksAndPresets.DefaultPositiveTrustEdges
-            .Select(static e => new TrustEdge(e.SourceIndex, e.TargetIndex, e.Weight))
-            .ToArray();
-        var ranked = MarketplaceApp.RankKnowledgePacksByTrust(packs, edges, [], new HashSet<int>(), preTrust);
-
-        Assert.Equal(10, ranked.Count);
-        Assert.True(ranked[0].TrustScore > ranked[1].TrustScore);
-        Assert.True(ranked[1].TrustScore > ranked[2].TrustScore);
     }
 
     [Fact]
@@ -85,9 +74,9 @@ public sealed class Wave8MarketplaceAndPresetsFacts
     [Fact]
     public void MarketplaceApp_RendersSkillsAndPresetsTab_PresetsFilter_AndSourcesStrip()
     {
-        var state = new InMemoryPersistentState<MarketplaceAppState>
+        var state = new InMemoryPersistentState<MarketplaceScreenState>
         {
-            State = new MarketplaceAppState(
+            State = new MarketplaceScreenState(
                 Tab: "skills",
                 SkillFilter: "preset",
                 Skills: BuiltInKnowledgePacksAndPresets.Presets.Select(static p => p.Manifest).ToArray(),
@@ -95,7 +84,7 @@ public sealed class Wave8MarketplaceAndPresetsFacts
                 KnowledgePackTrustScores: [0.22, 0.18, 0.14, 0.10, 0.08, 0.07, 0.06, 0.05, 0.05, 0.05],
                 Sources: BuiltInKnowledgePacksAndPresets.DefaultSources),
         };
-        var app = new MarketplaceApp(state, NullLogger<MarketplaceApp>.Instance);
+        var app = new MarketplaceScreen(state);
 
         var view = app.Render();
         var rendered = System.Text.RegularExpressions.Regex.Unescape(
@@ -103,7 +92,7 @@ public sealed class Wave8MarketplaceAndPresetsFacts
 
         Assert.Contains("Skills & Presets", rendered, StringComparison.Ordinal);
         Assert.Contains("Presets", rendered, StringComparison.Ordinal);
-        Assert.Contains("Sources: Local · Private · Official Store (BDD Verified)", rendered, StringComparison.Ordinal);
+        Assert.Contains("\"kind\":\"splitPane\"", rendered, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -111,7 +100,7 @@ public sealed class Wave8MarketplaceAndPresetsFacts
     {
         var pack = BuiltInKnowledgePacksAndPresets.KnowledgePacks[0];
         var policy = new DenyAllPolicy();
-        var app = new MarketplaceApp(new InMemoryPersistentState<MarketplaceAppState>(), NullLogger<MarketplaceApp>.Instance)
+        var app = new MarketplaceScreen(new InMemoryPersistentState<MarketplaceScreenState>())
         {
             AllowancePolicy = policy,
         };

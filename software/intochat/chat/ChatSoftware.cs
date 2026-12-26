@@ -25,7 +25,7 @@ public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(ChatSoftware),
-        NeuronTypes = [typeof(ChatHistory), typeof(Conversation)],
+        NeuronTypes = [typeof(ChatHistory), typeof(Conversation), typeof(ChatScreen)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IChatHistory).Assembly,
         Provides = [new CapabilityId("chat", 1)],

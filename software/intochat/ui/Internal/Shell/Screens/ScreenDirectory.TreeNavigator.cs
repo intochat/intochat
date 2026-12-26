@@ -14,13 +14,13 @@ internal sealed partial class ScreenDirectory
 {
     private const int MaxChildDepth = 4;
 
-    private async Task<JsonElement> InlineChildrenAsync(JsonElement view)
+    private async Task<(JsonElement View, long ChildGenerationDelta)> InlineChildrenAsync(JsonElement view)
     {
-        if (!view.GetRawText().Contains("\"" + NeuronRef.ChildKind + "\"", StringComparison.Ordinal)) { return view; }
+        if (!view.GetRawText().Contains("\"" + NeuronRef.ChildKind + "\"", StringComparison.Ordinal)) { return (view, 0L); }
         var root = JsonNode.Parse(view.GetRawText());
-        if (root is null) { return view; }
-        await InlineAsync(root, "", 0);
-        return ScreenTreeHelpers.ParseElement(root.ToJsonString());
+        if (root is null) { return (view, 0L); }
+        var delta = await InlineAsync(root, "", 0);
+        return (ScreenTreeHelpers.ParseElement(root.ToJsonString()), delta);
     }
 
     private async Task<(NeuronId Id, PublishedView View)?> TopScreenAsync(
@@ -63,41 +63,46 @@ internal sealed partial class ScreenDirectory
             b => ResolveNeuron<IConfirmations>(IConfirmations.Key(b)),
             logger, brain, appId, root);
 
-    private async Task InlineAsync(JsonNode node, string prefix, int depth)
+    private async Task<long> InlineAsync(JsonNode node, string prefix, int depth)
     {
+        long delta = 0;
         if (node is JsonArray array)
         {
-            foreach (var item in array.ToArray()) { if (item is not null) { await InlineAsync(item, prefix, depth); } }
-            return;
+            foreach (var item in array.ToArray()) { if (item is not null) { delta += await InlineAsync(item, prefix, depth); } }
+            return delta;
         }
-        if (node is not JsonObject obj) { return; }
-        if (ChildOf(obj) is { } child) { await TryReplaceChildNodeAsync(obj, child, prefix, depth); return; }
+        if (node is not JsonObject obj) { return 0; }
+        if (ChildOf(obj) is { } child) { return await TryReplaceChildNodeAsync(obj, child, prefix, depth); }
 
         foreach (var (name, value) in obj.ToArray())
         {
-            if (value is not null && name is not ("command" or "args" or "intent" or "resolve" or "onSubmit" or "props"))
+            if (value is not null && name is not ("command" or "args" or "intent" or "resolve" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "select" or "props"))
             {
-                await InlineAsync(value, prefix, depth);
+                delta += await InlineAsync(value, prefix, depth);
             }
         }
+        return delta;
     }
 
-    private async Task TryReplaceChildNodeAsync(JsonObject obj, (string Key, NeuronId Id) child, string prefix, int depth)
+    private async Task<long> TryReplaceChildNodeAsync(JsonObject obj, (string Key, NeuronId Id) child, string prefix, int depth)
     {
         try
         {
-            if (await ResolveNeuron<IScreen>(child.Id).Read() is not { } childView || !childView.View.TryGetProperty("root", out var childRoot)) { return; }
+            if (await ResolveNeuron<IScreen>(child.Id).Read() is not { } childView || !childView.View.TryGetProperty("root", out var childRoot)) { return 0; }
             var path = prefix + child.Key + "/";
             var inlined = JsonNode.Parse(childRoot.GetRawText())!.AsObject();
             PrefixKeys(inlined, path);
-            if (depth + 1 < MaxChildDepth) { await InlineAsync(inlined, path, depth + 1); }
+            var delta = Math.Max(0L, childView.Generation - 1);
+            if (depth + 1 < MaxChildDepth) { delta += await InlineAsync(inlined, path, depth + 1); }
             if (obj["props"] is { } childProps) { inlined["props"] = childProps.DeepClone(); }
             obj.Clear();
             foreach (var (name, value) in inlined.ToArray()) { inlined.Remove(name); obj[name] = value; }
+            return delta;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (logger is not null) { WarnChildReadFailed(logger, ex); }
+            return 0;
         }
     }
 
@@ -112,7 +117,7 @@ internal sealed partial class ScreenDirectory
         if (obj["key"] is JsonValue keyValue && keyValue.TryGetValue<string>(out var key)) { obj["key"] = path + key; }
         foreach (var (name, value) in obj.ToArray())
         {
-            if (value is not null && name is not ("command" or "args" or "intent" or "resolve" or "onSubmit" or "props")) { PrefixKeys(value, path); }
+            if (value is not null && name is not ("command" or "args" or "intent" or "resolve" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "select" or "props")) { PrefixKeys(value, path); }
         }
     }
 

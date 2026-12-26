@@ -5,6 +5,7 @@ using IntoChat.Neurons;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents.Context;
 using IntoChat.Sdk.AI.Models;
+using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Orleans;

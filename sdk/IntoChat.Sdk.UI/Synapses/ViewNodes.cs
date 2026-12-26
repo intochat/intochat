@@ -53,7 +53,14 @@ internal static class ViewNodes
     }
 
     private static bool CarriesAction(JsonElement element)
-        => Has(element, "command", JsonValueKind.Object) || Has(element, "close", JsonValueKind.Object) || Has(element, "intent", JsonValueKind.Object) || Has(element, "resolve", JsonValueKind.Object) || Has(element, "onSubmit", JsonValueKind.Object);
+        => Has(element, "command", JsonValueKind.Object)
+            || Has(element, "onSubmit", JsonValueKind.Object)
+            || Has(element, "onToggle", JsonValueKind.Object)
+            || Has(element, "onSelect", JsonValueKind.Object)
+            || Has(element, "onChange", JsonValueKind.Object)
+            || Has(element, "select", JsonValueKind.Object)
+            || Has(element, "intent", JsonValueKind.Object)
+            || Has(element, "resolve", JsonValueKind.Object);
 
     private static bool Has(JsonElement element, string name, JsonValueKind kind) => element.TryGetProperty(name, out var value) && value.ValueKind == kind;
 
@@ -70,9 +77,20 @@ internal static class ViewNodes
                 _ => null,
             };
         }
-        var member = kindStr is not null
-            ? kindStr switch { "infoBar" => "close", "field" => "onSubmit", _ => "command" }
-            : Has(node, "command", JsonValueKind.Object) ? "command" : "onSubmit";
+        var member = kindStr switch
+        {
+            "textBox" => "onSubmit",
+            "toggle" or "checkBox" => "onToggle",
+            "select" or "tabs" => "onSelect",
+            "slider" => "onChange",
+            "dataTable" => "select",
+            _ => Has(node, "command", JsonValueKind.Object) ? "command"
+                : Has(node, "onSubmit", JsonValueKind.Object) ? "onSubmit"
+                : Has(node, "onToggle", JsonValueKind.Object) ? "onToggle"
+                : Has(node, "onSelect", JsonValueKind.Object) ? "onSelect"
+                : Has(node, "onChange", JsonValueKind.Object) ? "onChange"
+                : "command",
+        };
         if (!node.TryGetProperty(member, out var command) || command.ValueKind != JsonValueKind.Object) { return null; }
         if (!command.TryGetProperty("target", out var target) || target.ValueKind != JsonValueKind.String
             || !command.TryGetProperty("signal", out var signal) || signal.ValueKind != JsonValueKind.String) { return null; }
