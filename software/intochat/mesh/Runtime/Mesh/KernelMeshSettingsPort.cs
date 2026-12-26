@@ -12,14 +12,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.Software.Mesh.Runtime.Mesh;
 
-internal sealed partial class KernelMeshSettingsPort(
+internal sealed partial class MeshSettingsPort(
     MeshOptions options,
     DynamicMeshTrustStore trustStore,
-    ILogger<KernelMeshSettingsPort>? logger = null,
+    ILogger<MeshSettingsPort>? logger = null,
     TimeProvider? clock = null) : IMeshSettingsPort
 {
     private const int MeshKestrelDefaultPort = 7443;
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<KernelMeshSettingsPort>.Instance;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<MeshSettingsPort>.Instance;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     public string? LocalWireGuardPublicKeyBase64 => null;

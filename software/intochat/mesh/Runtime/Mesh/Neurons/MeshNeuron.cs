@@ -4,7 +4,9 @@ using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Software.Mesh.Contracts;
 using IntoChat.Software.Mesh.Runtime.Mesh.Domain;
+using Microsoft.Extensions.Options;
 using Orleans;
 using Orleans.Runtime;
 
@@ -22,9 +24,10 @@ internal sealed record MeshNeuronState(
 
 
 [GrainType(MeshSoftware.ManifestName)]
-internal sealed partial class MeshNeuron(
+internal sealed partial class MeshDirectory(
     [PersistentState("mesh", "brain-state")] IPersistentState<MeshNeuronState> state,
-    DynamicMeshTrustStore? trustStore = null) : Neuron<MeshNeuronState>(state), IMesh
+    DynamicMeshTrustStore? trustStore = null,
+    IOptions<MeshOptions>? options = null) : Neuron<MeshNeuronState>(state), IMesh
 {
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
@@ -97,9 +100,11 @@ internal sealed partial class MeshNeuron(
             return ToSnapshot(State);
         }
 
+        var maxRetained = Math.Max(16, options?.Value.MaxRetainedDeltas ?? 512);
         var nextDeltas = existing
             .Append(envelope)
             .OrderBy(static delta => delta.Sequence)
+            .TakeLast(maxRetained)
             .ToArray();
         var nextLastSeq = Math.Max(State.LastReplicatedSequence, envelope.Sequence);
         var next = State with { LastReplicatedSequence = nextLastSeq, Deltas = nextDeltas };
@@ -181,8 +186,12 @@ internal sealed partial class MeshNeuron(
 
         if (appliedCount > 0)
         {
+            var maxRetained = Math.Max(16, options?.Value.MaxRetainedDeltas ?? 512);
             merged.Sort(static (left, right) => left.Sequence.CompareTo(right.Sequence));
-            var next = State with { LastReplicatedSequence = lastSeq, Deltas = [.. merged] };
+            var retained = merged.Count > maxRetained
+                ? merged.Skip(merged.Count - maxRetained).ToArray()
+                : merged.ToArray();
+            var next = State with { LastReplicatedSequence = lastSeq, Deltas = retained };
             await Store(next);
             SyncTrustStore(next);
         }

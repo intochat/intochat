@@ -19,6 +19,8 @@ public sealed class MeshOptions
 
     public bool Tls13Only { get; set; } = true;
 
+    public int MaxRetainedDeltas { get; set; } = 512;
+
     private static bool UsesLocalDefaults(string? topology)
         => string.IsNullOrWhiteSpace(topology)
             || string.Equals(topology.Trim(), "local", StringComparison.OrdinalIgnoreCase)
@@ -43,6 +45,7 @@ public sealed class MeshOptions
             MaxHostedBytesPerPeer = opts.MaxHostedBytesPerPeer,
             MaxShardBytes = opts.MaxShardBytes,
             Tls13Only = opts.Tls13Only,
+            MaxRetainedDeltas = opts.MaxRetainedDeltas,
         };
     }
 
