@@ -16,10 +16,10 @@ public static class PlainNeuronContracts
     }
 
     internal static bool IsScreenContract(Type type)
-        => string.Equals(type.FullName, "IntoChat.UI.IScreen", StringComparison.Ordinal);
+        => string.Equals(type.FullName, "IntoChat.Sdk.UI.Screens.IScreen", StringComparison.Ordinal);
 
     internal static bool IsViewReaderContract(Type type)
-        => string.Equals(type.FullName, "IntoChat.Units.IViewReader", StringComparison.Ordinal);
+        => string.Equals(type.FullName, "IntoChat.Sdk.UI.Synapses.IViewReader", StringComparison.Ordinal);
 
     public static bool IsConnection(Type type)
     {
