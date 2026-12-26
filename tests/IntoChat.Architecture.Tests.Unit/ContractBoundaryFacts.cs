@@ -108,10 +108,10 @@ public sealed class ContractBoundaryFacts
         Assert.False(PeAssemblyVerifier.IsAssemblyAllowed("Acme.Auth.Contracts"));
 
         // Path traversal must be rejected.
-        Assert.False(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("..\\IntoChat.Chat.Contracts", AppContext.BaseDirectory));
+        Assert.False(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("..\\IntoChat.Chat", AppContext.BaseDirectory));
 
         // Non-restricted admitted contract in trusted directory must be allowed.
-        Assert.True(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("IntoChat.Chat.Contracts", AppContext.BaseDirectory));
+        Assert.True(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("IntoChat.Chat", AppContext.BaseDirectory));
 
         // Verify PeAssemblyVerifier source retains forbidden core type / member blocking.
         var root = FindRepoRoot();

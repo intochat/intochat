@@ -19,7 +19,6 @@
     <ProjectReference Include="../../../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
-    <ProjectReference Include="../../chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" />
     <ProjectReference Include="../../assistant/IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj" />

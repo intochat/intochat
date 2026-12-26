@@ -19,8 +19,8 @@ public sealed class PeAssemblyVerifierHardeningFacts
     [Fact]
     public void Path_traversal_assembly_names_are_rejected()
     {
-        Assert.False(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("../IntoChat.Chat.Contracts", AppContext.BaseDirectory));
-        Assert.False(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly(@"..\IntoChat.Chat.Contracts", AppContext.BaseDirectory));
+        Assert.False(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("../IntoChat.Chat", AppContext.BaseDirectory));
+        Assert.False(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly(@"..\IntoChat.Chat", AppContext.BaseDirectory));
     }
 
     [Fact]

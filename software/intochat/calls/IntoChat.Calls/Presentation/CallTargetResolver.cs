@@ -1,5 +1,4 @@
-using IntoChat.Chat.Contracts;
-using IntoChat.Chat;
+using IntoChat.Sdk.AI;
 
 namespace IntoChat.AI.Calls.Presentation;
 

@@ -1,4 +1,4 @@
-using IntoChat.Chat.Contracts;
+using IntoChat.Sdk.Memory;
 using IntoChat.Graph;
 using IntoChat.AI.Memory;
 using IntoChat.AI.Resonance;
@@ -22,31 +22,17 @@ public sealed partial class ResonanceFieldNeuron(NeuronId id, KnowledgeArenaHost
         yield break;
     }
 
-    public Task OnChatMessageSentAsync(ChatMessageSent message, CancellationToken ct = default)
+    public Task OnEpisodeCapturedAsync(EpisodeCaptured episode, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(episode);
         return arenaHost.ObserveAsync(
             Id.Brain,
             new KnotObservation(
-                PrimaryKnotId: $"chat:msg:{message.ThreadId}:{message.Revision}",
+                PrimaryKnotId: $"episode:{episode.SourceSoftware}:{episode.SourceRef}",
                 Modality: KnotModality.Text,
-                ContentCasSha256: null,
-                EnvironmentAnchor: $"conversations/{message.ThreadId}",
-                TiedKnotIds: [$"thread:{message.ThreadId}"]),
-            ct);
-    }
-
-    public Task OnChatReplyCompletedAsync(ChatReplyCompleted reply, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(reply);
-        return arenaHost.ObserveAsync(
-            Id.Brain,
-            new KnotObservation(
-                PrimaryKnotId: $"chat:reply:{reply.ThreadId}",
-                Modality: KnotModality.Text,
-                ContentCasSha256: null,
-                EnvironmentAnchor: $"conversations/{reply.ThreadId}",
-                TiedKnotIds: [$"thread:{reply.ThreadId}"]),
+                ContentCasSha256: episode.GroundingRefs.FirstOrDefault()?.ContentCid?.Value,
+                EnvironmentAnchor: episode.SourceRef,
+                TiedKnotIds: [$"source:{episode.SourceSoftware}"]),
             ct);
     }
 

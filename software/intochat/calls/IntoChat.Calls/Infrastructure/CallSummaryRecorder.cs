@@ -1,5 +1,4 @@
-using IntoChat.Chat;
-using IntoChat.Chat.Contracts;
+using IntoChat.Sdk.AI;
 using IntoChat.AI.Calls.Application;
 using IntoChat.AI.Calls.Domain;
 using IntoChat.AI.Conversations;
