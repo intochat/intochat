@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using IntoChat.Signals;
+using IntoChat.Sdk.Tools;
 using IntoChat.Signals.Watch;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;

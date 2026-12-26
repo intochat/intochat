@@ -1,7 +1,11 @@
 using System.Collections.Frozen;
-using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 using IntoChat.Host.Orleans;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Kernel;
 using IntoChat.Mcp;
 using Microsoft.Extensions.Logging;
@@ -28,7 +32,7 @@ public sealed partial class ToolCapabilitySource(
     public async Task<IReadOnlyList<NeuronType>> Read(string brainId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
-        if (IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId() != brainId)
+        if (IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId() != brainId)
         {
             throw new UnauthorizedAccessException($"Tools are read for the caller's own brain, not '{brainId}'.");
         }

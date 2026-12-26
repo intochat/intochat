@@ -1,3 +1,4 @@
+using IntoChat.Sdk.UI.Host;
 namespace IntoChat.Apps.Settings.Sections;
 
 internal sealed record MemoryEntryView(

@@ -1,12 +1,14 @@
+using IntoChat.AI.Media;
+using IntoChat.AI.Voice;
 using System.Buffers.Text;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.AI.Calls.Application;
 using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Media;
-using IntoChat.AI.Voice;
+using IntoChat.Sdk.AI.Media;
+using IntoChat.Sdk.AI.Voice;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -76,7 +78,7 @@ internal sealed partial class LiveKitMediaRoomAdapter(
         var voiceAgentName = configuration["LiveKit:VoiceAgentName"];
         if (string.IsNullOrWhiteSpace(voiceAgentName))
         {
-            voiceAgentName = $"{IntoChat.Sdk.AI.ChatDefaults.DefaultAgentId}-voice";
+            voiceAgentName = $"{IntoChat.Sdk.AI.Agents.ChatDefaults.DefaultAgentId}-voice";
         }
 
         var metadata = JsonSerializer.Serialize(

@@ -1,7 +1,10 @@
+using IntoChat.Sdk.UI.Host.Protocol;
+using IntoChat.Sdk.UI.Host.Protocol.Shared;
+using IntoChat.Sdk.UI.Protocol;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Sdk.UI;
 
 public static class ViewArgs
 {

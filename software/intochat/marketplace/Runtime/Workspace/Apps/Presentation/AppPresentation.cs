@@ -1,8 +1,10 @@
+using IntoChat.Sdk.Sandbox.Signals;
+
 namespace IntoChat.Apps.Presentations;
 
 internal static class AppPresentation
 {
-    public static Signals.PresentationChanged? ApplyActivity(AppState next, string key, string state)
+    public static PresentationChanged? ApplyActivity(AppState next, string key, string state)
     {
         var running = state is "working" or "reading" or "searching" or "listening" ? "true" : "false";
         var attention = state == "attention" ? "true" : "false";

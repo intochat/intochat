@@ -1,5 +1,5 @@
-using IntoChat.Sandbox;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Wire;
 using Xunit;
 
 namespace IntoChat.Tests.Unit.Sandbox;

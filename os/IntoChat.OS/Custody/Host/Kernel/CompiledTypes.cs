@@ -1,9 +1,15 @@
+using IntoChat.Sdk.Sandbox.Hosting;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 using IntoChat.Host.Modules;
 using IntoChat.Kernel;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Neurons;
 
 namespace IntoChat.Host.Kernel;
@@ -78,9 +84,9 @@ public sealed class CompiledTypes : ICompiledTypes
             })
             .Concat([
                 typeof(IntoChat.ViewChanged),
-                typeof(IntoChat.Confirmation.ConfirmationRequested),
-                typeof(IntoChat.Confirmation.ConfirmationAnswered),
-                typeof(IntoChat.Sdk.NotificationSent),
+                typeof(IntoChat.Sdk.Tools.Confirmation.ConfirmationRequested),
+                typeof(IntoChat.Sdk.Tools.Confirmation.ConfirmationAnswered),
+                typeof(IntoChat.Sdk.Settings.NotificationSent),
             ])
             .Distinct()];
 

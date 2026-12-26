@@ -1,4 +1,4 @@
-using IntoChat.UI.Protocol.Workspace;
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,13 +14,13 @@ internal static class ShellHosting
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        services.TryAddSingleton<Screens.IScreenTargetResolver, Screens.ScreenTargetResolver>();
+        services.TryAddSingleton<IntoChat.Sdk.UI.Host.Protocol.Screens.IScreenTargetResolver, Screens.ScreenTargetResolver>();
     }
 
     public static void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        WorkspaceEndpoints.Map(endpoints);
+        Workspace.WorkspaceEndpoints.Map(endpoints);
         AppUiEndpoints.Map(endpoints);
         ConfirmationEndpoints.Map(endpoints);
         WebBrowser.WebBrowserEndpoints.Map(endpoints);

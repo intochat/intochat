@@ -1,7 +1,11 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Settings;
 using IntoChat.Rules;
-using IntoChat.Apps.Approvals;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Identity;
+using IntoChat.Sdk.Sandbox.Rules;
+using IntoChat.Sdk.Tools.Approvals;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;

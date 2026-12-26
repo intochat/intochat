@@ -1,7 +1,11 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Host.Http.OAuth;
 using IntoChat.Capabilities.Identity;
 using Microsoft.AspNetCore.Http;

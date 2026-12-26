@@ -1,5 +1,10 @@
 using DigitalBrain;
 using IntoChat;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.UI.Rules;
+using IntoChat.Sdk.UI.Synapses;
 
 var nodeCounts = new Dictionary<string, int>(StringComparer.Ordinal);
 

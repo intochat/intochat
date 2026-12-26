@@ -1,8 +1,12 @@
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Orleans;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using IntoChat.Rules;
 
-namespace IntoChat;
+namespace IntoChat.Sdk.UI.Rules;
 
 public sealed record PredicateRule<TValue>(
     string Name,

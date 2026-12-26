@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Sdk.Wire.Cloud;
+namespace IntoChat.Sdk.Connectors.Cloud;
 
 public static class BrokerRoutes
 {

@@ -1,8 +1,11 @@
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
+using Orleans.Concurrency;
 using System.ComponentModel;
 using IntoChat.Contracts;
-using IntoChat.Signals;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Apps.DevBox;
+namespace IntoChat.Sdk.Cloud.DevBox;
 
 [NeuronAlias("ino.workbench"), DefaultNeuronType("ino.workbench"), DefaultNeuronKey(DefaultKey)]
 [Description("Owner-only software engineering workbench for Ino: isolated git worktrees with remote branch push, Passenger IDE MCP codebase analysis, Dart/Flutter analysis, and Windows FigCraft design sync.")]
@@ -13,13 +16,13 @@ public interface IInoWorkbench
     [Description("Create an isolated git worktree on an 'ino/<goal>' feature branch from the active local repository HEAD without dirtying the user's checkout.")]
     Task<InoWorktreeSession> PrepareWorktree(string goal, string? repositoryPath = null, string? baseRef = null, CancellationToken ct = default);
 
-    [Orleans.Concurrency.ReadOnly, Description("List active isolated worktrees managed by Ino's engineering workbench.")]
+    [ReadOnly, Description("List active isolated worktrees managed by Ino's engineering workbench.")]
     Task<InoWorktreeSession[]> ListWorktrees(CancellationToken ct = default);
 
     [Description("Remove and clean up a temporary git worktree once merged, pushed, or discarded.")]
     Task<bool> CleanupWorktree(string worktreeId, CancellationToken ct = default);
 
-    [Orleans.Concurrency.ReadOnly, Description("Read a UTF-8 text file inside an isolated worktree (or the default local checkout when worktreeId is omitted).")]
+    [ReadOnly, Description("Read a UTF-8 text file inside an isolated worktree (or the default local checkout when worktreeId is omitted).")]
     Task<string> ReadFile(string relativePath, string? worktreeId = null, int? startLine = null, int? maxLines = null, CancellationToken ct = default);
 
     [Description("Write or update a UTF-8 file inside an isolated worktree (refuses direct writes to the user's primary checkout unless worktreeId is provided).")]
@@ -28,10 +31,10 @@ public interface IInoWorkbench
     [Description("Apply a targeted exact-match substring replacement inside a file in an isolated worktree.")]
     Task<string> ReplaceInFile(string relativePath, string targetText, string replacementText, string worktreeId, CancellationToken ct = default);
 
-    [Orleans.Concurrency.ReadOnly, Description("Extract a fast structural AST outline (classes, widgets, mixins, methods) of a Dart/Flutter .dart source file.")]
+    [ReadOnly, Description("Extract a fast structural AST outline (classes, widgets, mixins, methods) of a Dart/Flutter .dart source file.")]
     Task<InoDartOutlineItem[]> DartOutline(string relativePath, string? worktreeId = null, CancellationToken ct = default);
 
-    [Orleans.Concurrency.ReadOnly, Description("Run 'dart analyze' on the Flutter/Dart package (e.g. 'ui') inside the worktree or checkout and return structured diagnostics.")]
+    [ReadOnly, Description("Run 'dart analyze' on the Flutter/Dart package (e.g. 'ui') inside the worktree or checkout and return structured diagnostics.")]
     Task<InoDartDiagnostic[]> DartAnalyze(string subDirectory = "ui", string? worktreeId = null, CancellationToken ct = default);
 
     [Description("Run a build, test, or verification command (e.g. 'dotnet', 'dart', 'flutter', 'git') inside an isolated worktree.")]
@@ -41,7 +44,7 @@ public interface IInoWorkbench
     Task<WorkUpdated> StartCommandWork(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 900, CancellationToken ct = default)
         => throw new NotSupportedException();
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave, Description("Read the captured DevBoxCommandResult of a completed StartCommandWork orchestrationId.")]
+    [ReadOnly, AlwaysInterleave, Description("Read the captured DevBoxCommandResult of a completed StartCommandWork orchestrationId.")]
     Task<DevBoxCommandResult?> ReadCommandWorkResult(string workId, CancellationToken ct = default)
         => Task.FromResult<DevBoxCommandResult?>(null);
 
@@ -49,7 +52,7 @@ public interface IInoWorkbench
     Task<bool> CancelCommandWork(string workId, CancellationToken ct = default)
         => Task.FromResult(false);
 
-    [Orleans.Concurrency.AlwaysInterleave]
+    [AlwaysInterleave]
     Task RecordCommandWorkResult(string workId, DevBoxCommandResult result, CancellationToken ct = default)
         => Task.CompletedTask;
 

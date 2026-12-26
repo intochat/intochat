@@ -1,12 +1,28 @@
 using IntoChat.Access;
-using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Host.Kernel;
-using IntoChat.Host.Orleans;
+using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Invocation;
-using IntoChat.Apps;
-using IntoChat.Apps.Scripts;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.AI.Ino;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Catalog;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.Sandbox.Packages;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Diagnostics;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host;
+using IntoChat.Sdk.Sandbox.Wire;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Tools;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -90,7 +106,7 @@ public sealed class MarketplacePackage : ISoftware
     }
 }
 
-internal sealed class IdentityBrainOwners(IntoChat.Capabilities.Identity.IIdentity identity) : IBrainOwners
+internal sealed class IdentityBrainOwners(IntoChat.Sdk.Identity.IIdentity identity) : IBrainOwners
 {
     public async Task<string?> OwnerAccount(BrainId brain, CancellationToken cancellationToken = default)
         => (await identity.OwnerOfBrain(brain.Value, cancellationToken).ConfigureAwait(true))?.AccountId;

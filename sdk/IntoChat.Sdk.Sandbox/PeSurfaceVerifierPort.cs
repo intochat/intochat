@@ -1,4 +1,4 @@
-namespace IntoChat.Sandbox;
+namespace IntoChat.Sdk.Sandbox;
 
 public static class PeSurfaceVerifierPort
 {

@@ -8,6 +8,9 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Tools;
 using IntoChat.Aspire.Screens;
 using IntoChat.Tests.Support;
 using Microsoft.AspNetCore.Builder;
@@ -20,8 +23,10 @@ using Microsoft.Playwright;
 using Yarp.ReverseProxy.Transforms;
 using IntoChatOSNames = IntoChat.Host.Configuration.IntoChatOSNames;
 using IntoChat.Identity.Accounts;
+using IntoChat.Sdk.Identity;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Boot.Contracts;
+using IntoChat.Sdk.Cloud.Boot;
 
 namespace IntoChat.Tests.Browser.Scenarios;
 

@@ -1,8 +1,14 @@
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
+using Orleans.Concurrency;
 using System.ComponentModel;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.AI.Memory;
+namespace IntoChat.Sdk.Memory;
 
 [GenerateSerializer, Alias("ai.brain-memory.turn-pack")]
 public sealed record BrainMemoryTurnPack(
@@ -33,19 +39,19 @@ public interface IBrainMemory
     const string DefaultKey = "main";
 
     [Description("Search memories (conversations, calls, meetings, recordings, facts, and preferences) by query and optional person or ISO date window.")]
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     Task<BrainMemoryHit[]> SearchMemory(string query, string? person = null, string? fromIso = null, string? toIso = null, int limit = 8, CancellationToken ct = default);
 
     [Description("Open full details, transcript excerpts, decisions, and action items for a memory hit id or ref.")]
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     Task<BrainMemoryDetail?> ReadMemoryDetail(string memoryIdOrRef, CancellationToken ct = default);
 
     [Description("Expand semantically related neighbor memories for a given memory id.")]
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     Task<BrainMemoryHit[]> ExpandMemoryNeighbors(string memoryId, int limit = 6, CancellationToken ct = default);
 
     [Description("Read the verbatim raw transcript stored in CAS for a memory id, falling back to its summary content.")]
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     Task<string?> ReadMemoryTranscript(string memoryId, CancellationToken ct = default);
 
     [Description("Update an existing memory entry's subject, text, and optional kind or importance.")]
@@ -64,10 +70,10 @@ public interface IBrainMemory
     Task<string> UpsertWorkingNote(string slice = "scratchpad", string? content = null, CancellationToken ct = default);
 
     [Description("Fetch a collaborator brief (organization, shared meetings, and open commitments) by name or email.")]
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default);
 
-    [Internal, Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [Internal, ReadOnly, AlwaysInterleave]
     Task<BrainMemoryTurnPack> AssembleTurnPack(string query, string? activeScope = "owner", int limit = 8, CancellationToken ct = default);
 
     [Internal]

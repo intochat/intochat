@@ -1,3 +1,4 @@
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 
 namespace IntoChat.UI.Protocol.Workspace;
 

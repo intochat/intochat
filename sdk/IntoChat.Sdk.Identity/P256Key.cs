@@ -1,6 +1,7 @@
+using IntoChat.Sdk.Identity.Access;
 using System.Security.Cryptography;
 
-namespace IntoChat.Capabilities.Identity;
+namespace IntoChat.Sdk.Identity;
 
 public static class P256Key
 {

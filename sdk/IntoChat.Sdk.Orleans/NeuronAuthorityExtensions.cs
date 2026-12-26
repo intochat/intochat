@@ -1,10 +1,15 @@
+using IntoChat;
+using IntoChat.Sdk.Identity;
 using System.Runtime.CompilerServices;
 using IntoChat.Access;
-using IntoChat.Host.Runtime;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Rules;
 
-namespace IntoChat;
+namespace IntoChat.Sdk.Orleans;
 
 public static class NeuronAuthorityExtensions
 {

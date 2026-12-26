@@ -1,7 +1,8 @@
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Invocation;
 using System.Security.Cryptography;
-using IntoChat.Cryptography;
 
-namespace IntoChat.Invocation;
+namespace IntoChat.Sdk.Identity.Relay;
 
 internal static class EciesP256Sealer
 {

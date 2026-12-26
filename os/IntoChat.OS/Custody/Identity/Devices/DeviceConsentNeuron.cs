@@ -1,6 +1,9 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Host;
-using IntoChat.Devices.Contracts;
+using IntoChat.Sdk.Identity.Devices;
 using IntoChat.Neurons;
 
 namespace IntoChat.Identity.Devices;

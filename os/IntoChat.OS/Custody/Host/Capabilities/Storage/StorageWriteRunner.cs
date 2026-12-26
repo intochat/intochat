@@ -1,5 +1,7 @@
+using IntoChat.Sdk.Storage;
 using System.Globalization;
 using IntoChat.Operations;
+using IntoChat.Sdk.Storage.Operations;
 
 namespace IntoChat.Capabilities.Storage;
 
@@ -43,7 +45,7 @@ public sealed class StorageWriteRunner(IStorageWriteCallbacks callbacks)
         return done;
     }
 
-    public async Task<IntoChat.Confirmation.ConfirmationRequest> Confirmation(WritePlan plan, CancellationToken ct)
+    public async Task<IntoChat.Sdk.Tools.Confirmation.ConfirmationRequest> Confirmation(WritePlan plan, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(plan);
         var source = plan.Source is { } from ? await _callbacks.ResolveOwnerAsync(from, ct).ConfigureAwait(false) : null;

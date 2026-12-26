@@ -1,4 +1,5 @@
 using IntoChat.Capabilities;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Notes.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

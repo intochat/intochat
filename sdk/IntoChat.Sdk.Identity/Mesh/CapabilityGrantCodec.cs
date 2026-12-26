@@ -3,8 +3,10 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 
-namespace IntoChat.Capabilities.Mesh;
+namespace IntoChat.Sdk.Identity.Mesh;
 
 internal static class CapabilityGrantCodec
 {

@@ -2,7 +2,8 @@ using System.Buffers.Text;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using IntoChat.Boot.Contracts;
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Cloud.Boot;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Host.Execution;
 
 namespace IntoChat.LocalSetup;

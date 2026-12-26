@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace IntoChat.Capabilities.Secrets;
+namespace IntoChat.Sdk.Secrets;
 
 [SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Contract errors carry a name and a code only.")]
 public abstract class SecretException : Exception
@@ -32,10 +32,27 @@ public sealed class SecretNotFound(string name, Exception? innerException = null
 public sealed class SecretDenied(string name, Exception? innerException = null) : SecretException("denied", name, innerException);
 
 [SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Typed missing-secret exception for Ring-0 custody and credential request cards.")]
-public sealed class SecretNotConfiguredException(string secretKey, string? label = null)
-    : InvalidOperationException($"Secret '{label ?? secretKey}' ({secretKey}) is not configured.")
+public sealed class SecretNotConfiguredException : InvalidOperationException
 {
-    public string SecretKey { get; } = secretKey;
+    public SecretNotConfiguredException()
+        : base("Required secret is not configured.")
+    {
+    }
 
-    public string? Label { get; } = label;
+    public SecretNotConfiguredException(string secretKey, string? label = null)
+        : base($"Secret '{label ?? secretKey}' ({secretKey}) is not configured.")
+    {
+        SecretKey = secretKey;
+        Label = label;
+    }
+
+    public SecretNotConfiguredException(string secretKey, Exception innerException)
+        : base($"Required secret '{secretKey}' is not configured.", innerException)
+    {
+        SecretKey = secretKey;
+    }
+
+    public string SecretKey { get; } = string.Empty;
+
+    public string? Label { get; }
 }

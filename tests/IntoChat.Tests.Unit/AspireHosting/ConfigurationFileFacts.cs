@@ -1,5 +1,6 @@
 using IntoChat.Host.Configuration;
 using IntoChat.Runtime.Hosting;
+using IntoChat.Sdk.Orleans.Serialization;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;

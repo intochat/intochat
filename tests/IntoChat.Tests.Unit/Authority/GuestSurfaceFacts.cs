@@ -1,5 +1,8 @@
 using System.Net;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Kernel.Mcp;
 using Microsoft.AspNetCore.Builder;
@@ -9,6 +12,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Identity.Accounts;
 
 namespace IntoChat.Tests.Unit.Authority;
@@ -171,10 +176,10 @@ public sealed class GuestSurfaceFacts
         });
         app.UseAccountSession();
         app.MapGet("/brains/{brainId}/door", Probe).WithMetadata(GuestSurface.Door.Instance);
-        app.MapGet("/brains/{brainId}/brain-door", Probe).WithMetadata(IntoChat.Host.Http.BrainRouteGroups.GuestBrainDoor.Instance);
+        app.MapGet("/brains/{brainId}/brain-door", Probe).WithMetadata(IntoChat.Sdk.Identity.Http.BrainRouteGroups.GuestBrainDoor.Instance);
         app.MapGet("/brains/{brainId}/brain-closed", Probe)
-            .WithMetadata(IntoChat.Host.Http.BrainRouteGroups.GuestBrainDoor.Instance)
-            .WithMetadata(IntoChat.Host.Http.BrainRouteGroups.GuestClosed.Instance);
+            .WithMetadata(IntoChat.Sdk.Identity.Http.BrainRouteGroups.GuestBrainDoor.Instance)
+            .WithMetadata(IntoChat.Sdk.Identity.Http.BrainRouteGroups.GuestClosed.Instance);
         app.MapGet("/brains/{brainId}/shut", Probe);
         await app.StartAsync(Ct);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
@@ -236,7 +241,7 @@ public sealed class GuestSurfaceFacts
         Assert.StartsWith("A guest session cannot use", refused.Message, StringComparison.Ordinal);
     }
 
-    private static McpCaller GuestMcp(IntoChat.Kernel.IBrainObserver kernel)
+    private static McpCaller GuestMcp(IntoChat.Sdk.Identity.Access.IBrainObserver kernel)
     {
         var http = new DefaultHttpContext { RequestServices = EdgeServices, User = AccountSession.SessionUser(IntoChat.Tests.TestEdge.Authority.Person(Guest, Guest, new BrainId(Guest))) };
         return new McpCaller(new HttpContextAccessor { HttpContext = http }, Options.Create(new AuthOptions { Posture = IdentityPosture.Secured }), kernel, IntoChat.Tests.TestEdge.Authority);

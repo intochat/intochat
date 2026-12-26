@@ -1,4 +1,5 @@
-using IntoChat.Graph;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.AI.Knowledge;
 
 namespace IntoChat.Apps;
 

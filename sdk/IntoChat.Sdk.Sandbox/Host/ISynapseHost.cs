@@ -1,6 +1,12 @@
+using Orleans.Concurrency;
+using IntoChat.Sdk.Sandbox.Install;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Units;
+namespace IntoChat.Sdk.Sandbox.Host;
 
 public enum DeployStatus
 {
@@ -43,6 +49,6 @@ public interface ISynapseHost
 
     Task<DeployOutcome> Retire(BrainId brain, string sourceKey, CancellationToken ct);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<IReadOnlyList<DeployedSource>> List(BrainId brain, CancellationToken ct);
 }

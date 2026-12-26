@@ -1,6 +1,7 @@
-using IntoChat.Capabilities.Mesh;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
 
-namespace IntoChat.Graph;
+namespace IntoChat.Sdk.AI.Knowledge;
 
 [GenerateSerializer, Alias("apps.knowledge-pack-manifest")]
 public sealed record KnowledgePackManifest(

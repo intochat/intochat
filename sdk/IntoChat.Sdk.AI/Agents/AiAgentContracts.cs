@@ -1,11 +1,15 @@
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using IntoChat.AI.Models;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 using Orleans.Concurrency;
 
-namespace IntoChat.Sdk.AI
+namespace IntoChat.Sdk.AI.Agents
 {
 
 [GenerateSerializer, Immutable, Alias("os.ai.ui-card-payload")]

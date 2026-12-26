@@ -1,7 +1,8 @@
-using IntoChat.Capabilities.Connections;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.AI.Connections;
-using static IntoChat.UI.Kit;
+using IntoChat.Sdk.AI.Connections;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;
 

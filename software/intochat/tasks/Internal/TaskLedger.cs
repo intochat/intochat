@@ -1,6 +1,11 @@
+using IntoChat.Sdk.Orleans;
 using IntoChat.Access;
-using IntoChat.Host.Runtime;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;

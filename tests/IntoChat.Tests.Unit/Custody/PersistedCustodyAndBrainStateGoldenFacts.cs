@@ -1,11 +1,16 @@
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Capabilities.Mesh;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Cryptography;
+using IntoChat.Sdk.Secrets;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Host.Custody;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Host.Vault;
-using IntoChat.Devices.Link;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Link;
 
 namespace IntoChat.Tests.Unit.Custody;
 

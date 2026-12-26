@@ -1,6 +1,10 @@
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Devices.Link;
+namespace IntoChat.Sdk.Cloud.Link;
 
 [NeuronAlias("devices.link"), DefaultNeuronType("devices.link")]
 public interface IDeviceLink

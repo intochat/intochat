@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Boot.Contracts;
+namespace IntoChat.Sdk.Cloud.Boot;
 
 public sealed record KernelBootManifest(
     string HomeDirectory,

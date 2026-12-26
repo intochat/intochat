@@ -1,4 +1,3 @@
-using IntoChat.Capabilities.Storage;
 using IntoChat.Sdk.Storage;
 using Orleans.Runtime;
 

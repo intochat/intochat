@@ -1,4 +1,5 @@
-namespace IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity.Access;
+namespace IntoChat.Sdk.Identity;
 
 public static class GrantRelations
 {

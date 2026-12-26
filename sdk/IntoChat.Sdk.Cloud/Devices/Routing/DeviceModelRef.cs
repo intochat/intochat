@@ -1,6 +1,12 @@
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 
-namespace IntoChat.Devices;
+namespace IntoChat.Sdk.Cloud.Devices.Routing;
 
 public readonly record struct DeviceModelRef(string Device, ModelId Model)
 {

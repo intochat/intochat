@@ -1,4 +1,3 @@
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Contracts;
 using IntoChat.Neurons;
 using Orleans.Concurrency;

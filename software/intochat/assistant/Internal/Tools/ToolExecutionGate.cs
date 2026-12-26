@@ -1,6 +1,7 @@
-using IntoChat.AI.Agents.Tools;
-using IntoChat.Capabilities.Cas;
-using IntoChat.Tools;
+using IntoChat.Sdk.Tools.Agents;
+using IntoChat.Sdk.Tools.Agents.Tools;
+using IntoChat.Sdk.Storage.Cas;
+using IntoChat.Sdk.Tools;
 
 namespace IntoChat.Assistant.Internal.Tools;
 

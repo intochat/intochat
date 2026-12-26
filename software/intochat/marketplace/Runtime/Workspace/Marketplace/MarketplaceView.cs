@@ -1,4 +1,9 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Apps.Marketplace;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -57,7 +62,7 @@ internal sealed class MarketplaceView(
         if (listing.Source is AppSource.Shipped) { return await catalog.Find(listing.Publisher, listing.Name).WaitAsync(ct).ConfigureAwait(true); }
         if (listing.Source is AppSource.Brain published && published.Scope() is { } scope && proxies is not null)
         {
-            return await proxies.Get<IApp>(IntoChat.Host.Primitives.AppRef.Of(new BrainId(scope), listing.Name).Neuron).ExportPublished().WaitAsync(ct).ConfigureAwait(true);
+            return await proxies.Get<IApp>(IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(new BrainId(scope), listing.Name).Neuron).ExportPublished().WaitAsync(ct).ConfigureAwait(true);
         }
         return null;
     }

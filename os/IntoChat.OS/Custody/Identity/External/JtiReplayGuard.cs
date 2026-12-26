@@ -1,4 +1,6 @@
 using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace IntoChat.Identity.External;

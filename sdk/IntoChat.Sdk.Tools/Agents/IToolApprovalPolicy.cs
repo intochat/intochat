@@ -1,6 +1,8 @@
+using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.AI.Agents.Tools;
+namespace IntoChat.Sdk.Tools.Agents;
 
 [NeuronAlias("ai.tool-approval-policy"), DefaultNeuronType("ai.tool-approval-policy")]
 public interface IToolApprovalPolicy : IGrainWithStringKey
@@ -20,7 +22,7 @@ public interface IToolApprovalPolicy : IGrainWithStringKey
 }
 
 [GenerateSerializer]
-[Alias("IntoChat.AI.Agents.Tools.ToolApprovalStatus")]
+[Alias("IntoChat.Sdk.Tools.Agents.ToolApprovalStatus")]
 public sealed record ToolApprovalStatus(
     [property: Id(0)] bool HasSessionTrust,
     [property: Id(1)] bool HasAlwaysAllow,

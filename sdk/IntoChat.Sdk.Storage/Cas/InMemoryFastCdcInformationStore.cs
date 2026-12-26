@@ -1,7 +1,8 @@
 using System.Collections.Concurrent;
-using IntoChat.Capabilities.Mesh;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
 
-namespace IntoChat.Capabilities.Cas;
+namespace IntoChat.Sdk.Storage.Cas;
 
 public sealed class InMemoryFastCdcInformationStore(TimeProvider? timeProvider = null) : IFastCdcInformationStore
 {

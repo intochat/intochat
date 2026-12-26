@@ -1,4 +1,4 @@
-using IntoChat.AI.Memory;
+using IntoChat.Sdk.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.AI.Calls.Application;

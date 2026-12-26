@@ -1,4 +1,6 @@
-namespace IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Invocation;
+namespace IntoChat.Sdk.Identity.Keys;
 
 public sealed record FriendCodeBundle(
     string CodeHash,

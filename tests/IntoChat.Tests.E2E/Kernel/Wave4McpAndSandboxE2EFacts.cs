@@ -1,6 +1,16 @@
 using System.Net.Http.Json;
 using System.Text.Json;
-using IntoChat.Apps;
+using IntoChat.Sdk.AI.Ino;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Catalog;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.Sandbox.Packages;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Diagnostics;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host;
 using IntoChat.Tests.Browser.Scenarios;
 using IntoChat.Tests.E2E.Desktop;
 using IntoChat.Tests.Support;
@@ -24,7 +34,12 @@ public sealed class Wave4McpAndSandboxE2EFacts(WarmBrowserFixture browser)
         "scratch", ".agents", "intochat-arch-delivery", "slices", "wave4-mcp-and-sandbox", "screenshots");
 
     private const string ComposedAppSource = """
-        using IntoChat.UI;
+        using IntoChat.Sdk.UI.Kit;
+        using IntoChat.Sdk.UI.Models;
+        using IntoChat.Sdk.UI.Nodes;
+        using IntoChat.Sdk.UI.Screens;
+        using IntoChat.Sdk.UI.Synapses;
+        using IntoChat.Sdk.UI.UIWirePrimitives;
         public sealed class Wave4CounterApp
         {
             public string State { get; set; } = "{\"count\":1}";

@@ -1,7 +1,9 @@
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Access;
 using System.Collections.Concurrent;
-using IntoChat.Capabilities.Identity;
 
-namespace IntoChat.Access;
+namespace IntoChat.Sdk.Identity;
 
 public enum AccessRole : short
 {

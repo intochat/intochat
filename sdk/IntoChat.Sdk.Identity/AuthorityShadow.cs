@@ -1,7 +1,10 @@
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Access;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Access;
+namespace IntoChat.Sdk.Identity;
 
 public static partial class AuthorityShadow
 {

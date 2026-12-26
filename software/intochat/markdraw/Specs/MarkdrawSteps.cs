@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
-using IntoChat.Capabilities.Storage;
-using IntoChat.Operations;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;

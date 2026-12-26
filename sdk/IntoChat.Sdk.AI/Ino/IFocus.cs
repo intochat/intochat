@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Sdk.AI.Ino;
 
 [NeuronAlias("focus", Formerly = ["ino.focus", "IntoChat.Modules.Apps.IInoFocus"]), DefaultNeuronType("ino.focus"), DefaultNeuronKey(DefaultKey)]
 public interface IFocus

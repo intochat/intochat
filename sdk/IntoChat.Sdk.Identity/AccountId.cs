@@ -1,8 +1,9 @@
+using IntoChat.Sdk.Identity.Access;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Capabilities.Identity;
+namespace IntoChat.Sdk.Identity;
 
 [GenerateSerializer, Alias("identity.account-id"), JsonConverter(typeof(AccountIdJsonConverter))]
 public readonly record struct AccountId([property: Id(0)] string Value) : IParsable<AccountId>

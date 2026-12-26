@@ -1,8 +1,13 @@
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Orleans;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Tools;
 using IntoChat.Host.Configuration;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using Microsoft.Extensions.Hosting;
 
 namespace IntoChat.Aspire.Hosting;

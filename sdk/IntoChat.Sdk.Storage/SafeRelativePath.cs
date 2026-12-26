@@ -1,6 +1,6 @@
-using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Sdk.Storage.Confinement;
 
-namespace IntoChat.Host.Primitives;
+namespace IntoChat.Sdk.Storage;
 
 [GenerateSerializer, Alias("os.safe-relative-path")]
 public readonly record struct SafeRelativePath

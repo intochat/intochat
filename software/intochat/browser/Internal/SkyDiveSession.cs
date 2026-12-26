@@ -1,4 +1,4 @@
-using IntoChat.Capabilities.Cas;
+using IntoChat.Sdk.Storage.Cas;
 using Orleans.Runtime;
 
 namespace IntoChat.Browser.Internal;

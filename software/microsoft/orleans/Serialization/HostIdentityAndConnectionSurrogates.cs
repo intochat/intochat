@@ -1,5 +1,6 @@
-using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 
 namespace IntoChat.Host.Runtime.Serialization;
 

@@ -1,6 +1,8 @@
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Cloud.Devices;
 using System.Web;
 
-namespace IntoChat.Devices.Link;
+namespace IntoChat.Sdk.Cloud.Link;
 
 public static class DeviceEnrollUri
 {

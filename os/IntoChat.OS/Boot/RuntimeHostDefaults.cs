@@ -25,7 +25,7 @@ public static class RuntimeHostDefaults
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation()
-                .AddMeter("IntoChat", "IntoChat.*", "Microsoft.Extensions.AI", "Microsoft.Orleans", IntoChat.Access.AuthorityShadow.MeterName))
+                .AddMeter("IntoChat", "IntoChat.*", "Microsoft.Extensions.AI", "Microsoft.Orleans", IntoChat.Sdk.Identity.AuthorityShadow.MeterName))
             .WithTracing(t => t
                 .AddAspNetCoreInstrumentation(static o => o.Filter = static ctx =>
                     !ctx.Request.Path.StartsWithSegments(HostProbePaths.Health, StringComparison.OrdinalIgnoreCase)

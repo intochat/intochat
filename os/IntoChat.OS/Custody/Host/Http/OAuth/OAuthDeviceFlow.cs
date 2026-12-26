@@ -1,7 +1,8 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;

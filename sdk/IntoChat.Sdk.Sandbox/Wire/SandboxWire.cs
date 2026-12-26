@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Sandbox.Wire;
+namespace IntoChat.Sdk.Sandbox.Wire;
 
 
 public sealed record SandboxCommandDescriptor(string Name, string Description);

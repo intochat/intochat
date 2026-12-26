@@ -2,7 +2,7 @@ using IntoChat.Errors;
 using IntoChat.Neurons;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Host.Http.Surface;
+namespace IntoChat.Sdk.Identity.Http;
 
 public static class ModuleRouteGuard
 {

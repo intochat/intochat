@@ -1,10 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
-using IntoChat.Capabilities.Secrets;
-using IntoChat.Capabilities.Storage;
-using IntoChat.GoogleDrive.Internal;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Storage;
+using IntoChat.GoogleDrive.Internal;
 using IntoChat.Secrets;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;

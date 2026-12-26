@@ -1,4 +1,4 @@
-namespace IntoChat.Memory;
+namespace IntoChat.Sdk.Memory;
 
 [GenerateSerializer, Alias("memory.scope-access")]
 public sealed record MemoryScopeAccess(

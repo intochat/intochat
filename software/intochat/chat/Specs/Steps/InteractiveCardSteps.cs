@@ -1,4 +1,7 @@
-using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.Software.Chat.Contracts;
 using Reqnroll;
 using Xunit;

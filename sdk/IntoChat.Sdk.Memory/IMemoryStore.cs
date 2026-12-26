@@ -1,4 +1,4 @@
-namespace IntoChat.Memory;
+namespace IntoChat.Sdk.Memory;
 
 public enum MemoryKind
 {

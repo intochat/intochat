@@ -1,5 +1,10 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Connections;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http.OAuth;
 using Microsoft.AspNetCore.Builder;
@@ -106,13 +111,13 @@ public sealed class IntegrationsAndZeroTokenFacts
         var appCaller = IntoChat.Tests.TestEdge.Authority.App("local/apps/sandbox", new Actor.Person("ada", "ada"), new BrainId("local"));
         var gate = new AccessGate(new FixedCallerAmbient(appCaller));
 
-        var vaultMethod = typeof(IntoChat.Capabilities.Secrets.ISecretVaultPort).GetMethods()[0];
+        var vaultMethod = typeof(IntoChat.Sdk.Secrets.ISecretVaultPort).GetMethods()[0];
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             gate.Admit(
                 new NeuronId(new BrainId("system"), "identity.vault", "ada"),
                 new IntoChat.Kernel.CallDescriptor(vaultMethod.Name, vaultMethod.GetParameters().Length, vaultMethod.ReturnType, (_, _) => Task.FromResult<object?>(null))
                 {
-                    Contract = typeof(IntoChat.Capabilities.Secrets.ISecretVaultPort),
+                    Contract = typeof(IntoChat.Sdk.Secrets.ISecretVaultPort),
                     Method = vaultMethod,
                     Access = OperationAccess.Owner,
                 },

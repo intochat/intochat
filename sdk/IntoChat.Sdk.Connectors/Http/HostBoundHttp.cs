@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace IntoChat.Capabilities.Http;
+namespace IntoChat.Sdk.Connectors.Http;
 
 public sealed record FetchedText(Uri FinalUrl, string? MediaType, string Text);
 

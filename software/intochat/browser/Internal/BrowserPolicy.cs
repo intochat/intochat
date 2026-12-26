@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Http;
 
 namespace IntoChat.Browser.Internal;
 

@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Identity.Access;
 namespace IntoChat.Access;
 
 public static class AccessPolicy

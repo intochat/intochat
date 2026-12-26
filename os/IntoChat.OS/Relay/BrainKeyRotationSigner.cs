@@ -1,3 +1,5 @@
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;

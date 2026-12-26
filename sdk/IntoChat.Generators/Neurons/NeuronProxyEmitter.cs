@@ -76,6 +76,7 @@ internal static class NeuronProxyEmitter
         return name.StartsWith("System", StringComparison.Ordinal)
             || name.StartsWith("DigitalBrain", StringComparison.Ordinal)
             || name.StartsWith("IntoChat", StringComparison.Ordinal)
+            || name.Contains(".Software.", StringComparison.Ordinal)
             || name.EndsWith(".Contracts", StringComparison.Ordinal);
     }
 

@@ -1,9 +1,16 @@
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.WebView;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using IntoChat.Neurons;
 
-namespace IntoChat.UI;
+namespace IntoChat.Sdk.UI.Screens;
 
 internal static class DeliveryScope
 {

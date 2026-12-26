@@ -1,6 +1,11 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Apps.Rules;
-using IntoChat.Apps.Signals;
+using IntoChat.Sdk.Sandbox.Signals;
 
 namespace IntoChat.Apps;
 

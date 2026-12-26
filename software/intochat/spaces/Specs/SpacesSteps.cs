@@ -1,7 +1,9 @@
 using System.Text;
 using IntoChat.Access;
-using IntoChat.Capabilities.Cas;
-using IntoChat.Host.Runtime;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;

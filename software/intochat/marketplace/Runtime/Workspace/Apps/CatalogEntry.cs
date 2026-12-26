@@ -1,3 +1,5 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
 namespace IntoChat.Apps;
 
 internal enum CatalogGroup

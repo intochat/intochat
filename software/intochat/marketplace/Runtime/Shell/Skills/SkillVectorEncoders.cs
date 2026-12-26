@@ -1,7 +1,7 @@
 using System.IO.Hashing;
 using System.Numerics.Tensors;
 using System.Text;
-using IntoChat.Graph;
+using IntoChat.Sdk.AI.Knowledge;
 
 namespace IntoChat.Apps.Skills;
 

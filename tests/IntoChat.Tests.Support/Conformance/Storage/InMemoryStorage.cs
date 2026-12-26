@@ -1,7 +1,9 @@
 using System.Globalization;
 using IntoChat.Capabilities.Storage;
+using IntoChat.Sdk.Storage;
 using IntoChat.Operations;
-using SortKey = IntoChat.Capabilities.Storage.SortKey;
+using IntoChat.Sdk.Storage.Operations;
+using SortKey = IntoChat.Sdk.Storage.SortKey;
 
 namespace IntoChat.Testing.Conformance.Storage;
 

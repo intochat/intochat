@@ -1,6 +1,8 @@
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Provisioning.Software;
+namespace IntoChat.Sdk.Sandbox.Hosting;
 
 public sealed record DiscoveredSoftware(SoftwareDescriptor Descriptor, string PackageDirectory);
 

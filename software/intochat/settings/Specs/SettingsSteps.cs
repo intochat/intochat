@@ -1,9 +1,17 @@
-using IntoChat.Notifications;
-using IntoChat.Sdk;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Settings.Notifications;
+using IntoChat.Sdk.Storage;
 using IntoChat.Testing;
-using IntoChat.UI;
-using IntoChat.UI.Views;
-using IntoChat.Units;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
 using Reqnroll;
 using Xunit;
 

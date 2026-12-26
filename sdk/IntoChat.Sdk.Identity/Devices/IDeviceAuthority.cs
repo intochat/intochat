@@ -1,6 +1,7 @@
+using Orleans.Concurrency;
 using IntoChat.Contracts;
 
-namespace IntoChat.Devices.Contracts;
+namespace IntoChat.Sdk.Identity.Devices;
 
 public static class DeviceConsentKeys
 {
@@ -37,7 +38,7 @@ public interface IDeviceAuthority
 
     static string Key(BrainId brainId) => $"{brainId.Value}/{DefaultKey}";
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<DeviceConsentState> Read();
 
     Task<DeviceConsentState> SetConsent(string consentKey, bool allowed);

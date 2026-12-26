@@ -1,6 +1,8 @@
+using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Text;
-using IntoChat.Capabilities.Mesh;
-using IntoChat.Graph;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
+using IntoChat.Sdk.AI.Knowledge;
 
 namespace IntoChat.Apps;
 

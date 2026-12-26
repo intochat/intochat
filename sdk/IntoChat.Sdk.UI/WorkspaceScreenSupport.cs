@@ -1,6 +1,7 @@
+using IntoChat.Sdk.UI.Host;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Sdk.UI;
 
 public static class WorkspaceScreenSupport
 {

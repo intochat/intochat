@@ -4,7 +4,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 
 namespace IntoChat.Host.Http.OAuth;
 

@@ -1,4 +1,6 @@
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
 namespace IntoChat.AI.Calls;
 

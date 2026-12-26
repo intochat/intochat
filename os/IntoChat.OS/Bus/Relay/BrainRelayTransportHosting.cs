@@ -1,12 +1,26 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Orleans;
 using IntoChat.Invocation;
-using IntoChat.Relay;
-using IntoChat.Apps;
-using IntoChat.Devices.Link;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.AI.Ino;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Catalog;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.Sandbox.Packages;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Diagnostics;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Link;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
@@ -206,7 +220,7 @@ public static class ContractBridgeRuntimeInvoker
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(call);
 
-        var assemblies = services.GetService<IntoChat.Host.Http.Surface.IContractAssemblySource>();
+        var assemblies = services.GetService<IntoChat.Sdk.Sandbox.Hosting.IContractAssemblySource>();
         var contractType = ContractGrainBridge.FindContractType(call.Contract)
             ?? ContractGrainBridge.FindContractType(target.Type)
             ?? IntoChat.Host.Http.Surface.LoadedContracts.TryFind(call.Contract, assemblies)
@@ -222,7 +236,7 @@ public static class ContractBridgeRuntimeInvoker
 
         var gate = services.GetService<AccessGate>()
             ?? new AccessGate(
-                services.GetService<ICallerAmbient>() ?? IntoChat.Host.Runtime.OrleansCallerAmbient.Instance,
+                services.GetService<ICallerAmbient>() ?? IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.Instance,
                 services.GetService<IAppGrantStore>());
         await gate.Admit(target, descriptor, cancellationToken).ConfigureAwait(false);
 

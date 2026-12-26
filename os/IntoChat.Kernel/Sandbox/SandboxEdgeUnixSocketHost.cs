@@ -1,4 +1,5 @@
 using IntoChat.Host.Http;
+using IntoChat.Sdk.Identity.Http;
 using Microsoft.AspNetCore.Connections;
 
 namespace IntoChat.Kernel.Sandbox;

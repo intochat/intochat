@@ -1,8 +1,11 @@
-using IntoChat.AI.Models;
+using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
 using Orleans;
 using Orleans.Runtime;
-using ModelRole = IntoChat.Sdk.AI.ModelRole;
 
 namespace IntoChat.Assistant.Internal;
 

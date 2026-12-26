@@ -1,4 +1,4 @@
-using IntoChat.AI.Memory;
+using IntoChat.Sdk.Memory;
 
 namespace IntoChat.Memory.Internal;
 

@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Settings;
 using System.Globalization;
 
 namespace IntoChat.Apps.Settings;

@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 
-namespace IntoChat.Host.Primitives;
+namespace IntoChat.Sdk.Sandbox.Primitives;
 
 public readonly record struct UnitAlias
 {

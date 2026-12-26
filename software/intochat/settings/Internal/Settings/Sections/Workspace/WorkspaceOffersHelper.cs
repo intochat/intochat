@@ -1,6 +1,9 @@
 using IntoChat.Access;
-using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;

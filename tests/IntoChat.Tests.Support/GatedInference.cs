@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
-using IntoChat.AI.Inference;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI.Inference;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
 
 namespace IntoChat.AI.Tests;
 

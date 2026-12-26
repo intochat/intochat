@@ -1,4 +1,4 @@
-namespace IntoChat.AI.Voice;
+namespace IntoChat.Sdk.AI.Voice;
 
 [Flags]
 public enum TranscriptionFormats

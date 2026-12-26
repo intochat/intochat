@@ -1,5 +1,4 @@
-using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Host;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Configuration;

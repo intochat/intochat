@@ -1,6 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 using IntoChat.Neurons;
 
 namespace IntoChat.Host.Http.Surface;

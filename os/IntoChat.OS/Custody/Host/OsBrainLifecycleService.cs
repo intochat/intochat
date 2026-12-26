@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Identity;
 using IntoChat.Neurons;
 
 namespace IntoChat.Host;

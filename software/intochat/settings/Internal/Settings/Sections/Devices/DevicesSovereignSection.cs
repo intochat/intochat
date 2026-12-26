@@ -1,4 +1,6 @@
-using static IntoChat.UI.Kit;
+using IntoChat.Sdk.Cloud.Mesh;
+using IntoChat.Sdk.UI;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;
 

@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.Operations;
+using IntoChat.Sdk.Storage.Operations;
 
-namespace IntoChat.Capabilities.Storage;
+namespace IntoChat.Sdk.Storage;
 
 public enum WriteKind
 {

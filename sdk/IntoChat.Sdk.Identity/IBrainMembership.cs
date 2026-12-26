@@ -1,4 +1,4 @@
-namespace IntoChat.Host.Brains;
+namespace IntoChat.Sdk.Identity;
 
 public interface IBrainMembership
 {

@@ -1,8 +1,19 @@
+using Orleans.Concurrency;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.WebView;
 using System.Text.Json.Serialization;
 using IntoChat.Contracts;
-using IntoChat.UI;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Sdk.UI.Host;
 
 [GenerateSerializer, Alias("apps.tile")]
 public sealed record AppTile(
@@ -24,6 +35,6 @@ public interface IInstalledApps
 {
     const string DefaultKey = "main";
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<AppTile[]> List();
 }

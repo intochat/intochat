@@ -1,6 +1,8 @@
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using System.Text.RegularExpressions;
-using IntoChat.Host.Primitives;
-using AppRef = IntoChat.Host.Primitives.AppRef;
+using IntoChat.Sdk.Sandbox.Primitives;
+using IntoChat.Sdk.Storage;
+using AppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.UI.Protocol.Workspace;
 

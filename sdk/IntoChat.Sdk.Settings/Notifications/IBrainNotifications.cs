@@ -1,8 +1,10 @@
 using IntoChat.Contracts;
-using IntoChat.Sdk;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.Storage;
 using Orleans.Concurrency;
 
-namespace IntoChat.Sdk.Settings;
+namespace IntoChat.Sdk.Settings.Notifications;
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IBrainNotifications : INeuron

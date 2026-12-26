@@ -1,6 +1,7 @@
+using IntoChat.Sdk.UI.Nodes;
 using System.Globalization;
 
-namespace IntoChat.UI.Confirmation;
+namespace IntoChat.Sdk.UI.Host.Protocol.Confirmation;
 
 public static class ConfirmView
 {

@@ -1,4 +1,6 @@
 using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Identity.External;

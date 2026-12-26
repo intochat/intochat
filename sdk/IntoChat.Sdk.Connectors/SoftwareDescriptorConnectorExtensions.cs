@@ -1,7 +1,8 @@
+using IntoChat.Software;
 using System.Runtime.CompilerServices;
-using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Sdk.Connectors.Connections;
 
-namespace IntoChat.Software;
+namespace IntoChat.Sdk.Connectors;
 
 public static class SoftwareDescriptorConnectorExtensions
 {

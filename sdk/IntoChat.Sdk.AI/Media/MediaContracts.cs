@@ -1,6 +1,10 @@
+using Orleans;
+using Orleans.Concurrency;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.AI.Media;
+namespace IntoChat.Sdk.AI.Media;
 
 public enum MediaOperation { ImageGeneration, Embedding, SpeechRecognition, SpeechSynthesis }
 
@@ -27,15 +31,15 @@ public interface IImageGeneration
 [NeuronAlias("ai.media.IImageGenerator"), DefaultNeuronType("imagegeneratorneuron")]
 public interface IImageGenerator
 {
-    [Orleans.Concurrency.ReadOnly] Task<MediaCapabilities> Describe();
-    [Orleans.ResponseTimeout("00:10:00")] Task<ImageGenerationResult> Generate(ImageGenerationRequest request, CancellationToken cancellationToken = default);
+    [ReadOnly] Task<MediaCapabilities> Describe();
+    [ResponseTimeout("00:10:00")] Task<ImageGenerationResult> Generate(ImageGenerationRequest request, CancellationToken cancellationToken = default);
 }
 
 [NeuronAlias("ai.media.IEmbeddingModel"), DefaultNeuronType("embeddingneuron")]
 public interface IEmbeddingModel
 {
-    [Orleans.Concurrency.ReadOnly] Task<MediaCapabilities> Describe();
-    [Orleans.ResponseTimeout("00:10:00")] Task<EmbeddingResult> Embed(EmbeddingRequest request, CancellationToken cancellationToken = default);
+    [ReadOnly] Task<MediaCapabilities> Describe();
+    [ResponseTimeout("00:10:00")] Task<EmbeddingResult> Embed(EmbeddingRequest request, CancellationToken cancellationToken = default);
 }
 
 [Signal("ai.media.ImageGenerated")] public sealed record ImageGenerated(Guid OperationId, string Model) : Signal;

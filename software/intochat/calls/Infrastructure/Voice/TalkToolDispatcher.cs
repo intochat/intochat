@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using IntoChat.Access;
-using IntoChat.Host.Brains;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.AI.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;

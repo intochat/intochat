@@ -1,10 +1,14 @@
+using Orleans.Concurrency;
 using System.Text.Json.Serialization;
 using IntoChat.Access;
-using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Sdk.Identity.Friends;
 
 [GenerateSerializer, Alias("friends.friend")]
 public sealed record Friend(
@@ -42,9 +46,9 @@ public interface IFriends
     Task<Friend> Redeem(Code code);
     Task Revoke(Code code);
     Task Unfriend(AccountId friend);
-    [Orleans.Concurrency.ReadOnly] Task<Friend[]> List();
-    [Shared, Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<bool> IsFriend(AccountId account);
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<AccountId?> AccountOf(BrainId brain);
+    [ReadOnly] Task<Friend[]> List();
+    [Shared, ReadOnly, AlwaysInterleave] Task<bool> IsFriend(AccountId account);
+    [ReadOnly, AlwaysInterleave] Task<AccountId?> AccountOf(BrainId brain);
     [Shared] Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null, string? avatarUrl = null);
     [Shared] Task Unfriended();
     Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default);

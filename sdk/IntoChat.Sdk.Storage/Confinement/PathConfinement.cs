@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
-namespace IntoChat.Capabilities.Storage.Confinement;
+namespace IntoChat.Sdk.Storage.Confinement;
 
 public enum PathFlavor
 {

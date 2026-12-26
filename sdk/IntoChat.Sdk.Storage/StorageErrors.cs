@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace IntoChat.Capabilities.Storage;
+namespace IntoChat.Sdk.Storage;
 
 
 [SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Every error carries a code.")]

@@ -1,7 +1,6 @@
-using IntoChat.Capabilities.Storage;
-using IntoChat.Capabilities.Storage.Confinement;
-using IntoChat.Operations;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Confinement;
+using IntoChat.Sdk.Storage.Operations;
 using Orleans.Runtime;
 
 namespace IntoChat.Files.Internal;

@@ -1,3 +1,5 @@
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.UI.Rules;
 using System.Text.Json.Serialization;
 
 namespace IntoChat.Apps.Settings.Sections;

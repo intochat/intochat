@@ -1,4 +1,6 @@
-using static IntoChat.UI.Kit;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Settings.Fields;
 

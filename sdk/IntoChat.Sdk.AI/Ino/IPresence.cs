@@ -1,7 +1,10 @@
+using Orleans.Concurrency;
 using System.Text.Json.Serialization;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Sdk.AI.Ino;
 
 [JsonConverter(typeof(JsonStringEnumConverter<PresenceState>))]
 public enum PresenceState { Idle, Listening, Working, Searching, Waiting, Attention, Paused, Disconnected }
@@ -37,6 +40,6 @@ public interface IPresence
 
     static DigitalBrain.NeuronId Key(string brain) => new(new DigitalBrain.BrainId(brain), "ino.presence", DefaultKey);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<Presence> Read(CancellationToken ct = default);
 }

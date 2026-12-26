@@ -1,8 +1,14 @@
 using IntoChat.Host.Configuration;
 using IntoChat.Assistant;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.Devices;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
 using IntoChat.Mcp;
+using IntoChat.Sdk.Tools;
 using IntoChat.Web;
 using Microsoft.Extensions.Configuration;
 

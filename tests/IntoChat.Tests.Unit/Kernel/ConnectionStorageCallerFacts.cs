@@ -1,4 +1,7 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Testing;
 using IntoChat.Testing.Conformance.Storage;
 using IntoChat.Kernel.Composition.Capabilities;
@@ -85,45 +88,45 @@ public sealed class ConnectionStorageCallerFacts
 
             // Unapproved Actor.App write cannot bypass StorageWriteGate (even with WorkspaceDirect policy)
             // because ConnectionStorage no longer lifts Actor.App to Actor.Kernel.
-            await Assert.ThrowsAsync<IntoChat.Capabilities.Storage.Denied>(() =>
-                storage.Write(IntoChat.Capabilities.Storage.WritePlan.CreateFolder(root.Id, "unapproved"), TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<IntoChat.Sdk.Storage.Denied>(() =>
+                storage.Write(IntoChat.Sdk.Storage.WritePlan.CreateFolder(root.Id, "unapproved"), TestContext.Current.CancellationToken));
         }
     }
 
-    private sealed class CallerCapturingStorage(IntoChat.Capabilities.Storage.IStorage inner, Action capture) : IntoChat.Capabilities.Storage.IStorage
+    private sealed class CallerCapturingStorage(IntoChat.Sdk.Storage.IStorage inner, Action capture) : IntoChat.Sdk.Storage.IStorage
     {
-        public Task<IntoChat.Capabilities.Storage.StorageDescriptor> Describe(CancellationToken ct = default) { capture(); return inner.Describe(ct); }
-        public Task<IReadOnlyList<IntoChat.Capabilities.Storage.Item>> Roots(CancellationToken ct = default) { capture(); return inner.Roots(ct); }
-        public Task<IntoChat.Capabilities.Storage.Page<IntoChat.Capabilities.Storage.Item>> List(IntoChat.Capabilities.Storage.ItemId folder, IntoChat.Capabilities.Storage.ListQuery query, CancellationToken ct = default) { capture(); return inner.List(folder, query, ct); }
-        public Task<IntoChat.Capabilities.Storage.Item> Stat(IntoChat.Capabilities.Storage.ItemId id, CancellationToken ct = default) { capture(); return inner.Stat(id, ct); }
-        public Task<IntoChat.Capabilities.Storage.Content> Read(IntoChat.Capabilities.Storage.ItemId id, IntoChat.Capabilities.Storage.ByteRange? range, CancellationToken ct = default) { capture(); return inner.Read(id, range, ct); }
-        public Task<IntoChat.Operations.OperationId> Write(IntoChat.Capabilities.Storage.WritePlan plan, CancellationToken ct = default) { capture(); return inner.Write(plan, ct); }
-        public Task<IntoChat.Capabilities.Storage.Page<IntoChat.Capabilities.Storage.Item>> Search(IntoChat.Capabilities.Storage.SearchQuery query, CancellationToken ct = default) { capture(); return inner.Search(query, ct); }
-        public Task<IReadOnlyList<IntoChat.Capabilities.Storage.Item>> Ancestors(IntoChat.Capabilities.Storage.ItemId id, CancellationToken ct = default) { capture(); return inner.Ancestors(id, ct); }
-        public Task<IntoChat.Capabilities.Storage.StorageReadStream> OpenRead(IntoChat.Capabilities.Storage.ItemId item, IntoChat.Capabilities.Storage.ByteRange? range, CancellationToken ct = default) { capture(); return inner.OpenRead(item, range, ct); }
-        public Task<IntoChat.Capabilities.Storage.StorageWriteStream> OpenWrite(IntoChat.Capabilities.Storage.WritePlan plan, CancellationToken ct = default) { capture(); return inner.OpenWrite(plan, ct); }
+        public Task<IntoChat.Sdk.Storage.StorageDescriptor> Describe(CancellationToken ct = default) { capture(); return inner.Describe(ct); }
+        public Task<IReadOnlyList<IntoChat.Sdk.Storage.Item>> Roots(CancellationToken ct = default) { capture(); return inner.Roots(ct); }
+        public Task<IntoChat.Sdk.Storage.Page<IntoChat.Sdk.Storage.Item>> List(IntoChat.Sdk.Storage.ItemId folder, IntoChat.Sdk.Storage.ListQuery query, CancellationToken ct = default) { capture(); return inner.List(folder, query, ct); }
+        public Task<IntoChat.Sdk.Storage.Item> Stat(IntoChat.Sdk.Storage.ItemId id, CancellationToken ct = default) { capture(); return inner.Stat(id, ct); }
+        public Task<IntoChat.Sdk.Storage.Content> Read(IntoChat.Sdk.Storage.ItemId id, IntoChat.Sdk.Storage.ByteRange? range, CancellationToken ct = default) { capture(); return inner.Read(id, range, ct); }
+        public Task<IntoChat.Sdk.Storage.Operations.OperationId> Write(IntoChat.Sdk.Storage.WritePlan plan, CancellationToken ct = default) { capture(); return inner.Write(plan, ct); }
+        public Task<IntoChat.Sdk.Storage.Page<IntoChat.Sdk.Storage.Item>> Search(IntoChat.Sdk.Storage.SearchQuery query, CancellationToken ct = default) { capture(); return inner.Search(query, ct); }
+        public Task<IReadOnlyList<IntoChat.Sdk.Storage.Item>> Ancestors(IntoChat.Sdk.Storage.ItemId id, CancellationToken ct = default) { capture(); return inner.Ancestors(id, ct); }
+        public Task<IntoChat.Sdk.Storage.StorageReadStream> OpenRead(IntoChat.Sdk.Storage.ItemId item, IntoChat.Sdk.Storage.ByteRange? range, CancellationToken ct = default) { capture(); return inner.OpenRead(item, range, ct); }
+        public Task<IntoChat.Sdk.Storage.StorageWriteStream> OpenWrite(IntoChat.Sdk.Storage.WritePlan plan, CancellationToken ct = default) { capture(); return inner.OpenWrite(plan, ct); }
     }
 
     private sealed class GatedStorage(
-        IntoChat.Capabilities.Storage.IStorage inner,
+        IntoChat.Sdk.Storage.IStorage inner,
         NeuronId neuronId,
         Func<Caller?> caller,
-        IntoChat.Confirmation.IConfirmations? confirmations) : IntoChat.Capabilities.Storage.IStorage
+        IntoChat.Sdk.Tools.Confirmation.IConfirmations? confirmations) : IntoChat.Sdk.Storage.IStorage
     {
-        public Task<IntoChat.Capabilities.Storage.StorageDescriptor> Describe(CancellationToken ct = default) => inner.Describe(ct);
-        public Task<IReadOnlyList<IntoChat.Capabilities.Storage.Item>> Roots(CancellationToken ct = default) => inner.Roots(ct);
-        public Task<IntoChat.Capabilities.Storage.Page<IntoChat.Capabilities.Storage.Item>> List(IntoChat.Capabilities.Storage.ItemId folder, IntoChat.Capabilities.Storage.ListQuery query, CancellationToken ct = default) => inner.List(folder, query, ct);
-        public Task<IntoChat.Capabilities.Storage.Item> Stat(IntoChat.Capabilities.Storage.ItemId id, CancellationToken ct = default) => inner.Stat(id, ct);
-        public Task<IntoChat.Capabilities.Storage.Content> Read(IntoChat.Capabilities.Storage.ItemId id, IntoChat.Capabilities.Storage.ByteRange? range, CancellationToken ct = default) => inner.Read(id, range, ct);
-        public async Task<IntoChat.Operations.OperationId> Write(IntoChat.Capabilities.Storage.WritePlan plan, CancellationToken ct = default)
+        public Task<IntoChat.Sdk.Storage.StorageDescriptor> Describe(CancellationToken ct = default) => inner.Describe(ct);
+        public Task<IReadOnlyList<IntoChat.Sdk.Storage.Item>> Roots(CancellationToken ct = default) => inner.Roots(ct);
+        public Task<IntoChat.Sdk.Storage.Page<IntoChat.Sdk.Storage.Item>> List(IntoChat.Sdk.Storage.ItemId folder, IntoChat.Sdk.Storage.ListQuery query, CancellationToken ct = default) => inner.List(folder, query, ct);
+        public Task<IntoChat.Sdk.Storage.Item> Stat(IntoChat.Sdk.Storage.ItemId id, CancellationToken ct = default) => inner.Stat(id, ct);
+        public Task<IntoChat.Sdk.Storage.Content> Read(IntoChat.Sdk.Storage.ItemId id, IntoChat.Sdk.Storage.ByteRange? range, CancellationToken ct = default) => inner.Read(id, range, ct);
+        public async Task<IntoChat.Sdk.Storage.Operations.OperationId> Write(IntoChat.Sdk.Storage.WritePlan plan, CancellationToken ct = default)
         {
             await IntoChat.Capabilities.Storage.Gating.StorageWriteGate.AuthorizeAsync(
                 neuronId, inner, plan, caller(), authorizer: null, brain: null, confirmations, IntoChat.Capabilities.Storage.Gating.StorageWritePolicy.WorkspaceDirect, ct);
             return await inner.Write(plan, ct);
         }
-        public Task<IntoChat.Capabilities.Storage.Page<IntoChat.Capabilities.Storage.Item>> Search(IntoChat.Capabilities.Storage.SearchQuery query, CancellationToken ct = default) => inner.Search(query, ct);
-        public Task<IReadOnlyList<IntoChat.Capabilities.Storage.Item>> Ancestors(IntoChat.Capabilities.Storage.ItemId id, CancellationToken ct = default) => inner.Ancestors(id, ct);
-        public Task<IntoChat.Capabilities.Storage.StorageReadStream> OpenRead(IntoChat.Capabilities.Storage.ItemId item, IntoChat.Capabilities.Storage.ByteRange? range, CancellationToken ct = default) => inner.OpenRead(item, range, ct);
-        public Task<IntoChat.Capabilities.Storage.StorageWriteStream> OpenWrite(IntoChat.Capabilities.Storage.WritePlan plan, CancellationToken ct = default) => inner.OpenWrite(plan, ct);
+        public Task<IntoChat.Sdk.Storage.Page<IntoChat.Sdk.Storage.Item>> Search(IntoChat.Sdk.Storage.SearchQuery query, CancellationToken ct = default) => inner.Search(query, ct);
+        public Task<IReadOnlyList<IntoChat.Sdk.Storage.Item>> Ancestors(IntoChat.Sdk.Storage.ItemId id, CancellationToken ct = default) => inner.Ancestors(id, ct);
+        public Task<IntoChat.Sdk.Storage.StorageReadStream> OpenRead(IntoChat.Sdk.Storage.ItemId item, IntoChat.Sdk.Storage.ByteRange? range, CancellationToken ct = default) => inner.OpenRead(item, range, ct);
+        public Task<IntoChat.Sdk.Storage.StorageWriteStream> OpenWrite(IntoChat.Sdk.Storage.WritePlan plan, CancellationToken ct = default) => inner.OpenWrite(plan, ct);
     }
 }

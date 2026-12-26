@@ -1,4 +1,8 @@
-namespace IntoChat;
+using IntoChat.Sdk.UI.Rules;
+using IntoChat;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Orleans;
+namespace IntoChat.Sdk.UI.Synapses;
 
 [GenerateSerializer, Alias("sdk.state-changed")]
 [Signal("synapse.state-changed")]

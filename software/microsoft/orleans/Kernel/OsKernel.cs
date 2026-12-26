@@ -2,12 +2,20 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Contracts;
-using IntoChat.Host.Brains;
-using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Host.Kernel;
+using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Kernel;
-using IntoChat.Operations;
+using IntoChat.Sdk.Storage.Operations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.BrainHost.Kernel;
@@ -40,7 +48,7 @@ internal sealed class OsKernel(
         => Instances(TypeOf(typeof(T)), cancellationToken);
 
     public IAsyncEnumerable<BrainInstance> Instances(string? type, CancellationToken cancellationToken = default)
-        => InstancesIn(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), type, cancellationToken);
+        => InstancesIn(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), type, cancellationToken);
 
     public async IAsyncEnumerable<BrainInstance> InstancesIn(string brain, string? type, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
@@ -58,7 +66,7 @@ internal sealed class OsKernel(
     {
         if (callers?.Current is not null)
         {
-            return await grains.GetGrain<ITypeTable>(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()).List().WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await grains.GetGrain<ITypeTable>(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId()).List().WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         using var asKernel = edge?.EnterKernel(BrainId.Kernel);
@@ -67,7 +75,7 @@ internal sealed class OsKernel(
 
     public async Task<string[]> Brains(CancellationToken cancellationToken = default)
     {
-        var current = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
+        var current = IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId();
         var person = callers?.Current?.For ?? throw new UnauthorizedAccessException("Listing brains requires a caller acting for a person.");
         if (membership is null)
         {
@@ -94,14 +102,14 @@ internal sealed class OsKernel(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(type);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        var brain = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
+        var brain = IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId();
         if (!BrainExtensions.BelongsTo(key, brain)) { throw new UnauthorizedAccessException($"'{key}' is not in the caller's brain."); }
         return grains.GetGrain<IInstanceDirectory>($"{brain}/{type}").Retire(key).WaitAsync(cancellationToken);
     }
 
     public async Task<System.Text.Json.JsonElement?> State(NeuronId id, CancellationToken cancellationToken = default)
     {
-        var caller = IntoChat.Host.Runtime.OrleansCallerAmbient.Instance.Current
+        var caller = IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.Instance.Current
             ?? callers?.Current
             ?? throw new UnauthorizedAccessException("Reading neuron state requires an authenticated caller.");
         if (caller.Actor is not Actor.Kernel)
@@ -148,7 +156,7 @@ internal sealed class OsKernel(
 
     private void RequireCallerBrainIfPresent(string brain, bool rejectApps = false)
     {
-        var caller = IntoChat.Host.Runtime.OrleansCallerAmbient.Instance.Current ?? callers?.Current;
+        var caller = IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.Instance.Current ?? callers?.Current;
         if (caller is null || caller.Actor is Actor.Kernel)
         {
             return;

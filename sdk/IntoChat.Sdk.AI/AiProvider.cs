@@ -1,4 +1,5 @@
-namespace IntoChat.AI.Models;
+using IntoChat.Sdk.AI.Models;
+namespace IntoChat.Sdk.AI;
 
 public enum AiProvider
 {

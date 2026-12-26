@@ -1,8 +1,12 @@
 using System.Security.Cryptography;
 using IntoChat.Access;
-using IntoChat.Capabilities.Connections.Sealing;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Custody;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Configuration;
 using Microsoft.Extensions.Configuration;
 

@@ -1,8 +1,14 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Security.Cryptography;
 using IntoChat.Access;
-using IntoChat.Mesh;
-using IntoChat.AI.Resonance;
-using IntoChat.Apps.Scripts;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Cloud.Mesh;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Resonance;
+using IntoChat.Sdk.Sandbox;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Marketplace;

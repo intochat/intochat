@@ -1,4 +1,7 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using Microsoft.AspNetCore.Http;
 
 namespace IntoChat.Identity.Edge;

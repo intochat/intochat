@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using IntoChat.Capabilities.Connections.Catalog;
+using IntoChat.Sdk.Connectors.Connections;
 
 namespace IntoChat.Apps.Settings.Sections;
 

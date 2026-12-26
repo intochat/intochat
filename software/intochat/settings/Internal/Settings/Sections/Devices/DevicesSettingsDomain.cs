@@ -1,8 +1,14 @@
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Settings;
 using IntoChat.Rules;
-using IntoChat.Mesh;
-using IntoChat.Devices;
-using IntoChat.Devices.Link;
-using IntoChat.Devices.Contracts;
+using IntoChat.Sdk.Sandbox.Rules;
+using IntoChat.Sdk.Cloud.Mesh;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
+using IntoChat.Sdk.Cloud.Link;
+using IntoChat.Sdk.Identity.Devices;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 

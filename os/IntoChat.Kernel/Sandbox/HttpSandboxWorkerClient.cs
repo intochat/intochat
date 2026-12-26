@@ -1,7 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.Host.Http;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Wire;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Options;

@@ -1,6 +1,12 @@
+using IntoChat.Sdk.Storage;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Confirmation;
+using IntoChat.Sdk.Tools.Confirmation;
 using IntoChat.Operations;
+using IntoChat.Sdk.Storage.Operations;
 
 namespace IntoChat.Capabilities.Storage.Gating;
 

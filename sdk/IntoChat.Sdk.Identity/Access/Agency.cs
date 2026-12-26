@@ -1,7 +1,10 @@
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Access;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
-namespace IntoChat.Access;
+namespace IntoChat.Sdk.Identity.Access;
 
 public abstract record Agency
 {

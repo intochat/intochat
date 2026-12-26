@@ -1,12 +1,10 @@
 using System.Collections.Concurrent;
 using System.Text;
-using IntoChat.AI.Memory;
-using IntoChat.Capabilities.Cas;
-using IntoChat.Capabilities.Storage;
-using IntoChat.Memory.Internal;
-using IntoChat.Operations;
 using IntoChat.Sdk.Memory;
+using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage;
+using IntoChat.Memory.Internal;
+using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

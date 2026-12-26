@@ -1,10 +1,11 @@
+using IntoChat.AI.Media;
 using System.Net.Http.Headers;
 using System.Text;
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.AI.Calls.Application;
 using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Media;
-using IntoChat.Sdk.Wire.Compute;
+using IntoChat.Sdk.AI.Media;
+using IntoChat.Sdk.Cloud.Compute;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.AI.Calls.Infrastructure;

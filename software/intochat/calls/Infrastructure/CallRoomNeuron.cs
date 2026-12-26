@@ -1,7 +1,19 @@
+using IntoChat.Sdk.Orleans;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.AI.Calls.Domain;
-using IntoChat.UI;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Runtime;
@@ -190,7 +202,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         var persistedHumans = State.Participants.Count(static p => p.IsHuman);
         var humans = persistedHumans > 0 ? persistedHumans : fallbackHumanCount ?? 0;
         return Task.FromResult(CallRoomState.FromState(State, Id.Key, Id.Brain.Value).ShouldInoRespond(
-            transcript, pushToAsk, IntoChat.Sdk.AI.ChatDefaults.DefaultAgentId, humanCount: humans));
+            transcript, pushToAsk, IntoChat.Sdk.AI.Agents.ChatDefaults.DefaultAgentId, humanCount: humans));
     }
 
     public async Task<CallTranscriptLine[]> ReadTranscriptAsync(int skip = 0, int take = 500, CancellationToken ct = default)

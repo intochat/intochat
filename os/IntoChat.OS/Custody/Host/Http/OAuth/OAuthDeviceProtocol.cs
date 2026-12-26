@@ -2,8 +2,9 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Connectors.Http;
 
 namespace IntoChat.Host.Http.OAuth;
 

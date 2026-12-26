@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using IntoChat.Capabilities.Storage;
 using IntoChat.Sdk.Storage;
 using Microsoft.Extensions.Options;
 

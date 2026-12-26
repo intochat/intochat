@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using IntoChat.AI.Memory;
+using IntoChat.Sdk.Memory;
 
 namespace IntoChat.Apps.Settings;
 

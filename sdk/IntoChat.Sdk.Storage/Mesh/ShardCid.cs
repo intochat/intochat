@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Capabilities.Mesh;
+namespace IntoChat.Sdk.Storage.Mesh;
 
 [GenerateSerializer, Immutable]
 public readonly record struct ShardCid

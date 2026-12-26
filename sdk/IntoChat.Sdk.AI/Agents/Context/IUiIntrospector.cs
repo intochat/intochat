@@ -1,7 +1,11 @@
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
+using Orleans.Concurrency;
 using System.ComponentModel;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.AI.Agents.Context;
+namespace IntoChat.Sdk.AI.Agents.Context;
 
 [GenerateSerializer, Alias("ui.introspector.screen-node")]
 public sealed record UiScreenNode([property: Id(0)] string Key, [property: Id(1)] string Kind, [property: Id(2)] string Label, [property: Id(3)] string? Value = null);
@@ -41,10 +45,10 @@ public interface IUiIntrospector
     static string Key(BrainId brain, string key = DefaultKey) => NeuronIdOf(brain, key).FullKey();
 
     [Description("Read one screen of this brain by app name (for example \"tasks\") through the screen directory: its title, generation, the keyed nodes it draws (a child's nodes under the child key path, \"panel/save\") and its view JSON. Null when no screen answers to the name.")]
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<UiScreenSnapshot?> InspectScreen(string appId);
+    [ReadOnly, AlwaysInterleave] Task<UiScreenSnapshot?> InspectScreen(string appId);
 
     [Description("Read every screen open in this brain's workspace through the screen directory, children included.")]
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<UiScreenSnapshot[]> InspectOpenScreens();
+    [ReadOnly, AlwaysInterleave] Task<UiScreenSnapshot[]> InspectOpenScreens();
 
     [Description("Synchronize a compact summary of the open screens into an IAgentContext slice (defaults to context/ui.state).")]
     Task<UiIntrospectionReport> SyncContext(string contextKey = DefaultContextKey);

@@ -1,4 +1,4 @@
-namespace IntoChat.Host.Primitives;
+namespace IntoChat.Sdk.Sandbox.Primitives;
 
 public static class AppGrainType
 {

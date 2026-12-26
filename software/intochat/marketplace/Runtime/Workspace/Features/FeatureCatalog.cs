@@ -1,12 +1,17 @@
+using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
-using IntoChat.BrainHost.Runtime;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Host.Kernel;
-using IntoChat.Host.Orleans;
-using IntoChat.Marketplace.Contracts;
-using IntoChat.AI.Agents.Tools;
+using IntoChat.Sdk.Orleans.Runtime;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Tools.Agents;
+using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -57,7 +62,7 @@ internal sealed class FeatureCatalog : IHostedAppTypes
 
     internal static FeatureCatalog From(IServiceProvider services)
     {
-        var inventory = services.GetService<IntoChat.Software.IModuleAssemblyInventory>();
+        var inventory = services.GetService<IntoChat.Sdk.Sandbox.Hosting.IModuleAssemblyInventory>();
         var registered = (inventory?.ModuleAssemblies() ?? []).ToList();
         if (!registered.Contains(typeof(IntoChat.Marketplace.MarketplacePackage).Assembly)) { registered.Insert(0, typeof(IntoChat.Marketplace.MarketplacePackage).Assembly); }
         var hosted = services.GetService<IHostedNeuronTypes>();
@@ -71,7 +76,7 @@ internal sealed class FeatureCatalog : IHostedAppTypes
     public bool IsHostLoaded(string appKey)
     {
         if (string.IsNullOrWhiteSpace(appKey)) { return false; }
-        var name = IntoChat.Host.Primitives.AppRef.TryParse(appKey, out var app)
+        var name = IntoChat.Sdk.Sandbox.Primitives.AppRef.TryParse(appKey, out var app)
             ? app.Name
             : !appKey.Contains('/', StringComparison.Ordinal) ? appKey : null;
         return name is not null && IsCompiledHostApp(name);
@@ -206,7 +211,7 @@ internal sealed class FeatureLoader(INeuronProxies proxies)
     }
 
     private IApp AppIn(string brain, string name)
-        => proxies.Get<IApp>(IntoChat.Host.Primitives.AppRef.Of(new BrainId(brain), name).Neuron);
+        => proxies.Get<IApp>(IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(new BrainId(brain), name).Neuron);
 }
 
 internal static partial class ShippedInstall

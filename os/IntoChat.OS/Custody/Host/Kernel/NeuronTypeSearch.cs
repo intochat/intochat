@@ -1,6 +1,10 @@
-using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Kernel;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Sandbox;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -13,7 +17,7 @@ public sealed class NeuronTypeSearch(
     IEnumerable<IRuntimeCapabilitySource> live,
     IEmbeddingGenerator<string, Embedding<float>>? embeddings,
     ILogger<NeuronTypeSearch>? logger = null,
-    IntoChat.Access.ICallerAmbient? callers = null) : INeuronContractSearch, IDisposable
+    IntoChat.Sdk.Identity.Access.ICallerAmbient? callers = null) : INeuronContractSearch, IDisposable
 {
     private const int MaxTake = 100;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -22,7 +26,7 @@ public sealed class NeuronTypeSearch(
 
     public static NeuronTypeSearch Create(IServiceProvider services) => new(
         services.GetRequiredService<IBrainObserver>(), services.GetServices<IRuntimeCapabilitySource>(), Embeddings(services),
-        services.GetService<ILogger<NeuronTypeSearch>>(), services.GetService<IntoChat.Access.ICallerAmbient>());
+        services.GetService<ILogger<NeuronTypeSearch>>(), services.GetService<IntoChat.Sdk.Identity.Access.ICallerAmbient>());
 
     public async Task<IReadOnlyList<NeuronType>> Capabilities(CancellationToken ct)
     {

@@ -1,8 +1,13 @@
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Cloud.Link;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 
-namespace IntoChat.Devices.Link;
+namespace IntoChat.Sdk.Cloud.Devices;
 
 public static class CircleRoutes
 {

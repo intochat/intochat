@@ -1,4 +1,4 @@
-namespace IntoChat.Operations;
+namespace IntoChat.Sdk.Storage.Operations;
 
 public interface IOperations
 {

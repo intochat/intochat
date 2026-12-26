@@ -1,8 +1,11 @@
+using IntoChat.Sdk.UI.Host.Views;
 using System.Text.Json.Nodes;
-using IntoChat.Confirmation;
-using IntoChat.Apps.Approvals;
-using IntoChat.Units;
-using IntoChat.UI.Protocol.Views;
+using IntoChat.Sdk.Tools.Confirmation;
+using IntoChat.Sdk.Tools.Approvals;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.Views;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.UI.Protocol.Screens;

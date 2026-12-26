@@ -1,8 +1,9 @@
+using IntoChat.Sdk.Sandbox.Host;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.Units;
+namespace IntoChat.Sdk.Sandbox.Install;
 
 public sealed record SynapseNeeds(
     string Alias,

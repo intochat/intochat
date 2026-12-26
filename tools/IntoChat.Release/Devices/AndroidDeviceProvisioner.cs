@@ -1,5 +1,8 @@
 using IntoChat.Host.Execution;
-using IntoChat.UI.Protocol;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host.Protocol;
+using IntoChat.Sdk.UI.Host.Protocol.Shared;
+using IntoChat.Sdk.UI.Protocol;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Release.Devices;

@@ -1,4 +1,6 @@
-using IntoChat.Sdk;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Settings.Notifications;
+using IntoChat.Sdk.Storage;
 
 namespace IntoChat.Notifications;
 

@@ -1,7 +1,8 @@
-using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI.Clients;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.AI.Models;
 
-namespace IntoChat.AI;
+namespace IntoChat.Sdk.AI;
 
 public static class AiIntegrations
 {

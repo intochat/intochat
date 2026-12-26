@@ -1,8 +1,15 @@
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.WebView;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Synapses;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.UI;
+namespace IntoChat.Sdk.UI.UIWirePrimitives;
 
 [GenerateSerializer, Alias("ui.command")]
 public sealed record Command(

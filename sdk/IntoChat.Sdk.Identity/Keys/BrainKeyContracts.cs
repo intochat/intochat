@@ -1,6 +1,8 @@
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Invocation;
 using System.Security.Cryptography;
 
-namespace IntoChat.Invocation;
+namespace IntoChat.Sdk.Identity.Keys;
 
 public sealed record BrainPublicKeys(byte[] SigningKey, byte[] ExchangeKey)
 {

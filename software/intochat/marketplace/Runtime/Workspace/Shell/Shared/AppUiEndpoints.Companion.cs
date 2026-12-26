@@ -1,4 +1,9 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 

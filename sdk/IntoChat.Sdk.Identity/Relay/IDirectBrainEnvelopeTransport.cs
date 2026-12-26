@@ -1,6 +1,7 @@
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
 
-namespace IntoChat.Relay;
+namespace IntoChat.Sdk.Identity.Relay;
 
 public interface IDirectBrainEnvelopeTransport
 {

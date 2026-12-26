@@ -1,4 +1,5 @@
 using IntoChat.Capabilities;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Relate.Internal;
 using IntoChat.Sdk.Data;
 using Microsoft.Extensions.Configuration;

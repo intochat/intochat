@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
-using IntoChat.Chat;
+using IntoChat.Sdk.AI.Agents;
 using IntoChat.Client;
 using IntoChat.Tests.Support;
 

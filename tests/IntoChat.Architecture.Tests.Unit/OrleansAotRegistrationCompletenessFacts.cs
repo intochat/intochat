@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using IntoChat.Host.Orleans;
 using IntoChat.Runtime.Orleans;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;

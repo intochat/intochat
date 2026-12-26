@@ -1,4 +1,5 @@
-namespace IntoChat.Devices.Link;
+using IntoChat.Sdk.Cloud.Link;
+namespace IntoChat.Sdk.Cloud.Devices;
 
 public enum LinkState { NotJoined = 0, Connected = 1, Offline = 2, Revoked = 3 }
 

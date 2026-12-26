@@ -1,7 +1,13 @@
+using Orleans.Concurrency;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.AI.Agents.Context
+namespace IntoChat.Sdk.AI.Agents.Context
 {
     [NeuronAlias("agent-context"), DefaultNeuronType("agent-context")]
     public interface IAgentContext
@@ -10,7 +16,7 @@ namespace IntoChat.AI.Agents.Context
         Task Remove(string name);
         Task<bool> Upsert(ContextEntry entry);
         Task<bool> Withdraw(string name);
-        [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<ContextSnapshot> Read();
+        [ReadOnly, AlwaysInterleave] Task<ContextSnapshot> Read();
     }
 
     public sealed record EntryProvenance(string Writer, DateTimeOffset At, string Trust);

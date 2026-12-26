@@ -1,11 +1,29 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Protocol;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.UI.Views;
 using System.Text;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 using IntoChat.Invocation;
-using IntoChat.Units;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.UI.Synapses;
 using Orleans;
 using Orleans.Runtime;
-using AppRef = IntoChat.Host.Primitives.AppRef;
+using AppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.UI.Protocol.Views;
 

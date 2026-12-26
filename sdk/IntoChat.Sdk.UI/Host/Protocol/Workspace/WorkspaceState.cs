@@ -1,4 +1,4 @@
-namespace IntoChat.UI.Protocol.Workspace;
+namespace IntoChat.Sdk.UI.Host.Protocol.Workspace;
 
 [GenerateSerializer]
 public sealed record WorkspaceState(

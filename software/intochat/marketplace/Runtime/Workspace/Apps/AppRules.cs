@@ -1,5 +1,7 @@
-using IntoChat.Apps.Signals;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Signals;
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 
 namespace IntoChat.Apps.Rules;
 

@@ -1,6 +1,8 @@
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Devices;
+namespace IntoChat.Sdk.Cloud.Devices;
 
 [JsonConverter(typeof(JsonStringEnumConverter<ComputeNodeStatus>))]
 public enum ComputeNodeStatus

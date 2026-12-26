@@ -1,7 +1,8 @@
+using IntoChat.Sdk.Identity.Access;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Capabilities.Identity;
+namespace IntoChat.Sdk.Identity;
 
 public sealed record ExternalSignInClaims(string Issuer, string Audience, string Email, string Name, bool EmailVerified,
     string Amr, string Jti, DateTimeOffset ExpiresAt, string? Picture = null);

@@ -3,11 +3,16 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
-using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Host.Orleans;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Sandbox.Wire;
 
 namespace IntoChat.Kernel.Sandbox;
 
@@ -22,7 +27,7 @@ internal static partial class SandboxEdgeEndpoints
         try
         {
             EnforceTokenScope(identity, request.Contract);
-            var edge = services.GetService<IntoChat.Access.CallerAuthority>();
+            var edge = services.GetService<IntoChat.Sdk.Identity.Access.CallerAuthority>();
             var caller = await CreateEdgeCallerAsync(identity, services).ConfigureAwait(false);
             using var scope = edge is not null && caller is not null ? edge.Enter(caller) : null;
             var resultJson = await DispatchContractAsync(identity, request, services, ct).ConfigureAwait(false);

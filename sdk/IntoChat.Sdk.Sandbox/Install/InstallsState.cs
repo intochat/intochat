@@ -1,4 +1,5 @@
-namespace IntoChat.Units;
+using IntoChat.Sdk.Sandbox.Host;
+namespace IntoChat.Sdk.Sandbox.Install;
 
 public sealed record InstallsState(IReadOnlyList<InstallRecord> Records, IReadOnlyList<PendingInstall> Pending)
 {

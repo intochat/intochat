@@ -1,9 +1,20 @@
-using IntoChat.Confirmation;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.UI.Protocol;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host.Protocol.Screens;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.Tools.Confirmation;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 using IntoChat.Errors;
-using IntoChat.Units;
-using IntoChat.Apps.Approvals;
-using IntoChat.UI.Protocol.Views;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.Tools.Approvals;
+using IntoChat.Sdk.UI.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Orleans;
@@ -13,7 +24,7 @@ namespace IntoChat.UI.Protocol.Screens;
 
 
 [GrainType(IScreenDirectory.TypeName)]
-[IntoChat.Access.OwnerSurface]
+[IntoChat.Sdk.Identity.Access.OwnerSurface]
 internal sealed partial class ScreenDirectoryNeuron : UiNeuron<ScreenDirectoryState>, IScreenDirectory
 {
     private readonly INeuronProxies? proxies;
@@ -150,7 +161,7 @@ internal sealed partial class ScreenDirectoryNeuron : UiNeuron<ScreenDirectorySt
             if (string.Equals(screen.Id.Type, UIVocabulary.ViewType, StringComparison.Ordinal)
                 && (string.IsNullOrEmpty(through) || string.Equals(through, ".", StringComparison.Ordinal))
                 && screen.Id.Key.Split('/') is ["apps", var appSlug, ..]
-                && IntoChat.Host.Primitives.AppRef.TryOf(new BrainId(brainId), appSlug, out var appRef))
+                && IntoChat.Sdk.Sandbox.Primitives.AppRef.TryOf(new BrainId(brainId), appSlug, out var appRef))
             {
                 await IntoChat.Apps.AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key);
             }

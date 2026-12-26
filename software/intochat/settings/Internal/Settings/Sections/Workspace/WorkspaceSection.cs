@@ -1,5 +1,6 @@
+using IntoChat.Sdk.UI;
 using IntoChat.Apps.Settings.Fields;
-using static IntoChat.UI.Kit;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;
 
@@ -79,7 +80,7 @@ internal sealed class WorkspaceSection : ISettingsSection
         return rows;
     }
 
-    private static List<SettingsRowModel> BuildMembersRows(IntoChat.Apps.Friend[] roster, IReadOnlyList<string>[] memberRows)
+    private static List<SettingsRowModel> BuildMembersRows(IntoChat.Sdk.Identity.Friends.Friend[] roster, IReadOnlyList<string>[] memberRows)
     {
         var rows = new List<SettingsRowModel>
         {

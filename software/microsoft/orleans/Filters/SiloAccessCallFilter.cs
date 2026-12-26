@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 
 namespace IntoChat.Identity.Hosting;
 

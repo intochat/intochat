@@ -52,6 +52,7 @@ public sealed class SoftwareCatalogGenerator : IIncrementalGenerator
 
     private static bool IsCandidateAssembly(string name)
         => name.StartsWith("IntoChat.", StringComparison.Ordinal)
+            || name.Contains(".Software.", StringComparison.Ordinal)
             || name.StartsWith("Zaneris.", StringComparison.Ordinal)
             || name.StartsWith("ArtCraft.", StringComparison.Ordinal)
             || name.StartsWith("Hanzhad.", StringComparison.Ordinal);

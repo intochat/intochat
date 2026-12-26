@@ -1,9 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Capabilities.Connections.Sealing;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Cryptography;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Host.Custody;
+using IntoChat.Sdk.Sandbox.Hosting;
 
 namespace IntoChat.Host.Vault;
 

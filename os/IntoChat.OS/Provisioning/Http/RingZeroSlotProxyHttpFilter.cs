@@ -1,6 +1,10 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Provisioning.Mcp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -72,11 +76,11 @@ internal sealed class RingZeroSlotProxyHttpFilter(IServiceProvider services) : I
             {
                 try
                 {
-                    var secretRef = new IntoChat.Capabilities.Secrets.SecretRef
+                    var secretRef = new IntoChat.Sdk.Secrets.SecretRef
                     {
                         Reference = $"secret://{brainId}/{name}",
                         Label = name,
-                        Status = IntoChat.Capabilities.Secrets.SecretStatus.Set,
+                        Status = IntoChat.Sdk.Secrets.SecretStatus.Set,
                     };
                     var resolved = await edge.AsKernel(
                         new BrainId(brainId),

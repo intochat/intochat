@@ -1,5 +1,8 @@
 using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Identity.Authority;
@@ -49,7 +52,7 @@ public sealed class IdentityRulesFacts
         services.AddSingleton<IntoChat.Host.Custody.IMasterKeyCustody>(
             new IntoChat.Host.Custody.ConfiguredMasterKeyCustody(System.Text.Encoding.UTF8.GetBytes("test-master-key-rules")));
         await using var os = RingZeroTestHarness.Create(services: services.BuildServiceProvider()).Register<IntoChat.Host.Vault.VaultNeuron>();
-        var vault = os.Get<IntoChat.Host.Vault.IVault>(new NeuronId(new BrainId("system"), IntoChat.Host.Vault.IVault.Type, "alice"));
+        var vault = os.Get<IntoChat.Sdk.Secrets.IVault>(new NeuronId(new BrainId("system"), IntoChat.Sdk.Secrets.IVault.Type, "alice"));
 
         using var bob = os.Edge.Enter(os.Edge.RelayedPerson("bob", "bob", new BrainId("system")));
         await Assert.ThrowsAsync<InvalidOperationException>(() => vault.Set("api", "API", "secret"));

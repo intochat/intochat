@@ -1,3 +1,6 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.UI.Models;
 using System.Globalization;
 
 namespace IntoChat.Apps.Marketplace;

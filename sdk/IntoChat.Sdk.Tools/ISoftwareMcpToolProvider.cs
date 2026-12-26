@@ -1,4 +1,5 @@
-namespace IntoChat.Software;
+using IntoChat.Software;
+namespace IntoChat.Sdk.Tools;
 
 public sealed record SoftwareMcpToolInfo(
     string Name,

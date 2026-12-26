@@ -1,6 +1,7 @@
+using IntoChat.AI.Media;
 using System.Text;
 using System.Text.Json;
-using IntoChat.AI.Media;
+using IntoChat.Sdk.AI.Media;
 
 namespace IntoChat.AI.Calls.Infrastructure;
 

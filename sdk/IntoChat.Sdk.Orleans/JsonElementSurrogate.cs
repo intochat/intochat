@@ -1,9 +1,11 @@
+using IntoChat;
+using IntoChat.Sdk.Identity;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Orleans;
 using Orleans.Serialization.Cloning;
 
-namespace IntoChat;
+namespace IntoChat.Sdk.Orleans;
 
 [GenerateSerializer, Alias("db.json-element")]
 public struct JsonElementSurrogate

@@ -1,6 +1,8 @@
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity.Friends;
 
-namespace IntoChat.Capabilities.Identity;
+namespace IntoChat.Sdk.Identity;
 
 [Capability("identity", 1)]
 [Internal]

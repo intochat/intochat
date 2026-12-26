@@ -1,8 +1,13 @@
+using IntoChat.AI.Voice;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.AI.Calls.Domain;
 using IntoChat.AI.Calls.Infrastructure;
-using IntoChat.AI.Models;
-using IntoChat.AI.Voice;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.AI.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;

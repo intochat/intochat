@@ -1,7 +1,6 @@
 using System.Text.Json;
-using IntoChat.Capabilities.Mesh;
 
-namespace IntoChat.Capabilities.Mesh;
+namespace IntoChat.Sdk.Identity.Mesh;
 
 public static class MeshGrantHeaders
 {

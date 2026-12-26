@@ -1,6 +1,9 @@
+using Orleans.Concurrency;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Apps.DevBox;
+namespace IntoChat.Sdk.Cloud.DevBox;
 
 [Signal("devbox.aspire.lifecycle-changed")]
 public sealed record AspireHostLifecycleChanged(
@@ -37,7 +40,7 @@ public interface IAspireHost
 {
     Task<DevBoxAspireStatus> Start(string? appHostRelativePath = null, string[]? extraArgs = null, CancellationToken ct = default);
     Task<DevBoxAspireStatus> Stop(CancellationToken ct = default);
-    [Orleans.Concurrency.ReadOnly] Task<DevBoxAspireResource[]> Resources(CancellationToken ct = default);
-    [Orleans.Concurrency.ReadOnly] Task<DevBoxAspireSpan[]> Traces(int limit = 100, bool errorsOnly = false, CancellationToken ct = default);
-    [Orleans.Concurrency.ReadOnly] Task<DevBoxAspireLogLine[]> Logs(string? resource = null, int tail = 200, CancellationToken ct = default);
+    [ReadOnly] Task<DevBoxAspireResource[]> Resources(CancellationToken ct = default);
+    [ReadOnly] Task<DevBoxAspireSpan[]> Traces(int limit = 100, bool errorsOnly = false, CancellationToken ct = default);
+    [ReadOnly] Task<DevBoxAspireLogLine[]> Logs(string? resource = null, int tail = 200, CancellationToken ct = default);
 }

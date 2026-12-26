@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace IntoChat.Host.Http.Surface;
+namespace IntoChat.Sdk.Sandbox.Hosting;
 
 public interface IContractAssemblySource
 {

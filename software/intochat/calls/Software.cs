@@ -1,8 +1,9 @@
-using IntoChat.Capabilities.Http;
+using IntoChat.AI.Voice;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.AI.Calls.Application;
 using IntoChat.AI.Calls.Infrastructure;
 using IntoChat.AI.Calls.Presentation;
-using IntoChat.AI.Voice;
+using IntoChat.Sdk.AI.Voice;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

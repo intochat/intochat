@@ -1,6 +1,7 @@
+using IntoChat.Sdk.UI;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.Apps.Approvals;
-using static IntoChat.UI.Kit;
+using IntoChat.Sdk.Tools.Approvals;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;
 
@@ -39,7 +40,7 @@ internal static class NotificationsKeyboardPages
 
     private static Node ApprovalCard(Approval approval)
     {
-        var visual = Host.Visuals.VisualCatalog.ForApproval(approval.Subject);
+        var visual = VisualCatalog.ForApproval(approval.Subject);
         return new ApprovalCardNode($"settings-approval-{approval.PlanId}", approval.PlanId, approval.Title, approval.Detail,
             [new ApprovalRowNode("Subject", "", approval.Subject)], SystemName: "Ino", Status: "pending", Icon: visual.IconKey, CapabilityLabel: visual.Label);
     }

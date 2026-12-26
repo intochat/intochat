@@ -1,10 +1,11 @@
+using IntoChat.Sdk.Identity.Access;
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
-namespace IntoChat.Capabilities.Identity;
+namespace IntoChat.Sdk.Identity;
 
 public sealed record ServiceAssertionClaims(
     string Issuer,

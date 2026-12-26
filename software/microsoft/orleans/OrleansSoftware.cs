@@ -1,10 +1,13 @@
+using IntoChat.Host.Runtime;
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Access;
-using IntoChat.Host.Brains;
-using IntoChat.Host.Orleans;
-using IntoChat.Host.Runtime;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Identity.Hosting;
 using IntoChat.Orleans.Contracts;
 using IntoChat.Sdk.Orleans;
@@ -92,7 +95,7 @@ public sealed class OrleansSoftware : ISoftware
 #if !INTOCHAT_OS_AOT
         _ = DashboardExtensions.MapOrleansDashboard(app, routePrefix: routePrefix)
             .AddEndpointFilter(static (context, next) =>
-                context.HttpContext.RequestServices.GetService<IntoChat.Access.ICallerAmbient>()?.Current is not null
+                context.HttpContext.RequestServices.GetService<IntoChat.Sdk.Identity.Access.ICallerAmbient>()?.Current is not null
                     ? next(context)
                     : ValueTask.FromResult<object?>(Results.Unauthorized()));
 #endif

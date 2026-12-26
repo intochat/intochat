@@ -1,7 +1,10 @@
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Collections.Frozen;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
-using static IntoChat.UI.Kit;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Settings;
 

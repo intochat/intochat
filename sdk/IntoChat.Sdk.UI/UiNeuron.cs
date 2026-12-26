@@ -1,9 +1,14 @@
+using IntoChat.Sdk.UI.Host.Protocol;
+using IntoChat.Sdk.UI.Host.Protocol.Shared;
+using IntoChat.Sdk.UI.Protocol;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Sdk.UI;
 
 public abstract class UiNeuron<TState> : Neuron<TState> where TState : class, new()
 {

@@ -1,7 +1,11 @@
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Identity.Friends;
 using System.Security.Cryptography;
-using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Invocation;
-using IntoChat.Invites.Contracts;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 
 namespace IntoChat.Apps;
 

@@ -1,10 +1,11 @@
+using IntoChat.AI.Voice;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.AI.Calls.Application;
 using IntoChat.AI.Calls.Domain;
 using IntoChat.AI.Calls.Infrastructure;
 using IntoChat.AI.Calls.Presentation;
-using IntoChat.AI.Voice;
+using IntoChat.Sdk.AI.Voice;
 
 namespace IntoChat.AI.Media;
 
@@ -43,7 +44,7 @@ namespace IntoChat.AI.Media;
 [JsonSerializable(typeof(InoActionDecisionPacket))]
 [JsonSerializable(typeof(MeshWebRtcSignalEnvelope))]
 [JsonSerializable(typeof(MeshWebRtcSignalEnvelope[]))]
-[JsonSerializable(typeof(IntoChat.Sdk.Wire.Compute.RtcTokenRequest))]
-[JsonSerializable(typeof(IntoChat.Sdk.Wire.Compute.RtcTokenResponse))]
+[JsonSerializable(typeof(IntoChat.Sdk.Cloud.Compute.RtcTokenRequest))]
+[JsonSerializable(typeof(IntoChat.Sdk.Cloud.Compute.RtcTokenResponse))]
 [JsonSerializable(typeof(TalkEvent))]
 internal sealed partial class PluginsMediaJsonContext : JsonSerializerContext;

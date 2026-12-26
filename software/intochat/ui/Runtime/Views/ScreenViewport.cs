@@ -1,6 +1,16 @@
+using IntoChat.Sdk.UI.Host.Protocol.Viewport;
 using IntoChat.Access;
-using IntoChat.UI;
-using IntoChat.UI.Protocol.Workspace;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using Orleans;
 using Orleans.Runtime;
 

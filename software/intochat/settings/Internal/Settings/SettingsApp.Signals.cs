@@ -1,6 +1,9 @@
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Apps.Settings.Sections;
-using IntoChat.Devices;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
 
 namespace IntoChat.Apps.Settings;
 

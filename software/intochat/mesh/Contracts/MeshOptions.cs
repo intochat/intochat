@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Cloud.Mesh;
 namespace IntoChat.Mesh;
 
 public sealed class MeshOptions

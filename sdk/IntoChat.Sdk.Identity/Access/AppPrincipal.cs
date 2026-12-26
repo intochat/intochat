@@ -1,4 +1,5 @@
-namespace IntoChat.Capabilities;
+using IntoChat.Capabilities;
+namespace IntoChat.Sdk.Identity.Access;
 
 public static class AppPrincipal
 {

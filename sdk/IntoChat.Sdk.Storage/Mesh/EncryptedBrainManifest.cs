@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Capabilities.Mesh;
+namespace IntoChat.Sdk.Storage.Mesh;
 
 public sealed class MeshQuotaExceededException(string message) : InvalidOperationException(message);
 

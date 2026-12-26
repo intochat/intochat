@@ -1,4 +1,8 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Kernel;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Sandbox;
 
 namespace IntoChat.Apps;
 
@@ -14,7 +18,7 @@ internal static class InstalledApps
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var names = await CollectAppNamesAsync(kernel, brainId, seen, skipNames, ct).ConfigureAwait(true);
         if (names.Count == 0) { return []; }
-        return await Task.WhenAll(names.Select(async n => (n, await brain.Get<IApp>(Host.Primitives.AppRef.Of(brainId, n).Key).Read().WaitAsync(ct).ConfigureAwait(true)))).ConfigureAwait(true);
+        return await Task.WhenAll(names.Select(async n => (n, await brain.Get<IApp>(IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(brainId, n).Key).Read().WaitAsync(ct).ConfigureAwait(true)))).ConfigureAwait(true);
     }
 
     public static bool UpdateAvailable(AppSnapshot snapshot, IReadOnlyList<MarketplaceListing> listings)
@@ -26,8 +30,8 @@ internal static class InstalledApps
         List<string> names = [];
         await foreach (var instance in kernel.Instances<IApp>(ct).ConfigureAwait(true))
         {
-            if (!Host.Primitives.AppRef.TryParse(brainId, instance.Key, out var app)
-                && (!NeuronId.TryParse(instance.Key, out var parsed) || !Host.Primitives.AppRef.TryParse(brainId, parsed.FullKey(), out app)))
+            if (!IntoChat.Sdk.Sandbox.Primitives.AppRef.TryParse(brainId, instance.Key, out var app)
+                && (!NeuronId.TryParse(instance.Key, out var parsed) || !IntoChat.Sdk.Sandbox.Primitives.AppRef.TryParse(brainId, parsed.FullKey(), out app)))
             { continue; }
             if ((skipNames is null || !skipNames.Contains(app.Name)) && seen.Add(app.Name)) { names.Add(app.Name); }
         }

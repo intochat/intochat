@@ -1,9 +1,13 @@
+using Orleans.Concurrency;
+using Orleans;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.UI.Protocol.Workspace;
+namespace IntoChat.Sdk.UI.Host.Protocol.Workspace;
 
 [NeuronAlias("ui.workspace"), DefaultNeuronType("ui.workspace"), DefaultNeuronKey(DefaultKey)]
-public interface IWorkspace : Orleans.IGrainWithStringKey
+public interface IWorkspace : IGrainWithStringKey
 {
     const string Type = "ui.workspace";
     const string DefaultKey = "main";
@@ -22,5 +26,5 @@ public interface IWorkspace : Orleans.IGrainWithStringKey
     Task<WorkspaceState> NewTab(string? windowId = null, string appId = "ino") => throw new NotSupportedException();
     Task<WorkspaceState> SetPinned(string appId, bool pinned) => throw new NotSupportedException();
     Task<WorkspaceState> ToggleFavourite(string windowId) => throw new NotSupportedException();
-    [Orleans.Concurrency.ReadOnly] Task<WorkspaceState> Read();
+    [ReadOnly] Task<WorkspaceState> Read();
 }

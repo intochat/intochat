@@ -1,4 +1,8 @@
-namespace IntoChat.Contracts;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
+namespace IntoChat.Sdk.Sandbox;
 
 /// <summary>
 /// Marks a contract assembly or contract type as restricted to Ring-0/Kernel identity and custody

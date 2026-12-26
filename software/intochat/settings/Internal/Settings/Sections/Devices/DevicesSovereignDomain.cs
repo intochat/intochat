@@ -1,9 +1,10 @@
 using IntoChat.Rules;
-using IntoChat.Mesh;
+using IntoChat.Sdk.Sandbox.Rules;
+using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.Boot.Contracts;
+using IntoChat.Sdk.Cloud.Boot;
 using IntoChat.Host.Configuration;
-using IntoChat.Devices.Contracts;
+using IntoChat.Sdk.Identity.Devices;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;

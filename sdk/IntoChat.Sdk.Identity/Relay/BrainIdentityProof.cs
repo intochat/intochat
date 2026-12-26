@@ -1,7 +1,9 @@
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Invocation;
 using System.Buffers;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Invocation;
+namespace IntoChat.Sdk.Identity.Relay;
 
 public static class GenesisBrainId
 {

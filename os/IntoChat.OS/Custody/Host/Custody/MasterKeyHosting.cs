@@ -1,5 +1,6 @@
 using System.Text;
 using IntoChat.Host.Configuration;
+using IntoChat.Sdk.Sandbox.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

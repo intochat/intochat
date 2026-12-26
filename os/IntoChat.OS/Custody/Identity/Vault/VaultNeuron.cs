@@ -1,7 +1,9 @@
 using System.Text;
 using IntoChat.Capabilities.Secrets;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Host;
 using IntoChat.Host.Custody;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Neurons;
 
 namespace IntoChat.Host.Vault;

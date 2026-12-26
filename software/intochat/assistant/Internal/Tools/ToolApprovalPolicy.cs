@@ -1,4 +1,5 @@
-using IntoChat.AI.Agents.Tools;
+using IntoChat.Sdk.Tools.Agents;
+using IntoChat.Sdk.Tools.Agents.Tools;
 using Orleans;
 using Orleans.Runtime;
 

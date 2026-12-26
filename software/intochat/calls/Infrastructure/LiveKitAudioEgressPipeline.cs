@@ -1,6 +1,7 @@
+using IntoChat.AI.Voice;
 using System.Threading.Channels;
 using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Voice;
+using IntoChat.Sdk.AI.Voice;
 using LiveKit.Rtc;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;

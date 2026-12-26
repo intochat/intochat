@@ -1,4 +1,5 @@
-namespace IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+namespace IntoChat.Sdk.Identity.Access;
 
 public static class CallerApps
 {

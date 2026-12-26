@@ -1,5 +1,6 @@
 using IntoChat.Capabilities;
-using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Files.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

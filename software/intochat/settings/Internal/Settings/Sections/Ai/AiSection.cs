@@ -1,8 +1,11 @@
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI;
 using System.Globalization;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Apps.Settings.Model;
-using IntoChat.AI.Models;
-using static IntoChat.UI.Kit;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;
 

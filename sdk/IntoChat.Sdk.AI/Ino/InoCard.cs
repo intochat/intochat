@@ -1,4 +1,4 @@
-namespace IntoChat.Apps;
+namespace IntoChat.Sdk.AI.Ino;
 
 public sealed record InoChartPoint(
     string Id,

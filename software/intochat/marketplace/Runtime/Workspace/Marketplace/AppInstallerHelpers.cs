@@ -1,9 +1,11 @@
+using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Access;
-using IntoChat.Capabilities.Connections.Requests;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Host.Orleans;
-using HostAppRef = IntoChat.Host.Primitives.AppRef;
-using Idn = IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Connectors.Connections;
+using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
+using Idn = IntoChat.Sdk.Identity;
 
 namespace IntoChat.Apps;
 

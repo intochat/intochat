@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox.Apps;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -82,7 +83,7 @@ internal static partial class AppsEndpoints
         return new InertTextResult(content, type);
     }
 
-    internal static AppViewResponse View(AppSnapshot snapshot, IntoChat.UI.View? presentedView = null, IntoChat.UI.View? presentedSide = null, long viewRevision = 0L) => new(
+    internal static AppViewResponse View(AppSnapshot snapshot, IntoChat.Sdk.UI.View? presentedView = null, IntoChat.Sdk.UI.View? presentedSide = null, long viewRevision = 0L) => new(
         Name: snapshot.Name,
         Manifest: snapshot.Manifest,
         Spec: snapshot.Spec,

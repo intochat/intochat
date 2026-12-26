@@ -1,5 +1,7 @@
 using IntoChat.Capabilities.Storage;
+using IntoChat.Sdk.Storage;
 using IntoChat.Operations;
+using IntoChat.Sdk.Storage.Operations;
 
 namespace IntoChat.Kernel.Composition.Capabilities;
 
@@ -9,7 +11,7 @@ public sealed class ConnectionStorage(
     IStorageUpload? uploads = null,
     IStorageWriteAuthorizer? authorizer = null,
     string? sandboxBadge = null,
-    IntoChat.Access.CallerAuthority? edge = null) : IStorage
+    IntoChat.Sdk.Identity.Access.CallerAuthority? edge = null) : IStorage
 {
     private readonly IStorage _remote = remote ?? throw new ArgumentNullException(nameof(remote));
     private readonly string? _prefix = connectionKey is null ? null : Root(connectionKey);

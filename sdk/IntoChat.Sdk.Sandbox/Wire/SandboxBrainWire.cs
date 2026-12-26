@@ -1,4 +1,4 @@
-namespace IntoChat.Sandbox.Wire;
+namespace IntoChat.Sdk.Sandbox.Wire;
 
 public sealed record SandboxSynapseWire(
     string Id,

@@ -1,5 +1,7 @@
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Settings;
 using System.Text.Json.Serialization;
-using IntoChat.Apps.Approvals;
+using IntoChat.Sdk.Tools.Approvals;
 
 namespace IntoChat.Apps.Settings.Sections;
 

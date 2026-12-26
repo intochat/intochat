@@ -1,7 +1,8 @@
 using System.Security.Cryptography;
-using IntoChat.Capabilities.Mesh;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
 
-namespace IntoChat.Capabilities.Cas;
+namespace IntoChat.Sdk.Storage.Cas;
 
 [GenerateSerializer, Immutable]
 public sealed record InformationChunkEntry(

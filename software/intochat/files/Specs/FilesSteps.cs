@@ -1,10 +1,9 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.Capabilities.Storage;
-using IntoChat.Capabilities.Storage.Confinement;
-using IntoChat.Operations;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Confinement;
+using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;

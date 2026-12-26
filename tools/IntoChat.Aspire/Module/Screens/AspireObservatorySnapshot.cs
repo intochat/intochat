@@ -1,5 +1,6 @@
 using System.Globalization;
-using IntoChat.AI.Resonance;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Resonance;
 
 namespace IntoChat.Aspire.Screens;
 

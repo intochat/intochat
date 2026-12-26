@@ -1,5 +1,5 @@
 using System.Text.Json;
-using IntoChat.Capabilities.Tools;
+using IntoChat.Sdk.Tools;
 using Xunit;
 
 namespace IntoChat.Testing.Conformance.Tools;

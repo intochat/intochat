@@ -1,5 +1,6 @@
+using IntoChat.Sdk.UI;
 using System.Globalization;
-using static IntoChat.UI.Kit;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;
 

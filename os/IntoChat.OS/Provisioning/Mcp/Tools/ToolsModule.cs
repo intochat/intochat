@@ -1,4 +1,4 @@
-using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Sdk.Connectors.Connections;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

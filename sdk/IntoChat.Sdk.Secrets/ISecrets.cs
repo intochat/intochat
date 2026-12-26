@@ -1,6 +1,6 @@
 using IntoChat.Access;
 
-namespace IntoChat.Capabilities.Secrets;
+namespace IntoChat.Sdk.Secrets;
 
 [Capability("secrets", 1)]
 public interface ISecrets

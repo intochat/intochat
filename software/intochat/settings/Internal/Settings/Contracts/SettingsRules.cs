@@ -1,7 +1,9 @@
+using IntoChat.Sdk.Settings;
 using System.Globalization;
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.UI.Protocol.Compute;
+using IntoChat.Sdk.UI.Host.Protocol.Compute;
 
 namespace IntoChat.Apps.Settings;
 

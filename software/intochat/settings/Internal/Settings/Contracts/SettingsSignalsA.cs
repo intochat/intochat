@@ -1,4 +1,4 @@
-using IntoChat.UI.Protocol.Compute;
+using IntoChat.Sdk.UI.Host.Protocol.Compute;
 
 namespace IntoChat.Apps.Settings;
 

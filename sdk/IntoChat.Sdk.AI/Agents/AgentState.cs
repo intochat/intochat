@@ -1,6 +1,8 @@
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 
-namespace IntoChat.AI.Agents;
+namespace IntoChat.Sdk.AI.Agents;
 
 public enum AgentRunStatus { Running, Completed, Failed, Cancelled, Interrupted }
 

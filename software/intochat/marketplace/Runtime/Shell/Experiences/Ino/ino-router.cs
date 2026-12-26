@@ -1,9 +1,9 @@
 using System;
 using System.Linq;
 using DigitalBrain;
-using IntoChat.Chat;
-using IntoChat.AI.Decisions;
-using IntoChat.AI.Memory;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Resonance;
+using IntoChat.Sdk.Memory;
 using IntoChat.AI.SystemOne;
 using IntoChat.Behaviors;
 

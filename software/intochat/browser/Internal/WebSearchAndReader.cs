@@ -1,4 +1,4 @@
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Http;
 using Orleans;
 
 namespace IntoChat.Browser.Internal;

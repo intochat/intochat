@@ -1,9 +1,21 @@
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Settings;
 using IntoChat.Access;
-using IntoChat.Host.Http;
-using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Neurons;
-using IntoChat.Sdk;
-using IntoChat.UI;
+using IntoChat.Sdk.Settings.Notifications;
+using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -37,7 +49,7 @@ internal static class NotificationsEndpoints
     }
 
     private static INotificationsInbox Inbox(INeuronProxies brain)
-        => brain.Get<INotificationsInbox>(INotificationsInbox.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()));
+        => brain.Get<INotificationsInbox>(INotificationsInbox.Key(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId()));
 }
 
 [GrainType(INotificationsInbox.TypeName)]

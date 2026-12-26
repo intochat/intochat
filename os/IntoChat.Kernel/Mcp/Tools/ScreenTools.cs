@@ -1,9 +1,22 @@
 using System.ComponentModel;
-using IntoChat.Apps;
+using IntoChat.Sdk.AI.Ino;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Catalog;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.Sandbox.Packages;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Diagnostics;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Neurons;
-using IntoChat.UI.Protocol.Screens;
-using IntoChat.UI.Protocol.Workspace;
+using IntoChat.Sdk.UI.Host.Protocol.Screens;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -84,7 +97,7 @@ internal sealed partial class ScreenTools(
             };
             var manifest = new SoftwareScreenSpec(title, description ?? title, [], [], []);
             var bundle = new SoftwareAppPackage(slug, "1.0.0", manifest, description ?? title, files);
-            var appRef = IntoChat.Host.Primitives.AppRef.Of(stamp.Brain, slug);
+            var appRef = IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(stamp.Brain, slug);
             var appNeuron = brain.Get<IApp>(appRef.Neuron);
             try
             {

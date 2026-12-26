@@ -3,7 +3,11 @@ using IntoChat.Host.Configuration;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Configuration;
 using IntoChat.Runtime.Hosting;
+using IntoChat.Sdk.Orleans.Serialization;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 #if !INTOCHAT_OS_AOT
 using Microsoft.OpenApi;

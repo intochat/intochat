@@ -1,4 +1,5 @@
-using IntoChat.Host.Http;
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
+using IntoChat.Sdk.Identity.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -24,7 +25,7 @@ internal static class WorkspaceEndpoints
             => Respond(async () => EndpointErrorResults.Json(await Workspace(intoChatOS).Close(input.App, input.OperationId, input.ExpectedRevision).WaitAsync(ct), WorkspaceJsonContext.Default.WorkspaceState)));
     }
 
-    private static IWorkspace Workspace(INeuronProxies intoChatOS) => intoChatOS.Get<IWorkspace>(IWorkspace.Key(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()));
+    private static IWorkspace Workspace(INeuronProxies intoChatOS) => intoChatOS.Get<IWorkspace>(IWorkspace.Key(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId()));
 
     private static async Task<IResult> Respond(Func<Task<IResult>> action)
     {

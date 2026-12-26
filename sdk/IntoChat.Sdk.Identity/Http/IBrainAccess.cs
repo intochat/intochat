@@ -1,6 +1,7 @@
-using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 
-namespace IntoChat.Host.Http.Surface;
+namespace IntoChat.Sdk.Identity.Http;
 
 public interface IBrainAccess
 {

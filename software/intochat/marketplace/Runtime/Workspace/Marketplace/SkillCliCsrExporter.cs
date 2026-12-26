@@ -1,7 +1,8 @@
-using IntoChat.Host.Custody;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Host.Configuration;
-using IntoChat.Host.Strategies;
-using IntoChat.AI.Resonance;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Resonance;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Apps;

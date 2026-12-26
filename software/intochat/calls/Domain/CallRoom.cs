@@ -166,7 +166,7 @@ internal sealed class CallRoom
         if (string.IsNullOrWhiteSpace(transcript)) { return false; }
 
         var wake = string.IsNullOrWhiteSpace(assistantHandle)
-            ? IntoChat.Sdk.AI.ChatDefaults.DefaultAgentId
+            ? IntoChat.Sdk.AI.Agents.ChatDefaults.DefaultAgentId
             : assistantHandle.Trim().TrimStart('@').ToLowerInvariant();
         return MatchesWakeAddress(transcript, wake);
     }

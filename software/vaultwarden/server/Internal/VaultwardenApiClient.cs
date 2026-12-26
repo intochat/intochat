@@ -1,5 +1,4 @@
 using System.Text.Json;
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Sdk.Secrets;
 
 namespace IntoChat.Vaultwarden.Internal;

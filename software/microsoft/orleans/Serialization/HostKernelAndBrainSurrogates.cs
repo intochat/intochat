@@ -1,9 +1,14 @@
+using IntoChat.Sdk.Identity;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using IntoChat.Capabilities.Compute;
-using IntoChat.Capabilities.Secrets;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Kernel;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Sandbox;
 using Orleans.Serialization.Cloning;
 
 namespace IntoChat.Host.Runtime.Serialization;
@@ -80,7 +85,7 @@ internal sealed class RuntimeInvocationSurrogateConverter : IConverter<RuntimeIn
 {
     public RuntimeInvocation ConvertFromSurrogate(in RuntimeInvocationSurrogate surrogate)
         => new(surrogate.Behavior ?? string.Empty, surrogate.Contract ?? string.Empty, surrogate.Key ?? string.Empty, surrogate.Method ?? string.Empty,
-            surrogate.Arguments is null ? [] : [.. surrogate.Arguments.Select(IntoChat.JsonElementSurrogateConverter.Parse)])
+            surrogate.Arguments is null ? [] : [.. surrogate.Arguments.Select(IntoChat.Sdk.Orleans.JsonElementSurrogateConverter.Parse)])
         {
             DeclaredInterleaved = surrogate.DeclaredInterleaved,
         };
@@ -91,7 +96,7 @@ internal sealed class RuntimeInvocationSurrogateConverter : IConverter<RuntimeIn
         Contract = value.Contract,
         Key = value.Key,
         Method = value.Method,
-        Arguments = value.Arguments is null ? [] : [.. value.Arguments.Select(IntoChat.JsonElementSurrogateConverter.Utf8)],
+        Arguments = value.Arguments is null ? [] : [.. value.Arguments.Select(IntoChat.Sdk.Orleans.JsonElementSurrogateConverter.Utf8)],
         DeclaredInterleaved = value.DeclaredInterleaved,
     };
 }

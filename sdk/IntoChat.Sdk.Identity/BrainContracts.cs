@@ -1,6 +1,6 @@
 using IntoChat.Signals.Watch;
 
-namespace IntoChat.Host.Brains;
+namespace IntoChat.Sdk.Identity;
 
 public interface IIntoChatOSBrains
 {

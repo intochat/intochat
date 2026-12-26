@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
-using IntoChat.AI.Memory;
 
-namespace IntoChat.Memory;
+namespace IntoChat.Sdk.Memory;
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

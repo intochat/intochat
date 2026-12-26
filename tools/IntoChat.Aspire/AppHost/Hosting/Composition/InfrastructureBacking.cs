@@ -1,6 +1,9 @@
 using IntoChat.Data;
 using IntoChat.Postgres;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Tools;
 
 namespace IntoChat.Aspire.Hosting;
 

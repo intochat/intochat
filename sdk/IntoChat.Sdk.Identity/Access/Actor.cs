@@ -1,4 +1,7 @@
-namespace IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Access;
+namespace IntoChat.Sdk.Identity.Access;
 
 public abstract record Actor
 {

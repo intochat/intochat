@@ -1,5 +1,5 @@
-using IntoChat.Capabilities.Cas;
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Storage.Cas;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

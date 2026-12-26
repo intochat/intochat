@@ -1,5 +1,5 @@
 using System.Reflection;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Sandbox.Wire;
 using Xunit;
 
 namespace IntoChat.Tests.Unit.Contracts;

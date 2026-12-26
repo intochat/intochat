@@ -1,6 +1,8 @@
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
 using System.Security.Cryptography;
 
-namespace IntoChat.Devices;
+namespace IntoChat.Sdk.Cloud.Devices;
 
 public sealed record EnrolledDevice(string MachineId, string Name, string KeyThumbprint, DateTimeOffset EnrolledAt, bool Revoked = false);
 

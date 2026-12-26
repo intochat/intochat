@@ -1,4 +1,5 @@
-namespace IntoChat.Kernel;
+using IntoChat.Kernel;
+namespace IntoChat.Sdk.Identity.Access;
 
 public sealed record ObservedWire(NeuronId Publisher, NeuronId Subscriber, string Signal, string Kind);
 

@@ -1,10 +1,14 @@
+using IntoChat.Sdk.Cloud.Mesh;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.Capabilities.Http;
-using IntoChat.Capabilities.Mesh;
+using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 
 namespace IntoChat.Host.Mesh;
 

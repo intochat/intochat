@@ -1,6 +1,10 @@
-using IntoChat.AI.Models;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Software.Chat.Contracts;
 using Orleans.Concurrency;
 

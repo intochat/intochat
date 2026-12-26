@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 
-namespace IntoChat.Identity;
+namespace IntoChat.Sdk.Identity;
 
 public readonly partial record struct Handle : IParsable<Handle>
 {

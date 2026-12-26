@@ -1,4 +1,4 @@
-namespace IntoChat.Capabilities.Storage;
+namespace IntoChat.Sdk.Storage;
 
 public sealed class StorageReadStream(Stream content, long? length, string contentType, string? eTag, bool canSeek, DateTimeOffset? modified) : IAsyncDisposable
 {

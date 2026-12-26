@@ -1,4 +1,4 @@
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.OnePassword.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;

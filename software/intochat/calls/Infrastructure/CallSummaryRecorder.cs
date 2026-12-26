@@ -1,8 +1,12 @@
-using IntoChat.Sdk.AI;
+using IntoChat.AI.Voice;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.AI.Calls.Application;
 using IntoChat.AI.Calls.Domain;
 using IntoChat.AI.Conversations;
-using IntoChat.AI.Voice;
+using IntoChat.Sdk.AI.Voice;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.AI.Calls.Infrastructure;

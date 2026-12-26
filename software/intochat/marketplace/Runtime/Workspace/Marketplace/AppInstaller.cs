@@ -1,5 +1,10 @@
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Access;
-using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps;
@@ -40,7 +45,7 @@ internal sealed class AppInstaller(AppInstallerPorts ports, MarketplaceView mark
         ArgumentNullException.ThrowIfNull(request.Ref);
         var reference = request.Ref;
         var exact = reference.IsExact();
-        var scope = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
+        var scope = IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId();
         var name = request.Name ?? reference.App;
         ValidateInstallTarget(name, reference, exact, request.OperationId);
         var (bundle, origin, receipt) = exact
@@ -84,7 +89,7 @@ internal sealed class AppInstaller(AppInstallerPorts ports, MarketplaceView mark
     {
         ArgumentNullException.ThrowIfNull(request);
         var name = request.Name;
-        var scope = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
+        var scope = IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId();
         var current = await AppIn(scope, name).Read().WaitAsync(ct).ConfigureAwait(true);
         if (current.Origin is not { } origin) { throw new InvalidOperationException($"{name} was not installed from the Marketplace."); }
         if (current.Edited) { throw new InvalidOperationException($"{name} has your own edits; it no longer takes updates from {origin.Publisher}."); }
@@ -141,7 +146,7 @@ internal sealed class AppInstaller(AppInstallerPorts ports, MarketplaceView mark
         if (refusal is not null) { return AppInstallOutcome.Refused(refusal); }
         if ((requires.SemanticTypes is { Length: > 0 } || resolvedBindings is { Count: > 0 }) && !await IsOwner(scope, caller).ConfigureAwait(true))
         { return AppInstallOutcome.Refused(OwnerOnly); }
-        var key = IntoChat.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
+        var key = IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
         var app = AppIn(scope, name);
         var existed = exact && (await app.Read().WaitAsync(ct).ConfigureAwait(true)).Manifest.Title.Length > 0;
         var consented = origin with { Consented = AppConsent.IsEmpty(requires) ? null : requires };
@@ -180,7 +185,7 @@ internal sealed class AppInstaller(AppInstallerPorts ports, MarketplaceView mark
 
     private async Task<AppInstallOutcome> ApplyUpdateAsync(string scope, string name, SoftwareAppPackage bundle, AppOrigin origin, AppSnapshot current, string? consent, CancellationToken ct)
     {
-        var key = IntoChat.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
+        var key = IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
         var requires = bundle.Manifest.Requires ?? new AppRequirements();
         var added = AppConsent.Added(origin.Consented ?? current.Manifest.Requires, requires);
         var next = origin with { PublicationDigest = null };

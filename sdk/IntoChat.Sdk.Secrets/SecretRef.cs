@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Capabilities.Secrets;
+namespace IntoChat.Sdk.Secrets;
 
 public enum SecretStatus
 {

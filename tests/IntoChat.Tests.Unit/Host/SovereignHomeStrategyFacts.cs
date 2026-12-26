@@ -1,4 +1,6 @@
 using IntoChat.Host.Custody;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Strategies;
 using Microsoft.Extensions.Configuration;

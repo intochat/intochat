@@ -1,5 +1,5 @@
-using IntoChat.Host.Http;
-using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -16,9 +16,9 @@ internal static class WebBrowserEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         var browsers = BrainRouteGroups.Brain(endpoints, "/browsers").AddEndpointFilter(ModuleRouteGuard.Guard);
-        browsers.MapPost("/connect", (BrowserConnect input, INeuronProxies brain, CancellationToken ct) => Connect(input, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct));
-        browsers.MapPost("/disconnect", (BrowserDisconnect input, INeuronProxies brain, CancellationToken ct) => Disconnect(input, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct));
-        browsers.MapPost("/unavailable", (BrowserUnavailable input, INeuronProxies brain, CancellationToken ct) => Unavailable(input, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct));
+        browsers.MapPost("/connect", (BrowserConnect input, INeuronProxies brain, CancellationToken ct) => Connect(input, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct));
+        browsers.MapPost("/disconnect", (BrowserDisconnect input, INeuronProxies brain, CancellationToken ct) => Disconnect(input, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct));
+        browsers.MapPost("/unavailable", (BrowserUnavailable input, INeuronProxies brain, CancellationToken ct) => Unavailable(input, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct));
     }
 
     internal static async Task<IResult> Connect(BrowserConnect input, INeuronProxies brain, string scope, CancellationToken ct)

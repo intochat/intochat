@@ -1,9 +1,16 @@
+using Orleans;
+using Orleans.Concurrency;
 using System.Text.Json.Serialization;
-using IntoChat.Capabilities.Connections;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Contracts;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 
-namespace IntoChat.AI.Connections;
+namespace IntoChat.Sdk.AI.Connections;
 
 [GenerateSerializer, Alias("ai.node-kind")]
 [JsonConverter(typeof(JsonStringEnumConverter<InferenceNodeKind>))]
@@ -67,9 +74,9 @@ public interface IInferenceConnection : IConnection
         return connectionId.Length is > 0 and <= 64 && modelId.Length is > 0 and <= 200;
     }
 
-    [Orleans.ResponseTimeout("00:00:30")] Task<InferenceNodeView> ConfigureNode(InferenceNodeConfig config, CancellationToken ct = default);
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<InferenceNodeView> ReadNode(CancellationToken ct = default);
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<ResolvedInferenceEndpoint> ResolveEndpoint(CancellationToken ct = default);
+    [ResponseTimeout("00:00:30")] Task<InferenceNodeView> ConfigureNode(InferenceNodeConfig config, CancellationToken ct = default);
+    [ReadOnly, AlwaysInterleave] Task<InferenceNodeView> ReadNode(CancellationToken ct = default);
+    [ReadOnly, AlwaysInterleave] Task<ResolvedInferenceEndpoint> ResolveEndpoint(CancellationToken ct = default);
 }
 
 [GenerateSerializer, Alias("ai.resolved-inference-endpoint")]

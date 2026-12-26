@@ -1,6 +1,9 @@
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 
-namespace IntoChat.Devices;
+namespace IntoChat.Sdk.AI.Devices;
 
 internal static class FitRule
 {

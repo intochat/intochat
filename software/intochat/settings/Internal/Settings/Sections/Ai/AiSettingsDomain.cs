@@ -1,13 +1,22 @@
+using IntoChat.Sdk.Secrets;
+using IntoChat.Sdk.Settings;
 using IntoChat.Host.Machine;
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
-using IntoChat.AI;
-using IntoChat.AI.Connections;
-using IntoChat.AI.Models;
-using IntoChat.Devices;
-using IntoChat.UI.Protocol.Compute;
-using IntoChat.Capabilities.Connections;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Clients;
+using IntoChat.Sdk.Tools.Work;
+using IntoChat.Sdk.AI.Connections;
+using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
+using IntoChat.Sdk.UI.Host.Protocol.Compute;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -196,7 +205,7 @@ internal sealed partial class ModelsSettingsDomain(
     {
         try
         {
-            var key = IntoChat.Capabilities.Connections.ConnectionKeys.For(brain.Value, IInferenceConnection.ConnectorId, slug);
+            var key = IntoChat.Sdk.Connectors.Connections.ConnectionKeys.For(brain.Value, IInferenceConnection.ConnectorId, slug);
             if (secretRef is not null && secretBinder is not null) { await secretBinder.BindBearerEndpointAsync(brain, IInferenceConnection.ConnectorId, key, url, displayTitle, secretRef, probe: true); }
             else { await turn.Brain.Get<IInferenceConnection>(IInferenceConnection.NeuronIdOf(brain, slug)).ConfigureNode(new InferenceNodeConfig(url, displayTitle, InferenceNodeKind.RemoteCluster)); }
 

@@ -1,7 +1,11 @@
 using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Host.Http;
+using IntoChat.Sdk.Identity.Http;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -21,7 +25,7 @@ internal static class ConnectionEndpoints
     {
         var group = BrainRouteGroups.Brain(endpoints, "/connections").WithMetadata(GuestSurface.Door.Instance);
         group.MapGet("", ListConnectionsAsync);
-        group.MapGet("/requests", async (AuthorityNeurons neurons) => Results.Ok(await neurons.ConnectionRequests(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()).ListPending()));
+        group.MapGet("/requests", async (AuthorityNeurons neurons) => Results.Ok(await neurons.ConnectionRequests(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId()).ListPending()));
         group.MapPost("/{connectionId}/connect", ConnectAsync);
         group.MapPost("/{connectionId}/login", LoginAsync);
         group.MapPost("/{connectionId}/device/start", DeviceStartAsync);
@@ -38,7 +42,7 @@ internal static class ConnectionEndpoints
 
     private static async Task<IResult> ListConnectionsAsync(AuthorityNeurons neurons, [FromServices] IReadOnlyList<ConnectorDefinition> connectors)
     {
-        var scope = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
+        var scope = IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId();
         var rows = new List<ConnectionView>();
         var catalog = await neurons.Connections(scope).Read();
         foreach (var key in catalog.Rows.Select(r => r.Key))
@@ -58,7 +62,7 @@ internal static class ConnectionEndpoints
         if (!connectors.Any(connector => connector.Id == input.ConnectorId)) { return BadRequestError($"No composed module declares connector '{input.ConnectorId}'."); }
         if (await ConnectionLogin.UnavailableError(context.RequestServices, input.ConnectorId, input.AuthMethodId, ct) is { } unavailable) { return Conflict(unavailable); }
 
-        var key = ConnectionKeyMatcher.ResolveTargetKey(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), input.ConnectorId, connectionId);
+        var key = ConnectionKeyMatcher.ResolveTargetKey(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), input.ConnectorId, connectionId);
         try { return Results.Ok(await neurons.CallerConnection<IConnection>(context.RequestServices, key).Connect(input.AuthMethodId, input.Value)); }
         catch (ArgumentException error) { return BadRequestError(error.Message); }
     }
@@ -67,7 +71,7 @@ internal static class ConnectionEndpoints
     {
         if (string.IsNullOrWhiteSpace(input.ConnectorId) || string.IsNullOrWhiteSpace(input.AuthMethodId)) { return Results.BadRequest(); }
 
-        var start = await ConnectionLogin.StartAsync(context.RequestServices, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), connectionId, input.ConnectorId, input.AuthMethodId, input.Target, context.Request, ct);
+        var start = await ConnectionLogin.StartAsync(context.RequestServices, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), connectionId, input.ConnectorId, input.AuthMethodId, input.Target, context.Request, ct);
         return start.Url is { } url
             ? Results.Json(new LoginUrlResponse(url.AbsoluteUri), IdentityJsonContext.Default.LoginUrlResponse)
             : start.Conflict ? Conflict(start.Error ?? "Connector is unavailable.") : BadRequestError(start.Error ?? "Invalid login request.");
@@ -81,7 +85,7 @@ internal static class ConnectionEndpoints
         if (!connectors.Any(connector => connector.Id == input.ConnectorId)) { return BadRequestError($"No composed module declares connector '{input.ConnectorId}'."); }
         if (await ConnectionLogin.UnavailableError(context.RequestServices, input.ConnectorId, input.AuthMethodId, ct) is { } unavailable) { return Conflict(unavailable); }
 
-        var brainId = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
+        var brainId = IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId();
         var key = ConnectionKeyMatcher.ResolveTargetKey(brainId, input.ConnectorId, connectionId);
         try
         {
@@ -100,7 +104,7 @@ internal static class ConnectionEndpoints
 
         try
         {
-            var result = await deviceFlow.PollOnceAsync(new BrainId(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()), input.FlowId, connectionId, ct);
+            var result = await deviceFlow.PollOnceAsync(new BrainId(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId()), input.FlowId, connectionId, ct);
             return Results.Json(result, IdentityJsonContext.Default.OAuthDevicePollResult);
         }
         catch (UnauthorizedAccessException) { return Results.StatusCode(StatusCodes.Status403Forbidden); }

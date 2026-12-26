@@ -1,7 +1,13 @@
-using IntoChat.UI;
+using IntoChat.Sdk.UI.Host;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using Orleans.Runtime;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Sdk.UI;
 
 public abstract class MasterDetailScreen<TState> : WorkbenchScreenBase<TState>
     where TState : class, new()

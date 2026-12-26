@@ -1,4 +1,4 @@
-using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Sdk.Connectors.Connections;
 
 namespace IntoChat.Host.Http.Surface;
 

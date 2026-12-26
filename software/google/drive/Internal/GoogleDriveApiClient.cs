@@ -1,8 +1,8 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using IntoChat.Capabilities.Storage;
-using IntoChat.Operations;
+using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Storage.Operations;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.GoogleDrive.Internal;

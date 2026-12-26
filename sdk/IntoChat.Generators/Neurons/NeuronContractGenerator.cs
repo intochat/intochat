@@ -226,7 +226,8 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
 
     private static bool IsAuthority(INamedTypeSymbol symbol, string? ns)
     {
-        if (string.Equals(ns, "IntoChat.Confirmation", StringComparison.Ordinal)) { return true; }
+        if (string.Equals(ns, "IntoChat.Confirmation", StringComparison.Ordinal)
+            || string.Equals(ns, "IntoChat.Sdk.Tools.Confirmation", StringComparison.Ordinal)) { return true; }
         if (HasRestrictedAccess(symbol)) { return true; }
         var methods = symbol.GetMembers().OfType<IMethodSymbol>().Where(static m => m.MethodKind == MethodKind.Ordinary).ToArray();
         return methods.Length > 0 && methods.All(static m => HasExplicitNonPublicAccess(m));
@@ -277,6 +278,7 @@ public sealed class NeuronContractGenerator : IIncrementalGenerator
 
     private static bool IsConfirmationType(ITypeSymbol type)
         => type.ToDisplayString() is "IntoChat.Confirmation.ConfirmationRequest" or "IntoChat.Confirmation.ConfirmationAnswer"
+            or "IntoChat.Sdk.Tools.Confirmation.ConfirmationRequest" or "IntoChat.Sdk.Tools.Confirmation.ConfirmationAnswer"
             || (type is INamedTypeSymbol named && named.IsGenericType && named.TypeArguments.Any(IsConfirmationType));
 
     private static string? GetAttributeStringArg(INamedTypeSymbol symbol, string attrName)

@@ -1,6 +1,6 @@
 using System.Text.Json;
-using IntoChat.Capabilities.Http;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Sandbox.Wire;
 
 namespace IntoChat.Kernel.Sandbox;
 

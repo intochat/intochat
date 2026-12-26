@@ -1,9 +1,15 @@
-using IntoChat.AI.Agents.Tools;
+using IntoChat.Sdk.Tools.Agents;
+using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Apps.Usage;
-using IntoChat.Marketplace.Contracts;
+using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Software;
-using IntoChat.UI.Protocol.Viewport;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.UI.Host.Protocol.Viewport;
+using IntoChat.Sdk.UI.Views;
 using IntoChat.UI.Protocol.Views;
+using IntoChat.UI.Protocol.Viewport;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

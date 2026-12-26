@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Sandbox.Wire;
 
 namespace IntoChat.Sandbox;
 

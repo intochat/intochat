@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Signals;
+namespace IntoChat.Sdk.Tools;
 
 [JsonConverter(typeof(JsonStringEnumConverter<WorkStatus>))]
 public enum WorkStatus

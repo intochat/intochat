@@ -1,6 +1,11 @@
 using System.Collections.Concurrent;
 using IntoChat.Invocation;
-using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,6 +1,9 @@
-using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps;

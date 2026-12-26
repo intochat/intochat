@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace IntoChat.Capabilities.Http;
+namespace IntoChat.Sdk.Connectors.Http;
 
 [SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Contract errors carry the host only.")]
 public sealed class HostNotAllowedException : Exception
