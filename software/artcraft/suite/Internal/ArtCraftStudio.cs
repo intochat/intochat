@@ -1,0 +1,163 @@
+using ArtCraft.Suite.Internal.Codecs;
+using IntoChat.Capabilities.Cas;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Invocation;
+using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.UI;
+using Microsoft.Extensions.DependencyInjection;
+using Orleans.Runtime;
+
+namespace ArtCraft.Suite.Internal;
+
+[GenerateSerializer]
+internal sealed class ArtCraftStudioState
+{
+    [Id(0)] public StorageRef? ActiveDocument { get; set; }
+    [Id(1)] public long Revision { get; set; }
+    [Id(2)] public DateTimeOffset UpdatedAtUtc { get; set; }
+    [Id(3)] public List<string> RollbackShardCids { get; set; } = [];
+}
+
+[GrainType(IArtCraftStudio.TypeName)]
+internal sealed class ArtCraftStudio(
+    [PersistentState("artcraft-studio", "brain-state")] IPersistentState<ArtCraftStudioState> state,
+    IStorageMounts storageMounts,
+    ISoftwareMcpToolProvider mcpTools,
+    IArtCraftCodecRegistry codecs,
+    IFastCdcInformationStore casStore,
+    TimeProvider clock)
+    : Neuron<ArtCraftStudioState>(state), IArtCraftStudio
+{
+    public async Task<StudioSnapshot> OpenDocumentAsync(StorageRef documentRef, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(documentRef);
+        State.ActiveDocument = documentRef;
+        State.UpdatedAtUtc = clock.GetUtcNow();
+        await Store(State);
+        return ToSnapshot();
+    }
+
+    public async Task<StudioToolResult> InvokeToolAsync(
+        string tool,
+        StorageRef documentRef,
+        string paramsJson = "{}",
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tool);
+        ArgumentNullException.ThrowIfNull(documentRef);
+
+        var studioId = ExtractStudioId(Id.Key);
+        var brainId = ExtractBrainId(Id.Key);
+        var bridge = GrainFactory.GetGrain<IWebViewBridge>(IWebViewBridge.DefaultKey);
+        var workspace = await storageMounts.TryGetWorkspaceAsync(brainId, ct);
+
+        // Pre-edit FastCDC rollback snapshot if existing file is present
+        ReadOnlyMemory<byte> existingBytes = ReadOnlyMemory<byte>.Empty;
+        if (workspace is not null)
+        {
+            var relativePath = ExtractRelativePath(documentRef.Uri);
+            var existingItem = await workspace.ResolvePath(relativePath, ct);
+            if (existingItem is { Kind: ItemKind.File })
+            {
+                var content = await workspace.Read(existingItem.Id, null, ct);
+                existingBytes = content.Bytes;
+                var rollback = await casStore.PutAsync(existingBytes, "application/octet-stream", ct);
+                State.RollbackShardCids.Add(rollback.Manifest.RootCid.Value);
+            }
+        }
+
+        // Tier 1: Live WebView2 / Browser WASM Studio over IWebViewBridge JSON-RPC
+        if (await bridge.HasActiveSessionAsync(studioId, ct))
+        {
+            var json = await bridge.InvokeDomToolAsync(studioId, tool, paramsJson, TimeSpan.FromSeconds(30), ct);
+            return await CommitResultAsync(studioId, tool, documentRef, documentRef, json, ct);
+        }
+
+        // Tier 2: Native *-cli --mcp binary over staged StorageRef
+        var mcp = await mcpTools.InvokeToolAsync(new SoftwareId("artcraft", studioId), tool, paramsJson, ct: ct);
+        if (mcp.Succeeded)
+        {
+            return await CommitResultAsync(studioId, tool, documentRef, documentRef, mcp.Content, ct);
+        }
+
+        // Tier 3: Real embedded artifact codec writing verifiable bytes to IStorageMounts
+        var outputBytes = await codecs.ExecuteAsync(studioId, tool, documentRef, existingBytes, paramsJson, ct);
+        var putResult = await casStore.PutAsync(outputBytes, documentRef.MediaType ?? "application/octet-stream", ct);
+        var outputRef = documentRef with { ContentCid = putResult.Manifest.RootCid };
+
+        if (workspace is not null)
+        {
+            var roots = await workspace.Roots(ct);
+            if (roots.Count > 0)
+            {
+                var fileName = ExtractFileName(documentRef.Uri);
+                await workspace.Write(WritePlan.WriteFile(roots[0].Id, fileName, outputBytes, ConflictPolicy.Overwrite), ct);
+            }
+        }
+
+        return await CommitResultAsync(studioId, tool, documentRef, outputRef, "{}", ct);
+    }
+
+    public Task<StudioSnapshot> ReadStateAsync(CancellationToken ct = default)
+        => Task.FromResult(ToSnapshot());
+
+    private async Task<StudioToolResult> CommitResultAsync(
+        string studioId,
+        string tool,
+        StorageRef inputRef,
+        StorageRef outputRef,
+        string payloadJson,
+        CancellationToken ct)
+    {
+        State.Revision++;
+        State.ActiveDocument = outputRef;
+        State.UpdatedAtUtc = clock.GetUtcNow();
+        await Store(State);
+        await GrainFactory.GetGrain<IWebViewBridge>(IWebViewBridge.DefaultKey).NotifyDocumentUpdatedAsync(studioId, outputRef, ct);
+        var signal = new StudioDocumentUpdated(studioId, inputRef, outputRef, State.Revision);
+        await Emit(signal, ct);
+        if (Services.GetService<IGrainSignalSink>() is { } sink)
+        {
+            await sink.PublishAsync(Id, signal, ephemeral: false, ct);
+        }
+
+        return new StudioToolResult(true, studioId, tool, outputRef, State.Revision, payloadJson);
+    }
+
+    private StudioSnapshot ToSnapshot()
+        => new(ExtractStudioId(Id.Key), State.ActiveDocument, State.Revision, State.UpdatedAtUtc, State.RollbackShardCids.Count);
+
+    private static string ExtractStudioId(string key)
+    {
+        var slash = key.LastIndexOf('/');
+        return slash >= 0 && slash + 1 < key.Length ? key[(slash + 1)..] : key;
+    }
+
+    private static BrainId ExtractBrainId(string key)
+    {
+        var slash = key.IndexOf('/');
+        var brain = slash > 0 ? key[..slash] : "default";
+        return new BrainId(brain);
+    }
+
+    private static string ExtractRelativePath(StorageUri uri)
+    {
+        var raw = uri.Value ?? string.Empty;
+        const string prefix = "storage://";
+        if (raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var rest = raw[prefix.Length..];
+            var slash = rest.IndexOf('/');
+            return slash >= 0 && slash + 1 < rest.Length ? rest[(slash + 1)..] : rest;
+        }
+
+        return raw.TrimStart('/');
+    }
+
+    private static string ExtractFileName(StorageUri uri)
+    {
+        var path = ExtractRelativePath(uri);
+        var slash = path.LastIndexOf('/');
+        return slash >= 0 && slash + 1 < path.Length ? path[(slash + 1)..] : (path.Length > 0 ? path : "output.bin");
+    }
+}

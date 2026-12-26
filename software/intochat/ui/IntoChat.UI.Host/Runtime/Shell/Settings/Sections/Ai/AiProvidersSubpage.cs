@@ -1,4 +1,3 @@
-using IntoChat.Web;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.AI.Connections;
@@ -69,15 +68,15 @@ internal static class AiProvidersSubpage
         {
             new("web:provider", "Web search provider", "External pages and MCP results are fenced as untrusted content.") { Below = ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.WebSearchProvider, "Web search provider", selectedProvider,
                 [
-                    new(nameof(SearchProvider.Off), "Off"),
-                    new(nameof(SearchProvider.Free), "Free (SearXNG / DuckDuckGo) â€” built-in, zero key"),
-                    new(nameof(SearchProvider.Searxng), "SearXNG â€” free"),
-                    new(nameof(SearchProvider.Brave), "Brave â€” â‰ˆ $5 / 1k"),
-                    new(nameof(SearchProvider.Tavily), "Tavily â€” 1k free / month"),
-                    new(nameof(SearchProvider.Native), "Chat model's own search â€” billed by the provider"),
+                    new("Off", "Off"),
+                    new("Free", "Free (SearXNG / DuckDuckGo) — built-in, zero key"),
+                    new("Searxng", "SearXNG — free"),
+                    new("Brave", "Brave — ≈ $5 / 1k"),
+                    new("Tavily", "Tavily — 1k free / month"),
+                    new("Native", "Chat model's own search — billed by the provider"),
                 ]) },
         };
-        if (string.Equals(selectedProvider, nameof(SearchProvider.Searxng), StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(selectedProvider, "Searxng", StringComparison.OrdinalIgnoreCase))
         {
             rows.Add(new SettingsRowModel("web:searxng-url", "SearXNG endpoint") { Below = ctx => SettingsControls.SearxngUrlForm(state, ctx.App.Status, ctx.App.LastRejection) });
         }

@@ -1,10 +1,23 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter/widgets.dart';
 import 'package:webview_windows/webview_windows.dart';
 
 import 'artcraft_native_canvas.dart';
+
+const Set<String> _allowedBridgeMethods = <String>{
+  'bridge.ready',
+  'tool.result',
+  'document.updated',
+};
+
+typedef ArtCraftBridgeReadyCallback = void Function(String studioId);
+typedef ArtCraftToolResultCallback = void Function(
+  String correlationId,
+  Object? result,
+);
 
 Widget buildArtCraftEmbed({
   required String studioId,
@@ -13,6 +26,8 @@ Widget buildArtCraftEmbed({
   required bool loading,
   required String? error,
   required VoidCallback onReload,
+  ArtCraftBridgeReadyCallback? onBridgeReady,
+  ArtCraftToolResultCallback? onToolResult,
 }) {
   if (Platform.isWindows &&
       !Platform.environment.containsKey('FLUTTER_TEST') &&
@@ -24,6 +39,8 @@ Widget buildArtCraftEmbed({
       loading: loading,
       error: error,
       onReload: onReload,
+      onBridgeReady: onBridgeReady,
+      onToolResult: onToolResult,
     );
   }
   return ArtCraftNativeCanvas(
@@ -44,6 +61,8 @@ class _ArtCraftWindowsWebView2 extends StatefulWidget {
     required this.loading,
     required this.error,
     required this.onReload,
+    this.onBridgeReady,
+    this.onToolResult,
   });
 
   final String studioId;
@@ -52,6 +71,8 @@ class _ArtCraftWindowsWebView2 extends StatefulWidget {
   final bool loading;
   final String? error;
   final VoidCallback onReload;
+  final ArtCraftBridgeReadyCallback? onBridgeReady;
+  final ArtCraftToolResultCallback? onToolResult;
 
   @override
   State<_ArtCraftWindowsWebView2> createState() =>
@@ -75,9 +96,7 @@ class _ArtCraftWindowsWebView2State extends State<_ArtCraftWindowsWebView2> {
       await _controller.initialize();
       await _controller.setBackgroundColor(const Color.fromARGB(0, 0, 0, 0));
       await _controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
-      _messageSub = _controller.webMessage.listen((_) {
-        if (mounted) widget.onReload();
-      });
+      _messageSub = _controller.webMessage.listen(_handleBridgeMessage);
       await _controller.loadUrl(widget.embedUrl);
       if (mounted) {
         setState(() => _ready = true);
@@ -87,6 +106,56 @@ class _ArtCraftWindowsWebView2State extends State<_ArtCraftWindowsWebView2> {
         setState(() => _fallback = true);
       }
     }
+  }
+
+  void _handleBridgeMessage(dynamic raw) {
+    if (!mounted) return;
+    Map<String, dynamic>? msg;
+    if (raw is String) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          msg = decoded;
+        }
+      } catch (_) {
+        return;
+      }
+    } else if (raw is Map<String, dynamic>) {
+      msg = raw;
+    }
+    if (msg == null) return;
+    final method = msg['method'];
+    if (method is! String || !_allowedBridgeMethods.contains(method)) {
+      return;
+    }
+    switch (method) {
+      case 'bridge.ready':
+        widget.onBridgeReady?.call(widget.studioId);
+      case 'tool.result':
+        final correlationId = msg['correlationId'];
+        if (correlationId is String && correlationId.isNotEmpty) {
+          widget.onToolResult?.call(correlationId, msg['result']);
+        }
+      case 'document.updated':
+        widget.onReload();
+    }
+  }
+
+  Future<void> invokeDomTool(
+    String correlationId,
+    String tool,
+    String paramsJson,
+  ) async {
+    if (!_ready || _fallback) return;
+    await _controller.postWebMessage(
+      jsonEncode(<String, Object>{
+        'method': 'tool.invoke',
+        'correlationId': correlationId,
+        'studioId': widget.studioId,
+        'tool': tool,
+        'paramsJson': paramsJson,
+      }),
+    );
   }
 
   @override

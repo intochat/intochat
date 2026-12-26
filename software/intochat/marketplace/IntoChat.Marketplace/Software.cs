@@ -72,9 +72,6 @@ public sealed class MarketplacePackage : ISoftware
         services.TryAddSingleton<FriendsFriendCheck>();
         services.TryAddSingleton<IFriendCheck>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
         services.TryAddSingleton<IFriendPeerDirectory>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
-        services.TryAddSingleton<ArtCraftStudioDocumentNotifier>();
-        services.TryAddSingleton<IStudioDocumentNotifier>(static sp => sp.GetRequiredService<ArtCraftStudioDocumentNotifier>());
-        services.TryAddSingleton<ArtCraft.Suite.IStudioWindowBridge, ArtCraftStudioWindowBridge>();
 
         if (SoftwareConfiguration.IsEnabled(configuration, "intochat", "ui"))
         {
@@ -85,7 +82,6 @@ public sealed class MarketplacePackage : ISoftware
         _ = services.AddModuleEndpoints(endpoints =>
         {
             AppsEndpoints.Map(endpoints);
-            ArtCraftWebEndpoints.Map(endpoints);
             if (SoftwareConfiguration.IsEnabled(configuration, "intochat", "ui"))
             {
                 ShellHosting.MapEndpoints(endpoints);

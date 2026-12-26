@@ -3,7 +3,6 @@ using System.Text;
 using IntoChat.Browser;
 using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Secrets;
-using IntoChat.Web.Search;
 using IntoChat.Provisioning.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -40,12 +39,9 @@ public sealed class Wave1SdkSecretsAndHttpFacts
         };
 
         using var http = new HttpClient(authHandler) { BaseAddress = new Uri("https://api.search.brave.com/res/v1/") };
-        var brave = new BraveSearch(http);
+        using var response = await http.GetAsync("web/search?q=intochat", TestContext.Current.CancellationToken);
 
-        var results = await brave.Search("intochat", 5, TestContext.Current.CancellationToken);
-
-        Assert.Single(results);
-        Assert.Equal("IntoChat", results[0].Title);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("real-brave-secret-42", observedToken);
     }
 
@@ -63,10 +59,9 @@ public sealed class Wave1SdkSecretsAndHttpFacts
         };
 
         using var http = new HttpClient(authHandler) { BaseAddress = new Uri("https://api.search.brave.com/res/v1/") };
-        var brave = new BraveSearch(http);
 
         await Assert.ThrowsAsync<SecretNotConfiguredException>(
-            () => brave.Search("intochat", 5, TestContext.Current.CancellationToken));
+            () => http.GetAsync("web/search?q=intochat", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -93,7 +88,7 @@ public sealed class Wave1SdkSecretsAndHttpFacts
     [Fact]
     public void BrowserPackage_DeclaresBraveAndTavilySecretsAndAllowedEgressHosts()
     {
-        var descriptor = BrowserPackage.Descriptor;
+        var descriptor = BrowserSoftware.Descriptor;
         Assert.Contains(descriptor.Secrets, s => s.Key == "provider:brave");
         Assert.Contains(descriptor.Secrets, s => s.Key == "provider:tavily");
         Assert.Contains("api.search.brave.com", descriptor.AllowedEgressSniHosts);
