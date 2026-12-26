@@ -3,7 +3,7 @@ using IntoChat.Sdk.Tools.Confirmation;
 using IntoChat.Sdk.Tools.Approvals;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.UI.Protocol.Screens;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Screens;
 
 internal static partial class ScreenApprovalExtractor
 {

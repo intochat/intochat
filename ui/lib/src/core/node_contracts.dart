@@ -7,34 +7,16 @@ final class NodeContract {
 
 abstract final class NodeContracts {
   static const _byKind = <String, NodeContract>{
-    'confirmation': NodeContract(
-      'IntoChat.Confirmation.IConfirmations',
-      'ConfirmationRequested',
-    ),
-    'view': NodeContract('IntoChat.Modules.Flutter.Views.IView', 'ViewChanged'),
-    'webbrowser': NodeContract(
-      'IntoChat.Modules.Flutter.WebBrowser.IWebBrowser',
-      'BrowserObservationChanged',
-    ),
-    'viewport': NodeContract(
-      'IntoChat.Modules.Flutter.Viewport.IViewport',
-      'ViewportChanged',
-    ),
+    'confirmation': NodeContract('confirmations', 'ConfirmationRequested'),
+    'view': NodeContract('view', 'ViewChanged'),
+    'webbrowser': NodeContract('webbrowser', 'BrowserObservationChanged'),
+    'viewport': NodeContract('viewport', 'ViewportChanged'),
   };
 
   static const _shellSources = <String, NodeContract>{
-    'ino.presence': NodeContract.source(
-      'IntoChat.Modules.Apps.IPresence',
-      'PresenceChanged',
-    ),
-    'os.settings': NodeContract.source(
-      'IntoChat.Modules.Apps.IUserSettings',
-      'UserSettingsChanged',
-    ),
-    'os.workspace': NodeContract.source(
-      'IntoChat.Modules.Flutter.Workspace.IWorkspace',
-      'WorkspaceChanged',
-    ),
+    'ino.presence': NodeContract.source('ino.presence', 'PresenceChanged'),
+    'os.settings': NodeContract.source('os.settings', 'UserSettingsChanged'),
+    'os.workspace': NodeContract.source('ui.workspace', 'WorkspaceChanged'),
   };
 
   static NodeContract? tryResolve(String kind) =>

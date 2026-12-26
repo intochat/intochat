@@ -1,3 +1,4 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using System.Security.Cryptography;
 using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Storage.Mesh;
@@ -9,7 +10,7 @@ using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Sdk.Cloud.Link;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Devices;
 
 internal sealed partial class DevicesSettingsDomain
 {

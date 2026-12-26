@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.UI.Protocol;
 using IntoChat.Sdk.UI;
@@ -20,7 +21,7 @@ using Microsoft.Extensions.Logging;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.UI.Protocol.Screens;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Screens;
 
 
 [GrainType(IScreenDirectory.TypeName)]
@@ -163,7 +164,7 @@ internal sealed partial class ScreenDirectoryNeuron : UiNeuron<ScreenDirectorySt
                 && screen.Id.Key.Split('/') is ["apps", var appSlug, ..]
                 && IntoChat.Sdk.Sandbox.Primitives.AppRef.TryOf(new BrainId(brainId), appSlug, out var appRef))
             {
-                await IntoChat.Apps.AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key);
+                await AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key);
             }
         }
     }

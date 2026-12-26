@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Text.RegularExpressions;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static partial class BundleSafetyRules
 {

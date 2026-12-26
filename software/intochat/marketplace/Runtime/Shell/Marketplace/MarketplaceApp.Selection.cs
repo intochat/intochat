@@ -1,7 +1,8 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.Sandbox.Apps;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Marketplace;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
 
 internal sealed partial class MarketplaceApp
 {

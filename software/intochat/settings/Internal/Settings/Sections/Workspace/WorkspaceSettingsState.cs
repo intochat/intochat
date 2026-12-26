@@ -1,9 +1,10 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Settings;
 using System.Text.Json.Serialization;
 using IntoChat.Sdk.Tools.Approvals;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Workspace;
 
 internal sealed record WorkspacePrivacySettingsState(
     string DisplayName = "User",

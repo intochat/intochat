@@ -4,7 +4,7 @@ using IntoChat.Software.Chat.Contracts;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Chat.Specs;
+namespace IntoChat.Software.Chat.Specs.Steps;
 
 [Binding]
 public sealed class SharedRoomSteps(ChatWorld world)

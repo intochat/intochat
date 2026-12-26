@@ -1,7 +1,9 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Ai;
 using IntoChat.Sdk.Settings;
 using System.Text.Json.Serialization;
 using IntoChat.Sdk.Cloud.Mesh;
-using IntoChat.Apps.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 using IntoChat.Sdk.AI.Devices;
 using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Sdk.Cloud.Devices.Enrollment;
@@ -9,7 +11,7 @@ using IntoChat.Sdk.Cloud.Devices.Routing;
 using IntoChat.Sdk.Cloud.Link;
 using IntoChat.Sdk.Identity.Devices;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Devices;
 
 internal sealed record DevicesSettingsState(
     bool IsCloudTopology = false,

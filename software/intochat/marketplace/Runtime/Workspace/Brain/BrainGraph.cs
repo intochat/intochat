@@ -10,7 +10,7 @@ using IntoChat.Sdk.Sandbox;
 using AppGrainType = IntoChat.Sdk.Sandbox.Primitives.AppGrainType;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Brain;
 
 internal static class BrainGraph
 {

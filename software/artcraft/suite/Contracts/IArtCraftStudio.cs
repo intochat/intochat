@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Storage;
 using Orleans.Concurrency;
 
-namespace ArtCraft.Suite;
+namespace ArtCraft.Software.Suite.Contracts;
 
 [GenerateSerializer, Immutable, Alias("artcraft.studio.descriptor")]
 public sealed record ArtCraftStudioDescriptor(

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace IntoChat.Cloud.Internal;
+namespace IntoChat.Software.Cloud.Internal;
 
 internal sealed class CloudStorageHttpClient(HttpClient http)
 {

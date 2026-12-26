@@ -1,5 +1,5 @@
 using IntoChat.Sdk.Cloud.Mesh;
-namespace IntoChat.Mesh;
+namespace IntoChat.Software.Mesh.Contracts;
 
 public sealed class MeshOptions
 {

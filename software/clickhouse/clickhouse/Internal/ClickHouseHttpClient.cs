@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.Sdk.Data;
 
-namespace IntoChat.ClickHouse.Internal;
+namespace ClickHouse.Software.ClickHouse.Internal;
 
 internal sealed class ClickHouseHttpClient(HttpClient http)
 {

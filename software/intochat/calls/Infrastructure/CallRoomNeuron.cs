@@ -1,3 +1,6 @@
+using CallTranscriptLine = IntoChat.Software.Calls.Contracts.CallTranscriptLine;
+using IntoChat.Software.Calls.Contracts;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
@@ -6,7 +9,7 @@ using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.AI.Calls.Domain;
+using IntoChat.Software.Calls.Domain;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
 using IntoChat.Sdk.UI.Models;
@@ -18,7 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure;
 
 [GenerateSerializer, Alias("calls.room-state")]
 internal sealed record CallRoomPersistedState

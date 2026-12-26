@@ -67,11 +67,11 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
   BrainChatWorkspaceClient({required this.session});
 
   static const String shelfNeuronType = 'chat.history';
-  static const String neuronContract = 'IntoChat.Chat.IChatHistory';
+  static const String neuronContract = 'chat.history';
   static const String neuronKey = 'default';
   static const String shelfChangedSignal = 'chat.history.changed';
   static const String threadNeuronType = 'chat.conversation';
-  static const String conversationContract = 'IntoChat.Chat.IConversation';
+  static const String conversationContract = 'chat.conversation';
   static const String conversationChangedSignal = 'chat.conversation.changed';
   static const String conversationTextDeltaSignal = 'chat.turn.streamed';
   static const String conversationTypingSignal = 'conversation.typing';

@@ -1,3 +1,6 @@
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using IntoChat.Sdk.Identity;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -11,7 +14,7 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox;
 using Orleans.Serialization.Cloning;
 
-namespace IntoChat.Host.Runtime.Serialization;
+namespace Microsoft.Software.Orleans.Serialization;
 
 [GenerateSerializer, Alias("brain.id")]
 internal struct BrainIdSurrogate

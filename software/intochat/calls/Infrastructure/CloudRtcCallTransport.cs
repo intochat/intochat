@@ -1,14 +1,14 @@
-using IntoChat.AI.Media;
+using IntoChat.Software.Calls.Infrastructure.Wire;
 using System.Net.Http.Headers;
 using System.Text;
 using IntoChat.Sdk.Connectors.Http;
-using IntoChat.AI.Calls.Application;
-using IntoChat.AI.Calls.Domain;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Domain;
 using IntoChat.Sdk.AI.Media;
 using IntoChat.Sdk.Cloud.Compute;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure;
 
 internal sealed class CloudRtcCallTransport(IConfiguration configuration, IEgress egress) : ICallTransport
 {

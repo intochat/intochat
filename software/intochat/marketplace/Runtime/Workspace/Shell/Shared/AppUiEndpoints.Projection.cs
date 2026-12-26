@@ -1,5 +1,16 @@
 using IntoChat.Sdk.Sandbox.Apps;
-using IntoChat.Apps;
+using IntoChat.Software.Marketplace.Contracts.Marketplace;
+using IntoChat.Software.Marketplace.Contracts.Skills;
+using IntoChat.Software.Marketplace.Runtime.Workspace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Brain;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Friends;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Sharing;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell;
+using IntoChat.Software.Marketplace.Runtime.Workspace.System;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI.Host;
 using IntoChat.Sdk.UI.Host.Protocol;
@@ -16,7 +27,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 
 internal static partial class AppUiEndpoints
 {

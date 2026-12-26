@@ -1,3 +1,12 @@
+using IntoChat.Software.Marketplace.Runtime.Shell;
+using IntoChat.Software.Marketplace.Runtime.Workspace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Friends;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Sharing;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -28,7 +37,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.Marketplace;
+namespace IntoChat.Software.Marketplace;
 
 [SoftwarePackage("intochat", "marketplace", "1.0.0")]
 public sealed class MarketplacePackage : ISoftware
@@ -67,9 +76,9 @@ public sealed class MarketplacePackage : ISoftware
         services.TryAddSingleton(FeatureCatalog.From);
         services.TryAddSingleton<IHostedAppTypes>(static sp => sp.GetRequiredService<FeatureCatalog>());
         services.TryAddSingleton<FeatureLoader>();
-        FeatureCatalog.RegisterScreen(typeof(IntoChat.Apps.Marketplace.MarketplaceApp), static () => IntoChat.Apps.Marketplace.MarketplaceApp.Bundle);
-        IntoChat.Apps.Skills.ShippedSkillCatalog.Register(services);
-        services.TryAddSingleton<IntoChat.Apps.Scripts.IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
+        FeatureCatalog.RegisterScreen(typeof(IntoChat.Software.Marketplace.Runtime.Shell.Marketplace.MarketplaceApp), static () => IntoChat.Software.Marketplace.Runtime.Shell.Marketplace.MarketplaceApp.Bundle);
+        IntoChat.Software.Marketplace.Runtime.Shell.Skills.ShippedSkillCatalog.Register(services);
+        services.TryAddSingleton<IntoChat.Software.Marketplace.Runtime.Workspace.Scripts.IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
         if (IBehaviorScriptCompiler.TestDefault is { } testCompiler)
         {
             services.TryAddSingleton<IBehaviorScriptCompiler>(testCompiler);

@@ -1,8 +1,9 @@
+using IntoChat.Software.Knowledge.Contracts;
 using Microsoft.Extensions.Options;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Knowledge.Specs;
+namespace IntoChat.Software.Knowledge.Specs;
 
 [Binding]
 public sealed class KnowledgeSteps

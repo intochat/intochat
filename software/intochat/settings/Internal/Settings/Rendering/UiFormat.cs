@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Settings;
 using System.Globalization;
 
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Software.Settings.Internal.Settings.Rendering;
 
 internal sealed class UiFormat(AppearanceSettings appearance, TimeProvider? clock = null) : IUiFormat
 {

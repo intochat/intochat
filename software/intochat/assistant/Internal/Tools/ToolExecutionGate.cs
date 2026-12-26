@@ -3,7 +3,7 @@ using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Assistant.Internal.Tools;
+namespace IntoChat.Software.Assistant.Internal.Tools;
 
 internal sealed class ToolExecutionGate(
     Func<string, string, IToolApprovalPolicy> resolvePolicy,

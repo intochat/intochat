@@ -15,7 +15,7 @@ using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Host;
 
-namespace IntoChat.Mesh.Domain;
+namespace IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 
 internal sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IPayloadEnvelopeSealer? custody = null) : ICapabilityGrantTrustPolicy, IDisposable
 {

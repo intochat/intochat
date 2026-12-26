@@ -1,6 +1,7 @@
+using OnePassword.Software.Connect.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OnePassword.Internal;
+namespace OnePassword.Software.Connect.Internal;
 
 internal sealed class OnePasswordOptionsValidator : IValidateOptions<OnePasswordOptions>
 {

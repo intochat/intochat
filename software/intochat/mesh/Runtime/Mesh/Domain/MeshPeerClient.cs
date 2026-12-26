@@ -10,7 +10,7 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 
-namespace IntoChat.Host.Mesh;
+namespace IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 
 internal sealed class MeshPeerClient
 {

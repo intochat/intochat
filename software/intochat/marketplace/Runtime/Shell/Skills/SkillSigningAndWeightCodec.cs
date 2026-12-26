@@ -5,7 +5,7 @@ using System.Text;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 
-namespace IntoChat.Apps.Skills;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Skills;
 
 internal static class SkillSigningAndWeightCodec
 {

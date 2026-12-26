@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class MeshSkillEndpoints
 {

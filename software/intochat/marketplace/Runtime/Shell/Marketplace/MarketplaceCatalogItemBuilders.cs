@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.UI;
@@ -5,7 +6,7 @@ using IntoChat.Sdk.UI.Models;
 using IntoChat.Sdk.AI.Knowledge;
 using static IntoChat.Sdk.UI.Kit.Kit;
 
-namespace IntoChat.Apps.Marketplace;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
 
 internal static class MarketplaceCatalogItemBuilders
 {

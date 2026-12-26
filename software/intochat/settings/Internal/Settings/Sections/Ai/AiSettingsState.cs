@@ -1,9 +1,10 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI.Rules;
 using System.Text.Json.Serialization;
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
-using IntoChat.Apps.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 using IntoChat.Host.Configuration;
 using IntoChat.Sdk.AI.Connections;
 using IntoChat.Sdk.AI;
@@ -14,7 +15,7 @@ using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using IntoChat.Sdk.Cloud.Devices.Routing;
 using IntoChat.Sdk.UI.Host.Protocol.Compute;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Ai;
 
 internal sealed record SettingsModelChoice(string Id, string Label, bool Available = true, string? Reason = null);
 internal sealed record SettingsRoleRow(ModelRole Role, string? Selected, SettingsModelChoice[] Choices);

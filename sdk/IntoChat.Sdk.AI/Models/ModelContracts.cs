@@ -76,7 +76,7 @@ namespace IntoChat.Sdk.AI.Models
     }
 }
 
-namespace IntoChat.AI.Models.Signals
+namespace IntoChat.Sdk.AI.Models
 {
     [Signal("ai.inference-started")] public sealed record InferenceStarted(string NeuronId, string OperationId) : Signal;
     [Signal("ai.inference-completed")] public sealed record InferenceCompleted(string NeuronId, string OperationId) : Signal;

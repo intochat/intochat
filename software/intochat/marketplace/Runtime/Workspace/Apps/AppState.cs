@@ -2,7 +2,7 @@ using IntoChat.Sdk.Sandbox.Apps;
 using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 [GenerateSerializer, Alias("apps.state2")]
 public sealed class AppState

@@ -3,7 +3,7 @@ using System.Text;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage;
-using IntoChat.Memory.Internal;
+using IntoChat.Software.Memory.Internal;
 using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Memory.Specs;
+namespace IntoChat.Software.Memory.Specs;
 
 [Binding]
 public sealed class MemorySteps : IAsyncDisposable

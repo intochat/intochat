@@ -1,10 +1,11 @@
-using Hanzhad.DevTools.Internal;
+using Hanzhad.Software.DevTools.Contracts;
+using Hanzhad.Software.DevTools.Internal;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Hanzhad.DevTools;
+namespace Hanzhad.Software.DevTools;
 
 [SoftwarePackage("hanzhad", "devtools", "1.0.0")]
 public sealed class DevToolsSoftware : ISoftware<DevToolsOptions, DevToolsOptionsValidator>

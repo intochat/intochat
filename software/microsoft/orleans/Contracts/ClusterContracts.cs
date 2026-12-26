@@ -1,3 +1,6 @@
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Sandbox;
@@ -5,7 +8,7 @@ using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
 using IntoChat.Neurons;
 
-namespace IntoChat.Orleans.Contracts;
+namespace Microsoft.Software.Orleans.Contracts;
 
 [GenerateSerializer]
 public sealed record SiloSummary(

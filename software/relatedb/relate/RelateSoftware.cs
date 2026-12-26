@@ -1,12 +1,13 @@
+using RelateDb.Software.Relate.Contracts;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Relate.Internal;
+using RelateDb.Software.Relate.Internal;
 using IntoChat.Sdk.Data;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Relate;
+namespace RelateDb.Software.Relate;
 
 internal sealed class RelateOptionsValidator : IValidateOptions<RelateOptions>
 {

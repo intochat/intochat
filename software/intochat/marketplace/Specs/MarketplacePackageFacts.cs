@@ -1,7 +1,7 @@
 using Xunit;
 using System.Reflection;
 
-namespace IntoChat.Marketplace.Specs;
+namespace IntoChat.Software.Marketplace.Specs;
 
 public sealed class MarketplacePackageFacts
 {

@@ -2,11 +2,11 @@ using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Models;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Collections.Frozen;
-using IntoChat.Apps.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 using IntoChat.Host.Configuration;
 using static IntoChat.Sdk.UI.Kit.Kit;
 
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Software.Settings.Internal.Settings.Rendering;
 
 internal sealed record ModalSheetSpec(
     string Id,

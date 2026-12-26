@@ -4,7 +4,7 @@ using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Behaviors;
+namespace IntoChat.Software.Marketplace.Contracts.Behaviors;
 
 [NeuronAlias("behavior.authoring"), DefaultNeuronType("behavior.authoring"), DefaultNeuronKey(DefaultKey)]
 public interface IBehaviorAuthoring

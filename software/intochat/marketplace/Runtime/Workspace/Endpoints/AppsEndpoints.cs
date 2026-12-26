@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
@@ -19,7 +20,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
 
 internal static partial class AppsEndpoints
 {

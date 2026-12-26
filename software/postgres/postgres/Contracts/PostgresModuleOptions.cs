@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace IntoChat.Postgres;
+namespace Postgres.Software.Postgres.Contracts;
 
 public sealed class PostgresModuleOptions
 {

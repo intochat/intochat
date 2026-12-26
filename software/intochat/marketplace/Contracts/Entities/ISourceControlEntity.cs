@@ -5,7 +5,7 @@ using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Workspace.Entities;
+namespace IntoChat.Software.Marketplace.Contracts.Entities;
 
 [GenerateSerializer, Alias("workspace.entity.vcs-pr")]
 public sealed record SourceControlPullRequestResult(

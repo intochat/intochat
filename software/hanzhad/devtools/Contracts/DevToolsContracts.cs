@@ -1,6 +1,6 @@
 using Orleans.Concurrency;
 
-namespace Hanzhad.DevTools;
+namespace Hanzhad.Software.DevTools.Contracts;
 
 public sealed class DevToolsOptions
 {

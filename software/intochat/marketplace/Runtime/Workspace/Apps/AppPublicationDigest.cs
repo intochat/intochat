@@ -2,7 +2,7 @@ using IntoChat.Sdk.Sandbox.Apps;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 internal static class AppPublicationDigest
 {

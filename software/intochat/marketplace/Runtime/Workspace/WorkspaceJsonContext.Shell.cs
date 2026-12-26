@@ -1,3 +1,6 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Friends;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
@@ -19,10 +22,10 @@ using IntoChat.Sdk.UI.Host.Protocol.Shared;
 using IntoChat.Sdk.UI.Protocol;
 using IntoChat.Sdk.UI.Host.Protocol.WebBrowser;
 using IntoChat.Sdk.UI.Host.Protocol.Workspace;
-using IntoChat.UI.Protocol.WebBrowser;
-using IntoChat.UI.Protocol.Workspace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Browser;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Workspace;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace;
 
 [JsonSerializable(typeof(WorkspaceErrorResponse))]
 [JsonSerializable(typeof(RuleViolationResponse))]

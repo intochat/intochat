@@ -1,5 +1,5 @@
 using IntoChat.Sdk.UI.Host;
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Apps;
 
 internal sealed record MemoryEntryView(
     string Id,

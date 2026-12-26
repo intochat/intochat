@@ -1,5 +1,6 @@
-using IntoChat.AI.Media;
-using IntoChat.AI.Voice;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Software.Calls.Infrastructure.Wire;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using System.Net;
 using System.Net.WebSockets;
 using System.Text;
@@ -7,14 +8,16 @@ using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.AI.Calls.Infrastructure;
+using IntoChat.Software.Calls.Infrastructure;
+using IntoChat.Software.Calls.Infrastructure.Media;
+using IntoChat.Software.Calls.Presentation;
 using IntoChat.Sdk.AI.Media;
 using IntoChat.Sdk.AI.Voice;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.AI.Calls.Presentation;
+namespace IntoChat.Software.Calls.Presentation;
 
 internal static class TalkWebSocketEndpoint
 {

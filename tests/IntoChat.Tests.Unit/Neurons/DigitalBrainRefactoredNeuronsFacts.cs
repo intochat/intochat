@@ -1,7 +1,8 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
-using IntoChat.Assistant;
+using IntoChat.Software.Assistant;
+using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Runtime.Hosting;
 using IntoChat.Sdk.Orleans.Serialization;
 using IntoChat.Sdk.Sandbox;

@@ -1,9 +1,10 @@
+using IntoChat.Software.DataStudio.Contracts;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.DataStudio;
+namespace IntoChat.Software.DataStudio;
 
 public sealed class DataStudioOptions
 {

@@ -4,7 +4,7 @@ using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.System;
 
 [Neuron("os.appearance", Stateless = true)]
 internal sealed class AppearanceSettingsNeuron(

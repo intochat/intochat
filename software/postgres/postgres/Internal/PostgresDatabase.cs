@@ -2,7 +2,7 @@ using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Storage;
 using Orleans.Runtime;
 
-namespace IntoChat.Postgres.Internal;
+namespace Postgres.Software.Postgres.Internal;
 
 [GenerateSerializer]
 internal sealed class PostgresDatabaseState

@@ -1,6 +1,7 @@
+using Google.Software.Gmail.Contracts;
 using System.Text.Json;
 
-namespace IntoChat.Gmail.Internal;
+namespace Google.Software.Gmail.Internal;
 
 internal sealed class GmailApiClient(HttpClient http)
 {

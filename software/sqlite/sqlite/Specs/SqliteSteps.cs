@@ -2,7 +2,7 @@ using IntoChat.Sdk.Data;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Sqlite.Specs;
+namespace Sqlite.Software.Sqlite.Specs;
 
 [Binding]
 public sealed class SqliteSteps

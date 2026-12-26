@@ -1,3 +1,5 @@
+using System.Text;
+using System.Runtime.CompilerServices;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -15,7 +17,7 @@ using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Features;
 
 internal sealed class FeatureCatalog : IHostedAppTypes
 {
@@ -64,7 +66,7 @@ internal sealed class FeatureCatalog : IHostedAppTypes
     {
         var inventory = services.GetService<IntoChat.Sdk.Sandbox.Hosting.IModuleAssemblyInventory>();
         var registered = (inventory?.ModuleAssemblies() ?? []).ToList();
-        if (!registered.Contains(typeof(IntoChat.Marketplace.MarketplacePackage).Assembly)) { registered.Insert(0, typeof(IntoChat.Marketplace.MarketplacePackage).Assembly); }
+        if (!registered.Contains(typeof(IntoChat.Software.Marketplace.MarketplacePackage).Assembly)) { registered.Insert(0, typeof(IntoChat.Software.Marketplace.MarketplacePackage).Assembly); }
         var hosted = services.GetService<IHostedNeuronTypes>();
         var skillOwnedScreens = services.GetServices<BuiltInSkillRegistration>()
             .SelectMany(static reg => reg?.Bundle?.Manifest?.ScreenAppKeys ?? [])
@@ -126,7 +128,7 @@ internal sealed class FeatureCatalog : IHostedAppTypes
     internal static IEnumerable<(string Owner, SoftwareAppPackage Bundle, Assembly Origin, Type AppType)> DiscoverScreens(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
-        System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
         var emitted = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var (type, factory) in ScreenPackageRegistry.Registered.OrderBy(static kv => kv.Key.FullName, StringComparer.Ordinal))

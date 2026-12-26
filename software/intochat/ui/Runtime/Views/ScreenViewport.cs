@@ -14,7 +14,7 @@ using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.UI.Protocol.Viewport;
+namespace IntoChat.Software.UI.Runtime.Views;
 
 [GenerateSerializer, Alias("ui.viewport-storage")]
 internal sealed record ViewportStorage

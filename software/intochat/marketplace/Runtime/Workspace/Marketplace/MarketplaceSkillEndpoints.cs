@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Contracts.Marketplace;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Net;
 using IntoChat.Access;
@@ -11,7 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class MarketplaceSkillEndpoints
 {

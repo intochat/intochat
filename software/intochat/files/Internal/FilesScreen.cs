@@ -7,7 +7,7 @@ using IntoChat.Sdk.UI.Synapses;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using Orleans.Runtime;
 
-namespace IntoChat.Files.Internal;
+namespace IntoChat.Software.Files.Internal;
 
 [GenerateSerializer, Alias("files.screen-state")]
 internal sealed class FilesScreenState

@@ -1,4 +1,7 @@
-using IntoChat.Host.Runtime;
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
+using Microsoft.Software.Orleans.Filters;
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Access;
@@ -8,8 +11,8 @@ using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
-using IntoChat.Identity.Hosting;
-using IntoChat.Orleans.Contracts;
+using Microsoft.Software.Orleans;
+using Microsoft.Software.Orleans.Contracts;
 using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +23,7 @@ using Orleans.Serialization;
 using DashboardExtensions = Orleans.Dashboard.ServiceCollectionExtensions;
 #endif
 
-namespace IntoChat.Orleans;
+namespace Microsoft.Software.Orleans;
 
 [SoftwarePackage("microsoft", "orleans", "1.0.0")]
 public sealed class OrleansSoftware : ISoftware

@@ -53,7 +53,7 @@ namespace IntoChat.Sdk.AI.Agents.Context
     }
 }
 
-namespace IntoChat.AI.Agents.Context.Signals
+namespace IntoChat.Sdk.AI.Agents.Context
 {
     [Signal("agent-context.updated")] public sealed record ContextUpdated(string ContextId, long Revision, string Name, bool Ignored = false) : Signal;
     [Signal("agent-context.removed")] public sealed record ContextRemoved(string ContextId, long Revision, string Name) : Signal;

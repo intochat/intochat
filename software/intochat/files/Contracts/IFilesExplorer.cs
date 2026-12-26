@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using IntoChat.Sdk.Storage;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Files;
+namespace IntoChat.Software.Files.Contracts;
 
 public sealed class FilesOptions
 {

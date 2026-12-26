@@ -1,10 +1,11 @@
+using IntoChat.Software.Cloud.Contracts;
 using IntoChat.Sdk.Connectors.Http;
-using IntoChat.Cloud.Internal;
+using IntoChat.Software.Cloud.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Cloud;
+namespace IntoChat.Software.Cloud;
 
 [SoftwarePackage("intochat", "cloud", "1.0.0")]
 public sealed class CloudSoftware : ISoftware<CloudOptions, CloudOptionsValidator>

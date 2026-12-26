@@ -1,4 +1,4 @@
-namespace IntoChat.Sqlite;
+namespace Sqlite.Software.Sqlite.Contracts;
 
 public sealed class SqliteOptions
 {

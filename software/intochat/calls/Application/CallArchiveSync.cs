@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Calls.Application;
+namespace IntoChat.Software.Calls.Application;
 
 internal sealed record CallArchiveSyncResult(int Imported);
 

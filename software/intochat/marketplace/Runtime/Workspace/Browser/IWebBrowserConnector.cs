@@ -5,7 +5,7 @@ using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
 
-namespace IntoChat.UI.Protocol.WebBrowser;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Browser;
 
 [NeuronAlias("webbrowser.connector"), DefaultNeuronType(UIVocabulary.WebBrowserType)]
 internal interface IWebBrowserConnector

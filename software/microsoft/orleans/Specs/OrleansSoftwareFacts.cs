@@ -1,5 +1,8 @@
-using IntoChat.Orleans;
-using IntoChat.Orleans.Contracts;
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
+using Microsoft.Software.Orleans;
+using Microsoft.Software.Orleans.Contracts;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Sandbox.Hosting;
@@ -9,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
 
-namespace IntoChat.Orleans.Specs;
+namespace Microsoft.Software.Orleans.Specs;
 
 public sealed class OrleansSoftwareFacts
 {

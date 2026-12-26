@@ -11,7 +11,7 @@ using IntoChat.Host.Http.Surface;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Signals.Watch;
 using IntoChat.Host.Modules;
-using IntoChat.BrainHost.Kernel;
+using Microsoft.Software.Orleans.Kernel;
 using IntoChat.Identity.Accounts;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Identity.Edge;

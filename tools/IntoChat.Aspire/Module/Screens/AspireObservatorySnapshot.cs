@@ -1,3 +1,4 @@
+using GiTurnReceipt = IntoChat.Sdk.AI.Resonance.GiTurnReceipt;
 using System.Globalization;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Resonance;

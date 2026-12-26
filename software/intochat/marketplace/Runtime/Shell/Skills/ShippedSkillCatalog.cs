@@ -1,9 +1,11 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Diagnostics;
-using IntoChat.Treg;
+using IntoChat.Software.Marketplace.Contracts.Treg;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Apps.Skills;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Skills;
 
 internal static class ShippedSkillCatalog
 {

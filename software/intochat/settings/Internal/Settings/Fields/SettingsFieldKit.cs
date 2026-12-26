@@ -1,6 +1,12 @@
+using IntoChat.Software.Settings.Internal.Settings.Rendering;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Models;
-using IntoChat.Apps.Settings.Sections;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Ai;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Appearance;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Apps;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Connections;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Devices;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Workspace;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.AI.Devices;
@@ -8,7 +14,7 @@ using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using IntoChat.Sdk.Cloud.Devices.Routing;
 
-namespace IntoChat.Apps.Settings.Model
+namespace IntoChat.Software.Settings.Internal.Settings.Fields
 {
     internal abstract record SettingsField(string Id, string Label, string? Help = null);
 
@@ -55,7 +61,7 @@ namespace IntoChat.Apps.Settings.Model
     }
 }
 
-namespace IntoChat.Apps.Settings.Fields
+namespace IntoChat.Software.Settings.Internal.Settings.Fields
 {
     internal static partial class SettingsControls
     {

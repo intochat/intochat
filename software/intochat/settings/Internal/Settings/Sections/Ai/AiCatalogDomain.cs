@@ -1,8 +1,9 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
-using IntoChat.Apps.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 using IntoChat.Host.Configuration;
 using IntoChat.Sdk.AI.Connections;
 using IntoChat.Sdk.Identity.Access;
@@ -16,7 +17,7 @@ using IntoChat.Sdk.Cloud.Devices.Routing;
 using IntoChat.Sdk.UI.Host.Protocol.Compute;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Ai;
 
 internal sealed partial class ModelsSettingsDomain
 {

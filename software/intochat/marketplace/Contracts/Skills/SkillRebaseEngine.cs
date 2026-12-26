@@ -1,4 +1,4 @@
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Contracts.Skills;
 
 internal static class SkillRebaseEngine
 {

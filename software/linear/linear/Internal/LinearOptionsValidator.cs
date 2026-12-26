@@ -1,6 +1,7 @@
+using Linear.Software.Linear.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Linear.Internal;
+namespace Linear.Software.Linear.Internal;
 
 internal sealed class LinearOptionsValidator : IValidateOptions<LinearOptions>
 {

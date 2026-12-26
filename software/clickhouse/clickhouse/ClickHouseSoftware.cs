@@ -1,10 +1,11 @@
+using ClickHouse.Software.ClickHouse.Contracts;
 using IntoChat.Sdk.Connectors.Http;
-using IntoChat.ClickHouse.Internal;
+using ClickHouse.Software.ClickHouse.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.ClickHouse;
+namespace ClickHouse.Software.ClickHouse;
 
 [SoftwarePackage("clickhouse", "clickhouse", "1.0.0")]
 public sealed class ClickHouseSoftware : ISoftware<ClickHouseOptions, ClickHouseOptionsValidator>

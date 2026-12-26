@@ -1,6 +1,7 @@
+using Salesforce.Software.Crm.Contracts;
 using System.Text.Json;
 
-namespace IntoChat.Salesforce.Internal;
+namespace Salesforce.Software.Crm.Internal;
 
 internal sealed class SalesforceApiClient(HttpClient http)
 {

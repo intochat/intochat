@@ -1,13 +1,14 @@
+using Sqlite.Software.Sqlite.Contracts;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Orleans;
-using IntoChat.Sqlite.Internal;
+using Sqlite.Software.Sqlite.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Sqlite;
+namespace Sqlite.Software.Sqlite;
 
 internal sealed class SqliteOptionsValidator : IValidateOptions<SqliteOptions>
 {

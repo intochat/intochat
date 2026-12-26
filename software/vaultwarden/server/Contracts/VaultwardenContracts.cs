@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Secrets;
 
-namespace IntoChat.Vaultwarden;
+namespace Vaultwarden.Software.Server.Contracts;
 
 public sealed class VaultwardenOptions
 {

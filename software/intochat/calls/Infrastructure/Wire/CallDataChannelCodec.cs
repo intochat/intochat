@@ -1,9 +1,9 @@
-using IntoChat.AI.Media;
+using IntoChat.Software.Calls.Infrastructure.Wire;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Sdk.AI.Media;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure.Wire;
 
 internal enum CallControlCommandKind
 {

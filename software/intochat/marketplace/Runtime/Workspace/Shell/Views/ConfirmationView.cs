@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -12,7 +13,7 @@ using IntoChat.Sdk.UI.Synapses;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Sdk.UI.Host.Protocol.Confirmation;
 
-namespace IntoChat.UI.Protocol.Views;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Views;
 
 internal static class ConfirmationView
 {

@@ -7,7 +7,7 @@ using IntoChat.Sdk.Identity.Friends;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 
 internal static partial class AppUiEndpoints
 {

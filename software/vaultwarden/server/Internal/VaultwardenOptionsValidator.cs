@@ -1,6 +1,7 @@
+using Vaultwarden.Software.Server.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Vaultwarden.Internal;
+namespace Vaultwarden.Software.Server.Internal;
 
 internal sealed class VaultwardenOptionsValidator : IValidateOptions<VaultwardenOptions>
 {

@@ -7,7 +7,7 @@ using IntoChat.Sdk.AI.Knowledge;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Assistant.Internal;
+namespace IntoChat.Software.Assistant.Internal;
 
 [GenerateSerializer, Alias("assistant.model-catalog-state")]
 internal sealed class ModelCatalogState

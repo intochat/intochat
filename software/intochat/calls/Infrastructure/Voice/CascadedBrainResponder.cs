@@ -1,13 +1,16 @@
 using System.Text;
 using System.Threading.Channels;
-using IntoChat.AI.Calls;
-using IntoChat.AI.Calls.Application;
-using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Calls.Infrastructure;
+using IntoChat.Software.Calls.Contracts;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Domain;
+using IntoChat.Software.Calls.Infrastructure;
+using IntoChat.Software.Calls.Infrastructure.Media;
+using IntoChat.Software.Calls.Infrastructure.Wire;
+using IntoChat.Software.Calls.Presentation;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Voice;
+namespace IntoChat.Software.Calls.Infrastructure.Voice;
 
 internal sealed class CascadedBrainResponder(
     string agentIdentity,
@@ -169,7 +172,7 @@ internal sealed class CascadedBrainResponder(
         if (finalText.Length > 0)
         {
             callRecord?.Replied(finalText);
-            if (chat is not Conversations.ConversationChatClient)
+            if (chat is not ConversationChatClient)
             {
                 lock (_gate) { _standaloneHistory.Add(new ChatMessage(ChatRole.User, prompt)); _standaloneHistory.Add(new ChatMessage(ChatRole.Assistant, finalText)); }
             }
@@ -195,7 +198,7 @@ internal sealed class CascadedBrainResponder(
 
     private List<ChatMessage> BuildMessages(IChatClient chat, string prompt, string? instructions)
     {
-        if (chat is Conversations.ConversationChatClient) { return [new ChatMessage(ChatRole.User, prompt)]; }
+        if (chat is ConversationChatClient) { return [new ChatMessage(ChatRole.User, prompt)]; }
         lock (_gate)
         {
             var list = new List<ChatMessage>(_standaloneHistory.Count + 2);

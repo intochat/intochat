@@ -1,4 +1,4 @@
-namespace IntoChat.Apps.Marketplace;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class SkillIdentityMigration
 {

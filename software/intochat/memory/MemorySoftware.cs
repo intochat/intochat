@@ -1,12 +1,13 @@
+using IntoChat.Software.Memory.Contracts;
 using IntoChat.Sdk.Memory;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Memory.Internal;
+using IntoChat.Software.Memory.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.Memory;
+namespace IntoChat.Software.Memory;
 
 [SoftwarePackage("intochat", ManifestName, "1.0.0")]
 public sealed class MemorySoftware : ISoftware<MemoryOptions, MemoryOptionsValidator>

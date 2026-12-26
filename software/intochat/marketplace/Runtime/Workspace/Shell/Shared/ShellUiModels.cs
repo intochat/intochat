@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using IntoChat.Sdk.UI.Host.Protocol.Compute;
 using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 
 internal sealed record ConnectResponse(
     ViewRef? Root,

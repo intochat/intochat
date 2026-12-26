@@ -25,7 +25,7 @@ using Orleans;
 using Orleans.Runtime;
 using AppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
-namespace IntoChat.UI.Protocol.Views;
+namespace IntoChat.Software.UI.Runtime.Views;
 
 internal interface IViewGrain : IView, IScreen, IGrainWithStringKey;
 

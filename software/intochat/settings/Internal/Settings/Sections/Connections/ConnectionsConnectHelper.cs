@@ -1,10 +1,11 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Orleans;
-using IntoChat.Apps.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Connections;
 
 internal sealed partial class ConnectionsConnectHelper
 {

@@ -1,8 +1,9 @@
+using GitHub.Software.GitHub.Contracts;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace IntoChat.GitHub.Internal;
+namespace GitHub.Software.GitHub.Internal;
 
 internal sealed class GitHubApiClient(HttpClient http)
 {

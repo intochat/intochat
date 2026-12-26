@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Memory;
 using Orleans.Runtime;
 
-namespace IntoChat.Qdrant.Internal;
+namespace Qdrant.Software.Qdrant.Internal;
 
 [GenerateSerializer]
 internal sealed class QdrantVectorEntry

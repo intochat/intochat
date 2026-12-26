@@ -1,8 +1,9 @@
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
-using IntoChat.Treg;
+using IntoChat.Software.Marketplace.Contracts.Treg;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 
-namespace IntoChat.Apps.Agents;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 
 internal sealed record SpecialistDraft(
     string? Title,

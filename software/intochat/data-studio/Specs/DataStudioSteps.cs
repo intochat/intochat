@@ -1,3 +1,4 @@
+using IntoChat.Software.DataStudio.Contracts;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Storage;
 using IntoChat.Testing;
@@ -5,7 +6,7 @@ using Orleans;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.DataStudio.Specs;
+namespace IntoChat.Software.DataStudio.Specs;
 
 [Binding]
 public sealed class DataStudioSteps : IAsyncDisposable

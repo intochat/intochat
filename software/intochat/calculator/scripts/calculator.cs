@@ -1,5 +1,5 @@
 using DigitalBrain;
-using IntoChat;
+using IntoChat.Software.Settings.Notifications;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Orleans;

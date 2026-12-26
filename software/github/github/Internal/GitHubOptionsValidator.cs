@@ -1,6 +1,7 @@
+using GitHub.Software.GitHub.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.GitHub.Internal;
+namespace GitHub.Software.GitHub.Internal;
 
 internal sealed class GitHubOptionsValidator : IValidateOptions<GitHubOptions>
 {

@@ -1,9 +1,10 @@
+using IntoChat.Software.Markdraw.Contracts;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Markdraw;
+namespace IntoChat.Software.Markdraw;
 
 public sealed class MarkdrawOptions
 {

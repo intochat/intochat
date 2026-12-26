@@ -4,9 +4,9 @@ using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
-using IntoChat.Host.Mesh;
+using IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 
-namespace IntoChat.Mesh.Domain;
+namespace IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 
 internal sealed class MeshDirectEnvelopeTransport(
     DynamicMeshTrustStore trustStore,

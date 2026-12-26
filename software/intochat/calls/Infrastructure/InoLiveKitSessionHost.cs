@@ -1,4 +1,6 @@
-using IntoChat.AI.Voice;
+using IntoChat.Software.Calls.Contracts;
+using IntoChat.Software.Calls.Infrastructure.Wire;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using System.Collections.Concurrent;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
@@ -8,16 +10,16 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
-using IntoChat.AI.Calls.Application;
-using IntoChat.AI.Calls.Domain;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Domain;
 using IntoChat.Sdk.AI.Voice;
 using IntoChat.Sdk.AI.Devices.Voice;
 using LiveKit.Rtc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using CallParticipant = IntoChat.AI.Calls.Domain.Participant;
+using CallParticipant = IntoChat.Software.Calls.Domain.Participant;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure;
 
 internal sealed class InoLiveKitSessionHost(
     IConfiguration configuration,

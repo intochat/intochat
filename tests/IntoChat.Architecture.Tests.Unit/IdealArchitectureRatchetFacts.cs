@@ -135,7 +135,8 @@ public sealed class IdealArchitectureRatchetFacts
                 || type.Name.EndsWith("Options", StringComparison.Ordinal)
                 || type.Name.Contains("Reqnroll", StringComparison.Ordinal)
                 || (type.Namespace?.StartsWith("IntoChat.Generated", StringComparison.Ordinal) == true)
-                || (type.Namespace?.EndsWith(".Specs", StringComparison.Ordinal) == true);
+                || (type.Namespace?.EndsWith(".Specs", StringComparison.Ordinal) == true)
+                || (type.Namespace?.Contains(".Specs.", StringComparison.Ordinal) == true);
 
             if (!isAllowed)
             {

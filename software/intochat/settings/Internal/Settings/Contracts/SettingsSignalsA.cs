@@ -1,6 +1,6 @@
 using IntoChat.Sdk.UI.Host.Protocol.Compute;
 
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Software.Settings.Internal.Settings.Contracts;
 
 [Signal("settings.open")] public sealed record SettingsOpen(string? Section = null) : Signal;
 [Signal("settings.read")] public sealed record SettingsRead : Signal;

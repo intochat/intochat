@@ -1,4 +1,4 @@
-namespace IntoChat.Treg;
+namespace IntoChat.Software.Marketplace.Contracts.Treg;
 
 internal sealed record SkillFile(
     string Name,

@@ -1,4 +1,4 @@
-using IntoChat.AI.Media;
+using IntoChat.Software.Calls.Infrastructure.Wire;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -9,7 +9,7 @@ using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.AI.Media;
 
-namespace IntoChat.AI.Calls.Application;
+namespace IntoChat.Software.Calls.Application;
 
 internal sealed record InoCursorPacket(
     [property: JsonPropertyName("type")] string Type,

@@ -1,5 +1,8 @@
-using IntoChat.Notifications;
-using IntoChat.Apps.Settings;
+using IntoChat.Software.Settings.Contracts;
+using IntoChat.Software.Settings.Notifications;
+using IntoChat.Software.Settings.Internal.Settings;
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Settings.Rendering;
 using IntoChat.Sdk.Tools.Agents;
 using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Sdk.Cloud.Mesh;
@@ -10,7 +13,7 @@ using IntoChat.Sdk.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Settings;
+namespace IntoChat.Software.Settings;
 
 [SoftwarePackage("intochat", "settings", "1.0.0")]
 public sealed class SettingsPackage : ISoftware
@@ -38,7 +41,7 @@ public sealed class SettingsPackage : ISoftware
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        IntoChat.Invocation.RuntimeProtocol.Register(IntoChat.InfrastructureJsonContext.Default);
+        IntoChat.Invocation.RuntimeProtocol.Register(IntoChat.Software.Settings.Notifications.InfrastructureJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(SettingsApp), static () => SettingsApp.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(SettingsApp));
         _ = services.AddOptions<NotificationsOptions>()

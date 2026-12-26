@@ -1,7 +1,7 @@
 using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using AppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
-namespace IntoChat.UI.Protocol.Workspace;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Workspace;
 
 internal static class WorkspaceWindowOps
 {

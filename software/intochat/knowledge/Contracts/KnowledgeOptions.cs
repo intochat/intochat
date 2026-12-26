@@ -1,4 +1,4 @@
-namespace IntoChat.Knowledge;
+namespace IntoChat.Software.Knowledge.Contracts;
 
 public sealed class KnowledgeOptions
 {

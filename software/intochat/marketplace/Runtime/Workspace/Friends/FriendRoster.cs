@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Friends;
 
 internal sealed class FriendRoster(FriendsRecord state)
 {

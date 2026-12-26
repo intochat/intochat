@@ -1,6 +1,6 @@
 using Orleans.Concurrency;
 
-namespace IntoChat.Salesforce;
+namespace Salesforce.Software.Crm.Contracts;
 
 public sealed class SalesforceOptions
 {

@@ -1,9 +1,10 @@
+using IntoChat.Software.Tasks.Contracts;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Tasks;
+namespace IntoChat.Software.Tasks;
 
 public sealed class TasksOptions
 {

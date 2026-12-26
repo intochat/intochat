@@ -1,10 +1,13 @@
+using CallTranscriptLine = IntoChat.Software.Calls.Contracts.CallTranscriptLine;
+using IntoChat.Software.Calls.Contracts;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Calls.Application;
+namespace IntoChat.Software.Calls.Application;
 
 internal sealed partial class CallRecordRecorder(
     CallArchiveGateway archive,

@@ -2,7 +2,7 @@ using IntoChat.Sdk.UI.Host.Views;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Sdk.UI.Views;
 
-namespace IntoChat.UI.Protocol.Screens;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Screens;
 
 internal static class ScreenTreeHelpers
 {

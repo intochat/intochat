@@ -1,3 +1,4 @@
+using IntoChat.Software.Calls.Contracts;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
@@ -10,7 +11,7 @@ using Orleans;
 using Orleans.Concurrency;
 using Orleans.Runtime;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure;
 
 [GenerateSerializer, Alias("calls.archive-state")]
 internal sealed record CallArchiveState

@@ -1,11 +1,11 @@
 using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
-using ArtCraft.Suite.Internal.Codecs;
+using ArtCraft.Software.Suite.Internal.Codecs;
 using Reqnroll;
 using Xunit;
 
-namespace ArtCraft.Suite.Specs;
+namespace ArtCraft.Software.Suite.Specs;
 
 [Binding]
 public sealed class GridCraftExcelSteps

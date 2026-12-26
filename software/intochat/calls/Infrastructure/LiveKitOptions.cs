@@ -1,8 +1,11 @@
+using CallTranscriptLine = IntoChat.Software.Calls.Contracts.CallTranscriptLine;
+using IntoChat.Software.Calls.Contracts;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using System.Collections.Concurrent;
-using IntoChat.AI.Calls.Application;
-using IntoChat.AI.Calls.Domain;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Domain;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure;
 
 public sealed class LiveKitOptions
 {

@@ -1,6 +1,7 @@
+using Zaneris.Software.Passenger.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace Zaneris.Passenger.Internal;
+namespace Zaneris.Software.Passenger.Internal;
 
 internal sealed class PassengerOptionsValidator : IValidateOptions<PassengerOptions>
 {

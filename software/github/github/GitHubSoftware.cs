@@ -1,10 +1,11 @@
+using GitHub.Software.GitHub.Contracts;
 using IntoChat.Sdk.Connectors.Http;
-using IntoChat.GitHub.Internal;
+using GitHub.Software.GitHub.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.GitHub;
+namespace GitHub.Software.GitHub;
 
 [SoftwarePackage("github", "github", "1.0.0")]
 public sealed class GitHubSoftware : ISoftware<GitHubOptions, GitHubOptionsValidator>

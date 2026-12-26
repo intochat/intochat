@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Treg;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 
 internal static class TregPreset
 {

@@ -1,4 +1,7 @@
-namespace IntoChat.Time;
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
+namespace Microsoft.Software.Orleans.Time;
 
 public sealed class TimeModuleOptions
 {

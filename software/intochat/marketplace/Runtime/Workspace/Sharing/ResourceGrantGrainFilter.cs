@@ -12,7 +12,7 @@ using IntoChat.Sdk.UI.Synapses;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using Orleans.Concurrency;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Sharing;
 
 internal sealed class ResourceGrantGrainFilter(
     ICallerAmbient callers,

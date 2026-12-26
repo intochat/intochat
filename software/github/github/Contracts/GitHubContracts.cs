@@ -1,6 +1,6 @@
 using Orleans.Concurrency;
 
-namespace IntoChat.GitHub;
+namespace GitHub.Software.GitHub.Contracts;
 
 public sealed class GitHubOptions
 {

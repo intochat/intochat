@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Storage;
 
-namespace IntoChat.Memory.Internal;
+namespace IntoChat.Software.Memory.Internal;
 
 [GenerateSerializer]
 public sealed class MemoryLedgerState

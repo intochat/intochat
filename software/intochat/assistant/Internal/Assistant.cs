@@ -9,7 +9,7 @@ using IntoChat.Sdk.Memory;
 using Orleans;
 using Orleans.Concurrency;
 
-namespace IntoChat.Assistant.Internal;
+namespace IntoChat.Software.Assistant.Internal;
 
 [GrainType(IAiAsk.TypeName)]
 internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk

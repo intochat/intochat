@@ -1,4 +1,4 @@
-namespace IntoChat.Apps.Skills;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Skills;
 
 internal sealed record DecisionGateScriptSpec(
     string ScriptId,

@@ -3,7 +3,7 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.System;
 
 internal static class UserSettingsPatchApplier
 {

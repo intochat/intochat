@@ -1,11 +1,17 @@
-using IntoChat.Apps.Settings.Fields;
-using IntoChat.Apps.Settings.Sections;
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Ai;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Appearance;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Apps;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Connections;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Devices;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Workspace;
 using IntoChat.Sdk.AI.Devices;
 using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using IntoChat.Sdk.Cloud.Devices.Routing;
 
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Software.Settings.Internal.Settings;
 
 internal sealed partial class SettingsApp
 {

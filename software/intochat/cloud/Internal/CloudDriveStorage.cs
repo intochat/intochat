@@ -1,3 +1,4 @@
+using IntoChat.Software.Cloud.Contracts;
 using IntoChat.Sdk.Storage;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
@@ -6,7 +7,7 @@ using IntoChat.Sdk.Storage.Operations;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
-namespace IntoChat.Cloud.Internal;
+namespace IntoChat.Software.Cloud.Internal;
 
 [GenerateSerializer]
 internal sealed class CloudDriveMountState

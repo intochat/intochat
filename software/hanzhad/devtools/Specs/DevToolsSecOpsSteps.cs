@@ -1,8 +1,9 @@
+using Hanzhad.Software.DevTools.Contracts;
 using IntoChat.Testing;
 using Reqnroll;
 using Xunit;
 
-namespace Hanzhad.DevTools.Specs;
+namespace Hanzhad.Software.DevTools.Specs;
 
 [Binding]
 public sealed class DevToolsSecOpsSteps : IAsyncDisposable

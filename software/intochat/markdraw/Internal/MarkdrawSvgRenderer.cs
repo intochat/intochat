@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 
-namespace IntoChat.Markdraw.Internal;
+namespace IntoChat.Software.Markdraw.Internal;
 
 internal static class MarkdrawSvgRenderer
 {

@@ -2,7 +2,7 @@ using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Settings.Notifications;
 using IntoChat.Sdk.Storage;
 
-namespace IntoChat.Notifications;
+namespace IntoChat.Software.Settings.Notifications;
 
 [GenerateSerializer, Alias("notifications.record")]
 internal sealed record StoredNotification

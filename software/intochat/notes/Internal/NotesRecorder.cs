@@ -1,3 +1,4 @@
+using IntoChat.Software.Notes.Contracts;
 using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.Text;
 using IntoChat.Sdk.Memory;
@@ -10,7 +11,7 @@ using IntoChat.Sdk.AI.Knowledge;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
 
-namespace IntoChat.Notes.Internal;
+namespace IntoChat.Software.Notes.Internal;
 
 [GenerateSerializer, Alias("notes.active-clip")]
 internal sealed class ActiveRecordingClip

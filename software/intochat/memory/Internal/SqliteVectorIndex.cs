@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using IntoChat.Sdk.Memory;
 
-namespace IntoChat.Memory.Internal;
+namespace IntoChat.Software.Memory.Internal;
 
 internal sealed class SqliteVectorIndex : IVectorIndex
 {

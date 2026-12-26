@@ -1,4 +1,4 @@
-namespace IntoChat.AI.Calls.Domain;
+namespace IntoChat.Software.Calls.Domain;
 
 internal enum CallParticipantRole
 {

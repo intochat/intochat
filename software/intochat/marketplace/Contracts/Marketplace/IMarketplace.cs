@@ -7,7 +7,7 @@ using IntoChat.Sdk.AI.Knowledge;
 using Orleans.Concurrency;
 using Orleans.Metadata;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Contracts.Marketplace;
 
 [Alias("apps.marketplace")]
 [DefaultGrainType("apps.marketplace")]

@@ -9,7 +9,7 @@ using IntoChat.Sdk.UI.Synapses;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
 
 internal sealed record PackageCompileResponse(
     bool Succeeded,

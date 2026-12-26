@@ -1,7 +1,8 @@
+using Vaultwarden.Software.Server.Contracts;
 using IntoChat.Sdk.Secrets;
 using Orleans.Runtime;
 
-namespace IntoChat.Vaultwarden.Internal;
+namespace Vaultwarden.Software.Server.Internal;
 
 [GenerateSerializer]
 internal sealed class VaultwardenSourceState

@@ -1,3 +1,5 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Settings.Rendering;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
@@ -7,7 +9,12 @@ using IntoChat.Sdk.AI.Devices;
 using System.Globalization;
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
-using IntoChat.Apps.Settings.Sections;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Ai;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Appearance;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Apps;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Connections;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Devices;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Workspace;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Cloud.Devices;
@@ -15,7 +22,7 @@ using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using IntoChat.Sdk.Cloud.Devices.Routing;
 using static IntoChat.Sdk.UI.Kit.Kit;
 
-namespace IntoChat.Apps.Settings.Fields;
+namespace IntoChat.Software.Settings.Internal.Settings.Fields;
 
 internal static partial class SettingsControls
 {

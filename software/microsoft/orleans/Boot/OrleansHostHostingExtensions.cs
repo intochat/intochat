@@ -1,7 +1,10 @@
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using Orleans.Configuration;
 using Orleans.Serialization;
 
-namespace IntoChat.OrleansHost;
+namespace Microsoft.Software.Orleans.Boot;
 
 internal static class OrleansHostHostingExtensions
 {

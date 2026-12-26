@@ -10,7 +10,7 @@ using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Host;
 
-namespace IntoChat.Mesh.Domain;
+namespace IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 
 internal sealed record BrainMeshTrustEntry(
     byte[]? LocalOwnerSpki,

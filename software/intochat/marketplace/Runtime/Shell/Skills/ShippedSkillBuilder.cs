@@ -2,7 +2,7 @@ using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Resonance;
 
-namespace IntoChat.Apps.Skills;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Skills;
 
 internal sealed record DecisionSkillSpec(
     string SkillId,

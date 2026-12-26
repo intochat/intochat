@@ -1,3 +1,5 @@
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Sandbox;
@@ -5,7 +7,7 @@ using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
 using Orleans;
 
-namespace IntoChat.Time.Reminders
+namespace Microsoft.Software.Orleans.Contracts
 {
     [NeuronAlias("reminder"), DefaultNeuronType("reminder")]
     public interface IReminder : IGrainWithStringKey
@@ -15,7 +17,7 @@ namespace IntoChat.Time.Reminders
     }
 }
 
-namespace IntoChat.Time.Reminders.Signals
+namespace Microsoft.Software.Orleans.Contracts
 {
     [Signal("time.reminder-tick")]
     public sealed record ReminderTick(
@@ -23,7 +25,7 @@ namespace IntoChat.Time.Reminders.Signals
         DateTimeOffset ObservedAt) : Signal;
 }
 
-namespace IntoChat.Time.Timers
+namespace Microsoft.Software.Orleans.Contracts
 {
     [NeuronAlias("timer"), DefaultNeuronType("timer")]
     public interface ITimer : IGrainWithStringKey
@@ -33,7 +35,7 @@ namespace IntoChat.Time.Timers
     }
 }
 
-namespace IntoChat.Time.Timers.Signals
+namespace Microsoft.Software.Orleans.Contracts
 {
     [Signal("time.timer-tick")]
     public sealed record TimerTick(

@@ -1,3 +1,5 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI.Host;
 using IntoChat.Access;
@@ -9,7 +11,7 @@ using IntoChat.Sdk.Sandbox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 [Neuron("apps.installed", Stateless = true)]
 internal sealed partial class InstalledAppsNeuron(
@@ -42,7 +44,7 @@ internal sealed partial class InstalledAppsNeuron(
         {
             throw new UnauthorizedAccessException($"Caller from brain '{caller.Brain.Value}' may not read apps.installed for brain '{scope}'.");
         }
-        return await ReadTilesAsync(proxies, observer, caller, scope, catalog ?? new FeatureCatalog([typeof(IntoChat.Marketplace.MarketplacePackage).Assembly]), _visibility, logger).ConfigureAwait(true);
+        return await ReadTilesAsync(proxies, observer, caller, scope, catalog ?? new FeatureCatalog([typeof(IntoChat.Software.Marketplace.MarketplacePackage).Assembly]), _visibility, logger).ConfigureAwait(true);
     }
 
     internal static async Task<AppTile[]> ReadTilesAsync(

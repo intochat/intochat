@@ -1,3 +1,4 @@
+using IntoChat.Software.Browser.Contracts;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Testing;
@@ -6,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Browser.Specs;
+namespace IntoChat.Software.Browser.Specs;
 
 [Binding]
 public sealed class BrowserSteps : IAsyncDisposable

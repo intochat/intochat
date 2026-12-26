@@ -9,7 +9,7 @@ using IntoChat.Sdk.AI.Models;
 using IntoChat.Software.Chat.Contracts;
 using Orleans.Concurrency;
 
-namespace IntoChat.Chat;
+namespace IntoChat.Software.Chat.Contracts;
 
 [Shareable, NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
 public interface IConversation : INeuron, IAgentTurnSink

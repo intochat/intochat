@@ -3,7 +3,7 @@ using IntoChat.Sdk.Sandbox.Signals;
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
 
-namespace IntoChat.Apps.Rules;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 internal sealed record VersionExists(string Version, string[] Known) : Rule("apps.version-exists")
 {

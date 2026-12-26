@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Sandbox.Apps;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class AppSources
 {

@@ -1,13 +1,14 @@
+using ClickHouse.Software.ClickHouse.Contracts;
 using System.Net;
 using System.Text;
-using IntoChat.ClickHouse.Internal;
+using ClickHouse.Software.ClickHouse.Internal;
 using IntoChat.Sdk.Data;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.ClickHouse.Specs;
+namespace ClickHouse.Software.ClickHouse.Specs;
 
 [Binding]
 public sealed class ClickHouseSqlSteps : IAsyncDisposable

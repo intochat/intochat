@@ -1,3 +1,4 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Rules;
@@ -5,7 +6,7 @@ using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Sdk.AI.Agents.Context;
 using IntoChat.Sdk.Sandbox;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Workspace;
 
 internal sealed record InoStopStatus(DateTimeOffset At, string Reason, bool CancelledFlows)
 {

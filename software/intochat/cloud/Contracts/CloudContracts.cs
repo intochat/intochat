@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Storage;
 using Orleans.Concurrency;
 
-namespace IntoChat.Cloud;
+namespace IntoChat.Software.Cloud.Contracts;
 
 public sealed class CloudOptions
 {

@@ -3,7 +3,7 @@ using IntoChat.Sdk.Tools.Agents.Tools;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Assistant.Internal.Tools;
+namespace IntoChat.Software.Assistant.Internal.Tools;
 
 [GenerateSerializer, Alias("assistant.tool-approval-policy-state")]
 internal sealed class ToolApprovalPolicyState

@@ -4,7 +4,7 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Friends;
 
 internal static class PersonActs
 {

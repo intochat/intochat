@@ -1,8 +1,9 @@
+using IntoChat.Software.Spaces.Contracts;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.Spaces.Internal;
+namespace IntoChat.Software.Spaces.Internal;
 
 internal sealed class SpaceInviteSigner
 {

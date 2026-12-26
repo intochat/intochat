@@ -1,10 +1,11 @@
-using IntoChat.AI.Voice;
-using IntoChat.AI.Calls.Domain;
+using IntoChat.Software.Calls.Infrastructure.Media;
+using IntoChat.Software.Calls.Infrastructure.Voice;
+using IntoChat.Software.Calls.Domain;
 using IntoChat.Sdk.AI.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure;
 
 internal sealed record ParticipantUtterance(
     string Speaker,

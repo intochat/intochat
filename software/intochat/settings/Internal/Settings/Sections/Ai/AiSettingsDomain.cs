@@ -1,9 +1,11 @@
+using IntoChat.Software.Settings.Internal.Settings.Sections.Connections;
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
 using IntoChat.Host.Machine;
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
-using IntoChat.Apps.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 using IntoChat.Host.Configuration;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Clients;
@@ -20,7 +22,7 @@ using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Ai;
 
 internal sealed partial class ModelsSettingsDomain(
     MachineId? machineId = null,

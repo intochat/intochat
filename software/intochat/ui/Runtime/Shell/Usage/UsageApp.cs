@@ -18,7 +18,7 @@ using Orleans;
 using Orleans.Runtime;
 using static IntoChat.Sdk.UI.Kit.Kit;
 
-namespace IntoChat.Apps.Usage;
+namespace IntoChat.Software.UI.Runtime.Shell.Usage;
 
 [Signal("usage.open")]
 public sealed partial record UsageOpen : Signal;

@@ -1,10 +1,13 @@
-using IntoChat.Orleans;
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
+using Microsoft.Software.Orleans;
 using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-namespace IntoChat.Orleans.Specs;
+namespace Microsoft.Software.Orleans.Specs;
 
 public sealed class OrleansStorageProviderFacts
 {

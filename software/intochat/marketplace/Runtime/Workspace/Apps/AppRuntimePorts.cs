@@ -1,5 +1,16 @@
 using IntoChat.Access;
-using IntoChat.Apps;
+using IntoChat.Software.Marketplace.Contracts.Marketplace;
+using IntoChat.Software.Marketplace.Contracts.Skills;
+using IntoChat.Software.Marketplace.Runtime.Workspace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Brain;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Friends;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Sharing;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell;
+using IntoChat.Software.Marketplace.Runtime.Workspace.System;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
@@ -20,7 +31,7 @@ using IntoChat.Sdk.UI.Host;
 using IntoChat.Neurons;
 using Orleans;
 
-namespace IntoChat.Marketplace;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 internal sealed class AppRuntimePorts(
     IGrainFactory? grainFactory = null,

@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
-    <AssemblyName>IntoChat.Orleans</AssemblyName>
-    <RootNamespace>IntoChat.Orleans</RootNamespace>
-    <PackageId>IntoChat.Orleans</PackageId>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
   </PropertyGroup>
 

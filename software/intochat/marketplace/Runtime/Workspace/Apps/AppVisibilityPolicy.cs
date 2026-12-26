@@ -5,7 +5,7 @@ using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Host.Configuration;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 internal sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
 {

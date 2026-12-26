@@ -1,4 +1,4 @@
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Software.Settings.Internal.Settings.Contracts;
 
 public enum HostSystemUpdatePhase
 {

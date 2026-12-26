@@ -3,7 +3,7 @@ using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 
-namespace IntoChat.AI.Calls.Presentation;
+namespace IntoChat.Software.Calls.Presentation;
 
 internal static class CallTargetResolver
 {

@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Storage.Mesh;
 
-namespace IntoChat.Spaces;
+namespace IntoChat.Software.Spaces.Contracts;
 
 public enum SpaceChannelKind
 {

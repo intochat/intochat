@@ -1,9 +1,10 @@
+using IntoChat.Software.Gallery.Contracts;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Gallery;
+namespace IntoChat.Software.Gallery;
 
 public sealed class GalleryOptions
 {

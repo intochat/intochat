@@ -1,6 +1,6 @@
 using Orleans;
 
-namespace IntoChat.Calculator;
+namespace IntoChat.Software.Calculator.Contracts;
 
 [GenerateSerializer, Alias("intochat.calculator.entry")]
 public sealed record CalculationEntry(

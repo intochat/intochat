@@ -1,10 +1,11 @@
+using IntoChat.Software.Cloud.Contracts;
 using System.Text;
 using IntoChat.Sdk.Storage;
 using IntoChat.Testing;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Cloud.Specs;
+namespace IntoChat.Software.Cloud.Specs;
 
 [Binding]
 public sealed class CloudDriveSteps : IAsyncDisposable

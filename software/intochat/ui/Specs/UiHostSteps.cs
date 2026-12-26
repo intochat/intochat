@@ -8,7 +8,7 @@ using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.UI.Host.Specs;
+namespace IntoChat.Software.UI.Specs;
 
 [Binding]
 public sealed class UiHostSteps : IAsyncDisposable

@@ -1,3 +1,4 @@
+using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 using System.Globalization;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Sdk.AI;

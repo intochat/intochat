@@ -1,6 +1,6 @@
 using Orleans.Concurrency;
 
-namespace Zaneris.Passenger;
+namespace Zaneris.Software.Passenger.Contracts;
 
 public sealed class PassengerOptions
 {

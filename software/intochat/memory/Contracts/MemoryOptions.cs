@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Memory;
+namespace IntoChat.Software.Memory.Contracts;
 
 public sealed class MemoryOptions
 {

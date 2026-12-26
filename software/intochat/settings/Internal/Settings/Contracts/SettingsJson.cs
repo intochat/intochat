@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using IntoChat.Sdk.Memory;
 
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Software.Settings.Internal.Settings.Contracts;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(SettingsOpen))]

@@ -1,11 +1,12 @@
+using IntoChat.Software.Files.Contracts;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Storage.Confinement;
-using IntoChat.Files.Internal;
+using IntoChat.Software.Files.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Files;
+namespace IntoChat.Software.Files;
 
 [SoftwarePackage("intochat", ManifestName, "1.0.0")]
 public sealed class FilesSoftware : ISoftware<FilesOptions, FilesOptionsValidator>

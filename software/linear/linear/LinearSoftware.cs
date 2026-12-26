@@ -1,10 +1,11 @@
+using Linear.Software.Linear.Contracts;
 using IntoChat.Sdk.Connectors.Http;
-using IntoChat.Linear.Internal;
+using Linear.Software.Linear.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Linear;
+namespace Linear.Software.Linear;
 
 [SoftwarePackage("linear", "linear", "1.0.0")]
 public sealed class LinearSoftware : ISoftware<LinearOptions, LinearOptionsValidator>

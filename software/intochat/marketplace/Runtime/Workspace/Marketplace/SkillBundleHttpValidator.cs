@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Sandbox.Marketplace;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class SkillBundleHttpValidator
 {

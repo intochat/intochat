@@ -1,5 +1,5 @@
-using IntoChat.Chat;
 using IntoChat.Software.Chat;
+using IntoChat.Software.Chat.Contracts;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.Settings.Notifications;

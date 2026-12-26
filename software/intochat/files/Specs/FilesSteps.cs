@@ -1,3 +1,4 @@
+using IntoChat.Software.Files.Contracts;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Files.Specs;
+namespace IntoChat.Software.Files.Specs;
 
 [Binding]
 public sealed class FilesSteps : IAsyncDisposable

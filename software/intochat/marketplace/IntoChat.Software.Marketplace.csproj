@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
-    <AssemblyName>IntoChat.Marketplace</AssemblyName>
-    <RootNamespace>IntoChat.Marketplace</RootNamespace>
-    <PackageId>IntoChat.Marketplace</PackageId>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <DefaultItemExcludes>$(DefaultItemExcludes);Runtime\**\*.feature;Runtime\**\*.feature.cs</DefaultItemExcludes>
@@ -17,7 +14,6 @@
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
     <Using Include="IntoChat.Sdk.Cloud" />
-    <Using Include="IntoChat.Apps" />
     <Using Include="IntoChat.Sdk.Orleans" />
     <Using Include="IntoChat.Sdk.Identity.Access" />
     <Using Include="IntoChat.Sdk.UI" />
@@ -26,10 +22,6 @@
     <Using Include="IntoChat.Sdk.UI.Nodes" />
     <Using Include="IntoChat.Sdk.UI.Screens" />
     <Using Include="IntoChat.Sdk.UI.Host.Protocol.Screens" />
-    <Using Include="IntoChat.UI.Protocol" />
-    <Using Include="IntoChat.UI.Protocol.Screens" />
-    <Using Include="IntoChat.UI.Protocol.Views" />
-    <Using Include="IntoChat.UI.Protocol.WebBrowser" />
     <Using Include="IntoChat.Sdk.UI.Views" />
     <Using Include="Orleans.Serialization.WireProtocol.Field" Alias="Field" />
     <Using Include="System.Text.Json" />

@@ -131,7 +131,7 @@ void main() {
       expect(
         brain1Subs.any(
           (k) => k.endsWith(
-            ':IntoChat.Modules.Notifications.INotificationsInbox:inbox:NotificationSent',
+            ':notifications.inbox:inbox:NotificationSent',
           ),
         ),
         isTrue,
@@ -173,7 +173,7 @@ void main() {
       expect(
         brain2Subs.any(
           (k) => k.endsWith(
-            ':IntoChat.Modules.Notifications.INotificationsInbox:inbox:NotificationSent',
+            ':notifications.inbox:inbox:NotificationSent',
           ),
         ),
         isTrue,

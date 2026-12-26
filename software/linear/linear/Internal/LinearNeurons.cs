@@ -1,10 +1,11 @@
+using Linear.Software.Linear.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
-namespace IntoChat.Linear.Internal;
+namespace Linear.Software.Linear.Internal;
 
 [GenerateSerializer]
 internal sealed class LinearTeamState

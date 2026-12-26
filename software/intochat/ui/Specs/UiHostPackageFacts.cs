@@ -1,7 +1,7 @@
 using Xunit;
 using System.Reflection;
 
-namespace IntoChat.UI.Host.Specs;
+namespace IntoChat.Software.UI.Specs;
 
 public sealed class UiHostPackageFacts
 {

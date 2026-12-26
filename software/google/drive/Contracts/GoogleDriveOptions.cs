@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.GoogleDrive;
+namespace Google.Software.Drive.Contracts;
 
 public sealed class GoogleDriveOptions
 {

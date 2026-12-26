@@ -1,12 +1,12 @@
 using IntoChat.Sdk.Sandbox;
 using System.Collections.Concurrent;
-using IntoChat.Apps.Rules;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Sdk.Sandbox.Signals;
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 internal static class AppSignalDispatchBarrier
 {

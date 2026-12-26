@@ -1,5 +1,5 @@
 using IntoChat.Sdk.UI.Host.Protocol.Workspace;
-namespace IntoChat.UI.Protocol.Workspace;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Workspace;
 
 internal static class WorkspaceWindows
 {

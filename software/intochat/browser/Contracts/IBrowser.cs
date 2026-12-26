@@ -1,6 +1,6 @@
 using Orleans.Concurrency;
 
-namespace IntoChat.Browser;
+namespace IntoChat.Software.Browser.Contracts;
 
 [GenerateSerializer, Immutable, Alias("browser.search.hit")]
 public sealed record WebSearchHit(

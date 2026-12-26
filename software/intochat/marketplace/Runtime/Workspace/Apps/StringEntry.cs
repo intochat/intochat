@@ -1,6 +1,6 @@
 using Orleans;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 [GenerateSerializer, Alias("apps.string-entry")]
 public sealed record StringEntry(

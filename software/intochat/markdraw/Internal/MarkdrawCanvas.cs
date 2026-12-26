@@ -1,3 +1,4 @@
+using IntoChat.Software.Markdraw.Contracts;
 using IntoChat.Sdk.Storage;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
@@ -6,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Markdraw.Internal;
+namespace IntoChat.Software.Markdraw.Internal;
 
 [GenerateSerializer, Alias("intochat.markdraw.canvas-state")]
 internal sealed record MarkdrawCanvasState

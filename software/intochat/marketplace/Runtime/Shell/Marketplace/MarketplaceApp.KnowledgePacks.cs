@@ -11,7 +11,7 @@ using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.AI.Resonance;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Marketplace;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
 
 internal sealed partial class MarketplaceApp
 {

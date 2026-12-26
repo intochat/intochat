@@ -7,7 +7,7 @@ using IntoChat.Sdk.UI.Synapses;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using Orleans.Runtime;
 
-namespace IntoChat.Notes.Internal;
+namespace IntoChat.Software.Notes.Internal;
 
 [GenerateSerializer, Alias("notes.screen-state")]
 internal sealed class NotesScreenState

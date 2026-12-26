@@ -1,3 +1,5 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Screens;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Views;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI.Protocol;
 using IntoChat.Access;
@@ -22,7 +24,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 
 internal static partial class AppUiEndpoints
 {

@@ -1,18 +1,18 @@
-using IntoChat.AI.Media;
-using IntoChat.AI.Voice;
+using IntoChat.Software.Calls.Infrastructure.Wire;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using System.Buffers.Text;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Sdk.Connectors.Http;
-using IntoChat.AI.Calls.Application;
-using IntoChat.AI.Calls.Domain;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Domain;
 using IntoChat.Sdk.AI.Media;
 using IntoChat.Sdk.AI.Voice;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure;
 
 internal sealed partial class LiveKitMediaRoomAdapter(
     IConfiguration configuration,

@@ -1,3 +1,4 @@
+using IntoChat.Software.Assistant.Contracts;
 using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.ClientModel;
 using System.ClientModel.Primitives;
@@ -15,7 +16,7 @@ using Microsoft.Extensions.Options;
 using OllamaSharp;
 using OpenAI;
 
-namespace IntoChat.Assistant.Internal.Providers;
+namespace IntoChat.Software.Assistant.Internal.Providers;
 
 internal sealed class OpenRouterHttpClient(HttpClient http)
 {

@@ -1,6 +1,12 @@
-using IntoChat.Apps.Settings.Sections;
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Ai;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Appearance;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Apps;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Connections;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Devices;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Workspace;
 
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Software.Settings.Internal.Settings;
 
 internal static class SettingsSearchIndex
 {

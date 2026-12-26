@@ -7,7 +7,7 @@ using IntoChat.Sdk.Connectors.Connections;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 using Idn = IntoChat.Sdk.Identity;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class AppInstallerHelpers
 {

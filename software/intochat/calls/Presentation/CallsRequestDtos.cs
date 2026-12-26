@@ -1,4 +1,4 @@
-namespace IntoChat.AI.Calls.Presentation;
+namespace IntoChat.Software.Calls.Presentation;
 
 internal sealed record JoinCallRequest(
     string RoomId,

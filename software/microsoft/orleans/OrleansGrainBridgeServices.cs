@@ -1,3 +1,6 @@
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Sdk.Identity.Access;
@@ -7,7 +10,7 @@ using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Kernel;
 using IntoChat.Sdk.Sandbox;
 
-namespace IntoChat.Orleans;
+namespace Microsoft.Software.Orleans;
 
 internal sealed class OrleansGrainSignalSink(
     ISignalStream? signalStream = null,

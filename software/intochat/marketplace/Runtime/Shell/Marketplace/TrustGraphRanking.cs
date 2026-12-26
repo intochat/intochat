@@ -1,4 +1,4 @@
-namespace IntoChat.Graph;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
 
 internal readonly record struct TrustEdge(int SourceIndex, int TargetIndex, double Weight);
 

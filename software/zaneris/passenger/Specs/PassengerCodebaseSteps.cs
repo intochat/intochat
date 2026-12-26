@@ -1,8 +1,9 @@
+using Zaneris.Software.Passenger.Contracts;
 using IntoChat.Testing;
 using Reqnroll;
 using Xunit;
 
-namespace Zaneris.Passenger.Specs;
+namespace Zaneris.Software.Passenger.Specs;
 
 [Binding]
 public sealed class PassengerCodebaseSteps : IAsyncDisposable

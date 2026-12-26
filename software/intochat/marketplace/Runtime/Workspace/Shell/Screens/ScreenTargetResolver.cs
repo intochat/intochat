@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 using HostUnitAlias = IntoChat.Sdk.Sandbox.Primitives.UnitAlias;
 
-namespace IntoChat.UI.Protocol.Screens;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Screens;
 
 internal sealed partial class ScreenTargetResolver(
     INeuronProxies proxies,

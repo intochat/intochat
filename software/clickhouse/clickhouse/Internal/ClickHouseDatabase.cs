@@ -1,8 +1,9 @@
+using ClickHouse.Software.ClickHouse.Contracts;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Storage;
 using Orleans.Runtime;
 
-namespace IntoChat.ClickHouse.Internal;
+namespace ClickHouse.Software.ClickHouse.Internal;
 
 [GenerateSerializer]
 internal sealed class ClickHouseState

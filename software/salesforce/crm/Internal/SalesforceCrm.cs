@@ -1,10 +1,11 @@
+using Salesforce.Software.Crm.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
-namespace IntoChat.Salesforce.Internal;
+namespace Salesforce.Software.Crm.Internal;
 
 [GenerateSerializer]
 internal sealed class SalesforceState

@@ -3,7 +3,7 @@ using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Models;
 using static IntoChat.Sdk.UI.Kit.Kit;
 
-namespace IntoChat.Apps.Marketplace;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
 
 internal static class MarketplaceViewRenderer
 {

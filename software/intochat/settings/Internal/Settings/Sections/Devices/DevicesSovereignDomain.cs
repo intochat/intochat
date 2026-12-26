@@ -1,13 +1,14 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Sdk.Cloud.Mesh;
-using IntoChat.Apps.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 using IntoChat.Sdk.Cloud.Boot;
 using IntoChat.Host.Configuration;
 using IntoChat.Sdk.Identity.Devices;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Devices;
 
 internal sealed partial class DevicesSettingsDomain
 {

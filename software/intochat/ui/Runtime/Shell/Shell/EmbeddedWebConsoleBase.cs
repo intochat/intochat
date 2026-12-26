@@ -14,7 +14,7 @@ using IntoChat.Sdk.UI.Synapses;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using Orleans.Runtime;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.UI.Runtime.Shell.Shell;
 
 internal abstract class EmbeddedWebConsoleBase<TState> : Screen<TState>
     where TState : class, new()

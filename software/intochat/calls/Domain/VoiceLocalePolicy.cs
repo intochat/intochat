@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Settings;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Calls.Domain;
+namespace IntoChat.Software.Calls.Domain;
 
 internal readonly record struct VoiceLocalePolicy(string DisplayLanguage, string IsoCode)
 {

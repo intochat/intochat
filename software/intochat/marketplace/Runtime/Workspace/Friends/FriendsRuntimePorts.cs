@@ -16,7 +16,7 @@ using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Host;
 
-namespace IntoChat.Marketplace;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Friends;
 
 internal sealed class FriendsRuntimePorts(
     IBrainKeySigner? keySigner = null,

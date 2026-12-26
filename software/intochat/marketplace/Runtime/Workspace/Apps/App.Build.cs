@@ -1,11 +1,12 @@
+using PresentationCollaborator = IntoChat.Software.Marketplace.Runtime.Workspace.Apps.Presentation.AppPresentation;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps.Presentation;
 using IntoChat.Sdk.Sandbox.Apps;
-using IntoChat.Apps.Rules;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Sdk.Sandbox.Host;
 using IntoChat.Sdk.Sandbox.Install;
 using IntoChat.Sdk.UI.Synapses;
-using PresentationCollaborator = IntoChat.Apps.Presentations.AppPresentation;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 internal sealed partial class App
 {

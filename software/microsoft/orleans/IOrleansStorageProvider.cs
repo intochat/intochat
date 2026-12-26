@@ -1,8 +1,11 @@
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using IntoChat.Host.Configuration;
 using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.Orleans;
+namespace Microsoft.Software.Orleans;
 
 internal sealed class InMemoryOrleansStorageProvider : IOrleansStorageProvider
 {

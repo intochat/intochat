@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Storage;
 
-namespace IntoChat.Gallery;
+namespace IntoChat.Software.Gallery.Contracts;
 
 [GenerateSerializer, Immutable, Alias("gallery.media-item")]
 public sealed record GalleryMediaItem(

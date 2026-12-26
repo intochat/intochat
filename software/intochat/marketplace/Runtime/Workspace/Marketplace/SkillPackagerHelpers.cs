@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using IntoChat.Sdk.AI.Resonance;
 using IntoChat.Sdk.AI.Knowledge;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static partial class SkillPackagerHelpers
 {

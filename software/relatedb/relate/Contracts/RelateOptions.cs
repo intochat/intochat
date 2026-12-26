@@ -1,4 +1,4 @@
-namespace IntoChat.Relate;
+namespace RelateDb.Software.Relate.Contracts;
 
 public sealed class RelateOptions
 {

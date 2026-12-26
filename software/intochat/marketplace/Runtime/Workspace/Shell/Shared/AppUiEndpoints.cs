@@ -1,3 +1,5 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Screens;
 using IntoChat.Sdk.UI.Host.Protocol.Shared;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.Access;
@@ -23,7 +25,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using HostSafeRelativePath = IntoChat.Sdk.Storage.SafeRelativePath;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 
 internal static partial class AppUiEndpoints
 {

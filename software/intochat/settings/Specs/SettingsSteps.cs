@@ -15,7 +15,7 @@ using IntoChat.Sdk.Sandbox.Install;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Settings.Specs;
+namespace IntoChat.Software.Settings.Specs;
 
 [Binding]
 public sealed class SettingsSteps : IAsyncDisposable
