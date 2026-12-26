@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IntoChatOSSoftware>true</IntoChatOSSoftware>
+    <PackageId>IntoChat.GitHub</PackageId>
+    <Description>GitHub connector with stateful IGitHubRepo, IGitHubPullRequest, and IGitHubIssue neurons emitting reactive DGI signals.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="IntoChat.Contracts" />
+    <Using Include="IntoChat.Neurons" />
+    <Using Include="IntoChat.Software" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

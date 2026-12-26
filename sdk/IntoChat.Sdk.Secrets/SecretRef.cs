@@ -9,17 +9,18 @@ public enum SecretStatus
     Set = 1,
 }
 
+[GenerateSerializer]
 public sealed record SecretRef
 {
     public const string NamedPrefix = "named:";
 
-    [JsonPropertyName("reference")]
+    [Id(0), JsonPropertyName("reference")]
     public string Reference { get; init; } = "";
 
-    [JsonPropertyName("label")]
+    [Id(1), JsonPropertyName("label")]
     public string Label { get; init; } = "";
 
-    [JsonPropertyName("status")]
+    [Id(2), JsonPropertyName("status")]
     public SecretStatus Status { get; init; }
 
     [JsonIgnore]

@@ -20,6 +20,7 @@ public sealed record SecretHeaderBinding(string HeaderName, string SecretKey, st
     public static SecretHeaderBinding Bearer(string secretKey) => new("Authorization", secretKey, "Bearer");
     public static SecretHeaderBinding Header(string headerName, string secretKey) => new(headerName, secretKey);
     public static SecretHeaderBinding Slot(string secretKey) => new("X-IntoChat-Secret-Slot", secretKey);
+    public static SecretHeaderBinding DeviceLink(string slotName) => new("X-IntoChat-Device-Token", slotName);
 }
 
 internal sealed class SecretSlotAuthHandler(SecretHeaderBinding binding, ICallerAmbient? callerAmbient = null) : DelegatingHandler

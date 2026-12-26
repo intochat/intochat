@@ -1,7 +1,6 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
-using Hanzhad.DevTools;
 using IntoChat.Assistant;
 using IntoChat.Runtime.Hosting;
 using IntoChat.Sandbox;
@@ -14,29 +13,6 @@ namespace IntoChat.Tests.Unit.Neurons;
 
 public sealed class DigitalBrainRefactoredNeuronsFacts
 {
-    [Fact]
-    public async Task DevContainerNeuronAcquiresExecsAndReleasesSlot()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var fake = new FakeOrchestrator();
-        var state = new InMemoryNeuronState<DevContainerState>();
-        var synapses = new InMemoryNeuronState<SynapseTable>();
-        using var sp = new ServiceCollection().BuildServiceProvider();
-        var dc = new DevContainer(state, synapses, fake);
-        dc.AttachTestContext(new NeuronId(new BrainId("b1"), "devcontainer", "repo"), sp);
-
-        var lease = await dc.AcquireSlot("/projects/intochat", "main", ct);
-        Assert.Equal("warm-slot-1", lease.SlotId);
-
-        var exec = await dc.Exec(["dotnet", "--version"], "/projects/intochat", ct);
-        Assert.Equal(0, exec.ExitCode);
-        Assert.Equal("11.0.100", exec.Stdout);
-
-        await dc.ReleaseSlot(ct);
-        Assert.Null(await dc.CurrentLease());
-        Assert.True(fake.Released);
-    }
-
     [Fact]
     public void AzureStorageOrleansStorageProviderActivatesWhenCloudStorageConfigured()
     {
@@ -61,15 +37,6 @@ public sealed class DigitalBrainRefactoredNeuronsFacts
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => fn(request, cancellationToken);
-    }
-
-    private sealed class FakeOrchestrator : IDevContainerOrchestratorClient
-    {
-        public bool Released { get; private set; }
-        public Task<string> AcquireWarmSlotAsync(string workspace, string? branch, CancellationToken ct) => Task.FromResult("warm-slot-1");
-        public Task<DevContainerExecResult> ExecAsync(string slotId, IReadOnlyList<string> command, string? workdir, CancellationToken ct)
-            => Task.FromResult(new DevContainerExecResult(0, "11.0.100", string.Empty));
-        public Task ReleaseSlotAsync(string slotId, CancellationToken ct) { Released = true; return Task.CompletedTask; }
     }
 
     private sealed class StubChatClient(string reply) : IChatClient

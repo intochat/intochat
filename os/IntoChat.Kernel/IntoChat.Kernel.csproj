@@ -105,8 +105,7 @@
     <ProjectReference Include="../../software/intochat/knowledge/IntoChat.Knowledge.csproj" />
     <ProjectReference Include="../../software/intochat/assistant/IntoChat.Assistant.csproj" />
     <ProjectReference Include="../../software/qdrant/qdrant/IntoChat.Qdrant.csproj" />
-    <ProjectReference Include="../../software/hanzhad/devtools/Hanzhad.DevTools.Contracts/Hanzhad.DevTools.Contracts.csproj" />
-    <ProjectReference Include="../../software/hanzhad/devtools/Hanzhad.DevTools/Hanzhad.DevTools.csproj" />
+    <ProjectReference Include="../../software/hanzhad/devtools/Hanzhad.DevTools.csproj" />
     <ProjectReference Include="../../software/artcraft/suite/ArtCraft.Suite.Contracts/ArtCraft.Suite.Contracts.csproj" />
     <ProjectReference Include="../../software/artcraft/suite/ArtCraft.Suite/ArtCraft.Suite.csproj" />
     <ProjectReference Include="../../software/intochat/calculator/IntoChat.Calculator.csproj" />
@@ -117,15 +116,19 @@
     <ProjectReference Include="../../software/intochat/spaces/IntoChat.Spaces.csproj" />
     <ProjectReference Include="../../software/intochat/tasks/IntoChat.Tasks.csproj" />
     <ProjectReference Include="../../software/google/drive/IntoChat.GoogleDrive.csproj" />
-    <ProjectReference Include="../../software/zaneris/passenger/Zaneris.Passenger/Zaneris.Passenger.csproj" />
+    <ProjectReference Include="../../software/google/gmail/IntoChat.Gmail.csproj" />
+    <ProjectReference Include="../../software/1password/connect/IntoChat.OnePassword.csproj" />
+    <ProjectReference Include="../../software/vaultwarden/server/IntoChat.Vaultwarden.csproj" />
+    <ProjectReference Include="../../software/salesforce/crm/IntoChat.Salesforce.csproj" />
+    <ProjectReference Include="../../software/clickhouse/clickhouse/IntoChat.ClickHouse.csproj" />
+    <ProjectReference Include="../../software/zaneris/passenger/Zaneris.Passenger.csproj" />
     <ProjectReference Include="../../software/intochat/browser/IntoChat.Browser/IntoChat.Browser.csproj" />
     <ProjectReference Include="../../software/intochat/calls/IntoChat.Calls/IntoChat.Calls.csproj" />
-    <ProjectReference Include="../../software/intochat/cloud/IntoChat.Cloud.Connector/IntoChat.Cloud.Connector.csproj" />
+    <ProjectReference Include="../../software/intochat/cloud/IntoChat.Cloud.csproj" />
     <ProjectReference Include="../../software/intochat/mesh/IntoChat.Mesh.Contracts/IntoChat.Mesh.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/mesh/IntoChat.Mesh/IntoChat.Mesh.csproj" />
-    <ProjectReference Include="../../software/github/github/IntoChat.Connector.GitHub/IntoChat.Connector.GitHub.csproj" />
-    <ProjectReference Include="../../software/linear/linear/IntoChat.Connector.Linear.Contracts/IntoChat.Connector.Linear.Contracts.csproj" />
-    <ProjectReference Include="../../software/linear/linear/IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />
+    <ProjectReference Include="../../software/github/github/IntoChat.GitHub.csproj" />
+    <ProjectReference Include="../../software/linear/linear/IntoChat.Linear.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
