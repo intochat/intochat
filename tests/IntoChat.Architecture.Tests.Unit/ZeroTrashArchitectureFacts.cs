@@ -222,4 +222,51 @@ public sealed class ZeroTrashArchitectureFacts
 
         Assert.True(violations.Count == 0, "Shadow actor runtime types must not exist:\n" + string.Join('\n', violations));
     }
+
+    [Fact]
+    public void FlutterUiHasZeroMaterialCupertinoMixOrPartOfBloat()
+    {
+        var root = FindRepoRoot();
+        var pubspecPath = Path.Combine(root, "ui", "pubspec.yaml");
+        Assert.True(File.Exists(pubspecPath), "Missing ui/pubspec.yaml");
+        var pubspec = File.ReadAllText(pubspecPath);
+        Assert.Contains("uses-material-design: false", pubspec, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n  mix:", pubspec, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n  gpt_markdown:", pubspec, StringComparison.Ordinal);
+
+        var violations = new List<string>();
+        foreach (var sub in new[] { Path.Combine("ui", "lib"), Path.Combine("ui", "test") })
+        {
+            var dir = Path.Combine(root, sub);
+            if (!Directory.Exists(dir)) { continue; }
+            foreach (var file in Directory.EnumerateFiles(dir, "*.dart", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/src/generated/", StringComparison.OrdinalIgnoreCase)) { continue; }
+                var text = File.ReadAllText(file);
+                if (text.Contains("import 'package:flutter/material.dart'", StringComparison.Ordinal) ||
+                    text.Contains("import \"package:flutter/material.dart\"", StringComparison.Ordinal))
+                {
+                    violations.Add($"{rel}: forbidden package:flutter/material.dart import");
+                }
+                if (text.Contains("import 'package:flutter/cupertino.dart'", StringComparison.Ordinal) ||
+                    text.Contains("import \"package:flutter/cupertino.dart\"", StringComparison.Ordinal))
+                {
+                    violations.Add($"{rel}: forbidden package:flutter/cupertino.dart import");
+                }
+                if (text.Contains("import 'package:mix/", StringComparison.Ordinal) ||
+                    text.Contains("import \"package:mix/", StringComparison.Ordinal))
+                {
+                    violations.Add($"{rel}: forbidden package:mix/ import");
+                }
+                if (rel.StartsWith("ui/lib/", StringComparison.Ordinal) &&
+                    (text.StartsWith("part of ", StringComparison.Ordinal) || text.Contains("\npart of ", StringComparison.Ordinal)))
+                {
+                    violations.Add($"{rel}: forbidden part-of file shredding");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, "Flutter sovereign UI purity violations:\n" + string.Join('\n', violations));
+    }
 }

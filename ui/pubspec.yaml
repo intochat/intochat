@@ -16,11 +16,9 @@ dependencies:
   grpc: ^5.2.1
   protobuf: ^6.1.0
   fixnum: ^1.1.1
-  gpt_markdown: ^1.4.2
   flutter_svg: ^2.6.0
   record: ^7.1.1
   web_socket_channel: ^3.0.3
-  flutter_soloud: ^5.6.1
   flutter_webrtc: ^1.8.0
   livekit_client: ^2.16.0
   path_provider: ^2.1.7
@@ -30,7 +28,6 @@ dependencies:
   webview_windows: ^0.4.0
   lucide_icons_flutter: ^4.0.5
 
-  mix: ^2.5.0
   naked_ui: ^1.5.0
   lottie: ^3.8.2
   dotlottie_loader: ^0.0.6
@@ -46,11 +43,10 @@ dev_dependencies:
   stream_channel: ^2.1.4
   test: ^1.25.0
   protoc_plugin: ^25.0.0
-  widgetbook: ^3.11.0
 
   archive: any
 flutter:
-  uses-material-design: true
+  uses-material-design: false
   assets:
     - assets/brand/
     - assets/brands/
@@ -60,16 +56,10 @@ flutter:
     - assets/illustrations/
     - assets/lottie/
     - assets/lottie/mascots/ino/
-    - assets/lottie/mascots/sizzy/
-    - assets/lottie/mascots/yasya/
-    - assets/lottie/mascots/vex/
-    - assets/lottie/mascots/ember/
-    - assets/lottie/mascots/mochi/
-    - assets/lottie/mascots/nyx/
-    - assets/lottie/mascots/pip/
-    - assets/lottie/mascots/bramble/
-    - assets/lottie/mascots/kumo/
   fonts:
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Variable.ttf
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter-Regular.ttf

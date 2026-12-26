@@ -1,5 +1,8 @@
 {
-  "id": "microsoft/orleans",
+  "id": {
+    "owner": "microsoft",
+    "name": "orleans"
+  },
   "version": "1.0.0",
   "title": "Microsoft Orleans Runtime",
   "description": "Microsoft Orleans virtual actor silo hosting, grain storage, timers, reminders, and DigitalBrain runtime.",

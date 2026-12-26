@@ -1,0 +1,160 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+
+import '../design/ic_theme.dart';
+
+final class IcPanel extends StatelessWidget {
+  const IcPanel({
+    super.key,
+    required this.child,
+    this.title,
+    this.subtitle,
+    this.surface = 'elevated',
+    this.padding = 16,
+  });
+
+  final Widget child;
+  final String? title;
+  final String? subtitle;
+  final String surface;
+  final double padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IcTheme.of(context);
+    final bg = switch (surface.toLowerCase()) {
+      'recessed' => t.colors.recessed,
+      'subtle' => t.colors.canvas,
+      _ => t.colors.surface,
+    };
+    return Container(
+      padding: EdgeInsets.all(padding),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(t.radii.card),
+        border: Border.all(color: t.colors.border),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: t.space.p10,
+        children: [
+          if ((title != null && title!.isNotEmpty) ||
+              (subtitle != null && subtitle!.isNotEmpty))
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                if (title != null && title!.isNotEmpty)
+                  Text(title!, style: t.type.h3),
+                if (subtitle != null && subtitle!.isNotEmpty)
+                  Text(subtitle!, style: t.type.caption),
+              ],
+            ),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+final class IcSplitPane extends StatelessWidget {
+  const IcSplitPane({
+    super.key,
+    required this.leading,
+    required this.trailing,
+    this.ratio = 0.25,
+    this.leadingExtent = 260,
+    this.gap = 16,
+  });
+
+  final Widget leading;
+  final Widget trailing;
+  final double ratio;
+  final double leadingExtent;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (ctx, constraints) {
+        final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 960.0;
+        if (maxW < 560) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: gap,
+            children: [leading, trailing],
+          );
+        }
+        final computed = ratio > 0 && ratio < 1
+            ? (maxW * ratio).clamp(180.0, 360.0)
+            : leadingExtent.clamp(180.0, 360.0);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: gap,
+          children: [
+            SizedBox(width: computed, child: leading),
+            Expanded(child: trailing),
+          ],
+        );
+      },
+    );
+  }
+}
+
+final class IcGrid extends StatelessWidget {
+  const IcGrid({
+    super.key,
+    required this.columns,
+    required this.children,
+    this.gap = 12,
+  });
+
+  final int columns;
+  final List<Widget> children;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cols = math.max(1, columns);
+    return LayoutBuilder(
+      builder: (ctx, constraints) {
+        final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 800.0;
+        final effectiveCols = maxW < 520 ? 1 : cols;
+        final itemWidth = (maxW - gap * (effectiveCols - 1)) / effectiveCols;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final child in children)
+              SizedBox(width: math.max(0, itemWidth), child: child),
+          ],
+        );
+      },
+    );
+  }
+}
+
+final class IcDivider extends StatelessWidget {
+  const IcDivider({super.key, this.label});
+
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IcTheme.of(context);
+    if (label == null || label!.isEmpty) {
+      return Container(height: 1, color: t.colors.border);
+    }
+    return Row(
+      spacing: t.space.p10,
+      children: [
+        Expanded(child: Container(height: 1, color: t.colors.border)),
+        Text(label!, style: t.type.caption),
+        Expanded(child: Container(height: 1, color: t.colors.border)),
+      ],
+    );
+  }
+}

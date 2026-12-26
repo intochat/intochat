@@ -1,5 +1,8 @@
 {
-  "id": "intochat/calls",
+  "id": {
+    "owner": "intochat",
+    "name": "calls"
+  },
   "version": "1.0.0",
   "title": "IntoChat Calls",
   "description": "Audio/video rooms over IntoChat Cloud RTC, P2P Mesh, or optional LiveKit, emitting CallStarted, SpeechTranscribed, and CallEnded signals.",
