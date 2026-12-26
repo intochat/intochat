@@ -37,8 +37,8 @@ internal interface ICompiledTypeTable : IGrainWithStringKey
 }
 
 [GrainType("kernel.instances")]
-internal sealed class InstanceDirectoryGrain(
-    [PersistentState("instances", IntoChatOSNames.ClusterGrainStorage)] IPersistentState<InstanceDirectoryGrain.State> store,
+internal sealed class InstanceDirectory(
+    [PersistentState("instances", IntoChatOSNames.ClusterGrainStorage)] IPersistentState<InstanceDirectory.State> store,
     IOptions<InstanceDirectoryOptions> options,
     TimeProvider time) : Grain, IInstanceDirectory
 {
@@ -78,8 +78,8 @@ internal sealed class InstanceDirectoryGrain(
 }
 
 [GrainType("kernel.types")]
-internal sealed class InstanceTypesGrain(
-    [PersistentState("types", IntoChatOSNames.ClusterGrainStorage)] IPersistentState<InstanceTypesGrain.State> store) : Grain, IInstanceTypes
+internal sealed class InstanceTypes(
+    [PersistentState("types", IntoChatOSNames.ClusterGrainStorage)] IPersistentState<InstanceTypes.State> store) : Grain, IInstanceTypes
 {
     [GenerateSerializer, Alias("kernel.types.state")]
     public sealed class State
@@ -99,7 +99,7 @@ internal sealed class InstanceTypesGrain(
 
 [StatelessWorker]
 [GrainType("kernel.compiledtypes")]
-internal sealed class CompiledTypeTableGrain(ICompiledTypes compiled) : Grain, ICompiledTypeTable
+internal sealed class CompiledTypeTable(ICompiledTypes compiled) : Grain, ICompiledTypeTable
 {
     public Task<BrainType[]> List() => Task.FromResult(compiled.Addressed(contract => OsKernel.StillGrainType(GrainFactory, contract)));
 }
@@ -116,9 +116,9 @@ internal interface ITypeTable : IGrainWithStringKey
 }
 
 [GrainType("kernel.typetable")]
-internal sealed class TypeTableGrain(
+internal sealed class BrainTypeTable(
     ICompiledTypes compiled,
-    [PersistentState("features", IntoChatOSNames.ClusterGrainStorage)] IPersistentState<TypeTableGrain.State> store) : Grain, ITypeTable
+    [PersistentState("features", IntoChatOSNames.ClusterGrainStorage)] IPersistentState<BrainTypeTable.State> store) : Grain, ITypeTable
 {
     [GenerateSerializer, Alias("kernel.typetable.state")]
     public sealed class State

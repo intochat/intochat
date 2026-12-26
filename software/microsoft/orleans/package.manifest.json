@@ -1,0 +1,9 @@
+{
+  "id": "microsoft/orleans",
+  "version": "1.0.0",
+  "title": "Microsoft Orleans Runtime",
+  "description": "Microsoft Orleans virtual actor silo hosting, grain storage, timers, reminders, and DigitalBrain runtime.",
+  "category": "System",
+  "isolation": "HostTrusted",
+  "optionsSection": "IntoChatOS:Software:microsoft:orleans"
+}

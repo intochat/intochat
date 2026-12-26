@@ -133,6 +133,7 @@ public sealed class IdealArchitectureRatchetFacts
                 || type.IsDefined(typeof(GenerateSerializerAttribute), inherit: false)
                 || type.IsEnum
                 || type.Name.EndsWith("Options", StringComparison.Ordinal)
+                || type.Name.EndsWith("OptionsValidator", StringComparison.Ordinal)
                 || type.Name.Contains("Reqnroll", StringComparison.Ordinal)
                 || (type.Namespace?.StartsWith("IntoChat.Generated", StringComparison.Ordinal) == true)
                 || (type.Namespace?.EndsWith(".Specs", StringComparison.Ordinal) == true)

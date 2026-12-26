@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Microsoft.Software.Orleans;
 
 [Neuron("orleans.cluster", Stateless = true)]
-internal sealed class OrleansClusterNeuron(
+internal sealed class ClusterHealth(
     NeuronId id,
     IOptions<OrleansOptions> options,
     IGrainFactory? grains = null) : IOrleansCluster
