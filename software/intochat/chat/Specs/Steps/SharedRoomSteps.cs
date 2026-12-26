@@ -1,4 +1,5 @@
 using IntoChat.Capabilities.Identity;
+using IntoChat.Software.Chat.Contracts;
 using Reqnroll;
 using Xunit;
 

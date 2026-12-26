@@ -1,5 +1,4 @@
 using IntoChat.Sdk.Settings;
-using IntoChat.Settings;
 
 namespace IntoChat.Calculator.Internal;
 

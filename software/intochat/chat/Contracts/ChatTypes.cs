@@ -2,7 +2,7 @@ using IntoChat.AI.Models;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Sdk.AI;
 
-namespace IntoChat.Chat;
+namespace IntoChat.Software.Chat.Contracts;
 
 [GenerateSerializer, Alias("chat.room-participant")]
 public sealed record RoomParticipant(

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using IntoChat.Sdk.UI;
-using IntoChat.Settings;
+using IntoChat.Sdk.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

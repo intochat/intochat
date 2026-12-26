@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using IntoChat.Invocation;
 using IntoChat.Sdk.AI;
+using IntoChat.Software.Chat.Contracts;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 

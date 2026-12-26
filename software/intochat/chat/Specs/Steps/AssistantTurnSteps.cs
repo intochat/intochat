@@ -1,4 +1,5 @@
 using IntoChat.Sdk.AI;
+using IntoChat.Software.Chat.Contracts;
 using Reqnroll;
 using Xunit;
 

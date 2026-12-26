@@ -1,6 +1,7 @@
 using IntoChat.AI.Models;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Sdk.AI;
+using IntoChat.Software.Chat.Contracts;
 using Orleans.Concurrency;
 
 namespace IntoChat.Chat;

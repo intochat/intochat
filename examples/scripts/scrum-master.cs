@@ -1,6 +1,6 @@
 #:project ../../sdk/IntoChat.Client/IntoChat.Client.csproj
 #:project ../../sdk/IntoChat.Sdk.Data/IntoChat.Sdk.Data.csproj
-#:project ../../software/intochat/chat/IntoChat.Chat.csproj
+#:project ../../software/intochat/chat/IntoChat.Software.Chat.csproj
 #:project ../../sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj
 #:property PublishAot=false
 using System.Text;
