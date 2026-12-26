@@ -2,11 +2,13 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using IntoChat.Access;
-using IntoChat.Chat.Contracts;
+using IntoChat.Sdk.AI;
 using IntoChat.AI.Agents;
 using IntoChat.AI.Models;
 using IntoChat.Neurons;
 using IntoChat.UI;
+using SenderIdentity = IntoChat.Sdk.AI.SenderIdentity;
+using SenderKind = IntoChat.Sdk.AI.SenderKind;
 
 namespace IntoChat.Chat;
 

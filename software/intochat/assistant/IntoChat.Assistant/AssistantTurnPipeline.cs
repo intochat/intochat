@@ -1,13 +1,14 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
-using IntoChat.Chat.Contracts;
+using IntoChat.Sdk.AI;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Knowledge.Contracts;
 using IntoChat.AI.Agents;
 using IntoChat.AI.Memory;
 using IntoChat.AI.Resonance;
+using GiTurnReceipt = IntoChat.AI.Resonance.GiTurnReceipt;
 using IntoChat.Apps.Scripts;
 using IntoChat.Software;
 using Microsoft.Extensions.AI;
@@ -24,7 +25,7 @@ public sealed record ResonanceTurnRequest(
     IResonanceField? ResonanceField = null,
     IBrainMemory? BrainMemory = null,
     IntoChat.Sdk.Sandbox.ISoftwareHost? BehaviorHost = null,
-    IConversation? Conversation = null,
+    IAgentTurnSink? Conversation = null,
     IChatClient? ChatClient = null,
     ISoftwareContractDispatcher? ContractDispatcher = null,
     ISoftwareMcpToolProvider? McpTools = null);
@@ -122,7 +123,7 @@ public sealed class AssistantTurnPipeline
 
         if (request.Conversation is not null && fullReply.Length > 0)
         {
-            await request.Conversation.CompleteReplyAsync(replyId, cancellationToken).ConfigureAwait(false);
+            await request.Conversation.CompleteReplyAsync(replyId, ct: cancellationToken).ConfigureAwait(false);
         }
 
         var turnId = Guid.NewGuid().ToString("N");
@@ -190,7 +191,7 @@ public sealed class AssistantTurnPipeline
             replyText = sb.ToString();
             if (!string.IsNullOrWhiteSpace(replyText))
             {
-                await request.Conversation.CompleteReplyAsync(replyId, cancellationToken).ConfigureAwait(false);
+                await request.Conversation.CompleteReplyAsync(replyId, ct: cancellationToken).ConfigureAwait(false);
             }
         }
         else
@@ -213,7 +214,7 @@ public sealed class AssistantTurnPipeline
         {
             var replyId = await request.Conversation.BeginReplyAsync("assistant", ct: ct).ConfigureAwait(false);
             await request.Conversation.StreamDeltaAsync(replyId, replyText, ct).ConfigureAwait(false);
-            await request.Conversation.CompleteReplyAsync(replyId, ct).ConfigureAwait(false);
+            await request.Conversation.CompleteReplyAsync(replyId, ct: ct).ConfigureAwait(false);
         }
 
         return (replyText, modelId, usedFastPath, []);

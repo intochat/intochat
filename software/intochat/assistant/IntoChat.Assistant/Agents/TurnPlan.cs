@@ -1,4 +1,4 @@
-using IntoChat.Chat;
+using IntoChat.Sdk.AI;
 using IntoChat.AI.Inference;
 using IntoChat.AI.Models;
 using Microsoft.Extensions.AI;

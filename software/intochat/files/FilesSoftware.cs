@@ -1,0 +1,49 @@
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Files.Internal;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace IntoChat.Files;
+
+[SoftwarePackage("intochat", ManifestName, "1.0.0")]
+public sealed class FilesSoftware : ISoftware<FilesOptions, FilesOptionsValidator>
+{
+    public const string ManifestName = "files";
+
+    public static readonly SoftwareId PackageId = new("intochat", ManifestName);
+
+    static FilesSoftware()
+    {
+        HardDenyList.RegisterSegments(".intochat");
+    }
+
+    public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
+    {
+        Title = "IntoChat Files",
+        Description = "OS File Manager and confined LocalDiskStorage IStorage provider for IntoChat OS.",
+        Isolation = SoftwareIsolation.HostTrusted,
+        AllowOsNativeFallback = true,
+        SoftwareType = typeof(FilesSoftware),
+        NeuronTypes = [typeof(LocalDiskStorage), typeof(FilesExplorer), typeof(FilesScreen)],
+        ConfigureServicesAction = ConfigureServices,
+        ContractsAssembly = typeof(IFilesExplorer).Assembly,
+        Provides = [new CapabilityId("files", 1), new CapabilityId("storage.local-disk", 1)],
+        ProvidedCapabilities = ["files.browse", "files.copy", "storage.local-disk"],
+    };
+
+    public static void BindOptions(FilesOptions options, IConfigurationSection section)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(section);
+        section.Bind(options);
+    }
+
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        HardDenyList.RegisterSegments(".intochat");
+    }
+}

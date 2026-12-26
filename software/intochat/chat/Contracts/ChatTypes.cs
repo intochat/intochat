@@ -1,0 +1,105 @@
+using IntoChat.AI.Models;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.AI;
+
+namespace IntoChat.Chat;
+
+[GenerateSerializer, Alias("chat.room-participant")]
+public sealed record RoomParticipant(
+    [property: Id(0)] AccountId Account,
+    [property: Id(1)] BrainId Brain,
+    [property: Id(2)] string? DisplayName = null);
+
+[GenerateSerializer, Alias("chat.reaction")]
+public sealed record ChatReactionDto(
+    [property: Id(0)] string Emoji,
+    [property: Id(1)] string[] Accounts);
+
+[GenerateSerializer, Alias("chat.card-state")]
+public sealed record ChatCardStateDto(
+    [property: Id(0)] string CardId,
+    [property: Id(1)] string Kind,
+    [property: Id(2)] string Title,
+    [property: Id(3)] Dictionary<string, string> Fields,
+    [property: Id(4)] string Status = "Pending",
+    [property: Id(5)] DateTimeOffset? AnsweredAt = null);
+
+[GenerateSerializer, Alias("chat.message")]
+public sealed record ChatMessageDto(
+    [property: Id(0)] string EntryId,
+    [property: Id(1)] string Role,
+    [property: Id(2)] string AuthorId,
+    [property: Id(3)] string AuthorName,
+    [property: Id(4)] string Text,
+    [property: Id(5)] DateTimeOffset At,
+    [property: Id(6)] string? ClientMessageId = null,
+    [property: Id(7)] ChatReactionDto[]? Reactions = null,
+    [property: Id(8)] ChatCardStateDto[]? Cards = null,
+    [property: Id(9)] string[]? AttachmentPaths = null,
+    [property: Id(10)] string? ModelId = null,
+    [property: Id(11)] bool Edited = false,
+    [property: Id(12)] bool Deleted = false);
+
+[GenerateSerializer, Alias("chat.thread-summary")]
+public sealed record ChatThreadSummaryDto(
+    [property: Id(0)] string Id,
+    [property: Id(1)] string Title,
+    [property: Id(2)] ThreadKind Kind,
+    [property: Id(3)] ThreadTrustPosture TrustPosture,
+    [property: Id(4)] string LeadAgentHandle,
+    [property: Id(5)] string[] SpecialistHandles,
+    [property: Id(6)] RoomParticipant[] Participants,
+    [property: Id(7)] bool IncludeRoomOnlyIno,
+    [property: Id(8)] bool Pinned,
+    [property: Id(9)] bool Favourite,
+    [property: Id(10)] bool Archived,
+    [property: Id(11)] string? Folder,
+    [property: Id(12)] string? LastPreview,
+    [property: Id(13)] DateTimeOffset UpdatedAt,
+    [property: Id(14)] ModelId? ExplicitModel = null);
+
+[GenerateSerializer, Alias("chat.shelf-snapshot")]
+public sealed record ChatShelfSnapshotDto(
+    [property: Id(0)] ChatThreadSummaryDto[] Threads,
+    [property: Id(1)] long Revision);
+
+[GenerateSerializer, Alias("chat.thread-page")]
+public sealed record ChatThreadPageDto(
+    [property: Id(0)] string ThreadId,
+    [property: Id(1)] string Title,
+    [property: Id(2)] ThreadKind Kind,
+    [property: Id(3)] ThreadTrustPosture TrustPosture,
+    [property: Id(4)] ChatMessageDto[] Messages,
+    [property: Id(5)] long Revision,
+    [property: Id(6)] string? ActiveRunId = null,
+    [property: Id(7)] string? ActiveStreamBuffer = null);
+
+[GenerateSerializer, Alias("chat.send-message-request")]
+public sealed record SendMessageRequest(
+    [property: Id(0)] string Text,
+    [property: Id(1)] string? ClientMessageId = null,
+    [property: Id(2)] bool TriggerAssistant = true,
+    [property: Id(3)] string[]? MentionedHandles = null,
+    [property: Id(4)] string[]? AttachmentPaths = null);
+
+[GenerateSerializer, Alias("chat.post-message-command")]
+public sealed record PostMessageCommand(
+    [property: Id(0)] string Text,
+    [property: Id(1)] string? ClientMessageId = null,
+    [property: Id(2)] bool TriggerAssistant = true,
+    [property: Id(3)] string[]? MentionedHandles = null,
+    [property: Id(4)] string[]? AttachmentPaths = null,
+    [property: Id(5)] string? CallerAccount = null,
+    [property: Id(6)] string? CallerBrainId = null);
+
+[GenerateSerializer, Alias("chat.thread-meta-init")]
+public sealed record InitializeConversationCommand(
+    [property: Id(0)] string Title,
+    [property: Id(1)] ThreadKind Kind,
+    [property: Id(2)] ThreadTrustPosture TrustPosture,
+    [property: Id(3)] string OwnerBrainId,
+    [property: Id(4)] string LeadAgentHandle,
+    [property: Id(5)] string[] SpecialistHandles,
+    [property: Id(6)] RoomParticipant[] Participants,
+    [property: Id(7)] bool IncludeRoomOnlyIno,
+    [property: Id(8)] ModelId? ExplicitModel = null);

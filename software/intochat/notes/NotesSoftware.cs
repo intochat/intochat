@@ -1,0 +1,41 @@
+using IntoChat.Capabilities;
+using IntoChat.Notes.Internal;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace IntoChat.Notes;
+
+[SoftwarePackage("intochat", ManifestName, "1.0.0")]
+public sealed class NotesSoftware : ISoftware<NotesOptions, NotesOptionsValidator>
+{
+    public const string ManifestName = "notes";
+
+    public static readonly SoftwareId PackageId = new("intochat", ManifestName);
+
+    public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
+    {
+        Title = "IntoChat Notes",
+        Description = "Notes and ambient/meeting recorder with >=20s auto-memory indexing and <20s ephemeral dictation.",
+        Isolation = SoftwareIsolation.HostTrusted,
+        AllowOsNativeFallback = true,
+        SoftwareType = typeof(NotesSoftware),
+        NeuronTypes = [typeof(NotesRecorder), typeof(NotesScreen)],
+        ConfigureServicesAction = ConfigureServices,
+        ContractsAssembly = typeof(INotesRecorder).Assembly,
+        Provides = [new CapabilityId("notes", 1)],
+        ProvidedCapabilities = ["notes.record", "notes.dictate", "notes.upsert"],
+    };
+
+    public static void BindOptions(NotesOptions options, IConfigurationSection section)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(section);
+        section.Bind(options);
+    }
+
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+    }
+}

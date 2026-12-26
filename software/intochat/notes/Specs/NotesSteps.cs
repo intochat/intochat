@@ -1,0 +1,226 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using System.Text;
+using IntoChat.AI.Models;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Operations;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Memory;
+using IntoChat.Sdk.Storage;
+using IntoChat.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Reqnroll;
+using Xunit;
+
+namespace IntoChat.Notes.Specs;
+
+[Binding]
+public sealed class NotesSteps : IAsyncDisposable
+{
+    private SoftwareTestHarness<NotesSoftware>? _harness;
+    private ManualTimeProvider? _clock;
+    private InMemoryNotesStorage? _storage;
+    private RecordingOutcome? _lastOutcome;
+
+    private INotesRecorder Recorder => _harness!.Get<INotesRecorder>();
+
+    [When(@"""(.*)"" records a (\d+)-second (?:meeting|dictation) clip and stops recording")]
+    public async Task WhenRecordsClipAndStops(string user, int seconds)
+    {
+        _clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 26, 10, 0, 0, TimeSpan.Zero));
+        _storage = new InMemoryNotesStorage();
+
+        _harness = await SoftwareTestHarness<NotesSoftware>.StartAsync(
+            SoftwareRuntimeMode.OrleansTestCluster,
+            defaultBrain: user,
+            configureFakes: services =>
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(_clock);
+                services.AddSingleton<IStorageMounts>(new SingleMountStorageMounts(user, _storage));
+                services.AddSingleton<IAiAudio>(new FakeAiAudio("Discussed Q4 roadmap and agreed to ship Slice 3A."));
+                services.AddSingleton<IAiAsk>(new FakeAiAsk("# Q4 Roadmap\n- Ship Slice 3A"));
+            });
+
+        var recordingId = await Recorder.StartRecordingAsync();
+        await Recorder.AppendAudioAsync(recordingId, [1, 2, 3, 4]);
+        _clock.Advance(TimeSpan.FromSeconds(seconds));
+        _lastOutcome = await Recorder.StopRecordingAsync(recordingId);
+    }
+
+    [Then(@"raw audio and structured markdown are persisted in IntoChat\.Sdk\.Storage")]
+    public void ThenAudioAndMarkdownPersisted()
+    {
+        Assert.NotNull(_lastOutcome);
+        Assert.True(_lastOutcome!.IndexedToMemory);
+        Assert.NotNull(_lastOutcome.AudioRef);
+        Assert.NotNull(_lastOutcome.NoteRef);
+
+        Assert.True(_storage!.Files.ContainsKey($"notes/{_lastOutcome.RecordingId}.wav"));
+        Assert.True(_storage.Files.ContainsKey($"notes/{_lastOutcome.RecordingId}.md"));
+    }
+
+    [Then(@"an ""(.*)"" signal is emitted with source ""(.*)"" and both StorageRefs")]
+    public async Task ThenEpisodeCapturedEmitted(string signalName, string expectedSource)
+    {
+        Assert.Equal("os.memory.episode-captured", signalName);
+        EpisodeCaptured? captured = null;
+        for (var i = 0; i < 50; i++)
+        {
+            captured = _harness!.EmittedSignals<EpisodeCaptured>().FirstOrDefault();
+            if (captured is not null)
+            {
+                break;
+            }
+
+            await Task.Delay(20);
+        }
+
+        Assert.NotNull(captured);
+        Assert.Equal(expectedSource, captured!.SourceSoftware);
+        Assert.Equal(2, captured.GroundingRefs.Length);
+        Assert.Contains(captured.GroundingRefs, r => r.Uri.Value == _lastOutcome!.AudioRef!.Uri.Value);
+        Assert.Contains(captured.GroundingRefs, r => r.Uri.Value == _lastOutcome!.NoteRef!.Uri.Value);
+    }
+
+    [Then(@"a ""(.*)"" signal is emitted with the transcribed text")]
+    public async Task ThenDictationCompletedEmitted(string signalName)
+    {
+        Assert.Equal("notes.dictation.completed", signalName);
+        Assert.NotNull(_lastOutcome);
+        Assert.False(_lastOutcome!.IndexedToMemory);
+
+        DictationCompleted? dictation = null;
+        for (var i = 0; i < 50; i++)
+        {
+            dictation = _harness!.EmittedSignals<DictationCompleted>().FirstOrDefault();
+            if (dictation is not null)
+            {
+                break;
+            }
+
+            await Task.Delay(20);
+        }
+
+        Assert.NotNull(dictation);
+        Assert.Equal("Discussed Q4 roadmap and agreed to ship Slice 3A.", dictation!.Text);
+    }
+
+    [Then(@"(\d+) ""(.*)"" signals are emitted")]
+    public void ThenSignalCountIs(int expectedCount, string signalName)
+    {
+        Assert.Equal("os.memory.episode-captured", signalName);
+        var count = _harness!.EmittedSignals<EpisodeCaptured>().Count;
+        Assert.Equal(expectedCount, count);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_harness is not null)
+        {
+            await _harness.DisposeAsync();
+        }
+    }
+
+    private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset _now = start;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan delta) => _now += delta;
+    }
+
+    private sealed class FakeAiAudio(string text) : FakeNeuronBase, IAiAudio
+    {
+        public Task<AudioTranscription> TranscribeAsync(byte[] audioBytes, string contentType, string? language = null, CancellationToken ct = default)
+            => Task.FromResult(new AudioTranscription(text, "en", "whisper-fake"));
+
+        public Task<AudioSynthesis> SynthesizeAsync(string textToSpeak, string? voice = null, CancellationToken ct = default)
+            => Task.FromResult(new AudioSynthesis(Encoding.UTF8.GetBytes(textToSpeak), "audio/wav", "tts-fake"));
+    }
+
+    private sealed class FakeAiAsk(string response) : FakeNeuronBase, IAiAsk
+    {
+        public Task<AiAskResult> AskAsync(
+            string systemPrompt,
+            string userPrompt,
+            ModelRole role = ModelRole.Chat,
+            ModelId? explicitModel = null,
+            string[]? toolSources = null,
+            CancellationToken ct = default)
+            => Task.FromResult(new AiAskResult(response, "fast-fake"));
+    }
+
+    private abstract class FakeNeuronBase : INeuron
+    {
+        public Task Fire(Impulse<Signal> impulse) => Task.CompletedTask;
+
+        public async IAsyncEnumerable<Impulse<Signal>> Propagate(
+            Impulse<Signal> impulse,
+            [EnumeratorCancellation] CancellationToken ct = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public Task Connect(SynapseEdge edge, CancellationToken ct = default) => Task.CompletedTask;
+        public Task Disconnect(SynapseId id, CancellationToken ct = default) => Task.CompletedTask;
+        public ValueTask<SynapseEdge[]> Synapses() => ValueTask.FromResult<SynapseEdge[]>([]);
+        public Task Reinforce(CauseId cause, Outcome outcome, CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    private sealed class SingleMountStorageMounts(string brain, IStorage storage) : IStorageMounts
+    {
+        public Task<IReadOnlyList<StorageMount>> ListAsync(BrainId brainId, CancellationToken ct = default)
+        {
+            var id = string.IsNullOrEmpty(brainId.Value) ? brain : brainId.Value;
+            IReadOnlyList<StorageMount> list = [new StorageMount($"{id}/local/default", "local", storage)];
+            return Task.FromResult(list);
+        }
+    }
+
+    private sealed class InMemoryNotesStorage : IStorage
+    {
+        public ConcurrentDictionary<string, byte[]> Files { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public Task<StorageDescriptor> Describe(CancellationToken ct = default)
+            => Task.FromResult(new StorageDescriptor("Local Disk", "local-disk", Quota.Unknown, ItemFlags.Read | ItemFlags.Write));
+
+        public Task<IReadOnlyList<Item>> Roots(CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<Item>>([]);
+
+        public Task<Page<Item>> List(ItemId folder, ListQuery query, CancellationToken ct = default)
+            => Task.FromResult(new Page<Item>([], null));
+
+        public Task<Item> Stat(ItemId id, CancellationToken ct = default)
+            => Task.FromResult(new Item(id, id.Value, ItemKind.File, 0, null, ItemFlags.Read));
+
+        public Task<Content> Read(ItemId id, ByteRange? range, CancellationToken ct = default)
+        {
+            var bytes = Files.TryGetValue(id.Value.TrimStart('/'), out var found) ? found : [];
+            return Task.FromResult(new Content(bytes, "application/octet-stream", bytes.LongLength));
+        }
+
+        public Task<OperationId> Write(WritePlan plan, CancellationToken ct = default)
+        {
+            var folder = (plan.TargetFolder?.Value ?? string.Empty).Trim('/');
+            var key = string.IsNullOrEmpty(folder) ? plan.Name! : $"{folder}/{plan.Name}";
+            Files[key] = (plan.Inline ?? ReadOnlyMemory<byte>.Empty).ToArray();
+            return Task.FromResult(new OperationId($"op-{Guid.NewGuid():N}"));
+        }
+
+        public Task<Page<Item>> Search(SearchQuery query, CancellationToken ct = default)
+            => Task.FromResult(new Page<Item>([], null));
+
+        public Task<IReadOnlyList<Item>> Ancestors(ItemId id, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<Item>>([]);
+
+        public Task<StorageReadStream> OpenRead(ItemId item, ByteRange? range, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<StorageWriteStream> OpenWrite(WritePlan plan, CancellationToken ct = default)
+            => throw new NotSupportedException();
+    }
+}

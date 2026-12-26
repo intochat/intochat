@@ -6,7 +6,6 @@
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" />
     <ProjectReference Include="../IntoChat.Assistant/IntoChat.Assistant.csproj" />
     <ProjectReference Include="../IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj" />
-    <ProjectReference Include="../../chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
     <ProjectReference Include="../../knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />

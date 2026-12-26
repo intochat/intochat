@@ -1,4 +1,4 @@
-using IntoChat.Chat;
+using IntoChat.Sdk.AI;
 
 namespace IntoChat.AI.Attachments;
 

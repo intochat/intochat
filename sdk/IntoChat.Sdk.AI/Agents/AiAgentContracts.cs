@@ -1,8 +1,12 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using IntoChat.AI.Models;
 using IntoChat.Contracts;
 using Orleans.Concurrency;
 
-namespace IntoChat.Sdk.AI;
+namespace IntoChat.Sdk.AI
+{
 
 [GenerateSerializer, Immutable, Alias("os.ai.ui-card-payload")]
 public sealed record UiCardPayload(
@@ -54,6 +58,10 @@ public sealed record AgentTurnAuthority(
     [property: Id(1)] string MemoryScopeKey,
     [property: Id(2)] string? SharedRoomId = null)
 {
+    public bool AllowsOwnerMemory => IsOwnerTrusted;
+    public bool AllowsHostFilesystem => IsOwnerTrusted;
+    public bool AllowsOwnerSecrets => IsOwnerTrusted;
+
     public static AgentTurnAuthority OwnerTrusted(string scopeKey = "owner") => new(true, scopeKey);
 
     public static AgentTurnAuthority SharedRoomOnly(string roomId) => new(false, $"shared-room:{roomId}", roomId);
@@ -70,3 +78,213 @@ public sealed record AgentTurnRequested(
     [property: Id(6)] ModelRole Role = ModelRole.Chat,
     [property: Id(7)] ModelId? ExplicitModel = null,
     [property: Id(8)] string[]? AttachmentPaths = null) : Signal;
+
+[GenerateSerializer, Signal("os.ai.turn.cancelled")]
+public sealed record AgentTurnCancelled(
+    [property: Id(0)] string ConversationId,
+    [property: Id(1)] string RunId,
+    [property: Id(2)] NeuronId? ReplySink = null) : Signal;
+
+public enum SenderKind
+{
+    Human = 0,
+    Agent = 1,
+    System = 2,
+}
+
+[GenerateSerializer, Immutable, Alias("os.ai.sender-identity")]
+public sealed record SenderIdentity(
+    [property: Id(0)] string Id,
+    [property: Id(1)] string DisplayName,
+    [property: Id(2)] SenderKind Kind,
+    [property: Id(3)] bool RoomScoped = false,
+    [property: Id(4)] string? BrainId = null);
+
+[AttributeUsage(AttributeTargets.Interface | AttributeTargets.Method | AttributeTargets.Class, Inherited = false)]
+public sealed class RoomSafeAttribute : Attribute;
+
+public enum ThreadTrustPosture
+{
+    OwnerTrusted = 0,
+    CrossBrainShared = 1,
+}
+
+public enum ThreadKind
+{
+    DirectAssistant = 0,
+    SpecialistAssistant = 1,
+    AgentSquad = 2,
+    DirectFriendE2ee = 3,
+    SharedGroupRoomE2ee = 4,
+}
+
+[GenerateSerializer, Alias("os.ai.entry-id"), JsonConverter(typeof(EntryIdJsonConverter))]
+public readonly record struct EntryId([property: Id(0)] string Value)
+{
+    public override string ToString() => Value ?? string.Empty;
+}
+
+public sealed class EntryIdJsonConverter : JsonConverter<EntryId>
+{
+    public override EntryId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new(reader.GetString() ?? string.Empty);
+
+    public override void Write(Utf8JsonWriter writer, EntryId value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value ?? string.Empty);
+
+    public override EntryId ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new(reader.GetString() ?? string.Empty);
+
+    public override void WriteAsPropertyName(Utf8JsonWriter writer, EntryId value, JsonSerializerOptions options)
+        => writer.WritePropertyName(value.Value ?? string.Empty);
+}
+
+[GenerateSerializer, Alias("os.ai.attachment-ref")]
+public sealed record AttachmentRef(
+    [property: Id(0)] string Id,
+    [property: Id(1)] string Kind,
+    [property: Id(2)] string FileName,
+    [property: Id(3)] string MediaType,
+    [property: Id(4)] long SizeBytes,
+    [property: Id(5)] string Url,
+    [property: Id(6)] int? DurationMs = null,
+    [property: Id(7)] string? Transcript = null,
+    [property: Id(8)] string? Sha256 = null,
+    [property: Id(9), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BlobId = null,
+    [property: Id(10), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BlobSha256 = null,
+    [property: Id(11), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SenderBrainId = null);
+
+[GenerateSerializer, Alias("os.ai.call-transcript-line")]
+public sealed record CallTranscriptLineDto(
+    [property: Id(0)] string Speaker,
+    [property: Id(1)] string Text,
+    [property: Id(2)] DateTimeOffset? At = null,
+    [property: Id(3)] string? SpeakerId = null);
+
+[GenerateSerializer, Alias("os.ai.call-summary")]
+public sealed record CallSummaryDto(
+    [property: Id(0)] string RoomId,
+    [property: Id(1)] string Mode,
+    [property: Id(2)] int DurationSeconds,
+    [property: Id(3)] string[] Participants,
+    [property: Id(4)] string[] ToolsUsed,
+    [property: Id(5)] CallTranscriptLineDto[] Transcript,
+    [property: Id(6)] DateTimeOffset StartedAt,
+    [property: Id(7)] DateTimeOffset EndedAt);
+
+public static class ChatDefaults
+{
+    public const string ShelfNeuronType = "chat.shelf";
+    public const string ShelfDefaultKey = "default";
+    public const string ThreadNeuronType = "chat.conversation";
+    public const string ThreadKeyPrefix = "conversations/";
+    public const string MainThreadId = "main";
+    public const string AppName = "ino";
+    public const string DefaultAgentId = "ino";
+
+    public static NeuronId ShelfId(BrainId brain) => new(brain, ShelfNeuronType, ShelfDefaultKey);
+    public static NeuronId ShelfId(string brain) => new(new BrainId(brain), ShelfNeuronType, ShelfDefaultKey);
+    public static NeuronId ThreadId(BrainId brain, ConversationId id) => new(brain, ThreadNeuronType, KeyOf(id));
+    public static NeuronId ThreadId(BrainId brain, string threadId) => ThreadRef.Local(brain, threadId).ToNeuronId();
+    public static string KeyOf(ConversationId id) => ThreadKeyPrefix + id.Value;
+
+    public static string KeyOf(string threadId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(threadId);
+        var clean = threadId.Trim();
+        return clean.StartsWith(ThreadKeyPrefix, StringComparison.Ordinal) ? clean : ThreadKeyPrefix + clean;
+    }
+}
+
+[GenerateSerializer, Alias("os.ai.thread-ref")]
+public readonly record struct ThreadRef([property: Id(0)] BrainId Host, [property: Id(1)] string Key)
+{
+    public const string KeyPrefix = ChatDefaults.ThreadKeyPrefix;
+
+    public static ThreadRef From(NeuronId id) => new(id.Brain, id.Key);
+
+    public static ThreadRef Local(BrainId host, string threadId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(threadId);
+        var clean = threadId.Trim();
+        return new(host, clean.StartsWith(KeyPrefix, StringComparison.Ordinal) ? clean : KeyPrefix + clean);
+    }
+
+    public static bool TryParse(string? wire, out ThreadRef value)
+    {
+        value = default;
+        if (string.IsNullOrWhiteSpace(wire)) { return false; }
+        var trimmed = wire.Trim();
+        var bar = trimmed.IndexOf('|');
+        if (bar > 0)
+        {
+            var host = trimmed[..bar];
+            var key = trimmed[(bar + 1)..];
+            if (!BrainId.IsValid(host) || string.IsNullOrWhiteSpace(key)) { return false; }
+            value = new ThreadRef(new BrainId(host), key);
+            return true;
+        }
+        if (NeuronId.TryParse(trimmed, out var id)) { value = From(id); return true; }
+        return false;
+    }
+
+    public string ShortKey => Key.StartsWith(KeyPrefix, StringComparison.Ordinal) ? Key[KeyPrefix.Length..] : Key;
+
+    public NeuronId ToNeuronId() => new(Host, ChatDefaults.ThreadNeuronType, Key);
+
+    public string ToWire() => $"{Host.Value}|{Key}";
+}
+}
+
+namespace IntoChat
+{
+[GenerateSerializer, Alias("os.conversation-id")]
+public readonly partial record struct ConversationId
+{
+    [Id(0)]
+    public string Value { get; init; }
+
+    private ConversationId(string value) => Value = value;
+
+    public static ConversationId New() => new("c-" + Guid.NewGuid().ToString("N"));
+
+    public bool IsCanonical => IsCanonicalValue(Value);
+
+    public static bool IsCanonicalValue(string? value)
+        => !string.IsNullOrEmpty(value) && CanonicalPattern().IsMatch(value);
+
+    public static bool TryParse(string? value, out ConversationId id)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            id = default;
+            return false;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Contains('/', StringComparison.Ordinal)
+            || trimmed.Contains('\\', StringComparison.Ordinal)
+            || trimmed.Contains('\0', StringComparison.Ordinal))
+        {
+            id = default;
+            return false;
+        }
+
+        id = new ConversationId(trimmed);
+        return true;
+    }
+
+    public static ConversationId Parse(string value)
+        => TryParse(value, out var id)
+            ? id
+            : throw new ArgumentException($"Invalid conversation id '{value}'.", nameof(value));
+
+    public static ConversationId FromOrNew(string? value)
+        => TryParse(value, out var id) && id.IsCanonical ? id : New();
+
+    public override string ToString() => Value ?? string.Empty;
+
+    [System.Text.RegularExpressions.GeneratedRegex("^c-[0-9a-f]{32}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex CanonicalPattern();
+}
+}

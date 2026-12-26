@@ -76,7 +76,7 @@ internal sealed partial class LiveKitMediaRoomAdapter(
         var voiceAgentName = configuration["LiveKit:VoiceAgentName"];
         if (string.IsNullOrWhiteSpace(voiceAgentName))
         {
-            voiceAgentName = $"{IntoChat.Chat.Contracts.ChatDefaults.DefaultAgentId}-voice";
+            voiceAgentName = $"{IntoChat.Sdk.AI.ChatDefaults.DefaultAgentId}-voice";
         }
 
         var metadata = JsonSerializer.Serialize(

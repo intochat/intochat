@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Chat;
+using IntoChat.Sdk.AI;
 using IntoChat.Host.Brains;
 using IntoChat.AI.Calls.Application;
 using IntoChat.AI.Calls.Domain;
@@ -28,7 +28,7 @@ internal sealed class InoLiveKitSessionHost(
     object? surface = null,
     IVoiceActivityDetector? vad = null) : IInoCallAgentHost, IAsyncDisposable
 {
-    private string DefaultAgentId => IntoChat.Chat.Contracts.ChatDefaults.DefaultAgentId;
+    private string DefaultAgentId => ChatDefaults.DefaultAgentId;
     internal string EventTopic => $"{DefaultAgentId}.call.events";
     internal string ControlTopic => $"{DefaultAgentId}.call.control";
     internal string AgentIdentity => $"agent-{DefaultAgentId}";

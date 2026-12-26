@@ -56,10 +56,13 @@
     <Project Path="software/intochat/calls/IntoChat.Calls.Tests.Unit/IntoChat.Calls.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/chat/">
-    <Project Path="software/intochat/chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
-    <Project Path="software/intochat/chat/IntoChat.Chat/IntoChat.Chat.csproj" />
-    <Project Path="software/intochat/chat/IntoChat.Chat.Tests.Unit/IntoChat.Chat.Tests.Unit.csproj" />
-    <Project Path="software/intochat/chat/IntoChat.Chat.Tests.Integration/IntoChat.Chat.Tests.Integration.csproj" />
+    <Project Path="software/intochat/chat/IntoChat.Chat.csproj" />
+  </Folder>
+  <Folder Name="/software/files/">
+    <Project Path="software/intochat/files/IntoChat.Files.csproj" />
+  </Folder>
+  <Folder Name="/software/notes/">
+    <Project Path="software/intochat/notes/IntoChat.Notes.csproj" />
   </Folder>
   <Folder Name="/software/cloud/">
     <Project Path="software/intochat/cloud/IntoChat.Cloud.Connector.Contracts/IntoChat.Cloud.Connector.Contracts.csproj" />

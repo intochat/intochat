@@ -14,11 +14,11 @@ public sealed class SandboxBddVerifierFacts
         Directory.CreateDirectory(refDir);
         try
         {
-            var admittedDll = Path.Combine(AppContext.BaseDirectory, "IntoChat.Chat.Contracts.dll");
+            var admittedDll = Path.Combine(AppContext.BaseDirectory, "IntoChat.Chat.dll");
             Assert.True(File.Exists(admittedDll), $"Expected admitted contract assembly at '{admittedDll}'.");
 
-            var copiedRuntime = Path.Combine(tempDir, "IntoChat.Chat.Contracts.dll");
-            var copiedRef = Path.Combine(refDir, "IntoChat.Chat.Contracts.dll");
+            var copiedRuntime = Path.Combine(tempDir, "IntoChat.Chat.dll");
+            var copiedRef = Path.Combine(refDir, "IntoChat.Chat.dll");
             File.Copy(admittedDll, copiedRuntime);
             File.Copy(admittedDll, copiedRef);
 
