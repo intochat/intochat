@@ -22,7 +22,7 @@ internal sealed partial class StartCallHandler(
     IVoiceClients voiceClients,
     TalkTicketStore tickets,
     IConfiguration configuration,
-    ICallRoomRepository? rooms = null,
+    INeuronProxies? brains = null,
     IMediaRoomPort? mediaRoom = null,
     ICredentialResolver? credentials = null,
     ILogger<StartCallHandler>? logger = null,
@@ -99,14 +99,15 @@ internal sealed partial class StartCallHandler(
 
         var resolvedRoom = string.IsNullOrWhiteSpace(roomId) ? CallId.Mint().Value : roomId.Trim();
         var agentConversationId = isConversationHost ? conversationId : resolvedRoom;
-        if (rooms is not null)
+        if (brains is not null)
         {
-            var existing = await rooms.FindAsync(callHost, CallId.From(resolvedRoom), ct).ConfigureAwait(false);
+            var room = brains.Get<IntoChat.Software.Calls.Contracts.ICallRoom>(IntoChat.Software.Calls.Contracts.ICallRoom.IdOf(callHost, resolvedRoom));
+            var existing = await room.GetSnapshotAsync(ct).ConfigureAwait(false);
             if (existing is null || existing.HumanCount == 0)
             {
-                await rooms.ConfigureAsync(
-                    callHost, CallId.From(resolvedRoom), agentConversationId, includeIno,
-                    videoEnabled ? CallMedia.Video : CallMedia.Audio, ct).ConfigureAwait(false);
+                await room.ConfigureAsync(
+                    agentConversationId, includeIno,
+                    videoEnabled ? IntoChat.Software.Calls.Contracts.CallMediaKind.Video : IntoChat.Software.Calls.Contracts.CallMediaKind.Audio, ct).ConfigureAwait(false);
             }
         }
 

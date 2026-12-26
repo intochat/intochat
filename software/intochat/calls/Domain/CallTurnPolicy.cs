@@ -18,5 +18,5 @@ internal static class CallTurnPolicy
     }
 
     public static bool Addressed(string agentHandle, string? text)
-        => CallRoom.MatchesWakeAddress(text, agentHandle);
+        => CallRoomModel.MatchesWakeAddress(text, agentHandle);
 }

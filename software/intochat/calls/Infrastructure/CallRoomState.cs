@@ -5,13 +5,13 @@ namespace IntoChat.Software.Calls.Infrastructure;
 
 internal static class CallRoomState
 {
-    public static CallRoom FromState(
+    public static CallRoomModel FromState(
         CallRoomPersistedState state,
         string neuronKey,
         string hostBrain,
         string? fallbackConversationId = null)
     {
-        var room = new CallRoom(
+        var room = new CallRoomModel(
             CallId.From(string.IsNullOrWhiteSpace(state.RoomId) ? neuronKey : state.RoomId),
             !string.IsNullOrWhiteSpace(state.ConversationId) ? state.ConversationId : fallbackConversationId ?? "main",
             state.Media == CallMediaKind.Video ? CallMedia.Video : CallMedia.Audio,
@@ -22,7 +22,7 @@ internal static class CallRoomState
         return room;
     }
 
-    private static void RestoreParticipantsAndInvites(CallRoom room, CallRoomPersistedState state)
+    private static void RestoreParticipantsAndInvites(CallRoomModel room, CallRoomPersistedState state)
     {
         foreach (var attendee in state.Attendees)
         {
@@ -43,7 +43,7 @@ internal static class CallRoomState
         foreach (var invite in state.Invites) { room.IssueInvite(invite.Code, invite.ExpiresAtUtc); }
     }
 
-    public static CallRoomPersistedState Persist(CallRoom room)
+    public static CallRoomPersistedState Persist(CallRoomModel room)
     {
         ArgumentNullException.ThrowIfNull(room);
         return new CallRoomPersistedState

@@ -62,13 +62,13 @@ internal static class CallInviteCode
     }
 }
 
-internal sealed class CallRoom
+internal sealed class CallRoomModel
 {
     private readonly Dictionary<ParticipantId, Participant> _participants = [];
     private readonly Dictionary<ParticipantId, Participant> _attendees = [];
     private readonly Dictionary<string, CallInvite> _invites = new(StringComparer.Ordinal);
 
-    public CallRoom(
+    public CallRoomModel(
         CallId id,
         string conversationId,
         CallMedia media = CallMedia.Audio,

@@ -21,7 +21,7 @@ internal sealed record CallArchiveState
 }
 
 [GrainType(ICallArchive.Type)]
-internal sealed class CallArchiveNeuron(
+internal sealed class CallArchive(
     [PersistentState("call-archive", "brain-state")] IPersistentState<CallArchiveState> state)
     : Neuron<CallArchiveState>(state), ICallArchive
 {
@@ -38,14 +38,14 @@ internal sealed class CallArchiveNeuron(
             .ToArray();
         if (nextShares.Length > ICallArchive.MaxShares) { nextShares = nextShares[^ICallArchive.MaxShares..]; }
 
-        await Store(State with { Records = records, Shares = nextShares }).ConfigureAwait(true);
+        await Store(State with { Records = records, Shares = nextShares });
     }
 
     public async Task ImportAsync(CallRecordDto record, CancellationToken ct = default)
     {
         RequireSelf();
         ArgumentNullException.ThrowIfNull(record);
-        await Store(State with { Records = Upsert(State.Records, record) }).ConfigureAwait(true);
+        await Store(State with { Records = Upsert(State.Records, record) });
     }
 
     public Task<CallShareDto[]> PendingForAsync(BrainId participant, CancellationToken ct = default)
@@ -81,7 +81,7 @@ internal sealed class CallArchiveNeuron(
         }
 
         var next = State.Shares.Where(c => !string.Equals(c.ShareId, shareId, StringComparison.Ordinal)).ToArray();
-        await Store(State with { Shares = next }).ConfigureAwait(true);
+        await Store(State with { Shares = next });
     }
 
     public Task<CallArchiveItem[]> ListAsync(int take = 50, CancellationToken ct = default)

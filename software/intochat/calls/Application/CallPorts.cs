@@ -66,44 +66,6 @@ internal sealed record CallRoomStatus(
     bool VideoEnabled = false,
     string? HostBrain = null);
 
-internal interface ICallRoomRepository
-{
-    Task<CallRoomSnapshot?> FindAsync(CallId callId, CancellationToken ct);
-    Task<CallRoomSnapshot?> FindAsync(BrainId hostBrain, CallId callId, CancellationToken ct);
-    Task<CallRoomSnapshot?> FindByInviteCodeAsync(string inviteCode, DateTimeOffset nowUtc, CancellationToken ct);
-
-    Task<CallRoomSnapshot> ConfigureAsync(
-        BrainId hostBrain,
-        CallId callId,
-        string conversationId,
-        bool includeIno,
-        CallMedia media,
-        CancellationToken ct);
-
-    Task<(CallRoomSnapshot Room, bool WasEmpty)> JoinParticipantAsync(
-        BrainId hostBrain,
-        CallId callId,
-        string conversationId,
-        Participant participant,
-        bool? includeIno,
-        string? inviteCode,
-        CancellationToken ct);
-
-    Task LeaveParticipantAsync(BrainId hostBrain, CallId callId, ParticipantId participantId, CancellationToken ct);
-    Task<CallRoomSnapshot> IncludeInoAsync(BrainId hostBrain, CallId callId, CancellationToken ct);
-    Task MarkAgentDispatchedAsync(BrainId hostBrain, CallId callId, bool dispatched, string? error, CancellationToken ct);
-
-    Task<CallInvite> IssueInviteAsync(
-        BrainId hostBrain,
-        CallId callId,
-        string conversationId,
-        string code,
-        DateTimeOffset expiresAtUtc,
-        CancellationToken ct);
-
-    Task<CallTranscriptLine[]> ReadTranscriptAsync(BrainId hostBrain, CallId callId, CancellationToken ct);
-}
-
 internal enum CallTransportKind
 {
     MeshDirect,
