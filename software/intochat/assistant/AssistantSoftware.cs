@@ -2,6 +2,7 @@ using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Sdk.Tools.Agents;
 using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Software.Assistant.Internal;
+using IntoChat.Software.Assistant.Internal.Approvals;
 using IntoChat.Software.Assistant.Internal.Providers;
 using IntoChat.Software.Assistant.Internal.Tools;
 using IntoChat.Software.Assistant.Internal.Work;
@@ -35,7 +36,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(AssistantSoftware),
-        NeuronTypes = [typeof(Internal.Assistant), typeof(ModelCatalog), typeof(ToolApprovalPolicy), typeof(Orchestrator)],
+        NeuronTypes = [typeof(Internal.Assistant), typeof(ModelCatalog), typeof(ToolApprovalPolicy), typeof(Orchestrator), typeof(ToolApprovals)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IAiAsk).Assembly,
         Provides = [new CapabilityId("assistant", 1)],

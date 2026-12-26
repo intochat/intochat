@@ -1,12 +1,12 @@
 using IntoChat.Software.Marketplace.Runtime.Shell;
+using IntoChat.Software.Marketplace.Runtime.Software;
 using IntoChat.Software.Marketplace.Runtime.Workspace;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
-using IntoChat.Software.Marketplace.Runtime.Workspace.Friends;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Scripts;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Sharing;
-using IntoChat.Software.Marketplace.Runtime.Workspace.Shell;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -50,8 +50,12 @@ public sealed class MarketplacePackage : ISoftware
         NeuronTypes =
         [
             typeof(MarketplaceCatalog),
-            typeof(InstalledAppsNeuron),
+            typeof(InstalledAppCatalog),
+            typeof(AppStore),
             typeof(App),
+            typeof(SoftwareOverrides),
+            typeof(BrainSoftwareDirectory),
+            typeof(ScriptCursor),
         ],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IApp).Assembly,
@@ -93,31 +97,15 @@ public sealed class MarketplacePackage : ISoftware
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
         services.TryAddSingleton<ISandboxSignalForwarder>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
         services.TryAddSingleton<AppRuntimePorts>();
-        services.TryAddSingleton<FriendsRuntimePorts>();
         services.TryAddSingleton<AppInstallerPorts>();
         services.TryAddSingleton<MarketplaceView>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();
         services.TryAddSingleton<AppInstaller>();
 
         services.TryAddSingleton<IBrainOwners, IdentityBrainOwners>();
-        services.TryAddSingleton<FriendsFriendCheck>();
-        services.TryAddSingleton<IFriendCheck>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
-        services.TryAddSingleton<IFriendPeerDirectory>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
-
-        if (SoftwareConfiguration.IsEnabled(configuration, "intochat", "ui"))
-        {
-            ShellHosting.ConfigureServices(services, configuration);
-        }
 
         services.AddNeuronProxies();
-        _ = services.AddModuleEndpoints(endpoints =>
-        {
-            AppsEndpoints.Map(endpoints);
-            if (SoftwareConfiguration.IsEnabled(configuration, "intochat", "ui"))
-            {
-                ShellHosting.MapEndpoints(endpoints);
-            }
-        });
+        _ = services.AddModuleEndpoints(AppsEndpoints.Map);
     }
 }
 

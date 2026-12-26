@@ -1,0 +1,47 @@
+using System.Text.Json.Serialization;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host.Protocol;
+using IntoChat.Sdk.UI.Host.Protocol.Shared;
+using IntoChat.Sdk.UI.Host.Protocol.WebBrowser;
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Software.UI.Internal.Shell.Shared;
+using IntoChat.Software.UI.Internal.Shell.Workspace;
+
+namespace IntoChat.Software.UI.Internal.Shell;
+
+[JsonSourceGenerationOptions(
+    JsonSerializerDefaults.Web,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    MaxDepth = 128)]
+[JsonSerializable(typeof(ConnectResponse))]
+[JsonSerializable(typeof(ActDeliveredResponse))]
+[JsonSerializable(typeof(SpecialistOpenPayload))]
+[JsonSerializable(typeof(UiErrorResponse))]
+[JsonSerializable(typeof(UnitViewportResponse))]
+[JsonSerializable(typeof(EmptyViewportResponse))]
+[JsonSerializable(typeof(TargetedViewportResponse))]
+[JsonSerializable(typeof(AppUiEndpoints.ActRequest))]
+[JsonSerializable(typeof(AppUiEndpoints.RequestBody))]
+[JsonSerializable(typeof(AppUiEndpoints.UiRequestAcceptedResponse))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(DesktopShellProjection))]
+[JsonSerializable(typeof(CompanionConfig))]
+[JsonSerializable(typeof(CompanionChanged))]
+[JsonSerializable(typeof(CompanionMascotRequest))]
+[JsonSerializable(typeof(CompanionEnabledRequest))]
+[JsonSerializable(typeof(EnclaveAttestationProofWire))]
+[JsonSerializable(typeof(ComputeSummaryResponse))]
+[JsonSerializable(typeof(PublishedView))]
+[JsonSerializable(typeof(View))]
+[JsonSerializable(typeof(WebBrowserView))]
+[JsonSerializable(typeof(WorkspaceCommandRequest))]
+[JsonSerializable(typeof(WorkspaceState))]
+[JsonSerializable(typeof(WorkspaceConflictResponse))]
+[JsonSerializable(typeof(ConfirmationEndpoints.ConfirmationAnswer))]
+[JsonSerializable(typeof(DeliveredResponse))]
+[JsonSerializable(typeof(WorkspaceEndpoints.NavigationCommand))]
+[JsonSerializable(typeof(WorkspaceEndpoints.NeuronCommand))]
+internal sealed partial class UiShellJsonContext : JsonSerializerContext;

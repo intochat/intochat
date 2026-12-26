@@ -29,4 +29,6 @@ namespace IntoChat.Software.Settings.Notifications;
 [JsonSerializable(typeof(IntoChat.Sdk.AI.ModelRole), TypeInfoPropertyName = "AiModelRole")]
 [JsonSerializable(typeof(IntoChat.Sdk.AI.Models.ModelRole), TypeInfoPropertyName = "CatalogModelRole")]
 [JsonSerializable(typeof(SettingsAppState))]
+[JsonSerializable(typeof(IntoChat.Sdk.Sandbox.Apps.CompanionConfig))]
+[JsonSerializable(typeof(IntoChat.Sdk.Sandbox.Apps.CompanionChanged))]
 internal sealed partial class InfrastructureJsonContext : JsonSerializerContext;
