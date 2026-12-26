@@ -20,11 +20,23 @@
     </AssemblyAttribute>
   </ItemGroup>
 
-  <PropertyGroup Condition="'$(IntoChatOSOnlyTier)' != '' And '$(IntoChatOSTestTier)' != '' And '$(IntoChatOSTestTier)' != '$(IntoChatOSOnlyTier)'">
+  <ItemGroup Condition="'$(IntoChatOSSoftware)' == 'true'">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>IntoChat.Software</_Parameter1>
+      <_Parameter2>true</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IntoChatOSSoftware)' == 'true' And '$(_IncludeSoftwareSpecs)' != 'true'">
+    <Compile Remove="Specs/**/*.cs;**/*.feature.cs" />
+    <None Remove="Specs/**" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(IntoChatOSOnlyTier)' != '' And '$(IntoChatOSTestTier)' != '' And '$(IntoChatOSTestTier)' != '$(IntoChatOSOnlyTier)' And '$(IntoChatOSSoftware)' != 'true'">
     <RunAnalyzers>false</RunAnalyzers>
     <OrleansGenerateCode>false</OrleansGenerateCode>
   </PropertyGroup>
-  <ItemGroup Condition="'$(IntoChatOSOnlyTier)' != '' And '$(IntoChatOSTestTier)' != '' And '$(IntoChatOSTestTier)' != '$(IntoChatOSOnlyTier)'">
+  <ItemGroup Condition="'$(IntoChatOSOnlyTier)' != '' And '$(IntoChatOSTestTier)' != '' And '$(IntoChatOSTestTier)' != '$(IntoChatOSOnlyTier)' And '$(IntoChatOSSoftware)' != 'true'">
     <Compile Remove="*.cs;**/*.cs" />
     <ProjectReference Remove="@(ProjectReference)" />
   </ItemGroup>

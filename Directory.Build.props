@@ -109,6 +109,45 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <!-- Single-.csproj software packages with colocated Reqnroll Specs/ -->
+  <PropertyGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/software/')) And !$(MSBuildProjectName.EndsWith('.Contracts')) And !$(MSBuildProjectName.Contains('.Tests')) And Exists('$(MSBuildProjectDirectory)/Specs')">
+    <IntoChatOSSoftware>true</IntoChatOSSoftware>
+    <IntoChatOSContractsHost>true</IntoChatOSContractsHost>
+    <IsAotCompatible>true</IsAotCompatible>
+    <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <_IncludeSoftwareSpecs Condition="'$(IntoChatOSAot)' != 'true' And '$(PublishAot)' != 'true' And '$(IntoChatOSProductionOnly)' != 'true'">true</_IncludeSoftwareSpecs>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(IntoChatOSSoftware)' == 'true' And '$(_IncludeSoftwareSpecs)' == 'true'">
+    <OutputType>Exe</OutputType>
+    <IntoChatOSTestTier>Software</IntoChatOSTestTier>
+    <IsTestProject>true</IsTestProject>
+    <IsTestingPlatformApplication>true</IsTestingPlatformApplication>
+    <IsTestProject Condition="'$(IntoChatOSOnlyTier)' != '' And '$(IntoChatOSOnlyTier)' != 'Software'">false</IsTestProject>
+    <IsTestingPlatformApplication Condition="'$(IntoChatOSOnlyTier)' != '' And '$(IntoChatOSOnlyTier)' != 'Software'">false</IsTestingPlatformApplication>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+    <DisableMSBuildAssemblyCopyCheck>true</DisableMSBuildAssemblyCopyCheck>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IntoChatOSSoftware)' == 'true' And '$(_IncludeSoftwareSpecs)' == 'true'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)sdk/IntoChat.Testing/IntoChat.Testing.csproj" PrivateAssets="all" />
+    <PackageReference Include="xunit.v3.mtp-v2" PrivateAssets="all" />
+    <PackageReference Include="Reqnroll.xunit.v3" PrivateAssets="all" />
+    <None Include="$(MSBuildThisFileDirectory)eng/testconfig.json"
+          Condition="!Exists('$(MSBuildProjectDirectory)/testconfig.json')"
+          Link="$(AssemblyName).testconfig.json"
+          TargetPath="$(AssemblyName).testconfig.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <AssemblyAttribute Include="Xunit.TraitAttribute">
+      <_Parameter1>Tier</_Parameter1>
+      <_Parameter2>Software</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <!-- Framework projects keep their own analyzer level and suppressions without changing either side's settings. -->
   <PropertyGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/'))">
     <AnalysisLevel>latest-recommended</AnalysisLevel>

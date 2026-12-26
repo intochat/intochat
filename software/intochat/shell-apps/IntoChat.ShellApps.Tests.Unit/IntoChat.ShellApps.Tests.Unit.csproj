@@ -8,7 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../browser/IntoChat.Browser/IntoChat.Browser.csproj" />
-    <ProjectReference Include="../../calculator/IntoChat.Calculator/IntoChat.Calculator.csproj" />
+    <ProjectReference Include="../../calculator/IntoChat.Calculator.csproj" />
     <ProjectReference Include="../../data-studio/IntoChat.DataStudio/IntoChat.DataStudio.csproj" />
     <ProjectReference Include="../../gallery/IntoChat.Gallery/IntoChat.Gallery.csproj" />
     <ProjectReference Include="../../markdraw/IntoChat.Markdraw/IntoChat.Markdraw.csproj" />

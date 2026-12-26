@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+
+import 'live_desktop_dock.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart' hide Focus;
@@ -13,14 +16,24 @@ import '../workspace/shell_activation_router.dart';
 import 'chat_first_shell.dart';
 
 class _LiveWindow {
-  _LiveWindow({required this.id, required this.appId, required this.title, required this.viewportUri, required this.rect});
+  _LiveWindow({
+    required this.id,
+    required this.appId,
+    required this.title,
+    required this.viewportUri,
+    required this.rect,
+  });
 
   final String id, appId, title, viewportUri;
   Rect rect;
   bool minimized = false, maximized = false;
 
   DesktopWindowProjection toProjection() => DesktopWindowProjection(
-    id: id, appId: appId, title: title, viewportUri: viewportUri, activeTabId: id,
+    id: id,
+    appId: appId,
+    title: title,
+    viewportUri: viewportUri,
+    activeTabId: id,
   );
 }
 
@@ -66,10 +79,15 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   @override
   void initState() {
     super.initState();
-    _windows.add(_LiveWindow(
-      id: 'win:ino', appId: 'ino', title: 'IntoChat',
-      viewportUri: 'local/apps/ino', rect: const Rect.fromLTWH(48, 36, 680, 520),
-    ));
+    _windows.add(
+      _LiveWindow(
+        id: 'win:ino',
+        appId: 'ino',
+        title: 'IntoChat',
+        viewportUri: 'local/apps/ino',
+        rect: const Rect.fromLTWH(48, 36, 680, 520),
+      ),
+    );
     _focusedId = 'win:ino';
     _delegate = DesktopActivationDelegate(
       findOpenWindow: (appId) => _findByApp(appId)?.toProjection(),
@@ -77,8 +95,10 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
       openApp: _openAppById,
       onShowDesktopCleared: () {},
       onWindowNavigated: ({windowId, appId}) {},
-      requestShellOperation: (app, op, input) async => await _session?.requestApp(app, op, input),
-      onChatNavigate: ({required mode, threadId, section}) => _focusById('win:ino'),
+      requestShellOperation: (app, op, input) async =>
+          await _session?.requestApp(app, op, input),
+      onChatNavigate: ({required mode, threadId, section}) =>
+          _focusById('win:ino'),
     );
     widget.activationRouter.attachDesktop(_delegate);
   }
@@ -116,7 +136,10 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
       id: 'win:$norm',
       appId: norm,
       title: formatAppTitle(norm),
-      viewportUri: AppSurfaceFactory.defaultViewportUriFor(norm, brainId: _brainId),
+      viewportUri: AppSurfaceFactory.defaultViewportUriFor(
+        norm,
+        brainId: _brainId,
+      ),
       rect: Rect.fromLTWH(84 + offset, 56 + offset, 640, 480),
     );
     if (!mounted) return;
@@ -145,7 +168,9 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     if (!mounted) return;
     setState(() {
       _windows.removeWhere((w) => w.id == id);
-      if (_focusedId == id) _focusedId = _windows.isNotEmpty ? _windows.last.id : null;
+      if (_focusedId == id) {
+        _focusedId = _windows.isNotEmpty ? _windows.last.id : null;
+      }
     });
   }
 
@@ -173,15 +198,24 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
       viewportUri: win.viewportUri,
       session: session,
       router: widget.activationRouter,
-      onLaunchApp: (appId, {openInput}) =>
-          unawaited(widget.activationRouter.launchOrFocusApp(appId, openInput: openInput)),
+      onLaunchApp: (appId, {openInput}) => unawaited(
+        widget.activationRouter.launchOrFocusApp(appId, openInput: openInput),
+      ),
       keyPrefix: 'live-desktop',
     );
   }
 
-  Widget _buildCard(_LiveWindow win, BrainSessionController session, UiColors c, UiTokens tokens, Size stage) {
+  Widget _buildCard(
+    _LiveWindow win,
+    BrainSessionController session,
+    UiColors c,
+    UiTokens tokens,
+    Size stage,
+  ) {
     final focused = _focusedId == win.id;
-    final rect = win.maximized ? Rect.fromLTWH(0, 0, stage.width, stage.height) : win.rect;
+    final rect = win.maximized
+        ? Rect.fromLTWH(0, 0, stage.width, stage.height)
+        : win.rect;
     return Positioned.fromRect(
       rect: rect,
       child: GestureDetector(
@@ -190,30 +224,30 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
           key: ValueKey('live-window:${win.id}'),
           decoration: BoxDecoration(
             color: c.surface,
-            borderRadius: BorderRadius.circular(win.maximized ? 0 : tokens.window),
+            borderRadius: BorderRadius.circular(
+              win.maximized ? 0 : tokens.window,
+            ),
             border: Border.all(
               color: focused ? c.accent : c.borderHairline,
-              width: focused ? tokens.windowFocusBorder : tokens.windowBlurBorder,
+              width: focused
+                  ? tokens.windowFocusBorder
+                  : tokens.windowBlurBorder,
             ),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
-              GestureDetector(
-                onPanUpdate: (d) { if (!win.maximized) setState(() => win.rect = win.rect.shift(d.delta)); },
-                child: Container(
-                  height: tokens.titleBarHeight,
-                  padding: EdgeInsets.symmetric(horizontal: tokens.p10),
-                  decoration: BoxDecoration(color: c.surfaceSunk, border: Border(bottom: BorderSide(color: c.borderHairline))),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(win.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: UiType.textStyle(12, weight: FontWeight.w600, color: c.textStrong))),
-                      _winBtn(LucideIcons.minus, () => setState(() => win.minimized = true), c),
-                      _winBtn(LucideIcons.square, () => setState(() => win.maximized = !win.maximized), c),
-                      _winBtn(LucideIcons.x, () => _closeWindow(win.id), c),
-                    ],
-                  ),
-                ),
+              LiveDesktopWindowTitleBar(
+                title: win.title,
+                onDrag: (d) {
+                  if (!win.maximized) {
+                    setState(() => win.rect = win.rect.shift(d.delta));
+                  }
+                },
+                onMinimize: () => setState(() => win.minimized = true),
+                onMaximize: () =>
+                    setState(() => win.maximized = !win.maximized),
+                onClose: () => _closeWindow(win.id),
               ),
               Expanded(child: _buildBody(win, session)),
             ],
@@ -223,70 +257,32 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     );
   }
 
-  Widget _winBtn(IconData icon, VoidCallback onTap, UiColors c) => InkWell(
-    onTap: onTap,
-    child: Padding(padding: const EdgeInsets.all(4), child: Icon(icon, size: 13, color: c.textMuted)),
-  );
-
-  Widget _buildFocusMode(BrainSessionController session, UiColors c, UiTokens tokens) {
-    final active = _windows.where((w) => w.id == _focusedId).firstOrNull ??
+  Widget _buildFocusMode(
+    BrainSessionController session,
+    UiColors c,
+    UiTokens tokens,
+  ) {
+    final active =
+        _windows.where((w) => w.id == _focusedId).firstOrNull ??
         (_windows.isNotEmpty ? _windows.last : null);
     return Column(
       children: [
-        Container(
-          key: const ValueKey('live-desktop-focus-bar'),
-          height: tokens.osBarHeight,
-          padding: EdgeInsets.symmetric(horizontal: tokens.p8),
-          decoration: BoxDecoration(color: c.surfaceSunk, border: Border(bottom: BorderSide(color: c.borderHairline))),
-          child: Row(
-            children: [
-              for (final w in _windows)
-                Padding(
-                  padding: EdgeInsets.only(right: tokens.p4),
-                  child: TextButton(
-                    onPressed: () => _focusById(w.id),
-                    child: Text(
-                      w.title,
-                      style: UiType.textStyle(12, weight: w.id == active?.id ? FontWeight.w600 : FontWeight.w500, color: w.id == active?.id ? c.accent : c.textMuted),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+        LiveDesktopFocusTabBar(
+          entries: [for (final w in _windows) (w.id, w.title)],
+          activeId: active?.id,
+          onFocus: _focusById,
         ),
-        Expanded(child: active == null ? const SizedBox.shrink() : _buildBody(active, session)),
+        Expanded(
+          child: active == null
+              ? const SizedBox.shrink()
+              : _buildBody(active, session),
+        ),
       ],
     );
   }
 
-  Widget _buildDock(UiColors c, UiTokens tokens) {
-    const items = [
-      ('ino', 'IntoChat', LucideIcons.messageSquare),
-      ('codebase', 'Codebase', LucideIcons.code2),
-      ('settings', 'Settings', LucideIcons.settings),
-    ];
-    return Container(
-      key: const ValueKey('live-desktop-dock'),
-      height: tokens.osDockSlot + tokens.p8,
-      padding: EdgeInsets.symmetric(horizontal: tokens.p12),
-      decoration: BoxDecoration(color: c.surfaceSunk, border: Border(top: BorderSide(color: c.borderHairline))),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          for (final (appId, label, icon) in items)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: tokens.p4),
-              child: TextButton.icon(
-                key: ValueKey('live-dock-$appId'),
-                onPressed: () => unawaited(_openAppById(appId)),
-                icon: Icon(icon, size: 15, color: c.textStrong),
-                label: Text(label, style: UiType.textStyle(12, color: c.textStrong)),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget _buildDock(UiColors c, UiTokens tokens) =>
+      LiveDesktopDock(onOpenApp: (appId) => unawaited(_openAppById(appId)));
 
   @override
   Widget build(BuildContext context) {
@@ -295,8 +291,13 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     final session = _session ?? BrainSessionScope.of(context);
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.backquote, alt: true): _cycleFocus,
-        SingleActivator(LogicalKeyboardKey.keyK, meta: _isMac, control: !_isMac): widget.onTogglePalette,
+        const SingleActivator(LogicalKeyboardKey.backquote, alt: true):
+            _cycleFocus,
+        SingleActivator(
+          LogicalKeyboardKey.keyK,
+          meta: _isMac,
+          control: !_isMac,
+        ): widget.onTogglePalette,
       },
       child: Focus(
         autofocus: true,
@@ -313,7 +314,14 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                           builder: (context, stage) => Stack(
                             children: [
                               for (final w in _windows)
-                                if (!w.minimized) _buildCard(w, session, c, tokens, stage.biggest),
+                                if (!w.minimized)
+                                  _buildCard(
+                                    w,
+                                    session,
+                                    c,
+                                    tokens,
+                                    stage.biggest,
+                                  ),
                             ],
                           ),
                         ),

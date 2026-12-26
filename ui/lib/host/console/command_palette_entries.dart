@@ -1,11 +1,7 @@
-﻿part of 'command_palette.dart';
+part of 'command_palette.dart';
 
 extension _CommandPaletteEntries on _CommandPaletteState {
-  static const _mascotSpecs = [
-    ('sizzy', 'Sizzy'),
-    ('yasya', 'Yasya'),
-    ('ino', 'Ino'),
-  ];
+  static const _mascots = ['Sizzy', 'Yasya', 'Ino'];
 
   static const _sectionOrder = {
     'Install': 0,
@@ -28,33 +24,29 @@ extension _CommandPaletteEntries on _CommandPaletteState {
         icon: LucideIcons.mic,
         action: () => widget.onStartVoiceRecord?.call(),
       ),
-      ..._mascotQuickCommands(),
+      for (final name in _mascots)
+        _quickEntry(
+          id: 'cmd:mascot:${name.toLowerCase()}',
+          label: 'Switch Mascot: $name',
+          kind: 'Companion',
+          detail: 'Switch active desktop companion',
+          icon: LucideIcons.sparkles,
+          action: () => widget.onSwitchMascot?.call(name.toLowerCase()),
+        ),
+      _quickEntry(
+        id: 'cmd:toggle-companion',
+        label: 'Toggle Floating Companion',
+        kind: 'Companion',
+        detail: 'Show or hide the floating mascot orb',
+        icon: LucideIcons.eye,
+        action: () => widget.onToggleCompanion?.call(),
+      ),
       ..._systemQuickCommands(),
     ];
     _cachedQuickCommands = built;
     _cachedQuickSearchKeys = [for (final e in built) _entrySearchKey(e)];
     return built;
   }
-
-  List<CommandPaletteEntry> _mascotQuickCommands() => [
-    for (final m in _mascotSpecs)
-      _quickEntry(
-        id: 'cmd:mascot:${m.$1}',
-        label: 'Switch Mascot: ${m.$2}',
-        kind: 'Companion',
-        detail: 'Switch active desktop companion',
-        icon: LucideIcons.sparkles,
-        action: () => widget.onSwitchMascot?.call(m.$1),
-      ),
-    _quickEntry(
-      id: 'cmd:toggle-companion',
-      label: 'Toggle Floating Companion',
-      kind: 'Companion',
-      detail: 'Show or hide the floating mascot orb',
-      icon: LucideIcons.eye,
-      action: () => widget.onToggleCompanion?.call(),
-    ),
-  ];
 
   List<CommandPaletteEntry> _systemQuickCommands() => [
     _quickEntry(
@@ -172,17 +164,25 @@ extension _CommandPaletteEntries on _CommandPaletteState {
     section: 'System',
     detail: 'Toggle dark / light theme',
     icon: widget.isDarkMode ? LucideIcons.sun : LucideIcons.moon,
-    onRun: () { widget.onToggleDarkMode?.call(); widget.onClose(); },
+    onRun: () {
+      widget.onToggleDarkMode?.call();
+      widget.onClose();
+    },
   );
 
   CommandPaletteEntry _motionToggleEntry() => CommandPaletteEntry(
     id: 'setting:motion',
-    label: widget.reducedMotion ? 'Disable Reduced Motion' : 'Enable Reduced Motion',
+    label: widget.reducedMotion
+        ? 'Disable Reduced Motion'
+        : 'Enable Reduced Motion',
     kind: 'Appearance',
     section: 'System',
     detail: 'Toggle motion and animations',
     icon: LucideIcons.sparkles,
-    onRun: () { widget.onToggleReducedMotion?.call(); widget.onClose(); },
+    onRun: () {
+      widget.onToggleReducedMotion?.call();
+      widget.onClose();
+    },
   );
 
   static int _compareApps(SmartAppTileSpec a, SmartAppTileSpec b) {
@@ -286,20 +286,33 @@ extension _CommandPaletteEntries on _CommandPaletteState {
     String query,
   ) {
     if (query.isEmpty) return entries;
-    final keys = searchKeys;
-    final out = <CommandPaletteEntry>[];
-    for (var i = 0; i < entries.length; i++) {
-      final key = keys != null && i < keys.length
-          ? keys[i]
-          : _entrySearchKey(entries[i]);
-      if (key.contains(query)) out.add(entries[i]);
-    }
-    return out;
+    return [
+      for (var i = 0; i < entries.length; i++)
+        if ((searchKeys != null && i < searchKeys.length
+                ? searchKeys[i]
+                : _entrySearchKey(entries[i]))
+            .contains(query))
+          entries[i],
+    ];
   }
 
   List<CommandPaletteEntry> _buildCalcEntries(String expr) {
     final result = evaluateConsoleExpression(expr);
-    if (result == null) return [_calcHintEntry(expr)];
+    if (result == null) {
+      return [
+        CommandPaletteEntry(
+          id: 'calc:hint',
+          label: expr.isEmpty
+              ? 'Type an expression, e.g. = 125 * 4.5'
+              : 'Invalid expression',
+          kind: 'Calculator',
+          section: 'Calculator',
+          detail: 'Supports +, -, *, /, %, and ( )',
+          icon: LucideIcons.calculator,
+          onRun: () {},
+        ),
+      ];
+    }
     final formatted = formatConsoleNumber(result);
     return [
       CommandPaletteEntry(
@@ -317,18 +330,6 @@ extension _CommandPaletteEntries on _CommandPaletteState {
       ),
     ];
   }
-
-  CommandPaletteEntry _calcHintEntry(String expr) => CommandPaletteEntry(
-    id: 'calc:hint',
-    label: expr.isEmpty
-        ? 'Type an expression, e.g. = 125 * 4.5'
-        : 'Invalid expression',
-    kind: 'Calculator',
-    section: 'Calculator',
-    detail: 'Supports +, -, *, /, %, and ( )',
-    icon: LucideIcons.calculator,
-    onRun: () {},
-  );
 
   CommandPaletteEntry _askInoEntry(String raw) => CommandPaletteEntry(
     id: 'ask-ino',

@@ -48,42 +48,48 @@ void main() {
 
     tearDown(() => session.dispose());
 
-    test('routes GridCraft, PhotoCraft, and Sculta to ArtCraftStudioSurface', () {
-      expect(
-        _buildFactorySurface(session, router, 'gridcraft'),
-        isA<ArtCraftStudioSurface>(),
-      );
-      expect(
-        _buildFactorySurface(session, router, 'artcraft:photocraft'),
-        isA<ArtCraftStudioSurface>(),
-      );
-      expect(
-        _buildFactorySurface(session, router, 'artcraft/sculta'),
-        isA<ArtCraftStudioSurface>(),
-      );
-      expect(isArtCraftApp('sculta'), isTrue);
-      expect(isArtCraftApp('artcraft/sculta'), isTrue);
-      expect(artCraftDefaultWebPorts['sculta'], 18099);
-    });
+    test(
+      'routes GridCraft, PhotoCraft, and Sculta to ArtCraftStudioSurface',
+      () {
+        expect(
+          _buildFactorySurface(session, router, 'gridcraft'),
+          isA<ArtCraftStudioSurface>(),
+        );
+        expect(
+          _buildFactorySurface(session, router, 'artcraft:photocraft'),
+          isA<ArtCraftStudioSurface>(),
+        );
+        expect(
+          _buildFactorySurface(session, router, 'artcraft/sculta'),
+          isA<ArtCraftStudioSurface>(),
+        );
+        expect(isArtCraftApp('sculta'), isTrue);
+        expect(isArtCraftApp('artcraft/sculta'), isTrue);
+        expect(artCraftDefaultWebPorts['sculta'], 18099);
+      },
+    );
 
-    test('routes Codebase, Files, MediaGallery, and Notes to native windows', () {
-      expect(
-        _buildFactorySurface(session, router, 'codebase'),
-        isA<CodebaseWorkspaceWindow>(),
-      );
-      expect(
-        _buildFactorySurface(session, router, 'files'),
-        isA<FilesWorkspaceWindow>(),
-      );
-      expect(
-        _buildFactorySurface(session, router, 'media-gallery'),
-        isA<MediaGalleryWindow>(),
-      );
-      expect(
-        _buildFactorySurface(session, router, 'notes'),
-        isA<NotesRecorderWindow>(),
-      );
-    });
+    test(
+      'routes Codebase, Files, MediaGallery, and Notes to native windows',
+      () {
+        expect(
+          _buildFactorySurface(session, router, 'codebase'),
+          isA<CodebaseWorkspaceWindow>(),
+        );
+        expect(
+          _buildFactorySurface(session, router, 'files'),
+          isA<FilesWorkspaceWindow>(),
+        );
+        expect(
+          _buildFactorySurface(session, router, 'media-gallery'),
+          isA<MediaGalleryWindow>(),
+        );
+        expect(
+          _buildFactorySurface(session, router, 'notes'),
+          isA<NotesRecorderWindow>(),
+        );
+      },
+    );
 
     test('routes Data Studio to ViewHost', () {
       expect(

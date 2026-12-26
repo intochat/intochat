@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:webview_windows/webview_windows.dart';
 
 import 'artcraft_native_canvas.dart';
@@ -14,7 +14,9 @@ Widget buildArtCraftEmbed({
   required String? error,
   required VoidCallback onReload,
 }) {
-  if (Platform.isWindows && embedUrl.trim().isNotEmpty) {
+  if (Platform.isWindows &&
+      !Platform.environment.containsKey('FLUTTER_TEST') &&
+      embedUrl.trim().isNotEmpty) {
     return _ArtCraftWindowsWebView2(
       studioId: studioId,
       embedUrl: embedUrl,
@@ -71,7 +73,7 @@ class _ArtCraftWindowsWebView2State extends State<_ArtCraftWindowsWebView2> {
   Future<void> _initWebView() async {
     try {
       await _controller.initialize();
-      await _controller.setBackgroundColor(Colors.transparent);
+      await _controller.setBackgroundColor(const Color.fromARGB(0, 0, 0, 0));
       await _controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
       _messageSub = _controller.webMessage.listen((_) {
         if (mounted) widget.onReload();
@@ -106,7 +108,7 @@ class _ArtCraftWindowsWebView2State extends State<_ArtCraftWindowsWebView2> {
 
   @override
   Widget build(BuildContext context) {
-    if (_fallback) {
+    if (_fallback || !_ready) {
       return ArtCraftNativeCanvas(
         studioId: widget.studioId,
         embedUrl: widget.embedUrl,
@@ -115,9 +117,6 @@ class _ArtCraftWindowsWebView2State extends State<_ArtCraftWindowsWebView2> {
         error: widget.error,
         onReload: widget.onReload,
       );
-    }
-    if (!_ready) {
-      return const Center(child: CircularProgressIndicator());
     }
     return Webview(_controller);
   }

@@ -65,85 +65,88 @@ void main() {
   });
 
   group('Keyboard-docked interactive chat cards', () {
-    testWidgets('ChatApprovalCard edits pre-filled fields and approves via Enter', (
-      tester,
-    ) async {
-      Map<String, String>? approved;
-      var denied = false;
-      await tester.pumpWidget(
-        _wrap(
-          ChatApprovalCard(
-            title: 'Send Email',
-            initialFields: const {'to': 'alice@example.com'},
-            autofocus: true,
-            onApprove: (fields) => approved = fields,
-            onDeny: () => denied = true,
+    testWidgets(
+      'ChatApprovalCard edits pre-filled fields and approves via Enter',
+      (tester) async {
+        Map<String, String>? approved;
+        var denied = false;
+        await tester.pumpWidget(
+          _wrap(
+            ChatApprovalCard(
+              title: 'Send Email',
+              initialFields: const {'to': 'alice@example.com'},
+              autofocus: true,
+              onApprove: (fields) => approved = fields,
+              onDeny: () => denied = true,
+            ),
           ),
-        ),
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('chat-approval-field-to')),
-        'bob@example.com',
-      );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pump();
-      expect(approved, {'to': 'bob@example.com'});
-      expect(denied, isFalse);
-    });
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('chat-approval-field-to')),
+          'bob@example.com',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        expect(approved, {'to': 'bob@example.com'});
+        expect(denied, isFalse);
+      },
+    );
 
-    testWidgets('ChatChoiceCard navigates with ArrowDown and selects via Enter', (
-      tester,
-    ) async {
-      String? picked;
-      await tester.pumpWidget(
-        _wrap(
-          ChatChoiceCard(
-            title: 'Pick region',
-            options: const ['us-east', 'eu-west'],
-            autofocus: true,
-            onSelect: (v) => picked = v,
+    testWidgets(
+      'ChatChoiceCard navigates with ArrowDown and selects via Enter',
+      (tester) async {
+        String? picked;
+        await tester.pumpWidget(
+          _wrap(
+            ChatChoiceCard(
+              title: 'Pick region',
+              options: const ['us-east', 'eu-west'],
+              autofocus: true,
+              onSelect: (v) => picked = v,
+            ),
           ),
-        ),
-      );
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pump();
-      expect(picked, 'eu-west');
-    });
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(picked, 'eu-west');
+      },
+    );
 
-    testWidgets('ChatCredentialRequestCard obscures input and never echoes secret', (
-      tester,
-    ) async {
-      String? submitted;
-      await tester.pumpWidget(
-        _wrap(
-          ChatCredentialRequestCard(
-            title: 'API Token',
-            autofocus: true,
-            onSubmit: (v) => submitted = v,
+    testWidgets(
+      'ChatCredentialRequestCard obscures input and never echoes secret',
+      (tester) async {
+        String? submitted;
+        await tester.pumpWidget(
+          _wrap(
+            ChatCredentialRequestCard(
+              title: 'API Token',
+              autofocus: true,
+              onSubmit: (v) => submitted = v,
+            ),
           ),
-        ),
-      );
-      final field = tester.widget<TextField>(
-        find.byKey(const ValueKey('chat-credential-input')),
-      );
-      expect(field.obscureText, isTrue);
+        );
+        final field = tester.widget<TextField>(
+          find.byKey(const ValueKey('chat-credential-input')),
+        );
+        expect(field.obscureText, isTrue);
 
-      await tester.enterText(
-        find.byKey(const ValueKey('chat-credential-input')),
-        'sk-super-secret-999',
-      );
-      await tester.tap(find.byKey(const ValueKey('chat-credential-submit')));
-      await tester.pump();
+        await tester.enterText(
+          find.byKey(const ValueKey('chat-credential-input')),
+          'sk-super-secret-999',
+        );
+        await tester.tap(find.byKey(const ValueKey('chat-credential-submit')));
+        await tester.pump();
 
-      expect(submitted, 'sk-super-secret-999');
-      expect(find.textContaining('sk-super-secret-999'), findsNothing);
-      expect(
-        find.byKey(const ValueKey('chat-credential-submitted')),
-        findsOneWidget,
-      );
-    });
+        expect(submitted, 'sk-super-secret-999');
+        expect(find.textContaining('sk-super-secret-999'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('chat-credential-submitted')),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('ChatAppInstallCard installs via Enter', (tester) async {
       var installed = false;
@@ -178,30 +181,31 @@ void main() {
       expect(applied, isTrue);
     });
 
-    testWidgets('ChatTablePreviewCard selects second row via ArrowDown + Enter', (
-      tester,
-    ) async {
-      int? selectedRow;
-      await tester.pumpWidget(
-        _wrap(
-          ChatTablePreviewCard(
-            title: 'Tasks',
-            columns: const ['ID', 'Name'],
-            rows: const [
-              ['1', 'Alpha'],
-              ['2', 'Beta'],
-            ],
-            autofocus: true,
-            onSelectRow: (i) => selectedRow = i,
+    testWidgets(
+      'ChatTablePreviewCard selects second row via ArrowDown + Enter',
+      (tester) async {
+        int? selectedRow;
+        await tester.pumpWidget(
+          _wrap(
+            ChatTablePreviewCard(
+              title: 'Tasks',
+              columns: const ['ID', 'Name'],
+              rows: const [
+                ['1', 'Alpha'],
+                ['2', 'Beta'],
+              ],
+              autofocus: true,
+              onSelectRow: (i) => selectedRow = i,
+            ),
           ),
-        ),
-      );
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pump();
-      expect(selectedRow, 1);
-    });
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(selectedRow, 1);
+      },
+    );
 
     testWidgets('ChatChartCard selects second bar via ArrowDown + Enter', (
       tester,
@@ -266,9 +270,7 @@ void main() {
         },
       );
 
-      await tester.pumpWidget(
-        _wrap(NotesRecorderWindow(session: session)),
-      );
+      await tester.pumpWidget(_wrap(NotesRecorderWindow(session: session)));
 
       await tester.enterText(
         find.byKey(const ValueKey('notes-memory-search-input')),

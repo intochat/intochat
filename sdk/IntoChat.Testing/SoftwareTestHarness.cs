@@ -1,9 +1,14 @@
+using System.Collections.Concurrent;
+using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Testing;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
 using IntoChat.Software;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Orleans.Runtime;
 using Orleans.TestingHost;
 
 namespace IntoChat.Testing;
@@ -77,11 +82,55 @@ public sealed class SoftwareTestHarness<TSoftware> : IAsyncDisposable
             return new SoftwareTestHarness<TSoftware>(mode, brainId, recorder, callerContext, secretStore, runtime, host, cluster: null);
         }
 
-        var builder = new TestClusterBuilder(1);
-        _ = builder.AddSiloBuilderConfigurator<SoftwareSiloConfigurator<TSoftware>>();
-        var cluster = builder.Build();
-        await cluster.DeployAsync(ct).ConfigureAwait(false);
-        return new SoftwareTestHarness<TSoftware>(mode, brainId, recorder, callerContext, secretStore, inMemoryRuntime: null, inMemoryHost: null, cluster);
+        var token = Guid.NewGuid().ToString("N");
+        PendingClusterHooks[token] = (recorder, configureFakes);
+        CurrentClusterToken.Value = token;
+        try
+        {
+            var builder = new TestClusterBuilder(1);
+            _ = builder.AddSiloBuilderConfigurator<SoftwareSiloConfigurator<TSoftware>>();
+            _ = builder.AddSiloBuilderConfigurator<HarnessSiloConfigurator>();
+            var cluster = builder.Build();
+            await cluster.DeployAsync(ct).ConfigureAwait(false);
+            return new SoftwareTestHarness<TSoftware>(mode, brainId, recorder, callerContext, secretStore, inMemoryRuntime: null, inMemoryHost: null, cluster);
+        }
+        finally
+        {
+            CurrentClusterToken.Value = null;
+            PendingClusterHooks.TryRemove(token, out _);
+        }
+    }
+
+    public async Task DeactivateGrainAsync<TContract>(CancellationToken ct = default)
+        where TContract : class
+    {
+        if (_mode != SoftwareRuntimeMode.OrleansTestCluster || _cluster is null)
+        {
+            return;
+        }
+
+        var management = _cluster.GrainFactory.GetGrain<IManagementGrain>(0);
+        await management.ForceActivationCollection(TimeSpan.Zero, ct).ConfigureAwait(false);
+    }
+
+    private static readonly AsyncLocal<string?> CurrentClusterToken = new();
+    private static readonly ConcurrentDictionary<string, (RecordingSignalStream Recorder, Action<IServiceCollection>? ConfigureFakes)> PendingClusterHooks = new();
+
+    private sealed class HarnessSiloConfigurator : ISiloConfigurator
+    {
+        public void Configure(ISiloBuilder siloBuilder)
+        {
+            var token = CurrentClusterToken.Value;
+            _ = siloBuilder.ConfigureServices(services =>
+            {
+                services.TryAddSingleton(TimeProvider.System);
+                if (token is not null && PendingClusterHooks.TryGetValue(token, out var hooks))
+                {
+                    services.Replace(ServiceDescriptor.Singleton<ISignalStream>(hooks.Recorder));
+                    hooks.ConfigureFakes?.Invoke(services);
+                }
+            });
+        }
     }
 
     public TContract Get<TContract>(string key = "default", string? brain = null) where TContract : class

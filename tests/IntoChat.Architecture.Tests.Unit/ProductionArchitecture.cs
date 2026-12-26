@@ -17,6 +17,16 @@ internal static class ProductionArchitecture
     internal static readonly Type[] Types = Assemblies.SelectMany(GetLoadableTypes)
         .Where(IsProductionType).ToArray();
 
+    internal static readonly Type[] SoftwareTypes = Assemblies
+        .Where(IsSingleProjectSoftwareAssembly)
+        .SelectMany(GetLoadableTypes)
+        .Where(IsProductionType)
+        .ToArray();
+
+    private static bool IsSingleProjectSoftwareAssembly(System.Reflection.Assembly assembly)
+        => assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Any(static a => a.Key == "IntoChat.Software" && a.Value == "true");
+
     private static bool IsProductionType(Type type)
     {
         try

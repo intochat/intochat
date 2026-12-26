@@ -5,7 +5,9 @@ extension _WorkspaceAppPalette on WorkspaceAppState {
     if (!mounted || event is! KeyDownEvent) return false;
     final hw = HardwareKeyboard.instance;
     final ctrlOrMeta = hw.isControlPressed || hw.isMetaPressed;
-    if (ctrlOrMeta && !hw.isAltPressed && event.logicalKey == LogicalKeyboardKey.keyK) {
+    if (ctrlOrMeta &&
+        !hw.isAltPressed &&
+        event.logicalKey == LogicalKeyboardKey.keyK) {
       _update(() => _paletteOpen = !_paletteOpen);
       return true;
     }
@@ -36,7 +38,9 @@ extension _WorkspaceAppPalette on WorkspaceAppState {
       final iconSpec = iconSpecForKnownApp(id);
       byId[id] = SmartAppTileSpec(
         id: id,
-        name: tile.title.trim().isNotEmpty ? tile.title.trim() : _titleForAppId(id),
+        name: tile.title.trim().isNotEmpty
+            ? tile.title.trim()
+            : _titleForAppId(id),
         category: calmSurfaceForApp(id),
         icon: iconSpec.icon,
         color: uiAccentColor(iconSpec.accentHex) ?? fallbackAccent,
@@ -49,14 +53,18 @@ extension _WorkspaceAppPalette on WorkspaceAppState {
     }
     for (final rawId in <String>[...compiledOsAppIds, ..._knownApps]) {
       final id = normalizeOsAppId(rawId);
-      if (id.isEmpty || developerHiddenAppIds.contains(id) || byId.containsKey(id)) {
+      if (id.isEmpty ||
+          developerHiddenAppIds.contains(id) ||
+          byId.containsKey(id)) {
         continue;
       }
       final iconSpec = iconSpecForKnownApp(id);
       byId[id] = SmartAppTileSpec(
         id: id,
         name: _titleForAppId(id),
-        category: craftStudioAppIds.contains(id) ? 'Studio' : calmSurfaceForApp(id),
+        category: craftStudioAppIds.contains(id)
+            ? 'Studio'
+            : calmSurfaceForApp(id),
         icon: iconSpec.icon,
         color: uiAccentColor(iconSpec.accentHex) ?? fallbackAccent,
         neuronUri: AppSurfaceFactory.defaultViewportUriFor(

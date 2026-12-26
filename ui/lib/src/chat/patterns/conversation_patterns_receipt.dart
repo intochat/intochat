@@ -63,7 +63,10 @@ class _GiReceiptMicroPillState extends State<_GiReceiptMicroPill> {
       children: [
         Icon(icon, size: iconSize, color: fg),
         const SizedBox(width: 4),
-        Text(label, style: UiType.tabularStyle(11.5, weight: weight, color: fg)),
+        Text(
+          label,
+          style: UiType.tabularStyle(11.5, weight: weight, color: fg),
+        ),
       ],
     ),
   );

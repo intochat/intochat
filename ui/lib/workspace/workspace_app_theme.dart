@@ -123,7 +123,8 @@ extension _WorkspaceAppTheme on WorkspaceAppState {
   }
 
   bool get _useLiveDesktopShell {
-    final mode = widget.shellModeOverride ?? IntoChatOSHostEnv.resolveShellMode();
+    final mode =
+        widget.shellModeOverride ?? IntoChatOSHostEnv.resolveShellMode();
     if (mode == ShellMode.sovereignBareMetal) return true;
     const isWeb = bool.fromEnvironment('dart.library.js_interop');
     return isWeb && Uri.base.queryParameters['shell'] == 'desktop';
@@ -134,8 +135,12 @@ extension _WorkspaceAppTheme on WorkspaceAppState {
     final onSelectBrain = client != null
         ? (String targetBrain) => _selectWorkspaceBrain(client, targetBrain)
         : null;
-    final onOpenProfile = client != null ? () => unawaited(_tool('profile')) : null;
-    final onDownloadApps = client != null ? () => unawaited(_tool('downloads')) : null;
+    final onOpenProfile = client != null
+        ? () => unawaited(_tool('profile'))
+        : null;
+    final onDownloadApps = client != null
+        ? () => unawaited(_tool('downloads'))
+        : null;
     final onSaveBrain = _isGuestSession ? _triggerSaveGuestBrain : null;
     final onSignOut = !_isGuestSession && widget.onSwitchAccount != null
         ? () => unawaited(_tool('switch'))

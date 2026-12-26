@@ -51,6 +51,7 @@ internal static partial class ArchitectureSourceScanner
             {
                 if (IsIgnoredPath(file)
                     || file.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)
+                    || file.EndsWith(".feature.cs", StringComparison.OrdinalIgnoreCase)
                     || IsTestProjectPath(file))
                 {
                     continue;
@@ -142,8 +143,23 @@ internal static partial class ArchitectureSourceScanner
                     .ToList();
                 if (csprojs.Count == 0) { continue; }
 
-                var hasContracts = csprojs.Any(static p => p.EndsWith(".Contracts.csproj", StringComparison.OrdinalIgnoreCase));
-                var hasUnitTests = csprojs.Any(static p => p.EndsWith(".Tests.Unit.csproj", StringComparison.OrdinalIgnoreCase));
+                var isSingleProjectSoftware = csprojs.Count == 1
+                    && XDocument.Load(csprojs[0]).Descendants("IntoChatOSSoftware")
+                        .Any(static e => string.Equals(e.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+
+                bool hasContracts;
+                bool hasUnitTests;
+                if (isSingleProjectSoftware)
+                {
+                    hasContracts = Directory.Exists(Path.Combine(pkgDir, "Contracts"));
+                    hasUnitTests = Directory.Exists(Path.Combine(pkgDir, "Specs"));
+                }
+                else
+                {
+                    hasContracts = csprojs.Any(static p => p.EndsWith(".Contracts.csproj", StringComparison.OrdinalIgnoreCase));
+                    hasUnitTests = csprojs.Any(static p => p.EndsWith(".Tests.Unit.csproj", StringComparison.OrdinalIgnoreCase));
+                }
+
                 if (!hasContracts || !hasUnitTests)
                 {
                     missing.Add($"{Path.GetRelativePath(root, pkgDir)} (Contracts={hasContracts}, UnitTests={hasUnitTests})");
@@ -152,5 +168,38 @@ internal static partial class ArchitectureSourceScanner
         }
 
         return missing;
+    }
+
+    public static List<string> FindSoftwareFilesOutsideSpecsContaining(string root, string[] banned)
+    {
+        var softwareDir = Path.Combine(root, "software");
+        var hits = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(softwareDir, "*.cs", SearchOption.AllDirectories))
+        {
+            if (IsIgnoredPath(file)
+                || IsTestProjectPath(file)
+                || file.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)
+                || file.EndsWith(".feature.cs", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var normalized = file.Replace('\\', '/');
+            if (normalized.Contains("/Specs/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var text = File.ReadAllText(file);
+            foreach (var token in banned)
+            {
+                if (text.Contains(token, StringComparison.Ordinal))
+                {
+                    hits.Add($"{Path.GetRelativePath(root, file)} contains '{token}'");
+                }
+            }
+        }
+
+        return hits;
     }
 }

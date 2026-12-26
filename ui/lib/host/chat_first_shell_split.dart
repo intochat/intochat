@@ -80,13 +80,21 @@ class _SplitPaneFrameState extends State<_SplitPaneFrame> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(LucideIcons.fileEdit, size: 12, color: c.accent),
+                            Icon(
+                              LucideIcons.fileEdit,
+                              size: 12,
+                              color: c.accent,
+                            ),
                             SizedBox(width: tokens.p6),
                             Text(
                               'Editing: $_editingLabel',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: UiType.textStyle(12, weight: FontWeight.w500, color: c.textStrong),
+                              style: UiType.textStyle(
+                                12,
+                                weight: FontWeight.w500,
+                                color: c.textStrong,
+                              ),
                             ),
                           ],
                         ),
@@ -101,8 +109,19 @@ class _SplitPaneFrameState extends State<_SplitPaneFrame> {
                 TextButton.icon(
                   key: const ValueKey('host-split-pop-out'),
                   onPressed: widget.onPopOut,
-                  icon: Icon(LucideIcons.arrowUpRight, size: 14, color: c.accent),
-                  label: Text('Pop Out', style: UiType.textStyle(12, weight: FontWeight.w500, color: c.accent)),
+                  icon: Icon(
+                    LucideIcons.arrowUpRight,
+                    size: 14,
+                    color: c.accent,
+                  ),
+                  label: Text(
+                    'Pop Out',
+                    style: UiType.textStyle(
+                      12,
+                      weight: FontWeight.w500,
+                      color: c.accent,
+                    ),
+                  ),
                 ),
               IconButton(
                 key: const ValueKey('host-split-close'),
@@ -129,9 +148,27 @@ class _SplitPaneFrameState extends State<_SplitPaneFrame> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _tabButton(_SplitPaneTab.preview, 'Preview', 'host-split-tab-preview', c, tokens),
-          _tabButton(_SplitPaneTab.diff, 'Diff', 'host-split-tab-diff', c, tokens),
-          _tabButton(_SplitPaneTab.logs, 'Logs', 'host-split-tab-logs', c, tokens),
+          _tabButton(
+            _SplitPaneTab.preview,
+            'Preview',
+            'host-split-tab-preview',
+            c,
+            tokens,
+          ),
+          _tabButton(
+            _SplitPaneTab.diff,
+            'Diff',
+            'host-split-tab-diff',
+            c,
+            tokens,
+          ),
+          _tabButton(
+            _SplitPaneTab.logs,
+            'Logs',
+            'host-split-tab-logs',
+            c,
+            tokens,
+          ),
         ],
       ),
     );
@@ -150,14 +187,21 @@ class _SplitPaneFrameState extends State<_SplitPaneFrame> {
       borderRadius: BorderRadius.circular(tokens.xs),
       onTap: () => setState(() => _activeTab = tab),
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: tokens.p8, vertical: tokens.p4),
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.p8,
+          vertical: tokens.p4,
+        ),
         decoration: BoxDecoration(
           color: active ? c.surfaceElevated : UiColors.transparent,
           borderRadius: BorderRadius.circular(tokens.xs),
         ),
         child: Text(
           label,
-          style: UiType.textStyle(12, weight: active ? FontWeight.w600 : FontWeight.w500, color: active ? c.textStrong : c.textMuted),
+          style: UiType.textStyle(
+            12,
+            weight: active ? FontWeight.w600 : FontWeight.w500,
+            color: active ? c.textStrong : c.textMuted,
+          ),
         ),
       ),
     );
@@ -170,8 +214,9 @@ class _SplitPaneFrameState extends State<_SplitPaneFrame> {
       viewportUri: widget.projection.viewportUri,
       session: widget.session,
       router: widget.router,
-      onLaunchApp: (appId, {openInput}) =>
-          unawaited(widget.router.launchOrFocusApp(appId, openInput: openInput)),
+      onLaunchApp: (appId, {openInput}) => unawaited(
+        widget.router.launchOrFocusApp(appId, openInput: openInput),
+      ),
       keyPrefix: 'host-split',
     ),
     _SplitPaneTab.diff => _buildDiagnosticSurface(
@@ -215,16 +260,17 @@ class _SplitPaneFrameState extends State<_SplitPaneFrame> {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: UiType.textStyle(13, weight: FontWeight.w600, color: c.textStrong),
+                style: UiType.textStyle(
+                  13,
+                  weight: FontWeight.w600,
+                  color: c.textStrong,
+                ),
               ),
             ),
           ],
         ),
         SizedBox(height: tokens.p8),
-        Text(
-          subtitle,
-          style: UiType.textStyle(12, color: c.textMuted),
-        ),
+        Text(subtitle, style: UiType.textStyle(12, color: c.textMuted)),
       ],
     ),
   );

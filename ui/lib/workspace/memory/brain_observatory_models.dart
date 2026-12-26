@@ -85,14 +85,16 @@ final class GiScorecardModel {
     final rawHistory = json['history'];
     final historyList = rawHistory is List<dynamic>
         ? rawHistory
-            .whereType<Map<String, dynamic>>()
-            .map(GiEpochPoint.fromJson)
-            .toList(growable: false)
+              .whereType<Map<String, dynamic>>()
+              .map(GiEpochPoint.fromJson)
+              .toList(growable: false)
         : const <GiEpochPoint>[];
 
     final rawPacks = json['installedKnowledgePacks'];
     final packsList = rawPacks is List<dynamic>
-        ? rawPacks.map((Object? item) => item.toString()).toList(growable: false)
+        ? rawPacks
+              .map((Object? item) => item.toString())
+              .toList(growable: false)
         : const <String>[];
 
     return GiScorecardModel(

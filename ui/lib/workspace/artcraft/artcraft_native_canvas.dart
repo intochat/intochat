@@ -57,14 +57,18 @@ class ArtCraftNativeCanvas extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             'Tool Log',
-            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 8),
           for (final entry in toolLog.take(12))
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
-                entry is Map ? '${entry['tool'] ?? entry['action'] ?? entry}' : '$entry',
+                entry is Map
+                    ? '${entry['tool'] ?? entry['action'] ?? entry}'
+                    : '$entry',
                 style: theme.textTheme.bodySmall,
               ),
             ),
@@ -89,13 +93,16 @@ class ArtCraftNativeCanvas extends StatelessWidget {
     if (cells.isEmpty) {
       return Text('No cells persisted yet.', style: theme.textTheme.bodySmall);
     }
-    final entries = cells.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    final entries = cells.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           'GridCraft Cells (${entries.length})',
-          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 8),
         Table(
@@ -109,9 +116,18 @@ class ArtCraftNativeCanvas extends StatelessWidget {
             TableRow(
               decoration: BoxDecoration(color: colors.surfaceContainerHighest),
               children: const [
-                _CellPad(Text('Cell', style: TextStyle(fontWeight: FontWeight.w600))),
-                _CellPad(Text('Value', style: TextStyle(fontWeight: FontWeight.w600))),
-                _CellPad(Text('Formula', style: TextStyle(fontWeight: FontWeight.w600))),
+                _CellPad(
+                  Text('Cell', style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                _CellPad(
+                  Text('Value', style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                _CellPad(
+                  Text(
+                    'Formula',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
               ],
             ),
             for (final e in entries) _buildGridRow(e.key, e.value),
@@ -125,7 +141,9 @@ class ArtCraftNativeCanvas extends StatelessWidget {
     final map = raw is Map ? Map<String, dynamic>.from(raw) : null;
     return TableRow(
       children: [
-        _CellPad(Text(ref, style: const TextStyle(fontWeight: FontWeight.w600))),
+        _CellPad(
+          Text(ref, style: const TextStyle(fontWeight: FontWeight.w600)),
+        ),
         _CellPad(Text(map != null ? '${map['value'] ?? ''}' : '${raw ?? ''}')),
         _CellPad(Text(map != null ? '${map['formula'] ?? ''}' : '')),
       ],
@@ -144,10 +162,13 @@ class ArtCraftNativeCanvas extends StatelessWidget {
       children: [
         Text(
           'Layer Stack (${layers.length})',
-          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 8),
-        for (final raw in layers) _buildLayerCard(context, _asMap(raw), colors, theme),
+        for (final raw in layers)
+          _buildLayerCard(context, _asMap(raw), colors, theme),
       ],
     );
   }
@@ -158,7 +179,8 @@ class ArtCraftNativeCanvas extends StatelessWidget {
     ColorScheme colors,
     ThemeData theme,
   ) {
-    final hasMask = layer['alphaMask'] == true ||
+    final hasMask =
+        layer['alphaMask'] == true ||
         layer['hasAlphaMask'] == true ||
         layer['mask'] != null;
     return Container(
@@ -198,7 +220,10 @@ class ArtCraftNativeCanvas extends StatelessWidget {
                 ),
               ),
             ),
-          Text('${layer['blendMode'] ?? 'normal'}', style: theme.textTheme.labelSmall),
+          Text(
+            '${layer['blendMode'] ?? 'normal'}',
+            style: theme.textTheme.labelSmall,
+          ),
         ],
       ),
     );
@@ -208,14 +233,19 @@ class ArtCraftNativeCanvas extends StatelessWidget {
     final tokens = _asMap(state['tokens']);
     final theme = Theme.of(context);
     if (tokens.isEmpty) {
-      return Text('No W3C design tokens yet.', style: theme.textTheme.bodySmall);
+      return Text(
+        'No W3C design tokens yet.',
+        style: theme.textTheme.bodySmall,
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           'W3C Design Tokens (${tokens.length})',
-          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 8),
         for (final entry in tokens.entries)
@@ -240,7 +270,9 @@ class ArtCraftNativeCanvas extends StatelessWidget {
       children: [
         Text(
           '3D Scene Hierarchy (${nodes.length})',
-          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 8),
         for (final raw in nodes) ...[
@@ -248,7 +280,9 @@ class ArtCraftNativeCanvas extends StatelessWidget {
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.view_in_ar_outlined, size: 18),
-            title: Text('${_asMap(raw)['name'] ?? _asMap(raw)['id'] ?? 'Node'}'),
+            title: Text(
+              '${_asMap(raw)['name'] ?? _asMap(raw)['id'] ?? 'Node'}',
+            ),
             trailing: Text(
               '${_asMap(raw)['type'] ?? _asMap(raw)['kind'] ?? 'mesh'}',
               style: theme.textTheme.labelSmall,
@@ -278,7 +312,8 @@ class ArtCraftNativeCanvas extends StatelessWidget {
 
   Map<String, dynamic> _asMap(Object? v) =>
       v is Map ? Map<String, dynamic>.from(v) : const {};
-  List<Object?> _asList(Object? v) => v is List ? List<Object?>.from(v) : const [];
+  List<Object?> _asList(Object? v) =>
+      v is List ? List<Object?>.from(v) : const [];
 }
 
 class _CellPad extends StatelessWidget {

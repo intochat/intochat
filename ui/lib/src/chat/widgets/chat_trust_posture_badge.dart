@@ -21,12 +21,21 @@ class ChatTrustPostureBadge extends StatelessWidget {
   final bool showInoRoomOnlyChip;
   final bool compact;
 
-  bool get _isOwnerTrusted => switch (trustPosture?.trim()) {
-    null || '' => isInoThread,
-    'OwnerTrusted' || 'ownertrusted' || 'owner_trusted' || 'Owner' || 'owner' =>
-      true,
-    _ => false,
+  static const _ownerTrustValues = <String>{
+    'OwnerTrusted',
+    'ownertrusted',
+    'owner_trusted',
+    'Owner',
+    'owner',
   };
+
+  bool get _isOwnerTrusted {
+    final trimmed = trustPosture?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return isInoThread;
+    }
+    return _ownerTrustValues.contains(trimmed);
+  }
 
   @override
   Widget build(BuildContext context) {

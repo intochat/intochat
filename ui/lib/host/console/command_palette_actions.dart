@@ -84,7 +84,10 @@ extension _CommandPaletteActions on _CommandPaletteState {
       }
     }
     if (_actionsOpen && entries.isNotEmpty) {
-      return _handleActionsKeyEvent(event, _actionsForEntry(entries[safeIndex]));
+      return _handleActionsKeyEvent(
+        event,
+        _actionsForEntry(entries[safeIndex]),
+      );
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       widget.onClose();
@@ -149,7 +152,8 @@ extension _CommandPaletteActions on _CommandPaletteState {
     }
     if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
       _rebuild(
-        () => _actionSelectedIndex = (_actionSelectedIndex + 1) % actions.length,
+        () =>
+            _actionSelectedIndex = (_actionSelectedIndex + 1) % actions.length,
       );
       return KeyEventResult.handled;
     }

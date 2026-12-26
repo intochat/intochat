@@ -38,7 +38,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('chat-remember-this-card')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('chat-remember-this-card')),
+        findsOneWidget,
+      );
       expect(find.text('Deploy window'), findsOneWidget);
       expect(find.text('rule'), findsOneWidget);
       expect(find.text('workspace'), findsOneWidget);
@@ -52,46 +55,47 @@ void main() {
       expect(savedScope, 'workspace');
     });
 
-    testWidgets('RememberThisCard supports inline edit and keyboard shortcuts', (
-      tester,
-    ) async {
-      String? savedSubject;
-      var dismissed = false;
+    testWidgets(
+      'RememberThisCard supports inline edit and keyboard shortcuts',
+      (tester) async {
+        String? savedSubject;
+        var dismissed = false;
 
-      await tester.pumpWidget(
-        _wrap(
-          RememberThisCard(
-            subject: 'Preferred shell',
-            text: 'Use PowerShell on Windows.',
-            onRemember: (subject, _, _, _) => savedSubject = subject,
-            onDismiss: () => dismissed = true,
+        await tester.pumpWidget(
+          _wrap(
+            RememberThisCard(
+              subject: 'Preferred shell',
+              text: 'Use PowerShell on Windows.',
+              onRemember: (subject, _, _, _) => savedSubject = subject,
+              onDismiss: () => dismissed = true,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('remember-this-subject-field')),
-        findsOneWidget,
-      );
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('remember-this-subject-field')),
+          findsOneWidget,
+        );
 
-      await tester.enterText(
-        find.byKey(const ValueKey('remember-this-subject-field')),
-        'Windows shell',
-      );
-      await tester.tap(find.byKey(const ValueKey('remember-this-edit')));
-      await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('remember-this-subject-field')),
+          'Windows shell',
+        );
+        await tester.tap(find.byKey(const ValueKey('remember-this-edit')));
+        await tester.pumpAndSettle();
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(savedSubject, 'Windows shell');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(savedSubject, 'Windows shell');
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(dismissed, isTrue);
-    });
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(dismissed, isTrue);
+      },
+    );
 
     testWidgets(
       'GiReceipt renders System-1 inline badge only on System-1 fast path',

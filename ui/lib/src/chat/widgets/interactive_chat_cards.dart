@@ -14,7 +14,15 @@ export 'interactive_chat_custody_cards.dart';
 export 'interactive_chat_preview_cards.dart';
 
 class ChatApprovalCard extends StatefulWidget {
-  const ChatApprovalCard({super.key, required this.title, this.description, this.initialFields = const {}, required this.onApprove, required this.onDeny, this.autofocus = false});
+  const ChatApprovalCard({
+    super.key,
+    required this.title,
+    this.description,
+    this.initialFields = const {},
+    required this.onApprove,
+    required this.onDeny,
+    this.autofocus = false,
+  });
   final String title;
   final String? description;
   final Map<String, String> initialFields;
@@ -28,7 +36,8 @@ class ChatApprovalCard extends StatefulWidget {
 
 class _ChatApprovalCardState extends State<ChatApprovalCard> {
   late final Map<String, TextEditingController> _controllers = {
-    for (final e in widget.initialFields.entries) e.key: TextEditingController(text: e.value),
+    for (final e in widget.initialFields.entries)
+      e.key: TextEditingController(text: e.value),
   };
 
   @override
@@ -39,7 +48,9 @@ class _ChatApprovalCardState extends State<ChatApprovalCard> {
     super.dispose();
   }
 
-  void _approve() => widget.onApprove({for (final e in _controllers.entries) e.key: e.value.text});
+  void _approve() => widget.onApprove({
+    for (final e in _controllers.entries) e.key: e.value.text,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -55,14 +66,28 @@ class _ChatApprovalCardState extends State<ChatApprovalCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [
-            Icon(LucideIcons.shieldAlert, size: 14, color: c.accent),
-            const SizedBox(width: 6),
-            Expanded(child: Text(widget.title, style: UiType.textStyle(13, weight: FontWeight.w600, color: c.textStrong))),
-          ]),
+          Row(
+            children: [
+              Icon(LucideIcons.shieldAlert, size: 14, color: c.accent),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  widget.title,
+                  style: UiType.textStyle(
+                    13,
+                    weight: FontWeight.w600,
+                    color: c.textStrong,
+                  ),
+                ),
+              ),
+            ],
+          ),
           if (widget.description != null) ...[
             const SizedBox(height: 4),
-            Text(widget.description!, style: UiType.textStyle(12, color: c.textMuted)),
+            Text(
+              widget.description!,
+              style: UiType.textStyle(12, color: c.textMuted),
+            ),
           ],
           for (final entry in _controllers.entries) ...[
             const SizedBox(height: 8),
@@ -75,16 +100,42 @@ class _ChatApprovalCardState extends State<ChatApprovalCard> {
               style: UiType.textStyle(13, color: c.textStrong),
               decoration: InputDecoration(
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(UiRadius.input)),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 8,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(UiRadius.input),
+                ),
               ),
             ),
           ],
           const SizedBox(height: 10),
-          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            TextButton(key: const ValueKey('chat-approval-deny'), onPressed: widget.onDeny, child: Text('Deny', style: UiType.textStyle(12, color: c.textMuted))),
-            FilledButton(key: const ValueKey('chat-approval-approve'), onPressed: _approve, child: Text('Approve', style: UiType.textStyle(12, weight: FontWeight.w600, color: c.surfacePage))),
-          ]),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                key: const ValueKey('chat-approval-deny'),
+                onPressed: widget.onDeny,
+                child: Text(
+                  'Deny',
+                  style: UiType.textStyle(12, color: c.textMuted),
+                ),
+              ),
+              FilledButton(
+                key: const ValueKey('chat-approval-approve'),
+                onPressed: _approve,
+                child: Text(
+                  'Approve',
+                  style: UiType.textStyle(
+                    12,
+                    weight: FontWeight.w600,
+                    color: c.surfacePage,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -92,7 +143,13 @@ class _ChatApprovalCardState extends State<ChatApprovalCard> {
 }
 
 class ChatChoiceCard extends StatefulWidget {
-  const ChatChoiceCard({super.key, required this.title, required this.options, required this.onSelect, this.autofocus = false});
+  const ChatChoiceCard({
+    super.key,
+    required this.title,
+    required this.options,
+    required this.onSelect,
+    this.autofocus = false,
+  });
   final String title;
   final List<String> options;
   final ValueChanged<String> onSelect;
@@ -107,7 +164,9 @@ class _ChatChoiceCardState extends State<ChatChoiceCard> {
 
   void _move(int delta) {
     if (widget.options.isEmpty) return;
-    setState(() => _selected = (_selected + delta).clamp(0, widget.options.length - 1));
+    setState(
+      () => _selected = (_selected + delta).clamp(0, widget.options.length - 1),
+    );
   }
 
   @override
@@ -121,13 +180,22 @@ class _ChatChoiceCardState extends State<ChatChoiceCard> {
         const SingleActivator(LogicalKeyboardKey.arrowDown): () => _move(1),
         const SingleActivator(LogicalKeyboardKey.arrowUp): () => _move(-1),
         const SingleActivator(LogicalKeyboardKey.enter): () {
-          if (widget.options.isNotEmpty) widget.onSelect(widget.options[_selected]);
+          if (widget.options.isNotEmpty) {
+            widget.onSelect(widget.options[_selected]);
+          }
         },
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.title, style: UiType.textStyle(13, weight: FontWeight.w600, color: c.textStrong)),
+          Text(
+            widget.title,
+            style: UiType.textStyle(
+              13,
+              weight: FontWeight.w600,
+              color: c.textStrong,
+            ),
+          ),
           const SizedBox(height: 8),
           for (var i = 0; i < widget.options.length; i++)
             GestureDetector(
@@ -138,13 +206,21 @@ class _ChatChoiceCardState extends State<ChatChoiceCard> {
               },
               child: Container(
                 margin: const EdgeInsets.only(bottom: 4),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
                 decoration: BoxDecoration(
                   color: i == _selected ? c.accentTint : c.surfaceSunk,
                   borderRadius: BorderRadius.circular(UiRadius.input),
-                  border: Border.all(color: i == _selected ? c.accent : c.borderHairline),
+                  border: Border.all(
+                    color: i == _selected ? c.accent : c.borderHairline,
+                  ),
                 ),
-                child: Text(widget.options[i], style: UiType.textStyle(12, color: c.textStrong)),
+                child: Text(
+                  widget.options[i],
+                  style: UiType.textStyle(12, color: c.textStrong),
+                ),
               ),
             ),
         ],
@@ -153,7 +229,15 @@ class _ChatChoiceCardState extends State<ChatChoiceCard> {
   }
 }
 
-enum _InteractiveCardKind { approval, choice, credential, appInstall, changePreview, tablePreview, chart }
+enum _InteractiveCardKind {
+  approval,
+  choice,
+  credential,
+  appInstall,
+  changePreview,
+  tablePreview,
+  chart,
+}
 
 const _cardKindLookup = <String, _InteractiveCardKind>{
   'approval': _InteractiveCardKind.approval,
@@ -187,29 +271,68 @@ Widget? buildInteractiveCardFromEmbed({
     return null;
   }
   if (decoded is! Map<String, dynamic>) return null;
-  final kind = _cardKindLookup['${decoded['cardType'] ?? decoded['type'] ?? ''}'.trim()];
+  final kind =
+      _cardKindLookup['${decoded['cardType'] ?? decoded['type'] ?? ''}'.trim()];
   return switch (kind) {
     _InteractiveCardKind.approval => ChatApprovalCard(
       title: title,
       description: subtitle,
-      initialFields: {for (final e in (decoded['fields'] as Map? ?? const {}).entries) '${e.key}': '${e.value}'},
+      initialFields: {
+        for (final e in (decoded['fields'] as Map? ?? const {}).entries)
+          '${e.key}': '${e.value}',
+      },
       onApprove: onApprove ?? (_) {},
       onDeny: onDeny ?? () {},
     ),
-    _InteractiveCardKind.choice => ChatChoiceCard(title: title, options: [for (final o in (decoded['options'] as List? ?? const [])) '$o'], onSelect: onChoice ?? (_) {}),
-    _InteractiveCardKind.credential => ChatCredentialRequestCard(title: title, serviceName: subtitle, fieldLabel: '${decoded['fieldLabel'] ?? 'Secret'}', onSubmit: onCredentialSubmit ?? (_) {}, onOpenSecureWindow: onOpenSecureCredentialWindow),
-    _InteractiveCardKind.appInstall => ChatAppInstallCard(appName: title, description: subtitle, permissions: [for (final p in (decoded['permissions'] as List? ?? const [])) '$p'], installed: decoded['installed'] == true, onInstall: onInstallApp ?? () {}),
-    _InteractiveCardKind.changePreview => ChatChangePreviewCard(title: title, filePath: subtitle, diffLines: [for (final l in (decoded['diffLines'] as List? ?? const [])) '$l'], onApply: onApplyChange),
+    _InteractiveCardKind.choice => ChatChoiceCard(
+      title: title,
+      options: [
+        for (final o in (decoded['options'] as List? ?? const [])) '$o',
+      ],
+      onSelect: onChoice ?? (_) {},
+    ),
+    _InteractiveCardKind.credential => ChatCredentialRequestCard(
+      title: title,
+      serviceName: subtitle,
+      fieldLabel: '${decoded['fieldLabel'] ?? 'Secret'}',
+      onSubmit: onCredentialSubmit ?? (_) {},
+      onOpenSecureWindow: onOpenSecureCredentialWindow,
+    ),
+    _InteractiveCardKind.appInstall => ChatAppInstallCard(
+      appName: title,
+      description: subtitle,
+      permissions: [
+        for (final p in (decoded['permissions'] as List? ?? const [])) '$p',
+      ],
+      installed: decoded['installed'] == true,
+      onInstall: onInstallApp ?? () {},
+    ),
+    _InteractiveCardKind.changePreview => ChatChangePreviewCard(
+      title: title,
+      filePath: subtitle,
+      diffLines: [
+        for (final l in (decoded['diffLines'] as List? ?? const [])) '$l',
+      ],
+      onApply: onApplyChange,
+    ),
     _InteractiveCardKind.tablePreview => ChatTablePreviewCard(
       title: title,
-      columns: [for (final col in (decoded['columns'] as List? ?? const [])) '$col'],
-      rows: [for (final r in (decoded['rows'] as List? ?? const [])) if (r is List) [for (final cell in r) '$cell']],
+      columns: [
+        for (final col in (decoded['columns'] as List? ?? const [])) '$col',
+      ],
+      rows: [
+        for (final r in (decoded['rows'] as List? ?? const []))
+          if (r is List) [for (final cell in r) '$cell'],
+      ],
       onSelectRow: onSelectTableRow,
     ),
     _InteractiveCardKind.chart => ChatChartCard(
       title: title,
       unit: decoded['unit'] as String?,
-      series: {for (final e in (decoded['series'] as Map? ?? const {}).entries) if (e.value is num) '${e.key}': (e.value as num).toDouble()},
+      series: {
+        for (final e in (decoded['series'] as Map? ?? const {}).entries)
+          if (e.value is num) '${e.key}': (e.value as num).toDouble(),
+      },
       onSelectBar: onSelectChartBar,
     ),
     null => null,

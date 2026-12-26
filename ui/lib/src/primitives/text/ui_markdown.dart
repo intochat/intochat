@@ -31,16 +31,22 @@ class UiMarkdown extends StatelessWidget {
     final headingColor = c.textStrong;
     final baseStyle =
         style ??
-        DefaultTextStyle.of(context).style.copyWith(
-          color: c.textBody,
-          fontFamily: 'Inter',
-        );
+        DefaultTextStyle.of(context).style
+            .copyWith(color: c.textBody, fontFamily: 'Inter');
 
     return GptMarkdownTheme(
       gptThemeData: GptMarkdownThemeData(
         brightness: c.isDark ? Brightness.dark : Brightness.light,
-        h1: UiType.displayStyle(20, weight: FontWeight.w600, color: headingColor),
-        h2: UiType.displayStyle(16, weight: FontWeight.w600, color: headingColor),
+        h1: UiType.displayStyle(
+          20,
+          weight: FontWeight.w600,
+          color: headingColor,
+        ),
+        h2: UiType.displayStyle(
+          16,
+          weight: FontWeight.w600,
+          color: headingColor,
+        ),
         h3: UiType.textStyle(16, weight: FontWeight.w600, color: headingColor),
         h4: UiType.textStyle(14, weight: FontWeight.w600, color: headingColor),
         h5: UiType.textStyle(13, weight: FontWeight.w600, color: headingColor),

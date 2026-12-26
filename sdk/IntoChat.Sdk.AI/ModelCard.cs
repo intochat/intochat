@@ -23,11 +23,25 @@ public enum Where { Device, Server, Cloud }
 [JsonConverter(typeof(JsonStringEnumConverter<Tier>))]
 public enum Tier { Fast, Balanced, Deep }
 
-public sealed record ModelPrice(decimal InputPerMTok, decimal OutputPerMTok, decimal? CachedInputPerMTok = null, decimal? ReasoningPerMTok = null);
+[GenerateSerializer, Alias("ai.model-price")]
+public sealed record ModelPrice(
+    [property: Id(0)] decimal InputPerMTok,
+    [property: Id(1)] decimal OutputPerMTok,
+    [property: Id(2)] decimal? CachedInputPerMTok = null,
+    [property: Id(3)] decimal? ReasoningPerMTok = null);
 
+[GenerateSerializer, Alias("ai.model-card")]
 public sealed record ModelCard(
-    ModelId Id, AiProvider Provider, string Family, string Name, Where Where, Abilities Can, Tier Tier,
-    ModelPrice? Price = null, long? Bytes = null, int? ContextWindowTokens = null);
+    [property: Id(0)] ModelId Id,
+    [property: Id(1)] AiProvider Provider,
+    [property: Id(2)] string Family,
+    [property: Id(3)] string Name,
+    [property: Id(4)] Where Where,
+    [property: Id(5)] Abilities Can,
+    [property: Id(6)] Tier Tier,
+    [property: Id(7)] ModelPrice? Price = null,
+    [property: Id(8)] long? Bytes = null,
+    [property: Id(9)] int? ContextWindowTokens = null);
 
 public static class ModelCards
 {

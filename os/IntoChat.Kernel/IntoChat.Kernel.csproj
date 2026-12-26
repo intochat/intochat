@@ -112,8 +112,7 @@
     <ProjectReference Include="../../software/hanzhad/devtools/Hanzhad.DevTools/Hanzhad.DevTools.csproj" />
     <ProjectReference Include="../../software/artcraft/suite/ArtCraft.Suite.Contracts/ArtCraft.Suite.Contracts.csproj" />
     <ProjectReference Include="../../software/artcraft/suite/ArtCraft.Suite/ArtCraft.Suite.csproj" />
-    <ProjectReference Include="../../software/intochat/calculator/IntoChat.Calculator.Contracts/IntoChat.Calculator.Contracts.csproj" />
-    <ProjectReference Include="../../software/intochat/calculator/IntoChat.Calculator/IntoChat.Calculator.csproj" />
+    <ProjectReference Include="../../software/intochat/calculator/IntoChat.Calculator.csproj" />
     <ProjectReference Include="../../software/intochat/markdraw/IntoChat.Markdraw.Contracts/IntoChat.Markdraw.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/markdraw/IntoChat.Markdraw/IntoChat.Markdraw.csproj" />
     <ProjectReference Include="../../software/intochat/data-studio/IntoChat.DataStudio.Contracts/IntoChat.DataStudio.Contracts.csproj" />
