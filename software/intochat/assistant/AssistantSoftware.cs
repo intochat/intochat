@@ -1,0 +1,89 @@
+using IntoChat.AI.Agents.Tools;
+using IntoChat.Assistant.Internal;
+using IntoChat.Assistant.Internal.Providers;
+using IntoChat.Assistant.Internal.Tools;
+using IntoChat.Assistant.Internal.Work;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Cas;
+using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.AI;
+using IntoChat.Tools;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Orleans;
+
+namespace IntoChat.Assistant;
+
+[SoftwarePackage("intochat", ManifestName, "1.0.0")]
+public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOptionsValidator>
+{
+    public const string ManifestName = "assistant";
+
+    public static readonly SoftwareId PackageId = new("intochat", ManifestName);
+
+    public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
+    {
+        Title = "IntoChat Assistant",
+        Description = "Universal AI Model Fabric, MEAI Turn Pipeline, IOrchestrator, and grain-backed ToolApprovalPolicy.",
+        Isolation = SoftwareIsolation.HostTrusted,
+        AllowOsNativeFallback = true,
+        SoftwareType = typeof(AssistantSoftware),
+        NeuronTypes = [typeof(Internal.Assistant), typeof(ModelCatalog), typeof(ToolApprovalPolicy), typeof(Orchestrator), typeof(WorkUnit)],
+        ConfigureServicesAction = ConfigureServices,
+        ContractsAssembly = typeof(IAiAsk).Assembly,
+        Provides = [new CapabilityId("assistant", 1)],
+        ProvidedCapabilities = ["assistant", "ai.turn-engine", "ai.models", "ai.orchestrator"],
+    };
+
+    public static void BindOptions(AssistantOptions options, IConfigurationSection section)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(section);
+        section.Bind(options);
+    }
+
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddSoftwareHttpClient<AnthropicHttpClient>(
+            PackageId,
+            EgressPolicy.FixedHosts("api.anthropic.com"),
+            SecretHeaderBinding.Header("x-api-key", "provider.anthropic.api_key"),
+            resilience: HttpResilienceProfile.Streaming,
+            configure: static c => c.BaseAddress = new Uri("https://api.anthropic.com/"));
+
+        services.AddSoftwareHttpClient<OpenAiHttpClient>(
+            PackageId,
+            EgressPolicy.FixedHosts("api.openai.com"),
+            SecretHeaderBinding.Bearer("provider.openai.api_key"),
+            resilience: HttpResilienceProfile.Streaming,
+            configure: static c => c.BaseAddress = new Uri("https://api.openai.com/v1/"));
+
+        services.AddSoftwareHttpClient<GoogleGeminiHttpClient>(
+            PackageId,
+            EgressPolicy.FixedHosts("generativelanguage.googleapis.com"),
+            SecretHeaderBinding.Bearer("provider.google.api_key"),
+            resilience: HttpResilienceProfile.Streaming,
+            configure: static c => c.BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/openai/"));
+
+        services.AddSoftwareHttpClient<CloudProHttpClient>(
+            PackageId,
+            EgressPolicy.FixedHosts("api.intochat.io"),
+            SecretHeaderBinding.Slot("provider.host.api_key"),
+            resilience: HttpResilienceProfile.Streaming,
+            configure: static c => c.BaseAddress = new Uri("https://api.intochat.io/compute/v1/"));
+
+        services.TryAddSingleton<IProviderChatClientFactory, DefaultProviderChatClientFactory>();
+        services.TryAddSingleton<CapabilityBelt>();
+        services.TryAddSingleton<TurnPipeline>();
+        services.TryAddSingleton<IToolExecutionGate>(sp => new ToolExecutionGate(
+            (brainId, convKey) => sp.GetRequiredService<IGrainFactory>().GetGrain<IToolApprovalPolicy>($"{brainId}/{IToolApprovalPolicy.Key(convKey)}"),
+            sp.GetService<IFastCdcInformationStore>()));
+        services.TryAddSingleton<EgmHarness>();
+    }
+}

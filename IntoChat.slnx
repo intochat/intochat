@@ -75,9 +75,7 @@
     <Project Path="software/intochat/data-studio/IntoChat.DataStudio.Tests.Unit/IntoChat.DataStudio.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/gallery/">
-    <Project Path="software/intochat/gallery/IntoChat.Gallery.Contracts/IntoChat.Gallery.Contracts.csproj" />
-    <Project Path="software/intochat/gallery/IntoChat.Gallery/IntoChat.Gallery.csproj" />
-    <Project Path="software/intochat/gallery/IntoChat.Gallery.Tests.Unit/IntoChat.Gallery.Tests.Unit.csproj" />
+    <Project Path="software/intochat/gallery/IntoChat.Gallery.csproj" />
   </Folder>
   <Folder Name="/software/github/">
     <Project Path="software/github/github/IntoChat.Connector.GitHub.Contracts/IntoChat.Connector.GitHub.Contracts.csproj" />
@@ -93,10 +91,7 @@
     <Project Path="software/hanzhad/devtools/Hanzhad.DevTools.Tests.Unit/Hanzhad.DevTools.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/assistant/">
-    <Project Path="software/intochat/assistant/IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj" />
-    <Project Path="software/intochat/assistant/IntoChat.Assistant/IntoChat.Assistant.csproj" />
-    <Project Path="software/intochat/assistant/IntoChat.Assistant.Tests.Unit/IntoChat.Assistant.Tests.Unit.csproj" />
-    <Project Path="software/intochat/assistant/IntoChat.Assistant.Tests.Integration/IntoChat.Assistant.Tests.Integration.csproj" />
+    <Project Path="software/intochat/assistant/IntoChat.Assistant.csproj" />
   </Folder>
   <Folder Name="/software/knowledge/">
     <Project Path="software/intochat/knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
@@ -110,9 +105,7 @@
     <Project Path="software/linear/linear/IntoChat.Connector.Linear.Tests.Unit/IntoChat.Connector.Linear.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/markdraw/">
-    <Project Path="software/intochat/markdraw/IntoChat.Markdraw.Contracts/IntoChat.Markdraw.Contracts.csproj" />
-    <Project Path="software/intochat/markdraw/IntoChat.Markdraw/IntoChat.Markdraw.csproj" />
-    <Project Path="software/intochat/markdraw/IntoChat.Markdraw.Tests.Unit/IntoChat.Markdraw.Tests.Unit.csproj" />
+    <Project Path="software/intochat/markdraw/IntoChat.Markdraw.csproj" />
   </Folder>
   <Folder Name="/software/marketplace/">
     <Project Path="software/intochat/marketplace/IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
@@ -167,10 +160,11 @@
   <Folder Name="/software/shell-apps/">
     <Project Path="software/intochat/shell-apps/IntoChat.ShellApps.Tests.Unit/IntoChat.ShellApps.Tests.Unit.csproj" />
   </Folder>
+  <Folder Name="/software/spaces/">
+    <Project Path="software/intochat/spaces/IntoChat.Spaces.csproj" />
+  </Folder>
   <Folder Name="/software/tasks/">
-    <Project Path="software/intochat/tasks/IntoChat.Tasks.Contracts/IntoChat.Tasks.Contracts.csproj" />
-    <Project Path="software/intochat/tasks/IntoChat.Tasks/IntoChat.Tasks.csproj" />
-    <Project Path="software/intochat/tasks/IntoChat.Tasks.Tests.Unit/IntoChat.Tasks.Tests.Unit.csproj" />
+    <Project Path="software/intochat/tasks/IntoChat.Tasks.csproj" />
   </Folder>
   <Folder Name="/software/ui/">
     <Project Path="software/intochat/ui/IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />

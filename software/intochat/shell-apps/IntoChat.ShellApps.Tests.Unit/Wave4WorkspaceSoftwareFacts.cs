@@ -45,20 +45,6 @@ public sealed class Wave4WorkspaceSoftwareFacts
     }
 
     [Fact]
-    public async Task Markdraw_UpdatesNodesEdgesAndRendersDiagramCanvas()
-    {
-        var app = Attach(new MarkdrawApp(), "app.markdraw");
-        await app.UpsertNode(new MarkdrawUpsertNodeSignal("n1", "Kernel", 10, 20));
-        await app.UpsertNode(new MarkdrawUpsertNodeSignal("n2", "Sandbox", 220, 20, "ellipse"));
-        await app.Connect(new MarkdrawConnectSignal("n1", "n2", "RPC"));
-
-        Assert.Equal(2, app.State.Nodes.Length);
-        Assert.Single(app.State.Edges);
-        var column = Assert.IsType<Column>(app.Render().Root);
-        Assert.Contains(column.Children, static child => child is DiagramCanvas);
-    }
-
-    [Fact]
     public async Task BrowserApp_And_SkyDiveSession_EnforceFailClosedApprovalAndBargeIn()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -1,5 +1,5 @@
 #:project ../../sdk/IntoChat.Client/IntoChat.Client.csproj
-#:project ../../software/intochat/assistant/IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj
+#:project ../../sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj
 #:property PublishAot=false
 using DigitalBrain;
 using IntoChat.Client;

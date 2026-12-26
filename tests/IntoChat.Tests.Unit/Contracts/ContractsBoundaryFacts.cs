@@ -10,7 +10,6 @@ public sealed class ContractsBoundaryFacts
     [
         "IntoChat.Relate.Contracts",
         "IntoChat.Knowledge.Contracts",
-        "IntoChat.Assistant.Contracts",
     ];
 
     [Fact]
