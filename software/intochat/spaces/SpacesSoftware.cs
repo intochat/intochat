@@ -1,6 +1,12 @@
+using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Software.Spaces.Contracts;
 using System.ComponentModel.DataAnnotations;
 using IntoChat.Software.Spaces.Internal;
+using IntoChat.Software.Spaces.Internal.Friends;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -28,6 +34,7 @@ public sealed class SpacesSoftware : ISoftware<SpacesOptions, SpacesOptionsValid
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(SpacesSoftware),
+        NeuronTypes = [typeof(Space), typeof(FriendDirectory)],
         ContractsAssembly = typeof(ISpace).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "Spaces",
@@ -45,6 +52,13 @@ public sealed class SpacesSoftware : ISoftware<SpacesOptions, SpacesOptionsValid
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        RuntimeProtocol.Register(FriendsJsonContext.Default);
         services.TryAddSingleton<SpaceInviteSigner>();
+        services.TryAddSingleton<IBrainOwners, SpacesBrainOwners>();
+        services.TryAddSingleton<FriendsRuntimePorts>();
+        services.TryAddSingleton<FriendsFriendCheck>();
+        services.TryAddSingleton<IFriendCheck>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
+        services.TryAddSingleton<IFriendPeerDirectory>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
+        services.AddNeuronProxies();
     }
 }

@@ -9,8 +9,6 @@ using IntoChat.Sdk.Orleans.Serialization;
 using IntoChat.Identity.Hosting;
 using IntoChat.Software.Mesh;
 using IntoChat.Software.Mesh.Runtime.Mesh;
-using IntoChat.Software.Marketplace;
-using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
 using IntoChat.Host.Client;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;

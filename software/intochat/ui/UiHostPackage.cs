@@ -1,3 +1,9 @@
+using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Software.UI.Internal.Shell;
+using IntoChat.Software.UI.Internal.Shell.Screens;
+using IntoChat.Software.UI.Internal.Shell.Workspace;
 using IntoChat.Software.UI.Runtime.Views;
 using IntoChat.Sdk.Tools.Agents;
 using IntoChat.Sdk.Tools.Agents.Tools;
@@ -22,7 +28,7 @@ public sealed class UiHostPackage : ISoftware
     public static SoftwareDescriptor Descriptor { get; } = new(SoftwareId, "1.0.0")
     {
         SoftwareType = typeof(UiHostPackage),
-        NeuronTypes = [typeof(ScreenView), typeof(ScreenViewport), typeof(UsageApp)],
+        NeuronTypes = [typeof(ScreenView), typeof(ScreenViewport), typeof(UsageApp), typeof(ScreenDirectory), typeof(WorkspaceShell)],
         ConfigureServicesAction = ConfigureServices,
         Title = "IntoChat UI",
         Description = "Primary native desktop, bare-metal DRM, mobile, and WebBundle client UI for IntoChat.OS.",
@@ -46,7 +52,11 @@ public sealed class UiHostPackage : ISoftware
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        RuntimeProtocol.Register(UiShellJsonContext.Default);
         RegisterBuiltInScreens();
+        ShellHosting.ConfigureServices(services, configuration);
+        services.AddNeuronProxies();
+        _ = services.AddModuleEndpoints(ShellHosting.MapEndpoints);
     }
 
     private static void RegisterBuiltInScreens()

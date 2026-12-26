@@ -69,11 +69,11 @@ internal sealed class OsKernel(
     {
         if (callers?.Current is not null)
         {
-            return await grains.GetGrain<ITypeTable>(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId()).List().WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await grains.GetGrain<ITypeTable>(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId()).List().WaitAsync(cancellationToken);
         }
 
         using var asKernel = edge?.EnterKernel(BrainId.Kernel);
-        return await grains.GetGrain<ICompiledTypeTable>("_").List().WaitAsync(cancellationToken).ConfigureAwait(false);
+        return await grains.GetGrain<ICompiledTypeTable>("_").List().WaitAsync(cancellationToken);
     }
 
     public async Task<string[]> Brains(CancellationToken cancellationToken = default)
@@ -220,9 +220,9 @@ internal sealed class OsKernel(
         if (operationId is { Length: > 0 } id && operationsQuery is not null && operations is not null)
         {
             var operation = new OperationId(id);
-            if (await operationsQuery.Read(operation, cancellationToken).ConfigureAwait(false) is { Result: null })
+            if (await operationsQuery.Read(operation, cancellationToken) is { Result: null })
             {
-                await operations.Cancel(operation, cancellationToken).ConfigureAwait(false);
+                await operations.Cancel(operation, cancellationToken);
             }
         }
     }

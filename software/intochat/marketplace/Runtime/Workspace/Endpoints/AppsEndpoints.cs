@@ -39,7 +39,6 @@ internal static partial class AppsEndpoints
         MapPackages(apps);
         MapRuns(apps);
         MapCatalog(apps);
-        MapScreens(apps);
         MapMarketplace(apps);
     }
 

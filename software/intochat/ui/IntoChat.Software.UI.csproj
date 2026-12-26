@@ -2,6 +2,7 @@
   <PropertyGroup>
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <NoWarn>$(NoWarn);IDE0051</NoWarn>
   </PropertyGroup>
 
@@ -12,6 +13,11 @@
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
     <Using Include="IntoChat.Sdk.Cloud" />
+    <Using Include="IntoChat.Sdk.Orleans" />
+    <Using Include="IntoChat.Sdk.Orleans.Runtime" />
+    <Using Include="IntoChat.Sdk.UI" />
+    <Using Include="IntoChat.Sdk.UI.Nodes" />
+    <Using Include="IntoChat.Sdk.UI.Screens" />
     <Using Include="IntoChat.Sdk.UI.Views" />
     <Using Include="Microsoft.AspNetCore.Builder" />
     <Using Include="Microsoft.AspNetCore.Http" />
@@ -36,10 +42,15 @@
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.Tests.Support" />
+    <InternalsVisibleTo Include="IntoChat.ShellApps.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
     <InternalsVisibleTo Include="IntoChat.Tests.E2E" />

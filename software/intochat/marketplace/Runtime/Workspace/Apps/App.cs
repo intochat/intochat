@@ -19,7 +19,6 @@ using IntoChat.Sdk.Storage;
 using IntoChat.Software.Marketplace;
 using IntoChat.Software.Marketplace.Runtime.Shell;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
-using IntoChat.Software.Marketplace.Runtime.Workspace.Friends;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.Sandbox.Signals;
 using IntoChat.Sdk.Sandbox.Host;

@@ -9,6 +9,7 @@ using IntoChat.Host.Configuration;
 using IntoChat.Host.Kernel;
 using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Sandbox.Signals;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Host.Protocol;
 using IntoChat.Sdk.UI.Host.Protocol.Shared;
