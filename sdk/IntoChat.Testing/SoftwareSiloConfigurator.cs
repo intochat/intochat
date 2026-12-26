@@ -2,11 +2,13 @@ using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
+using IntoChat.Runtime.Hosting;
 using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orleans.Serialization;
+using Orleans.Storage;
 using Orleans.TestingHost;
 
 namespace IntoChat.Testing;
@@ -28,6 +30,7 @@ public sealed class SoftwareSiloConfigurator<TSoftware> : ISiloConfigurator
             .UseDigitalBrainOrleans()
             .ConfigureServices(services =>
             {
+                services.Replace(ServiceDescriptor.Singleton<IGrainStorageSerializer, HybridOrleansGrainStorageSerializer>());
                 services.TryAddSingleton<IContractBridgeResolver, ServiceProviderContractBridgeResolver>();
                 services.TryAddSingleton<INeuronProxies>(static sp => new InMemorySoftwareRuntime.BridgeNeuronProxies(sp, sp.GetService<IInvocationSink>()));
                 services.TryAddSingleton<IGrainBrainResolver, SiloGrainBrainResolver>();

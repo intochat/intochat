@@ -4,7 +4,7 @@
 using DigitalBrain;
 using IntoChat.Client;
 using IntoChat.Contracts;
-using IntoChat.Modules.AI.Agents;
+using IntoChat.AI.Agents;
 
 // When a pull request opens, gets a new push, or becomes ready for review, an agent reviews its diff and posts once per head commit.
 var repositoryFilter = Environment.GetEnvironmentVariable("REVIEW_REPOSITORY") ?? "";              // "" = every approved repository

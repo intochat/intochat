@@ -1,0 +1,254 @@
+using IntoChat.AI.Models;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.AI;
+using Microsoft.Extensions.Options;
+using Orleans.Runtime;
+
+namespace IntoChat.Chat.Internal;
+
+[GenerateSerializer, Alias("chat.history-state")]
+internal sealed record ChatHistoryState(
+    [property: Id(0)] Dictionary<string, ChatThreadSummaryDto> Threads,
+    [property: Id(1)] long Revision)
+{
+    public ChatHistoryState() : this(new Dictionary<string, ChatThreadSummaryDto>(StringComparer.OrdinalIgnoreCase), 0)
+    {
+    }
+}
+
+[GrainType(IChatHistory.TypeName)]
+internal sealed class ChatHistory(
+    [PersistentState("chat-history", "brain-state")] IPersistentState<ChatHistoryState> state,
+    IOptions<ChatOptions> options) : Neuron<ChatHistoryState>(state), IChatHistory
+{
+    public Task<ChatHistorySnapshotDto> ReadHistoryAsync(bool includeArchived = false, CancellationToken ct = default)
+    {
+        var items = State.Threads.Values
+            .Where(t => includeArchived || !t.Archived)
+            .OrderByDescending(t => t.Pinned)
+            .ThenByDescending(t => t.UpdatedAt)
+            .ToArray();
+
+        return Task.FromResult(new ChatHistorySnapshotDto(items, State.Revision));
+    }
+
+    public Task<ChatThreadSummaryDto> CreateAssistantThreadAsync(
+        string title,
+        string agentHandle = ChatDefaults.DefaultAgentId,
+        ModelId? explicitModel = null,
+        CancellationToken ct = default)
+    {
+        var handle = string.IsNullOrWhiteSpace(agentHandle) ? options.Value.DefaultAgentHandle : agentHandle.Trim();
+        return CreateThreadCoreAsync(
+            title: title,
+            kind: ThreadKind.DirectAssistant,
+            posture: ThreadTrustPosture.OwnerTrusted,
+            leadAgentHandle: handle,
+            specialistHandles: [],
+            participants: [],
+            includeRoomOnlyIno: false,
+            model: explicitModel,
+            ct: ct);
+    }
+
+    public Task<ChatThreadSummaryDto> CreateSpecialistThreadAsync(
+        string title,
+        string specialistHandle,
+        ModelId? explicitModel = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(specialistHandle);
+        return CreateThreadCoreAsync(
+            title: title,
+            kind: ThreadKind.SpecialistAssistant,
+            posture: ThreadTrustPosture.OwnerTrusted,
+            leadAgentHandle: specialistHandle.Trim(),
+            specialistHandles: [specialistHandle.Trim()],
+            participants: [],
+            includeRoomOnlyIno: false,
+            model: explicitModel,
+            ct: ct);
+    }
+
+    public Task<ChatThreadSummaryDto> CreateSquadRoomAsync(
+        string title,
+        string leadAgentHandle,
+        string[] specialistHandles,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(leadAgentHandle);
+        var normalized = (specialistHandles ?? [])
+            .Where(static s => !string.IsNullOrWhiteSpace(s))
+            .Select(static s => s.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return CreateThreadCoreAsync(
+            title: title,
+            kind: ThreadKind.AgentSquad,
+            posture: ThreadTrustPosture.OwnerTrusted,
+            leadAgentHandle: leadAgentHandle.Trim(),
+            specialistHandles: normalized,
+            participants: [],
+            includeRoomOnlyIno: false,
+            model: null,
+            ct: ct);
+    }
+
+    public Task<ChatThreadSummaryDto> CreateFriendDmAsync(
+        AccountId friend,
+        BrainId friendBrain,
+        CancellationToken ct = default)
+    {
+        if (!options.Value.EnableE2eeRooms)
+        {
+            throw new InvalidOperationException("E2EE rooms are disabled in ChatOptions.");
+        }
+
+        var participant = new RoomParticipant(friend, friendBrain, friend.Value);
+        return CreateThreadCoreAsync(
+            title: friend.Value,
+            kind: ThreadKind.DirectFriendE2ee,
+            posture: ThreadTrustPosture.CrossBrainShared,
+            leadAgentHandle: ChatDefaults.DefaultAgentId,
+            specialistHandles: [],
+            participants: [participant],
+            includeRoomOnlyIno: false,
+            model: null,
+            ct: ct);
+    }
+
+    public Task<ChatThreadSummaryDto> CreateSharedRoomAsync(
+        string title,
+        RoomParticipant[] members,
+        bool includeRoomOnlyIno = true,
+        CancellationToken ct = default)
+    {
+        if (!options.Value.EnableE2eeRooms)
+        {
+            throw new InvalidOperationException("E2EE rooms are disabled in ChatOptions.");
+        }
+
+        return CreateThreadCoreAsync(
+            title: title,
+            kind: ThreadKind.SharedGroupRoomE2ee,
+            posture: ThreadTrustPosture.CrossBrainShared,
+            leadAgentHandle: ChatDefaults.DefaultAgentId,
+            specialistHandles: [],
+            participants: members ?? [],
+            includeRoomOnlyIno: includeRoomOnlyIno,
+            model: null,
+            ct: ct);
+    }
+
+    public async Task TouchThreadAsync(string threadId, string? preview, DateTimeOffset updatedAt, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(threadId) || !State.Threads.TryGetValue(threadId, out var current))
+        {
+            return;
+        }
+
+        var trimmedPreview = string.IsNullOrWhiteSpace(preview)
+            ? current.LastPreview
+            : preview.Length <= 80 ? preview : preview[..80];
+
+        State.Threads[threadId] = current with { LastPreview = trimmedPreview, UpdatedAt = updatedAt };
+        var next = State with { Revision = State.Revision + 1 };
+        await Save(next, new ChatHistoryChanged(next.Revision));
+    }
+
+    public Task RenameThreadAsync(string threadId, string title, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        return UpdateThreadAsync(threadId, t => t with { Title = title.Trim() });
+    }
+
+    public Task SetPinnedAsync(string threadId, bool pinned, CancellationToken ct = default)
+        => UpdateThreadAsync(threadId, t => t with { Pinned = pinned });
+
+    public Task SetFavouriteAsync(string threadId, bool favourite, CancellationToken ct = default)
+        => UpdateThreadAsync(threadId, t => t with { Favourite = favourite });
+
+    public Task MoveToFolderAsync(string threadId, string? folder, CancellationToken ct = default)
+    {
+        var normalized = string.IsNullOrWhiteSpace(folder) ? null : folder.Trim();
+        return UpdateThreadAsync(threadId, t => t with { Folder = normalized });
+    }
+
+    public Task ArchiveAsync(string threadId, bool archived = true, CancellationToken ct = default)
+        => UpdateThreadAsync(threadId, t => t with { Archived = archived });
+
+    public async Task DeleteThreadAsync(string threadId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(threadId);
+        if (!State.Threads.Remove(threadId))
+        {
+            return;
+        }
+
+        var next = State with { Revision = State.Revision + 1 };
+        await Save(next, new ChatHistoryChanged(next.Revision));
+    }
+
+    private async Task<ChatThreadSummaryDto> CreateThreadCoreAsync(
+        string title,
+        ThreadKind kind,
+        ThreadTrustPosture posture,
+        string leadAgentHandle,
+        string[] specialistHandles,
+        RoomParticipant[] participants,
+        bool includeRoomOnlyIno,
+        ModelId? model,
+        CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        var threadId = ConversationId.New().Value;
+        var now = Clock.GetUtcNow();
+        var summary = new ChatThreadSummaryDto(
+            Id: threadId,
+            Title: title.Trim(),
+            Kind: kind,
+            TrustPosture: posture,
+            LeadAgentHandle: leadAgentHandle,
+            SpecialistHandles: specialistHandles,
+            Participants: participants,
+            IncludeRoomOnlyIno: includeRoomOnlyIno,
+            Pinned: false,
+            Favourite: false,
+            Archived: false,
+            Folder: null,
+            LastPreview: null,
+            UpdatedAt: now,
+            ExplicitModel: model);
+
+        var conv = Get<IConversation>(threadId);
+        await conv.InitializeAsync(new InitializeConversationCommand(
+            Title: summary.Title,
+            Kind: kind,
+            TrustPosture: posture,
+            OwnerBrainId: Id.Brain.Value,
+            LeadAgentHandle: leadAgentHandle,
+            SpecialistHandles: specialistHandles,
+            Participants: participants,
+            IncludeRoomOnlyIno: includeRoomOnlyIno,
+            ExplicitModel: model), ct);
+
+        State.Threads[threadId] = summary;
+        var next = State with { Revision = State.Revision + 1 };
+        await Save(next, new ChatHistoryChanged(next.Revision));
+        return summary;
+    }
+
+    private async Task UpdateThreadAsync(string threadId, Func<ChatThreadSummaryDto, ChatThreadSummaryDto> update)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(threadId);
+        if (!State.Threads.TryGetValue(threadId, out var current))
+        {
+            throw new KeyNotFoundException($"Chat thread '{threadId}' was not found.");
+        }
+
+        State.Threads[threadId] = update(current) with { UpdatedAt = Clock.GetUtcNow() };
+        var next = State with { Revision = State.Revision + 1 };
+        await Save(next, new ChatHistoryChanged(next.Revision));
+    }
+}

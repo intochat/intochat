@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using IntoChat.Apps.Settings;
 using IntoChat.Notifications;
 using IntoChat.Sdk;
 
@@ -19,4 +20,5 @@ namespace IntoChat;
 [JsonSerializable(typeof(NotificationRequest))]
 [JsonSerializable(typeof(NotificationReceipt))]
 [JsonSerializable(typeof(NotificationItem[]))]
+[JsonSerializable(typeof(SettingsAppState))]
 internal sealed partial class InfrastructureJsonContext : JsonSerializerContext;

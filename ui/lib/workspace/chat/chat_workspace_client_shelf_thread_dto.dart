@@ -58,6 +58,7 @@ final class ChatShelfThreadDto {
           jsonStrOrNull(json, 'subtitle') ?? jsonStrOrNull(json, 'statusText'),
       preview:
           jsonStrOrNull(json, 'preview') ??
+          jsonStrOrNull(json, 'lastPreview') ??
           jsonStrOrNull(json, 'lastMessagePreview'),
       unreadCount: jsonInt(
         json,

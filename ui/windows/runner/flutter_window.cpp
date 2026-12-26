@@ -721,21 +721,12 @@ bool FlutterWindow::RegisterConsoleHotkey(UINT modifiers, UINT vk,
 
 void FlutterWindow::RegisterDefaultConsoleHotkey() {
   UnregisterConsoleHotkey();
-  if (HWND hwnd = GetHandle()) {
-    g_primary_hwnd = hwnd;
-    g_last_ctrl_slash_ms = 0;
-    g_keyboard_hook = SetWindowsHookExW(
-        WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandleW(nullptr), 0);
-    if (g_keyboard_hook != nullptr) {
-      active_hotkey_label_ = "Ctrl+/+/";
-      return;
-    }
-  }
-  if (RegisterConsoleHotkey(MOD_ALT | MOD_NOREPEAT, VK_SPACE, "Alt+Space")) {
+  if (RegisterConsoleHotkey(MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE,
+                            "Ctrl+Shift+Space")) {
     return;
   }
-  RegisterConsoleHotkey(MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE,
-                        "Ctrl+Shift+Space");
+  RegisterConsoleHotkey(MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE,
+                        "Alt+Shift+Space");
 }
 
 void FlutterWindow::UnregisterConsoleHotkey() {

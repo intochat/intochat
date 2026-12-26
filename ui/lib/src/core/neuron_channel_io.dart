@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:grpc/grpc.dart';
 import 'package:grpc/grpc_connection_interface.dart';
 
+import 'grpc_web_io_channel.dart';
+
 String _deriveH2cSocketPath(String ownerSocketPath) {
   final lastSlash = ownerSocketPath.lastIndexOf(RegExp(r'[/\\]'));
   final lastDot = ownerSocketPath.lastIndexOf('.');
@@ -22,6 +24,9 @@ ClientChannelBase createNeuronChannel(Uri baseUri) {
       port: 0,
       options: const ChannelOptions(credentials: ChannelCredentials.insecure()),
     );
+  }
+  if (baseUri.scheme == 'http') {
+    return HttpGrpcWebClientChannel(baseUri);
   }
   final isHttps = baseUri.scheme == 'https';
   return ClientChannel(

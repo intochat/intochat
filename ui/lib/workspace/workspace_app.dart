@@ -16,6 +16,7 @@ import 'apps/app_activations.dart';
 import 'secret_vault_sheet.dart';
 import 'shell_activation_router.dart';
 import 'known_apps.dart';
+import 'standalone_windows.dart';
 import 'workspace_store.dart';
 import 'workspace_link.dart';
 import 'compute_usage_panel.dart';

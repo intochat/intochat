@@ -41,7 +41,7 @@ internal static class NotificationsEndpoints
 }
 
 [GrainType(INotificationsInbox.TypeName)]
-internal sealed class NotificationsNeuron(
+internal sealed class NotificationsInbox(
     [PersistentState("notifications", "brain-state")] IPersistentState<NotificationsState> state,
     IOptions<NotificationsOptions>? options = null)
     : Neuron<NotificationsState>(state), INotificationsInbox

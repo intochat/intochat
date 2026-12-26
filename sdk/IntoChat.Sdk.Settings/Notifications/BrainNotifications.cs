@@ -37,13 +37,14 @@ public sealed record NotificationItem(
     [property: Id(9)] DateTimeOffset CreatedUtc,
     [property: Id(10)] DateTimeOffset? ReadUtc);
 
+[GenerateSerializer, Alias("sdk.notification-sent")]
 [IntoChat.Signal("notifications.sent")]
 public sealed record NotificationSent(
-    string NotificationId,
-    string SourceApp,
-    string Title,
-    NotificationPriority Priority,
-    DateTimeOffset OccurredUtc) : DigitalBrain.Signal;
+    [property: Id(0)] string NotificationId,
+    [property: Id(1)] string SourceApp,
+    [property: Id(2)] string Title,
+    [property: Id(3)] NotificationPriority Priority,
+    [property: Id(4)] DateTimeOffset OccurredUtc) : DigitalBrain.Signal;
 
 public interface IBrainNotifications
 {

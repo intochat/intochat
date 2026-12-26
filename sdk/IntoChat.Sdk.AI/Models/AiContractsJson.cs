@@ -16,7 +16,4 @@ namespace IntoChat.AI.Models;
 [JsonSerializable(typeof(OrchestrationStepDto[]))]
 [JsonSerializable(typeof(OrchestrationRunDto))]
 [JsonSerializable(typeof(OrchestrationRunDto[]))]
-[JsonSerializable(typeof(EgmLensScoreDto))]
-[JsonSerializable(typeof(EgmLensScoreDto[]))]
-[JsonSerializable(typeof(EgmReviewReportDto))]
 public sealed partial class AiContractsJson : JsonSerializerContext;

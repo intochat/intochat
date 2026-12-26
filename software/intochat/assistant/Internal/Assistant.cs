@@ -8,10 +8,15 @@ using ModelRole = IntoChat.Sdk.AI.ModelRole;
 
 namespace IntoChat.Assistant.Internal;
 
-[StatelessWorker]
 [GrainType(IAiAsk.TypeName)]
 internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
 {
+    private string? _activeRunId;
+    private CancellationTokenSource? _activeCts;
+
+    public static string KeyFor(string agentHandle, string conversationId)
+        => $"{(string.IsNullOrWhiteSpace(agentHandle) ? ChatDefaults.DefaultAgentId : agentHandle.Trim())}:{conversationId}";
+
     protected override async IAsyncEnumerable<Signal> OnSignal(
         Impulse<Signal> impulse,
         [EnumeratorCancellation] CancellationToken ct = default)
@@ -21,13 +26,51 @@ internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
             yield break;
         }
 
-        var sink = req.ReplySink is { } sinkId ? Get<IAgentTurnSink>(sinkId.Key) : null;
-        await pipeline.ExecuteTurnAsync(
-            () => Get<IDecisionGate>(IDecisionGate.DefaultKey),
-            () => Get<IMemory>(IMemory.DefaultKey),
-            req,
-            sink,
-            ct);
+        await StartTurnAsync(req, [], ct);
+    }
+
+    public async Task<AiAskResult> StartTurnAsync(
+        AgentTurnRequested request,
+        ChatTurnMessage[] history,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _activeCts = linked;
+        _activeRunId = request.UserEntryId;
+
+        try
+        {
+            var sink = request.ReplySink is { } sinkId ? Get<IAgentTurnSink>(sinkId) : null;
+            return await pipeline.ExecuteTurnAsync(
+                Id.Brain,
+                () => Get<IDecisionGate>(IDecisionGate.DefaultKey),
+                () => Get<IMemory>(IMemory.DefaultKey),
+                request,
+                history ?? [],
+                sink,
+                onReplyStarted: runId => _activeRunId = runId,
+                ct: linked.Token);
+        }
+        finally
+        {
+            if (ReferenceEquals(_activeCts, linked))
+            {
+                _activeCts = null;
+                _activeRunId = null;
+            }
+        }
+    }
+
+    public Task CancelTurnAsync(string runId, CancellationToken ct = default)
+    {
+        if (_activeCts is { } cts
+            && (string.IsNullOrWhiteSpace(runId) || string.Equals(_activeRunId, runId, StringComparison.Ordinal)))
+        {
+            cts.Cancel();
+        }
+
+        return Task.CompletedTask;
     }
 
     public Task<AiAskResult> AskAsync(
@@ -38,6 +81,7 @@ internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
         string[]? toolSources = null,
         CancellationToken ct = default)
         => pipeline.AskDirectAsync(
+            Id.Brain,
             () => Get<IDecisionGate>(IDecisionGate.DefaultKey),
             () => Get<IMemory>(IMemory.DefaultKey),
             systemPrompt,

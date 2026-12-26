@@ -221,9 +221,7 @@ class ChatFirstShellState extends State<ChatFirstShell> {
   }
 
   void _openSettings({String? section}) {
-    final uri = section == null
-        ? '$_brainId/apps/settings'
-        : '$_brainId/apps/settings?section=$section';
+    final uri = '$_brainId/apps/settings';
     unawaited(
       _openProjection(
         DesktopWindowProjection(

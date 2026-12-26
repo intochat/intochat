@@ -1,11 +1,9 @@
-using IntoChat.Apps.DevUI;
-using IntoChat.Apps.Gallery;
-using IntoChat.Apps.Settings;
-using IntoChat.Apps.Usage;
-using IntoChat.Apps.WorkspaceApps;
-using IntoChat.Marketplace.Contracts;
 using IntoChat.AI.Agents.Tools;
+using IntoChat.Apps.Usage;
+using IntoChat.Marketplace.Contracts;
 using IntoChat.Software;
+using IntoChat.UI.Protocol.Viewport;
+using IntoChat.UI.Protocol.Views;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,6 +17,7 @@ public sealed class UiHostPackage : ISoftware
     public static SoftwareDescriptor Descriptor { get; } = new(SoftwareId, "1.0.0")
     {
         SoftwareType = typeof(UiHostPackage),
+        NeuronTypes = [typeof(ScreenView), typeof(ScreenViewport), typeof(UsageApp)],
         ConfigureServicesAction = ConfigureServices,
         Title = "IntoChat UI",
         Description = "Primary native desktop, bare-metal DRM, mobile, and WebBundle client UI for IntoChat.OS.",
@@ -47,11 +46,7 @@ public sealed class UiHostPackage : ISoftware
 
     private static void RegisterBuiltInScreens()
     {
-        RegisterScreen(typeof(SettingsApp), static () => SettingsApp.Bundle);
-        RegisterScreen(typeof(GalleryApp), static () => GalleryApp.Bundle);
         RegisterScreen(typeof(UsageApp), static () => UsageApp.Bundle);
-        RegisterScreen(typeof(DevUiApp), static () => DevUiApp.Bundle);
-        RegisterScreen(typeof(MemoryApp), static () => MemoryApp.Bundle);
     }
 
     private static void RegisterScreen(Type screenType, Func<SoftwareAppPackage> bundleFactory)

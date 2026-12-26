@@ -66,20 +66,22 @@ abstract interface class ChatWorkspaceClient {
 final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
   BrainChatWorkspaceClient({required this.session});
 
-  static const String shelfNeuronType = 'chat.shelf';
-  static const String neuronContract = shelfNeuronType;
+  static const String shelfNeuronType = 'chat.history';
+  static const String neuronContract = 'IntoChat.Chat.IChatHistory';
   static const String neuronKey = 'default';
-  static const String shelfChangedSignal = 'chat.shelf.changed';
-  static const String threadNeuronType = 'conversation';
-  static const String conversationContract = threadNeuronType;
-  static const String conversationChangedSignal = 'conversation.changed';
-  static const String conversationTextDeltaSignal = 'conversation.text-delta';
+  static const String shelfChangedSignal = 'chat.history.changed';
+  static const String threadNeuronType = 'chat.conversation';
+  static const String conversationContract = 'IntoChat.Chat.IConversation';
+  static const String conversationChangedSignal = 'chat.conversation.changed';
+  static const String conversationTextDeltaSignal = 'chat.turn.streamed';
   static const String conversationTypingSignal = 'conversation.typing';
 
   static String conversationKey(String threadId) {
     final clean = threadId.trim();
-    if (clean.contains('/conversation/conversations/')) return clean;
-    return clean.startsWith('conversations/') ? clean : 'conversations/$clean';
+    if (clean.startsWith('conversations/')) {
+      return clean.substring('conversations/'.length);
+    }
+    return clean;
   }
 
   final BrainSessionController session;
@@ -112,9 +114,12 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
 
   @override
   Future<ChatShelfDto> getShelf({bool includeArchived = false}) async {
-    final raw = await session.askSignal('chat.shelf.read', {
-      'includeArchived': includeArchived,
-    }, 'chat.shelf.snapshot');
+    final raw = await session.callNeuron(
+      neuronContract,
+      neuronKey,
+      'ReadHistoryAsync',
+      [includeArchived],
+    );
     return raw == null
         ? const ChatShelfDto()
         : ChatShelfDto.fromJson(_extractField(raw, 'shelf'));
@@ -125,11 +130,13 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
     String threadId, {
     int sinceRevision = 0,
   }) async {
-    final clean = threadId.trim();
-    final raw = await session.askSignal('chat.thread.read', {
-      'threadId': clean,
-      'sinceRevision': sinceRevision,
-    }, 'chat.thread.snapshot');
+    final clean = conversationKey(threadId);
+    final raw = await session.callNeuron(
+      conversationContract,
+      clean,
+      'ReadPageAsync',
+      [sinceRevision],
+    );
     if (raw == null) {
       return ChatThreadPageDto(
         thread: ChatShelfThreadDto(
@@ -158,38 +165,40 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
     String? clientMessageId,
     String? replyToEntryId,
   }) => session
-      .askSignal('chat.message.send', {
-        'threadId': threadId.trim(),
-        'text': text,
-        'model': ?model,
-        'attachments': ?attachments,
-        'clientMessageId': ?clientMessageId,
-        'replyToEntryId': ?replyToEntryId,
-      }, 'chat.message.sent')
+      .callNeuron(conversationContract, conversationKey(threadId), 'PostUserMessageAsync', [
+        {
+          'text': text,
+          'clientMessageId': ?clientMessageId,
+          'triggerAssistant': true,
+        },
+      ])
       .then((_) {});
 
   @override
   Future<void> stopRun(String threadId) => session
-      .askSignal('chat.turn.stop', {'threadId': threadId.trim()}, 'chat.ack')
+      .callNeuron(
+        conversationContract,
+        conversationKey(threadId),
+        'StopActiveTurnAsync',
+        const [],
+      )
       .then((_) {});
 
   @override
-  Future<void> regenerateReply(String threadId, String replyEntryId) => session
-      .askSignal('chat.reply.regenerate', {
-        'threadId': threadId.trim(),
-        'replyEntryId': replyEntryId.trim(),
-      }, 'chat.message.sent')
-      .then((_) {});
+  Future<void> regenerateReply(String threadId, String replyEntryId) =>
+      Future.value();
 
   @override
   Future<ChatShelfThreadDto> createInoSession({
     String? title,
     String? model,
   }) async {
-    final raw = await session.askSignal('chat.thread.create-session', {
-      'title': ?title,
-      'model': ?model,
-    }, 'chat.thread.summary');
+    final raw = await session.callNeuron(
+      neuronContract,
+      neuronKey,
+      'CreateAssistantThreadAsync',
+      [title ?? 'New chat', 'ino', model],
+    );
     return ChatShelfThreadDto.fromJson(_extractField(raw, 'thread'));
   }
 
@@ -235,36 +244,47 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
   Future<void> openThread(String threadId) => _manageThread(threadId, 'Open');
 
   @override
-  Future<void> renameThread(String threadId, String title) =>
-      _manageThread(threadId, 'Rename', value: title.trim());
+  Future<void> renameThread(String threadId, String title) => session
+      .callNeuron(neuronContract, neuronKey, 'RenameThreadAsync', [
+        conversationKey(threadId),
+        title.trim(),
+      ])
+      .then((_) {});
 
   @override
-  Future<void> archiveThread(String threadId) =>
-      _manageThread(threadId, 'Archive');
+  Future<void> archiveThread(String threadId) => session
+      .callNeuron(neuronContract, neuronKey, 'ArchiveAsync', [
+        conversationKey(threadId),
+        true,
+      ])
+      .then((_) {});
 
   @override
-  Future<void> restoreThread(String threadId) =>
-      _manageThread(threadId, 'Restore');
+  Future<void> restoreThread(String threadId) => session
+      .callNeuron(neuronContract, neuronKey, 'ArchiveAsync', [
+        conversationKey(threadId),
+        false,
+      ])
+      .then((_) {});
 
   @override
-  Future<int> clearTodaySessions() async {
-    final raw = await session.askSignal('chat.thread.manage', {
-      'threadId': 'main',
-      'action': 'ClearToday',
-    }, 'chat.ack');
-    if (raw == null) return 0;
-    final unwrapped = unwrapJsonPayload(raw);
-    final count = pickJson(unwrapped, 'count');
-    return count is num ? count.toInt() : unwrapJsonInt(raw);
-  }
+  Future<int> clearTodaySessions() => Future.value(0);
 
   @override
-  Future<void> setFavourite(String threadId, bool favourite) =>
-      _manageThread(threadId, 'SetFavourite', flag: favourite);
+  Future<void> setFavourite(String threadId, bool favourite) => session
+      .callNeuron(neuronContract, neuronKey, 'SetFavouriteAsync', [
+        conversationKey(threadId),
+        favourite,
+      ])
+      .then((_) {});
 
   @override
-  Future<void> setPinned(String threadId, bool pinned) =>
-      _manageThread(threadId, 'SetPinned', flag: pinned);
+  Future<void> setPinned(String threadId, bool pinned) => session
+      .callNeuron(neuronContract, neuronKey, 'SetPinnedAsync', [
+        conversationKey(threadId),
+        pinned,
+      ])
+      .then((_) {});
 
   @override
   Future<void> markRead(String threadId, int revision) =>

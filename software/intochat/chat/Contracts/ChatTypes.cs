@@ -24,6 +24,14 @@ public sealed record ChatCardStateDto(
     [property: Id(4)] string Status = "Pending",
     [property: Id(5)] DateTimeOffset? AnsweredAt = null);
 
+[GenerateSerializer, Alias("chat.tool-call")]
+public sealed record ChatToolCallDto(
+    [property: Id(0)] string CallId,
+    [property: Id(1)] string ToolName,
+    [property: Id(2)] string ArgumentsJson,
+    [property: Id(3)] string Status,
+    [property: Id(4)] string? OutputPreview = null);
+
 [GenerateSerializer, Alias("chat.message")]
 public sealed record ChatMessageDto(
     [property: Id(0)] string EntryId,
@@ -38,7 +46,9 @@ public sealed record ChatMessageDto(
     [property: Id(9)] string[]? AttachmentPaths = null,
     [property: Id(10)] string? ModelId = null,
     [property: Id(11)] bool Edited = false,
-    [property: Id(12)] bool Deleted = false);
+    [property: Id(12)] bool Deleted = false,
+    [property: Id(13)] string? ThinkingText = null,
+    [property: Id(14)] ChatToolCallDto[]? ToolCalls = null);
 
 [GenerateSerializer, Alias("chat.thread-summary")]
 public sealed record ChatThreadSummaryDto(
@@ -58,8 +68,8 @@ public sealed record ChatThreadSummaryDto(
     [property: Id(13)] DateTimeOffset UpdatedAt,
     [property: Id(14)] ModelId? ExplicitModel = null);
 
-[GenerateSerializer, Alias("chat.shelf-snapshot")]
-public sealed record ChatShelfSnapshotDto(
+[GenerateSerializer, Alias("chat.history-snapshot")]
+public sealed record ChatHistorySnapshotDto(
     [property: Id(0)] ChatThreadSummaryDto[] Threads,
     [property: Id(1)] long Revision);
 
@@ -72,15 +82,9 @@ public sealed record ChatThreadPageDto(
     [property: Id(4)] ChatMessageDto[] Messages,
     [property: Id(5)] long Revision,
     [property: Id(6)] string? ActiveRunId = null,
-    [property: Id(7)] string? ActiveStreamBuffer = null);
-
-[GenerateSerializer, Alias("chat.send-message-request")]
-public sealed record SendMessageRequest(
-    [property: Id(0)] string Text,
-    [property: Id(1)] string? ClientMessageId = null,
-    [property: Id(2)] bool TriggerAssistant = true,
-    [property: Id(3)] string[]? MentionedHandles = null,
-    [property: Id(4)] string[]? AttachmentPaths = null);
+    [property: Id(7)] string? ActiveStreamBuffer = null,
+    [property: Id(8)] string? ActiveThinkingBuffer = null,
+    [property: Id(9)] ChatToolCallDto[]? ActiveToolCalls = null);
 
 [GenerateSerializer, Alias("chat.post-message-command")]
 public sealed record PostMessageCommand(
