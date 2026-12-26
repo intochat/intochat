@@ -9,6 +9,7 @@ using IntoChat.Sdk.UI.Synapses;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Text.Json;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Neurons;
@@ -129,7 +130,7 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         }
     }
 
-    private Task SendCore(Command command)
+    private async Task SendCore(Command command)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Target);
@@ -137,11 +138,28 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         if (command.Target is "." or "/")
         {
             var payload = ViewNodes.Payload(command.Args, fieldValue: null, by: this.Caller?.For?.Principal);
-            return Handle(command.Signal, payload);
+            await Handle(command.Signal, payload);
+            return;
         }
 
         var child = Hop(command.Target, out var rest);
-        return ResolveContract<IScreen>(child.Id).Dispatch(command with { Target = rest, Props = null });
+        var caller = (this.Caller ?? Caller.OfKernel(Id.Brain, via: Id)).Hop(via: Id, inside: true, from: Id, fromClass: GetType());
+        var carrier = Services.GetService<ICallerCarrier>() ?? OrleansCallerAmbient.Instance;
+        var prevParent = RequestContext.Get(ParentHopKey);
+        RequestContext.Set(ParentHopKey, Id.ToString());
+        try
+        {
+            using (carrier.EnterKernelScope(clearCaller: false))
+            using (carrier.Enter(caller))
+            {
+                await ResolveContract<IScreen>(child.Id).Dispatch(command with { Target = rest, Props = null });
+            }
+        }
+        finally
+        {
+            if (prevParent is null) { RequestContext.Remove(ParentHopKey); }
+            else { RequestContext.Set(ParentHopKey, prevParent); }
+        }
     }
 
     public Task<PublishedView?> ReadChild(string path)
@@ -167,8 +185,12 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
             : throw new ActivationRefusedException(ActivationRefusedException.UnknownChild);
     }
 
+    private const string ParentHopKey = "db.screen.parent";
+
     private bool NotFromParent()
-        => ScreenViewCodec.ParentIdOf(Id) is { } parent && !(this.Caller is { Inside: true, Via: { } via } && via == parent);
+        => ScreenViewCodec.ParentIdOf(Id) is { } parent
+            && !(this.Caller is { Inside: true, Via: { } via } && via == parent)
+            && !(RequestContext.Get(ParentHopKey) is string viaText && string.Equals(viaText, parent.ToString(), StringComparison.Ordinal));
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {

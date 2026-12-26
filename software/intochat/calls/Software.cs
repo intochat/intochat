@@ -37,6 +37,7 @@ public sealed class CallsSoftware : ISoftware
             typeof(IntoChat.Software.Calls.Infrastructure.CallRoom),
             typeof(CallArchive),
             typeof(IntoChat.Software.Calls.Infrastructure.CallTranscript),
+            typeof(CallsScreen),
         ],
         Requires =
         [

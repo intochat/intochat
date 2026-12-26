@@ -30,7 +30,7 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(ArtCraftSuiteSoftware),
-        NeuronTypes = [typeof(ArtCraftStudio)],
+        NeuronTypes = [typeof(ArtCraftStudio), typeof(GridCraftScreen)],
         ContractsAssembly = typeof(IArtCraftStudio).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "ArtCraft Suite",

@@ -1,18 +1,13 @@
-using IntoChat.Software.Settings.Contracts;
-using IntoChat.Software.Settings.Notifications;
-using IntoChat.Software.Settings.Internal.Preferences;
-using IntoChat.Software.Settings.Internal.Settings;
-using IntoChat.Software.Settings.Internal.Settings.Contracts;
-using IntoChat.Software.Settings.Internal.Settings.Rendering;
-using IntoChat.Sdk.Tools.Agents;
-using IntoChat.Sdk.Tools.Agents.Tools;
-using IntoChat.Sdk.Cloud.Mesh;
+using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Http;
-using IntoChat.Sdk.Orleans.Runtime;
-using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Sandbox.Apps;
-using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Agents.Tools;
+using IntoChat.Software.Settings.Contracts;
+using IntoChat.Software.Settings.Internal;
+using IntoChat.Software.Settings.Internal.Panes;
+using IntoChat.Software.Settings.Internal.Preferences;
+using IntoChat.Software.Settings.Notifications;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,7 +24,11 @@ public sealed class SettingsPackage : ISoftware
         NeuronTypes =
         [
             typeof(NotificationsInbox),
-            typeof(SettingsApp),
+            typeof(SettingsScreen),
+            typeof(GeneralSettingsScreen),
+            typeof(AiProvidersScreen),
+            typeof(ConnectionsScreen),
+            typeof(AppearanceScreen),
             typeof(UserSettings),
             typeof(UserProfile),
             typeof(Internal.Preferences.AppearancePreferences),
@@ -38,7 +37,7 @@ public sealed class SettingsPackage : ISoftware
         ContractsAssembly = typeof(SettingsPackage).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "IntoChat Settings",
-        Description = "Native settings application for AI providers, local models, software overrides, notifications, and appearance.",
+        Description = "Native settings application for AI smart routing, connections, notifications, and appearance.",
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         ProvidedCapabilities = ["settings@1"],
@@ -52,9 +51,9 @@ public sealed class SettingsPackage : ISoftware
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        IntoChat.Invocation.RuntimeProtocol.Register(IntoChat.Software.Settings.Notifications.InfrastructureJsonContext.Default);
-        ScreenPackageRegistry.Register(typeof(SettingsApp), static () => SettingsApp.Bundle);
-        ScreenOperationsCatalog.RegisterScreenType(typeof(SettingsApp));
+        RuntimeProtocol.Register(InfrastructureJsonContext.Default);
+        ScreenPackageRegistry.Register(typeof(SettingsScreen), static () => SettingsScreen.Bundle);
+        ScreenOperationsCatalog.RegisterScreenType(typeof(SettingsScreen));
         _ = services.AddOptions<NotificationsOptions>()
             .BindConfiguration($"{SoftwareConfiguration.Section(PackageId)}:Notifications")
             .Validate(static options => options.MaxItems > 0, "Notifications MaxItems must be positive.")

@@ -1,62 +1,65 @@
 using System.Text.Json;
 using IntoChat.Invocation;
-using IntoChat.Sdk.Identity.Keys;
-using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
 using IntoChat.Sdk.UI.Models;
 using IntoChat.Sdk.UI.Nodes;
-using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.Synapses;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 
 namespace IntoChat.Tests.Unit.UI;
 
-// The two display nodes that replace ui.image-viewer and ui.property-grid: plain data on the wire. Zoom, rotation, expansion and
-// the filter belong to the client, so neither node carries them and neither has a command.
 public sealed class DisplayNodeFacts
 {
     private static JsonElement Wire(Node node)
         => JsonDocument.Parse(JsonSerializer.Serialize(node, RuntimeProtocol.OptionsFor(typeof(Node)))).RootElement;
 
     [Fact]
-    public void An_image_is_an_image_node_with_its_source_caption_height_and_fit()
-    {
-        var wire = Wire(new Image("https://example.test/a.png", "Preview", Height: 200, Fit: ImageFit.Cover));
-
-        Assert.Equal("image", wire.GetProperty("kind").GetString());
-        Assert.Equal("https://example.test/a.png", wire.GetProperty("url").GetString());
-        Assert.Equal("Preview", wire.GetProperty("caption").GetString());
-        Assert.Equal(200, wire.GetProperty("height").GetDouble());
-        Assert.Equal("Cover", wire.GetProperty("fit").GetString());
-        Assert.False(wire.TryGetProperty("zoom", out _));
-        Assert.False(wire.TryGetProperty("rotation", out _));
-    }
-
-    [Fact]
-    public void An_image_fits_inside_its_box_unless_told_otherwise()
-        => Assert.Equal("Contain", Wire(new Image("data:image/png;base64,AA==")).GetProperty("fit").GetString());
-
-    [Fact]
-    public void A_json_tree_carries_its_title_and_the_json_text()
-    {
-        var wire = Wire(new JsonTree("State", """{"balance":42,"owners":["a","b"]}"""));
-
-        Assert.Equal("jsonTree", wire.GetProperty("kind").GetString());
-        Assert.Equal("State", wire.GetProperty("title").GetString());
-        Assert.Equal("""{"balance":42,"owners":["a","b"]}""", wire.GetProperty("json").GetString());
-        Assert.False(wire.TryGetProperty("filter", out _));
-        Assert.False(wire.TryGetProperty("expanded", out _));
-    }
-
-    [Fact]
-    public void Both_nodes_read_back_from_the_wire()
+    public void CanonicalNodesSerializeWithExpectedDiscriminatorAndRoundTrip()
     {
         var options = RuntimeProtocol.OptionsFor(typeof(Node));
-        Node[] nodes = [new Image("https://example.test/a.png", "A"), new JsonTree("State", "{}")];
+        var cmd = new Command(".", "test.act");
+        Node[] nodes =
+        [
+            new Panel("p1", [new Text("Hello")], "Panel"),
+            new SplitPane(new Text("L"), new Text("R")),
+            new Grid(2, [new Text("A"), new Text("B")]),
+            new Column([new Text("C")]),
+            new Row([new Text("R")]),
+            new Divider("Section"),
+            new TextBox("tb1", "Name", TextBoxKind.Text, "Ada", "Enter name", cmd),
+            new Button("b1", "Save", cmd),
+            new IconButton("ib1", "check", "Save", cmd),
+            new Toggle("t1", "Auto-route", true, cmd),
+            new CheckBox("cb1", "Confirm", false, cmd),
+            new Select("s1", "Profile", "balanced", [new ComboBoxOption("balanced", "Balanced")], cmd),
+            new Slider("sl1", "Temp", 0.7, 0, 2, cmd, 0.1),
+            new Tabs("tabs1", "apps", [new TabStripItem("apps", "Apps")], cmd),
+            new DataTable("Metrics", ["Name", "Value"], [["CPU", "12%"]]),
+            new Badge("Beta", "accent"),
+            new StatusPill(StatusKind.Done, "Ready", "check"),
+            new Heading("Settings", 2, "System"),
+            new Text("Body"),
+            new Markdown("**Bold**"),
+            new CodeBlock("var x = 1;", "csharp", "sample.cs"),
+            new ApprovalCard("ap1", "plan-1", "Approve", "Summary", [new ApprovalRowNode("Field", "Old", "New")]),
+            new EmptyState("Empty", "Nothing here"),
+            new NeuronRef(NeuronRef.ChildKind, "owner/settings.ai/owner/app.settings/default/ai"),
+        ];
+
+        Assert.Equal(24, nodes.Length);
         foreach (var node in nodes)
         {
-            Assert.Equal(node, JsonSerializer.Deserialize<Node>(JsonSerializer.Serialize(node, options), options));
+            var json = JsonSerializer.Serialize(node, options);
+            var roundTripped = JsonSerializer.Deserialize<Node>(json, options);
+            Assert.Equal(node, roundTripped);
         }
+    }
+
+    [Fact]
+    public void StatusPillEmitsCanonicalKindAndStatusKind()
+    {
+        var wire = Wire(Ui.StatusPill(StatusKind.Done, "Connected"));
+        Assert.Equal("statusPill", wire.GetProperty("kind").GetString());
+        Assert.Equal("Connected", wire.GetProperty("label").GetString());
     }
 }

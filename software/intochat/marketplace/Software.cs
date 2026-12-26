@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Internal;
 using IntoChat.Software.Marketplace.Runtime.Shell;
 using IntoChat.Software.Marketplace.Runtime.Software;
 using IntoChat.Software.Marketplace.Runtime.Workspace;
@@ -50,6 +51,7 @@ public sealed class MarketplacePackage : ISoftware
         NeuronTypes =
         [
             typeof(MarketplaceCatalog),
+            typeof(MarketplaceScreen),
             typeof(InstalledAppCatalog),
             typeof(AppStore),
             typeof(App),
@@ -86,7 +88,7 @@ public sealed class MarketplacePackage : ISoftware
         services.TryAddSingleton(FeatureCatalog.From);
         services.TryAddSingleton<IHostedAppTypes>(static sp => sp.GetRequiredService<FeatureCatalog>());
         services.TryAddSingleton<FeatureLoader>();
-        FeatureCatalog.RegisterScreen(typeof(IntoChat.Software.Marketplace.Runtime.Shell.Marketplace.MarketplaceApp), static () => IntoChat.Software.Marketplace.Runtime.Shell.Marketplace.MarketplaceApp.Bundle);
+        FeatureCatalog.RegisterScreen(typeof(MarketplaceScreen), static () => MarketplaceScreen.Bundle);
         IntoChat.Software.Marketplace.Runtime.Shell.Skills.ShippedSkillCatalog.Register(services);
         services.TryAddSingleton<IntoChat.Software.Marketplace.Runtime.Workspace.Scripts.IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
         if (IBehaviorScriptCompiler.TestDefault is { } testCompiler)

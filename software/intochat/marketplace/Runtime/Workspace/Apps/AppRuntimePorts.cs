@@ -3,7 +3,6 @@ using IntoChat.Software.Marketplace.Contracts.Marketplace;
 using IntoChat.Software.Marketplace.Contracts.Skills;
 using IntoChat.Software.Marketplace.Runtime.Workspace;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
-using IntoChat.Software.Marketplace.Runtime.Workspace.Brain;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;

@@ -1,22 +1,17 @@
-using IntoChat.Sdk.Sandbox.Apps;
-using IntoChat.Sdk.UI.Rules;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using IntoChat.Rules;
-using IntoChat.Sdk.Sandbox.Rules;
+using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
-using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.Synapses;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Sdk.UI.Host.Protocol.Compute;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Rules;
+using IntoChat.Sdk.UI.Screens;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Orleans.Runtime;
-using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Software.UI.Runtime.Shell.Usage;
 
@@ -74,9 +69,8 @@ public sealed partial record UsageAppState(
     }
 }
 
-
 [GrainType("app.usage"), Screen("app.usage", Title = "Usage", Icon = "wallet", Category = "System")]
-internal sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
+internal sealed partial class UsageApp : Screen<UsageAppState>
 {
     private readonly ILogger _logger;
 
@@ -107,12 +101,7 @@ internal sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
 
     public new UsageAppState State => base.State;
 
-    public View Render() => PreviewView(State);
-
-    protected override async Task OnActivate(CancellationToken cancellationToken)
-    {
-        await base.OnActivate(cancellationToken).ConfigureAwait(true);
-    }
+    public View Render() => Preview(State);
 
     [On]
     public Task HandleComputeChanged(ComputeChanged _) => ReadComputeAsync("Live compute update.");
@@ -142,7 +131,7 @@ internal sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
     {
         if (State.ValidBudgetCap(cap).Broken || Compute is not { } computeSlot)
         {
-            await ApplyDecisionAsync(State.ApplyBudgetCap(cap));
+            await Apply(State.ApplyBudgetCap(cap));
             return;
         }
 
@@ -155,8 +144,8 @@ internal sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Warn_Failed_to_set_compute_budget_falling(_logger, ex);
-            await ApplyDecisionAsync(State.ApplyBudgetCap(cap));
+            WarnFailedToSetBudget(_logger, ex);
+            await Apply(State.ApplyBudgetCap(cap));
         }
     }
 
@@ -178,7 +167,7 @@ internal sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Warn_Failed_to_read_compute_state_falling(_logger, ex);
+            WarnFailedToReadCompute(_logger, ex);
             var usd = FormatUsd(State.SpentMicros);
             await Show(State with { FormattedUsd = usd, Status = $"{statusPrefix} Total: {usd}." });
         }
@@ -186,75 +175,47 @@ internal sealed partial class UsageApp : WorkbenchScreenBase<UsageAppState>
 
     public static string FormatUsd(long micros) => string.Create(CultureInfo.InvariantCulture, $"${micros / 1_000_000m:0.00}");
 
-    protected override Node RenderNode(UsageAppState state)
+    protected override View Render(UsageAppState state)
     {
         var rows = state.Rows ?? [];
         var capped = state.MonthlyBudgetMicros > 0;
         var budgetUsd = capped ? FormatUsd(state.MonthlyBudgetMicros) : "Uncapped";
-        return VStack(
-            Space.Md,
-            RenderToolbar(state, capped, budgetUsd),
-            RenderKpiGrid(state, rows, budgetUsd),
-            RenderCapCard(state, capped, budgetUsd),
-            rows.Length > 0
-                ? new Chart("bar", "Spend by Surface (USD)", [.. rows.Select(static r => new ChartPointNode(r.Key, Math.Round(r.Micros / 1_000_000d, 2)))], SeriesName: "Spend", From: "Compute", Prefix: "$")
-                : VStack(
-                    Space.Sm,
-                    new LottieNode(MotionAssets.EmptyBrain, Width: 44, Height: 44, FallbackIcon: Icons.Sparkles, AutomationName: "No usage recorded"),
-                    new EmptyStateNode("No compute recorded yet", "Model requests and local skill runs appear here as they are metered.")),
-            new DataTable(
-                "Metered Compute by Surface",
-                ["Surface", "Calls", "Micro-Credits", "USD"],
-                [.. rows.Select(r => (IReadOnlyList<string>)[r.Key, r.Count.ToString(CultureInfo.InvariantCulture), r.Micros.ToString("N0", CultureInfo.InvariantCulture), FormatUsd(r.Micros)])]));
-    }
-
-    private static Node RenderToolbar(UsageAppState state, bool capped, string budgetUsd) => HStack(
-        Space.Sm,
-        new Heading("Usage", 2, $"Amounts in USD · 1,000,000 micro-credits = $1.00 · Monthly Cap: {budgetUsd}"),
-        new Spacer(0),
-        new ActionRowNode(
-        [
-            StatusPill(state.BudgetExceeded ? StatusKind.Error : StatusKind.Done, state.BudgetExceeded ? "Over Cap" : capped ? "Within Cap" : "Uncapped"),
-            Kit.Button("Refresh usage", new UsageRefresh(), ButtonVariant.Primary, Icons.RefreshCw, "refresh-usage", small: true),
-        ], MaxVisible: 2, AutomationName: "Usage actions"));
-
-    private static Node RenderKpiGrid(UsageAppState state, ComputeRow[] rows, string budgetUsd)
-    {
         var totalCalls = rows.Sum(static r => r.Count);
-        var localCalls = rows.Where(static r => r.Key.Contains("local", StringComparison.OrdinalIgnoreCase)
-            || r.Key.Contains("ollama", StringComparison.OrdinalIgnoreCase)
-            || r.Key.Contains("onnx", StringComparison.OrdinalIgnoreCase)
-            || r.Key.Contains("skill", StringComparison.OrdinalIgnoreCase)).Sum(static r => r.Count);
-        var localRatio = totalCalls > 0 ? (double)localCalls / totalCalls : 0d;
-        return Grid(
-            3,
-            Space.Sm,
-            new MetricTileNode("kpi-usage-usd", "usage", "30-Day Spend", state.FormattedUsd, Delta: $"{state.SpentMicros:N0} µ-credits", DeltaTone: state.BudgetExceeded ? "error" : "accent", StatusLabel: $"Cap {budgetUsd}", StatusTone: state.BudgetExceeded ? "error" : "done"),
-            new MetricTileNode("kpi-usage-local-ratio", "usage", "<1ms Local Routing", totalCalls > 0 ? $"{localRatio:P0}" : "Standby", Delta: $"{rows.Length} surface(s)", DeltaTone: localRatio >= 0.5 ? "done" : "neutral", StatusLabel: localCalls > 0 ? $"{localCalls} local call(s)" : "Cloud / standby", StatusTone: localCalls > 0 ? "done" : "neutral"),
-            new MetricTileNode("kpi-usage-calls", "usage", "Recorded Calls", $"{totalCalls}", Delta: "Last 30 Days", DeltaTone: "neutral", StatusLabel: state.BudgetExceeded ? "Cap reached" : "Active", StatusTone: state.BudgetExceeded ? "error" : "done"));
-    }
 
-    private static Node RenderCapCard(UsageAppState state, bool capped, string budgetUsd)
-    {
-        var budgetRatio = capped && state.MonthlyBudgetMicros > 0 ? Math.Clamp((double)state.SpentMicros / state.MonthlyBudgetMicros, 0d, 1d) : 0d;
-        return new Card("Monthly Spend Cap", state.Status,
-        [
-            VStack(
+        return new View("Usage", Ui.VStack(
+            Space.Md,
+            Ui.HStack(
                 Space.Sm,
-                capped ? new Progress("Monthly budget utilization", budgetRatio, $"{state.FormattedUsd} / {budgetUsd}", ShowError: state.BudgetExceeded) : null,
-                new ActionRowNode(
-                [
-                    Kit.Button("Cap $10", new UsageSetBudget(10_000_000L), icon: "gauge", key: "cap-10", small: true),
-                    Kit.Button("Cap $50", new UsageSetBudget(50_000_000L), icon: "gauge", key: "cap-50", small: true),
-                    Kit.Button("Cap $200", new UsageSetBudget(200_000_000L), icon: "gauge", key: "cap-200", small: true),
-                    Kit.Button("Inherit deployment cap", new UsageSetBudget(0L), icon: "gauge", key: "cap-inherit", small: true),
-                ], MaxVisible: 4, AutomationName: "Monthly budget cap presets"))
-        ]);
+                Ui.Heading("Usage", 2, $"30-day metered compute · Monthly Cap: {budgetUsd}"),
+                Ui.StatusPill(state.BudgetExceeded ? StatusKind.Error : StatusKind.Done, state.BudgetExceeded ? "Over Cap" : capped ? "Within Cap" : "Uncapped"),
+                Ui.Button("refresh-usage", "Refresh usage", new UsageRefresh(), ButtonVariant.Primary, Icons.RefreshCw, small: true)),
+            Ui.Grid(
+                3,
+                Space.Sm,
+                Ui.Panel("kpi-spend", Ui.Heading(state.FormattedUsd, 3, $"{state.SpentMicros:N0} µ-credits"), title: "30-Day Spend"),
+                Ui.Panel("kpi-calls", Ui.Heading(totalCalls.ToString(CultureInfo.InvariantCulture), 3, $"{rows.Length} surface(s)"), title: "Recorded Calls"),
+                Ui.Panel("kpi-cap", Ui.Heading(budgetUsd, 3, state.BudgetExceeded ? "Cap reached" : "Active"), title: "Monthly Cap")),
+            Ui.Panel(
+                "panel:budget",
+                title: "Monthly Spend Cap",
+                subtitle: state.Status,
+                child: Ui.HStack(
+                    Space.Sm,
+                    Ui.Button("cap-10", "Cap $10", new UsageSetBudget(10_000_000L), small: true),
+                    Ui.Button("cap-50", "Cap $50", new UsageSetBudget(50_000_000L), small: true),
+                    Ui.Button("cap-200", "Cap $200", new UsageSetBudget(200_000_000L), small: true),
+                    Ui.Button("cap-inherit", "Inherit deployment cap", new UsageSetBudget(0L), small: true))),
+            rows.Length > 0
+                ? Ui.DataTable(
+                    "Metered Compute by Surface",
+                    ["Surface", "Calls", "Micro-Credits", "USD"],
+                    [.. rows.Select(r => (IReadOnlyList<string>)[r.Key, r.Count.ToString(CultureInfo.InvariantCulture), r.Micros.ToString("N0", CultureInfo.InvariantCulture), FormatUsd(r.Micros)])])
+                : Ui.EmptyState("No compute recorded yet", "Model requests and local skill runs appear here as they are metered.")));
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to set compute budget; falling back to local state.")]
-    private static partial void Warn_Failed_to_set_compute_budget_falling(ILogger logger, Exception exception);
+    private static partial void WarnFailedToSetBudget(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to read compute state; falling back to local state.")]
-    private static partial void Warn_Failed_to_read_compute_state_falling(ILogger logger, Exception exception);
+    private static partial void WarnFailedToReadCompute(ILogger logger, Exception exception);
 }

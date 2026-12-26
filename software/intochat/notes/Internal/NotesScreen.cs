@@ -25,5 +25,5 @@ internal sealed class NotesScreen(
     : Screen<NotesScreenState>(state)
 {
     protected override View Render(NotesScreenState state)
-        => new("Notes", new EmptyStateNode("Notes", state.IsRecording ? "Recording..." : state.ActiveNoteId ?? "Ready"));
+        => new("Notes", new EmptyState("Notes", state.IsRecording ? "Recording..." : state.ActiveNoteId ?? "Ready"));
 }

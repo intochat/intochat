@@ -1,13 +1,9 @@
-using IntoChat.Software.Settings.Contracts;
-using IntoChat.Software.Settings.Notifications;
-using IntoChat.Software.Settings.Internal.Settings;
-using IntoChat.Software.Settings.Internal.Settings.Contracts;
-using IntoChat.Software.Settings.Internal.Settings.Rendering;
 using System.Text.Json.Serialization;
-using IntoChat.Sdk.Cloud.Mesh;
+using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Settings.Notifications;
-using IntoChat.Sdk.Storage;
+using IntoChat.Software.Settings.Internal;
+using IntoChat.Software.Settings.Internal.Panes;
 
 namespace IntoChat.Software.Settings.Notifications;
 
@@ -26,9 +22,11 @@ namespace IntoChat.Software.Settings.Notifications;
 [JsonSerializable(typeof(NotificationRequest))]
 [JsonSerializable(typeof(NotificationReceipt))]
 [JsonSerializable(typeof(NotificationItem[]))]
-[JsonSerializable(typeof(IntoChat.Sdk.AI.ModelRole), TypeInfoPropertyName = "AiModelRole")]
-[JsonSerializable(typeof(IntoChat.Sdk.AI.Models.ModelRole), TypeInfoPropertyName = "CatalogModelRole")]
-[JsonSerializable(typeof(SettingsAppState))]
-[JsonSerializable(typeof(IntoChat.Sdk.Sandbox.Apps.CompanionConfig))]
-[JsonSerializable(typeof(IntoChat.Sdk.Sandbox.Apps.CompanionChanged))]
+[JsonSerializable(typeof(CompanionConfig))]
+[JsonSerializable(typeof(CompanionChanged))]
+[JsonSerializable(typeof(SettingsShellState))]
+[JsonSerializable(typeof(GeneralSettingsState))]
+[JsonSerializable(typeof(AiProvidersState))]
+[JsonSerializable(typeof(ConnectionsScreenState))]
+[JsonSerializable(typeof(AppearanceScreenState))]
 internal sealed partial class InfrastructureJsonContext : JsonSerializerContext;

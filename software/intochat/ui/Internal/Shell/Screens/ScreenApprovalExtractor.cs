@@ -20,7 +20,7 @@ internal static partial class ScreenApprovalExtractor
             if (element.ValueKind == JsonValueKind.Object)
             {
                 TryCollectInteractiveNode(element, seenKeys, results);
-                foreach (var prop in element.EnumerateObject().Where(p => p.Name is not ("command" or "args" or "intent" or "resolve")))
+                foreach (var prop in element.EnumerateObject().Where(p => p.Name is not ("command" or "args" or "intent" or "resolve" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "select")))
                 {
                     pending.Push(prop.Value);
                 }
@@ -51,15 +51,31 @@ internal static partial class ScreenApprovalExtractor
     {
         var key = ReadString(element, "key") ?? ReadString(element, "name");
         if (key is null) { return; }
-        var kind = ReadString(element, "kind") ?? (element.TryGetProperty("fieldKind", out _) ? "field" : "action");
-        var isInteractive = kind is "button" or "field" or "tabItem" or "tab" or "action" or "approvalCard" or "confirmCard" or "navItem" or "appTile"
+        var kind = ReadString(element, "kind") ?? "action";
+        var isInteractive = kind is "button" or "iconButton" or "textBox" or "toggle" or "checkBox" or "select" or "slider" or "tabs" or "approvalCard" or "dataTable"
             || element.TryGetProperty("intent", out _) || element.TryGetProperty("resolve", out _)
-            || element.TryGetProperty("onSubmit", out _) || element.TryGetProperty("fieldKind", out _);
+            || element.TryGetProperty("onSubmit", out _) || element.TryGetProperty("onToggle", out _)
+            || element.TryGetProperty("onSelect", out _) || element.TryGetProperty("onChange", out _);
         if (!isInteractive || !seenKeys.Add(key)) { return; }
 
-        var label = ReadString(element, "label") ?? ReadString(element, "title") ?? ReadString(element, "text") ?? key;
-        results.Add(new ScreenNodeItem(key, kind, label, ReadString(element, "value")));
+        var label = ReadString(element, "label") ?? ReadString(element, "title") ?? ReadString(element, "tooltip") ?? ReadString(element, "text") ?? key;
+        var val = ReadString(element, "value")
+            ?? ReadString(element, "selectedId")
+            ?? ReadBoolOrNumber(element, "isOn")
+            ?? ReadBoolOrNumber(element, "value");
+        results.Add(new ScreenNodeItem(key, kind, label, val));
     }
+
+    private static string? ReadBoolOrNumber(JsonElement el, string name)
+        => el.TryGetProperty(name, out var prop)
+            ? prop.ValueKind switch
+            {
+                JsonValueKind.True => "true",
+                JsonValueKind.False => "false",
+                JsonValueKind.Number => prop.GetRawText(),
+                _ => null,
+            }
+            : null;
 
     private static async Task AppendApprovalsFromNeuronsAsync(
         Func<string, IApprovals> resolveApprovals, Func<string, IConfirmations> resolveInbox,
