@@ -23,26 +23,28 @@ abstract final class UiStyleMapper {
         _ => false,
       };
 
-  static Color resolveToneForeground(
-    UiColors colors,
-    String tone,
-  ) => switch (tone.trim().toLowerCase()) {
-    'accent' ||
-    'primary' ||
-    'accentstrong' ||
-    'accent-strong' => colors.onAccent,
-    'success' || 'done' =>
-      colors.done.computeLuminance() > 0.42 ? colors.surfaceInk : UiColors.white,
-    'warning' || 'working' =>
-      colors.working.computeLuminance() > 0.42
-          ? colors.surfaceInk
-          : UiColors.white,
-    'danger' || 'error' =>
-      colors.error.computeLuminance() > 0.42 ? colors.surfaceInk : UiColors.white,
-    'accenttint' || 'accent-tint' || 'link' => colors.accentCopy,
-    'ghost' => colors.body,
-    _ => colors.strong,
-  };
+  static Color resolveToneForeground(UiColors colors, String tone) =>
+      switch (tone.trim().toLowerCase()) {
+        'accent' ||
+        'primary' ||
+        'accentstrong' ||
+        'accent-strong' => colors.onAccent,
+        'success' || 'done' =>
+          colors.done.computeLuminance() > 0.42
+              ? colors.surfaceInk
+              : UiColors.white,
+        'warning' || 'working' =>
+          colors.working.computeLuminance() > 0.42
+              ? colors.surfaceInk
+              : UiColors.white,
+        'danger' || 'error' =>
+          colors.error.computeLuminance() > 0.42
+              ? colors.surfaceInk
+              : UiColors.white,
+        'accenttint' || 'accent-tint' || 'link' => colors.accentCopy,
+        'ghost' => colors.body,
+        _ => colors.strong,
+      };
 
   static List<BoxShadow> elevationShadows(UiColors colors, String elevation) =>
       switch (elevation.trim().toLowerCase()) {

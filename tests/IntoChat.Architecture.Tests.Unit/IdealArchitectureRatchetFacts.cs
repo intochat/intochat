@@ -121,6 +121,41 @@ public sealed class IdealArchitectureRatchetFacts
     }
 
     [Fact]
+    public void SoftwarePublicSurfaceIsStrictlyContractsDescriptorOptionsAndSpecs()
+    {
+        var violations = new List<string>();
+        foreach (var type in ProductionArchitecture.SoftwareTypes)
+        {
+            if (!type.IsPublic) { continue; }
+            var isAllowed = type.IsInterface
+                || typeof(IntoChat.Software.ISoftware).IsAssignableFrom(type)
+                || typeof(DigitalBrain.Signal).IsAssignableFrom(type)
+                || type.IsDefined(typeof(GenerateSerializerAttribute), inherit: false)
+                || type.IsEnum
+                || type.Name.EndsWith("Options", StringComparison.Ordinal)
+                || type.Name.Contains("Reqnroll", StringComparison.Ordinal)
+                || (type.Namespace?.StartsWith("IntoChat.Generated", StringComparison.Ordinal) == true)
+                || (type.Namespace?.EndsWith(".Specs", StringComparison.Ordinal) == true);
+
+            if (!isAllowed)
+            {
+                violations.Add($"{type.Assembly.GetName().Name}: {type.FullName}");
+            }
+        }
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void SoftwareProductionCodeNeverReferencesTestNamespaces()
+    {
+        var root = ArchitectureSourceScanner.FindRepoRoot();
+        string[] banned = ["using Xunit", "using Reqnroll", "using IntoChat.Testing", "using Orleans.TestingHost"];
+        var violations = ArchitectureSourceScanner.FindSoftwareFilesOutsideSpecsContaining(root, banned);
+        Assert.Empty(violations);
+    }
+
+    [Fact]
     public void AdHocNewHttpClientInProductionDoesNotExceedRatchetCeiling()
     {
         var root = ArchitectureSourceScanner.FindRepoRoot();

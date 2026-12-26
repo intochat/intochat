@@ -29,11 +29,7 @@ class SwarmStepItem {
 }
 
 class EgmLensResult {
-  const EgmLensResult({
-    required this.lens,
-    required this.verdict,
-    this.note,
-  });
+  const EgmLensResult({required this.lens, required this.verdict, this.note});
 
   final String lens;
   final EgmVerdictKind verdict;
@@ -41,10 +37,7 @@ class EgmLensResult {
 }
 
 class EgmHarnessSummary {
-  const EgmHarnessSummary({
-    required this.overall,
-    this.lenses = const [],
-  });
+  const EgmHarnessSummary({required this.overall, this.lenses = const []});
 
   final EgmVerdictKind overall;
   final List<EgmLensResult> lenses;
@@ -124,7 +117,11 @@ class OrchestrationSwarmPanel extends StatelessWidget {
         Expanded(
           child: Text(
             _tierLabel(tier),
-            style: UiType.textStyle(13, weight: FontWeight.w600, color: c.strong),
+            style: UiType.textStyle(
+              13,
+              weight: FontWeight.w600,
+              color: c.strong,
+            ),
           ),
         ),
         _buildVerdictBadge(c, egm.overall, egm.lenses.length),
@@ -134,21 +131,42 @@ class OrchestrationSwarmPanel extends StatelessWidget {
 
   Widget _buildVerdictBadge(UiColors c, EgmVerdictKind verdict, int lensCount) {
     final (bg, fg, icon, label) = switch (verdict) {
-      EgmVerdictKind.pass => (c.doneBg, c.done, LucideIcons.shieldCheck, 'EGM Pass'),
-      EgmVerdictKind.warn => (c.workingBg, c.working, LucideIcons.shieldAlert, 'EGM Warn'),
-      EgmVerdictKind.block => (c.errorBg, c.error, LucideIcons.shieldX, 'EGM Block'),
+      EgmVerdictKind.pass => (
+        c.doneBg,
+        c.done,
+        LucideIcons.shieldCheck,
+        'EGM Pass',
+      ),
+      EgmVerdictKind.warn => (
+        c.workingBg,
+        c.working,
+        LucideIcons.shieldAlert,
+        'EGM Warn',
+      ),
+      EgmVerdictKind.block => (
+        c.errorBg,
+        c.error,
+        LucideIcons.shieldX,
+        'EGM Block',
+      ),
     };
     final text = lensCount > 0 ? '$label ($lensCount/7)' : label;
     return Container(
       key: const ValueKey('egm-verdict-badge'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(UiRadius.pill)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(UiRadius.pill),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 12, color: fg),
           const SizedBox(width: 4),
-          Text(text, style: UiType.textStyle(11, weight: FontWeight.w600, color: fg)),
+          Text(
+            text,
+            style: UiType.textStyle(11, weight: FontWeight.w600, color: fg),
+          ),
         ],
       ),
     );
@@ -168,7 +186,11 @@ class OrchestrationSwarmPanel extends StatelessWidget {
             ),
             child: Text(
               item.lens,
-              style: UiType.textStyle(11, weight: FontWeight.w500, color: _verdictFg(c, item.verdict)),
+              style: UiType.textStyle(
+                11,
+                weight: FontWeight.w500,
+                color: _verdictFg(c, item.verdict),
+              ),
             ),
           ),
       ],
@@ -220,7 +242,10 @@ class OrchestrationSwarmPanel extends StatelessWidget {
             key: const ValueKey('swarm-pause-btn'),
             onPressed: onPause,
             icon: Icon(LucideIcons.pause, size: 13, color: c.body),
-            label: Text('Pause (P)', style: UiType.textStyle(12, color: c.body)),
+            label: Text(
+              'Pause (P)',
+              style: UiType.textStyle(12, color: c.body),
+            ),
           ),
         if (isPaused && onResume != null)
           TextButton.icon(
@@ -229,7 +254,11 @@ class OrchestrationSwarmPanel extends StatelessWidget {
             icon: Icon(LucideIcons.play, size: 13, color: c.accent),
             label: Text(
               'Resume (R)',
-              style: UiType.textStyle(12, weight: FontWeight.w600, color: c.accent),
+              style: UiType.textStyle(
+                12,
+                weight: FontWeight.w600,
+                color: c.accent,
+              ),
             ),
           ),
         if (onCancel != null)
@@ -237,7 +266,10 @@ class OrchestrationSwarmPanel extends StatelessWidget {
             key: const ValueKey('swarm-cancel-btn'),
             onPressed: onCancel,
             icon: Icon(LucideIcons.x, size: 13, color: c.error),
-            label: Text('Cancel (Esc)', style: UiType.textStyle(12, color: c.error)),
+            label: Text(
+              'Cancel (Esc)',
+              style: UiType.textStyle(12, color: c.error),
+            ),
           ),
       ],
     );

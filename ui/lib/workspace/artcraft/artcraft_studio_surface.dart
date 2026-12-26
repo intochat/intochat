@@ -161,9 +161,7 @@ class _ArtCraftStudioSurfaceState extends State<ArtCraftStudioSurface> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: colors.surfaceContainerLow,
-            border: Border(
-              bottom: BorderSide(color: colors.outlineVariant),
-            ),
+            border: Border(bottom: BorderSide(color: colors.outlineVariant)),
           ),
           child: Row(
             children: [

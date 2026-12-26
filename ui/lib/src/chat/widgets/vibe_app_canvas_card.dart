@@ -73,10 +73,7 @@ class _VibeAppCanvasCardState extends State<VibeAppCanvasCard> {
               const SizedBox(height: 8),
             ],
           ],
-          if (_forking) ...[
-            const SizedBox(height: 6),
-            _buildForkInput(c),
-          ],
+          if (_forking) ...[const SizedBox(height: 6), _buildForkInput(c)],
           const SizedBox(height: 8),
           _buildActionBar(c),
         ],
@@ -92,7 +89,11 @@ class _VibeAppCanvasCardState extends State<VibeAppCanvasCard> {
         Expanded(
           child: Text(
             widget.spec.title,
-            style: UiType.textStyle(14, weight: FontWeight.w600, color: c.strong),
+            style: UiType.textStyle(
+              14,
+              weight: FontWeight.w600,
+              color: c.strong,
+            ),
           ),
         ),
         Container(
@@ -103,7 +104,11 @@ class _VibeAppCanvasCardState extends State<VibeAppCanvasCard> {
           ),
           child: Text(
             'VibeOS',
-            style: UiType.textStyle(11, weight: FontWeight.w600, color: c.accent),
+            style: UiType.textStyle(
+              11,
+              weight: FontWeight.w600,
+              color: c.accent,
+            ),
           ),
         ),
       ],
@@ -113,82 +118,98 @@ class _VibeAppCanvasCardState extends State<VibeAppCanvasCard> {
   Widget _buildComponent(UiColors c, VibeA2UiComponent cmp) {
     return switch (cmp.kind) {
       VibeA2UiComponentKind.metric => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(UiRadius.input),
-            border: Border.all(color: c.hairline),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(cmp.label, style: UiType.textStyle(12, color: c.muted)),
-              Text(
-                cmp.value,
-                style: UiType.textStyle(16, weight: FontWeight.w700, color: c.strong),
-              ),
-            ],
-          ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(UiRadius.input),
+          border: Border.all(color: c.hairline),
         ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(cmp.label, style: UiType.textStyle(12, color: c.muted)),
+            Text(
+              cmp.value,
+              style: UiType.textStyle(
+                16,
+                weight: FontWeight.w700,
+                color: c.strong,
+              ),
+            ),
+          ],
+        ),
+      ),
       VibeA2UiComponentKind.chart => Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(UiRadius.input),
-            border: Border.all(color: c.hairline),
-          ),
-          child: Row(
-            children: [
-              Icon(LucideIcons.chartBar, size: 14, color: c.accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  cmp.label,
-                  style: UiType.textStyle(12, weight: FontWeight.w500, color: c.body),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(UiRadius.input),
+          border: Border.all(color: c.hairline),
+        ),
+        child: Row(
+          children: [
+            Icon(LucideIcons.chartBar, size: 14, color: c.accent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                cmp.label,
+                style: UiType.textStyle(
+                  12,
+                  weight: FontWeight.w500,
+                  color: c.body,
                 ),
               ),
-              if (cmp.value.isNotEmpty)
-                Text(cmp.value, style: UiType.textStyle(12, color: c.muted)),
-            ],
-          ),
+            ),
+            if (cmp.value.isNotEmpty)
+              Text(cmp.value, style: UiType.textStyle(12, color: c.muted)),
+          ],
         ),
+      ),
       VibeA2UiComponentKind.action => Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton(
-            onPressed: widget.onComponentAction == null
-                ? null
-                : () => widget.onComponentAction!(cmp),
-            child: Text(
-              cmp.label,
-              style: UiType.textStyle(12, weight: FontWeight.w600, color: c.accent),
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton(
+          onPressed: widget.onComponentAction == null
+              ? null
+              : () => widget.onComponentAction!(cmp),
+          child: Text(
+            cmp.label,
+            style: UiType.textStyle(
+              12,
+              weight: FontWeight.w600,
+              color: c.accent,
             ),
           ),
         ),
+      ),
       VibeA2UiComponentKind.list || VibeA2UiComponentKind.table => Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(UiRadius.input),
-            border: Border.all(color: c.hairline),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                cmp.label,
-                style: UiType.textStyle(12, weight: FontWeight.w600, color: c.strong),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(UiRadius.input),
+          border: Border.all(color: c.hairline),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              cmp.label,
+              style: UiType.textStyle(
+                12,
+                weight: FontWeight.w600,
+                color: c.strong,
               ),
-              for (final item in cmp.items) ...[
-                const SizedBox(height: 4),
-                Text('• $item', style: UiType.textStyle(12, color: c.body)),
-              ],
+            ),
+            for (final item in cmp.items) ...[
+              const SizedBox(height: 4),
+              Text('• $item', style: UiType.textStyle(12, color: c.body)),
             ],
-          ),
+          ],
         ),
+      ),
       VibeA2UiComponentKind.text => Text(
-          cmp.value.isNotEmpty ? cmp.value : cmp.label,
-          style: UiType.textStyle(13, color: c.body),
-        ),
+        cmp.value.isNotEmpty ? cmp.value : cmp.label,
+        style: UiType.textStyle(13, color: c.body),
+      ),
     };
   }
 
@@ -221,7 +242,11 @@ class _VibeAppCanvasCardState extends State<VibeAppCanvasCard> {
           onPressed: _submitFork,
           child: Text(
             'Fork',
-            style: UiType.textStyle(12, weight: FontWeight.w600, color: c.onAccent),
+            style: UiType.textStyle(
+              12,
+              weight: FontWeight.w600,
+              color: c.onAccent,
+            ),
           ),
         ),
       ],

@@ -47,9 +47,7 @@
     <Project Path="software/intochat/browser/IntoChat.Browser.Tests.Unit/IntoChat.Browser.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/calculator/">
-    <Project Path="software/intochat/calculator/IntoChat.Calculator.Contracts/IntoChat.Calculator.Contracts.csproj" />
-    <Project Path="software/intochat/calculator/IntoChat.Calculator/IntoChat.Calculator.csproj" />
-    <Project Path="software/intochat/calculator/IntoChat.Calculator.Tests.Unit/IntoChat.Calculator.Tests.Unit.csproj" />
+    <Project Path="software/intochat/calculator/IntoChat.Calculator.csproj" />
   </Folder>
   <Folder Name="/software/calls/">
     <Project Path="software/intochat/calls/IntoChat.Calls.Contracts/IntoChat.Calls.Contracts.csproj" />

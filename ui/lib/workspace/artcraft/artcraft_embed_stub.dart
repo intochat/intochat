@@ -19,10 +19,7 @@ Widget buildArtCraftEmbed({
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
           ),
           const SizedBox(height: 8),
-          Text(
-            error ?? embedUrl,
-            textAlign: TextAlign.center,
-          ),
+          Text(error ?? embedUrl, textAlign: TextAlign.center),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: onReload,

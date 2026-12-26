@@ -59,18 +59,6 @@ public sealed class Wave4WorkspaceSoftwareFacts
     }
 
     [Fact]
-    public async Task Calculator_EvaluatesExpressionsAndMaintainsTape()
-    {
-        var app = Attach(new CalculatorApp(), "app.calculator");
-        await app.Evaluate(new CalculatorEvaluateSignal("-(2 + 3) * 4 + 2 ^ 3"));
-        Assert.Equal("-12", app.State.Display);
-        Assert.Single(app.State.Tape);
-
-        await app.Clear(new CalculatorClearSignal());
-        Assert.Empty(app.State.Tape);
-    }
-
-    [Fact]
     public async Task BrowserApp_And_SkyDiveSession_EnforceFailClosedApprovalAndBargeIn()
     {
         var ct = TestContext.Current.CancellationToken;

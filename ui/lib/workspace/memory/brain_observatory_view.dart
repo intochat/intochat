@@ -30,7 +30,8 @@ class BrainObservatoryView extends StatelessWidget {
   }
 
   Widget _buildHeaderCard(ColorScheme cs, TextTheme tt) {
-    final scoreLabel = '${scorecard.compositeGiIqScore.toStringAsFixed(1)} / 100';
+    final scoreLabel =
+        '${scorecard.compositeGiIqScore.toStringAsFixed(1)} / 100';
     return Card(
       color: cs.surfaceContainerLow,
       child: Padding(
@@ -47,17 +48,28 @@ class BrainObservatoryView extends StatelessWidget {
               children: <Widget>[
                 Text(
                   'Brain & Memory Observatory',
-                  style: tt.titleLarge?.copyWith(color: cs.onSurface, fontWeight: FontWeight.w600),
+                  style: tt.titleLarge?.copyWith(
+                    color: cs.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Wrap(
                   spacing: 8,
                   runSpacing: 4,
                   children: <Widget>[
-                    Text(scorecard.brainId, style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+                    Text(
+                      scorecard.brainId,
+                      style: tt.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
                     Text(
                       scorecard.epochId,
-                      style: tt.labelMedium?.copyWith(color: cs.primary, fontWeight: FontWeight.w600),
+                      style: tt.labelMedium?.copyWith(
+                        color: cs.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -71,7 +83,10 @@ class BrainObservatoryView extends StatelessWidget {
               ),
               child: Text(
                 scoreLabel,
-                style: tt.titleMedium?.copyWith(color: cs.onPrimaryContainer, fontWeight: FontWeight.w700),
+                style: tt.titleMedium?.copyWith(
+                  color: cs.onPrimaryContainer,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
@@ -83,9 +98,18 @@ class BrainObservatoryView extends StatelessWidget {
   Widget _buildMetricsGrid(ColorScheme cs, TextTheme tt) {
     final m = scorecard.metrics;
     final items = <({String label, String value})>[
-      (label: 'System-1 <1ms · 0 tokens', value: '${m.system1MedianMs.toStringAsFixed(1)}ms'),
-      (label: 'M1 Task Accuracy', value: '${m.m1TaskAccuracy.toStringAsFixed(1)}%'),
-      (label: 'M4 System-1 Offload', value: '${m.m4System1Offload.toStringAsFixed(1)}%'),
+      (
+        label: 'System-1 <1ms · 0 tokens',
+        value: '${m.system1MedianMs.toStringAsFixed(1)}ms',
+      ),
+      (
+        label: 'M1 Task Accuracy',
+        value: '${m.m1TaskAccuracy.toStringAsFixed(1)}%',
+      ),
+      (
+        label: 'M4 System-1 Offload',
+        value: '${m.m4System1Offload.toStringAsFixed(1)}%',
+      ),
       (label: 'M6 Recall', value: '${m.m6Recall.toStringAsFixed(1)}%'),
       (label: 'M7 Inhibition', value: '${m.m7Inhibition.toStringAsFixed(1)}%'),
       (label: 'Knots', value: '${scorecard.knotCount}'),
@@ -108,11 +132,19 @@ class BrainObservatoryView extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Text(item.label, style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant)),
+                      Text(
+                        item.label,
+                        style: tt.labelMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
                       const SizedBox(height: 6),
                       Text(
                         item.value,
-                        style: tt.titleMedium?.copyWith(color: cs.onSurface, fontWeight: FontWeight.w600),
+                        style: tt.titleMedium?.copyWith(
+                          color: cs.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),
@@ -134,7 +166,10 @@ class BrainObservatoryView extends StatelessWidget {
           children: <Widget>[
             Text(
               '4-Epoch Self-Evolution Growth Curve',
-              style: tt.titleMedium?.copyWith(color: cs.onSurface, fontWeight: FontWeight.w600),
+              style: tt.titleMedium?.copyWith(
+                color: cs.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 12),
             ...scorecard.history.map((GiEpochPoint point) {
@@ -147,10 +182,16 @@ class BrainObservatoryView extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: <Widget>[
-                        Text(point.epochId, style: tt.labelLarge?.copyWith(color: cs.onSurface)),
+                        Text(
+                          point.epochId,
+                          style: tt.labelLarge?.copyWith(color: cs.onSurface),
+                        ),
                         Text(
                           '${point.score.toStringAsFixed(1)} / 100',
-                          style: tt.labelMedium?.copyWith(color: cs.primary, fontWeight: FontWeight.w600),
+                          style: tt.labelMedium?.copyWith(
+                            color: cs.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ],
                     ),
@@ -180,7 +221,10 @@ class BrainObservatoryView extends StatelessWidget {
           children: <Widget>[
             Text(
               'Installed Flagship Knowledge Packs',
-              style: tt.titleMedium?.copyWith(color: cs.onSurface, fontWeight: FontWeight.w600),
+              style: tt.titleMedium?.copyWith(
+                color: cs.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -190,7 +234,12 @@ class BrainObservatoryView extends StatelessWidget {
                   .map(
                     (String packId) => Chip(
                       backgroundColor: cs.secondaryContainer,
-                      label: Text(packId, style: tt.labelMedium?.copyWith(color: cs.onSecondaryContainer)),
+                      label: Text(
+                        packId,
+                        style: tt.labelMedium?.copyWith(
+                          color: cs.onSecondaryContainer,
+                        ),
+                      ),
                     ),
                   )
                   .toList(growable: false),

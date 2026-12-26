@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Host.Runtime;
 using Microsoft.Extensions.DependencyInjection;
+using Orleans.Providers;
 using Orleans.Runtime;
 using Orleans.Serialization;
 using Orleans.Serialization.Activators;
@@ -97,7 +98,27 @@ public static class IntoChatOSOrleansAotCodecs
         AddNullableValue<CapabilityGrantDecision>(services);
         AddValue<System.Text.Json.JsonElement>(services);
         AddNullableValue<System.Text.Json.JsonElement>(services);
+        services.AddSingleton<IDeepCopier<ArraySegment<byte>>, ByteArraySegmentCopier>();
+        services.AddSingleton<IDeepCopier<ArraySegment<byte>?>>(
+            static sp => new NullableCopier<ArraySegment<byte>>(sp.GetRequiredService<IDeepCopier<ArraySegment<byte>>>()));
+        AddValue<MemoryMessageData>(services);
+        AddNullableValue<MemoryMessageData>(services);
         AddPrimitiveShallowCopiers(services);
+    }
+
+    private sealed class ByteArraySegmentCopier : IDeepCopier<ArraySegment<byte>>
+    {
+        public ArraySegment<byte> DeepCopy(ArraySegment<byte> input, CopyContext context)
+        {
+            if (input.Array is null)
+            {
+                return default;
+            }
+
+            var copy = new byte[input.Count];
+            Buffer.BlockCopy(input.Array, input.Offset, copy, 0, input.Count);
+            return new ArraySegment<byte>(copy, 0, input.Count);
+        }
     }
 
     private static void AddPrimitiveShallowCopiers(IServiceCollection services)

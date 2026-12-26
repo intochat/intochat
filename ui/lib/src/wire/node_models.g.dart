@@ -4120,19 +4120,20 @@ final class KanbanBoardNode extends Node {
   @override
   String get kind => 'kanbanBoard';
 
-  factory KanbanBoardNode.fromJson(Map<String, dynamic> json) => KanbanBoardNode(
-    key: _string(json['key']),
-    columns: [
-      for (final item in _list(json['columns']))
-        KanbanColumnItem.fromJson(_map(item)),
-    ],
-    cards: [
-      for (final item in _list(json['cards']))
-        KanbanCardItem.fromJson(_map(item)),
-    ],
-    onMoveCard: Command.fromJson(_map(json['onMoveCard'])),
-    selectedCardId: _stringOrNull(json['selectedCardId']),
-  );
+  factory KanbanBoardNode.fromJson(Map<String, dynamic> json) =>
+      KanbanBoardNode(
+        key: _string(json['key']),
+        columns: [
+          for (final item in _list(json['columns']))
+            KanbanColumnItem.fromJson(_map(item)),
+        ],
+        cards: [
+          for (final item in _list(json['cards']))
+            KanbanCardItem.fromJson(_map(item)),
+        ],
+        onMoveCard: Command.fromJson(_map(json['onMoveCard'])),
+        selectedCardId: _stringOrNull(json['selectedCardId']),
+      );
 }
 
 final class CodeDiffNode extends Node {

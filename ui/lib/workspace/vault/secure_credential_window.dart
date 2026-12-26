@@ -6,7 +6,8 @@ import '../../src/theme/colors/ui_colors.dart';
 import '../../src/theme/mix/ui_theme.dart';
 import '../../src/theme/tokens/ui_tokens.dart';
 
-const kRing0CustodyBadge = 'Ring-0 Vault Custody · Invisible to AI & Transcript';
+const kRing0CustodyBadge =
+    'Ring-0 Vault Custody · Invisible to AI & Transcript';
 
 Future<String?> showSecureCredentialWindow(
   BuildContext context, {
@@ -116,7 +117,10 @@ class _SecureCredentialWindowState extends State<SecureCredentialWindow> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: c.accentTint,
                     borderRadius: BorderRadius.circular(UiRadius.input),
@@ -129,7 +133,11 @@ class _SecureCredentialWindowState extends State<SecureCredentialWindow> {
                       Expanded(
                         child: Text(
                           kRing0CustodyBadge,
-                          style: UiType.textStyle(11, weight: FontWeight.w600, color: c.accent),
+                          style: UiType.textStyle(
+                            11,
+                            weight: FontWeight.w600,
+                            color: c.accent,
+                          ),
                         ),
                       ),
                     ],
@@ -138,9 +146,14 @@ class _SecureCredentialWindowState extends State<SecureCredentialWindow> {
                 const SizedBox(height: 12),
                 Text(
                   widget.title,
-                  style: UiType.textStyle(15, weight: FontWeight.w600, color: c.textStrong),
+                  style: UiType.textStyle(
+                    15,
+                    weight: FontWeight.w600,
+                    color: c.textStrong,
+                  ),
                 ),
-                if (widget.serviceName != null && widget.serviceName!.isNotEmpty) ...[
+                if (widget.serviceName != null &&
+                    widget.serviceName!.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
                     widget.serviceName!,
@@ -182,14 +195,21 @@ class _SecureCredentialWindowState extends State<SecureCredentialWindow> {
                     TextButton(
                       key: const ValueKey('secure-credential-cancel'),
                       onPressed: _sealing ? null : _cancel,
-                      child: Text('Cancel', style: UiType.textStyle(12, color: c.textMuted)),
+                      child: Text(
+                        'Cancel',
+                        style: UiType.textStyle(12, color: c.textMuted),
+                      ),
                     ),
                     FilledButton(
                       key: const ValueKey('secure-credential-seal'),
                       onPressed: _sealing ? null : _seal,
                       child: Text(
                         _sealing ? 'Sealing…' : 'Seal in Vault',
-                        style: UiType.textStyle(12, weight: FontWeight.w600, color: c.surfacePage),
+                        style: UiType.textStyle(
+                          12,
+                          weight: FontWeight.w600,
+                          color: c.surfacePage,
+                        ),
                       ),
                     ),
                   ],

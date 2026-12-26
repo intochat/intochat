@@ -4,27 +4,29 @@ extension _ChatThreadViewTimeline on _ChatThreadViewState {
   List<Widget> _buildEmbeds(List<RichEmbedDto> embeds) => [
     for (final embed in embeds)
       buildInteractiveCardFromEmbed(
-        title: embed.title,
-        subtitle: embed.subtitle,
-        payloadJson: embed.payloadJson,
-        onOpenSecureCredentialWindow: () => showSecureCredentialWindow(
-          context,
-          title: embed.title,
-          serviceName: embed.subtitle,
-          onSeal: (secret) async =>
-              'secret://vault/${embed.targetId ?? embed.title}',
-        ),
-        onInstallApp: widget.onInstallSkillEmbed == null
-            ? null
-            : () => widget.onInstallSkillEmbed!(embed),
-      ) ??
-      SkillBundleCard(
-        embed: embed,
-        installed:
-            widget.isSkillEmbedInstalled?.call(embed.targetId ?? embed.title) ??
-            false,
-        onInstall: widget.onInstallSkillEmbed,
-      ),
+            title: embed.title,
+            subtitle: embed.subtitle,
+            payloadJson: embed.payloadJson,
+            onOpenSecureCredentialWindow: () => showSecureCredentialWindow(
+              context,
+              title: embed.title,
+              serviceName: embed.subtitle,
+              onSeal: (secret) async =>
+                  'secret://vault/${embed.targetId ?? embed.title}',
+            ),
+            onInstallApp: widget.onInstallSkillEmbed == null
+                ? null
+                : () => widget.onInstallSkillEmbed!(embed),
+          ) ??
+          SkillBundleCard(
+            embed: embed,
+            installed:
+                widget.isSkillEmbedInstalled?.call(
+                  embed.targetId ?? embed.title,
+                ) ??
+                false,
+            onInstall: widget.onInstallSkillEmbed,
+          ),
   ];
 
   static UiGiTurnReceipt _toUiGiReceipt(GiTurnReceiptDto dto) =>

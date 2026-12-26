@@ -6,8 +6,12 @@ import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
 import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
 
-typedef RememberThisSubmit =
-    void Function(String subject, String text, String kind, String scope);
+typedef RememberThisSubmit = void Function(
+  String subject,
+  String text,
+  String kind,
+  String scope,
+);
 
 /// Opt-in memory confirmation card shown after a turn proposes a durable fact or rule.
 class RememberThisCard extends StatefulWidget {
@@ -102,7 +106,11 @@ class _RememberThisCardState extends State<RememberThisCard> {
       const SizedBox(width: 6),
       Text(
         'Remember this?',
-        style: UiType.textStyle(12.5, weight: FontWeight.w600, color: c.textBody),
+        style: UiType.textStyle(
+          12.5,
+          weight: FontWeight.w600,
+          color: c.textBody,
+        ),
       ),
       const SizedBox(width: 8),
       _buildMetaChip(c, _kind),

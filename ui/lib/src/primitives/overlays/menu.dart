@@ -221,7 +221,9 @@ class _UiMenuItem extends StatelessWidget {
     final type = UiType.of(context);
     final label = node['text'] is String ? node['text'] as String : '';
     final icon = node['icon'] is String ? node['icon'] as String : null;
-    final shortcut = node['shortcut'] is String ? node['shortcut'] as String : null;
+    final shortcut = node['shortcut'] is String
+        ? node['shortcut'] as String
+        : null;
     final rawTone = node['tone'];
     final rawStyle = node['style'];
     final tone = rawTone is String ? rawTone.trim().toLowerCase() : '';

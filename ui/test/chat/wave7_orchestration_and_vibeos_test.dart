@@ -117,57 +117,58 @@ Let me know if you want to fork it.
   });
 
   group('VibeAppCanvasCard', () {
-    testWidgets('renders components and handles Pin, Fork, and Open in Window', (
-      tester,
-    ) async {
-      VibeA2UiSpec? pinned;
-      VibeA2UiSpec? opened;
-      String? forkPrompt;
+    testWidgets(
+      'renders components and handles Pin, Fork, and Open in Window',
+      (tester) async {
+        VibeA2UiSpec? pinned;
+        VibeA2UiSpec? opened;
+        String? forkPrompt;
 
-      const spec = VibeA2UiSpec(
-        id: 'budget-mini',
-        title: 'Budget Mini',
-        subtitle: 'Monthly burn rate',
-        components: [
-          VibeA2UiComponent(
-            id: 'm1',
-            kind: VibeA2UiComponentKind.metric,
-            label: 'Remaining',
-            value: r'$4,200',
+        const spec = VibeA2UiSpec(
+          id: 'budget-mini',
+          title: 'Budget Mini',
+          subtitle: 'Monthly burn rate',
+          components: [
+            VibeA2UiComponent(
+              id: 'm1',
+              kind: VibeA2UiComponentKind.metric,
+              label: 'Remaining',
+              value: r'$4,200',
+            ),
+          ],
+          rawJson: '{}',
+        );
+
+        await tester.pumpWidget(
+          _wrap(
+            VibeAppCanvasCard(
+              spec: spec,
+              onPinApp: (s) => pinned = s,
+              onForkApp: (s, prompt) => forkPrompt = '${s.id}:$prompt',
+              onOpenInWindow: (s) => opened = s,
+            ),
           ),
-        ],
-        rawJson: '{}',
-      );
+        );
 
-      await tester.pumpWidget(
-        _wrap(
-          VibeAppCanvasCard(
-            spec: spec,
-            onPinApp: (s) => pinned = s,
-            onForkApp: (s, prompt) => forkPrompt = '${s.id}:$prompt',
-            onOpenInWindow: (s) => opened = s,
-          ),
-        ),
-      );
+        expect(find.text('Budget Mini'), findsOneWidget);
+        expect(find.text(r'$4,200'), findsOneWidget);
 
-      expect(find.text('Budget Mini'), findsOneWidget);
-      expect(find.text(r'$4,200'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('vibe-app-pin-btn')));
+        await tester.tap(find.byKey(const ValueKey('vibe-app-window-btn')));
+        await tester.tap(find.byKey(const ValueKey('vibe-app-fork-btn')));
+        await tester.pump();
 
-      await tester.tap(find.byKey(const ValueKey('vibe-app-pin-btn')));
-      await tester.tap(find.byKey(const ValueKey('vibe-app-window-btn')));
-      await tester.tap(find.byKey(const ValueKey('vibe-app-fork-btn')));
-      await tester.pump();
+        await tester.enterText(
+          find.byKey(const ValueKey('vibe-app-fork-input')),
+          'Add weekly chart',
+        );
+        await tester.tap(find.byKey(const ValueKey('vibe-app-fork-submit')));
+        await tester.pump();
 
-      await tester.enterText(
-        find.byKey(const ValueKey('vibe-app-fork-input')),
-        'Add weekly chart',
-      );
-      await tester.tap(find.byKey(const ValueKey('vibe-app-fork-submit')));
-      await tester.pump();
-
-      expect(pinned?.id, 'budget-mini');
-      expect(opened?.id, 'budget-mini');
-      expect(forkPrompt, 'budget-mini:Add weekly chart');
-    });
+        expect(pinned?.id, 'budget-mini');
+        expect(opened?.id, 'budget-mini');
+        expect(forkPrompt, 'budget-mini:Add weekly chart');
+      },
+    );
   });
 }

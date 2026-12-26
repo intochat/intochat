@@ -17,10 +17,7 @@ Widget buildArtCraftEmbed({
 }
 
 class _ArtCraftWebEmbed extends StatefulWidget {
-  const _ArtCraftWebEmbed({
-    required this.studioId,
-    required this.embedUrl,
-  });
+  const _ArtCraftWebEmbed({required this.studioId, required this.embedUrl});
 
   final String studioId;
   final String embedUrl;
@@ -67,9 +64,6 @@ class _ArtCraftWebEmbedState extends State<_ArtCraftWebEmbed> {
 
   @override
   Widget build(BuildContext context) {
-    return HtmlElementView(
-      key: ValueKey(_viewType),
-      viewType: _viewType,
-    );
+    return HtmlElementView(key: ValueKey(_viewType), viewType: _viewType);
   }
 }

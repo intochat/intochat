@@ -10,9 +10,7 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../core/style.dart';
 
 Color uiKitShadowBase(BuildContext context) =>
-    UiColors.of(context).isDark
-    ? UiColors.black
-    : UiColors.of(context).strong;
+    UiColors.of(context).isDark ? UiColors.black : UiColors.of(context).strong;
 
 final class UiAcrylicSurface extends StatelessWidget {
   const UiAcrylicSurface({

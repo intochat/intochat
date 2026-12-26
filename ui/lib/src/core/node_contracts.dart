@@ -11,10 +11,7 @@ abstract final class NodeContracts {
       'IntoChat.Confirmation.IConfirmations',
       'ConfirmationRequested',
     ),
-    'view': NodeContract(
-      'IntoChat.Modules.Flutter.Views.IView',
-      'ViewChanged',
-    ),
+    'view': NodeContract('IntoChat.Modules.Flutter.Views.IView', 'ViewChanged'),
     'webbrowser': NodeContract(
       'IntoChat.Modules.Flutter.WebBrowser.IWebBrowser',
       'BrowserObservationChanged',

@@ -241,16 +241,23 @@ class ChatFirstShellState extends State<ChatFirstShell> {
   Map<ShortcutActivator, VoidCallback> _buildShortcuts() => {
     SingleActivator(LogicalKeyboardKey.keyN, meta: _isMac, control: !_isMac):
         _triggerNewSession,
-    SingleActivator(LogicalKeyboardKey.keyN, meta: _isMac, control: !_isMac, shift: true):
-        _triggerNewChatWindow,
+    SingleActivator(
+      LogicalKeyboardKey.keyN,
+      meta: _isMac,
+      control: !_isMac,
+      shift: true,
+    ): _triggerNewChatWindow,
     SingleActivator(LogicalKeyboardKey.keyK, meta: _isMac, control: !_isMac):
         widget.onTogglePalette,
     SingleActivator(LogicalKeyboardKey.comma, meta: _isMac, control: !_isMac):
         _openSettings,
-    SingleActivator(LogicalKeyboardKey.backslash, meta: _isMac, control: !_isMac):
-        () => _splitPane != null
-            ? setState(() => _splitPane = null)
-            : unawaited(_openAppById('codebase')),
+    SingleActivator(
+      LogicalKeyboardKey.backslash,
+      meta: _isMac,
+      control: !_isMac,
+    ): () => _splitPane != null
+        ? setState(() => _splitPane = null)
+        : unawaited(_openAppById('codebase')),
   };
 
   @override
