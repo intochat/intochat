@@ -1,3 +1,5 @@
+using IntoChat.Software.Chat.Contracts;
+
 namespace IntoChat.Chat.Internal;
 
 internal sealed partial class Conversation

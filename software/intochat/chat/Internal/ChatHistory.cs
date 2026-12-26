@@ -1,6 +1,8 @@
 using IntoChat.AI.Models;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Sdk.AI;
+using IntoChat.Software.Chat.Contracts;
+using IntoChat.Software.Chat.Options;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
 

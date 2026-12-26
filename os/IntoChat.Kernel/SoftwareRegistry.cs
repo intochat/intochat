@@ -1,4 +1,4 @@
-using IntoChat.Settings;
+using IntoChat.Sdk.Settings;
 using IntoChat.Software;
 
 namespace IntoChat.Kernel;

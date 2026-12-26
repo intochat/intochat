@@ -8,7 +8,7 @@ public sealed class ContractBoundaryFacts
 
     private static readonly string[] BoundedContextImplementations =
     [
-        "IntoChat.Chat",
+        "IntoChat.Software.Chat",
         "IntoChat.Memory",
         "IntoChat.Knowledge",
         "IntoChat.Assistant",
@@ -72,7 +72,7 @@ public sealed class ContractBoundaryFacts
         Assert.False(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("..\\IntoChat.Chat", AppContext.BaseDirectory));
 
         // Non-restricted admitted contract in trusted directory must be allowed.
-        Assert.True(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("IntoChat.Chat", AppContext.BaseDirectory));
+        Assert.True(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("IntoChat.Software.Chat", AppContext.BaseDirectory));
 
         // Verify PeAssemblyVerifier source retains forbidden core type / member blocking.
         var root = FindRepoRoot();

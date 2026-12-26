@@ -1,6 +1,6 @@
 using IntoChat.Software;
 
-namespace IntoChat.Settings;
+namespace IntoChat.Sdk.Settings;
 
 public sealed record SettingField(
     string Key,

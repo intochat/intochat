@@ -1,5 +1,6 @@
 using IntoChat.Access;
 using IntoChat.Sdk.AI;
+using IntoChat.Software.Chat.Contracts;
 using Orleans.Concurrency;
 
 namespace IntoChat.Chat;

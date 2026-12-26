@@ -1,5 +1,3 @@
-using IntoChat.Settings;
-
 namespace IntoChat.Sdk.Settings;
 
 public interface ISoftwareSettings<TOptions>

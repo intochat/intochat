@@ -91,7 +91,7 @@
     <ProjectReference Include="../../software/postgres/postgres/IntoChat.Postgres.csproj" />
     <ProjectReference Include="../../software/sqlite/sqlite/IntoChat.Sqlite.csproj" />
     <ProjectReference Include="../../software/relatedb/relate/IntoChat.Relate.csproj" />
-    <ProjectReference Include="../../software/intochat/chat/IntoChat.Chat.csproj" />
+    <ProjectReference Include="../../software/intochat/chat/IntoChat.Software.Chat.csproj" />
     <ProjectReference Include="../../software/intochat/files/IntoChat.Files.csproj" />
     <ProjectReference Include="../../software/intochat/notes/IntoChat.Notes.csproj" />
     <ProjectReference Include="../../software/intochat/memory/IntoChat.Memory.csproj" />

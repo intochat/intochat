@@ -8,6 +8,8 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Storage;
+using IntoChat.Software.Chat.Contracts;
+using IntoChat.Software.Chat.Options;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
 

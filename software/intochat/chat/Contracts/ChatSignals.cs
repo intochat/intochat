@@ -1,6 +1,6 @@
 using IntoChat.Sdk.AI;
 
-namespace IntoChat.Chat;
+namespace IntoChat.Software.Chat.Contracts;
 
 [GenerateSerializer, Signal("chat.message.posted")]
 public sealed record ChatMessagePosted(

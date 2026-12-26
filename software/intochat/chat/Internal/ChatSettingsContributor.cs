@@ -1,6 +1,7 @@
-using IntoChat.Settings;
+using IntoChat.Chat;
+using IntoChat.Sdk.Settings;
 
-namespace IntoChat.Chat.Internal;
+namespace IntoChat.Software.Chat.Internal;
 
 internal sealed class ChatSettingsContributor : ISettingsContributor
 {
