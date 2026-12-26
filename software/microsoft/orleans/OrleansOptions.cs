@@ -13,7 +13,7 @@ public sealed class OrleansOptions
     public int GatewayPort { get; set; } = 30000;
 }
 
-internal sealed class OrleansOptionsValidator : IValidateOptions<OrleansOptions>
+public sealed class OrleansOptionsValidator : IValidateOptions<OrleansOptions>
 {
     public ValidateOptionsResult Validate(string? name, OrleansOptions options)
     {

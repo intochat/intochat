@@ -15,19 +15,19 @@ using Orleans.Runtime;
 namespace Microsoft.Software.Orleans.Time
 {
     [GrainType("reminder")]
-    internal sealed class ReminderNeuron : Neuron, IReminder, IRemindable
+    internal sealed class DurableReminder : Neuron, IReminder, IRemindable
     {
         private const string Name = "tick";
         private const string RetiredJob = "job";
 
         public async Task Start(TimeSpan dueTime, TimeSpan period)
         {
-            if (dueTime < TimeSpan.Zero || dueTime > TimerNeuron.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(dueTime)); }
-            if (period <= TimeSpan.Zero || period > TimerNeuron.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(period)); }
+            if (dueTime < TimeSpan.Zero || dueTime > ActivationTimer.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(dueTime)); }
+            if (period <= TimeSpan.Zero || period > ActivationTimer.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(period)); }
 
             if (GrainContext is not null)
             {
-                _ = await this.RegisterOrUpdateReminder(Name, dueTime, period).ConfigureAwait(true);
+                _ = await this.RegisterOrUpdateReminder(Name, dueTime, period);
             }
         }
 
@@ -35,9 +35,9 @@ namespace Microsoft.Software.Orleans.Time
         {
             if (GrainContext is not null)
             {
-                if (await this.GetReminder(Name).ConfigureAwait(true) is { } reminder)
+                if (await this.GetReminder(Name) is { } reminder)
                 {
-                    await this.UnregisterReminder(reminder).ConfigureAwait(true);
+                    await this.UnregisterReminder(reminder);
                 }
             }
         }
@@ -50,9 +50,9 @@ namespace Microsoft.Software.Orleans.Time
             }
             else if (reminderName == RetiredJob && GrainContext is not null)
             {
-                if (await this.GetReminder(reminderName).ConfigureAwait(true) is { } retired)
+                if (await this.GetReminder(reminderName) is { } retired)
                 {
-                    await this.UnregisterReminder(retired).ConfigureAwait(true);
+                    await this.UnregisterReminder(retired);
                 }
             }
         }
@@ -62,7 +62,7 @@ namespace Microsoft.Software.Orleans.Time
 namespace Microsoft.Software.Orleans.Time
 {
     [GrainType("timer")]
-    internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null) : Neuron, ITimer
+    internal sealed class ActivationTimer(IOptions<TimeModuleOptions>? options = null) : Neuron, ITimer
     {
         internal const int MaxConsecutiveFailures = 3;
         internal static readonly TimeSpan MaximumDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
@@ -123,7 +123,7 @@ namespace Microsoft.Software.Orleans.Time
         {
             if (!_running || cancellationToken.IsCancellationRequested) { return; }
             if (options?.Value.PauseTimers == true) { return; }
-            if (_once) { await Stop().ConfigureAwait(true); }
+            if (_once) { await Stop(); }
             try
             {
                 await Emit(new TimerTick(Id.FullKey(), Clock.GetUtcNow()), cancellationToken);
@@ -132,7 +132,7 @@ namespace Microsoft.Software.Orleans.Time
             catch (Exception) when (!cancellationToken.IsCancellationRequested)
             {
                 _failures++;
-                if (_failures >= MaxConsecutiveFailures) { await Stop().ConfigureAwait(true); }
+                if (_failures >= MaxConsecutiveFailures) { await Stop(); }
                 throw;
             }
         }

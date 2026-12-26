@@ -13,11 +13,14 @@ using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Software.Orleans;
 using Microsoft.Software.Orleans.Contracts;
+using Microsoft.Software.Orleans.Kernel;
+using Microsoft.Software.Orleans.Time;
 using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Orleans.Hosting;
 using Orleans.Serialization;
 #if !INTOCHAT_OS_AOT
 using DashboardExtensions = Orleans.Dashboard.ServiceCollectionExtensions;
@@ -26,14 +29,34 @@ using DashboardExtensions = Orleans.Dashboard.ServiceCollectionExtensions;
 namespace Microsoft.Software.Orleans;
 
 [SoftwarePackage("microsoft", "orleans", "1.0.0")]
-public sealed class OrleansSoftware : ISoftware
+public sealed class OrleansSoftware : ISoftware<OrleansOptions, OrleansOptionsValidator>
 {
     public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("microsoft", "orleans"), "1.0.0")
     {
         SoftwareType = typeof(OrleansSoftware),
+        NeuronTypes =
+        [
+            typeof(ClusterHealth),
+            typeof(DurableReminder),
+            typeof(ActivationTimer),
+            typeof(InstanceDirectory),
+            typeof(InstanceTypes),
+            typeof(CompiledTypeTable),
+            typeof(BrainTypeTable),
+        ],
         ContractsAssembly = typeof(IOrleansCluster).Assembly,
         ConfigureServicesAction = ConfigureServices,
+        Title = "Microsoft Orleans Runtime",
+        Description = "Microsoft Orleans virtual actor silo hosting, grain storage, timers, reminders, and DigitalBrain runtime.",
+        Isolation = SoftwareIsolation.HostTrusted,
     };
+
+    public static void BindOptions(OrleansOptions options, IConfigurationSection section)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(section);
+        section.Bind(options);
+    }
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -45,18 +68,10 @@ public sealed class OrleansSoftware : ISoftware
         ContractGrainBridge.SetSiloDetector(static sp => sp.GetService<IGrainFactory>() is not null);
 
         var section = configuration.GetSection(SoftwareConfiguration.Section(Descriptor.Id));
-        services.AddOptions<OrleansOptions>().Configure(opts =>
-        {
-            if (section[nameof(OrleansOptions.ClusterId)] is { Length: > 0 } clusterId) { opts.ClusterId = clusterId; }
-            if (section[nameof(OrleansOptions.ServiceId)] is { Length: > 0 } serviceId) { opts.ServiceId = serviceId; }
-            if (bool.TryParse(section[nameof(OrleansOptions.DashboardEnabled)], out var dash)) { opts.DashboardEnabled = dash; }
-            if (section[nameof(OrleansOptions.DashboardBasePath)] is { Length: > 0 } basePath) { opts.DashboardBasePath = basePath; }
-            if (section[nameof(OrleansOptions.AdvertisedAddress)] is { Length: > 0 } addr) { opts.AdvertisedAddress = addr; }
-            if (int.TryParse(section[nameof(OrleansOptions.SiloPort)], out var siloPort)) { opts.SiloPort = siloPort; }
-            if (int.TryParse(section[nameof(OrleansOptions.GatewayPort)], out var gwPort)) { opts.GatewayPort = gwPort; }
-        });
+        services.AddOptions<OrleansOptions>().Configure(opts => BindOptions(opts, section));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<OrleansOptions>, OrleansOptionsValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IOrleansStorageProvider>(new InMemoryOrleansStorageProvider()));
+        services.TryAddSingleton<OrleansBrainFactory>();
 
         services.TryAddSingleton<HostCallerEdgeFilter>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
@@ -73,6 +88,13 @@ public sealed class OrleansSoftware : ISoftware
         services.TryAddSingleton<IGrainBrainResolver, OrleansGrainBrainResolver>();
         services.Replace(ServiceDescriptor.Singleton<IIntoChatOSBrains, OrleansBrainProvider>());
         services.AddIntoChatOSValueTypeOrleansAotCodecs();
+    }
+
+    public static void ConfigureSilo(ISiloBuilder silo, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(silo);
+        ArgumentNullException.ThrowIfNull(configuration);
+        _ = silo.UseDigitalBrainOrleans();
     }
 
     public static void ConfigureHost(IHostApplicationBuilder builder)
