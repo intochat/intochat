@@ -7,6 +7,7 @@ using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Software.Mesh.Runtime.Mesh.Domain;
+using IntoChat.Software.Mesh.Runtime.Mesh.Neurons;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Tools;
@@ -31,6 +32,7 @@ public sealed partial class MeshSoftware : ISoftware
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(MeshSoftware),
+        NeuronTypes = [typeof(MeshDirectory)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IMesh).Assembly,
         Provides = [new CapabilityId("mesh", 1)],
@@ -57,7 +59,14 @@ public sealed partial class MeshSoftware : ISoftware
 
         services.TryAddSingleton(sp => new DynamicMeshTrustStore(
             sp.GetService<TimeProvider>() ?? TimeProvider.System,
-            sp.GetService<IPayloadEnvelopeSealer>()));
+            sp.GetService<IPayloadEnvelopeSealer>(),
+            coldHydrator: brainId =>
+            {
+                if (string.IsNullOrWhiteSpace(brainId)) { return null; }
+                var grains = sp.GetService<Orleans.IGrainFactory>();
+                if (grains is null) { return null; }
+                return grains.GetGrain<IMesh>($"{brainId}/{IMesh.DefaultKey}").Status().GetAwaiter().GetResult();
+            }));
 
         services.TryAddSingleton(sp => new PinnedPeerCertificateValidator(
             sp.GetRequiredService<DynamicMeshTrustStore>().IsTrustedPeerSpki,
@@ -83,6 +92,6 @@ public sealed partial class MeshSoftware : ISoftware
         services.TryAddSingleton(sp => new MeshPeerClient(sp.GetRequiredService<IEgress>()));
         services.TryAddSingleton<MeshDirectEnvelopeTransport>();
         services.TryAddSingleton<IntoChat.Sdk.Identity.Relay.IDirectBrainEnvelopeTransport>(static sp => sp.GetRequiredService<MeshDirectEnvelopeTransport>());
-        services.TryAddSingleton<IntoChat.Sdk.Cloud.Mesh.IMeshSettingsPort, IntoChat.Software.Mesh.Runtime.Mesh.KernelMeshSettingsPort>();
+        services.TryAddSingleton<IntoChat.Sdk.Cloud.Mesh.IMeshSettingsPort, IntoChat.Software.Mesh.Runtime.Mesh.MeshSettingsPort>();
     }
 }

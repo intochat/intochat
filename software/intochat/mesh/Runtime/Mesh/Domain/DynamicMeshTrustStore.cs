@@ -17,7 +17,10 @@ using IntoChat.Sdk.UI.Host;
 
 namespace IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 
-internal sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IPayloadEnvelopeSealer? custody = null) : ICapabilityGrantTrustPolicy, IDisposable
+internal sealed class DynamicMeshTrustStore(
+    TimeProvider? clock = null,
+    IPayloadEnvelopeSealer? custody = null,
+    Func<string?, MeshStatusSnapshot?>? coldHydrator = null) : ICapabilityGrantTrustPolicy, IDisposable
 {
     private const string LocalTlsCertAccount = "__mesh_tls__";
     private const string LocalTlsCertContext = "intochat.mesh.mtls-p256-pkcs8.v1";
@@ -150,9 +153,40 @@ internal sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IPayload
         }
     }
 
+    private void EnsureHydrated(string? brainId = null)
+    {
+        if (coldHydrator is null) { return; }
+        bool needsHydration;
+        lock (_gate)
+        {
+            needsHydration = string.IsNullOrWhiteSpace(brainId)
+                ? _brains.Count == 0
+                : !_brains.ContainsKey(brainId);
+        }
+
+        if (!needsHydration) { return; }
+        try
+        {
+            var targetId = string.IsNullOrWhiteSpace(brainId) ? LocalBrainId.Value : brainId;
+            if (coldHydrator(targetId) is { } snapshot)
+            {
+                UpdateMeshStateOnly(new BrainId(targetId), snapshot);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // Silo may not be active during detached unit-test execution.
+        }
+        catch (TimeoutException)
+        {
+            // Silo may not be reachable during cold-start probes.
+        }
+    }
+
     public bool IsTrustedPeerSpki(ReadOnlyMemory<byte> candidateSpki)
     {
         if (candidateSpki.IsEmpty) { return false; }
+        EnsureHydrated();
         lock (_gate)
         {
             return (_localTlsSpki.Length > 0 && CryptographicOperations.FixedTimeEquals(candidateSpki.Span, _localTlsSpki))
@@ -163,6 +197,7 @@ internal sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IPayload
     public bool IsTrustedGrantIssuer(string issuerBrainId, ReadOnlyMemory<byte> issuerSpki)
     {
         if (string.IsNullOrWhiteSpace(issuerBrainId) || issuerSpki.IsEmpty) { return false; }
+        EnsureHydrated(issuerBrainId);
         lock (_gate)
         {
             if (_brains.TryGetValue(issuerBrainId, out var localBrain)
@@ -178,6 +213,7 @@ internal sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IPayload
 
     public long GetMinimumRevocationEpoch(string issuerBrainId)
     {
+        EnsureHydrated(issuerBrainId);
         lock (_gate)
         {
             if (!string.IsNullOrWhiteSpace(issuerBrainId) && _brains.TryGetValue(issuerBrainId, out var direct)) { return direct.RevocationEpoch; }
