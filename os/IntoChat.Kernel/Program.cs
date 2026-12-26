@@ -1,6 +1,12 @@
 using IntoChat.Host.Strategies;
 using IntoChat.Kernel;
 
+if (args is ["skill", .. var skillArgs])
+{
+    Environment.ExitCode = await SkillCliCommand.RunAsync(skillArgs, CancellationToken.None);
+    return;
+}
+
 WebApplication? app = null;
 IBootstrapStrategy? bootstrap = null;
 try
