@@ -1,5 +1,8 @@
 {
-  "id": "intochat/marketplace",
+  "id": {
+    "owner": "intochat",
+    "name": "marketplace"
+  },
   "version": "1.0.0",
   "title": "IntoChat Marketplace",
   "description": "Unified catalog for Apps, Knowledge Packs, and Skills governed by IntoChat Cloud distribution.",

@@ -9,14 +9,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "103.0.0"
-  accessibility_tools:
-    dependency: transitive
-    description:
-      name: accessibility_tools
-      sha256: c29732e423175a51e0a6ace7df1255f5d77812c7c7b7101d8ba0186a43d533aa
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.8.0"
   analyzer:
     dependency: transitive
     description:
@@ -161,14 +153,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.8"
-  cupertino_ui:
-    dependency: transitive
-    description:
-      name: cupertino_ui
-      sha256: "97e193a476a8aae209594f9378dfffe4912ab9a4fe9616a8caacdcb788a8133f"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.1.8"
   dart_jsonwebtoken:
     dependency: transitive
     description:
@@ -201,14 +185,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.8.1"
-  device_frame_plus:
-    dependency: transitive
-    description:
-      name: device_frame_plus
-      sha256: ccc94abccd4d9f0a9f19ef239001b3a59896e678ad42601371d7065889f2bf78
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.5.0"
   device_info_plus:
     dependency: "direct overridden"
     description:
@@ -294,11 +270,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.0.0"
-  flutter_localizations:
-    dependency: transitive
-    description: flutter
-    source: sdk
-    version: "0.0.0"
   flutter_plugin_android_lifecycle:
     dependency: transitive
     description:
@@ -307,14 +278,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.35"
-  flutter_soloud:
-    dependency: "direct main"
-    description:
-      name: flutter_soloud
-      sha256: "8ba769d6f837b84b764d76f95d38a78f9c2557dfd2e5591d3fc818b031582507"
-      url: "https://pub.dev"
-    source: hosted
-    version: "5.6.1"
   flutter_svg:
     dependency: "direct main"
     description:
@@ -397,14 +360,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.0"
-  gpt_markdown:
-    dependency: "direct main"
-    description:
-      name: gpt_markdown
-      sha256: f74e25c0d3adb51a2f2c8c2ca4148abe3c5dd260d6b0a4b84641793e4a44ba89
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.4.2"
   grpc:
     dependency: "direct main"
     description:
@@ -453,22 +408,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.1.3"
-  inspector:
-    dependency: transitive
-    description:
-      name: inspector
-      sha256: "60782d94c8851b0eee3ffdfea9fd43e7c37f919b54cb587e4de9da0e09d491b5"
-      url: "https://pub.dev"
-    source: hosted
-    version: "4.0.0"
-  intl:
-    dependency: transitive
-    description:
-      name: intl
-      sha256: "1ca20c894b1717686a2319b8548763d812bc0aabdac580420a44c5178c57a867"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.20.3"
   io:
     dependency: transitive
     description:
@@ -653,14 +592,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.2960.0"
-  material_ui:
-    dependency: transitive
-    description:
-      name: material_ui
-      sha256: "78e38fa3f51c5210da9f4880a5ced6104286d03bec9852bc36339f204e80c626"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.14.0"
   meta:
     dependency: transitive
     description:
@@ -685,22 +616,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.1"
-  mix:
-    dependency: "direct main"
-    description:
-      name: mix
-      sha256: b91605ce07d05032dd80701e36635afd856612c159f2ef8d77e6bac25f41b308
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.5.0"
-  mix_annotations:
-    dependency: transitive
-    description:
-      name: mix_annotations
-      sha256: "13e574f43b98d38b6a94733b6222f2a5a26b0e00a8854dacb27fed1b2e9f2721"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.0"
   naked_ui:
     dependency: "direct main"
     description:
@@ -709,22 +624,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.5.0"
-  native_toolchain_c:
-    dependency: transitive
-    description:
-      name: native_toolchain_c
-      sha256: "6c049c1ca4854a8dc0f118042eefef3e3eac572ad9e5f4047e44cf3dcb9191f0"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.19.7"
-  nested:
-    dependency: transitive
-    description:
-      name: nested
-      sha256: "03bac4c528c64c95c722ec99280375a6f2fc708eec17c7b3f07253b626cd2a20"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
   nm:
     dependency: transitive
     description:
@@ -877,14 +776,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.5.4"
-  process:
-    dependency: transitive
-    description:
-      name: process
-      sha256: "4242ba3508d37e01808bdf71ad1d5bb93a8d671bf2e7450e6b1b353fb0808891"
-      url: "https://pub.dev"
-    source: hosted
-    version: "5.0.6"
   protobuf:
     dependency: "direct main"
     description:
@@ -989,14 +880,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.0"
-  resizable_widget:
-    dependency: transitive
-    description:
-      name: resizable_widget
-      sha256: db2919754b93f386b9b3fb15e9f48f6c9d6d41f00a24397629133c99df86606a
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.5"
   rough_flutter:
     dependency: transitive
     description:
@@ -1290,38 +1173,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.7.0"
-  val_highlight:
-    dependency: transitive
-    description:
-      name: val_highlight
-      sha256: "0614d9a7b816bb61ad8b07205336a3dafb12a1f6e7297a4e01f7b2695d06819e"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
-  val_highlight_flutter:
-    dependency: transitive
-    description:
-      name: val_highlight_flutter
-      sha256: "8890e92030937f4fdfe757b228bc816aad259911c0bc9ee4e6469b1f7acf3240"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
-  val_latex:
-    dependency: transitive
-    description:
-      name: val_latex
-      sha256: "95c5b433a483f941d2722fd5c3e88b2acf43c9e5ae0ad75831c9ff3eabf8297d"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
-  val_latex_flutter:
-    dependency: transitive
-    description:
-      name: val_latex_flutter
-      sha256: "7b796a24689b7dac2fc551a8cb2ae0eca42cf8900f0370d24641c1725fdf82cd"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
   vector_graphics:
     dependency: transitive
     description:
@@ -1418,22 +1269,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.4.0"
-  widgetbook:
-    dependency: "direct dev"
-    description:
-      name: widgetbook
-      sha256: "88b10102d294d0bec64ca294c81f15b1a620ce66df950067ff8f89274f1c95e8"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.25.0"
-  widgetbook_annotation:
-    dependency: transitive
-    description:
-      name: widgetbook_annotation
-      sha256: ec98130f23579f14e304b6b45516612676ae4e0b0e6bb1debe9dba4ea604ab42
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.11.0"
   win32:
     dependency: transitive
     description:

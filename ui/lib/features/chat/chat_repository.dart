@@ -1,0 +1,129 @@
+import 'dart:async';
+
+import '../../core/transport/kernel_client.dart';
+import '../../core/transport/neuron_channel.dart';
+import 'chat_models.dart';
+
+abstract interface class ChatRepository {
+  Future<List<ChatThreadSummary>> listHistory({bool includeArchived = false});
+  Future<ChatThreadSummary> createThread({String title = 'New chat'});
+  Future<ChatThreadPage> readThread(String threadId, {int sinceRevision = 0});
+  Future<void> postMessage(String threadId, String text, {String? clientMessageId});
+  Future<void> stopActiveTurn(String threadId);
+  Stream<NeuronSignal> watchThread(String threadId);
+}
+
+final class BrainChatRepository implements ChatRepository {
+  BrainChatRepository(this._client);
+
+  static const historyContract = 'chat.history';
+  static const historyKey = 'default';
+  static const conversationContract = 'chat.conversation';
+
+  final KernelClient _client;
+
+  Map<String, dynamic> _unwrap(Map<String, dynamic>? raw, String field) {
+    if (raw == null) return const {};
+    if (raw[field] is Map) {
+      return Map<String, dynamic>.from(raw[field] as Map);
+    }
+    return raw;
+  }
+
+  @override
+  Future<List<ChatThreadSummary>> listHistory({bool includeArchived = false}) async {
+    await _client.ensureAuthenticated();
+    final raw = await _client.neurons.call(
+      _client.brainId,
+      historyContract,
+      historyKey,
+      'ReadHistoryAsync',
+      [includeArchived],
+    );
+    final map = _unwrap(raw, 'shelf');
+    final list = map['threads'];
+    if (list is! List) return const [];
+    return [
+      for (final item in list)
+        if (item is Map)
+          ChatThreadSummary.fromJson(Map<String, dynamic>.from(item)),
+    ];
+  }
+
+  @override
+  Future<ChatThreadSummary> createThread({String title = 'New chat'}) async {
+    await _client.ensureAuthenticated();
+    final raw = await _client.neurons.call(
+      _client.brainId,
+      historyContract,
+      historyKey,
+      'CreateAssistantThreadAsync',
+      [title, 'ino', null],
+    );
+    return ChatThreadSummary.fromJson(_unwrap(raw, 'thread'));
+  }
+
+  @override
+  Future<ChatThreadPage> readThread(
+    String threadId, {
+    int sinceRevision = 0,
+  }) async {
+    await _client.ensureAuthenticated();
+    final raw = await _client.neurons.call(
+      _client.brainId,
+      conversationContract,
+      threadId,
+      'ReadPageAsync',
+      [sinceRevision],
+    );
+    if (raw == null) {
+      return ChatThreadPage(threadId: threadId, title: 'Ino', messages: const []);
+    }
+    return ChatThreadPage.fromJson(_unwrap(raw, 'page'));
+  }
+
+  @override
+  Future<void> postMessage(
+    String threadId,
+    String text, {
+    String? clientMessageId,
+  }) async {
+    await _client.ensureAuthenticated();
+    await _client.neurons.call(
+      _client.brainId,
+      conversationContract,
+      threadId,
+      'PostUserMessageAsync',
+      [
+        {
+          'text': text,
+          'clientMessageId': ?clientMessageId,
+          'triggerAssistant': true,
+        },
+      ],
+    );
+  }
+
+  @override
+  Future<void> stopActiveTurn(String threadId) async {
+    await _client.ensureAuthenticated();
+    await _client.neurons.call(
+      _client.brainId,
+      conversationContract,
+      threadId,
+      'StopActiveTurnAsync',
+      const [],
+    );
+  }
+
+  @override
+  Stream<NeuronSignal> watchThread(String threadId) => _client.neurons.watch(
+    _client.brainId,
+    [
+      WatchSourceSpec(conversationContract, threadId, const [
+        'chat.turn.streamed',
+        'chat.conversation.changed',
+      ]),
+    ],
+  );
+}

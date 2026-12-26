@@ -1,57 +1,29 @@
-library;
-
-export 'src/chat/conversation_view.dart';
-export 'src/chat/model_picker.dart';
-export 'src/chat/ui_copyable_message.dart';
-export 'src/nodes/core/window_status_scope.dart';
-export 'src/chat/patterns/patterns.dart';
-export 'src/theme/icons/ui_icon.dart'
-    show uiIcon, uiIconSize, UiIconEntry, uiIconCatalog, uiIconCategories;
-export 'src/nodes/content/image_node_view.dart' show resolveImageUri;
-export 'src/theme/icons/neuron_icon.dart';
-export 'src/theme/icons/brand_visuals.dart';
-export 'src/theme/icons/scene_palette.dart';
-export 'src/theme/colors/ui_colors.dart';
-export 'src/theme/mix/ui_theme.dart';
-export 'src/theme/mix/mix_tokens.dart';
-export 'src/theme/colors/appearance_choices.dart';
-
-export 'src/composition/brain_session_controller.dart';
-export 'src/composition/brain_transport.dart';
-export 'src/composition/navigation_coordinator.dart';
-export 'src/composition/shell_activation.dart';
-export 'src/composition/view_host.dart';
-export 'src/primitives/primitives.dart';
-export 'src/primitives/feedback/friendly_error_banner.dart';
-export 'workspace/vault/vault_custody_prompt.dart';
-export 'workspace/codebase/mastery_badge.dart';
-export 'src/components/code/code_feature_block.dart';
-export 'src/components/layout/master_detail.dart';
-export 'src/core/friendly_error_formatter.dart';
-export 'src/core/neuron_method_caller.dart';
-export 'src/nodes/cards/card_nodes.dart';
-export 'src/nodes/feedback/empty_and_error_nodes.dart';
-
-export 'src/nodes/core/neuron_ref.dart';
-export 'src/nodes/core/node_common.dart' show toneOf;
-export 'src/nodes/node_context.dart';
-export 'src/composition/child_route.dart';
-export 'src/nodes/core/brain_view_scope.dart';
-export 'src/nodes/core/node_renderer.dart';
-
-export 'src/media/media.dart';
-export 'src/theme/tokens/ui_shadows.dart';
-export 'src/theme/tokens/ui_tokens.dart';
-export 'src/theme/icons/shell_icon.dart';
-
-export 'src/chat/widgets/prompt_keys.dart';
-
-export 'package:lucide_icons_flutter/lucide_icons.dart';
-
-export 'src/primitives/app_icon/ic_app_icon.dart';
-export 'src/chat/widgets/prompt_dock.dart';
-export 'src/chat/widgets/split_stage_canvas.dart';
-export 'src/core/artcraft_web_url.dart';
-export 'src/primitives/app_icon/smart_app_tile_spec.dart';
-
-export 'src/nodes/cards/cards.dart';
+export 'app/intochat_app.dart';
+export 'core/design/ic_glyph.dart';
+export 'core/design/ic_icon.dart';
+export 'core/design/ic_palette.dart';
+export 'core/design/ic_theme.dart';
+export 'core/design/ic_tokens.dart';
+export 'core/design/ic_typography.dart';
+export 'core/kit/ic_button.dart';
+export 'core/kit/ic_content.dart';
+export 'core/kit/ic_data_table.dart';
+export 'core/kit/ic_panel.dart';
+export 'core/kit/ic_select.dart';
+export 'core/kit/ic_slider.dart';
+export 'core/kit/ic_status.dart';
+export 'core/kit/ic_tabs.dart';
+export 'core/kit/ic_text_box.dart';
+export 'core/kit/ic_toggle.dart';
+export 'core/neuron_ui/ic_view_host.dart';
+export 'features/calls/calls_stage_screen.dart';
+export 'features/chat/chat_models.dart';
+export 'features/chat/chat_repository.dart';
+export 'features/chat/chat_sidebar.dart';
+export 'features/chat/chat_telemetry_cards.dart';
+export 'features/chat/chat_view_model.dart';
+export 'features/chat/chat_workspace_screen.dart';
+export 'features/companion/floating_companion_screen.dart';
+export 'features/console/standalone_console_screen.dart';
+export 'features/studios/gridcraft_studio_screen.dart';
+export 'features/windows/neuron_window_screen.dart';

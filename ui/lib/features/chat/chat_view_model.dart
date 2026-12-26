@@ -1,0 +1,186 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../core/commands/command.dart';
+import '../../core/commands/result.dart';
+import '../../core/transport/neuron_channel.dart';
+import 'chat_models.dart';
+import 'chat_repository.dart';
+
+final class ChatViewModel extends ChangeNotifier {
+  ChatViewModel(this._repository) {
+    loadHistory = Command0<void>(_loadHistory);
+    sendMessage = Command1<void, String>(_sendMessage);
+    createNewChat = Command0<void>(_createNewChat);
+  }
+
+  final ChatRepository _repository;
+  final Uuid _uuid = const Uuid();
+
+  late final Command0<void> loadHistory;
+  late final Command1<void, String> sendMessage;
+  late final Command0<void> createNewChat;
+
+  List<ChatThreadSummary> _threads = const [];
+  String _activeThreadId = 'main';
+  ChatThreadPage? _page;
+  String _streamText = '';
+  String _streamThinking = '';
+  List<ChatToolCallItem> _streamTools = const [];
+  bool _streaming = false;
+  StreamSubscription<NeuronSignal>? _watchSub;
+
+  List<ChatThreadSummary> get threads => _threads;
+  String get activeThreadId => _activeThreadId;
+  ChatThreadPage? get page => _page;
+  List<ChatMessageItem> get messages => _page?.messages ?? const [];
+  String get streamText => _streamText;
+  String get streamThinking => _streamThinking;
+  List<ChatToolCallItem> get streamTools => _streamTools;
+  bool get isStreaming => _streaming || _page?.activeRunId != null;
+
+  Future<Result<void>> _loadHistory() async {
+    try {
+      _threads = await _repository.listHistory();
+      if (_threads.isNotEmpty) {
+        _activeThreadId = _threads.first.id;
+      }
+      await selectThread(_activeThreadId);
+      return const Result.ok(null);
+    } catch (error, st) {
+      return Result.err(error, st);
+    }
+  }
+
+  Future<void> selectThread(String threadId) async {
+    _activeThreadId = threadId;
+    _streamText = '';
+    _streamThinking = '';
+    _streamTools = const [];
+    _streaming = false;
+    notifyListeners();
+    try {
+      _page = await _repository.readThread(threadId);
+      _streamText = _page?.activeStreamBuffer ?? '';
+      _streamThinking = _page?.activeThinkingBuffer ?? '';
+      _streamTools = _page?.activeToolCalls ?? const [];
+      _streaming = _page?.activeRunId != null;
+      _subscribe(threadId);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  void _subscribe(String threadId) {
+    unawaited(_watchSub?.cancel());
+    _watchSub = _repository.watchThread(threadId).listen(
+      _onSignal,
+      onError: (_) {},
+    );
+  }
+
+  void _onSignal(NeuronSignal signal) {
+    if (signal.type == 'chat.turn.streamed') {
+      final ev = signal.payload['event'] is Map
+          ? Map<String, dynamic>.from(signal.payload['event'] as Map)
+          : signal.payload;
+      final kind = (ev['kind'] ?? '').toString().toLowerCase();
+      final text = (ev['text'] ?? '').toString();
+      _streaming = true;
+      if (kind.contains('thinking') && text.isNotEmpty) {
+        _streamThinking += text;
+      } else if (kind.contains('text') && text.isNotEmpty) {
+        _streamText += text;
+      } else if (kind.contains('tool')) {
+        final callId = (ev['callId'] ?? ev['toolName'] ?? 'tool').toString();
+        final toolName = (ev['toolName'] ?? 'tool').toString();
+        final status = kind.contains('completed') ? 'completed' : 'running';
+        final next = [
+          for (final t in _streamTools)
+            if (t.callId != callId) t,
+          ChatToolCallItem(
+            callId: callId,
+            toolName: toolName,
+            status: status,
+            outputPreview: text.isNotEmpty ? text : null,
+          ),
+        ];
+        _streamTools = next;
+      }
+      notifyListeners();
+    } else if (signal.type == 'chat.conversation.changed') {
+      unawaited(_refreshActivePage());
+    }
+  }
+
+  Future<void> _refreshActivePage() async {
+    try {
+      _page = await _repository.readThread(_activeThreadId);
+      if (_page?.activeRunId == null) {
+        _streaming = false;
+        _streamText = '';
+        _streamThinking = '';
+        _streamTools = const [];
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<Result<void>> _sendMessage(String rawText) async {
+    final text = rawText.trim();
+    if (text.isEmpty) return const Result.ok(null);
+    final clientId = _uuid.v4();
+    final optimistic = ChatMessageItem(
+      entryId: 'local-$clientId',
+      role: 'user',
+      authorName: 'You',
+      text: text,
+    );
+    _page = ChatThreadPage(
+      threadId: _activeThreadId,
+      title: _page?.title ?? 'Chat',
+      messages: [...messages, optimistic],
+      revision: (_page?.revision ?? 0) + 1,
+    );
+    _streaming = true;
+    notifyListeners();
+    try {
+      await _repository.postMessage(_activeThreadId, text, clientMessageId: clientId);
+      await _refreshActivePage();
+      return const Result.ok(null);
+    } catch (error, st) {
+      _streaming = false;
+      notifyListeners();
+      return Result.err(error, st);
+    }
+  }
+
+  Future<Result<void>> _createNewChat() async {
+    try {
+      final created = await _repository.createThread();
+      _threads = [created, ..._threads.where((t) => t.id != created.id)];
+      await selectThread(created.id);
+      return const Result.ok(null);
+    } catch (error, st) {
+      return Result.err(error, st);
+    }
+  }
+
+  Future<void> stopTurn() async {
+    _streaming = false;
+    notifyListeners();
+    try {
+      await _repository.stopActiveTurn(_activeThreadId);
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    unawaited(_watchSub?.cancel());
+    loadHistory.dispose();
+    sendMessage.dispose();
+    createNewChat.dispose();
+    super.dispose();
+  }
+}

@@ -1,0 +1,345 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../design/ic_theme.dart';
+import '../kit/ic_button.dart';
+import '../kit/ic_content.dart';
+import '../kit/ic_data_table.dart';
+import '../kit/ic_panel.dart';
+import '../kit/ic_select.dart';
+import '../kit/ic_slider.dart';
+import '../kit/ic_status.dart';
+import '../kit/ic_tabs.dart';
+import '../kit/ic_text_box.dart';
+import '../kit/ic_toggle.dart';
+import 'screen_view_model.dart';
+import 'ui_node.dart';
+
+typedef UiIntentHandler = void Function(UiIntent intent);
+
+final class IcViewHost extends StatelessWidget {
+  const IcViewHost({
+    super.key,
+    required this.node,
+    required this.onDispatch,
+    this.parentAppId,
+    this.repository,
+    this.onIntent,
+    this.refreshEpoch = 0,
+  });
+
+  final UiNode node;
+  final void Function(UiCommand command) onDispatch;
+  final String? parentAppId;
+  final ScreenRepository? repository;
+  final UiIntentHandler? onIntent;
+  final int refreshEpoch;
+
+  void _triggerAction(UiCommand? command, UiIntent? intent) {
+    if (command != null) {
+      onDispatch(command);
+    } else if (intent != null) {
+      if (intent.kind.toLowerCase() == 'copy' && intent.arg != null) {
+        unawaited(Clipboard.setData(ClipboardData(text: intent.arg!)));
+      }
+      onIntent?.call(intent);
+    }
+  }
+
+  Widget _child(UiNode n) => IcViewHost(
+    node: n,
+    onDispatch: onDispatch,
+    parentAppId: parentAppId,
+    repository: repository,
+    onIntent: onIntent,
+    refreshEpoch: refreshEpoch,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IcTheme.of(context);
+    return switch (node) {
+      PanelUiNode n => IcPanel(
+        key: n.key.isNotEmpty ? ValueKey(n.key) : null,
+        title: n.title,
+        subtitle: n.subtitle,
+        surface: n.surface,
+        padding: n.padding,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: t.space.p10,
+          children: [for (final c in n.children) _child(c)],
+        ),
+      ),
+      SplitPaneUiNode n => IcSplitPane(
+        ratio: n.ratio,
+        leadingExtent: n.leadingExtent,
+        gap: n.gap,
+        leading: _child(n.leading),
+        trailing: _child(n.trailing),
+      ),
+      GridUiNode n => IcGrid(
+        columns: n.columns,
+        gap: n.gap,
+        children: [for (final c in n.children) _child(c)],
+      ),
+      ColumnUiNode n => Padding(
+        padding: EdgeInsets.all(n.padding),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: n.gap,
+          children: [for (final c in n.children) _child(c)],
+        ),
+      ),
+      RowUiNode n => Padding(
+        padding: EdgeInsets.all(n.padding),
+        child: Wrap(
+          spacing: n.gap,
+          runSpacing: n.gap,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [for (final c in n.children) _child(c)],
+        ),
+      ),
+      DividerUiNode n => IcDivider(label: n.label),
+      TextBoxUiNode n => IcTextBox(
+        semanticsId: n.key,
+        label: n.label,
+        kind: n.kind,
+        value: n.value,
+        placeholder: n.placeholder,
+        helper: n.helper,
+        error: n.error,
+        enabled: n.enabled,
+        onChanged: n.liveChange && n.onSubmit != null
+            ? (v) => onDispatch(n.onSubmit!.withValue(v))
+            : null,
+        onSubmitted: n.onSubmit != null
+            ? (v) => onDispatch(n.onSubmit!.withValue(v))
+            : null,
+      ),
+      ButtonUiNode n => IcButton(
+        semanticsId: n.key,
+        label: n.label,
+        icon: n.icon,
+        tone: n.tone,
+        loading: n.loading,
+        onPressed: n.enabled ? () => _triggerAction(n.command, n.intent) : null,
+      ),
+      IconButtonUiNode n => IcIconButton(
+        semanticsId: n.key,
+        icon: n.icon,
+        tooltip: n.tooltip,
+        onPressed: n.enabled ? () => _triggerAction(n.command, n.intent) : null,
+      ),
+      ToggleUiNode n => IcToggle(
+        semanticsId: n.key,
+        label: n.label,
+        value: n.isOn,
+        help: n.help,
+        enabled: n.enabled,
+        onChanged: n.onToggle != null ? (_) => onDispatch(n.onToggle!) : null,
+      ),
+      CheckBoxUiNode n => IcCheckBox(
+        semanticsId: n.key,
+        label: n.label,
+        value: n.isOn,
+        enabled: n.enabled,
+        onChanged: n.onToggle != null ? (_) => onDispatch(n.onToggle!) : null,
+      ),
+      SelectUiNode n => IcSelect(
+        semanticsId: n.key,
+        label: n.label,
+        selectedId: n.selectedId,
+        options: n.options,
+        enabled: n.enabled,
+        onChanged: n.onSelect != null
+            ? (id) => onDispatch(n.onSelect!.withValue(id))
+            : null,
+      ),
+      SliderUiNode n => IcSlider(
+        semanticsId: n.key,
+        label: n.label,
+        value: n.value,
+        min: n.min,
+        max: n.max,
+        step: n.step,
+        enabled: n.enabled,
+        onChanged: n.onChange != null
+            ? (v) => onDispatch(n.onChange!.withValue(v.toString()))
+            : null,
+      ),
+      TabsUiNode n => IcTabs(
+        semanticsId: n.key,
+        items: n.items,
+        selectedId: n.selectedId,
+        onSelect: (id) {
+          if (n.onSelect != null) onDispatch(n.onSelect!.withValue(id));
+        },
+      ),
+      DataTableUiNode n => IcDataTable(
+        title: n.title,
+        columns: n.columns,
+        rows: n.rows,
+        onSelectRow: n.select != null
+            ? (idx) => onDispatch(n.select!.withValue('$idx'))
+            : null,
+      ),
+      BadgeUiNode n => IcBadge(label: n.label, tone: n.tone, icon: n.icon),
+      StatusPillUiNode n => IcStatusPill(label: n.label, tone: n.tone, icon: n.icon),
+      HeadingUiNode n => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 2,
+        children: [
+          Text(
+            n.value,
+            style: switch (n.level) {
+              1 => t.type.h1,
+              3 => t.type.h3,
+              _ => t.type.h2,
+            },
+          ),
+          if (n.subtitle != null && n.subtitle!.isNotEmpty)
+            Text(n.subtitle!, style: t.type.bodyMuted),
+        ],
+      ),
+      TextUiNode n => Text(
+        n.value,
+        style: n.mono
+            ? t.type.mono
+            : n.tone == 'muted'
+            ? t.type.bodyMuted
+            : t.type.body,
+      ),
+      MarkdownUiNode n => IcMarkdown(text: n.value),
+      CodeBlockUiNode n => IcCodeBlock(
+        code: n.code,
+        language: n.language,
+        title: n.title,
+        allowCopy: n.allowCopy,
+        maxHeight: n.maxHeight,
+      ),
+      ApprovalCardUiNode n => IcApprovalCard(
+        title: n.title,
+        summary: n.summary,
+        rows: n.rows,
+        status: n.status,
+      ),
+      EmptyStateUiNode n => IcEmptyState(title: n.title, body: n.body),
+      NeuronRefUiNode n => IcChildNeuronHost(
+        parentAppId: parentAppId ?? '',
+        neuronUri: n.neuronUri,
+        repository: repository,
+        parentDispatch: onDispatch,
+        onIntent: onIntent,
+        refreshEpoch: refreshEpoch,
+      ),
+    };
+  }
+}
+
+final class IcChildNeuronHost extends StatefulWidget {
+  const IcChildNeuronHost({
+    super.key,
+    required this.parentAppId,
+    required this.neuronUri,
+    required this.repository,
+    required this.parentDispatch,
+    this.onIntent,
+    this.refreshEpoch = 0,
+  });
+
+  final String parentAppId;
+  final String neuronUri;
+  final ScreenRepository? repository;
+  final void Function(UiCommand command) parentDispatch;
+  final UiIntentHandler? onIntent;
+  final int refreshEpoch;
+
+  @override
+  State<IcChildNeuronHost> createState() => _IcChildNeuronHostState();
+}
+
+final class _IcChildNeuronHostState extends State<IcChildNeuronHost> {
+  ScreenViewModel? _vm;
+
+  String get _childKey => widget.neuronUri.contains('/')
+      ? widget.neuronUri.substring(widget.neuronUri.lastIndexOf('/') + 1)
+      : widget.neuronUri;
+
+  @override
+  void initState() {
+    super.initState();
+    _initVm();
+  }
+
+  @override
+  void didUpdateWidget(IcChildNeuronHost old) {
+    super.didUpdateWidget(old);
+    if (old.neuronUri != widget.neuronUri ||
+        old.parentAppId != widget.parentAppId) {
+      _vm?.dispose();
+      _initVm();
+    } else if (old.refreshEpoch != widget.refreshEpoch) {
+      unawaited(_vm?.load());
+    }
+  }
+
+  void _initVm() {
+    final repo = widget.repository;
+    if (repo == null || widget.parentAppId.isEmpty || _childKey.isEmpty) return;
+    _vm = ScreenViewModel(
+      appId: widget.parentAppId,
+      repository: repo,
+      childPath: _childKey,
+    );
+    unawaited(_vm!.load());
+  }
+
+  @override
+  void dispose() {
+    _vm?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = _vm;
+    if (vm == null) {
+      return const IcEmptyState(title: 'Child screen unavailable');
+    }
+    return ListenableBuilder(
+      listenable: vm,
+      builder: (ctx, _) {
+        if (vm.error != null) {
+          return IcEmptyState(
+            title: 'Could not load $_childKey',
+            body: vm.error.toString(),
+            actions: [
+              IcButton(label: 'Retry', onPressed: () => unawaited(vm.load())),
+            ],
+          );
+        }
+        final view = vm.view;
+        if (view == null) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: IcStatusPill(label: 'Loading…'),
+          );
+        }
+        return IcViewHost(
+          node: view.root,
+          parentAppId: widget.parentAppId,
+          repository: widget.repository,
+          onIntent: widget.onIntent,
+          refreshEpoch: vm.refreshEpoch,
+          onDispatch: (cmd) => widget.parentDispatch(cmd.prefixed(_childKey)),
+        );
+      },
+    );
+  }
+}

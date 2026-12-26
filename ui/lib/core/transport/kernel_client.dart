@@ -1,0 +1,168 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'neuron_channel.dart';
+
+final class KernelClient {
+  KernelClient({
+    required this.baseUri,
+    this.presenceToken,
+    http.Client? httpClient,
+    NeuronLink? neuronLink,
+    this.autoAuthenticate = true,
+  }) : _http = httpClient ?? http.Client(),
+       _ownsHttp = httpClient == null,
+       _link = neuronLink;
+
+  final Uri baseUri;
+  final String? presenceToken;
+  final bool autoAuthenticate;
+  final http.Client _http;
+  final bool _ownsHttp;
+  final Map<String, String> _cookies = {};
+  NeuronLink? _link;
+  Future<bool>? _authFuture;
+
+  Future<bool> ensureAuthenticated() =>
+      !autoAuthenticate ? Future.value(false) : (_authFuture ??= authenticateLocalPresence());
+
+  String brainId = 'owner';
+  String? principalId;
+  String? displayName;
+
+  NeuronLink get neurons => _link ??= NeuronChannel(
+    baseUri,
+    httpClient: _http,
+    sessionHeaders: _authHeaders,
+  );
+
+  Map<String, String> _authHeaders() => {
+    if (presenceToken != null && presenceToken!.isNotEmpty)
+      'x-intochat-presence': presenceToken!,
+    if (_cookies.isNotEmpty)
+      'cookie': _cookies.entries.map((e) => '${e.key}=${e.value}').join('; '),
+  };
+
+  void _captureCookies(http.Response response) {
+    final setCookie = response.headers['set-cookie'];
+    if (setCookie == null || setCookie.isEmpty) return;
+    for (final part in setCookie.split(',')) {
+      final first = part.split(';').first.trim();
+      final eq = first.indexOf('=');
+      if (eq > 0) {
+        _cookies[first.substring(0, eq).trim()] = first.substring(eq + 1).trim();
+      }
+    }
+  }
+
+  Future<bool> authenticateLocalPresence() async {
+    if (presenceToken != null && presenceToken!.isNotEmpty) {
+      try {
+        final res = await _http
+            .post(
+              baseUri.resolve('/auth/local-presence'),
+              headers: {
+                'content-type': 'application/json',
+                'x-intochat-presence': presenceToken!,
+              },
+              body: jsonEncode({'token': presenceToken}),
+            )
+            .timeout(const Duration(seconds: 15));
+        _captureCookies(res);
+      } catch (_) {}
+    }
+    try {
+      final check = await _http
+          .get(baseUri.resolve('/auth/check'), headers: _authHeaders())
+          .timeout(const Duration(seconds: 15));
+      _captureCookies(check);
+      if (check.statusCode == 200 && check.body.isNotEmpty) {
+        final map = jsonDecode(check.body);
+        if (map is Map) {
+          final b = (map['defaultBrainId'] ?? map['brainId'])?.toString().trim();
+          if (b != null && b.isNotEmpty) brainId = b;
+          principalId = map['principalId']?.toString();
+          displayName = map['displayName']?.toString();
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<Map<String, dynamic>?> readScreenView(String appId) async {
+    await ensureAuthenticated();
+    final encodedBrain = Uri.encodeComponent(brainId);
+    final encodedApp = Uri.encodeComponent(appId);
+    final res = await _http
+        .get(
+          baseUri.resolve('/brains/$encodedBrain/apps/$encodedApp/view'),
+          headers: _authHeaders(),
+        )
+        .timeout(const Duration(seconds: 25));
+    _captureCookies(res);
+    if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
+      throw StateError('Screen $appId returned HTTP ${res.statusCode}');
+    }
+    final decoded = jsonDecode(res.body);
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+  }
+
+  Future<Map<String, dynamic>?> readChildScreenView(
+    String parentAppId,
+    String childPath,
+  ) async {
+    await ensureAuthenticated();
+    final encodedBrain = Uri.encodeComponent(brainId);
+    final encodedApp = Uri.encodeComponent(parentAppId);
+    final res = await _http
+        .get(
+          baseUri.resolve('/brains/$encodedBrain/apps/$encodedApp/children/$childPath'),
+          headers: _authHeaders(),
+        )
+        .timeout(const Duration(seconds: 25));
+    _captureCookies(res);
+    if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
+      throw StateError('Child screen $parentAppId/$childPath returned HTTP ${res.statusCode}');
+    }
+    final decoded = jsonDecode(res.body);
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+  }
+
+  Future<void> dispatchScreenAct({
+    required String appId,
+    required String target,
+    required String signal,
+    Object? args,
+    String? value,
+  }) async {
+    await ensureAuthenticated();
+    final encodedBrain = Uri.encodeComponent(brainId);
+    final body = <String, Object?>{
+      'kind': 'act',
+      'neuron': '$brainId/apps/$appId/view',
+      'target': target,
+      'signal': signal,
+      'args': args,
+      'value': ?value,
+    };
+    final res = await _http
+        .post(
+          baseUri.resolve('/brains/$encodedBrain/ui/events'),
+          headers: {'content-type': 'application/json', ..._authHeaders()},
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 25));
+    _captureCookies(res);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw StateError('Act $signal failed with HTTP ${res.statusCode}');
+    }
+  }
+
+  Future<void> dispose() async {
+    await _link?.shutdown();
+    if (_ownsHttp) _http.close();
+  }
+}

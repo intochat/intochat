@@ -96,6 +96,7 @@ bool ParseHotkeyCombo(const std::string& combo, UINT& modifiers, UINT& vk) {
   }
   size_t start = 0;
   std::string last_token;
+  int key_token_count = 0;
   while (start <= combo.size()) {
     size_t plus = combo.find('+', start);
     std::string token = (plus == std::string::npos)
@@ -115,13 +116,14 @@ bool ParseHotkeyCombo(const std::string& combo, UINT& modifiers, UINT& vk) {
       modifiers |= MOD_WIN;
     } else if (!lower.empty()) {
       last_token = lower;
+      key_token_count++;
     }
     if (plus == std::string::npos) {
       break;
     }
     start = plus + 1;
   }
-  if (last_token.empty() || modifiers == MOD_NOREPEAT) {
+  if (last_token.empty() || key_token_count != 1 || modifiers == MOD_NOREPEAT) {
     return false;
   }
   vk = ParseVirtualKey(last_token);
@@ -812,7 +814,7 @@ bool FlutterWindow::SummonConsoleWindow() {
   }
 
   std::wstring cmd =
-      QuoteArg(exe_path) + L" --into-window-kind=console" + BuildParentHwndArg();
+      QuoteArg(exe_path) + L" --into-window-kind=console" + BuildForwardedLaunchArgs();
   STARTUPINFOW si{};
   si.cb = sizeof(si);
   PROCESS_INFORMATION pi{};
@@ -912,6 +914,24 @@ std::wstring FlutterWindow::BuildParentHwndArg() {
          std::to_wstring(reinterpret_cast<uintptr_t>(root));
 }
 
+std::wstring FlutterWindow::BuildForwardedLaunchArgs() {
+  std::wstring args = BuildParentHwndArg();
+  int argc = 0;
+  wchar_t** argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc);
+  if (argv != nullptr) {
+    for (int i = 1; i < argc; ++i) {
+      std::wstring arg(argv[i]);
+      if (arg.rfind(L"--presence-token=", 0) == 0) {
+        args += L" " + QuoteArg(arg);
+      } else if (arg == L"--presence-token" && i + 1 < argc) {
+        args += L" --presence-token=" + QuoteArg(std::wstring(argv[++i]));
+      }
+    }
+    ::LocalFree(argv);
+  }
+  return args;
+}
+
 bool FlutterWindow::ForwardCommandToMainWindow(const std::string& command) {
   HWND target = nullptr;
   if (config_.parent_hwnd != 0) {
@@ -981,7 +1001,7 @@ bool FlutterWindow::OpenOrFocusNativeWindow(const std::string& app_id,
   if (!uri.empty()) {
     cmd += L" --into-window-uri=" + QuoteArg(Utf16FromUtf8(uri));
   }
-  cmd += BuildParentHwndArg();
+  cmd += BuildForwardedLaunchArgs();
 
   STARTUPINFOW si{};
   si.cb = sizeof(si);
@@ -1055,7 +1075,7 @@ bool FlutterWindow::SetCompanionOrbVisible(bool visible) {
     }
 
     std::wstring cmd =
-        QuoteArg(exe_path) + L" --into-window-kind=orb" + BuildParentHwndArg();
+        QuoteArg(exe_path) + L" --into-window-kind=orb" + BuildForwardedLaunchArgs();
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
@@ -1262,8 +1282,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
           SendHostCommand("restartForUpdate");
           return 0;
         case kTrayCmdSettings:
-          Focus();
-          SendHostCommand("openSettings");
+          OpenOrFocusNativeWindow("settings", "IntoChat Settings", "");
           return 0;
         case kTrayCmdQuit:
           TerminateChildProcesses();
