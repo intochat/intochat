@@ -1,5 +1,5 @@
 using IntoChat.Access;
-using IntoChat.RelateDb;
+using IntoChat.Sdk.Data;
 using IntoChat.Tests.Integration.Security;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -14,26 +14,22 @@ public sealed class RelateGraphBrainIsolationFacts
     {
         await using var host = await EdgeKernelHarness.StartAsync(Ct, dashboard: false);
         var edge = host.Services.GetRequiredService<CallerAuthority>();
-        var graphs = host.Services.GetRequiredService<IRelateGraphs>();
+        var grains = host.Services.GetRequiredService<IGrainFactory>();
         var alice = new BrainId("alice-relate");
         var bob = new BrainId(host.Scope);
 
         using (edge.Enter(Stamp.Of(edge, Who.Person, alice, principal: alice.Value)))
         {
-            var graph = graphs.For(alice);
-            var created = await graph.QueryAsync("CREATE (:Leak {name: 'from-alice'}) RETURN 1 AS ok", ct: Ct);
-            Assert.True(created.Succeeded, created.Error);
+            var graph = grains.GetGrain<IGraphDatabase>($"{alice.Value}/default");
+            var created = await graph.UpsertNodeAsync("Leak", "name", "from-alice", ct: Ct);
             Assert.Equal(1, created.NodesCreated);
             Assert.Single((await graph.SnapshotAsync(ct: Ct)).Nodes);
         }
 
         using (edge.Enter(Stamp.Of(edge, Who.Person, bob, principal: bob.Value)))
         {
-            var bobGraph = graphs.For(bob);
+            var bobGraph = grains.GetGrain<IGraphDatabase>($"{bob.Value}/default");
             Assert.Empty((await bobGraph.SnapshotAsync(ct: Ct)).Nodes);
-            var leaks = await bobGraph.QueryAsync("MATCH (n:Leak) RETURN count(n) AS leaks", ct: Ct);
-            Assert.True(leaks.Succeeded, leaks.Error);
-            Assert.Equal(0L, Convert.ToInt64(leaks.Rows[0]["leaks"]));
         }
     }
 }

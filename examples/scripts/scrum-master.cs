@@ -1,5 +1,5 @@
 #:project ../../sdk/IntoChat.Client/IntoChat.Client.csproj
-#:project ../../software/relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj
+#:project ../../sdk/IntoChat.Sdk.Data/IntoChat.Sdk.Data.csproj
 #:project ../../software/intochat/chat/IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj
 #:project ../../sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj
 #:property PublishAot=false
@@ -9,13 +9,13 @@ using IntoChat.Chat;
 using IntoChat.Client;
 using IntoChat.Contracts;
 using IntoChat.Modules.AI.Agents;
-using IntoChat.Modules.RelateDb;
+using IntoChat.Sdk.Data;
 
 // Scrum Master skill: keeps Linear issues and [:BLOCKS] relationships synced into RelateDB (Cypher 25),
 // and answers voice/chat sprint & blocker questions with live graph context + Linear MCP tools.
 var model = Environment.GetEnvironmentVariable("SCRUM_MODEL"); // null = brain's default model
 using var brain = new Brain("scrum-master");
-var graph = brain.Get<IRelateGraph>();
+var graph = brain.Get<IGraphDatabase>();
 
 await foreach (var e in brain.On(typeof(LinearIssueCreated), typeof(LinearIssueUpdated), typeof(LinearCommentAdded), typeof(AgentRequestRouted)))
 {
@@ -46,7 +46,7 @@ await foreach (var e in brain.On(typeof(LinearIssueCreated), typeof(LinearIssueU
     }
 }
 
-static async Task SyncIssueAsync(IRelateGraph graph, LinearIssueCreated issue)
+static async Task SyncIssueAsync(IGraphDatabase graph, LinearIssueCreated issue)
 {
     if (string.IsNullOrWhiteSpace(issue.Identifier)) { return; }
 
@@ -107,7 +107,7 @@ static async Task SyncIssueAsync(IRelateGraph graph, LinearIssueCreated issue)
     }
 }
 
-static async Task SyncCommentAsync(IRelateGraph graph, LinearCommentAdded comment)
+static async Task SyncCommentAsync(IGraphDatabase graph, LinearCommentAdded comment)
 {
     if (string.IsNullOrWhiteSpace(comment.Identifier)) { return; }
 
@@ -128,7 +128,7 @@ static async Task SyncCommentAsync(IRelateGraph graph, LinearCommentAdded commen
         });
 }
 
-static async Task<string> BuildGraphContextAsync(IRelateGraph graph)
+static async Task<string> BuildGraphContextAsync(IGraphDatabase graph)
 {
     var sb = new StringBuilder();
     var blockers = await graph.QueryRead(

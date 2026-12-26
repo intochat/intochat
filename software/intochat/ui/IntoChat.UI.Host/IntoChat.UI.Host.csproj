@@ -40,6 +40,7 @@
     <ProjectReference Include="../../../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Data/IntoChat.Sdk.Data.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
@@ -48,14 +49,12 @@
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
-    <ProjectReference Include="../../knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
     <ProjectReference Include="../../mesh/IntoChat.Mesh.Contracts/IntoChat.Mesh.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
     <ProjectReference Include="../../browser/IntoChat.Browser.Contracts/IntoChat.Browser.Contracts.csproj" />
     <ProjectReference Include="../../marketplace/IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
     <ProjectReference Include="../../settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
-    <ProjectReference Include="../../../relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

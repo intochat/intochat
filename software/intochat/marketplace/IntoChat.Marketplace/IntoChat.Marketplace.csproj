@@ -40,6 +40,7 @@
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Data/IntoChat.Sdk.Data.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
@@ -47,13 +48,11 @@
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj" />
-    <ProjectReference Include="../../knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
     <ProjectReference Include="../../mesh/IntoChat.Mesh.Contracts/IntoChat.Mesh.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
     <ProjectReference Include="../../settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
     <ProjectReference Include="../../ui/IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
-    <ProjectReference Include="../../../relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
     <ProjectReference Include="../../../artcraft/suite/ArtCraft.Suite.Contracts/ArtCraft.Suite.Contracts.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

@@ -27,6 +27,7 @@
     <Project Path="sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
+    <Project Path="sdk/IntoChat.Sdk.Data/IntoChat.Sdk.Data.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />
     <Project Path="sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
     <Project Path="sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
@@ -94,10 +95,7 @@
     <Project Path="software/intochat/assistant/IntoChat.Assistant.csproj" />
   </Folder>
   <Folder Name="/software/knowledge/">
-    <Project Path="software/intochat/knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
-    <Project Path="software/intochat/knowledge/IntoChat.Knowledge/IntoChat.Knowledge.csproj" />
-    <Project Path="software/intochat/knowledge/IntoChat.Knowledge.Tests.Unit/IntoChat.Knowledge.Tests.Unit.csproj" />
-    <Project Path="software/intochat/knowledge/IntoChat.Knowledge.Tests.Integration/IntoChat.Knowledge.Tests.Integration.csproj" />
+    <Project Path="software/intochat/knowledge/IntoChat.Knowledge.csproj" />
   </Folder>
   <Folder Name="/software/linear/">
     <Project Path="software/linear/linear/IntoChat.Connector.Linear.Contracts/IntoChat.Connector.Linear.Contracts.csproj" />
@@ -132,25 +130,16 @@
     <Project Path="software/zaneris/passenger/Zaneris.Passenger.Tests.Unit/Zaneris.Passenger.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/postgres/">
-    <Project Path="software/postgres/postgres/IntoChat.Postgres.Contracts/IntoChat.Postgres.Contracts.csproj" />
-    <Project Path="software/postgres/postgres/IntoChat.Postgres/IntoChat.Postgres.csproj" />
-    <Project Path="software/postgres/postgres/IntoChat.Data.Tests.Unit/IntoChat.Data.Tests.Unit.csproj" />
-    <Project Path="software/postgres/postgres/IntoChat.Data.Tests.Integration/IntoChat.Data.Tests.Integration.csproj" />
+    <Project Path="software/postgres/postgres/IntoChat.Postgres.csproj" />
   </Folder>
   <Folder Name="/software/sqlite/">
-    <Project Path="software/sqlite/sqlite/IntoChat.Sqlite.Contracts/IntoChat.Sqlite.Contracts.csproj" />
-    <Project Path="software/sqlite/sqlite/IntoChat.Sqlite/IntoChat.Sqlite.csproj" />
-    <Project Path="software/sqlite/sqlite/IntoChat.Sqlite.Tests.Unit/IntoChat.Sqlite.Tests.Unit.csproj" />
+    <Project Path="software/sqlite/sqlite/IntoChat.Sqlite.csproj" />
   </Folder>
   <Folder Name="/software/qdrant/">
-    <Project Path="software/qdrant/qdrant/IntoChat.Qdrant.Contracts/IntoChat.Qdrant.Contracts.csproj" />
-    <Project Path="software/qdrant/qdrant/IntoChat.Qdrant/IntoChat.Qdrant.csproj" />
-    <Project Path="software/qdrant/qdrant/IntoChat.Qdrant.Tests.Unit/IntoChat.Qdrant.Tests.Unit.csproj" />
+    <Project Path="software/qdrant/qdrant/IntoChat.Qdrant.csproj" />
   </Folder>
   <Folder Name="/software/relate/">
-    <Project Path="software/relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
-    <Project Path="software/relatedb/relate/IntoChat.Relate/IntoChat.Relate.csproj" />
-    <Project Path="software/relatedb/relate/IntoChat.Relate.Tests.Unit/IntoChat.Relate.Tests.Unit.csproj" />
+    <Project Path="software/relatedb/relate/IntoChat.Relate.csproj" />
   </Folder>
   <Folder Name="/software/settings/">
     <Project Path="software/intochat/settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />

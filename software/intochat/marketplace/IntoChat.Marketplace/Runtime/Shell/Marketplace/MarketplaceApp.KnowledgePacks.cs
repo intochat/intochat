@@ -1,7 +1,7 @@
 using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Graph;
-using IntoChat.Knowledge.Contracts;
+using IntoChat.Sdk.AI;
 using IntoChat.AI.Resonance;
 using Microsoft.Extensions.Logging;
 
@@ -76,7 +76,7 @@ public sealed partial class MarketplaceApp
         if (File.Exists(packPath))
         {
             var json = await File.ReadAllTextAsync(packPath);
-            graph = JsonSerializer.Deserialize(json, KnowledgeContractsJsonContext.Default.PortableKnowledgeGraph);
+            graph = JsonSerializer.Deserialize(json, GiScorecardJsonContext.Default.PortableKnowledgeGraph);
         }
 
         var importedCount = 0;
