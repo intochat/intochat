@@ -132,9 +132,6 @@
   <Folder Name="/software/settings/">
     <Project Path="software/intochat/settings/IntoChat.Settings.csproj" />
   </Folder>
-  <Folder Name="/software/shell-apps/">
-    <Project Path="software/intochat/shell-apps/IntoChat.ShellApps.Tests.Unit/IntoChat.ShellApps.Tests.Unit.csproj" />
-  </Folder>
   <Folder Name="/software/spaces/">
     <Project Path="software/intochat/spaces/IntoChat.Spaces.csproj" />
   </Folder>

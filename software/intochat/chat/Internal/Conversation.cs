@@ -77,7 +77,8 @@ internal sealed record ConversationState(
     [property: Id(2)] long Revision,
     [property: Id(3)] string? ActiveRunId = null,
     [property: Id(4)] string? ActiveAgentHandle = null,
-    [property: Id(5)] string? ActiveInReplyTo = null)
+    [property: Id(5)] string? ActiveInReplyTo = null,
+    [property: Id(6)] DateTimeOffset? ActiveRunStartedAt = null)
 {
     public ConversationState() : this(new ConversationMeta(), [], 0)
     {
@@ -89,9 +90,64 @@ internal sealed partial class Conversation(
     [PersistentState("conversation", "brain-state")] IPersistentState<ConversationState> state,
     IOptions<ChatOptions> options,
     IFastCdcInformationStore? cas = null,
-    IGrainSignalSink? signalSink = null) : Neuron<ConversationState>(state), IConversation
+    IGrainSignalSink? signalSink = null,
+    IAgentTurnDispatcher? turnDispatcher = null) : Neuron<ConversationState>(state), IConversation
 {
+    private static readonly TimeSpan TurnTimeout = TimeSpan.FromMinutes(3);
+
     private readonly StringBuilder _activeBuffer = new();
+    private readonly StringBuilder _activeThinking = new();
+    private readonly List<ChatToolCallDto> _activeTools = [];
+    private IGrainTimer? _turnWatchdog;
+
+    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    {
+        await base.OnActivateAsync(cancellationToken);
+        if (State.ActiveRunId is not null
+            && State.ActiveRunStartedAt is { } started
+            && Clock.GetUtcNow() - started > TurnTimeout)
+        {
+            var cleared = State with
+            {
+                ActiveRunId = null,
+                ActiveAgentHandle = null,
+                ActiveInReplyTo = null,
+                ActiveRunStartedAt = null,
+                Revision = State.Revision + 1,
+            };
+            await Save(cleared, new ConversationChanged(Id.Key, cleared.Revision));
+        }
+    }
+
+    private void ArmWatchdog(string replyId)
+    {
+        DisarmWatchdog();
+        _turnWatchdog = this.RegisterGrainTimer(
+            static async (state, ct) =>
+            {
+                var (self, id) = state;
+                await self.FailReplyAsync(id, "Turn timed out.", ct);
+            },
+            (this, replyId),
+            new GrainTimerCreationOptions
+            {
+                DueTime = TurnTimeout,
+                Period = Timeout.InfiniteTimeSpan,
+            });
+    }
+
+    private void DisarmWatchdog()
+    {
+        _turnWatchdog?.Dispose();
+        _turnWatchdog = null;
+    }
+
+    private void ClearActiveBuffers()
+    {
+        _activeBuffer.Clear();
+        _activeThinking.Clear();
+        _activeTools.Clear();
+    }
 
     [GeneratedRegex(@"(?:^|[\s(\[""',:;])@([a-zA-Z0-9][a-zA-Z0-9._-]{0,63})(?=$|[\s,.:;!?)\]\""'])", RegexOptions.CultureInvariant)]
     private static partial Regex MentionPattern();
@@ -125,7 +181,9 @@ internal sealed partial class Conversation(
             Messages: [.. State.Messages],
             Revision: State.Revision,
             ActiveRunId: State.ActiveRunId,
-            ActiveStreamBuffer: State.ActiveRunId is not null ? _activeBuffer.ToString() : null));
+            ActiveStreamBuffer: State.ActiveRunId is not null ? _activeBuffer.ToString() : null,
+            ActiveThinkingBuffer: State.ActiveRunId is not null && _activeThinking.Length > 0 ? _activeThinking.ToString() : null,
+            ActiveToolCalls: State.ActiveRunId is not null && _activeTools.Count > 0 ? [.. _activeTools] : null));
     }
 
     public async Task<ChatMessageDto> PostUserMessageAsync(PostMessageCommand command, CancellationToken ct = default)
@@ -165,6 +223,7 @@ internal sealed partial class Conversation(
 
         var next = State with { Messages = updatedMessages, Revision = State.Revision + 1 };
         var signals = new List<Signal> { new ChatMessagePosted(Id.Key, msg) };
+        var dispatchedTurns = new List<AgentTurnRequested>();
 
         if (command.TriggerAssistant)
         {
@@ -174,7 +233,7 @@ internal sealed partial class Conversation(
 
             foreach (var agentHandle in State.Meta.RoutedAgentsFor(mentioned))
             {
-                signals.Add(new AgentTurnRequested(
+                var req = new AgentTurnRequested(
                     ConversationId: Id.Key,
                     UserEntryId: msg.EntryId,
                     AgentHandle: agentHandle,
@@ -182,37 +241,146 @@ internal sealed partial class Conversation(
                     Authority: turnAuthority,
                     ReplySink: Id,
                     ExplicitModel: State.Meta.ExplicitModel,
-                    AttachmentPaths: msg.AttachmentPaths));
+                    AttachmentPaths: msg.AttachmentPaths);
+                signals.Add(req);
+                dispatchedTurns.Add(req);
             }
         }
 
         await SaveAndPublishAsync(next, signals, ct);
+
+        await Get<IChatHistory>(ChatDefaults.HistoryDefaultKey)
+            .TouchThreadAsync(Id.Key, msg.Text, msg.At, ct);
+
+        if (turnDispatcher is not null && dispatchedTurns.Count > 0)
+        {
+            var history = updatedMessages
+                .Select(static m => new ChatTurnMessage(m.Role, m.AuthorName, m.Text))
+                .ToArray();
+            foreach (var req in dispatchedTurns)
+            {
+                await turnDispatcher.DispatchAsync(Id.Brain, req, history, ct);
+            }
+        }
+
         return msg;
     }
 
     public async Task<string> BeginReplyAsync(string agentHandle, string? inReplyToEntryId = null, CancellationToken ct = default)
     {
         var replyId = $"r-{Guid.NewGuid():N}";
-        _activeBuffer.Clear();
+        ClearActiveBuffers();
         var next = State with
         {
             ActiveRunId = replyId,
             ActiveAgentHandle = string.IsNullOrWhiteSpace(agentHandle) ? State.Meta.LeadAgentHandle : agentHandle.Trim(),
             ActiveInReplyTo = inReplyToEntryId,
+            ActiveRunStartedAt = Clock.GetUtcNow(),
             Revision = State.Revision + 1,
         };
+        ArmWatchdog(replyId);
         await Save(next, new ConversationChanged(Id.Key, next.Revision));
         return replyId;
     }
 
-    public Task StreamDeltaAsync(string replyId, string chunk, CancellationToken ct = default)
+    public async Task StreamDeltaAsync(string replyId, string chunk, CancellationToken ct = default)
     {
-        if (string.Equals(State.ActiveRunId, replyId, StringComparison.Ordinal) && !string.IsNullOrEmpty(chunk))
+        if (!string.Equals(State.ActiveRunId, replyId, StringComparison.Ordinal) || string.IsNullOrEmpty(chunk))
         {
-            _activeBuffer.Append(chunk);
+            return;
         }
 
-        return Task.CompletedTask;
+        _activeBuffer.Append(chunk);
+        if (signalSink is not null)
+        {
+            await signalSink.PublishAsync(
+                Id,
+                new ChatTurnStreamed(Id.Key, new AgentTurnStreamEvent(replyId, AgentTurnEventKind.TextDelta, chunk)),
+                ephemeral: true,
+                ct);
+        }
+    }
+
+    public async Task StreamEventAsync(AgentTurnStreamEvent ev, CancellationToken ct = default)
+    {
+        if (!string.Equals(State.ActiveRunId, ev.ReplyId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        switch (ev.Kind)
+        {
+            case AgentTurnEventKind.TextDelta when !string.IsNullOrEmpty(ev.Text):
+                _activeBuffer.Append(ev.Text);
+                break;
+
+            case AgentTurnEventKind.ThinkingDelta when !string.IsNullOrEmpty(ev.Text):
+                _activeThinking.Append(ev.Text);
+                break;
+
+            case AgentTurnEventKind.ToolCallStarted:
+                _activeTools.Add(new ChatToolCallDto(
+                    CallId: ev.CallId ?? Guid.NewGuid().ToString("N"),
+                    ToolName: ev.ToolName ?? "tool",
+                    ArgumentsJson: ev.ArgumentsJson ?? "{}",
+                    Status: "running",
+                    OutputPreview: null));
+                break;
+
+            case AgentTurnEventKind.ToolCallCompleted:
+            {
+                var idx = _activeTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
+                var status = ev.Succeeded == false ? "failed" : "completed";
+                if (idx >= 0)
+                {
+                    _activeTools[idx] = _activeTools[idx] with
+                    {
+                        Status = status,
+                        OutputPreview = ev.Text,
+                    };
+                }
+                else
+                {
+                    _activeTools.Add(new ChatToolCallDto(
+                        CallId: ev.CallId ?? Guid.NewGuid().ToString("N"),
+                        ToolName: ev.ToolName ?? "tool",
+                        ArgumentsJson: ev.ArgumentsJson ?? "{}",
+                        Status: status,
+                        OutputPreview: ev.Text));
+                }
+
+                break;
+            }
+
+            case AgentTurnEventKind.ToolApprovalRequested:
+            {
+                var idx = _activeTools.FindIndex(t => string.Equals(t.CallId, ev.CallId, StringComparison.Ordinal));
+                if (idx >= 0)
+                {
+                    _activeTools[idx] = _activeTools[idx] with { Status = "approval_required" };
+                }
+                else
+                {
+                    _activeTools.Add(new ChatToolCallDto(
+                        CallId: ev.CallId ?? Guid.NewGuid().ToString("N"),
+                        ToolName: ev.ToolName ?? "tool",
+                        ArgumentsJson: ev.ArgumentsJson ?? "{}",
+                        Status: "approval_required",
+                        OutputPreview: ev.Text));
+                }
+
+                break;
+            }
+        }
+
+        if (signalSink is not null)
+        {
+            await signalSink.PublishAsync(
+                Id,
+                new ChatTurnStreamed(Id.Key, ev),
+                ephemeral: true,
+                ct);
+        }
     }
 
     public async Task CompleteReplyAsync(string replyId, UiCardPayload[]? cards = null, string? modelId = null, CancellationToken ct = default)
@@ -222,8 +390,11 @@ internal sealed partial class Conversation(
             return;
         }
 
+        DisarmWatchdog();
         var replyText = _activeBuffer.ToString();
-        _activeBuffer.Clear();
+        var thinkingText = _activeThinking.Length > 0 ? _activeThinking.ToString() : null;
+        var toolCalls = _activeTools.Count > 0 ? _activeTools.ToArray() : null;
+        ClearActiveBuffers();
 
         var agentHandle = State.ActiveAgentHandle ?? State.Meta.LeadAgentHandle;
         var mappedCards = MapCards(cards);
@@ -235,7 +406,9 @@ internal sealed partial class Conversation(
             Text: replyText,
             At: Clock.GetUtcNow(),
             Cards: mappedCards,
-            ModelId: modelId);
+            ModelId: modelId,
+            ThinkingText: thinkingText,
+            ToolCalls: toolCalls);
 
         var updatedMessages = new List<ChatMessageDto>(State.Messages) { assistantMsg };
         var max = Math.Max(1, options.Value.MaxRecentMessages);
@@ -251,6 +424,7 @@ internal sealed partial class Conversation(
             ActiveRunId = null,
             ActiveAgentHandle = null,
             ActiveInReplyTo = null,
+            ActiveRunStartedAt = null,
         };
 
         var signals = new List<Signal> { new ConversationChanged(Id.Key, settled.Revision) };
@@ -283,6 +457,9 @@ internal sealed partial class Conversation(
         }
 
         await SaveAndPublishAsync(settled, signals, ct);
+
+        await Get<IChatHistory>(ChatDefaults.HistoryDefaultKey)
+            .TouchThreadAsync(Id.Key, replyText, assistantMsg.At, ct);
     }
 
     public async Task FailReplyAsync(string replyId, string error, CancellationToken ct = default)
@@ -292,12 +469,14 @@ internal sealed partial class Conversation(
             return;
         }
 
-        _activeBuffer.Clear();
+        DisarmWatchdog();
+        ClearActiveBuffers();
         var next = State with
         {
             ActiveRunId = null,
             ActiveAgentHandle = null,
             ActiveInReplyTo = null,
+            ActiveRunStartedAt = null,
             Revision = State.Revision + 1,
         };
         await Save(next, new ConversationChanged(Id.Key, next.Revision));
@@ -311,19 +490,27 @@ internal sealed partial class Conversation(
             return;
         }
 
-        _activeBuffer.Clear();
+        DisarmWatchdog();
+        ClearActiveBuffers();
         var next = State with
         {
             ActiveRunId = null,
             ActiveAgentHandle = null,
             ActiveInReplyTo = null,
+            ActiveRunStartedAt = null,
             Revision = State.Revision + 1,
         };
 
+        var cancelSignal = new AgentTurnCancelled(Id.Key, runId, Id);
         await SaveAndPublishAsync(next, [
             new ConversationChanged(Id.Key, next.Revision),
-            new AgentTurnCancelled(Id.Key, runId, Id),
+            cancelSignal,
         ], ct);
+
+        if (turnDispatcher is not null)
+        {
+            await turnDispatcher.CancelAsync(Id.Brain, cancelSignal, ct);
+        }
     }
 
     internal async Task SaveAndPublishAsync(ConversationState next, IReadOnlyList<Signal> signals, CancellationToken ct)

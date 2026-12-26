@@ -152,6 +152,14 @@ public sealed class NotesSteps : IAsyncDisposable
             string[]? toolSources = null,
             CancellationToken ct = default)
             => Task.FromResult(new AiAskResult(response, "fast-fake"));
+
+        public Task<AiAskResult> StartTurnAsync(
+            AgentTurnRequested request,
+            ChatTurnMessage[] history,
+            CancellationToken ct = default)
+            => Task.FromResult(new AiAskResult(response, "fast-fake"));
+
+        public Task CancelTurnAsync(string runId, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private abstract class FakeNeuronBase : INeuron

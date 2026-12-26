@@ -10,6 +10,7 @@
     <ProjectReference Include="../IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
     <ProjectReference Include="../IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
     <ProjectReference Include="../IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
+    <ProjectReference Include="../IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
     <ProjectReference Include="../IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />

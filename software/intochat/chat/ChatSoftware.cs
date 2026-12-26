@@ -44,15 +44,15 @@ public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         Title = "IntoChat Chat",
-        Description = "5-mode unified messaging, @Ino & squad sessions, E2EE shared rooms, interactive cards, and ChatScreen.",
+        Description = "Unified sovereign & shared messaging, chat history, live turn streaming, and interactive cards.",
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(ChatSoftware),
-        NeuronTypes = [typeof(ChatShelf), typeof(Conversation), typeof(ChatScreen)],
+        NeuronTypes = [typeof(ChatHistory), typeof(Conversation)],
         ConfigureServicesAction = ConfigureServices,
-        ContractsAssembly = typeof(IChatShelf).Assembly,
+        ContractsAssembly = typeof(IChatHistory).Assembly,
         Provides = [new CapabilityId("chat", 1)],
-        ProvidedCapabilities = ["chat.shelf", "chat.conversation", "chat.screen"],
+        ProvidedCapabilities = ["chat.history", "chat.conversation"],
     };
 
     public static void BindOptions(ChatOptions options, IConfigurationSection section)

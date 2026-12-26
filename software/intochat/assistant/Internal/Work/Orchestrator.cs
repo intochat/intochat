@@ -4,7 +4,7 @@ using Orleans.Runtime;
 
 namespace IntoChat.Assistant.Internal.Work;
 
-[GenerateSerializer]
+[GenerateSerializer, Alias("assistant.orchestrator-state")]
 internal sealed class OrchestratorState
 {
     [Id(0)] public Dictionary<string, OrchestrationRunDto> Runs { get; set; } = new(StringComparer.Ordinal);
@@ -13,7 +13,6 @@ internal sealed class OrchestratorState
 [GrainType("ai.orchestrator")]
 internal sealed class Orchestrator(
     [PersistentState("orchestrator", "brain-state")] IPersistentState<OrchestratorState> state,
-    EgmHarness egmHarness,
     TimeProvider clock)
     : Neuron<OrchestratorState>(state), IOrchestrator
 {
@@ -83,18 +82,5 @@ internal sealed class Orchestrator(
         ArgumentNullException.ThrowIfNull(snapshot);
         State.Runs[snapshot.RunId] = snapshot;
         await Store(State);
-    }
-
-    public async Task<EgmReviewReportDto?> RunEgmReview(string runId, CancellationToken ct = default)
-    {
-        if (!State.Runs.TryGetValue(runId, out var run))
-        {
-            return null;
-        }
-
-        var report = egmHarness.Evaluate(run);
-        State.Runs[runId] = run with { EgmReview = report, UpdatedAtUtc = clock.GetUtcNow() };
-        await Store(State);
-        return report;
     }
 }

@@ -4,7 +4,7 @@
 using DigitalBrain;
 using IntoChat.Client;
 using IntoChat.Contracts;
-using IntoChat.Modules.AI.Agents;
+using IntoChat.AI.Agents;
 
 // When a task whose title mentions "poem" is created, an agent writes a short poem and this script saves it as a text file.
 using var brain = new Brain("poems");

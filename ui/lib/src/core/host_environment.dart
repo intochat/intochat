@@ -89,6 +89,9 @@ abstract final class IntoChatOSHostEnv {
   static bool get isStandaloneConsoleWindow =>
       cliWindowKind?.trim().toLowerCase() == 'console';
 
+  static bool get isCompanionOrbWindow =>
+      cliWindowKind?.trim().toLowerCase() == 'orb';
+
   static void setCliArguments(List<String> args) {
     cliPresenceToken = parseCliOption(args, '--presence-token');
     cliShellMode = parseCliOption(args, '--shell-mode');

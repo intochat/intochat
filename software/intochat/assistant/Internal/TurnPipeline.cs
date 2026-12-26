@@ -1,33 +1,81 @@
 using System.Text;
+using System.Text.Json;
 using IntoChat.AI.Memory;
 using IntoChat.AI.Models;
 using IntoChat.Assistant.Internal.Providers;
 using IntoChat.Assistant.Internal.Tools;
+using IntoChat.Invocation;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.Memory;
+using IntoChat.Sdk.Tools;
+using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using ModelRole = IntoChat.Sdk.AI.ModelRole;
 
 namespace IntoChat.Assistant.Internal;
 
+internal sealed class BrainMemoryContextProvider(
+    Func<IMemory> getMemory,
+    AgentTurnRequested req,
+    int maxWokenZettels) : AIContextProvider
+{
+    protected override async ValueTask<AIContext> ProvideAIContextAsync(
+        InvokingContext context,
+        CancellationToken cancellationToken = default)
+    {
+        if (!req.Authority.AllowsOwnerMemory)
+        {
+            return new AIContext();
+        }
+
+        IReadOnlyList<MemoryHit> recalled;
+        try
+        {
+            var memory = getMemory();
+            recalled = await memory.SearchAsync(
+                new MemoryQuery(req.Prompt, MemoryScope.Brain, maxWokenZettels),
+                cancellationToken);
+        }
+        catch (ArgumentException)
+        {
+            return new AIContext();
+        }
+
+        var snippets = recalled
+            .Select(static h => h.Snippet)
+            .Where(static s => !string.IsNullOrWhiteSpace(s))
+            .ToArray();
+
+        return snippets.Length > 0
+            ? new AIContext { Instructions = string.Join("\n", snippets) }
+            : new AIContext();
+    }
+}
+
 internal sealed class TurnPipeline(
     IProviderChatClientFactory clientFactory,
     CapabilityBelt belt,
     IOptions<AssistantOptions> options,
-    TimeProvider clock)
+    TimeProvider clock,
+    IEnumerable<ISoftwareToolContributor>? toolContributors = null,
+    IGrainSignalSink? signalSink = null)
 {
     public async Task<AiAskResult> ExecuteTurnAsync(
+        BrainId brain,
         Func<IDecisionGate> getDecisionGate,
         Func<IMemory> getMemory,
         AgentTurnRequested req,
+        ChatTurnMessage[] history,
         IAgentTurnSink? sink,
-        CancellationToken ct)
+        Action<string>? onReplyStarted = null,
+        CancellationToken ct = default)
     {
         string? replyId = null;
         if (sink is not null)
         {
             replyId = await sink.BeginReplyAsync(req.AgentHandle, req.UserEntryId, ct);
+            onReplyStarted?.Invoke(replyId);
         }
 
         try
@@ -41,7 +89,9 @@ internal sealed class TurnPipeline(
                 {
                     if (sink is not null && replyId is not null)
                     {
-                        await sink.StreamDeltaAsync(replyId, receipt.Reason, ct);
+                        await sink.StreamEventAsync(
+                            new AgentTurnStreamEvent(replyId, AgentTurnEventKind.TextDelta, receipt.Reason, ModelId: "system1/venn"),
+                            ct);
                         await sink.CompleteReplyAsync(replyId, modelId: "system1/venn", ct: ct);
                     }
 
@@ -49,59 +99,138 @@ internal sealed class TurnPipeline(
                 }
             }
 
-            // 2. SharedRoomOnly strictly strips owner memory, host filesystem, and owner secrets
-            var memorySnippets = new List<string>();
-            if (req.Authority.AllowsOwnerMemory)
-            {
-                var memory = getMemory();
-                var recalled = await memory.SearchAsync(
-                    new MemoryQuery(req.Prompt, MemoryScope.Brain, options.Value.MaxWokenZettels),
-                    ct);
-                foreach (var hit in recalled)
-                {
-                    if (!string.IsNullOrWhiteSpace(hit.Snippet))
-                    {
-                        memorySnippets.Add(hit.Snippet);
-                    }
-                }
-            }
-
-            // 3. Resolve provider client & apply CapabilityBelt (<= 12 local slots)
-            var (client, modelId) = await clientFactory.CreateAsync(req.Role, req.ExplicitModel, ct);
+            // 2. Resolve provider client & build HarnessAgent with BrainMemoryContextProvider
+            var (rawClient, modelId) = await clientFactory.CreateAsync(brain, req.Role, req.ExplicitModel, ct);
             var tools = belt.SelectForTurn(req.Authority, maxLocalSlots: 12);
-            var chatOptions = new ChatOptions { Tools = tools };
+            var contextProviders = new List<AIContextProvider>
+            {
+                new BrainMemoryContextProvider(getMemory, req, options.Value.MaxWokenZettels),
+                new OsCapabilityContextProvider(brain, req.Authority, signalSink, toolContributors ?? []),
+            };
+
+            var agent = new HarnessAgent(rawClient, new HarnessAgentOptions
+            {
+                Name = req.AgentHandle,
+                MaxOutputTokens = options.Value.MaxOutputTokens,
+                MaximumIterationsPerRequest = 12,
+                ChatOptions = new ChatOptions { Tools = tools.Count > 0 ? tools : null },
+                AIContextProviders = contextProviders,
+                DisableFileMemory = true,
+                DisableWebSearch = true,
+                DisableAgentSkillsProvider = true,
+                DisableTodoProvider = !req.Authority.IsOwnerTrusted,
+                DisableAgentModeProvider = !req.Authority.IsOwnerTrusted,
+            });
 
             var messages = new List<ChatMessage>();
-            if (memorySnippets.Count > 0)
+            foreach (var h in history)
             {
-                messages.Add(new ChatMessage(ChatRole.System, string.Join("\n", memorySnippets)));
-            }
-
-            messages.Add(new ChatMessage(ChatRole.User, req.Prompt));
-
-            var buffer = new StringBuilder();
-            await foreach (var update in client.GetStreamingResponseAsync(messages, chatOptions, ct))
-            {
-                if (string.IsNullOrEmpty(update.Text))
+                if (string.IsNullOrWhiteSpace(h.Text))
                 {
                     continue;
                 }
 
-                buffer.Append(update.Text);
-                if (sink is not null && replyId is not null)
+                var role = string.Equals(h.Role, "assistant", StringComparison.OrdinalIgnoreCase)
+                    ? ChatRole.Assistant
+                    : ChatRole.User;
+                messages.Add(new ChatMessage(role, h.Text));
+            }
+
+            if (messages.Count == 0 || !string.Equals(messages[^1].Text, req.Prompt, StringComparison.Ordinal))
+            {
+                messages.Add(new ChatMessage(ChatRole.User, req.Prompt));
+            }
+
+            var buffer = new StringBuilder();
+            var cards = new List<UiCardPayload>();
+
+            await foreach (var update in agent.RunStreamingAsync(messages, cancellationToken: ct))
+            {
+                foreach (var content in update.Contents)
                 {
-                    await sink.StreamDeltaAsync(replyId, update.Text, ct);
+                    switch (content)
+                    {
+                        case TextReasoningContent reasoning when !string.IsNullOrEmpty(reasoning.Text):
+                            if (sink is not null && replyId is not null)
+                            {
+                                await sink.StreamEventAsync(
+                                    new AgentTurnStreamEvent(replyId, AgentTurnEventKind.ThinkingDelta, reasoning.Text, ModelId: modelId),
+                                    ct);
+                            }
+
+                            break;
+
+                        case FunctionCallContent call:
+                            if (sink is not null && replyId is not null)
+                            {
+                                var argsJson = call.Arguments is { Count: > 0 }
+                                    ? SerializeArgs(call.Arguments)
+                                    : "{}";
+                                await sink.StreamEventAsync(
+                                    new AgentTurnStreamEvent(
+                                        replyId,
+                                        AgentTurnEventKind.ToolCallStarted,
+                                        CallId: call.CallId,
+                                        ToolName: call.Name,
+                                        ArgumentsJson: argsJson,
+                                        ModelId: modelId),
+                                    ct);
+                            }
+
+                            break;
+
+                        case FunctionResultContent result:
+                            if (sink is not null && replyId is not null)
+                            {
+                                var preview = result.Exception?.Message ?? result.Result?.ToString() ?? string.Empty;
+                                await sink.StreamEventAsync(
+                                    new AgentTurnStreamEvent(
+                                        replyId,
+                                        AgentTurnEventKind.ToolCallCompleted,
+                                        Text: preview,
+                                        CallId: result.CallId,
+                                        Succeeded: result.Exception is null,
+                                        ModelId: modelId),
+                                    ct);
+                            }
+
+                            break;
+
+                        case TextContent text when !string.IsNullOrEmpty(text.Text):
+                            buffer.Append(text.Text);
+                            if (sink is not null && replyId is not null)
+                            {
+                                await sink.StreamEventAsync(
+                                    new AgentTurnStreamEvent(replyId, AgentTurnEventKind.TextDelta, text.Text, ModelId: modelId),
+                                    ct);
+                            }
+
+                            break;
+                    }
                 }
             }
 
             var fullText = buffer.ToString();
             if (sink is not null && replyId is not null)
             {
-                await sink.CompleteReplyAsync(replyId, modelId: modelId, ct: ct);
+                await sink.CompleteReplyAsync(
+                    replyId,
+                    cards: cards.Count > 0 ? [.. cards] : null,
+                    modelId: modelId,
+                    ct: ct);
             }
 
             _ = clock.GetUtcNow();
-            return new AiAskResult(fullText, ModelId: modelId);
+            return new AiAskResult(fullText, ModelId: modelId, Cards: cards.Count > 0 ? [.. cards] : null);
+        }
+        catch (NoProviderConfiguredException ex)
+        {
+            if (sink is not null && replyId is not null)
+            {
+                await sink.FailReplyAsync(replyId, ex.Message, ct);
+            }
+
+            return new AiAskResult(string.Empty, Error: "no_provider_configured");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -115,6 +244,7 @@ internal sealed class TurnPipeline(
     }
 
     public Task<AiAskResult> AskDirectAsync(
+        BrainId brain,
         Func<IDecisionGate> getDecisionGate,
         Func<IMemory> getMemory,
         string systemPrompt,
@@ -137,6 +267,23 @@ internal sealed class TurnPipeline(
             Role: role,
             ExplicitModel: explicitModel);
 
-        return ExecuteTurnAsync(getDecisionGate, getMemory, req, sink: null, ct);
+        return ExecuteTurnAsync(brain, getDecisionGate, getMemory, req, [], sink: null, ct: ct);
+    }
+
+    private static string SerializeArgs(IDictionary<string, object?> args)
+    {
+        using var ms = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(ms))
+        {
+            writer.WriteStartObject();
+            foreach (var (k, v) in args)
+            {
+                writer.WriteString(k, v?.ToString() ?? string.Empty);
+            }
+
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(ms.ToArray());
     }
 }

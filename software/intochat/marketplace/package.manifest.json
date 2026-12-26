@@ -10,7 +10,7 @@
   "allowOsNativeFallback": true,
   "hosting": {
     "resourceName": "marketplace",
-    "optionsSection": "IntoChatOS:Modules:marketplace:Options"
+    "optionsSection": "IntoChatOS:Software:intochat:marketplace"
   },
   "binaries": [],
   "providesNeuronAliases": [],

@@ -86,6 +86,17 @@ extension _WorkspaceAppTheme on WorkspaceAppState {
   }
 
   Widget _buildActiveShellSurface() {
+    if (IntoChatOSHostEnv.isCompanionOrbWindow) {
+      return const FloatingCompanionWindow();
+    }
+    if (IntoChatOSHostEnv.isStandaloneConsoleWindow) {
+      return StandaloneConsoleWindow(
+        onSubmit: (text) => unawaited(
+          _activationRouter.launchOrFocusApp('chat', openInput: text),
+        ),
+        onDismiss: () => const DesktopWindowBridge().closeWindow('console'),
+      );
+    }
     final standaloneApp =
         widget.standaloneWindowApp ?? IntoChatOSHostEnv.cliWindowApp;
     if (standaloneApp != null && standaloneApp.trim().isNotEmpty) {

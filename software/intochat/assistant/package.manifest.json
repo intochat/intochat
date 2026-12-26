@@ -1,19 +1,24 @@
 {
   "id": {
     "owner": "intochat",
-    "name": "ino"
+    "name": "assistant"
   },
   "version": "1.0.0",
-  "title": "Ino Assistant",
-  "description": "Built-in IntoChat assistant persona, constitutional self-model, and default cognitive synapses.",
-  "isolation": "SandboxScript",
+  "title": "IntoChat Assistant",
+  "description": "Universal AI Model Fabric, HarnessAgent Turn Pipeline, IOrchestrator, and grain-backed ToolApprovalPolicy.",
+  "isolation": "HostTrusted",
   "allowOsNativeFallback": true,
   "hosting": {
-    "resourceName": "ino",
-    "optionsSection": "IntoChatOS:Modules:ino:Options"
+    "resourceName": "assistant",
+    "optionsSection": "IntoChatOS:Software:intochat:assistant"
   },
   "binaries": [],
-  "providesNeuronAliases": [],
+  "providesNeuronAliases": [
+    "os.ai.ask",
+    "os.ai.models",
+    "ai.orchestrator",
+    "ai.tool-approval-policy"
+  ],
   "requires": [
     {
       "owner": "intochat",
@@ -33,9 +38,18 @@
     "memory@1"
   ],
   "providedCapabilities": [
-    "assistant@1"
+    "assistant@1",
+    "ai.turn-engine@1",
+    "ai.models@1",
+    "ai.orchestrator@1"
   ],
   "scripts": [],
   "knowledge": [],
-  "allowedEgressSniHosts": []
+  "allowedEgressSniHosts": [
+    "openrouter.ai",
+    "api.anthropic.com",
+    "api.openai.com",
+    "generativelanguage.googleapis.com",
+    "api.intochat.io"
+  ]
 }

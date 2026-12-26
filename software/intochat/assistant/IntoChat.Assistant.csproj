@@ -2,6 +2,7 @@
   <PropertyGroup>
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
     <PackageId>IntoChat.Assistant</PackageId>
+    <NoWarn>$(NoWarn);MAAI001;MEAI001</NoWarn>
     <Description>Universal AI Model Fabric, MEAI Turn Pipeline, IOrchestrator, and grain-backed ToolApprovalPolicy.</Description>
   </PropertyGroup>
 
@@ -30,8 +31,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.Agents.AI.Harness" />
     <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
     <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="OllamaSharp" />
   </ItemGroup>
 </Project>

@@ -14,6 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" PrivateAssets="none" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Polly.Core" />

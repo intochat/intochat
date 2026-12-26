@@ -24,7 +24,7 @@
       "IntoChatOS__Modules__mesh__Options__Tls13Only": "true"
     },
     "explicitStart": true,
-    "optionsSection": "IntoChatOS:Modules:mesh:Options"
+    "optionsSection": "IntoChatOS:Software:intochat:mesh"
   },
   "binaries": [],
   "providesNeuronAliases": [],

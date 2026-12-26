@@ -1,4 +1,6 @@
+using ArtCraft.Suite.Internal;
 using ArtCraft.Suite.Internal.Codecs;
+using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -27,6 +29,7 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(ArtCraftSuiteSoftware),
+        NeuronTypes = [typeof(ArtCraftStudio)],
         ContractsAssembly = typeof(IArtCraftStudio).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "ArtCraft Suite",
@@ -45,5 +48,6 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.TryAddSingleton<IArtCraftCodecRegistry, ArtCraftCodecRegistry>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, GridCraftToolContributor>());
     }
 }

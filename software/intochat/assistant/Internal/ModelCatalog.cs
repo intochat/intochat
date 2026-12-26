@@ -6,7 +6,7 @@ using ModelRole = IntoChat.Sdk.AI.ModelRole;
 
 namespace IntoChat.Assistant.Internal;
 
-[GenerateSerializer]
+[GenerateSerializer, Alias("assistant.model-catalog-state")]
 internal sealed class ModelCatalogState
 {
     [Id(0)] public List<ModelCard> Models { get; set; } = [];

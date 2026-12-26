@@ -29,7 +29,7 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(AssistantSoftware),
-        NeuronTypes = [typeof(Internal.Assistant), typeof(ModelCatalog), typeof(ToolApprovalPolicy), typeof(Orchestrator), typeof(WorkUnit)],
+        NeuronTypes = [typeof(Internal.Assistant), typeof(ModelCatalog), typeof(ToolApprovalPolicy), typeof(Orchestrator)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IAiAsk).Assembly,
         Provides = [new CapabilityId("assistant", 1)],
@@ -49,6 +49,13 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.TryAddSingleton(TimeProvider.System);
+
+        services.AddSoftwareHttpClient<OpenRouterHttpClient>(
+            PackageId,
+            EgressPolicy.FixedHosts("openrouter.ai"),
+            SecretHeaderBinding.Bearer("provider.openrouter.api_key"),
+            resilience: HttpResilienceProfile.Streaming,
+            configure: static c => c.BaseAddress = new Uri("https://openrouter.ai/api/v1/"));
 
         services.AddSoftwareHttpClient<AnthropicHttpClient>(
             PackageId,
@@ -78,12 +85,14 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
             resilience: HttpResilienceProfile.Streaming,
             configure: static c => c.BaseAddress = new Uri("https://api.intochat.io/compute/v1/"));
 
-        services.TryAddSingleton<IProviderChatClientFactory, DefaultProviderChatClientFactory>();
+        services.AddHttpClient<OllamaHttpClient>();
+
+        services.TryAddSingleton<IProviderChatClientFactory, SmartRoutingChatClientFactory>();
+        services.TryAddSingleton<IAgentTurnDispatcher, OrleansAgentTurnDispatcher>();
         services.TryAddSingleton<CapabilityBelt>();
         services.TryAddSingleton<TurnPipeline>();
         services.TryAddSingleton<IToolExecutionGate>(sp => new ToolExecutionGate(
             (brainId, convKey) => sp.GetRequiredService<IGrainFactory>().GetGrain<IToolApprovalPolicy>($"{brainId}/{IToolApprovalPolicy.Key(convKey)}"),
             sp.GetService<IFastCdcInformationStore>()));
-        services.TryAddSingleton<EgmHarness>();
     }
 }

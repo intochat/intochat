@@ -3,6 +3,7 @@ using IntoChat.Apps.Scripts;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Contracts;
 using IntoChat.Sandbox.Wire;
+using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.Sandbox;
 
@@ -24,10 +25,10 @@ public interface ISoftwareHost : INeuron
     public const string TypeName = "os.software.host";
     public const string DefaultKey = "main";
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<BehaviorCapabilities> InspectAsync(string softwareKey, string csharpSource, CancellationToken ct = default);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<VerifySkillWireResponse> VerifyBddAsync(string softwareKey, string csharpSource, string featureGherkin, CancellationToken ct = default);
 
     [PersonOnly("Mounting runtime UserSoftware requires owner approval pinned to SHA-256.")]
@@ -36,6 +37,6 @@ public interface ISoftwareHost : INeuron
     [PersonOnly("Unmounting runtime UserSoftware requires owner approval.")]
     Task<bool> UnmountAsync(string softwareKey, CancellationToken ct = default);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<UserSoftwareManifest[]> ListMountedAsync(CancellationToken ct = default);
 }

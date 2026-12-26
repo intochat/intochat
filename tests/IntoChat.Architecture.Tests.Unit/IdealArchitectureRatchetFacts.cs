@@ -196,6 +196,20 @@ public sealed class IdealArchitectureRatchetFacts
     }
 
     [Fact]
+    public void SoftwareManifestsUseCanonicalSoftwareOptionsSection()
+    {
+        var root = ArchitectureSourceScanner.FindRepoRoot();
+        var softwareDir = Path.Combine(root, "software");
+        var violations = Directory
+            .EnumerateFiles(softwareDir, "package.manifest.json", SearchOption.AllDirectories)
+            .Where(static path => File.ReadAllText(path).Contains("IntoChatOS:Modules:", StringComparison.Ordinal))
+            .Select(path => Path.GetRelativePath(root, path))
+            .ToArray();
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
     public void GlobalAliasesAndWallClockCallsDoNotExceedRatchetCeiling()
     {
         var root = ArchitectureSourceScanner.FindRepoRoot();

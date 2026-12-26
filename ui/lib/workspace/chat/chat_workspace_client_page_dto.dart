@@ -87,7 +87,10 @@ final class ChatThreadPageDto {
         ? rawMessages
         : jsonMapList(json, 'entries');
 
-    final hasActiveRun = jsonBool(json, 'hasActiveRun');
+    final activeRunId = jsonStrOrNull(json, 'activeRunId');
+    final hasActiveRun =
+        jsonBool(json, 'hasActiveRun') ||
+        (activeRunId != null && activeRunId.isNotEmpty);
     final rawRunStatus = pickJson(json, 'runStatus');
     final runStatus = rawRunStatus != null
         ? ChatRunStatus.parse(rawRunStatus)

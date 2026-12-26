@@ -21,7 +21,7 @@
     ],
     "volumes": [],
     "explicitStart": true,
-    "optionsSection": "IntoChatOS:Modules:cloud:Options"
+    "optionsSection": "IntoChatOS:Software:intochat:cloud"
   },
   "binaries": [],
   "providesNeuronAliases": [],

@@ -26,6 +26,6 @@
       "releaseZipUrl": "https://releases.intochat.io/software/intochat/ui/1.0.0/ui-web.zip",
       "staticPathPrefix": "/"
     },
-    "optionsSection": "IntoChatOS:Modules:ui:Options"
+    "optionsSection": "IntoChatOS:Software:intochat:ui"
   }
 }

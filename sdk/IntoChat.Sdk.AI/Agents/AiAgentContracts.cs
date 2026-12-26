@@ -24,6 +24,39 @@ public sealed record AiAskResult(
     public bool Succeeded => Error is null;
 }
 
+public enum AgentTurnEventKind
+{
+    ThinkingDelta = 0,
+    ToolCallStarted = 1,
+    ToolCallCompleted = 2,
+    TextDelta = 3,
+    ToolApprovalRequested = 4,
+}
+
+[GenerateSerializer, Immutable, Alias("os.ai.turn-stream-event")]
+public sealed record AgentTurnStreamEvent(
+    [property: Id(0)] string ReplyId,
+    [property: Id(1)] AgentTurnEventKind Kind,
+    [property: Id(2)] string Text = "",
+    [property: Id(3)] string? CallId = null,
+    [property: Id(4)] string? ToolName = null,
+    [property: Id(5)] string? ArgumentsJson = null,
+    [property: Id(6)] bool? Succeeded = null,
+    [property: Id(7)] string? ModelId = null);
+
+[GenerateSerializer, Immutable, Alias("os.ai.turn-history-msg")]
+public sealed record ChatTurnMessage(
+    [property: Id(0)] string Role,
+    [property: Id(1)] string AuthorName,
+    [property: Id(2)] string Text);
+
+public interface IAgentTurnDispatcher
+{
+    Task DispatchAsync(BrainId brain, AgentTurnRequested turn, ChatTurnMessage[] history, CancellationToken ct = default);
+
+    Task CancelAsync(BrainId brain, AgentTurnCancelled cancel, CancellationToken ct = default);
+}
+
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
 public interface IAiAsk : INeuron
 {
@@ -36,6 +69,14 @@ public interface IAiAsk : INeuron
         ModelId? explicitModel = null,
         string[]? toolSources = null,
         CancellationToken ct = default);
+
+    Task<AiAskResult> StartTurnAsync(
+        AgentTurnRequested request,
+        ChatTurnMessage[] history,
+        CancellationToken ct = default);
+
+    [AlwaysInterleave]
+    Task CancelTurnAsync(string runId, CancellationToken ct = default);
 }
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
@@ -44,6 +85,8 @@ public interface IAgentTurnSink : INeuron
     public const string TypeName = "os.ai.turn-sink";
 
     Task<string> BeginReplyAsync(string agentHandle, string? inReplyToEntryId = null, CancellationToken ct = default);
+
+    Task StreamEventAsync(AgentTurnStreamEvent evt, CancellationToken ct = default);
 
     Task StreamDeltaAsync(string replyId, string chunk, CancellationToken ct = default);
 
@@ -174,16 +217,16 @@ public sealed record CallSummaryDto(
 
 public static class ChatDefaults
 {
-    public const string ShelfNeuronType = "chat.shelf";
-    public const string ShelfDefaultKey = "default";
+    public const string HistoryNeuronType = "chat.history";
+    public const string HistoryDefaultKey = "default";
     public const string ThreadNeuronType = "chat.conversation";
     public const string ThreadKeyPrefix = "conversations/";
     public const string MainThreadId = "main";
     public const string AppName = "ino";
     public const string DefaultAgentId = "ino";
 
-    public static NeuronId ShelfId(BrainId brain) => new(brain, ShelfNeuronType, ShelfDefaultKey);
-    public static NeuronId ShelfId(string brain) => new(new BrainId(brain), ShelfNeuronType, ShelfDefaultKey);
+    public static NeuronId HistoryId(BrainId brain) => new(brain, HistoryNeuronType, HistoryDefaultKey);
+    public static NeuronId HistoryId(string brain) => new(new BrainId(brain), HistoryNeuronType, HistoryDefaultKey);
     public static NeuronId ThreadId(BrainId brain, ConversationId id) => new(brain, ThreadNeuronType, KeyOf(id));
     public static NeuronId ThreadId(BrainId brain, string threadId) => ThreadRef.Local(brain, threadId).ToNeuronId();
     public static string KeyOf(ConversationId id) => ThreadKeyPrefix + id.Value;
