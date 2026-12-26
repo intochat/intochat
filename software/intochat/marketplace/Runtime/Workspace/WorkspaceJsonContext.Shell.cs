@@ -22,7 +22,6 @@ using IntoChat.Sdk.UI.Host.Protocol.Shared;
 using IntoChat.Sdk.UI.Protocol;
 using IntoChat.Sdk.UI.Host.Protocol.WebBrowser;
 using IntoChat.Sdk.UI.Host.Protocol.Workspace;
-using IntoChat.Software.Marketplace.Runtime.Workspace.Browser;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Workspace;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace;
@@ -79,9 +78,6 @@ namespace IntoChat.Software.Marketplace.Runtime.Workspace;
 [JsonSerializable(typeof(WorkspaceState))]
 [JsonSerializable(typeof(WorkspaceConflictResponse))]
 [JsonSerializable(typeof(ConfirmationEndpoints.ConfirmationAnswer))]
-[JsonSerializable(typeof(WebBrowserEndpoints.BrowserConnect))]
-[JsonSerializable(typeof(WebBrowserEndpoints.BrowserDisconnect))]
-[JsonSerializable(typeof(WebBrowserEndpoints.BrowserUnavailable))]
 [JsonSerializable(typeof(DeliveredResponse))]
 [JsonSerializable(typeof(WorkspaceEndpoints.NavigationCommand))]
 [JsonSerializable(typeof(WorkspaceEndpoints.NeuronCommand))]

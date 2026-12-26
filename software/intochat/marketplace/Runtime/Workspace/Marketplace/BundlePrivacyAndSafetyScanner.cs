@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
@@ -21,6 +22,10 @@ internal static class BundlePrivacyAndSafetyScanner
         {
             findings.Add("SkillId must use canonical 'publisher/slug' format.");
         }
+        else
+        {
+            CheckPublisherNamespaceIsolation(bundle, findings);
+        }
         var inspectedBytes = CheckSizeAndDigests(bundle, findings, out var expectedDigest);
         CheckSignature(bundle, requireSigned, findings);
         ScanBundleText(bundle, findings);
@@ -31,6 +36,24 @@ internal static class BundlePrivacyAndSafetyScanner
 
     internal static void ScanText(string fieldLabel, string? text, List<string> findings)
         => BundleSafetyRules.ScanText(fieldLabel, text, findings);
+
+    private static void CheckPublisherNamespaceIsolation(SoftwareSkillPackage bundle, List<string> findings)
+    {
+        var publisher = bundle.Manifest.SkillId.Split('/', 2)[0].Trim();
+        if (string.Equals(publisher, "intochat", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        foreach (var script in bundle.Scripts ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(script.Source)) { continue; }
+            if (Regex.IsMatch(script.Source, @"(?m)^\s*namespace\s+IntoChat(\s|;|\{|\.)"))
+            {
+                findings.Add($"External publisher '{publisher}' is forbidden from declaring 'namespace IntoChat.*' in script '{script.ScriptId}'.");
+            }
+        }
+    }
 
     private static long CheckSizeAndDigests(SoftwareSkillPackage bundle, List<string> findings, out string expectedDigest)
     {

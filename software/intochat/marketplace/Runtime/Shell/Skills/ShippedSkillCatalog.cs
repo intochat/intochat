@@ -19,18 +19,11 @@ internal static class ShippedSkillCatalog
 
     private static readonly Lazy<IReadOnlyList<SoftwareSkillPackage>> SeedBundlesCached = new(LoadSignedSeedBundles);
 
-    private static readonly Lazy<IReadOnlyList<SoftwareSkillPackage>> MicroModelsCached = new(static () => MergeBundles(
-        SeedBundlesCached.Value.Where(static b => b.CompiledHeads.Length > 0),
-        LoadSafe(
-            static () => CodebaseGuardianSkill.Bundle,
-            static () => SeniorCSharpDddArchitectSkill.Bundle,
-            static () => MeetingZettelkastenSkill.Bundle,
-            static () => SalesIcpQualifierSkill.Bundle)));
+    private static readonly Lazy<IReadOnlyList<SoftwareSkillPackage>> MicroModelsCached = new(static () =>
+        SeedBundlesCached.Value.Where(static b => b.CompiledHeads.Length > 0).ToArray());
 
-    private static readonly Lazy<IReadOnlyList<SoftwareSkillPackage>> CapabilityPacksCached = new(static () => MergeBundles(
-        SeedBundlesCached.Value.Where(static b => b.CompiledHeads.Length == 0),
-        LoadSafe(
-            static () => LottieCreatorSkill.Bundle)));
+    private static readonly Lazy<IReadOnlyList<SoftwareSkillPackage>> CapabilityPacksCached = new(static () =>
+        SeedBundlesCached.Value.Where(static b => b.CompiledHeads.Length == 0).ToArray());
 
     private static IReadOnlyList<SoftwareSkillPackage> LoadSignedSeedBundles()
     {
@@ -110,42 +103,6 @@ internal static class ShippedSkillCatalog
         return null;
     }
 
-    private static IReadOnlyList<SoftwareSkillPackage> MergeBundles(IEnumerable<SoftwareSkillPackage> primary, IEnumerable<SoftwareSkillPackage> fallback)
-    {
-        var byId = new Dictionary<string, SoftwareSkillPackage>(StringComparer.OrdinalIgnoreCase);
-        foreach (var bundle in primary.Concat(fallback))
-        {
-            var id = SkillSigningAndWeightCodec.NormalizeSkillId(bundle.Manifest.SkillId);
-            if (!string.IsNullOrWhiteSpace(id) && !byId.ContainsKey(id))
-            {
-                byId[id] = bundle;
-            }
-        }
-
-        return [.. byId.Values];
-    }
-
-    private static IReadOnlyList<SoftwareSkillPackage> LoadSafe(params Func<SoftwareSkillPackage>[] factories)
-    {
-        var loaded = new List<SoftwareSkillPackage>(factories.Length);
-        foreach (var factory in factories)
-        {
-            try
-            {
-                var bundle = factory();
-                if (bundle is not null)
-                {
-                    loaded.Add(bundle);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException)
-            {
-                System.Diagnostics.Trace.TraceWarning($"[ShippedSkillCatalog] Skipping failed shipped skill bundle: {ex.GetType().Name}: {ex.Message}");
-            }
-        }
-
-        return loaded;
-    }
 
     private static readonly Lazy<IReadOnlyList<SoftwareSkillPackage>> AllCached = new(static () =>
     [

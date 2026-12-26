@@ -1,4 +1,3 @@
-using IntoChat.Software.Marketplace.Runtime.Workspace.Browser;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -12,6 +11,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
+
+internal sealed record DeliveredResponse(bool Delivered = true);
 
 internal static class ConfirmationEndpoints
 {
