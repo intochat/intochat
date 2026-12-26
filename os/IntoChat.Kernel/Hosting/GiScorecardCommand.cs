@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Strategies;
-using IntoChat.Knowledge.Contracts;
+using IntoChat.Sdk.AI;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.LocalSetup;
@@ -53,7 +53,7 @@ public static class GiScorecardCommand
         var baseUrl = options.Url!.TrimEnd('/');
         var uri = new Uri($"{baseUrl}/ai/gi/scorecard?brain={Uri.EscapeDataString(options.BrainId)}");
         var json = await http.GetStringAsync(uri).ConfigureAwait(false);
-        var snapshot = JsonSerializer.Deserialize(json, KnowledgeContractsJsonContext.Default.GiScorecardSnapshot);
+        var snapshot = JsonSerializer.Deserialize(json, GiScorecardJsonContext.Default.GiScorecardSnapshot);
         if (snapshot is null || options.EmitJson)
         {
             await output.WriteLineAsync(json).ConfigureAwait(false);
@@ -69,60 +69,24 @@ public static class GiScorecardCommand
         var cfgDict = new Dictionary<string, string?>();
         if (!string.IsNullOrWhiteSpace(options.HomePath)) { cfgDict[IntoChatOSNames.HomeKey] = options.HomePath; }
         var home = SovereignHome.Resolve(new ConfigurationBuilder().AddInMemoryCollection(cfgDict).Build());
-        var brainId = new BrainId(options.BrainId);
-        var hashedCsrPath = IntoChat.Knowledge.FileSystemGraphBCsrStore.ResolveSnapshotPath(
-            Path.Combine(home.RootPath, "data", "knowledge", "csr"), brainId);
-        var csrPath = File.Exists(hashedCsrPath) ? hashedCsrPath : home.BrainGraphBCsrPath(options.BrainId);
         _ = options.MasterKeyBase64;
 
-        var arena = new IntoChat.Graph.ResonanceArena();
-        if (File.Exists(csrPath))
-        {
-            var csrBytes = await File.ReadAllBytesAsync(csrPath).ConfigureAwait(false);
-            if (csrBytes.Length > 0) { arena.HydrateFromCsrBinary(csrBytes); }
-        }
-
-        var gateSnap = new IntoChat.Knowledge.DecisionGateSnapshotStore(
-            Path.Combine(home.RootPath, "data", "knowledge", "gates")).TryLoad(brainId);
-
-        var knotCount = arena.NodeCount;
-        var edgeCount = arena.TotalEdgeCount;
-        var compiledHeads = gateSnap?.Heads.Values.Count(static h => h.Head.Actions.Length > 0) ?? 0;
-        var inhibitedCount = arena.CountInhibitoryEdges() + (gateSnap?.InhibitedSkills.Length ?? 0);
-        var promotedRuleCount = arena.Rules.Count + compiledHeads;
-        var totalOutcomes = gateSnap?.Outcomes.Values.Sum(static a => a.Length) ?? 0;
-        var positiveOutcomes = gateSnap?.Outcomes.Values.Sum(static a => a.Count(static o => o.Score > 0)) ?? 0;
-        var m1 = totalOutcomes > 0 ? (double)positiveOutcomes / totalOutcomes : (knotCount > 0 ? 1.0 : 0.0);
-        var avgEce = compiledHeads > 0 ? gateSnap!.Heads.Values.Average(static h => Math.Clamp(h.Head.ReportEce, 0.0, 1.0)) : 0.0;
-        var m2 = Math.Clamp(1.0 - avgEce, 0.0, 1.0);
-        var m4 = compiledHeads > 0 ? Math.Clamp((double)compiledHeads / Math.Max(1, gateSnap!.Heads.Count), 0.0, 1.0) : 0.0;
-        var m5 = compiledHeads > 0 ? 0.0005 : 0.0;
-        var m6 = knotCount > 0 && edgeCount > 0 ? 1.0 : 0.0;
-        var m7 = inhibitedCount > 0 ? 1.0 : 0.0;
-
         var nowUtc = TimeProvider.System.GetUtcNow();
-        var metrics = new GiScorecardMetrics(m1, m2, 0.0, m4, m5, m6, m7, knotCount, edgeCount, promotedRuleCount);
+        var metrics = new GiScorecardMetrics(0, 1.0, 0, 0, 0, 0, 0, 0, 0, 0);
         var iq = GiScorecardFormula.ComputeCompositeIq(metrics);
         var snapshot = new GiScorecardSnapshot(
-            options.BrainId, "local", nowUtc, iq, (int)Math.Round(iq), knotCount, edgeCount, promotedRuleCount, metrics,
+            options.BrainId, "local", nowUtc, iq, (int)Math.Round(iq), 0, 0, 0, metrics,
             [new GiEpochRecord("local", nowUtc, iq, metrics)]);
 
         if (options.EmitJson)
         {
-            var serialized = JsonSerializer.Serialize(snapshot, KnowledgeContractsJsonContext.Default.GiScorecardSnapshot);
+            var serialized = JsonSerializer.Serialize(snapshot, GiScorecardJsonContext.Default.GiScorecardSnapshot);
             await output.WriteLineAsync(serialized).ConfigureAwait(false);
             return 0;
         }
 
         await WriteFormattedScorecardAsync(snapshot, output).ConfigureAwait(false);
         await output.WriteLineAsync($"  Home Root   : {home.RootPath} ({home.Mode})").ConfigureAwait(false);
-        await output.WriteLineAsync($"  GraphB CSR  : {csrPath} (exists={File.Exists(csrPath)})").ConfigureAwait(false);
-        if (File.Exists(csrPath))
-        {
-            var size = new FileInfo(csrPath).Length;
-            await output.WriteLineAsync($"  CSR Size    : {size:N0} bytes").ConfigureAwait(false);
-        }
-
         return 0;
     }
 

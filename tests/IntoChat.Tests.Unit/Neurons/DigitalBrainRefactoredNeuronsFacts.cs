@@ -6,7 +6,6 @@ using IntoChat.Assistant;
 using IntoChat.Runtime.Hosting;
 using IntoChat.Sandbox;
 using IntoChat.Sandbox.Wire;
-using IntoChat.Software.Qdrant;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,44 +14,6 @@ namespace IntoChat.Tests.Unit.Neurons;
 
 public sealed class DigitalBrainRefactoredNeuronsFacts
 {
-    [Fact]
-    public async Task QdrantNeuronEnsuresCollectionUpsertsAndSearches()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var seenPaths = new List<string>();
-        using var handler = new StubHandler((req, _) =>
-        {
-            seenPaths.Add($"{req.Method} {req.RequestUri!.AbsolutePath}");
-            var json = req.RequestUri.AbsolutePath.EndsWith("/points/search", StringComparison.Ordinal)
-                ? """{"result":[{"id":"doc-1","score":0.94,"payload":{"title":"Hello"}}]}"""
-                : """{"status":"ok"}""";
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json"),
-            });
-        });
-
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://qdrant.local:6333") };
-        var state = new InMemoryNeuronState<QdrantState>();
-        var synapses = new InMemoryNeuronState<SynapseTable>();
-        var qdrant = new Qdrant(state, synapses, new FixedHttpClientFactory(http));
-        qdrant.AttachTestContext(new NeuronId(new BrainId("b1"), "qdrant", "docs"));
-
-        await qdrant.EnsureCollection(3, ct);
-        Assert.True(state.State.Initialized);
-        Assert.Equal(3, state.State.Dimensions);
-
-        await qdrant.Upsert([new VectorPoint("doc-1", [0.1f, 0.2f, 0.3f], new() { ["title"] = "Hello" })], ct);
-        var hits = await qdrant.Search([0.1f, 0.2f, 0.3f], limit: 5, ct: ct);
-
-        Assert.Single(hits);
-        Assert.Equal("doc-1", hits[0].Id);
-        Assert.Equal("Hello", hits[0].Payload?["title"]);
-        Assert.Contains("PUT /collections/b1_docs", seenPaths);
-        Assert.Contains("PUT /collections/b1_docs/points", seenPaths);
-        Assert.Contains("POST /collections/b1_docs/points/search", seenPaths);
-    }
-
     [Fact]
     public async Task DevContainerNeuronAcquiresExecsAndReleasesSlot()
     {

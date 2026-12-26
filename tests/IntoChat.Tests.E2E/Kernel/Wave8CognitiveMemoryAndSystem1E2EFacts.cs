@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using IntoChat.Knowledge.Contracts;
+using IntoChat.Sdk.AI;
 using IntoChat.LocalSetup;
 using IntoChat.Tests.Browser.Scenarios;
 using IntoChat.Tests.E2E.Desktop;
@@ -123,7 +123,7 @@ public sealed class Wave8CognitiveMemoryAndSystem1E2EFacts(WarmBrowserFixture br
         {
             var exit = await GiScorecardCommand.RunAsync(["--home", home.Path, "--brain", scope, "--json"], writer);
             Assert.Equal(0, exit);
-            var cliSnapshot = JsonSerializer.Deserialize(writer.ToString(), KnowledgeContractsJsonContext.Default.GiScorecardSnapshot);
+            var cliSnapshot = JsonSerializer.Deserialize(writer.ToString(), GiScorecardJsonContext.Default.GiScorecardSnapshot);
             Assert.NotNull(cliSnapshot);
             Assert.True(cliSnapshot.KnotCount > 0);
             Assert.True(cliSnapshot.EdgeCount > 0);
@@ -180,7 +180,7 @@ public sealed class Wave8CognitiveMemoryAndSystem1E2EFacts(WarmBrowserFixture br
         Assert.Equal(HttpStatusCode.OK, liveResp.StatusCode);
         var liveSnap = JsonSerializer.Deserialize(
             await liveResp.Content.ReadAsStringAsync(ct),
-            KnowledgeContractsJsonContext.Default.GiScorecardSnapshot);
+            GiScorecardJsonContext.Default.GiScorecardSnapshot);
         Assert.NotNull(liveSnap);
         Assert.True(liveSnap.KnotCount > 0);
         Assert.True(liveSnap.PromotedRuleCount > 0);

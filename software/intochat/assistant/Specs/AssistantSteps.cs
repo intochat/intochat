@@ -253,7 +253,7 @@ public sealed class AssistantSteps : IAsyncDisposable
     }
 }
 
-[Orleans.GrainType(IDecisionGate.TypeName)]
+[Orleans.GrainType("test.assistant.fake-decision-gate")]
 internal sealed class FakeDecisionGateNeuron : Neuron, IDecisionGate
 {
     public static string? NextFastPathReply { get; set; }

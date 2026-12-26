@@ -1,7 +1,6 @@
 using IntoChat.Host.Configuration;
 using IntoChat.Orleans;
 using IntoChat.OrleansHost;
-using IntoChat.Postgres;
 using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Options;
 using Orleans.Configuration;
