@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using IntoChat.Apps;
-using ArtCraft.Suite;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using IntoChat.UI.Protocol.Screens;
@@ -62,13 +61,7 @@ internal sealed partial class ScreenTools(
         => ExecuteAsync<ScreenTools>(async () =>
         {
             Admit(ActName, appId);
-            var windowOpenUri = await TryPrepareStudioOpenAsync(ActName, appId, value, cancellationToken).ConfigureAwait(false);
             var result = await Directory(ActName).Act(appId, key, value, generation, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false);
-            if (windowOpenUri is not null && !result.Message.Contains("os://window/open", StringComparison.OrdinalIgnoreCase))
-            {
-                result = result with { Message = $"{result.Message} ({windowOpenUri})" };
-            }
-
             return McpToolResults.Json(result, KernelMcpJsonContext.Default.ScreenActionResult);
         });
 
@@ -108,28 +101,6 @@ internal sealed partial class ScreenTools(
             return McpToolResults.Json(snapshot, KernelMcpJsonContext.Default.ScreenSnapshot);
         });
 
-    private async Task<string?> TryPrepareStudioOpenAsync(string tool, string appId, string? value, CancellationToken ct)
-    {
-        var shortId = appId.Trim();
-        if (shortId.StartsWith("app.", StringComparison.OrdinalIgnoreCase)) { shortId = shortId[4..]; }
-        if (!ArtCraftCatalog.IsArtCraftApp(shortId)) { return null; }
-
-        var brainId = Stamp(tool).Brain.Value;
-        try
-        {
-            _ = await brain.Get<IWorkspace>(IWorkspace.Key(brainId)).OpenWindow(shortId).WaitAsync(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            LogStudioPrepSkipped(logger, ex, shortId);
-        }
-
-        var doc = !string.IsNullOrWhiteSpace(value) && (value.Contains('/', StringComparison.Ordinal) || value.Contains('.', StringComparison.Ordinal))
-            ? $"&doc={Uri.EscapeDataString(value)}"
-            : string.Empty;
-        return $"os://window/open?app={Uri.EscapeDataString(shortId)}{doc}";
-    }
-
     private void Admit(string tool, string appId)
     {
         var stamp = Stamp(tool);
@@ -147,7 +118,4 @@ internal sealed partial class ScreenTools(
         var slug = new string(chars).Trim('-');
         return slug.Length > 0 ? slug : "app";
     }
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional studio window open skipped for '{AppId}'.")]
-    private static partial void LogStudioPrepSkipped(ILogger logger, Exception exception, string appId);
 }

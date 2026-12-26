@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using ArtCraft.Suite;
 
 namespace IntoChat.Apps;
 
@@ -29,18 +28,12 @@ public static class AppAliases
     private static FrozenDictionary<string, AppAlias> Build()
     {
         var entries = new Dictionary<string, AppAlias>(StringComparer.OrdinalIgnoreCase);
-        foreach (var studio in ArtCraftCatalog.All)
-        {
-            entries[studio.Id] = new(studio.Id, studio.Id, ScreenOfStudio(studio));
-        }
         foreach (var entry in Named)
         {
             entries[entry.Id] = entry;
         }
         return entries.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
-
-    private static string ScreenOfStudio(ArtCraftAppDescriptor studio) => "app." + studio.Id;
 
     public static string Normalize(string? id)
     {
@@ -61,9 +54,7 @@ public static class AppAliases
     public static bool IsRetired(string? id) => Lookup(Bare(id))?.Retired ?? false;
 
     private static AppAlias? Lookup(string name)
-        => ByName.TryGetValue(name, out var entry) ? entry
-            : ArtCraftCatalog.TryGet(name, out var studio) ? new(studio.Id, studio.Id, ScreenOfStudio(studio))
-            : null;
+        => ByName.TryGetValue(name, out var entry) ? entry : null;
 
     private static string Bare(string? id)
     {

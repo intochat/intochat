@@ -1,4 +1,3 @@
-using IntoChat.Web;
 using IntoChat.Apps.Settings.Sections;
 using IntoChat.AI.Models;
 using IntoChat.Devices;
@@ -140,14 +139,18 @@ namespace IntoChat.Apps.Settings.Fields
         public static string? TryNormalizeAiStackPreset(string? raw)
             => !string.IsNullOrWhiteSpace(raw) && SupportedAiStackPresets.Contains(raw.Trim().ToLowerInvariant(), StringComparer.Ordinal) ? raw.Trim().ToLowerInvariant() : null;
 
+        private static readonly string[] SupportedSearchProviders = ["Off", "Free", "Searxng", "Brave", "Tavily", "Native"];
+
         public static string ResolveWebSearchProvider(ModelsBillingSettingsState state)
         {
             ArgumentNullException.ThrowIfNull(state);
-            return TryNormalizeSearchProvider(Var(state, WebSearchProviderVariable)) ?? TryNormalizeSearchProvider(state.WebSearchProvider) ?? nameof(SearchProvider.Free);
+            return TryNormalizeSearchProvider(Var(state, WebSearchProviderVariable)) ?? TryNormalizeSearchProvider(state.WebSearchProvider) ?? "Free";
         }
 
         public static string? TryNormalizeSearchProvider(string? raw)
-            => !string.IsNullOrWhiteSpace(raw) && Enum.TryParse<SearchProvider>(raw.Trim(), ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) ? parsed.ToString() : null;
+            => !string.IsNullOrWhiteSpace(raw)
+                ? SupportedSearchProviders.FirstOrDefault(p => string.Equals(p, raw.Trim(), StringComparison.OrdinalIgnoreCase))
+                : null;
 
         public static string ResolveSearxngUrl(ModelsBillingSettingsState state)
         {

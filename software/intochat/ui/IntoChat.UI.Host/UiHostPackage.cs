@@ -51,7 +51,6 @@ public sealed class UiHostPackage : ISoftware
         RegisterScreen(typeof(GalleryApp), static () => GalleryApp.Bundle);
         RegisterScreen(typeof(UsageApp), static () => UsageApp.Bundle);
         RegisterScreen(typeof(DevUiApp), static () => DevUiApp.Bundle);
-        RegisterScreen(typeof(BrowserApp), static () => BrowserApp.Bundle);
         RegisterScreen(typeof(MemoryApp), static () => MemoryApp.Bundle);
     }
 

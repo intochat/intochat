@@ -17,6 +17,7 @@
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" PrivateAssets="none" />
     <InternalsVisibleTo Include="IntoChat.OS" />
     <InternalsVisibleTo Include="IntoChat.Tests.Support" />
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />

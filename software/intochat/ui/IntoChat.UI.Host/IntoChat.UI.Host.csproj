@@ -52,7 +52,6 @@
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
     <ProjectReference Include="../../mesh/IntoChat.Mesh.Contracts/IntoChat.Mesh.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
-    <ProjectReference Include="../../browser/IntoChat.Browser.Contracts/IntoChat.Browser.Contracts.csproj" />
     <ProjectReference Include="../../marketplace/IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
     <ProjectReference Include="../../settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
   </ItemGroup>

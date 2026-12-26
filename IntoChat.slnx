@@ -39,14 +39,10 @@
   </Folder>
   <Folder Name="/software/" />
   <Folder Name="/software/artcraft/">
-    <Project Path="software/artcraft/suite/ArtCraft.Suite.Contracts/ArtCraft.Suite.Contracts.csproj" />
-    <Project Path="software/artcraft/suite/ArtCraft.Suite/ArtCraft.Suite.csproj" />
-    <Project Path="software/artcraft/suite/ArtCraft.Suite.Tests.Unit/ArtCraft.Suite.Tests.Unit.csproj" />
+    <Project Path="software/artcraft/suite/ArtCraft.Suite.csproj" />
   </Folder>
   <Folder Name="/software/browser/">
-    <Project Path="software/intochat/browser/IntoChat.Browser.Contracts/IntoChat.Browser.Contracts.csproj" />
-    <Project Path="software/intochat/browser/IntoChat.Browser/IntoChat.Browser.csproj" />
-    <Project Path="software/intochat/browser/IntoChat.Browser.Tests.Unit/IntoChat.Browser.Tests.Unit.csproj" />
+    <Project Path="software/intochat/browser/IntoChat.Browser.csproj" />
   </Folder>
   <Folder Name="/software/calculator/">
     <Project Path="software/intochat/calculator/IntoChat.Calculator.csproj" />
@@ -69,9 +65,7 @@
     <Project Path="software/intochat/cloud/IntoChat.Cloud.csproj" />
   </Folder>
   <Folder Name="/software/data-studio/">
-    <Project Path="software/intochat/data-studio/IntoChat.DataStudio.Contracts/IntoChat.DataStudio.Contracts.csproj" />
-    <Project Path="software/intochat/data-studio/IntoChat.DataStudio/IntoChat.DataStudio.csproj" />
-    <Project Path="software/intochat/data-studio/IntoChat.DataStudio.Tests.Unit/IntoChat.DataStudio.Tests.Unit.csproj" />
+    <Project Path="software/intochat/data-studio/IntoChat.DataStudio.csproj" />
   </Folder>
   <Folder Name="/software/gallery/">
     <Project Path="software/intochat/gallery/IntoChat.Gallery.csproj" />
