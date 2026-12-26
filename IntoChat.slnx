@@ -66,9 +66,7 @@
     <Project Path="software/intochat/notes/IntoChat.Notes.csproj" />
   </Folder>
   <Folder Name="/software/cloud/">
-    <Project Path="software/intochat/cloud/IntoChat.Cloud.Connector.Contracts/IntoChat.Cloud.Connector.Contracts.csproj" />
-    <Project Path="software/intochat/cloud/IntoChat.Cloud.Connector/IntoChat.Cloud.Connector.csproj" />
-    <Project Path="software/intochat/cloud/IntoChat.Cloud.Connector.Tests.Unit/IntoChat.Cloud.Connector.Tests.Unit.csproj" />
+    <Project Path="software/intochat/cloud/IntoChat.Cloud.csproj" />
   </Folder>
   <Folder Name="/software/data-studio/">
     <Project Path="software/intochat/data-studio/IntoChat.DataStudio.Contracts/IntoChat.DataStudio.Contracts.csproj" />
@@ -79,17 +77,26 @@
     <Project Path="software/intochat/gallery/IntoChat.Gallery.csproj" />
   </Folder>
   <Folder Name="/software/github/">
-    <Project Path="software/github/github/IntoChat.Connector.GitHub.Contracts/IntoChat.Connector.GitHub.Contracts.csproj" />
-    <Project Path="software/github/github/IntoChat.Connector.GitHub/IntoChat.Connector.GitHub.csproj" />
-    <Project Path="software/github/github/IntoChat.Connector.GitHub.Tests.Unit/IntoChat.Connector.GitHub.Tests.Unit.csproj" />
+    <Project Path="software/github/github/IntoChat.GitHub.csproj" />
   </Folder>
   <Folder Name="/software/google/">
     <Project Path="software/google/drive/IntoChat.GoogleDrive.csproj" />
+    <Project Path="software/google/gmail/IntoChat.Gmail.csproj" />
+  </Folder>
+  <Folder Name="/software/1password/">
+    <Project Path="software/1password/connect/IntoChat.OnePassword.csproj" />
+  </Folder>
+  <Folder Name="/software/vaultwarden/">
+    <Project Path="software/vaultwarden/server/IntoChat.Vaultwarden.csproj" />
+  </Folder>
+  <Folder Name="/software/salesforce/">
+    <Project Path="software/salesforce/crm/IntoChat.Salesforce.csproj" />
+  </Folder>
+  <Folder Name="/software/clickhouse/">
+    <Project Path="software/clickhouse/clickhouse/IntoChat.ClickHouse.csproj" />
   </Folder>
   <Folder Name="/software/hanzhad/">
-    <Project Path="software/hanzhad/devtools/Hanzhad.DevTools.Contracts/Hanzhad.DevTools.Contracts.csproj" />
-    <Project Path="software/hanzhad/devtools/Hanzhad.DevTools/Hanzhad.DevTools.csproj" />
-    <Project Path="software/hanzhad/devtools/Hanzhad.DevTools.Tests.Unit/Hanzhad.DevTools.Tests.Unit.csproj" />
+    <Project Path="software/hanzhad/devtools/Hanzhad.DevTools.csproj" />
   </Folder>
   <Folder Name="/software/assistant/">
     <Project Path="software/intochat/assistant/IntoChat.Assistant.csproj" />
@@ -98,9 +105,7 @@
     <Project Path="software/intochat/knowledge/IntoChat.Knowledge.csproj" />
   </Folder>
   <Folder Name="/software/linear/">
-    <Project Path="software/linear/linear/IntoChat.Connector.Linear.Contracts/IntoChat.Connector.Linear.Contracts.csproj" />
-    <Project Path="software/linear/linear/IntoChat.Connector.Linear/IntoChat.Connector.Linear.csproj" />
-    <Project Path="software/linear/linear/IntoChat.Connector.Linear.Tests.Unit/IntoChat.Connector.Linear.Tests.Unit.csproj" />
+    <Project Path="software/linear/linear/IntoChat.Linear.csproj" />
   </Folder>
   <Folder Name="/software/markdraw/">
     <Project Path="software/intochat/markdraw/IntoChat.Markdraw.csproj" />
@@ -125,9 +130,7 @@
     <Project Path="software/microsoft/orleans/IntoChat.Orleans.Tests.Integration/IntoChat.Orleans.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/software/passenger/">
-    <Project Path="software/zaneris/passenger/Zaneris.Passenger.Contracts/Zaneris.Passenger.Contracts.csproj" />
-    <Project Path="software/zaneris/passenger/Zaneris.Passenger/Zaneris.Passenger.csproj" />
-    <Project Path="software/zaneris/passenger/Zaneris.Passenger.Tests.Unit/Zaneris.Passenger.Tests.Unit.csproj" />
+    <Project Path="software/zaneris/passenger/Zaneris.Passenger.csproj" />
   </Folder>
   <Folder Name="/software/postgres/">
     <Project Path="software/postgres/postgres/IntoChat.Postgres.csproj" />

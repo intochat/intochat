@@ -1,0 +1,49 @@
+using IntoChat.Capabilities.Http;
+using IntoChat.ClickHouse.Internal;
+using IntoChat.Secrets;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace IntoChat.ClickHouse;
+
+[SoftwarePackage("clickhouse", "clickhouse", "1.0.0")]
+public sealed class ClickHouseSoftware : ISoftware<ClickHouseOptions, ClickHouseOptionsValidator>
+{
+    public static readonly SoftwareId PackageId = new("clickhouse", "clickhouse");
+
+    public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
+    {
+        Title = "ClickHouse",
+        Description = "ClickHouse analytical SQL database provider implementing ISqlDatabase with SqlReadOnlyGuard.",
+        Isolation = SoftwareIsolation.HostTrusted,
+        AllowOsNativeFallback = true,
+        SoftwareType = typeof(ClickHouseSoftware),
+        ConfigureServicesAction = ConfigureServices,
+        ContractsAssembly = typeof(ClickHouseOptions).Assembly,
+        ProvidedCapabilities = ["data.sql.clickhouse@1"],
+        AllowedEgressSniHosts = ["localhost", "127.0.0.1"],
+        Secrets =
+        [
+            new SecretDeclaration(
+                "connector.clickhouse.key",
+                "ClickHouse HTTP Key",
+                AllowedSniHosts: ["localhost", "127.0.0.1"]),
+        ],
+    };
+
+    public static void BindOptions(ClickHouseOptions options, IConfigurationSection section)
+        => section.Bind(options);
+
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.AddSingleton(Descriptor);
+        services.AddSoftwareHttpClient<ClickHouseHttpClient>(
+            PackageId,
+            EgressPolicy.Public,
+            auth: SecretHeaderBinding.Header("X-ClickHouse-Key", "connector.clickhouse.key"),
+            resilience: HttpResilienceProfile.Standard,
+            configure: static c => c.BaseAddress = new Uri("http://localhost:8123/"));
+    }
+}
