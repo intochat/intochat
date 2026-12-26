@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IntoChatOSSoftware>true</IntoChatOSSoftware>
+    <AssemblyName>IntoChat.Mesh</AssemblyName>
+    <RootNamespace>IntoChat.Mesh</RootNamespace>
+    <PackageId>IntoChat.Mesh</PackageId>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="IntoChat.Software" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="QRCoder" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.ShellApps.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+  </ItemGroup>
+</Project>

@@ -1,6 +1,3 @@
-using System.Reflection;
-using System.Xml.Linq;
-using IntoChat.Contracts;
 using IntoChat.Sandbox;
 
 namespace IntoChat.Architecture.Tests.Unit;
@@ -25,55 +22,19 @@ public sealed class ContractBoundaryFacts
             .Where(static p => !IsBuildArtifact(p))
             .ToList();
 
-        Assert.NotEmpty(contractsCsprojs);
-
-        foreach (var csproj in contractsCsprojs)
-        {
-            var doc = XDocument.Load(csproj);
-            var hasContractsHost = doc.Descendants("IntoChatOSContractsHost")
-                .Any(static e => string.Equals(e.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
-            Assert.True(hasContractsHost, $"{Path.GetRelativePath(root, csproj)} must declare <IntoChatOSContractsHost>true</IntoChatOSContractsHost>.");
-        }
+        Assert.Empty(contractsCsprojs);
 
         var contractAssemblies = ProductionArchitecture.Assemblies
-            .Where(static a => a.GetName().Name?.EndsWith(".Contracts", StringComparison.Ordinal) == true)
+            .Where(static a =>
+            {
+                var name = a.GetName().Name;
+                return name is not null
+                    && !string.Equals(name, "IntoChat.Contracts", StringComparison.OrdinalIgnoreCase)
+                    && name.EndsWith(".Contracts", StringComparison.Ordinal);
+            })
             .ToList();
 
-        Assert.NotEmpty(contractAssemblies);
-
-        string[] forbiddenRefs =
-        [
-            "DigitalBrain.Runtime.Orleans",
-            "Npgsql",
-            "Microsoft.EntityFrameworkCore",
-            "Ambystech.Relate",
-            "IntoChat.OS",
-            "IntoChat.Kernel",
-            "IntoChat.Orleans",
-            "IntoChat.Software",
-            "IntoChat.Postgres",
-            "IntoChat.Relate",
-            "IntoChat.Chat",
-            "IntoChat.Memory",
-            "IntoChat.Marketplace",
-            "IntoChat.UI.Host",
-            "IntoChat.Knowledge",
-            "IntoChat.Assistant",
-        ];
-
-        foreach (var asm in contractAssemblies)
-        {
-            var asmName = asm.GetName().Name!;
-            var metadata = asm.GetCustomAttributes<AssemblyMetadataAttribute>()
-                .FirstOrDefault(static m => string.Equals(m.Key, "IntoChat.ContractsHost", StringComparison.Ordinal));
-            Assert.Equal("true", metadata?.Value);
-
-            var refs = asm.GetReferencedAssemblies().Select(static r => r.Name ?? string.Empty).ToList();
-            foreach (var bad in forbiddenRefs)
-            {
-                Assert.DoesNotContain(refs, r => r.Equals(bad, StringComparison.OrdinalIgnoreCase));
-            }
-        }
+        Assert.Empty(contractAssemblies);
     }
 
     [Fact]

@@ -10,7 +10,7 @@
   "allowOsNativeFallback": true,
   "hosting": {
     "resourceName": "settings",
-    "optionsSection": "IntoChatOS:Modules:settings:Options"
+    "optionsSection": "IntoChatOS:Software:intochat:settings"
   },
   "binaries": [],
   "providesNeuronAliases": [],

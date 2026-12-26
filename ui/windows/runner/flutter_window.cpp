@@ -267,6 +267,10 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
 
+  if (config_.parent_hwnd == 0) {
+    SetPropW(GetHandle(), L"IntoChatMainRoot", reinterpret_cast<HANDLE>(1));
+  }
+
   RECT frame = GetClientArea();
 
   // The size here must match the window dimensions to avoid unnecessary surface
@@ -306,6 +310,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  RemovePropW(GetHandle(), L"IntoChatMainRoot");
   PersistWindowGeometry();
   UnregisterConsoleHotkey();
   RemoveTrayIcon();
@@ -925,7 +930,22 @@ bool FlutterWindow::ForwardCommandToMainWindow(const std::string& command) {
     }
   }
   if (!target) {
-    target = FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"IntoChat");
+    struct FindMainRootContext {
+      HWND self;
+      HWND found;
+    } ctx{GetHandle(), nullptr};
+    EnumWindows(
+        [](HWND hwnd, LPARAM lparam) -> BOOL {
+          auto* c = reinterpret_cast<FindMainRootContext*>(lparam);
+          if (hwnd != c->self &&
+              GetPropW(hwnd, L"IntoChatMainRoot") != nullptr) {
+            c->found = hwnd;
+            return FALSE;
+          }
+          return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&ctx));
+    target = ctx.found;
   }
   if (!target || target == GetHandle()) {
     return false;
