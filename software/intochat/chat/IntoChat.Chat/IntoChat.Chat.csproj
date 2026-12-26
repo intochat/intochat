@@ -31,7 +31,7 @@
     <ProjectReference Include="../../../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
     <ProjectReference Include="../IntoChat.Chat.Contracts/IntoChat.Chat.Contracts.csproj" />
     <ProjectReference Include="../../assistant/IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj" />
-    <ProjectReference Include="../../memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
+    <ProjectReference Include="../../../../sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
     <ProjectReference Include="../../settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
     <ProjectReference Include="../../../relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

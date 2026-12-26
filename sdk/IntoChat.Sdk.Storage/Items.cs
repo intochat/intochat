@@ -1,6 +1,7 @@
 namespace IntoChat.Capabilities.Storage;
 
-public readonly record struct ItemId(string Value)
+[GenerateSerializer, Immutable]
+public readonly record struct ItemId([property: Id(0)] string Value)
 {
     public override string ToString() => Value ?? string.Empty;
 }
@@ -42,18 +43,25 @@ public enum ItemFlags
     CloudOnly = 1024,
 }
 
+[GenerateSerializer, Immutable]
 public sealed record Item(
-    ItemId Id,
-    string Name,
-    ItemKind Kind,
-    long? Size,
-    DateTimeOffset? Modified,
-    ItemFlags Flags,
-    string? Hash = null,
-    ItemId? Target = null);
+    [property: Id(0)] ItemId Id,
+    [property: Id(1)] string Name,
+    [property: Id(2)] ItemKind Kind,
+    [property: Id(3)] long? Size,
+    [property: Id(4)] DateTimeOffset? Modified,
+    [property: Id(5)] ItemFlags Flags,
+    [property: Id(6)] string? Hash = null,
+    [property: Id(7)] ItemId? Target = null);
 
-public sealed record StorageDescriptor(string Label, string Kind, Quota Quota, ItemFlags Flags);
+[GenerateSerializer, Immutable]
+public sealed record StorageDescriptor(
+    [property: Id(0)] string Label,
+    [property: Id(1)] string Kind,
+    [property: Id(2)] Quota Quota,
+    [property: Id(3)] ItemFlags Flags);
 
+[GenerateSerializer, Immutable]
 public readonly record struct ByteRange
 {
     [System.Text.Json.Serialization.JsonConstructor]
@@ -68,11 +76,20 @@ public readonly record struct ByteRange
         this.Length = Length;
     }
 
+    [Id(0)]
     public long Offset { get; }
 
+    [Id(1)]
     public long? Length { get; }
 }
 
-public sealed record Content(ReadOnlyMemory<byte> Bytes, string MediaType, long? TotalLength);
+[GenerateSerializer, Immutable]
+public sealed record Content(
+    [property: Id(0)] ReadOnlyMemory<byte> Bytes,
+    [property: Id(1)] string MediaType,
+    [property: Id(2)] long? TotalLength);
 
-public sealed record Page<T>(IReadOnlyList<T> Items, string? NextCursor);
+[GenerateSerializer, Immutable]
+public sealed record Page<T>(
+    [property: Id(0)] IReadOnlyList<T> Items,
+    [property: Id(1)] string? NextCursor);

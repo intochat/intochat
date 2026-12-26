@@ -11,6 +11,7 @@ public enum QuotaState
     Unknown,
 }
 
+[GenerateSerializer, Immutable]
 public sealed record Quota
 {
     [JsonConstructor]
@@ -40,12 +41,16 @@ public sealed record Quota
         this.Pooled = Pooled;
     }
 
+    [Id(0)]
     public QuotaState State { get; }
 
+    [Id(1)]
     public long? Used { get; }
 
+    [Id(2)]
     public long? Total { get; }
 
+    [Id(3)]
     public bool Pooled { get; }
 
     public static Quota Unknown { get; } = new(QuotaState.Unknown, null, null);

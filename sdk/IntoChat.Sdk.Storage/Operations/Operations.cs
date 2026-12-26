@@ -9,12 +9,14 @@ public enum OperationPhase
     Completed = 2,
 }
 
-public readonly record struct OperationId(string Value)
+[GenerateSerializer, Immutable]
+public readonly record struct OperationId([property: Id(0)] string Value)
 {
     public override string ToString() => Value ?? string.Empty;
 }
 
-public abstract record OperationPlan(bool DryRun)
+[GenerateSerializer]
+public abstract record OperationPlan([property: Id(0)] bool DryRun)
 {
     [JsonIgnore]
     public virtual ReadOnlyMemory<byte>? Payload => null;

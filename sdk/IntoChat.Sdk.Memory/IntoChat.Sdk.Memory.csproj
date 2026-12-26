@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IntoChatOSContractsHost>true</IntoChatOSContractsHost>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>IntoChat.Sdk.Memory</PackageId>
+    <Description>IntoChat Tier-2 Memory SDK: IMemory, IMemoryGraph, IVectorIndex, IBrainMemory, MemoryScope, and ReciprocalRankFusion.</Description>
+    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;EnableGenerateDocumentationFile;IDE0004;IDE0019;IDE0040;IDE0058;IDE0065;IDE0290;IDE0305;CA1031</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="Orleans" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat/IntoChat.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" PrivateAssets="none" />
+    <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

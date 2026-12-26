@@ -85,7 +85,7 @@
     <ProjectReference Include="../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
     <ProjectReference Include="../../software/microsoft/orleans/IntoChat.Orleans.Contracts/IntoChat.Orleans.Contracts.csproj" />
     <ProjectReference Include="../../software/relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
-    <ProjectReference Include="../../software/intochat/memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
     <ProjectReference Include="../../software/intochat/knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/browser/IntoChat.Browser.Contracts/IntoChat.Browser.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/marketplace/IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
@@ -101,7 +101,7 @@
     <ProjectReference Include="../../software/sqlite/sqlite/IntoChat.Sqlite/IntoChat.Sqlite.csproj" />
     <ProjectReference Include="../../software/relatedb/relate/IntoChat.Relate/IntoChat.Relate.csproj" />
     <ProjectReference Include="../../software/intochat/chat/IntoChat.Chat/IntoChat.Chat.csproj" />
-    <ProjectReference Include="../../software/intochat/memory/IntoChat.Memory/IntoChat.Memory.csproj" />
+    <ProjectReference Include="../../software/intochat/memory/IntoChat.Memory.csproj" />
     <ProjectReference Include="../../software/intochat/marketplace/IntoChat.Marketplace/IntoChat.Marketplace.csproj" />
     <ProjectReference Include="../../software/intochat/ui/IntoChat.UI.Host/IntoChat.UI.Host.csproj" />
     <ProjectReference Include="../../software/intochat/knowledge/IntoChat.Knowledge/IntoChat.Knowledge.csproj" />
@@ -120,7 +120,7 @@
     <ProjectReference Include="../../software/intochat/gallery/IntoChat.Gallery/IntoChat.Gallery.csproj" />
     <ProjectReference Include="../../software/intochat/tasks/IntoChat.Tasks.Contracts/IntoChat.Tasks.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/tasks/IntoChat.Tasks/IntoChat.Tasks.csproj" />
-    <ProjectReference Include="../../software/google/drive/IntoChat.Connector.GoogleDrive/IntoChat.Connector.GoogleDrive.csproj" />
+    <ProjectReference Include="../../software/google/drive/IntoChat.GoogleDrive.csproj" />
     <ProjectReference Include="../../software/zaneris/passenger/Zaneris.Passenger/Zaneris.Passenger.csproj" />
     <ProjectReference Include="../../software/intochat/browser/IntoChat.Browser/IntoChat.Browser.csproj" />
     <ProjectReference Include="../../software/intochat/calls/IntoChat.Calls/IntoChat.Calls.csproj" />

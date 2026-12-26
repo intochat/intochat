@@ -388,6 +388,7 @@ public sealed partial class NamespacePurityFacts
             "IntoChat.Sdk.UI",
             "IntoChat.Sdk.AI",
             "IntoChat.Sdk.Storage",
+            "IntoChat.Sdk.Memory",
             "IntoChat.Sdk.Tools",
             "IntoChat.Sdk.Sandbox",
         ];

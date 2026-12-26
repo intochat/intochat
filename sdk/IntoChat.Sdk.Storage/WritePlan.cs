@@ -27,16 +27,18 @@ public enum ConflictPolicy
     Overwrite,
 }
 
+[GenerateSerializer]
 public sealed record WritePlan(
-    WriteKind Kind,
-    ItemId? Source,
-    ItemId? TargetFolder,
-    string? Name,
-    ConflictPolicy Conflict = ConflictPolicy.Fail,
-    bool Permanent = false,
-    ReadOnlyMemory<byte>? Inline = null,
+    [property: Id(0)] WriteKind Kind,
+    [property: Id(1)] ItemId? Source,
+    [property: Id(2)] ItemId? TargetFolder,
+    [property: Id(3)] string? Name,
+    [property: Id(4)] ConflictPolicy Conflict = ConflictPolicy.Fail,
+    [property: Id(5)] bool Permanent = false,
+    [property: Id(6)] ReadOnlyMemory<byte>? Inline = null,
     bool DryRun = false) : OperationPlan(DryRun)
 {
+    [Id(8)]
     public bool RequiresPerson { get; init; }
 
     [JsonIgnore]
