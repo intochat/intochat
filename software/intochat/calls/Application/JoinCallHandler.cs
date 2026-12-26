@@ -8,21 +8,25 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.Software.Calls.Application;
 
 internal sealed partial class JoinCallHandler(
-    ICallRoomRepository rooms,
+    INeuronProxies brains,
     ICallTransport transport,
     IInoCallAgentHost? agentHost = null,
     CallArchiveSync? archiveSync = null,
     IConfiguration? configuration = null,
     ILogger<JoinCallHandler>? logger = null)
 {
+    private ICallRoom RoomProxy(BrainId hostBrain, CallId callId) => brains.Get<ICallRoom>(ICallRoom.IdOf(hostBrain, callId.Value));
+
     public async Task<RoomJoinToken> HandleAsync(
         CallId callId, string conversationId, Participant human, CancellationToken ct,
         bool? includeIno = null, string? brainId = null, BrainId? hostBrain = null, string? modelId = null, string? voice = null)
     {
         var resolvedHost = ResolveBrain(hostBrain, brainId);
         var callerBrain = ParseBrainOrDefault(brainId, resolvedHost);
-        var (room, wasEmpty) = await rooms.JoinParticipantAsync(
-            resolvedHost, callId, conversationId, human, includeIno, inviteCode: null, ct).ConfigureAwait(false);
+        var joined = await RoomProxy(resolvedHost, callId).JoinAsync(
+            conversationId, human.Id.Value, human.DisplayName, human.Kind == ParticipantKind.Human, includeIno, inviteCode: null, ct).ConfigureAwait(false);
+        var room = joined.Snapshot;
+        var wasEmpty = joined.WasEmpty;
         var isHostJoin = callerBrain == resolvedHost;
         var (dispatched, dispatchError) = await MaybeDispatchOnJoinAsync(
             isHostJoin, wasEmpty, room, resolvedHost, callId, conversationId, modelId, voice, ct).ConfigureAwait(false);
@@ -37,7 +41,8 @@ internal sealed partial class JoinCallHandler(
 
     public async Task<AgentDispatchResult> SummonInoAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
     {
-        var room = await rooms.IncludeInoAsync(hostBrain, callId, ct).ConfigureAwait(false);
+        var proxy = RoomProxy(hostBrain, callId);
+        var room = await proxy.IncludeInoAsync(ct).ConfigureAwait(false);
         if (agentHost is null)
         {
             return new AgentDispatchResult(Dispatched: false, Error: "The in-process assistant host is not available.");
@@ -45,17 +50,18 @@ internal sealed partial class JoinCallHandler(
 
         var dispatch = await agentHost.SummonAsync(
             hostBrain, callId, room.ConversationId, room.Media == CallMediaKind.Video, ct).ConfigureAwait(false);
-        await rooms.MarkAgentDispatchedAsync(hostBrain, callId, dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
+        await proxy.MarkAgentDispatchedAsync(dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
         return dispatch;
     }
 
     public async Task LeaveAsync(CallId callId, ParticipantId participantId, CancellationToken ct, BrainId? hostBrain = null)
     {
         var resolvedHost = hostBrain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
-        await rooms.LeaveParticipantAsync(resolvedHost, callId, participantId, ct).ConfigureAwait(false);
+        var proxy = RoomProxy(resolvedHost, callId);
+        await proxy.LeaveAsync(participantId.Value, ct).ConfigureAwait(false);
         if (agentHost is not null)
         {
-            var updated = await rooms.FindAsync(resolvedHost, callId, ct).ConfigureAwait(false);
+            var updated = await proxy.GetSnapshotAsync(ct).ConfigureAwait(false);
             if (updated is null || updated.HumanCount == 0)
             {
                 await agentHost.LeaveAsync(callId, ct).ConfigureAwait(false);
@@ -65,14 +71,13 @@ internal sealed partial class JoinCallHandler(
 
     public async Task<CallRoomStatus?> GetRoomStatusAsync(CallId callId, CancellationToken ct, BrainId? hostBrain = null)
     {
-        var room = hostBrain is { } host
-            ? await rooms.FindAsync(host, callId, ct).ConfigureAwait(false)
-            : await rooms.FindAsync(callId, ct).ConfigureAwait(false);
+        var resolvedHost = hostBrain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
+        var room = await RoomProxy(resolvedHost, callId).GetSnapshotAsync(ct).ConfigureAwait(false);
         return room is null ? null : Status(room);
     }
 
     public Task<CallTranscriptLine[]> ReadTranscriptAsync(CallId callId, CancellationToken ct, BrainId? hostBrain = null)
-        => rooms.ReadTranscriptAsync(hostBrain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId), callId, ct);
+        => RoomProxy(hostBrain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId), callId).ReadTranscriptAsync(ct: ct);
 
     public Task<CallInviteTicket> CreateInviteAsync(
         CallId callId,
@@ -81,7 +86,7 @@ internal sealed partial class JoinCallHandler(
         CancellationToken ct,
         BrainId? hostBrain = null)
         => JoinCallInviteOperations.CreateInviteAsync(
-            rooms, configuration, callId, conversationId, ttl, hostBrain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId), ct);
+            brains, configuration, callId, conversationId, ttl, hostBrain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId), ct);
 
     public Task<RoomJoinToken?> JoinByInviteAsync(
         string inviteCode,
@@ -89,7 +94,7 @@ internal sealed partial class JoinCallHandler(
         CancellationToken ct,
         ParticipantId? authenticatedParticipantId = null)
         => JoinCallInviteOperations.JoinByInviteAsync(
-            rooms, transport, agentHost, inviteCode, displayName, authenticatedParticipantId,
+            brains, transport, agentHost, inviteCode, displayName, authenticatedParticipantId,
             (host, roomId, convId, video, token) => JoinInoAgentAsync(host, roomId, convId, video, null, null, false, token),
             SyncGuestArchiveAsync,
             ct);
@@ -113,7 +118,7 @@ internal sealed partial class JoinCallHandler(
         var dispatch = room.IncludeIno && agentHost is not null
             ? await agentHost.SummonAsync(resolvedHost, callId, conversationId, room.Media == CallMediaKind.Video, ct).ConfigureAwait(false)
             : await JoinInoAgentAsync(resolvedHost, callId, conversationId, room.Media == CallMediaKind.Video, modelId, voice, !room.IncludeIno, ct).ConfigureAwait(false);
-        await rooms.MarkAgentDispatchedAsync(resolvedHost, callId, dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
+        await RoomProxy(resolvedHost, callId).MarkAgentDispatchedAsync(dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
         return (dispatch.Dispatched, dispatch.Error);
     }
 

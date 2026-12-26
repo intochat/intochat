@@ -1,3 +1,4 @@
+using IntoChat.Software.Calls.Contracts;
 using IntoChat.Software.Calls.Infrastructure.Voice;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Software.Calls.Application;
@@ -24,17 +25,18 @@ public sealed class CallsSoftware : ISoftware
         Description = "Audio/video rooms over IntoChat Cloud RTC, P2P Mesh, or optional LiveKit, emitting CallStarted, SpeechTranscribed, and CallEnded signals.",
         Category = SoftwareCategory.App,
         Delivery = SoftwareDeliveryKind.BuiltIn,
-        Isolation = SoftwareIsolation.SandboxScript,
+        Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
+        ContractsAssembly = typeof(ICallRoom).Assembly,
         Hosting = new SoftwareHosting(
             ResourceName: "calls",
             ExplicitStart: true,
             OptionsSection: SoftwareConfiguration.Section("intochat", "calls")),
         NeuronTypes =
         [
-            typeof(CallRoomNeuron),
-            typeof(CallArchiveNeuron),
-            typeof(CallTranscriptNeuron),
+            typeof(IntoChat.Software.Calls.Infrastructure.CallRoom),
+            typeof(CallArchive),
+            typeof(IntoChat.Software.Calls.Infrastructure.CallTranscript),
         ],
         Requires =
         [
@@ -50,9 +52,8 @@ public sealed class CallsSoftware : ISoftware
         services.TryAddSingleton<TalkTicketStore>();
         services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.LoopbackAllowed);
         services.AddEgressClient(CloudRtcCallTransport.HttpClientName, EgressPolicy.Public);
-        services.TryAddSingleton<IVoiceClients, UnavailableVoiceClients>();
+        services.TryAddSingleton<IVoiceClients, SdkVoiceClients>();
         services.TryAddSingleton<IntoChat.Software.Calls.Domain.CallAuthority>();
-        services.TryAddSingleton<ICallRoomRepository, NeuronCallRoomRepository>();
         services.TryAddSingleton<MeshDirectCallSignalBroker>();
         services.TryAddSingleton<IMediaRoomPort, LiveKitMediaRoomAdapter>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICallTransport, CloudRtcCallTransport>());

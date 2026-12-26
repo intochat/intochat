@@ -36,9 +36,9 @@ public sealed class Wave6CallsAndTalkFacts
         Assert.Equal(typeof(CallsSoftware), descriptor.SoftwareType);
         Assert.NotNull(descriptor.ConfigureServicesAction);
         Assert.Equal(SoftwareConfiguration.Section("intochat", "calls"), descriptor.Hosting?.OptionsSection);
-        Assert.Contains(typeof(CallRoomNeuron), descriptor.NeuronTypes);
-        Assert.Contains(typeof(CallArchiveNeuron), descriptor.NeuronTypes);
-        Assert.Contains(typeof(CallTranscriptNeuron), descriptor.NeuronTypes);
+        Assert.Contains(typeof(IntoChat.Software.Calls.Infrastructure.CallRoom), descriptor.NeuronTypes);
+        Assert.Contains(typeof(CallArchive), descriptor.NeuronTypes);
+        Assert.Contains(typeof(IntoChat.Software.Calls.Infrastructure.CallTranscript), descriptor.NeuronTypes);
     }
 
     [Fact]
@@ -50,8 +50,7 @@ public sealed class Wave6CallsAndTalkFacts
         CallsSoftware.ConfigureServices(services, config);
 
         Assert.Contains(services, d => d.ServiceType == typeof(TalkTicketStore));
-        Assert.Contains(services, d => d.ServiceType == typeof(IVoiceClients) && d.ImplementationType == typeof(UnavailableVoiceClients));
-        Assert.Contains(services, d => d.ServiceType == typeof(ICallRoomRepository) && d.ImplementationType == typeof(NeuronCallRoomRepository));
+        Assert.Contains(services, d => d.ServiceType == typeof(IVoiceClients) && d.ImplementationType == typeof(SdkVoiceClients));
         Assert.Contains(services, d => d.ServiceType == typeof(MeshDirectCallSignalBroker));
         Assert.Contains(services, d => d.ServiceType == typeof(IMediaRoomPort) && d.ImplementationType == typeof(LiveKitMediaRoomAdapter));
         Assert.Contains(services, d => d.ServiceType == typeof(CallTransportResolver));

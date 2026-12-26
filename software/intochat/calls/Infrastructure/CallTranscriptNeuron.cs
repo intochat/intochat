@@ -23,7 +23,7 @@ internal sealed record CallTranscriptState
 }
 
 [GrainType(ICallTranscript.Type)]
-internal sealed class CallTranscriptNeuron(
+internal sealed class CallTranscript(
     [PersistentState("call-transcript", "brain-state")] IPersistentState<CallTranscriptState> state)
     : Neuron<CallTranscriptState>(state), ICallTranscript
 {
