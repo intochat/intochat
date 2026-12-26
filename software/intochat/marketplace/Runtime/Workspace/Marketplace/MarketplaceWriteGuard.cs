@@ -46,13 +46,13 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, ICallerAmbie
             var listed = context.Request.GetArgumentCount() > 0 ? context.Request.GetArgument(0) as MarketplaceListing : null;
             if (listed is not null && await catalog.IsOwner(listed.Publisher).ConfigureAwait(true))
             { throw new UnauthorizedAccessException($"{listed.Publisher} owns the shipped catalog's apps; no one publishes under it."); }
-            Require(context, listed is null ? "" : MarketplaceGrain.OwnerKey(listed) ?? "");
+            Require(context, listed is null ? "" : MarketplaceCatalog.OwnerKey(listed) ?? "");
         }
         else if (method == nameof(IMarketplace.Remove) && context.Request.GetArgumentCount() > 1
             && context.Request.GetArgument(0) is string { Length: > 0 } pub && context.Request.GetArgument(1) is string { Length: > 0 } name
             && await marketplace.Read(pub, name).ConfigureAwait(true) is { } held)
         {
-            Require(context, MarketplaceGrain.OwnerKey(held) ?? "");
+            Require(context, MarketplaceCatalog.OwnerKey(held) ?? "");
         }
         else if (!IsKernelOrModule())
         {

@@ -1,4 +1,3 @@
-using IntoChat.Software.Marketplace.Runtime.Workspace.Browser;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using Microsoft.AspNetCore.Routing;
@@ -25,6 +24,5 @@ internal static class ShellHosting
         Workspace.WorkspaceEndpoints.Map(endpoints);
         AppUiEndpoints.Map(endpoints);
         ConfirmationEndpoints.Map(endpoints);
-        WebBrowserEndpoints.Map(endpoints);
     }
 }

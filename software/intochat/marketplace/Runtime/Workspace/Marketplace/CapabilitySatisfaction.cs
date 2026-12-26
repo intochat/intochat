@@ -14,7 +14,6 @@ using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Host;
-using IntoChat.Software.Marketplace.Contracts.Entities;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
@@ -30,11 +29,7 @@ internal sealed record EntityAdapterMatch(string EntityId, EntityAdapterBindingK
 
 internal sealed class ConnectedModuleSatisfaction(INeuronProxies brains, bool includeBuiltinAdapters = true) : ICapabilitySatisfaction
 {
-    private static readonly Type[] KnownEntityContractTypes =
-    [
-        typeof(ISourceControlEntity),
-        typeof(IRasterCanvasEntity),
-    ];
+    private static readonly Type[] KnownEntityContractTypes = [];
 
     private static readonly IReadOnlyDictionary<string, Func<ConnectionSummary, bool>> EntityPredicates =
         new Dictionary<string, Func<ConnectionSummary, bool>>(StringComparer.Ordinal)

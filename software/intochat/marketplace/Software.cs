@@ -47,11 +47,17 @@ public sealed class MarketplacePackage : ISoftware
     public static SoftwareDescriptor Descriptor => new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(MarketplacePackage),
+        NeuronTypes =
+        [
+            typeof(MarketplaceCatalog),
+            typeof(InstalledAppsNeuron),
+            typeof(App),
+        ],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IApp).Assembly,
         Title = "IntoChat Marketplace",
         Description = "Unified catalog for Apps, Knowledge Packs, and Skills governed by IntoChat Cloud distribution.",
-        Isolation = SoftwareIsolation.SandboxScript,
+        Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         Hosting = new SoftwareHosting(
             ResourceName: "marketplace",

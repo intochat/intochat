@@ -23,10 +23,6 @@ internal sealed class ShippedInoBehaviorSeeder(
 {
     private static readonly string[] AutoMountedSkillIds =
     [
-        CodebaseGuardianSkill.SkillId,
-        SeniorCSharpDddArchitectSkill.SkillId,
-        MeetingZettelkastenSkill.SkillId,
-        LottieCreatorSkill.SkillId,
         "intochat/engineering",
     ];
 
@@ -50,7 +46,6 @@ internal sealed class ShippedInoBehaviorSeeder(
         var handles = new List<string>(4);
         if (ids.Contains("swe/intake") || ids.Contains("swe/architect")) { handles.Add("architect"); handles.Add("software-engineering"); }
         if (ids.Contains("creative-studio/director")) { handles.Add("creative-director"); handles.Add("creative-studio"); }
-        if (ids.Contains(LottieCreatorSkill.ScriptId)) { handles.Add("lottie-creator"); }
         return [.. handles];
     }
 
