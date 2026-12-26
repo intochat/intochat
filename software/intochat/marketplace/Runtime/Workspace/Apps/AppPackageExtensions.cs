@@ -8,7 +8,7 @@ using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 internal static partial class AppPackageExtensions
 {

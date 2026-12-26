@@ -1,8 +1,10 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Settings.Rendering;
 using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Sdk.UI;
 using static IntoChat.Sdk.UI.Kit.Kit;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Devices;
 
 internal static class DevicesSovereignSection
 {

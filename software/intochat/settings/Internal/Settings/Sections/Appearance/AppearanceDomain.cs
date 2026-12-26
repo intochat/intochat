@@ -1,9 +1,11 @@
+using IntoChat.Software.Settings.Internal.Settings.Sections.Workspace;
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Sdk.Settings;
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
-using IntoChat.Apps.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Appearance;
 
 internal sealed class AppearanceDomain(BrainPreferenceStore? preferenceStore = null)
 {

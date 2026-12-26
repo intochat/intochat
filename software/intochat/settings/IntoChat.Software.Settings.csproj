@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
-    <AssemblyName>IntoChat.Settings</AssemblyName>
-    <RootNamespace>IntoChat.Settings</RootNamespace>
-    <PackageId>IntoChat.Settings</PackageId>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
   </PropertyGroup>

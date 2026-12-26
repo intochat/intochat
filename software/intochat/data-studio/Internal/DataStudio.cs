@@ -1,8 +1,9 @@
+using IntoChat.Software.DataStudio.Contracts;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Storage;
 using Orleans.Runtime;
 
-namespace IntoChat.DataStudio.Internal;
+namespace IntoChat.Software.DataStudio.Internal;
 
 [GenerateSerializer]
 internal sealed class DataStudioState

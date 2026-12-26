@@ -1,15 +1,15 @@
+using IntoChat.Software.Chat.Contracts;
 using IntoChat.Sdk.Settings;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Chat.Internal;
-using IntoChat.Sdk.Settings.Notifications;
 using IntoChat.Software.Chat.Internal;
+using IntoChat.Sdk.Settings.Notifications;
 using IntoChat.Software.Chat.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.Chat;
+namespace IntoChat.Software.Chat;
 
 [SoftwarePackage("intochat", ManifestName, "1.0.0")]
 public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>

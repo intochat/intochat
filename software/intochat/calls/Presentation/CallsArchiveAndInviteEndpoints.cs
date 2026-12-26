@@ -1,7 +1,9 @@
-using IntoChat.AI.Media;
-using IntoChat.AI.Calls.Application;
-using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Calls.Infrastructure;
+using IntoChat.Software.Calls.Infrastructure.Wire;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Domain;
+using IntoChat.Software.Calls.Infrastructure;
+using IntoChat.Software.Calls.Infrastructure.Media;
+using IntoChat.Software.Calls.Presentation;
 using IntoChat.Sdk.AI.Media;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -10,7 +12,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.AI.Calls.Presentation;
+namespace IntoChat.Software.Calls.Presentation;
 
 internal static class CallsArchiveAndInviteEndpoints
 {

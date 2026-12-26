@@ -2,7 +2,7 @@ using IntoChat.Sdk.Data;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Relate.Specs;
+namespace RelateDb.Software.Relate.Specs;
 
 [Binding]
 public sealed class RelateSteps

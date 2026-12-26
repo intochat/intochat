@@ -1,8 +1,9 @@
+using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.AI.Voice;
+namespace IntoChat.Software.Calls.Infrastructure.Voice;
 
 internal sealed class UnavailableVoiceClients : IVoiceClients
 {

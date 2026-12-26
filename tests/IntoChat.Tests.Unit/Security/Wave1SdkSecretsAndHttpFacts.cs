@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
-using IntoChat.Browser;
+using IntoChat.Software.Browser;
+using IntoChat.Software.Browser.Contracts;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Sdk.Secrets;

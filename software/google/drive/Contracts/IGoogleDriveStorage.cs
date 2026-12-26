@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Storage;
 
-namespace IntoChat.GoogleDrive;
+namespace Google.Software.Drive.Contracts;
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IGoogleDriveStorage : IStorage, INeuron

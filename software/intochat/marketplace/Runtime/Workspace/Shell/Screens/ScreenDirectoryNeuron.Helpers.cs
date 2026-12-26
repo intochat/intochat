@@ -8,7 +8,7 @@ using IntoChat.Sdk.UI.Views;
 using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.UI.Protocol.Screens;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Screens;
 
 internal sealed partial class ScreenDirectoryNeuron
 {

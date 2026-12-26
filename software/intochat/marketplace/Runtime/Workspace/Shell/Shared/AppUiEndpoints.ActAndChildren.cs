@@ -1,3 +1,5 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Screens;
 using IntoChat.Sdk.UI.Protocol;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Access;
@@ -18,7 +20,7 @@ using Polly;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 using HostSafeRelativePath = IntoChat.Sdk.Storage.SafeRelativePath;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 
 internal static partial class AppUiEndpoints
 {
@@ -135,7 +137,7 @@ internal static partial class AppUiEndpoints
                 && screenId.Key.Split('/') is ["apps", var appSlug, ..]
                 && HostAppRef.TryOf(new BrainId(scope), appSlug, out var appRef))
             {
-                await IntoChat.Apps.AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key).WaitAsync(ct);
+                await AppSignalDispatchBarrier.WaitPendingAsync(appRef.Key).WaitAsync(ct);
             }
             return OkJson(new ActDeliveredResponse(true), WorkspaceJsonContext.Default.ActDeliveredResponse);
         }

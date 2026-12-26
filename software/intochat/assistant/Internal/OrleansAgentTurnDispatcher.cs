@@ -4,7 +4,7 @@ using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using Orleans;
 
-namespace IntoChat.Assistant.Internal;
+namespace IntoChat.Software.Assistant.Internal;
 
 internal sealed class OrleansAgentTurnDispatcher(IGrainFactory grains) : IAgentTurnDispatcher
 {

@@ -1,4 +1,4 @@
-namespace IntoChat.Qdrant;
+namespace Qdrant.Software.Qdrant.Contracts;
 
 public sealed class QdrantOptions
 {

@@ -1,6 +1,7 @@
+using IntoChat.Software.Knowledge.Contracts;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Knowledge.Internal;
+using IntoChat.Software.Knowledge.Internal;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
@@ -9,7 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Knowledge;
+namespace IntoChat.Software.Knowledge;
 
 internal sealed class KnowledgeOptionsValidator : IValidateOptions<KnowledgeOptions>
 {

@@ -1,4 +1,6 @@
 
+using IntoChat.Sdk.Sandbox;
+
 namespace IntoChat.Architecture.Tests.Unit;
 
 public sealed class ContractBoundaryFacts
@@ -8,9 +10,9 @@ public sealed class ContractBoundaryFacts
     private static readonly string[] BoundedContextImplementations =
     [
         "IntoChat.Software.Chat",
-        "IntoChat.Memory",
-        "IntoChat.Knowledge",
-        "IntoChat.Assistant",
+        "IntoChat.Software.Memory",
+        "IntoChat.Software.Knowledge",
+        "IntoChat.Software.Assistant",
     ];
 
     [Fact]
@@ -66,6 +68,13 @@ public sealed class ContractBoundaryFacts
         Assert.True(PeAssemblyVerifier.IsRestrictedContractName("Acme.Auth.Contracts"));
         Assert.False(PeAssemblyVerifier.IsAssemblyAllowed("IntoChat.Identity.Contracts"));
         Assert.False(PeAssemblyVerifier.IsAssemblyAllowed("Acme.Auth.Contracts"));
+
+        // Publisher namespace isolation & anti-spoofing.
+        var artCraftAsm = ProductionArchitecture.Assemblies.First(static a => string.Equals(a.GetName().Name, "ArtCraft.Software.Suite", StringComparison.Ordinal));
+        var artCraftBytes = File.ReadAllBytes(artCraftAsm.Location);
+        Assert.NotEmpty(PeAssemblyVerifier.VerifyPublisherNamespaceIsolation(artCraftBytes, "contoso"));
+        var onePassAsm = ProductionArchitecture.Assemblies.First(static a => string.Equals(a.GetName().Name, "OnePassword.Software.Connect", StringComparison.Ordinal));
+        Assert.Empty(PeAssemblyVerifier.VerifyPublisherNamespaceIsolation(File.ReadAllBytes(onePassAsm.Location), "1password"));
 
         // Path traversal must be rejected.
         Assert.False(PeAssemblyVerifier.IsTrustedAdmittedContractAssembly("..\\IntoChat.Chat", AppContext.BaseDirectory));

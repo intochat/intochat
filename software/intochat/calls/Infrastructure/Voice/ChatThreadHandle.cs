@@ -4,7 +4,7 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 
-namespace IntoChat.AI.Conversations;
+namespace IntoChat.Software.Calls.Infrastructure.Voice;
 
 internal readonly record struct ChatThreadHandle(INeuronProxies? Proxies, NeuronId Id)
 {

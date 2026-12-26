@@ -1,3 +1,4 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Settings;
 using IntoChat.Rules;
@@ -12,7 +13,7 @@ using IntoChat.Sdk.Identity.Devices;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Devices;
 
 internal sealed partial class DevicesSettingsDomain(
     IConfiguration? configuration = null,

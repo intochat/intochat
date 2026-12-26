@@ -1,10 +1,13 @@
-using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Calls.Infrastructure;
-using IntoChat.AI.Conversations;
+using IntoChat.Software.Calls.Domain;
+using IntoChat.Software.Calls.Infrastructure;
+using IntoChat.Software.Calls.Infrastructure.Media;
+using IntoChat.Software.Calls.Infrastructure.Wire;
+using IntoChat.Software.Calls.Presentation;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Voice;
+namespace IntoChat.Software.Calls.Infrastructure.Voice;
 
 internal interface IVoiceTurnCallbacks
 {

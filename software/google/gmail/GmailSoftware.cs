@@ -1,10 +1,11 @@
+using Google.Software.Gmail.Contracts;
 using IntoChat.Sdk.Connectors.Http;
-using IntoChat.Gmail.Internal;
+using Google.Software.Gmail.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Gmail;
+namespace Google.Software.Gmail;
 
 [SoftwarePackage("google", "gmail", "1.0.0")]
 public sealed class GmailSoftware : ISoftware<GmailOptions, GmailOptionsValidator>

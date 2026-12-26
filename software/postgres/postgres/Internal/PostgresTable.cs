@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Data;
 using Orleans.Runtime;
 
-namespace IntoChat.Postgres.Internal;
+namespace Postgres.Software.Postgres.Internal;
 
 [GenerateSerializer]
 internal sealed class PostgresTableState

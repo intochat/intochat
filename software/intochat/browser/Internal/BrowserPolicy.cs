@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using IntoChat.Sdk.Connectors.Http;
 
-namespace IntoChat.Browser.Internal;
+namespace IntoChat.Software.Browser.Internal;
 
 internal static class PublicInternetGuard
 {

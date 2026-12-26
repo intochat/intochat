@@ -1,3 +1,4 @@
+using IntoChat.Software.Notes.Contracts;
 using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
@@ -16,7 +17,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Notes.Specs;
+namespace IntoChat.Software.Notes.Specs;
 
 [Binding]
 public sealed class NotesSteps : IAsyncDisposable

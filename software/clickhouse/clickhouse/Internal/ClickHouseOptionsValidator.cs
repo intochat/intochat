@@ -1,6 +1,7 @@
+using ClickHouse.Software.ClickHouse.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.ClickHouse.Internal;
+namespace ClickHouse.Software.ClickHouse.Internal;
 
 internal sealed class ClickHouseOptionsValidator : IValidateOptions<ClickHouseOptions>
 {

@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Memory;
 using Orleans.Runtime;
 
-namespace IntoChat.Memory.Internal;
+namespace IntoChat.Software.Memory.Internal;
 
 [GrainType(IBrainMemory.NeuronType)]
 internal sealed class BrainMemoryCompatibility(

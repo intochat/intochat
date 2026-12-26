@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure.Wire;
 
 internal sealed record LiveKitDispatchWireRequest(
     [property: JsonPropertyName("agent_name")] string AgentName,

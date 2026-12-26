@@ -1,5 +1,6 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class BundlePrivacyAndSafetyScanner
 {

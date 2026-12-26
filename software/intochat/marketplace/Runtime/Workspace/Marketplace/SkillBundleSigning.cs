@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -7,7 +8,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 using Org.BouncyCastle.Security;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class SkillBundleSigning
 {
@@ -53,7 +54,7 @@ internal static class SkillBundleSigning
             PublisherSignatureBase64 = bundleSigB64,
             Sha256 = digest,
         };
-        var totalBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(provisional, MarketplaceContractsJson.Default.SoftwareSkillPackage).LongLength;
+        var totalBytes = JsonSerializer.SerializeToUtf8Bytes(provisional, MarketplaceContractsJson.Default.SoftwareSkillPackage).LongLength;
         return totalBytes != provisional.Manifest.TotalSizeBytes ? provisional with { Manifest = provisional.Manifest with { TotalSizeBytes = totalBytes } } : provisional;
     }
 

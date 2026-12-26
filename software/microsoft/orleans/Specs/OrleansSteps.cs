@@ -1,7 +1,10 @@
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Orleans.Specs;
+namespace Microsoft.Software.Orleans.Specs;
 
 [Binding]
 public sealed class OrleansSteps

@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Memory;
 
-namespace IntoChat.Memory.Internal;
+namespace IntoChat.Software.Memory.Internal;
 
 internal static class VerbatimGroundingGate
 {

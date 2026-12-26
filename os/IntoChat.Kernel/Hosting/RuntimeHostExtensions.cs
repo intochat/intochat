@@ -1,11 +1,16 @@
 using System.IO.Compression;
 using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.BrainHost.Kernel;
+using Microsoft.Software.Orleans.Kernel;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.Orleans.Serialization;
+using IntoChat.Identity.Hosting;
+using IntoChat.Software.Mesh;
+using IntoChat.Software.Mesh.Runtime.Mesh;
+using IntoChat.Software.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
 using IntoChat.Host.Client;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
@@ -17,7 +22,7 @@ using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Kernel;
 using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Host.Machine;
-using IntoChat.Host.Mesh;
+using IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 using IntoChat.Host.Modules;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
@@ -48,9 +53,9 @@ using IntoChat.Sdk.Cloud.Devices.Routing;
 using IntoChat.Identity;
 using IntoChat.Sdk.Identity;
 using IntoChat.Identity.Accounts;
-using IntoChat.Identity.Hosting;
-using IntoChat.OrleansHost;
-using IntoChat.Runtime.Orleans;
+using Microsoft.Software.Orleans;
+using Microsoft.Software.Orleans.Filters;
+using Microsoft.Software.Orleans.Boot;
 using IntoChat.Runtime.Relay;
 using IntoChat.Sdk.Sandbox.Wire;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -204,7 +209,7 @@ public static class RuntimeHostExtensions
 #if !INTOCHAT_OS_AOT
         if (options.EnableOrleansDashboard)
         {
-            IntoChat.Orleans.OrleansSoftware.AddDashboardServices(silo);
+            Microsoft.Software.Orleans.OrleansSoftware.AddDashboardServices(silo);
         }
 #endif
         silo.Services.AddMachineId();
@@ -265,7 +270,7 @@ public static class RuntimeHostExtensions
     {
 #if !INTOCHAT_OS_AOT
         if (!app.Services.GetRequiredService<RuntimeHostOptions>().EnableOrleansDashboard) { return; }
-        IntoChat.Orleans.OrleansSoftware.MapDashboard(app, routePrefix: "/orleans");
+        Microsoft.Software.Orleans.OrleansSoftware.MapDashboard(app, routePrefix: "/orleans");
 #else
         _ = app;
 #endif
@@ -278,7 +283,7 @@ public static class RuntimeHostExtensions
         RuntimeShutdownEndpoints.Map(app);
         SandboxEdgeEndpoints.Map(app);
         GiScorecardEndpoints.Map(app);
-        _ = app.MapBrainMesh("/mesh/v1", app.Services.GetService<TimeProvider>());
+        _ = IntoChat.Host.Mesh.MeshHttpEndpoints.MapBrainMesh(app, "/mesh/v1", app.Services.GetService<TimeProvider>());
     }
 
     private static void MapCallsEndpoints(WebApplication app)
@@ -306,6 +311,6 @@ public static class RuntimeHostExtensions
                 return await next(context).ConfigureAwait(false);
             }
         });
-        IntoChat.Calls.CallsSoftware.MapEndpoints(callsGroup);
+        IntoChat.Software.Calls.CallsSoftware.MapEndpoints(callsGroup);
     }
 }

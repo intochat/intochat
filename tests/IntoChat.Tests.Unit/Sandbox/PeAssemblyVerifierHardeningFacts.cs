@@ -30,4 +30,23 @@ public sealed class PeAssemblyVerifierHardeningFacts
         var oversized = new byte[PeAssemblyVerifier.MaxAssemblyBytes + 1];
         Assert.NotEmpty(PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(oversized));
     }
+
+    [Theory]
+    [InlineData("intochat", "IntoChat")]
+    [InlineData("1password", "OnePassword")]
+    [InlineData("acme-corp", "AcmeCorp")]
+    [InlineData("artcraft", "Artcraft")]
+    public void Canonical_publisher_prefix_normalizes_owner_ids(string publisherId, string expected)
+    {
+        Assert.Equal(expected, PeAssemblyVerifier.CanonicalPublisherPrefix(publisherId));
+    }
+
+    [Fact]
+    public void External_publisher_spoofing_intochat_namespace_is_rejected()
+    {
+        var intoChatSdkBytes = File.ReadAllBytes(typeof(IntoChat.Sdk.Secrets.ISecrets).Assembly.Location);
+        var errors = PeAssemblyVerifier.VerifyPublisherNamespaceIsolation(intoChatSdkBytes, "evil");
+        Assert.NotEmpty(errors);
+        Assert.Contains(errors, static e => e.Contains("forbidden from declaring types in reserved namespace", StringComparison.Ordinal));
+    }
 }

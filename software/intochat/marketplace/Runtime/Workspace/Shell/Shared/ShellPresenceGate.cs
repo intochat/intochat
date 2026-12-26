@@ -3,7 +3,7 @@ using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 
 internal static class ShellPresenceGate
 {

@@ -1,3 +1,4 @@
+using IntoChat.Software.Spaces.Contracts;
 using System.Text;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
@@ -10,7 +11,7 @@ using Orleans.Runtime;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Spaces.Specs;
+namespace IntoChat.Software.Spaces.Specs;
 
 [Binding]
 public sealed class SpacesSteps : IAsyncDisposable

@@ -1,6 +1,7 @@
+using IntoChat.Software.Cloud.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Cloud.Internal;
+namespace IntoChat.Software.Cloud.Internal;
 
 internal sealed class CloudOptionsValidator : IValidateOptions<CloudOptions>
 {

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using IntoChat.Sdk.Secrets;
 
-namespace IntoChat.Vaultwarden.Internal;
+namespace Vaultwarden.Software.Server.Internal;
 
 internal sealed class VaultwardenApiClient(HttpClient http)
 {

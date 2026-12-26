@@ -1,10 +1,11 @@
+using IntoChat.Software.Settings.Internal.Settings.Rendering;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Models;
 using System.Globalization;
-using IntoChat.Apps.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 using static IntoChat.Sdk.UI.Kit.Kit;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Apps;
 
 internal static class AppsMemory
 {

@@ -1,6 +1,6 @@
 using Orleans;
 
-namespace IntoChat.AI.Calls;
+namespace IntoChat.Software.Calls.Contracts;
 
 [GenerateSerializer]
 public sealed record CallStarted(

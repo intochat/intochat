@@ -1,3 +1,4 @@
+using IntoChat.Software.Calculator.Contracts;
 using System.Globalization;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
@@ -7,7 +8,7 @@ using Microsoft.Extensions.Options;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Calculator.Internal;
+namespace IntoChat.Software.Calculator.Internal;
 
 [GenerateSerializer, Alias("intochat.calculator.state")]
 internal sealed record CalculatorState

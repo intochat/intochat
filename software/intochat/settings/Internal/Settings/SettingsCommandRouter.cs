@@ -1,12 +1,19 @@
+using IntoChat.Software.Settings.Internal.Settings.Rendering;
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Sdk.Settings;
 using System.Globalization;
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
-using IntoChat.Apps.Settings.Fields;
-using IntoChat.Apps.Settings.Sections;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Ai;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Appearance;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Apps;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Connections;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Devices;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Workspace;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Software.Settings.Internal.Settings;
 
 internal interface ISettingsCommandHandler
 {

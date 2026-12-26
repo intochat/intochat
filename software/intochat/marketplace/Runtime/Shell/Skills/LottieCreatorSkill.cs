@@ -1,9 +1,10 @@
+using IntoChat.Software.Marketplace.Contracts.Skills;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Text;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Resonance;
 
-namespace IntoChat.Apps.Skills;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Skills;
 
 internal static class LottieCreatorSkill
 {

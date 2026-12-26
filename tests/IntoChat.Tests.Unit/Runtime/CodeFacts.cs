@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Identity;
 namespace IntoChat.Tests.Unit.Runtime;
 
 public sealed class CodeFacts

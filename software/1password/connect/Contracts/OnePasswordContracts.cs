@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Secrets;
 
-namespace IntoChat.OnePassword;
+namespace OnePassword.Software.Connect.Contracts;
 
 public sealed class OnePasswordOptions
 {

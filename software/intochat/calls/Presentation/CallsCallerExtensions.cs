@@ -5,7 +5,7 @@ using IntoChat.Sdk.Identity.Friends;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Presentation;
 
 internal static class CallsCallerHttpExtensions
 {

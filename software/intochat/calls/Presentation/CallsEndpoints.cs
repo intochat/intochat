@@ -1,18 +1,20 @@
-using IntoChat.AI.Media;
+using IntoChat.Software.Calls.Infrastructure.Wire;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.AI.Calls.Application;
-using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Calls.Infrastructure;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Domain;
+using IntoChat.Software.Calls.Infrastructure;
+using IntoChat.Software.Calls.Infrastructure.Media;
+using IntoChat.Software.Calls.Presentation;
 using IntoChat.Sdk.AI.Media;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Calls.Presentation;
+namespace IntoChat.Software.Calls.Presentation;
 
 internal static class CallsEndpoints
 {

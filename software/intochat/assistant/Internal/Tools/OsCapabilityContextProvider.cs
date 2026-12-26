@@ -14,7 +14,7 @@ using IntoChat.Sdk.UI.WebView;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Assistant.Internal.Tools;
+namespace IntoChat.Software.Assistant.Internal.Tools;
 
 internal sealed class OsCapabilityContextProvider(
     BrainId brain,

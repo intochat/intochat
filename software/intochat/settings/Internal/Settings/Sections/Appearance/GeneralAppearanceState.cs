@@ -1,8 +1,11 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Settings.Rendering;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Workspace;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI.Rules;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Appearance;
 
 internal sealed record GeneralAppearanceState(
     string DisplayName = "User",

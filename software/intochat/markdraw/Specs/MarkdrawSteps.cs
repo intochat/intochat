@@ -1,3 +1,4 @@
+using IntoChat.Software.Markdraw.Contracts;
 using System.Collections.Concurrent;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Operations;
@@ -6,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Markdraw.Specs;
+namespace IntoChat.Software.Markdraw.Specs;
 
 [Binding]
 public sealed class MarkdrawSteps : IAsyncDisposable

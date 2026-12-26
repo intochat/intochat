@@ -4,7 +4,7 @@ using IntoChat.Sdk.Sandbox.Primitives;
 using IntoChat.Sdk.Storage;
 using AppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
-namespace IntoChat.UI.Protocol.Workspace;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Workspace;
 
 internal sealed partial class WorkspaceNeuron
 {

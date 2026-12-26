@@ -1,19 +1,20 @@
-using IntoChat.AI.Voice;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Software.Calls.Infrastructure.Media;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.AI.Calls.Application;
-using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Calls.Presentation;
-using IntoChat.AI.Conversations;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Domain;
+using IntoChat.Software.Calls.Presentation;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.AI.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure;
 
 internal sealed record LiveKitVoiceSetupResult(
     LiveKitAudioBridge AudioBridge,
@@ -84,7 +85,7 @@ internal static class LiveKitSessionSetup
         if (speakVoice.Client is null) { return (null, null, null); }
         var groupResponder = new CascadedBrainResponder(
             host.AgentIdentity, host.AgentDisplayName,
-            (onTool, _) => Task.FromResult<IChatClient>(new Conversations.ConversationChatClient(
+            (onTool, _) => Task.FromResult<IChatClient>(new ConversationChatClient(
                 convSlot, brains.Open(hostBrain.Value),
                 onTool is null ? null : (ev, token) => onTool(new TalkTool(ev.Id, ev.Name, ev.Status, ev.Label), token))),
             speakVoice.Client, egress, eventSink, transcripts, callRecord, clock, rawVoice, logger);

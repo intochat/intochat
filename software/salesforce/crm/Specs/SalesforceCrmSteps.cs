@@ -1,12 +1,13 @@
+using Salesforce.Software.Crm.Contracts;
 using System.Net;
 using System.Text;
-using IntoChat.Salesforce.Internal;
+using Salesforce.Software.Crm.Internal;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Salesforce.Specs;
+namespace Salesforce.Software.Crm.Specs;
 
 [Binding]
 public sealed class SalesforceCrmSteps : IAsyncDisposable

@@ -3,7 +3,7 @@ using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Memory;
 using Orleans.Runtime;
 
-namespace IntoChat.Relate.Internal;
+namespace RelateDb.Software.Relate.Internal;
 
 [GenerateSerializer]
 internal sealed class RelateGraphState

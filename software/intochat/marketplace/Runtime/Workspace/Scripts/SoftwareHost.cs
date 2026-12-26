@@ -1,13 +1,15 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Behaviors;
+using IntoChat.Software.Marketplace.Contracts.Behaviors;
 using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
+using ISkillVerifier = IntoChat.Sdk.Sandbox.ISkillVerifier;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Wire;
 using IntoChat.Sdk.UI;
@@ -20,7 +22,7 @@ using IntoChat.Sdk.UI.UIWirePrimitives;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Apps.Scripts;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Scripts;
 
 [GenerateSerializer, Alias("sandbox.software-host-state")]
 internal sealed class SoftwareHostState

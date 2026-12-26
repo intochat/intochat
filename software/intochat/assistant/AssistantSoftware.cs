@@ -1,9 +1,10 @@
+using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Sdk.Tools.Agents;
 using IntoChat.Sdk.Tools.Agents.Tools;
-using IntoChat.Assistant.Internal;
-using IntoChat.Assistant.Internal.Providers;
-using IntoChat.Assistant.Internal.Tools;
-using IntoChat.Assistant.Internal.Work;
+using IntoChat.Software.Assistant.Internal;
+using IntoChat.Software.Assistant.Internal.Providers;
+using IntoChat.Software.Assistant.Internal.Tools;
+using IntoChat.Software.Assistant.Internal.Work;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Storage.Cas;
@@ -18,7 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orleans;
 
-namespace IntoChat.Assistant;
+namespace IntoChat.Software.Assistant;
 
 [SoftwarePackage("intochat", ManifestName, "1.0.0")]
 public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOptionsValidator>

@@ -1,5 +1,8 @@
+using CallTranscriptLine = IntoChat.Software.Calls.Contracts.CallTranscriptLine;
+using IntoChat.Software.Calls.Contracts;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using IntoChat.Sdk.Orleans;
-using IntoChat.AI.Calls.Domain;
+using IntoChat.Software.Calls.Domain;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
 using IntoChat.Sdk.UI.Models;
@@ -11,7 +14,7 @@ using Orleans;
 using Orleans.Concurrency;
 using Orleans.Runtime;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure;
 
 [GenerateSerializer, Alias("calls.transcript-state")]
 internal sealed record CallTranscriptState

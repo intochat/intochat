@@ -5,7 +5,7 @@ using IntoChat.Sdk.AI.Models;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Assistant.Specs;
+namespace IntoChat.Software.Assistant.Specs.Steps;
 
 [Binding]
 public sealed class AutoRoutingSteps(AssistantWorld world)

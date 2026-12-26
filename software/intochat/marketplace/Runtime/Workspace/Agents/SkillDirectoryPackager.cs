@@ -1,10 +1,12 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Text.Json.Serialization;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Resonance;
-using IntoChat.Apps.Agents;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 
-namespace IntoChat.Treg;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 
 internal static class SkillDirectoryPackager
 {

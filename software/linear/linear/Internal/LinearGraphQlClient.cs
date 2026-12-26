@@ -1,8 +1,9 @@
+using Linear.Software.Linear.Contracts;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace IntoChat.Linear.Internal;
+namespace Linear.Software.Linear.Internal;
 
 internal sealed class LinearGraphQlClient(HttpClient http)
 {

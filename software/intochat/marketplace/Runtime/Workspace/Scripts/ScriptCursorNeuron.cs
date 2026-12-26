@@ -11,7 +11,7 @@ using IntoChat.Sdk.UI.UIWirePrimitives;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Apps.Scripts;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Scripts;
 
 [GenerateSerializer, Alias("scripts.cursor-state")]
 internal sealed record ScriptCursorState([property: Id(0)] long Position)

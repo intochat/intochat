@@ -1,10 +1,11 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Settings.Rendering;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
 using IntoChat.Sdk.UI.Models;
 using IntoChat.Sdk.AI.Devices;
 using System.Globalization;
-using IntoChat.Apps.Settings.Fields;
-using IntoChat.Apps.Settings.Model;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Cloud.Devices;
@@ -12,7 +13,7 @@ using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using IntoChat.Sdk.Cloud.Devices.Routing;
 using static IntoChat.Sdk.UI.Kit.Kit;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Ai;
 
 internal static class AiLocalRuntimeSubpage
 {

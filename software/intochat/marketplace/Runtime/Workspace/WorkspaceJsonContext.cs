@@ -1,10 +1,11 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Secrets;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace;
 
 [JsonSourceGenerationOptions(
     JsonSerializerDefaults.Web,

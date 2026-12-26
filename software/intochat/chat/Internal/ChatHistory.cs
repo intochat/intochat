@@ -10,7 +10,7 @@ using IntoChat.Software.Chat.Options;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
 
-namespace IntoChat.Chat.Internal;
+namespace IntoChat.Software.Chat.Internal;
 
 [GenerateSerializer, Alias("chat.history-state")]
 internal sealed record ChatHistoryState(

@@ -1,4 +1,4 @@
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 [GenerateSerializer, Alias("apps.operation-receipt")]
 public sealed record OperationReceipt(

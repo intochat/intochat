@@ -1,4 +1,4 @@
-namespace IntoChat.Salesforce.Internal;
+namespace Salesforce.Software.Crm.Internal;
 
 internal static class SoqlReadOnlyGuard
 {

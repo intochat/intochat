@@ -5,7 +5,7 @@ using IntoChat.Sdk.Storage;
 using Microsoft.Data.Sqlite;
 using Orleans.Runtime;
 
-namespace IntoChat.Sqlite.Internal;
+namespace Sqlite.Software.Sqlite.Internal;
 
 [GenerateSerializer]
 internal sealed class SqliteDatabaseState

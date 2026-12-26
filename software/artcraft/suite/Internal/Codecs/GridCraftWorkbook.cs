@@ -3,7 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 
-namespace ArtCraft.Suite.Internal.Codecs;
+namespace ArtCraft.Software.Suite.Internal.Codecs;
 
 internal sealed class GridCraftWorkbook
 {

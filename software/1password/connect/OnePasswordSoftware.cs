@@ -1,10 +1,11 @@
+using OnePassword.Software.Connect.Contracts;
 using IntoChat.Sdk.Connectors.Http;
-using IntoChat.OnePassword.Internal;
+using OnePassword.Software.Connect.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OnePassword;
+namespace OnePassword.Software.Connect;
 
 [SoftwarePackage("1password", "connect", "1.0.0")]
 public sealed class OnePasswordSoftware : ISoftware<OnePasswordOptions, OnePasswordOptionsValidator>

@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Access;
@@ -10,7 +11,7 @@ using IntoChat.Sdk.Sandbox;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 [Neuron("apps.store", Stateless = true)]
 [OwnerSurface]

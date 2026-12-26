@@ -1,10 +1,11 @@
+using GitHub.Software.GitHub.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
-namespace IntoChat.GitHub.Internal;
+namespace GitHub.Software.GitHub.Internal;
 
 [GenerateSerializer]
 internal sealed class GitHubRepoState

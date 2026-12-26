@@ -1,12 +1,15 @@
-using IntoChat.Notifications;
-using IntoChat.Apps.Settings;
+using IntoChat.Software.Settings.Contracts;
+using IntoChat.Software.Settings.Notifications;
+using IntoChat.Software.Settings.Internal.Settings;
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Settings.Rendering;
 using System.Text.Json.Serialization;
 using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Settings.Notifications;
 using IntoChat.Sdk.Storage;
 
-namespace IntoChat;
+namespace IntoChat.Software.Settings.Notifications;
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

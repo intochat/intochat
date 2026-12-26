@@ -1,7 +1,7 @@
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Calls.Specs;
+namespace IntoChat.Software.Calls.Specs;
 
 [Binding]
 public sealed class CallsSteps

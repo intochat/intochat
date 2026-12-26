@@ -1,3 +1,4 @@
+using IntoChat.Software.Gallery.Contracts;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Testing;
@@ -5,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Gallery.Specs;
+namespace IntoChat.Software.Gallery.Specs;
 
 [Binding]
 public sealed class GallerySteps : IAsyncDisposable

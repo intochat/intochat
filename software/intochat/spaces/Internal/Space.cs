@@ -1,3 +1,4 @@
+using IntoChat.Software.Spaces.Contracts;
 using IntoChat.Sdk.Orleans;
 using System.Text;
 using IntoChat.Access;
@@ -12,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Spaces.Internal;
+namespace IntoChat.Software.Spaces.Internal;
 
 [GenerateSerializer, Alias("intochat.spaces.space-state")]
 internal sealed record SpaceState

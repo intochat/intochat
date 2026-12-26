@@ -1,5 +1,7 @@
+using IntoChat.Sdk.Orleans;
 using System.Text.Json;
-using IntoChat.Apps.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Ino;
 using IntoChat.Sdk.Identity.Friends;

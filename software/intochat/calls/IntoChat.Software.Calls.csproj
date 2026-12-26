@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
-    <AssemblyName>IntoChat.Calls</AssemblyName>
-    <RootNamespace>IntoChat.Calls</RootNamespace>
-    <PackageId>IntoChat.Calls</PackageId>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <NoWarn>$(NoWarn);MEAI001;OPENAI002</NoWarn>

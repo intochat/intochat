@@ -14,7 +14,7 @@ using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Software.Settings.Internal.Settings.Contracts;
 
 internal readonly record struct SettingsTurn(
     Caller? Caller,

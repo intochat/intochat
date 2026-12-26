@@ -2,7 +2,7 @@ using IntoChat.Sdk.Cloud.Mesh;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Mesh.Specs;
+namespace IntoChat.Software.Mesh.Specs;
 
 [Binding]
 public sealed class MeshSteps

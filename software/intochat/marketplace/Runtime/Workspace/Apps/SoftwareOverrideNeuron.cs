@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Sandbox.Hosting;
@@ -12,7 +13,7 @@ using IntoChat.Sdk.UI.UIWirePrimitives;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 [GenerateSerializer, Alias("software.override.state")]
 internal sealed record SoftwareOverrideState

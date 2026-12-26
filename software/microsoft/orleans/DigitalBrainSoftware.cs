@@ -1,3 +1,6 @@
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
@@ -8,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orleans.Hosting;
 
-namespace IntoChat.Orleans;
+namespace Microsoft.Software.Orleans;
 
 [SoftwarePackage("intochat", "digitalbrain", "1.0.0")]
 public sealed class DigitalBrainSoftware : ISoftware

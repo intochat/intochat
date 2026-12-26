@@ -1,3 +1,5 @@
+using Orleans;
+using Orleans.Runtime;
 using IntoChat.Host.Kernel;
 using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Sdk.Sandbox.Hosting;
@@ -8,7 +10,7 @@ using Microsoft.Extensions.Options;
 using Orleans.Concurrency;
 using IntoChatOSNames = IntoChat.Host.Configuration.IntoChatOSNames;
 
-namespace IntoChat.BrainHost.Kernel;
+namespace Microsoft.Software.Orleans.Kernel;
 
 [Alias("kernel.instance-directory")]
 internal interface IInstanceDirectory : IGrainWithStringKey

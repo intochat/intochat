@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Browser;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -10,7 +11,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 
 internal static class ConfirmationEndpoints
 {

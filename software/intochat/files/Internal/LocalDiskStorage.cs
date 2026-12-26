@@ -1,9 +1,10 @@
+using IntoChat.Software.Files.Contracts;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.Storage.Operations;
 using Orleans.Runtime;
 
-namespace IntoChat.Files.Internal;
+namespace IntoChat.Software.Files.Internal;
 
 [GenerateSerializer, Alias("files.local-disk-mount-state")]
 internal sealed class LocalDiskMountState

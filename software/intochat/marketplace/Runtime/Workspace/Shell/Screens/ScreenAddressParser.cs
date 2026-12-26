@@ -10,7 +10,7 @@ using IntoChat.Sdk.UI.Views;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 using HostUnitAlias = IntoChat.Sdk.Sandbox.Primitives.UnitAlias;
 
-namespace IntoChat.UI.Protocol.Screens;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Screens;
 
 internal static class ScreenAddressParser
 {

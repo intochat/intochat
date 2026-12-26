@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace IntoChat.Treg;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 
 internal static class YamlFrontmatterParser
 {

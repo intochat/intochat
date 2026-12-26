@@ -3,7 +3,7 @@ using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
 
 internal sealed record WorkspaceErrorResponse(string Error, string? Reason = null);
 

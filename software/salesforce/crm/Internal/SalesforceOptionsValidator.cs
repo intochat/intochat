@@ -1,6 +1,7 @@
+using Salesforce.Software.Crm.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Salesforce.Internal;
+namespace Salesforce.Software.Crm.Internal;
 
 internal sealed class SalesforceOptionsValidator : IValidateOptions<SalesforceOptions>
 {

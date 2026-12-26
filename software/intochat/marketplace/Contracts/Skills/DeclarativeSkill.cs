@@ -4,7 +4,7 @@ using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Contracts.Skills;
 
 [GenerateSerializer]
 public enum SkillVisibility

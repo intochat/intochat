@@ -1,5 +1,6 @@
+using ArtCraft.Software.Suite.Contracts;
 using IntoChat.Sdk.Tools;
-using ArtCraft.Suite.Internal.Codecs;
+using ArtCraft.Software.Suite.Internal.Codecs;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage;
 using IntoChat.Invocation;
@@ -11,7 +12,7 @@ using IntoChat.Sdk.UI.WebView;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
-namespace ArtCraft.Suite.Internal;
+namespace ArtCraft.Software.Suite.Internal;
 
 [GenerateSerializer]
 internal sealed class ArtCraftStudioState

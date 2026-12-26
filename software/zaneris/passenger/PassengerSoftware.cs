@@ -1,8 +1,9 @@
+using Zaneris.Software.Passenger.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Zaneris.Passenger.Internal;
+using Zaneris.Software.Passenger.Internal;
 
-namespace Zaneris.Passenger;
+namespace Zaneris.Software.Passenger;
 
 [SoftwarePackage("zaneris", "passenger", "1.0.0")]
 public sealed class PassengerSoftware : ISoftware<PassengerOptions, PassengerOptionsValidator>

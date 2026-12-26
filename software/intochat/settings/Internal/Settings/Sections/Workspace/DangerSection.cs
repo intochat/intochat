@@ -1,8 +1,10 @@
+using IntoChat.Software.Settings.Internal.Settings.Rendering;
+using IntoChat.Software.Settings.Internal.Settings.Sections.Appearance;
 using IntoChat.Sdk.UI;
 using System.Globalization;
 using static IntoChat.Sdk.UI.Kit.Kit;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Workspace;
 
 internal sealed class DangerSection : ISettingsSection
 {

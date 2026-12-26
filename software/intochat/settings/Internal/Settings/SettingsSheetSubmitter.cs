@@ -1,10 +1,11 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
-using IntoChat.Apps.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 using IntoChat.Sdk.AI.Connections;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Software.Settings.Internal.Settings;
 
 internal static class SettingsSheetSubmitter
 {

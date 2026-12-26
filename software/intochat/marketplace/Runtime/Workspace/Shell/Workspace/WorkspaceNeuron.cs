@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Host.Protocol.Workspace;
@@ -19,7 +20,7 @@ using Orleans;
 using Orleans.Runtime;
 using AppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
-namespace IntoChat.UI.Protocol.Workspace;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Workspace;
 
 
 [GrainType("ui.workspace")]

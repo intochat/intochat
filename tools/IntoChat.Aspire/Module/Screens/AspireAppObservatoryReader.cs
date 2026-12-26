@@ -1,3 +1,5 @@
+using IDecisionGate = IntoChat.Sdk.AI.Resonance.IDecisionGate;
+using GiTurnReceipt = IntoChat.Sdk.AI.Resonance.GiTurnReceipt;
 using System.Globalization;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Resonance;

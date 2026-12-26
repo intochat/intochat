@@ -1,11 +1,12 @@
+using IntoChat.Software.Spaces.Contracts;
 using System.ComponentModel.DataAnnotations;
-using IntoChat.Spaces.Internal;
+using IntoChat.Software.Spaces.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Spaces;
+namespace IntoChat.Software.Spaces;
 
 public sealed class SpacesOptions
 {

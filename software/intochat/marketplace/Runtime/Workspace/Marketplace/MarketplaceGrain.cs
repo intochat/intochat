@@ -1,12 +1,16 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
+using IntoChat.Software.Marketplace.Contracts.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Apps.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.AI.Knowledge;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal sealed class MarketplaceGrain(
     IPersistentState<MarketplaceState> store,

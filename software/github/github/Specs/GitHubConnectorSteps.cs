@@ -1,12 +1,13 @@
+using GitHub.Software.GitHub.Contracts;
 using System.Net;
 using System.Text;
-using IntoChat.GitHub.Internal;
+using GitHub.Software.GitHub.Internal;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.GitHub.Specs;
+namespace GitHub.Software.GitHub.Specs;
 
 [Binding]
 public sealed class GitHubConnectorSteps : IAsyncDisposable

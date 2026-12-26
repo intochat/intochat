@@ -13,7 +13,7 @@ using IntoChat.Sdk.UI.UIWirePrimitives;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.System;
 
 
 [GrainType("os.companion"), OwnerSurface]

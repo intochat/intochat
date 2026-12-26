@@ -1,4 +1,4 @@
-namespace IntoChat.Notifications;
+namespace IntoChat.Software.Settings.Contracts;
 
 public sealed class NotificationsOptions
 {

@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Data;
 
-namespace IntoChat.ClickHouse;
+namespace ClickHouse.Software.ClickHouse.Contracts;
 
 public sealed class ClickHouseOptions
 {

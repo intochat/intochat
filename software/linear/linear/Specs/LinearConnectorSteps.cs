@@ -1,12 +1,13 @@
+using Linear.Software.Linear.Contracts;
 using System.Net;
 using System.Text;
-using IntoChat.Linear.Internal;
+using Linear.Software.Linear.Internal;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Linear.Specs;
+namespace Linear.Software.Linear.Specs;
 
 [Binding]
 public sealed class LinearConnectorSteps : IAsyncDisposable

@@ -1,5 +1,7 @@
+using PostgresModuleOptions = Postgres.Software.Postgres.Contracts.PostgresModuleOptions;
 using IntoChat.Data;
-using IntoChat.Postgres;
+using Postgres.Software.Postgres;
+using Postgres.Software.Postgres.Contracts;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Sandbox.Hosting;
@@ -65,7 +67,7 @@ public sealed class InfrastructureBackingBuilder
     }
 
     public static string DerivePostgresDatabaseName(string deploymentName)
-        => IntoChat.Postgres.PostgresModuleOptions.DeriveDatabaseName(deploymentName);
+        => PostgresModuleOptions.DeriveDatabaseName(deploymentName);
 
     internal IntoChatOSBuilder ApplyTo(IntoChatOSBuilder os, DeploymentProfile profile)
     {

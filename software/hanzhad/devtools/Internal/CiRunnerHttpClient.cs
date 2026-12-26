@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace Hanzhad.DevTools.Internal;
+namespace Hanzhad.Software.DevTools.Internal;
 
 internal sealed class CiRunnerHttpClient(HttpClient http)
 {

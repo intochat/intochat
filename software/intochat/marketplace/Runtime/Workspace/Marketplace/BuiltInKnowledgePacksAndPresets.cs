@@ -4,7 +4,7 @@ using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Sdk.AI.Knowledge;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class BuiltInKnowledgePacksAndPresets
 {

@@ -1,6 +1,7 @@
+using Zaneris.Software.Passenger.Contracts;
 using Orleans.Runtime;
 
-namespace Zaneris.Passenger.Internal;
+namespace Zaneris.Software.Passenger.Internal;
 
 [GenerateSerializer]
 internal sealed class PassengerIdeState

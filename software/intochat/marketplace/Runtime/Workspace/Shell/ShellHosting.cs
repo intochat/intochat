@@ -1,10 +1,12 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Browser;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell;
 
 internal static class ShellHosting
 {
@@ -23,6 +25,6 @@ internal static class ShellHosting
         Workspace.WorkspaceEndpoints.Map(endpoints);
         AppUiEndpoints.Map(endpoints);
         ConfirmationEndpoints.Map(endpoints);
-        WebBrowser.WebBrowserEndpoints.Map(endpoints);
+        WebBrowserEndpoints.Map(endpoints);
     }
 }

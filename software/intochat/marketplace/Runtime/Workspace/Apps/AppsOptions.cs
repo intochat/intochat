@@ -1,4 +1,4 @@
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 public sealed class AppsOptions
 {

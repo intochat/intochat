@@ -1,7 +1,8 @@
+using OnePassword.Software.Connect.Contracts;
 using IntoChat.Sdk.Secrets;
 using Orleans.Runtime;
 
-namespace IntoChat.OnePassword.Internal;
+namespace OnePassword.Software.Connect.Internal;
 
 [GenerateSerializer]
 internal sealed class OnePasswordSourceState

@@ -1,3 +1,4 @@
+using ArtCraft.Software.Suite.Contracts;
 using IntoChat.Sdk.Tools;
 using System.Buffers.Binary;
 using System.Text;
@@ -14,7 +15,7 @@ using Orleans;
 using Reqnroll;
 using Xunit;
 
-namespace ArtCraft.Suite.Specs;
+namespace ArtCraft.Software.Suite.Specs;
 
 [Binding]
 public sealed class ArtCraftSteps : IAsyncDisposable

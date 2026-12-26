@@ -15,7 +15,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using DbIdentity = IntoChat.Capabilities.Identity;
+using DbIdentity = IntoChat.Sdk.Identity;
 using IntoChat.Identity.Accounts;
 using IntoChat.Identity.Authority;
 using IntoChat.Boot.Contracts;

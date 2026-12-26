@@ -1,3 +1,5 @@
+using TaskStatus = IntoChat.Software.Tasks.Contracts.TaskStatus;
+using IntoChat.Software.Tasks.Contracts;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -8,7 +10,7 @@ using Orleans.Runtime;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Tasks.Specs;
+namespace IntoChat.Software.Tasks.Specs;
 
 [Binding]
 public sealed class TasksSteps : IAsyncDisposable

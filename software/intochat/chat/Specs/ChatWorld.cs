@@ -10,7 +10,7 @@ using IntoChat.Software.Chat.Contracts;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Chat.Specs;
+namespace IntoChat.Software.Chat.Specs;
 
 public sealed class RecordingAgentTurnDispatcher : IAgentTurnDispatcher
 {

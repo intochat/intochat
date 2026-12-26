@@ -4,7 +4,7 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Storage;
 
-namespace IntoChat.Tasks;
+namespace IntoChat.Software.Tasks.Contracts;
 
 public enum TaskStatus
 {

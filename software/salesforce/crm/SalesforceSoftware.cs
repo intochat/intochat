@@ -1,10 +1,11 @@
+using Salesforce.Software.Crm.Contracts;
 using IntoChat.Sdk.Connectors.Http;
-using IntoChat.Salesforce.Internal;
+using Salesforce.Software.Crm.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Salesforce;
+namespace Salesforce.Software.Crm;
 
 [SoftwarePackage("salesforce", "crm", "1.0.0")]
 public sealed class SalesforceSoftware : ISoftware<SalesforceOptions, SalesforceOptionsValidator>

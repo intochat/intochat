@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using IntoChat.Sdk.Storage;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Notes;
+namespace IntoChat.Software.Notes.Contracts;
 
 public sealed class NotesOptions
 {

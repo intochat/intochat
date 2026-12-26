@@ -1,11 +1,12 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Resonance;
-using IntoChat.Apps.Agents;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 
-namespace IntoChat.Treg;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 
 public enum AuthoredCapabilityKind
 {
@@ -92,7 +93,7 @@ internal static class AppAuthoringService
         CancellationToken ct = default)
     {
         var skill = await SkillDirectoryPackager.PackDirectoryAsync(directoryPath, publisherOverride, versionOverride, ct).ConfigureAwait(false);
-        var scan = IntoChat.Apps.BundlePrivacyAndSafetyScanner.Scan(skill, requireSigned: false, requireFeatureFiles: false);
+        var scan = BundlePrivacyAndSafetyScanner.Scan(skill, requireSigned: false, requireFeatureFiles: false);
         if (!scan.Passed)
         {
             throw new InvalidDataException($"Skill directory '{directoryPath}' failed verification: {string.Join("; ", scan.Findings)}");

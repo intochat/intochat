@@ -1,10 +1,11 @@
+using Vaultwarden.Software.Server.Contracts;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Secrets;
-using IntoChat.Vaultwarden.Internal;
+using Vaultwarden.Software.Server.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Vaultwarden;
+namespace Vaultwarden.Software.Server;
 
 [SoftwarePackage("vaultwarden", "server", "1.0.0")]
 public sealed class VaultwardenSoftware : ISoftware<VaultwardenOptions, VaultwardenOptionsValidator>

@@ -8,7 +8,7 @@ using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Software.Chat.Contracts;
 using Orleans.Concurrency;
 
-namespace IntoChat.Chat;
+namespace IntoChat.Software.Chat.Contracts;
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IChatHistory : INeuron

@@ -5,7 +5,7 @@ using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Resonance;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class SkillCliCsrExporter
 {

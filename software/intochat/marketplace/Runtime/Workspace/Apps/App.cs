@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Contracts.Marketplace;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
@@ -15,8 +16,11 @@ using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Sandbox.Primitives;
 using IntoChat.Sdk.Storage;
-using IntoChat.Marketplace;
-using IntoChat.Apps.Rules;
+using IntoChat.Software.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Shell;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Friends;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.Sandbox.Signals;
 using IntoChat.Sdk.Sandbox.Host;
 using IntoChat.Sdk.Sandbox.Install;
@@ -26,7 +30,7 @@ using Microsoft.Extensions.Options;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 [GrainType(AppGrainType.Name)]
 internal sealed partial class App(

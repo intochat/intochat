@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Identity.Access;
 
-namespace IntoChat.Orleans;
+namespace Microsoft.Software.Orleans;
 
 internal sealed class OrleansRequestContextStore : IAmbientContextStore
 {

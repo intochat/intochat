@@ -1,3 +1,4 @@
+using IntoChat.Software;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
@@ -16,7 +17,7 @@ namespace IntoChat.Sdk.Sandbox.Software
     }
 }
 
-namespace IntoChat.Software
+namespace IntoChat.Sdk.Sandbox.Software
 {
     public interface ISoftwareOverride
     {

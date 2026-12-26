@@ -1,7 +1,8 @@
+using IntoChat.Software.Files.Contracts;
 using IntoChat.Sdk.Storage;
 using Orleans.Runtime;
 
-namespace IntoChat.Files.Internal;
+namespace IntoChat.Software.Files.Internal;
 
 [GenerateSerializer, Alias("files.explorer-state")]
 internal sealed class FilesExplorerState

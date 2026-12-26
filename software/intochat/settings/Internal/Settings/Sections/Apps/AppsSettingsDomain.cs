@@ -1,8 +1,9 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI.Host;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Apps;
 
 internal sealed class AppsSettingsDomain
 {

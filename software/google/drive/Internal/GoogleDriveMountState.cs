@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Storage;
 
-namespace IntoChat.GoogleDrive.Internal;
+namespace Google.Software.Drive.Internal;
 
 [GenerateSerializer]
 public sealed class GoogleDriveMountState

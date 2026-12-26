@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Assistant;
+namespace IntoChat.Software.Assistant.Contracts;
 
 public sealed class AssistantOptions
 {

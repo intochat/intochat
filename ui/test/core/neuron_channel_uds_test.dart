@@ -198,7 +198,7 @@ void main() {
         expect(service.lastPresenceHeader, 'uds-presence-proof');
 
         final firstSignal = await channel.watch('brain-sovereign', const [
-          WatchSourceSpec('IntoChat.UI.IScreen', 'default', ['ViewChanged']),
+          WatchSourceSpec('screen', 'default', ['ViewChanged']),
         ]).first;
         expect(firstSignal.type, 'ViewChanged');
       });

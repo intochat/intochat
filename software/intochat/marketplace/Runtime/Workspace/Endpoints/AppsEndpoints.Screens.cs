@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
 using IntoChat.Sdk.UI.Models;
@@ -20,7 +21,7 @@ using IntoChat.Sdk.UI.Host.Protocol;
 using IntoChat.Sdk.UI.Host.Protocol.Shared;
 using IntoChat.Sdk.UI.Protocol;
 using IntoChat.Sdk.UI.Host.Protocol.Screens;
-using IntoChat.UI.Protocol.Screens;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Screens;
 using IntoChat.Sdk.UI.Host.Views;
 using IntoChat.Sdk.UI.Views;
 using IntoChat.Rules;
@@ -35,7 +36,7 @@ using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 using HostUnitAlias = IntoChat.Sdk.Sandbox.Primitives.UnitAlias;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
 
 internal static partial class AppsEndpoints
 {
@@ -239,7 +240,7 @@ internal static partial class AppsEndpoints
 
     private static async Task SendScreenSignalAsync(IScreen screen, string signal, string operation, string input, JsonElement? args, ILogger? logger, CancellationToken ct)
     {
-        if (!IntoChat.Apps.App.IsParameterlessOpen(operation, input))
+        if (!IntoChat.Software.Marketplace.Runtime.Workspace.Apps.App.IsParameterlessOpen(operation, input))
         {
             await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false);
             return;

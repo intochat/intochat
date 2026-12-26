@@ -1,4 +1,4 @@
-namespace IntoChat.AI.Voice;
+namespace IntoChat.Software.Calls.Infrastructure.Voice;
 
 internal sealed record CallTranscriptLine(
     string TurnId,

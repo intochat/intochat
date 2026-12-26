@@ -1,6 +1,6 @@
 using Orleans.Concurrency;
 
-namespace IntoChat.Gmail;
+namespace Google.Software.Gmail.Contracts;
 
 public sealed class GmailOptions
 {

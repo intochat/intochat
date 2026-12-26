@@ -1,4 +1,5 @@
-using IntoChat.AI.Voice;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.WebSockets;
@@ -9,9 +10,11 @@ using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.AI.Calls.Application;
-using IntoChat.AI.Calls.Infrastructure;
-using IntoChat.AI.Calls.Presentation;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Infrastructure;
+using IntoChat.Software.Calls.Infrastructure.Media;
+using IntoChat.Software.Calls.Infrastructure.Wire;
+using IntoChat.Software.Calls.Presentation;
 using IntoChat.Sdk.AI.Voice;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
@@ -21,7 +24,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-namespace IntoChat.Calls.Specs;
+namespace IntoChat.Software.Calls.Specs;
 
 public sealed class Wave6CallsAndTalkFacts
 {

@@ -1,9 +1,10 @@
+using Google.Software.Drive.Contracts;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.GoogleDrive;
+namespace Google.Software.Drive;
 
 [SoftwarePackage("google", "drive", "1.0.0")]
 public sealed class GoogleDriveSoftware : ISoftware<GoogleDriveOptions, GoogleDriveOptionsValidator>

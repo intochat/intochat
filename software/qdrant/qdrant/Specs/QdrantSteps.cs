@@ -1,8 +1,9 @@
+using Qdrant.Software.Qdrant.Contracts;
 using Microsoft.Extensions.Options;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Qdrant.Specs;
+namespace Qdrant.Software.Qdrant.Specs;
 
 [Binding]
 public sealed class QdrantSteps

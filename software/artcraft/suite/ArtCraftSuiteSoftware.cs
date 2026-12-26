@@ -1,12 +1,13 @@
-using ArtCraft.Suite.Internal;
-using ArtCraft.Suite.Internal.Codecs;
+using ArtCraft.Software.Suite.Contracts;
+using ArtCraft.Software.Suite.Internal;
+using ArtCraft.Software.Suite.Internal.Codecs;
 using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace ArtCraft.Suite;
+namespace ArtCraft.Software.Suite;
 
 public sealed class ArtCraftOptions
 {

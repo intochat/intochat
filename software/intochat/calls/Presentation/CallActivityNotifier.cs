@@ -1,18 +1,17 @@
 using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 using IntoChat.Sdk.Settings;
-using IntoChat.AI.Voice;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.AI.Conversations;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.AI.Voice;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Calls.Presentation;
+namespace IntoChat.Software.Calls.Presentation;
 
 internal static class CallActivityNotifier
 {

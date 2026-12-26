@@ -1,3 +1,4 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -6,7 +7,7 @@ using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Workspace;
 
 internal static class WorkspaceOffersHelper
 {

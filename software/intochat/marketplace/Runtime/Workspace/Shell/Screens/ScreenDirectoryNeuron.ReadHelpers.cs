@@ -1,3 +1,5 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Views;
 using IntoChat.Sdk.UI.Host.Protocol.Screens;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
@@ -15,7 +17,7 @@ using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
-namespace IntoChat.UI.Protocol.Screens;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Screens;
 
 internal sealed partial class ScreenDirectoryNeuron
 {

@@ -2,7 +2,7 @@ using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 using Orleans.Hosting;
 
-namespace IntoChat.Postgres.Internal;
+namespace Postgres.Software.Postgres.Internal;
 
 internal sealed class PostgresOrleansStorageProvider : IOrleansStorageProvider
 {

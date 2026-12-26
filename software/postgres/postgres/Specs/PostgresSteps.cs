@@ -1,7 +1,8 @@
+using Postgres.Software.Postgres.Contracts;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Postgres.Specs;
+namespace Postgres.Software.Postgres.Specs;
 
 [Binding]
 public sealed class PostgresSteps

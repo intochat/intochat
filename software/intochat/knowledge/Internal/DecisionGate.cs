@@ -4,7 +4,7 @@ using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using Orleans.Runtime;
 
-namespace IntoChat.Knowledge.Internal;
+namespace IntoChat.Software.Knowledge.Internal;
 
 [GenerateSerializer]
 internal sealed class DecisionGateState

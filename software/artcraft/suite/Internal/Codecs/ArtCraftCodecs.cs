@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using IntoChat.Sdk.Storage;
 
-namespace ArtCraft.Suite.Internal.Codecs;
+namespace ArtCraft.Software.Suite.Internal.Codecs;
 
 internal interface IArtCraftCodecRegistry
 {

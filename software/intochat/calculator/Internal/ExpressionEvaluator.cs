@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace IntoChat.Calculator.Internal;
+namespace IntoChat.Software.Calculator.Internal;
 
 internal static class ExpressionEvaluator
 {

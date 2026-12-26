@@ -2,7 +2,7 @@ using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using static IntoChat.Sdk.UI.Kit.Kit;
 
-namespace IntoChat.Apps.Settings.Fields;
+namespace IntoChat.Software.Settings.Internal.Settings.Fields;
 
 internal static class VaultCustodyPromptView
 {

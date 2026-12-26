@@ -1,3 +1,5 @@
+using Orleans;
+using Orleans.Runtime;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -5,7 +7,7 @@ using IntoChat.Sdk.Identity.Friends;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Orleans.Concurrency;
 
-namespace IntoChat.Runtime.Orleans;
+namespace Microsoft.Software.Orleans.Boot;
 
 public interface ISiloPingGrain : IGrainWithIntegerKey
 {

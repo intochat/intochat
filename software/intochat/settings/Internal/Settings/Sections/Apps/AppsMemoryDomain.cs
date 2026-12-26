@@ -1,7 +1,8 @@
-using IntoChat.Apps.Settings.Fields;
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Settings.Fields;
 using IntoChat.Sdk.Memory;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Apps;
 
 internal static class AppsMemoryDomain
 {

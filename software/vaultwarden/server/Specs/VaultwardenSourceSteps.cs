@@ -1,13 +1,14 @@
+using Vaultwarden.Software.Server.Contracts;
 using System.Net;
 using System.Text;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Testing;
-using IntoChat.Vaultwarden.Internal;
+using Vaultwarden.Software.Server.Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Vaultwarden.Specs;
+namespace Vaultwarden.Software.Server.Specs;
 
 [Binding]
 public sealed class VaultwardenSourceSteps : IAsyncDisposable

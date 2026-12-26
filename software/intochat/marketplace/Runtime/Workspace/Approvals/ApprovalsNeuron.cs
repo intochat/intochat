@@ -12,7 +12,7 @@ using IntoChat.Sdk.Sandbox.Install;
 using IntoChat.Sdk.UI.Synapses;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Apps.Approvals;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Approvals;
 
 [Neuron("approvals", Stateless = true)]
 internal sealed class ApprovalsNeuron(

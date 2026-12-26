@@ -1,3 +1,4 @@
+using IntoChat.Software.Calculator.Contracts;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
 using IntoChat.Sdk.UI.Models;
@@ -8,7 +9,7 @@ using IntoChat.Sdk.UI.UIWirePrimitives;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Calculator.Internal;
+namespace IntoChat.Software.Calculator.Internal;
 
 [GenerateSerializer, Alias("intochat.calculator.view-state")]
 internal sealed record CalculatorViewState

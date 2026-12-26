@@ -1,7 +1,8 @@
+using IntoChat.Software.Browser.Contracts;
 using IntoChat.Sdk.Connectors.Http;
 using Orleans;
 
-namespace IntoChat.Browser.Internal;
+namespace IntoChat.Software.Browser.Internal;
 
 internal interface IWebSearchProvider
 {

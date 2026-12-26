@@ -1,4 +1,4 @@
-namespace IntoChat.Web;
+namespace IntoChat.Software.Browser.Contracts;
 
 public enum SearchProvider
 {

@@ -1,6 +1,7 @@
+using Google.Software.Gmail.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Gmail.Internal;
+namespace Google.Software.Gmail.Internal;
 
 internal sealed class GmailOptionsValidator : IValidateOptions<GmailOptions>
 {

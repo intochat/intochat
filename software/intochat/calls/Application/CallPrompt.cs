@@ -1,4 +1,7 @@
-namespace IntoChat.AI.Calls.Application;
+using CallTranscriptLine = IntoChat.Software.Calls.Contracts.CallTranscriptLine;
+using IntoChat.Software.Calls.Contracts;
+using IntoChat.Software.Calls.Infrastructure.Voice;
+namespace IntoChat.Software.Calls.Application;
 
 internal static class CallPrompt
 {

@@ -1,8 +1,10 @@
+using Orleans;
+using Orleans.Concurrency;
 using System.Diagnostics.CodeAnalysis;
 using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Host.Runtime.Serialization;
+using Microsoft.Software.Orleans.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Providers;
 using Orleans.Runtime;
@@ -12,7 +14,7 @@ using Orleans.Serialization.Cloning;
 using Orleans.Serialization.Codecs;
 using Orleans.Serialization.Serializers;
 
-namespace IntoChat.Orleans;
+namespace Microsoft.Software.Orleans;
 
 [GenerateSerializer, Alias("db.access.caller")]
 public struct HostCallerWireSurrogate

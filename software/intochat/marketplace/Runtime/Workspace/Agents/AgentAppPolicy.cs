@@ -2,7 +2,7 @@ using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.AI.Agents;
 
-namespace IntoChat.Apps.Agents;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 
 internal static class AgentAppPolicy
 {

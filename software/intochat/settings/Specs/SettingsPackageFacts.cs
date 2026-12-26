@@ -1,7 +1,7 @@
 using Xunit;
 using System.Reflection;
 
-namespace IntoChat.Settings.Specs;
+namespace IntoChat.Software.Settings.Specs;
 
 public sealed class SettingsPackageFacts
 {

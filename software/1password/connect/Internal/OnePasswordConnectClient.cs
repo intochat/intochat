@@ -1,7 +1,7 @@
 using System.Text.Json;
 using IntoChat.Sdk.Secrets;
 
-namespace IntoChat.OnePassword.Internal;
+namespace OnePassword.Software.Connect.Internal;
 
 internal sealed class OnePasswordConnectClient(HttpClient http)
 {

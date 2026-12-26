@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using IntoChat.Runtime.Orleans;
+using Microsoft.Software.Orleans.Boot;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Serialization.Activators;
@@ -115,10 +115,10 @@ public sealed class OrleansAotRegistrationCompletenessFacts
 
         // Explicitly require core Sovereign boot, custody, and mesh primitives.
         AddRequiredValueType(typeof(IntoChat.Host.Boot.SovereignBootMode), requiredValueTypes);
-        AddRequiredValueType(typeof(IntoChat.Host.Custody.MasterKeyCustodyKind), requiredValueTypes);
-        AddRequiredValueType(typeof(IntoChat.Capabilities.Mesh.CapabilityGrantFailure), requiredValueTypes);
-        AddRequiredValueType(typeof(IntoChat.Capabilities.Mesh.ShardCid), requiredValueTypes);
-        AddRequiredValueType(typeof(IntoChat.Capabilities.Mesh.CapabilityGrantDecision), requiredValueTypes);
+        AddRequiredValueType(typeof(IntoChat.Sdk.Sandbox.Hosting.MasterKeyCustodyKind), requiredValueTypes);
+        AddRequiredValueType(typeof(IntoChat.Sdk.Identity.Mesh.CapabilityGrantFailure), requiredValueTypes);
+        AddRequiredValueType(typeof(IntoChat.Sdk.Storage.Mesh.ShardCid), requiredValueTypes);
+        AddRequiredValueType(typeof(IntoChat.Sdk.Identity.Mesh.CapabilityGrantDecision), requiredValueTypes);
 
         var missing = new List<string>();
         foreach (var vt in requiredValueTypes.OrderBy(static t => t.FullName, StringComparer.Ordinal))

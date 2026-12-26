@@ -1,7 +1,8 @@
+using IntoChat.Software.Calls.Contracts;
 using IntoChat.Sdk.Memory;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Calls.Application;
+namespace IntoChat.Software.Calls.Application;
 
 internal sealed partial class CallMemoryIndexer(INeuronProxies brains, ILogger<CallMemoryIndexer> logger)
 {

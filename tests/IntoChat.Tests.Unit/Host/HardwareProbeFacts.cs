@@ -1,3 +1,4 @@
+using IntoChat.Sdk.AI;
 using IntoChat.Provisioning;
 
 namespace IntoChat.Tests.Unit.Host;

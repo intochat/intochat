@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.Apps.Skills;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Skills;
 
 internal static class EmbeddedScriptReader
 {

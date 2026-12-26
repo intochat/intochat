@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
 using IntoChat.Sdk.UI.Models;
@@ -19,7 +20,7 @@ using IntoChat.Sdk.Tools;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.BrainHost.Software;
+namespace IntoChat.Software.Marketplace.Runtime.Software;
 
 [GenerateSerializer, Alias("software.brain-state")]
 internal sealed record BrainSoftwareState

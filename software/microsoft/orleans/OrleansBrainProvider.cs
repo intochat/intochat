@@ -3,7 +3,7 @@ using DigitalBrain.Engine;
 using IntoChat.Sdk.Identity;
 using IntoChat.Signals.Watch;
 
-namespace IntoChat.Orleans;
+namespace Microsoft.Software.Orleans;
 
 internal sealed class OrleansBrainProvider(ISignalStream? signalStream = null) : IIntoChatOSBrains
 {

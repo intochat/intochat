@@ -1,13 +1,14 @@
+using Postgres.Software.Postgres.Contracts;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Postgres.Internal;
+using Postgres.Software.Postgres.Internal;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Postgres;
+namespace Postgres.Software.Postgres;
 
 internal sealed class PostgresModuleOptionsValidator : IValidateOptions<PostgresModuleOptions>
 {

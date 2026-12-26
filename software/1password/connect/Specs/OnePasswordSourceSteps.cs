@@ -1,13 +1,14 @@
+using OnePassword.Software.Connect.Contracts;
 using System.Net;
 using System.Text;
-using IntoChat.OnePassword.Internal;
+using OnePassword.Software.Connect.Internal;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.OnePassword.Specs;
+namespace OnePassword.Software.Connect.Specs;
 
 [Binding]
 public sealed class OnePasswordSourceSteps : IAsyncDisposable

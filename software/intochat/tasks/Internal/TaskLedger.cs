@@ -1,3 +1,5 @@
+using TaskStatus = IntoChat.Software.Tasks.Contracts.TaskStatus;
+using IntoChat.Software.Tasks.Contracts;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
@@ -12,7 +14,7 @@ using Microsoft.Extensions.Options;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Tasks.Internal;
+namespace IntoChat.Software.Tasks.Internal;
 
 [GenerateSerializer, Alias("intochat.tasks.ledger-state")]
 internal sealed record TaskLedgerState

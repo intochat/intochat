@@ -1,12 +1,13 @@
+using IntoChat.Software.Browser.Contracts;
 using System.ComponentModel.DataAnnotations;
-using IntoChat.Browser.Internal;
+using IntoChat.Software.Browser.Internal;
 using IntoChat.Sdk.Connectors.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Browser;
+namespace IntoChat.Software.Browser;
 
 public sealed class BrowserOptions
 {

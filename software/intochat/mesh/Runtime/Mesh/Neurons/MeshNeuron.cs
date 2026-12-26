@@ -4,11 +4,11 @@ using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Mesh.Domain;
+using IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Mesh;
+namespace IntoChat.Software.Mesh.Runtime.Mesh.Neurons;
 
 [GenerateSerializer, Alias("mesh.neuron-state")]
 internal sealed record MeshNeuronState(

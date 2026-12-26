@@ -1,5 +1,5 @@
 using IntoChat.Sdk.Sandbox;
-namespace IntoChat.Apps.Scripts;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Scripts;
 
 [GenerateSerializer, Alias("scripts.persisted-cursor")]
 internal sealed record PersistedBehaviorCursor(

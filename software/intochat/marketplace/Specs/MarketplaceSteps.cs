@@ -1,7 +1,7 @@
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Marketplace.Specs;
+namespace IntoChat.Software.Marketplace.Specs;
 
 [Binding]
 public sealed class MarketplaceSteps

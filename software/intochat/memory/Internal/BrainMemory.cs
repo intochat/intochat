@@ -1,3 +1,4 @@
+using IntoChat.Software.Memory.Contracts;
 using System.Text;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Storage.Cas;
@@ -5,7 +6,7 @@ using IntoChat.Sdk.Storage;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
 
-namespace IntoChat.Memory.Internal;
+namespace IntoChat.Software.Memory.Internal;
 
 [GrainType(IMemory.TypeName)]
 internal sealed class BrainMemory(

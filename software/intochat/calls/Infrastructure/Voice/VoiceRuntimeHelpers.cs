@@ -2,13 +2,13 @@ using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.AI.Calls;
-using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Conversations;
+using IntoChat.Software.Calls.Contracts;
+using IntoChat.Software.Calls.Domain;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Conversations
+namespace IntoChat.Software.Calls.Infrastructure.Voice
 {
     internal sealed record ConversationToolEvent(string Id, string Name, string Status, string? Label = null);
 
@@ -51,7 +51,7 @@ namespace IntoChat.AI.Conversations
     }
 }
 
-namespace IntoChat.AI.Voice
+namespace IntoChat.Software.Calls.Infrastructure.Voice
 {
     internal interface IInterruptibleRealtimeSession
     {

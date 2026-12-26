@@ -1,8 +1,9 @@
+using IntoChat.Software.Settings.Internal.Settings.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Settings.Sections;
+namespace IntoChat.Software.Settings.Internal.Settings.Sections.Connections;
 
 internal sealed class ConnectionsSettingsDomain(
     IConnectionCommands? commands = null,

@@ -1,8 +1,9 @@
+using IntoChat.Software.Calls.Contracts;
 using System.Security.Cryptography;
-using IntoChat.AI.Calls.Domain;
+using IntoChat.Software.Calls.Domain;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.AI.Calls.Application;
+namespace IntoChat.Software.Calls.Application;
 
 internal static class JoinCallInviteOperations
 {

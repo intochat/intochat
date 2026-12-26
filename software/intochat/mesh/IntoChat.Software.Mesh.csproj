@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
-    <AssemblyName>IntoChat.Mesh</AssemblyName>
-    <RootNamespace>IntoChat.Mesh</RootNamespace>
-    <PackageId>IntoChat.Mesh</PackageId>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
   </PropertyGroup>
 

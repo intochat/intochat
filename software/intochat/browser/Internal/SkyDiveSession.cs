@@ -1,7 +1,8 @@
+using IntoChat.Software.Browser.Contracts;
 using IntoChat.Sdk.Storage.Cas;
 using Orleans.Runtime;
 
-namespace IntoChat.Browser.Internal;
+namespace IntoChat.Software.Browser.Internal;
 
 internal interface IBrowserAutomationDriver
 {

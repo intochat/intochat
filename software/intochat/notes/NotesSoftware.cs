@@ -1,10 +1,11 @@
+using IntoChat.Software.Notes.Contracts;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Notes.Internal;
+using IntoChat.Software.Notes.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Notes;
+namespace IntoChat.Software.Notes;
 
 [SoftwarePackage("intochat", ManifestName, "1.0.0")]
 public sealed class NotesSoftware : ISoftware<NotesOptions, NotesOptionsValidator>

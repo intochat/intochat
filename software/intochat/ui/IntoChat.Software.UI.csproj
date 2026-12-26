@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
-    <AssemblyName>IntoChat.UI.Host</AssemblyName>
-    <RootNamespace>IntoChat.UI.Host</RootNamespace>
-    <PackageId>IntoChat.UI.Host</PackageId>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <NoWarn>$(NoWarn);IDE0051</NoWarn>
   </PropertyGroup>

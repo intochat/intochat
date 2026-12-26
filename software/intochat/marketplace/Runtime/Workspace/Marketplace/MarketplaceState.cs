@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.AI.Knowledge;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 [GenerateSerializer, Alias("apps.marketplace-state")]
 internal sealed record MarketplaceState

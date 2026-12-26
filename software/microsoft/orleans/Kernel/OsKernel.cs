@@ -1,3 +1,6 @@
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -18,7 +21,7 @@ using IntoChat.Kernel;
 using IntoChat.Sdk.Storage.Operations;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.BrainHost.Kernel;
+namespace Microsoft.Software.Orleans.Kernel;
 
 internal sealed class OsKernel(
     IGrainFactory grains,

@@ -5,7 +5,8 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using IntoChat.Boot.Contracts;
 using IntoChat.Sdk.Cloud.Boot;
-using IntoChat.Assistant;
+using IntoChat.Software.Assistant;
+using IntoChat.Software.Assistant.Contracts;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;
 

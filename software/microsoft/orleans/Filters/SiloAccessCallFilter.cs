@@ -1,3 +1,6 @@
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using System.Collections.Concurrent;
 using System.Reflection;
 using DigitalBrain.Runtime.Orleans.Hosting;
@@ -6,7 +9,7 @@ using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 
-namespace IntoChat.Identity.Hosting;
+namespace Microsoft.Software.Orleans.Filters;
 
 internal sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient) : IIncomingGrainCallFilter
 {

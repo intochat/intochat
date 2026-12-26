@@ -24,7 +24,7 @@ using Microsoft.Extensions.Logging;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.System;
 
 
 [GrainType("os.settings"), OwnerSurface]
@@ -39,7 +39,7 @@ internal sealed partial class UserSettingsNeuron(
         this.RequireSameBrain();
         ArgumentException.ThrowIfNullOrWhiteSpace(section);
         var route = string.IsNullOrWhiteSpace(item) ? section.Trim() : $"{section.Trim()}:{item.Trim()}";
-        await Emit(new IntoChat.Software.SettingsNavigationRequested(route));
+        await Emit(new IntoChat.Sdk.Sandbox.Software.SettingsNavigationRequested(route));
         return State;
     }
 

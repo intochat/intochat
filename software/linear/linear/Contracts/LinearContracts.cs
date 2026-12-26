@@ -1,6 +1,6 @@
 using Orleans.Concurrency;
 
-namespace IntoChat.Linear;
+namespace Linear.Software.Linear.Contracts;
 
 public sealed class LinearOptions
 {

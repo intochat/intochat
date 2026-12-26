@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Storage;
 
-namespace IntoChat.Markdraw;
+namespace IntoChat.Software.Markdraw.Contracts;
 
 [GenerateSerializer, Immutable, Alias("markdraw.node")]
 public sealed record MarkdrawNode(

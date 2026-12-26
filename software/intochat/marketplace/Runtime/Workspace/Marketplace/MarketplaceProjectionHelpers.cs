@@ -1,6 +1,7 @@
-using IntoChat.Apps.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class MarketplaceProjectionHelpers
 {

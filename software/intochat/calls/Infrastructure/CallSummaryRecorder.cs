@@ -1,15 +1,16 @@
-using IntoChat.AI.Voice;
+using CallTranscriptLine = IntoChat.Software.Calls.Contracts.CallTranscriptLine;
+using IntoChat.Software.Calls.Contracts;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
-using IntoChat.AI.Calls.Application;
-using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Conversations;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Domain;
 using IntoChat.Sdk.AI.Voice;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Calls.Infrastructure;
+namespace IntoChat.Software.Calls.Infrastructure;
 
 internal static partial class CallSummaryRecorder
 {

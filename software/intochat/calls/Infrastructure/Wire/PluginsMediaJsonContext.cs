@@ -1,13 +1,15 @@
-using IntoChat.AI.Voice;
+using IntoChat.Software.Calls.Infrastructure.Voice;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.AI.Calls.Application;
-using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Calls.Infrastructure;
-using IntoChat.AI.Calls.Presentation;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Domain;
+using IntoChat.Software.Calls.Infrastructure;
+using IntoChat.Software.Calls.Infrastructure.Media;
+using IntoChat.Software.Calls.Infrastructure.Wire;
+using IntoChat.Software.Calls.Presentation;
 using IntoChat.Sdk.AI.Voice;
 
-namespace IntoChat.AI.Media;
+namespace IntoChat.Software.Calls.Infrastructure.Wire;
 
 [JsonSourceGenerationOptions(
     JsonSerializerDefaults.Web,
@@ -34,12 +36,12 @@ namespace IntoChat.AI.Media;
 [JsonSerializable(typeof(CallLaunchPlan))]
 [JsonSerializable(typeof(VoiceReadiness))]
 [JsonSerializable(typeof(AgentDispatchResult))]
-[JsonSerializable(typeof(IntoChat.AI.Calls.CallArchiveItem[]))]
-[JsonSerializable(typeof(IntoChat.AI.Calls.CallRecordDto))]
+[JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallArchiveItem[]))]
+[JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallRecordDto))]
 [JsonSerializable(typeof(CallArchiveSyncResult))]
 [JsonSerializable(typeof(CallTranscriptLine[]))]
-[JsonSerializable(typeof(IntoChat.AI.Calls.CallTranscriptLine[]), TypeInfoPropertyName = "ArchiveCallTranscriptLineArray")]
-[JsonSerializable(typeof(IntoChat.AI.Calls.CallTranscriptLine), TypeInfoPropertyName = "ArchiveCallTranscriptLine")]
+[JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallTranscriptLine[]), TypeInfoPropertyName = "ArchiveCallTranscriptLineArray")]
+[JsonSerializable(typeof(IntoChat.Software.Calls.Contracts.CallTranscriptLine), TypeInfoPropertyName = "ArchiveCallTranscriptLine")]
 [JsonSerializable(typeof(InoCursorPacket))]
 [JsonSerializable(typeof(InoActionDecisionPacket))]
 [JsonSerializable(typeof(MeshWebRtcSignalEnvelope))]

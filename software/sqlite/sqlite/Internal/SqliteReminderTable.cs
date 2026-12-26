@@ -2,7 +2,7 @@ using Microsoft.Data.Sqlite;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Sqlite;
+namespace Sqlite.Software.Sqlite.Internal;
 
 internal sealed class SqliteReminderTable(string connectionString) : IReminderTable
 {

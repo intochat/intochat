@@ -1,6 +1,6 @@
 using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 
-namespace IntoChat.UI.Protocol.Workspace;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Workspace;
 
 [GenerateSerializer, Alias("ui.workspace-storage")]
 internal sealed record WorkspaceStorage

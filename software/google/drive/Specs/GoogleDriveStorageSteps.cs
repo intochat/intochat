@@ -1,9 +1,10 @@
+using Google.Software.Drive.Contracts;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Storage;
-using IntoChat.GoogleDrive.Internal;
+using Google.Software.Drive.Internal;
 using IntoChat.Secrets;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.GoogleDrive.Specs;
+namespace Google.Software.Drive.Specs;
 
 [Binding]
 public sealed class GoogleDriveStorageSteps : IAsyncDisposable

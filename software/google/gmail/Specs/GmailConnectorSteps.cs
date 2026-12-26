@@ -1,12 +1,13 @@
+using Google.Software.Gmail.Contracts;
 using System.Net;
 using System.Text;
-using IntoChat.Gmail.Internal;
+using Google.Software.Gmail.Internal;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Gmail.Specs;
+namespace Google.Software.Gmail.Specs;
 
 [Binding]
 public sealed class GmailConnectorSteps : IAsyncDisposable

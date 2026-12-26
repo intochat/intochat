@@ -1,3 +1,4 @@
+using IntoChat.Software.Settings.Contracts;
 using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.Settings;
 using IntoChat.Access;
@@ -24,7 +25,7 @@ using Orleans;
 using Orleans.Concurrency;
 using Orleans.Runtime;
 
-namespace IntoChat.Notifications;
+namespace IntoChat.Software.Settings.Notifications;
 
 internal sealed record NotificationListResponse(NotificationItem[] Items, int UnreadCount);
 

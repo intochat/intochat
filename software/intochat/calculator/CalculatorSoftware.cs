@@ -1,3 +1,4 @@
+using IntoChat.Software.Calculator.Contracts;
 using IntoChat.Sdk.Settings;
 using System.ComponentModel.DataAnnotations;
 using IntoChat.Sdk.UI.Screens;
@@ -9,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Calculator;
+namespace IntoChat.Software.Calculator;
 
 public sealed class CalculatorOptions
 {

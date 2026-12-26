@@ -1,3 +1,4 @@
+using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 

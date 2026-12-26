@@ -3,7 +3,7 @@ using IntoChat.Sdk.Sandbox.Host;
 using IntoChat.Sdk.Sandbox.Install;
 using IntoChat.Sdk.UI.Synapses;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 
 internal static class ChildKeys
 {

@@ -1,3 +1,4 @@
+using Google.Software.Drive.Contracts;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -5,7 +6,7 @@ using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Operations;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.GoogleDrive.Internal;
+namespace Google.Software.Drive.Internal;
 
 internal sealed class GoogleDriveApiClient(
     HttpClient httpClient,

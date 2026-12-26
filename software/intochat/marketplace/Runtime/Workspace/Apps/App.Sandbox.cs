@@ -15,7 +15,7 @@ using IntoChat.Sdk.UI.Host.Protocol.Shared;
 using IntoChat.Sdk.UI.Protocol;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 
 internal sealed partial class App
 {

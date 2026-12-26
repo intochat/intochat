@@ -2,7 +2,7 @@ using IntoChat.Sdk.Tools.Work;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Assistant.Internal.Work;
+namespace IntoChat.Software.Assistant.Internal.Work;
 
 [GenerateSerializer, Alias("assistant.orchestrator-state")]
 internal sealed class OrchestratorState

@@ -1,6 +1,6 @@
-using IntoChat.AI.Calls.Domain;
+using IntoChat.Software.Calls.Domain;
 
-namespace IntoChat.AI.Calls.Application;
+namespace IntoChat.Software.Calls.Application;
 
 internal interface ICallTranscriptWriter
 {

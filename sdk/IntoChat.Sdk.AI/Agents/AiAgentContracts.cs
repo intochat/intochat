@@ -283,7 +283,7 @@ public readonly record struct ThreadRef([property: Id(0)] BrainId Host, [propert
 }
 }
 
-namespace IntoChat
+namespace IntoChat.Sdk.AI.Agents
 {
 [GenerateSerializer, Alias("os.conversation-id")]
 public readonly partial record struct ConversationId

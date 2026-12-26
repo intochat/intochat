@@ -1,10 +1,11 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Endpoints;
 using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using IntoChat.Sdk.Identity.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.UI.Protocol.Workspace;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Workspace;
 
 internal sealed record WorkspaceConflictResponse(string Error, long CurrentRevision);
 

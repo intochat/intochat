@@ -1,8 +1,8 @@
 using IntoChat.Sdk.Settings;
-using IntoChat.AI.Calls;
+using IntoChat.Software.Calls.Contracts;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.AI.Voice;
+namespace IntoChat.Software.Calls.Infrastructure.Voice;
 
 internal static partial class VoiceSettings
 {

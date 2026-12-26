@@ -1,5 +1,6 @@
-using IntoChat.Time.Reminders.Signals;
-using IntoChat.Time.Timers.Signals;
+using Orleans.Concurrency;
+using ITimer = Microsoft.Software.Orleans.Contracts.ITimer;
+using Microsoft.Software.Orleans.Contracts;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
 using IntoChat.Sdk.UI.Models;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.Options;
 using Orleans;
 using Orleans.Runtime;
 
-namespace IntoChat.Time.Reminders
+namespace Microsoft.Software.Orleans.Time
 {
     [GrainType("reminder")]
     internal sealed class ReminderNeuron : Neuron, IReminder, IRemindable
@@ -21,8 +22,8 @@ namespace IntoChat.Time.Reminders
 
         public async Task Start(TimeSpan dueTime, TimeSpan period)
         {
-            if (dueTime < TimeSpan.Zero || dueTime > Timers.TimerNeuron.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(dueTime)); }
-            if (period <= TimeSpan.Zero || period > Timers.TimerNeuron.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(period)); }
+            if (dueTime < TimeSpan.Zero || dueTime > TimerNeuron.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(dueTime)); }
+            if (period <= TimeSpan.Zero || period > TimerNeuron.MaximumDelay) { throw new ArgumentOutOfRangeException(nameof(period)); }
 
             if (GrainContext is not null)
             {
@@ -58,7 +59,7 @@ namespace IntoChat.Time.Reminders
     }
 }
 
-namespace IntoChat.Time.Timers
+namespace Microsoft.Software.Orleans.Time
 {
     [GrainType("timer")]
     internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null) : Neuron, ITimer

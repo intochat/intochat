@@ -14,9 +14,9 @@ using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Host;
-using IntoChat.Workspace.Entities;
+using IntoChat.Software.Marketplace.Contracts.Entities;
 
-namespace IntoChat.Marketplace;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal enum EntityAdapterBindingKind
 {

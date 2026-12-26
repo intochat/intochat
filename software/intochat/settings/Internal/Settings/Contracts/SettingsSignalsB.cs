@@ -1,7 +1,7 @@
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Rules;
 
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Software.Settings.Internal.Settings.Contracts;
 
 [Signal("settings.app-setting")] public sealed record SettingsAppSettingApply(string App = "", string RowId = "", bool? On = null) : Signal;
 [Signal("settings.app-filter")] public sealed record SettingsAppFilter(string? Value = null) : Signal;

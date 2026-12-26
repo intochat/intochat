@@ -85,7 +85,7 @@ namespace IntoChat.Sdk.Sandbox
     public sealed partial class BehaviorHostJsonContext : JsonSerializerContext;
 }
 
-namespace IntoChat.Behaviors
+namespace IntoChat.Sdk.Sandbox
 {
     [NeuronAlias("workspace.skill"), DefaultNeuronType("workspace.skill")]
     public interface ISkill

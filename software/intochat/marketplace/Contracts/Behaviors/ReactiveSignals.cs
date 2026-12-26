@@ -4,7 +4,7 @@ using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Behaviors;
+namespace IntoChat.Software.Marketplace.Contracts.Behaviors;
 
 [Signal("behaviors.social.post")]
 internal sealed record SocialPostReceived(

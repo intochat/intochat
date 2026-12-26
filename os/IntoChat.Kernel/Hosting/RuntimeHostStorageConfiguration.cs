@@ -1,6 +1,6 @@
 using IntoChat.Host.Configuration;
-using IntoChat.Orleans;
-using IntoChat.OrleansHost;
+using Microsoft.Software.Orleans;
+using Microsoft.Software.Orleans.Boot;
 using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Options;
 using Orleans.Configuration;

@@ -1,10 +1,11 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Shell.Shared;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Sandbox.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.UI.Protocol.WebBrowser;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Browser;
 
 internal sealed record DeliveredResponse(bool Delivered = true);
 

@@ -1,12 +1,13 @@
+using Qdrant.Software.Qdrant.Contracts;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
-using IntoChat.Qdrant.Internal;
+using Qdrant.Software.Qdrant.Internal;
 using IntoChat.Sdk.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Qdrant;
+namespace Qdrant.Software.Qdrant;
 
 internal sealed class QdrantOptionsValidator : IValidateOptions<QdrantOptions>
 {

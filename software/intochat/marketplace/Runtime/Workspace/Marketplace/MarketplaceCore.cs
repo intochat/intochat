@@ -1,11 +1,15 @@
+using System.Text;
+using System.Runtime.CompilerServices;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Apps.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal sealed class MarketplaceCore(
     IPersistentState<MarketplaceState> store,
@@ -129,7 +133,7 @@ internal sealed class MarketplaceCore(
             var b = reg.Bundle;
             var canon = SkillIdentityMigration.NormalizeId(shippedId);
             var digest = string.IsNullOrWhiteSpace(b.Sha256) ? SoftwareSkillPackage.ComputeDigest(b.Manifest, b.CompiledHeads, b.WeightBlobs, b.Expertise, b.Scripts, b.FeatureFiles, b.OwnerRules) : b.Sha256;
-            byId[canon] = new(b.Manifest with { SkillId = canon, Sha256 = digest }, MarketplaceBlobStore.HashOf(System.Text.Json.JsonSerializer.Serialize(b, MarketplaceContractsJson.Default.SoftwareSkillPackage)), digest);
+            byId[canon] = new(b.Manifest with { SkillId = canon, Sha256 = digest }, MarketplaceBlobStore.HashOf(JsonSerializer.Serialize(b, MarketplaceContractsJson.Default.SoftwareSkillPackage)), digest);
         }
         var (skills, _) = MarketplaceProjectionHelpers.NormalizePersistedCatalog(State.Skills);
         foreach (var s in skills) { if (s?.Manifest?.SkillId is { Length: > 0 } sid) { byId[SkillIdentityMigration.NormalizeId(sid)] = s; } }
@@ -141,7 +145,7 @@ internal sealed class MarketplaceCore(
         var digest = SoftwareSkillPackage.ComputeDigest(norm.Manifest, norm.CompiledHeads, norm.WeightBlobs, norm.Expertise, norm.Scripts, norm.FeatureFiles, norm.OwnerRules);
         var publishedAt = norm.Manifest.PublishedAt == DateTimeOffset.UnixEpoch ? (time ?? TimeProvider.System).GetUtcNow() : norm.Manifest.PublishedAt;
         var updatedManifest = norm.Manifest with { Sha256 = digest, PublishedAt = publishedAt, CompiledHeadCount = norm.CompiledHeads?.Length ?? 0, ZettelCount = norm.Expertise?.Zettels?.Length ?? 0, RuleCount = norm.Expertise?.Rules?.Length ?? 0, ScriptCount = norm.Scripts?.Length ?? 0, FeatureCount = norm.FeatureFiles?.Length ?? 0, OwnerRuleCount = norm.OwnerRules?.Length ?? norm.Manifest.OwnerRuleCount };
-        var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(norm with { Manifest = updatedManifest, Sha256 = digest }, MarketplaceContractsJson.Default.SoftwareSkillPackage);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(norm with { Manifest = updatedManifest, Sha256 = digest }, MarketplaceContractsJson.Default.SoftwareSkillPackage);
         if (bytes.Length > SoftwareSkillPackage.MaxBundleBytes) { throw new InvalidDataException($"SkillBundle '{updatedManifest.SkillId}' exceeds the {SoftwareSkillPackage.MaxBundleBytes}-byte (20 MiB) limit."); }
         var withSize = norm with { Manifest = updatedManifest with { TotalSizeBytes = bytes.LongLength }, Sha256 = digest };
         return new(withSize.Manifest, await Blobs.PutJsonAsync(withSize, MarketplaceContractsJson.Default.SoftwareSkillPackage).ConfigureAwait(true), digest);

@@ -1,9 +1,10 @@
+using IntoChat.Software.Calculator.Contracts;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using Xunit;
 
-namespace IntoChat.Calculator.Specs;
+namespace IntoChat.Software.Calculator.Specs;
 
 [Binding]
 public sealed class CalculatorSteps : IAsyncDisposable

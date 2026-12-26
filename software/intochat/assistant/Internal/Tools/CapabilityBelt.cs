@@ -4,7 +4,7 @@ using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.Assistant.Internal.Tools;
+namespace IntoChat.Software.Assistant.Internal.Tools;
 
 internal sealed class CapabilityBelt
 {

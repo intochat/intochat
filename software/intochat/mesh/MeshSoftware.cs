@@ -1,3 +1,4 @@
+using IntoChat.Software.Mesh.Contracts;
 using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
@@ -5,8 +6,7 @@ using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Sdk.Secrets;
-using IntoChat.Host.Mesh;
-using IntoChat.Mesh.Domain;
+using IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Tools;
@@ -15,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Mesh;
+namespace IntoChat.Software.Mesh;
 
 [SoftwarePackage("intochat", IMesh.ModuleId, "1.0.0")]
 public sealed partial class MeshSoftware : ISoftware
@@ -83,6 +83,6 @@ public sealed partial class MeshSoftware : ISoftware
         services.TryAddSingleton(sp => new MeshPeerClient(sp.GetRequiredService<IEgress>()));
         services.TryAddSingleton<MeshDirectEnvelopeTransport>();
         services.TryAddSingleton<IntoChat.Sdk.Identity.Relay.IDirectBrainEnvelopeTransport>(static sp => sp.GetRequiredService<MeshDirectEnvelopeTransport>());
-        services.TryAddSingleton<IntoChat.Sdk.Cloud.Mesh.IMeshSettingsPort, IntoChat.Apps.Settings.KernelMeshSettingsPort>();
+        services.TryAddSingleton<IntoChat.Sdk.Cloud.Mesh.IMeshSettingsPort, IntoChat.Software.Mesh.Runtime.Mesh.KernelMeshSettingsPort>();
     }
 }

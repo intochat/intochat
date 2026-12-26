@@ -1,3 +1,4 @@
+using IntoChat.Sdk.AI.Agents;
 using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
@@ -7,7 +8,7 @@ using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 
-namespace IntoChat.AI.Voice;
+namespace IntoChat.Software.Calls.Infrastructure.Voice;
 
 internal sealed class TalkTicketStore(TimeProvider? clock = null)
 {

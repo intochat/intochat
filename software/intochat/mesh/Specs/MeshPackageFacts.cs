@@ -2,7 +2,7 @@ using IntoChat.Sdk.Cloud.Mesh;
 using Xunit;
 using System.Reflection;
 
-namespace IntoChat.Mesh.Specs;
+namespace IntoChat.Software.Mesh.Specs;
 
 public sealed class MeshPackageFacts
 {

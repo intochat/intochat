@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Orleans;
+namespace Microsoft.Software.Orleans;
 
 public sealed class OrleansOptions
 {

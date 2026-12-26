@@ -1,5 +1,7 @@
+using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 using IntoChat.Host.Configuration;
-using IntoChat.Assistant;
+using IntoChat.Software.Assistant;
+using IntoChat.Software.Assistant.Contracts;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Devices;
@@ -9,7 +11,7 @@ using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using IntoChat.Sdk.Cloud.Devices.Routing;
 using IntoChat.Mcp;
 using IntoChat.Sdk.Tools;
-using IntoChat.Web;
+using IntoChat.Software.Browser.Contracts;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;

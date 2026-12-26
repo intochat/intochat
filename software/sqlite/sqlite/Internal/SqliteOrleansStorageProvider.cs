@@ -7,7 +7,7 @@ using Orleans.Providers;
 using Orleans.Runtime;
 using Orleans.Storage;
 
-namespace IntoChat.Sqlite;
+namespace Sqlite.Software.Sqlite.Internal;
 
 internal sealed class SqliteOrleansStorageProvider : IOrleansStorageProvider
 {

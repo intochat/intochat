@@ -1,3 +1,4 @@
+using Google.Software.Drive.Contracts;
 using IntoChat.Sdk.Storage;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
@@ -6,7 +7,7 @@ using IntoChat.Sdk.Storage.Operations;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
-namespace IntoChat.GoogleDrive.Internal;
+namespace Google.Software.Drive.Internal;
 
 [GrainType(IGoogleDriveStorage.TypeName)]
 internal sealed class GoogleDriveStorage(

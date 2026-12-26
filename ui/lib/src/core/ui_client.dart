@@ -41,7 +41,7 @@ final class IntoChatOSUiClient {
   static const localPresencePath = '/auth/local-presence';
   static const webViewTicketPath = '/auth/webview-ticket';
 
-  static const screenContract = 'IntoChat.UI.IScreen';
+  static const screenContract = 'screen';
   static const screenChangedSignal = 'ViewChanged';
 
   static const liveTransportEnv = 'INTOCHATOS_UI_TRANSPORT';

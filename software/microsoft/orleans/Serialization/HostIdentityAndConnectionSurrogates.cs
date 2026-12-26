@@ -1,8 +1,11 @@
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Orleans;
 
-namespace IntoChat.Host.Runtime.Serialization;
+namespace Microsoft.Software.Orleans.Serialization;
 
 [GenerateSerializer, Alias("brain.state")]
 internal struct BrainStateSurrogate

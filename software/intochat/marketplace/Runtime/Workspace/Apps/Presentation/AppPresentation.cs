@@ -1,6 +1,6 @@
 using IntoChat.Sdk.Sandbox.Signals;
 
-namespace IntoChat.Apps.Presentations;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps.Presentation;
 
 internal static class AppPresentation
 {

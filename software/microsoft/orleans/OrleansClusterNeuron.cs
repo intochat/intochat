@@ -1,8 +1,11 @@
+using Orleans;
+using Orleans.Concurrency;
+using Orleans.Runtime;
 using IntoChat.Neurons;
-using IntoChat.Orleans.Contracts;
+using Microsoft.Software.Orleans.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Orleans;
+namespace Microsoft.Software.Orleans;
 
 [Neuron("orleans.cluster", Stateless = true)]
 internal sealed class OrleansClusterNeuron(

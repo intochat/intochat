@@ -1,6 +1,7 @@
+using Hanzhad.Software.DevTools.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace Hanzhad.DevTools.Internal;
+namespace Hanzhad.Software.DevTools.Internal;
 
 internal sealed class DevToolsOptionsValidator : IValidateOptions<DevToolsOptions>
 {

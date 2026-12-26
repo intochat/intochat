@@ -1,8 +1,9 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Collections.Concurrent;
 using System.Text.Json.Serialization.Metadata;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal sealed class MarketplaceBlobStore
 {

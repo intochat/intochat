@@ -1,12 +1,13 @@
+using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
-using IntoChat.Graph;
+using IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Resonance;
 using IntoChat.Sdk.Cloud.Mesh;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Apps.Marketplace;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
 
 internal sealed partial class MarketplaceApp
 {

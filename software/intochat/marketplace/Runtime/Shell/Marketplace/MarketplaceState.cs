@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Cloud.Mesh;
 
-namespace IntoChat.Apps.Marketplace;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
 
 [GenerateSerializer]
 public sealed record MarketplaceConsentSheet(

@@ -1,3 +1,4 @@
+using IntoChat.Software.Marketplace.Contracts.Treg;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
@@ -12,7 +13,7 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Settings;
 
-namespace IntoChat.Treg;
+namespace IntoChat.Software.Marketplace.Runtime.Workspace.Agents;
 
 internal static class SkillImport
 {

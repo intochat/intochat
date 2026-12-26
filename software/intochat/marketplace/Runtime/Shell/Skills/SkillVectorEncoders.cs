@@ -3,7 +3,7 @@ using System.Numerics.Tensors;
 using System.Text;
 using IntoChat.Sdk.AI.Knowledge;
 
-namespace IntoChat.Apps.Skills;
+namespace IntoChat.Software.Marketplace.Runtime.Shell.Skills;
 
 internal static class SkillVectorEncoders
 {

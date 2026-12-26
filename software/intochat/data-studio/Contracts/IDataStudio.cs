@@ -2,7 +2,7 @@ using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Storage;
 using Orleans.Concurrency;
 
-namespace IntoChat.DataStudio;
+namespace IntoChat.Software.DataStudio.Contracts;
 
 [GenerateSerializer, Immutable, Alias("data-studio.saved-chart")]
 public sealed record SavedChartDefinition(
