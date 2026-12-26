@@ -52,11 +52,9 @@ public sealed class AuthorityMetadataParityFacts
     }
 
     [Theory]
-    [InlineData("IntoChat.Confirmation")]
-    [InlineData("IntoChat.Capabilities.Identity")]
-    [InlineData("IntoChat.Capabilities.Secrets")]
-    [InlineData("IntoChat.Capabilities.Connections.Sealing")]
-    [InlineData("IntoChat.Identity")]
+    [InlineData("IntoChat.Sdk.Tools.Confirmation")]
+    [InlineData("IntoChat.Sdk.Identity")]
+    [InlineData("IntoChat.Sdk.Secrets")]
     public void NamespacesWithAttributedAuthorityTypesStayProtected(string @namespace)
         => Assert.True(ContractCatalog.IsAuthority(@namespace), $"{@namespace} still contains authority contracts.");
 
