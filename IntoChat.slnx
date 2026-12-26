@@ -48,9 +48,7 @@
     <Project Path="software/intochat/calculator/IntoChat.Calculator.csproj" />
   </Folder>
   <Folder Name="/software/calls/">
-    <Project Path="software/intochat/calls/IntoChat.Calls.Contracts/IntoChat.Calls.Contracts.csproj" />
-    <Project Path="software/intochat/calls/IntoChat.Calls/IntoChat.Calls.csproj" />
-    <Project Path="software/intochat/calls/IntoChat.Calls.Tests.Unit/IntoChat.Calls.Tests.Unit.csproj" />
+    <Project Path="software/intochat/calls/IntoChat.Calls.csproj" />
   </Folder>
   <Folder Name="/software/chat/">
     <Project Path="software/intochat/chat/IntoChat.Chat.csproj" />
@@ -105,23 +103,16 @@
     <Project Path="software/intochat/markdraw/IntoChat.Markdraw.csproj" />
   </Folder>
   <Folder Name="/software/marketplace/">
-    <Project Path="software/intochat/marketplace/IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
-    <Project Path="software/intochat/marketplace/IntoChat.Marketplace/IntoChat.Marketplace.csproj" />
-    <Project Path="software/intochat/marketplace/IntoChat.Marketplace.Tests.Unit/IntoChat.Marketplace.Tests.Unit.csproj" />
+    <Project Path="software/intochat/marketplace/IntoChat.Marketplace.csproj" />
   </Folder>
   <Folder Name="/software/memory/">
     <Project Path="software/intochat/memory/IntoChat.Memory.csproj" />
   </Folder>
   <Folder Name="/software/mesh/">
-    <Project Path="software/intochat/mesh/IntoChat.Mesh.Contracts/IntoChat.Mesh.Contracts.csproj" />
-    <Project Path="software/intochat/mesh/IntoChat.Mesh/IntoChat.Mesh.csproj" />
-    <Project Path="software/intochat/mesh/IntoChat.Mesh.Tests.Unit/IntoChat.Mesh.Tests.Unit.csproj" />
+    <Project Path="software/intochat/mesh/IntoChat.Mesh.csproj" />
   </Folder>
   <Folder Name="/software/orleans/">
-    <Project Path="software/microsoft/orleans/IntoChat.Orleans.Contracts/IntoChat.Orleans.Contracts.csproj" />
-    <Project Path="software/microsoft/orleans/IntoChat.Orleans/IntoChat.Orleans.csproj" />
-    <Project Path="software/microsoft/orleans/IntoChat.Orleans.Tests.Unit/IntoChat.Orleans.Tests.Unit.csproj" />
-    <Project Path="software/microsoft/orleans/IntoChat.Orleans.Tests.Integration/IntoChat.Orleans.Tests.Integration.csproj" />
+    <Project Path="software/microsoft/orleans/IntoChat.Orleans.csproj" />
   </Folder>
   <Folder Name="/software/passenger/">
     <Project Path="software/zaneris/passenger/Zaneris.Passenger.csproj" />
@@ -139,9 +130,7 @@
     <Project Path="software/relatedb/relate/IntoChat.Relate.csproj" />
   </Folder>
   <Folder Name="/software/settings/">
-    <Project Path="software/intochat/settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
-    <Project Path="software/intochat/settings/IntoChat.Settings/IntoChat.Settings.csproj" />
-    <Project Path="software/intochat/settings/IntoChat.Settings.Tests.Unit/IntoChat.Settings.Tests.Unit.csproj" />
+    <Project Path="software/intochat/settings/IntoChat.Settings.csproj" />
   </Folder>
   <Folder Name="/software/shell-apps/">
     <Project Path="software/intochat/shell-apps/IntoChat.ShellApps.Tests.Unit/IntoChat.ShellApps.Tests.Unit.csproj" />
@@ -153,9 +142,7 @@
     <Project Path="software/intochat/tasks/IntoChat.Tasks.csproj" />
   </Folder>
   <Folder Name="/software/ui/">
-    <Project Path="software/intochat/ui/IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
-    <Project Path="software/intochat/ui/IntoChat.UI.Host/IntoChat.UI.Host.csproj" />
-    <Project Path="software/intochat/ui/IntoChat.UI.Host.Tests.Unit/IntoChat.UI.Host.Tests.Unit.csproj" />
+    <Project Path="software/intochat/ui/IntoChat.UI.Host.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj" />

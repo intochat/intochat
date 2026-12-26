@@ -1,0 +1,85 @@
+using IntoChat.Access;
+using IntoChat.Confirmation;
+using IntoChat.Invocation;
+using IntoChat.Units;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace IntoChat.Apps.Approvals;
+
+[Neuron("approvals", Stateless = true)]
+internal sealed class ApprovalsNeuron(
+    NeuronId id,
+    IContractBridgeResolver? contractBridge = null,
+    INeuronProxies? proxies = null,
+    ISynapseHost? synapseHost = null,
+    CallerAuthority? edge = null,
+    ICallerAmbient? callerAmbient = null,
+    TimeProvider? clock = null) : IApprovals
+{
+    private const string InstallPlanPrefix = "install:";
+
+    public NeuronId Id => id;
+
+    public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> _, CancellationToken __ = default)
+        => EmptySignals();
+
+    private static async IAsyncEnumerable<Signal> EmptySignals()
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
+
+    public async Task<IReadOnlyList<Approval>> Pending(CancellationToken ct = default)
+    {
+        var caller = callerAmbient?.Current;
+        if (caller is null || caller.Brain != Id.Brain)
+        {
+            throw new UnauthorizedAccessException("Only signed-in callers within the same brain can read pending approvals.");
+        }
+        ConfirmationRequested[] pending;
+        using (caller.Actor is Actor.Scheduler ? edge?.Enter(edge.Kernel(Id.Brain)) : null)
+        {
+            var target = IConfirmations.Of(Id.Brain);
+            var confirmations = contractBridge is not null && contractBridge.TryResolve<IConfirmations>(target, out var typed) && typed is not null
+                ? typed
+                : proxies is not null
+                    ? proxies.Get<IConfirmations>(target)
+                    : throw new InvalidOperationException($"No contract bridge or neuron proxy is registered for '{typeof(IConfirmations).FullName}' ({target}).");
+            pending = await confirmations.Pending().WaitAsync(ct);
+        }
+        if (pending.Length == 0) { return []; }
+        var staged = synapseHost is null
+            ? []
+            : (await synapseHost.List(Id.Brain, ct)).Where(static source => source.Status == DeployStatus.Staged).ToArray();
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        var classified = pending
+            .Where(request => request.ExpiresAt > now)
+            .Select(request => Classify(request, staged))
+            .OfType<Approval>();
+        return [.. classified.DistinctBy(approval => approval.PlanId).OrderBy(approval => approval.Requested)];
+    }
+
+    private static Approval? Classify(ConfirmationRequested item, DeployedSource[] staged)
+    {
+        var req = item.Request;
+        var subject = req.Subject ?? req.Title;
+        var requested = item.ExpiresAt - (req.Timeout ?? ConfirmationRequest.DefaultTimeout);
+        if (staged.FirstOrDefault(source => source.SourceKey == subject || source.Aliases.Contains(subject, StringComparer.Ordinal)) is { } unit)
+        {
+            return new(req.Id, ApprovalKind.SynapseStaged, unit.SourceKey, req.Title, req.Body, requested, item.ExpiresAt, "");
+        }
+        if (req.Id.StartsWith(InstallPlanPrefix, StringComparison.Ordinal))
+        {
+            return new(req.Id, ApprovalKind.SynapseStaged, subject, req.Title, req.Body, requested, item.ExpiresAt, "");
+        }
+        if (req.Id.StartsWith("cf-", StringComparison.Ordinal))
+        {
+            return new(req.Id, ApprovalKind.StorageWrite, subject, req.Title, req.Body, requested, item.ExpiresAt, "");
+        }
+        if (req.Id.StartsWith("grant:", StringComparison.Ordinal) || req.Id.StartsWith("root:", StringComparison.Ordinal))
+        {
+            return new(req.Id, ApprovalKind.Grant, subject, req.Title, req.Body, requested, item.ExpiresAt, "");
+        }
+        return new(req.Id, ApprovalKind.Other, subject, req.Title, req.Body, requested, item.ExpiresAt, "");
+    }
+}

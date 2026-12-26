@@ -12,10 +12,10 @@
     <ProjectReference Include="../../data-studio/IntoChat.DataStudio.csproj" />
     <ProjectReference Include="../../gallery/IntoChat.Gallery.csproj" />
     <ProjectReference Include="../../markdraw/IntoChat.Markdraw.csproj" />
-    <ProjectReference Include="../../marketplace/IntoChat.Marketplace/IntoChat.Marketplace.csproj" />
-    <ProjectReference Include="../../mesh/IntoChat.Mesh/IntoChat.Mesh.csproj" />
+    <ProjectReference Include="../../marketplace/IntoChat.Marketplace.csproj" />
+    <ProjectReference Include="../../mesh/IntoChat.Mesh.csproj" />
     <ProjectReference Include="../../tasks/IntoChat.Tasks.csproj" />
-    <ProjectReference Include="../../ui/IntoChat.UI.Host/IntoChat.UI.Host.csproj" />
+    <ProjectReference Include="../../ui/IntoChat.UI.Host.csproj" />
     <ProjectReference Include="../../../../sdk/IntoChat.Testing/IntoChat.Testing.csproj" />
   </ItemGroup>
 </Project>
