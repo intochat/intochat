@@ -1,0 +1,31 @@
+using IntoChat.Apps;
+using IntoChat.Capabilities.Http;
+
+namespace IntoChat.Kernel;
+
+internal static class SkillCliCommand
+{
+    public static Task<int> RunAsync(string[] skillArgs, CancellationToken ct)
+        => SkillCliBootstrap.RunAsync(skillArgs, Console.Out, Console.Error, PostSkillRequestAsync, ct);
+
+    private static async Task<(int StatusCode, string Body)> PostSkillRequestAsync(
+        string endpoint,
+        byte[] payloadUtf8,
+        string? bearerToken,
+        CancellationToken ct)
+    {
+        using var http = Egress.OwnedClient(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine);
+        using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = new ByteArrayContent(payloadUtf8),
+        };
+        req.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        if (!string.IsNullOrWhiteSpace(bearerToken))
+        {
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearerToken);
+        }
+
+        using var resp = await http.SendAsync(req, ct);
+        return ((int)resp.StatusCode, await resp.Content.ReadAsStringAsync(ct));
+    }
+}

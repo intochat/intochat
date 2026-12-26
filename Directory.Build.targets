@@ -27,6 +27,10 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(IntoChatOSSoftware)' == 'true' And '$(_IncludeSoftwareSpecs)' != 'true'">
+    <GeneratedAssemblyInfoFile>$(IntermediateOutputPath)$(MSBuildProjectName).Prod.AssemblyInfo$(DefaultLanguageSourceExtension)</GeneratedAssemblyInfoFile>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(IntoChatOSSoftware)' == 'true' And '$(_IncludeSoftwareSpecs)' != 'true'">
     <Compile Remove="Specs/**/*.cs;**/*.feature.cs" />
     <None Remove="Specs/**" />

@@ -59,6 +59,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.Kernel" />
     <InternalsVisibleTo Include="IntoChat.ShellApps.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.Tests.Support" />
     <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
