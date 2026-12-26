@@ -9,7 +9,6 @@ public sealed class ContractsBoundaryFacts
     private static readonly string[] ContractAssemblyNames =
     [
         "IntoChat.Relate.Contracts",
-        "IntoChat.Memory.Contracts",
         "IntoChat.Knowledge.Contracts",
         "IntoChat.Chat.Contracts",
         "IntoChat.Assistant.Contracts",

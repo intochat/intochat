@@ -21,6 +21,7 @@
     <Project Path="sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
+    <Project Path="sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" />
     <Project Path="sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
@@ -81,9 +82,7 @@
     <Project Path="software/github/github/IntoChat.Connector.GitHub.Tests.Unit/IntoChat.Connector.GitHub.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/google/">
-    <Project Path="software/google/drive/IntoChat.Connector.GoogleDrive.Contracts/IntoChat.Connector.GoogleDrive.Contracts.csproj" />
-    <Project Path="software/google/drive/IntoChat.Connector.GoogleDrive/IntoChat.Connector.GoogleDrive.csproj" />
-    <Project Path="software/google/drive/IntoChat.Connector.GoogleDrive.Tests.Unit/IntoChat.Connector.GoogleDrive.Tests.Unit.csproj" />
+    <Project Path="software/google/drive/IntoChat.GoogleDrive.csproj" />
   </Folder>
   <Folder Name="/software/hanzhad/">
     <Project Path="software/hanzhad/devtools/Hanzhad.DevTools.Contracts/Hanzhad.DevTools.Contracts.csproj" />
@@ -118,9 +117,7 @@
     <Project Path="software/intochat/marketplace/IntoChat.Marketplace.Tests.Unit/IntoChat.Marketplace.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/software/memory/">
-    <Project Path="software/intochat/memory/IntoChat.Memory.Contracts/IntoChat.Memory.Contracts.csproj" />
-    <Project Path="software/intochat/memory/IntoChat.Memory/IntoChat.Memory.csproj" />
-    <Project Path="software/intochat/memory/IntoChat.Memory.Tests.Unit/IntoChat.Memory.Tests.Unit.csproj" />
+    <Project Path="software/intochat/memory/IntoChat.Memory.csproj" />
   </Folder>
   <Folder Name="/software/mesh/">
     <Project Path="software/intochat/mesh/IntoChat.Mesh.Contracts/IntoChat.Mesh.Contracts.csproj" />

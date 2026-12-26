@@ -1,0 +1,48 @@
+using IntoChat.AI.Memory;
+using IntoChat.Capabilities;
+using IntoChat.Memory.Internal;
+using IntoChat.Sdk.Memory;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace IntoChat.Memory;
+
+[SoftwarePackage("intochat", ManifestName, "1.0.0")]
+public sealed class MemorySoftware : ISoftware<MemoryOptions, MemoryOptionsValidator>
+{
+    public const string ManifestName = "memory";
+
+    public static readonly SoftwareId PackageId = new("intochat", ManifestName);
+
+    public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
+    {
+        Title = "IntoChat Memory",
+        Description = "Scoped AI cognitive memory referencing IntoChat.Sdk.Storage via StorageRef, IMemoryGraph, and IVectorIndex.",
+        Isolation = SoftwareIsolation.HostTrusted,
+        AllowOsNativeFallback = true,
+        SoftwareType = typeof(MemorySoftware),
+        NeuronTypes = [typeof(BrainMemory), typeof(BrainMemoryCompatibility)],
+        ConfigureServicesAction = ConfigureServices,
+        ContractsAssembly = typeof(IMemory).Assembly,
+        Provides = [new CapabilityId("memory", 1)],
+        ProvidedCapabilities = ["memory.store", "memory.search"],
+    };
+
+    public static void BindOptions(MemoryOptions options, IConfigurationSection section)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(section);
+        section.Bind(options);
+    }
+
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.TryAddSingleton<IMemoryScopeAuthorizer, LatticeMemoryScopeAuthorizer>();
+        services.TryAddSingleton<IVectorIndex, SqliteVectorIndex>();
+        services.TryAddSingleton<IMemoryGraph, InMemoryZettelGraph>();
+    }
+}
