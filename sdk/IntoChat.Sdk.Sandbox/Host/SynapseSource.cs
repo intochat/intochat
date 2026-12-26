@@ -1,4 +1,5 @@
-namespace IntoChat.Units;
+using IntoChat.Sdk.Sandbox.Install;
+namespace IntoChat.Sdk.Sandbox.Host;
 
 public sealed record SynapseSource(
     string SourceKey,

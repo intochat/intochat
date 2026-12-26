@@ -1,4 +1,5 @@
-using static IntoChat.UI.Kit;
+using IntoChat.Sdk.UI;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;
 
@@ -20,7 +21,7 @@ internal sealed class DataSection : ISettingsSection
                 Control: _ => Kit.Button("Resolve", new SettingsNavigate("files", "", "conflict"), ButtonVariant.Soft, "git-compare", "files:conflict-sheet", small: true)),
         };
         rows.InsertRange(2, active.Select(c => new SettingsRowModel($"files:mount:{c.Key}", HumanizeMountLabel(c.Key),
-            Control: _ => StatusPill(c.Status == IntoChat.Capabilities.Connections.ConnectionStatus.Connected ? StatusKind.Done : StatusKind.Idle, c.Status.ToString()))));
+            Control: _ => StatusPill(c.Status == IntoChat.Sdk.Connectors.Connections.ConnectionStatus.Connected ? StatusKind.Done : StatusKind.Idle, c.Status.ToString()))));
 
         var summary = new SettingsCustomField(_ => Grid(
             2,

@@ -1,8 +1,10 @@
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Invocation;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.Invocation;
+namespace IntoChat.Sdk.Identity.Relay;
 
 public sealed record RemoteViaProvenance(
     NeuronId Via,

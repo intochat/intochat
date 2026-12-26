@@ -1,6 +1,9 @@
-using IntoChat.AI.Inference;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Inference;
 
-namespace IntoChat.AI.Models;
+namespace IntoChat.Sdk.AI.Models;
 
 public interface IModelInference
 {

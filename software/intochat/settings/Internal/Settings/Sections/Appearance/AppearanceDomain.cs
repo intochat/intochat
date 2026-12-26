@@ -1,4 +1,6 @@
+using IntoChat.Sdk.Settings;
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Apps.Settings.Fields;
 
 namespace IntoChat.Apps.Settings.Sections;

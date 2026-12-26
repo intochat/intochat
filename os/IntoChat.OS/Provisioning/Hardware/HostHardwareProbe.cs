@@ -1,3 +1,4 @@
+using IntoChat.Sdk.AI;
 using System.Runtime.InteropServices;
 using IntoChat.Host.Devices;
 

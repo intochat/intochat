@@ -1,10 +1,18 @@
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
+using Orleans.Concurrency;
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Apps.Scripts
+namespace IntoChat.Sdk.Sandbox
 {
     [JsonConverter(typeof(JsonStringEnumConverter<BehaviorMountStatus>))]
     [GenerateSerializer, Alias("behavior.mount-status")]
@@ -82,23 +90,23 @@ namespace IntoChat.Behaviors
     [NeuronAlias("workspace.skill"), DefaultNeuronType("workspace.skill")]
     public interface ISkill
     {
-        [Orleans.Concurrency.ReadOnly]
+        [ReadOnly]
         [Description("Read the live C# behavior script source, Gherkin .feature BDD test, version, and mounted status of a skill (pass skill id as key, e.g. 'ino/ino-router' or 'greeting-responder').")]
         Task<SkillSnapshot> Read(CancellationToken ct = default);
 
-        [Orleans.Concurrency.AlwaysInterleave]
+        [AlwaysInterleave]
         [Description("Update or create a live C# reactive skill: compiles CSharpSource, runs optional Gherkin FeatureText in-memory on TestOS, and hot-mounts when verified and consented (or stages PendingRevision if new contract consent is needed).")]
         Task<SkillEvolutionOutcome> Evolve(SkillEvolutionRequest request, CancellationToken ct = default);
 
-        [Orleans.Concurrency.AlwaysInterleave, PersonOnly]
+        [AlwaysInterleave, PersonOnly]
         [Description("Owner-only: approve and hot-mount a staged pending skill revision.")]
         Task<SkillEvolutionOutcome> ApprovePending(CancellationToken ct = default);
 
-        [Orleans.Concurrency.AlwaysInterleave, PersonOnly]
+        [AlwaysInterleave, PersonOnly]
         [Description("Owner-only: unmount this skill from ISoftwareHost.")]
         Task<bool> Unmount(CancellationToken ct = default);
 
-        [Orleans.Concurrency.AlwaysInterleave, PersonOnly]
+        [AlwaysInterleave, PersonOnly]
         Task<SkillSnapshot> SyncInstalled(SkillInstalledSeed seed, CancellationToken ct = default);
     }
 

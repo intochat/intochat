@@ -12,6 +12,7 @@ using IntoChat.Testing;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Release.Hosting;
 using IntoChat.Boot.Contracts;
+using IntoChat.Sdk.Cloud.Boot;
 using IntoChat.Host.Configuration;
 using IntoChat.Tests.Support;
 using Microsoft.AspNetCore.Builder;

@@ -1,7 +1,12 @@
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
+using Orleans.Concurrency;
+using Orleans;
 using System.ComponentModel;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Mesh;
+namespace IntoChat.Sdk.Cloud.Mesh;
 
 [GenerateSerializer]
 public sealed record MeshPeerTarget(
@@ -45,12 +50,12 @@ public sealed record MeshPeerRevoked(string PeerId, long NewRevocationEpoch) : S
 
 [NeuronAlias("mesh"), DefaultNeuronType(ModuleId), DefaultNeuronKey(DefaultKey)]
 [Description("Zero-trust peer-to-peer Mesh device pairing, trust pinning, and capability revocation epochs.")]
-public interface IMesh : Orleans.IGrainWithStringKey
+public interface IMesh : IGrainWithStringKey
 {
     const string ModuleId = "mesh";
     const string DefaultKey = "mesh";
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     Task<MeshStatusSnapshot> Status();
 
     Task<MeshStatusSnapshot> RegisterPeer(MeshPeerTarget peer);
@@ -61,7 +66,7 @@ public interface IMesh : Orleans.IGrainWithStringKey
 
     Task<MeshStatusSnapshot> AppendDelta(DeltaEnvelope envelope);
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     Task<DeltaEnvelope[]> PullDeltas(long afterSequence, int maxCount = 256);
 
     Task<MeshReplicationReport> ReplicateDeltas(DeltaEnvelope[] envelopes);

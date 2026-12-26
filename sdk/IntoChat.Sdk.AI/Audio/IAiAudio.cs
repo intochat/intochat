@@ -1,7 +1,12 @@
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 using Orleans.Concurrency;
 
-namespace IntoChat.Sdk.AI;
+namespace IntoChat.Sdk.AI.Audio;
 
 [GenerateSerializer, Immutable, Alias("os.ai.audio-transcription")]
 public sealed record AudioTranscription(

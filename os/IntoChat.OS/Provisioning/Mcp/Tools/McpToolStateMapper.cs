@@ -1,6 +1,9 @@
 using System.Text.Json;
 using IntoChat.Capabilities.Connections;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Tools;
+using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Mcp;

@@ -1,4 +1,4 @@
-namespace IntoChat.Capabilities.Connections;
+namespace IntoChat.Sdk.Connectors.Connections;
 
 public static class ConnectionsConfiguration
 {

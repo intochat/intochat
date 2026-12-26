@@ -1,4 +1,7 @@
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Host.Modules;

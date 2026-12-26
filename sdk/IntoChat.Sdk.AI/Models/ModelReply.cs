@@ -1,10 +1,13 @@
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Schema;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.AI.Inference;
+using IntoChat.Sdk.AI.Inference;
 
-namespace IntoChat.AI.Models;
+namespace IntoChat.Sdk.AI.Models;
 
 public static class ModelReply
 {

@@ -1,4 +1,5 @@
-using AppRef = IntoChat.Host.Primitives.AppRef;
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
+using AppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.UI.Protocol.Workspace;
 

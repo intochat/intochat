@@ -6,6 +6,8 @@ using System.Text;
 using DigitalBrain;
 using DigitalBrain.Engine;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Kernel.Platform.Proto;
 
 namespace IntoChat.Client;

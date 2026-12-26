@@ -1,10 +1,24 @@
-using IntoChat.UI;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Text.Json.Serialization;
 using IntoChat.Invocation;
-using IntoChat.Units;
-using IntoChat.Apps.Scripts;
-using IntoChat.Apps.Social;
-using IntoChat.UI.Protocol;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.UI.Host.Protocol;
+using IntoChat.Sdk.UI.Host.Protocol.Shared;
+using IntoChat.Sdk.UI.Protocol;
+using IntoChat.Sdk.UI.Host.Protocol.WebBrowser;
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using IntoChat.UI.Protocol.WebBrowser;
 using IntoChat.UI.Protocol.Workspace;
 
@@ -31,9 +45,6 @@ namespace IntoChat.Apps;
 [JsonSerializable(typeof(AppsEndpoints.UpdateBody))]
 [JsonSerializable(typeof(PortableBrainSnapshot))]
 [JsonSerializable(typeof(BehaviorScriptManifest))]
-[JsonSerializable(typeof(PostPage))]
-[JsonSerializable(typeof(SocialPost))]
-[JsonSerializable(typeof(SocialPost[]))]
 [JsonSerializable(typeof(Dictionary<string, bool>), TypeInfoPropertyName = "DictionaryStringBoolean")]
 [JsonSerializable(typeof(FriendsRecord))]
 [JsonSerializable(typeof(PendingFriendCode))]
@@ -59,7 +70,7 @@ namespace IntoChat.Apps;
 [JsonSerializable(typeof(EnclaveAttestationProofWire))]
 [JsonSerializable(typeof(ComputeSummaryResponse))]
 [JsonSerializable(typeof(PublishedView))]
-[JsonSerializable(typeof(IntoChat.UI.View))]
+[JsonSerializable(typeof(IntoChat.Sdk.UI.View))]
 [JsonSerializable(typeof(WebBrowserView))]
 [JsonSerializable(typeof(WorkspaceCommandRequest))]
 [JsonSerializable(typeof(WorkspaceState))]

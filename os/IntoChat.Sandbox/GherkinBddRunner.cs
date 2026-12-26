@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Sandbox.Wire;
 
 namespace IntoChat.Sandbox;
 

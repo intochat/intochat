@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox;
 namespace IntoChat.Apps.Scripts;
 
 [GenerateSerializer, Alias("scripts.persisted-cursor")]

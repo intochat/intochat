@@ -1,9 +1,14 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities;
-using IntoChat.Capabilities.Connections.Broker;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Capabilities.Secrets;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Capabilities.Storage;
+using IntoChat.Sdk.Storage;
 using IntoChat.Host.Modules;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -200,7 +205,7 @@ public static class HostCapabilityHosting
         public Task<bool> IsRegistered(string principalId, CancellationToken cancellationToken) => throw Denied();
         public Task<BrainProvision> RegisterPrincipal(string principalId, string displayName, CancellationToken cancellationToken) => throw Denied();
         public Task<BrainProvision?> CompleteRegistration(string principalId, CancellationToken cancellationToken) => throw Denied();
-        public Task<IReadOnlyList<IntoChat.Capabilities.Identity.BrainEntry>> BrainsOf(string principalId, CancellationToken cancellationToken) => throw Denied();
+        public Task<IReadOnlyList<IntoChat.Sdk.Identity.BrainEntry>> BrainsOf(string principalId, CancellationToken cancellationToken) => throw Denied();
         public Task<BrainKind> KindOf(string brainScopeId, CancellationToken cancellationToken) => throw Denied();
         public Task<bool> BrainExists(string brainScopeId, CancellationToken cancellationToken) => throw Denied();
         public Task<Member?> Membership(string brainScopeId, string principalId, CancellationToken cancellationToken) => throw Denied();

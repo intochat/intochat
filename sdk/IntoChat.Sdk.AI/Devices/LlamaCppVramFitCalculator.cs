@@ -1,7 +1,10 @@
 using System.Globalization;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 
-namespace IntoChat.Devices.Runtimes.LlamaCpp;
+namespace IntoChat.Sdk.AI.Devices;
 
 public sealed record LlamaCppVramFitVerdict(
     ModelId ModelId,

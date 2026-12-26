@@ -1,4 +1,4 @@
-namespace IntoChat.Host.Runtime;
+namespace IntoChat.Sdk.Identity.Access;
 
 public interface IHostNeuronTypeResolver
 {

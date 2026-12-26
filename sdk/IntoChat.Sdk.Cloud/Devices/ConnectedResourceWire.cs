@@ -1,4 +1,6 @@
-namespace IntoChat.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
+namespace IntoChat.Sdk.Cloud.Devices;
 
 [GenerateSerializer, Alias("devices.compute.pc-resource-request")]
 public sealed record PcResourceRequest(

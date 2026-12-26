@@ -1,6 +1,8 @@
+using IntoChat.Host.Kernel;
 using IntoChat.Kernel;
+using IntoChat.Sdk.Identity.Access;
 
-namespace IntoChat.Host.Kernel;
+namespace IntoChat.Sdk.Orleans.Runtime;
 
 public interface IKernel : IBrainObserver
 {

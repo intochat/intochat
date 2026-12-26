@@ -1,7 +1,14 @@
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.WebView;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.UI;
+namespace IntoChat.Sdk.UI.Models;
 
 [JsonConverter(typeof(JsonStringEnumConverter<FormFieldKind>))]
 public enum FormFieldKind

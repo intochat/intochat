@@ -1,7 +1,7 @@
-using IntoChat.AI.Memory;
-using IntoChat.Capabilities;
-using IntoChat.Memory.Internal;
 using IntoChat.Sdk.Memory;
+using IntoChat.Capabilities;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Memory.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

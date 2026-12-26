@@ -1,6 +1,17 @@
+using IntoChat.Sdk.UI.Rules;
 using System.Reflection;
 using IntoChat.Contracts;
-using IntoChat.UI;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using Orleans.Runtime;
 
 namespace IntoChat.Apps;

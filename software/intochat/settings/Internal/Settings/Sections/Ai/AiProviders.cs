@@ -1,7 +1,11 @@
 using System.Globalization;
-using IntoChat.Host.Visuals;
-using IntoChat.AI.Models;
-using IntoChat.Devices;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
 
 namespace IntoChat.Apps.Settings.Sections;
 

@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Provisioning.Software;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.AI;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;

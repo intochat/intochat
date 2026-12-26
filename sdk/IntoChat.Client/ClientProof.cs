@@ -1,4 +1,4 @@
-using IntoChat.Boot.Contracts;
+using IntoChat.Sdk.Cloud.Boot;
 
 namespace IntoChat.Client;
 

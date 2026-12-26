@@ -1,6 +1,8 @@
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Invocation;
 using System.Security.Cryptography;
 
-namespace IntoChat.Invocation;
+namespace IntoChat.Sdk.Identity.Relay;
 
 public sealed class BrainKeyPair : IDisposable
 {

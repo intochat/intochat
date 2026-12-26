@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IntoChatOSSoftware>true</IntoChatOSSoftware>
+    <AssemblyName>IntoChat.Settings</AssemblyName>
+    <RootNamespace>IntoChat.Settings</RootNamespace>
+    <PackageId>IntoChat.Settings</PackageId>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="IntoChat.Neurons" />
+    <Using Include="IntoChat.Software" />
+    <Using Include="IntoChat.Sdk.Cloud" />
+    <Using Include="IntoChat.Sdk.UI.Views" />
+    <Using Include="System.Text.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.AI/IntoChat.Sdk.AI.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Secrets/IntoChat.Sdk.Secrets.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Cloud/IntoChat.Sdk.Cloud.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

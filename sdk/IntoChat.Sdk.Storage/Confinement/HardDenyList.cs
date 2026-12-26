@@ -1,4 +1,4 @@
-namespace IntoChat.Capabilities.Storage.Confinement;
+namespace IntoChat.Sdk.Storage.Confinement;
 
 public static class HardDenyList
 {

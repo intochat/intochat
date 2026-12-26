@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Settings;
 using IntoChat.Apps.Settings.Sections;
 
 namespace IntoChat.Apps.Settings;

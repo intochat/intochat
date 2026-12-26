@@ -1,7 +1,10 @@
 using System.Text.Json.Serialization;
-using IntoChat.Devices;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
 
-namespace IntoChat.Apps.DevBox;
+namespace IntoChat.Sdk.Cloud.DevBox;
 
 [JsonSerializable(typeof(DevBoxPlacementKind))]
 [JsonSerializable(typeof(DevBoxLifecycleState))]

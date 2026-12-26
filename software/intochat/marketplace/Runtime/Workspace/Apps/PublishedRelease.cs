@@ -1,3 +1,5 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Text.RegularExpressions;
 
 namespace IntoChat.Apps;

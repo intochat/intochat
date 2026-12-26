@@ -1,16 +1,20 @@
+using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.Runtime.CompilerServices;
-using IntoChat.AI.Agents.Tools;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.Tools.Agents;
+using IntoChat.Sdk.Tools.Agents.Tools;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.Assistant.Internal;
 using IntoChat.Assistant.Internal.Providers;
-using IntoChat.Assistant.Work;
-using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Tools.Work;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
 using IntoChat.Testing;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using ModelRole = IntoChat.Sdk.AI.ModelRole;
 
 namespace IntoChat.Assistant.Specs;
 

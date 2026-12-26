@@ -1,4 +1,4 @@
-namespace IntoChat.Sandbox;
+namespace IntoChat.Sdk.Sandbox;
 
 /// <summary>
 /// Fail-closed loop circuit breaker for recursive sandbox script dispatches and signal emissions.

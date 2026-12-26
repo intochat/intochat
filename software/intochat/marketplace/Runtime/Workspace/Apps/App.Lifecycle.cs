@@ -1,6 +1,9 @@
-using IntoChat.Confirmation;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Tools.Confirmation;
 using IntoChat.Apps.Rules;
-using IntoChat.Units;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.UI.Synapses;
 
 namespace IntoChat.Apps;
 

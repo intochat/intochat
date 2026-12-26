@@ -2,9 +2,11 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Invocation;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.Sandbox.Wire;
 
 namespace IntoChat.Kernel.Sandbox;
 
@@ -64,7 +66,7 @@ internal static partial class SandboxEdgeEndpoints
         }
 
         var caller = await CreateEdgeCallerAsync(identity, services).ConfigureAwait(false);
-        var edge = services.GetService<IntoChat.Access.CallerAuthority>();
+        var edge = services.GetService<IntoChat.Sdk.Identity.Access.CallerAuthority>();
         using var scope = edge is not null && caller is not null ? edge.Enter(caller) : null;
         var rawStream = InvokePreparedContract(identity, request, contract, arranged, services, ct);
         if (rawStream is null)

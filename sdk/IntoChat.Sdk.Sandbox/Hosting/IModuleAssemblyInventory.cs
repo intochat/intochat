@@ -1,7 +1,10 @@
+using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Tools;
 using System.Reflection;
-using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Identity.Http;
 
-namespace IntoChat.Software;
+namespace IntoChat.Sdk.Sandbox.Hosting;
 
 public interface IModuleAssemblyInventory : IContractAssemblySource
 {

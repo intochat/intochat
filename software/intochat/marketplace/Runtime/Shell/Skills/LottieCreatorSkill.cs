@@ -1,6 +1,7 @@
+using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Text;
-using IntoChat.Graph;
-using IntoChat.AI.Resonance;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Resonance;
 
 namespace IntoChat.Apps.Skills;
 

@@ -1,4 +1,4 @@
-namespace IntoChat.Sdk;
+namespace IntoChat.Sdk.Storage;
 
 public enum FolderAccess
 {

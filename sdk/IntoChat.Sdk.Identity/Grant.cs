@@ -1,8 +1,9 @@
+using IntoChat.Sdk.Identity.Access;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Capabilities.Identity;
+namespace IntoChat.Sdk.Identity;
 
 public sealed record Grant
 {

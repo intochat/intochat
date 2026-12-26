@@ -1,14 +1,18 @@
+using IntoChat.Sdk.UI.Protocol;
+using Orleans.Concurrency;
 using System.Text.Json.Serialization;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.UI.Protocol.WebBrowser;
+namespace IntoChat.Sdk.UI.Host.Protocol.WebBrowser;
 
 [NeuronAlias("webbrowser"), DefaultNeuronType(UIVocabulary.WebBrowserType)]
 public interface IWebBrowser
 {
     Task Navigate(string uri, string? title = null);
     Task Configure(string playwrightKey);
-    [Orleans.Concurrency.ReadOnly] Task<WebBrowserView> Read();
+    [ReadOnly] Task<WebBrowserView> Read();
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<BrowserConnection>))]

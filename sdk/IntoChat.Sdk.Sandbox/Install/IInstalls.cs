@@ -1,6 +1,12 @@
+using Orleans.Concurrency;
+using IntoChat.Sdk.Sandbox.Host;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Units;
+namespace IntoChat.Sdk.Sandbox.Install;
 
 public enum InstallStatus
 {
@@ -35,7 +41,7 @@ public interface IInstalls
 {
     Task<InstallOutcome> Install(InstallRequest request, CancellationToken ct);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<string?> Validate(InstallRequest request, CancellationToken ct);
 
     Task Retire(string alias, CancellationToken ct);
@@ -44,13 +50,13 @@ public interface IInstalls
 
     Task CancelPending(string alias, CancellationToken ct);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<InstallRecord?> Describe(string alias, CancellationToken ct);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<IReadOnlyList<InstallRecord>> List(CancellationToken ct);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<IReadOnlyList<PendingInstall>> Pending(CancellationToken ct);
 
     Task Rewire(string alias, CancellationToken ct = default);

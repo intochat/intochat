@@ -1,7 +1,12 @@
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.Devices;
-using IntoChat.Devices.Link;
-using static IntoChat.UI.Kit;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
+using IntoChat.Sdk.Cloud.Link;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Settings.Sections;
 

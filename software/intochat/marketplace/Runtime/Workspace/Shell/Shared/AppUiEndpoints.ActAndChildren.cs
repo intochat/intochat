@@ -1,13 +1,22 @@
+using IntoChat.Sdk.UI.Protocol;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Access;
-using IntoChat.BrainHost.Runtime;
-using IntoChat.Units;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.UI.Synapses;
 using IntoChat.Host.Kernel;
-using IntoChat.UI.Protocol.Screens;
+using IntoChat.Sdk.Orleans.Runtime;
+using IntoChat.Sdk.UI.Host.Protocol.Screens;
+using IntoChat.Sdk.UI.Host.Views;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Polly;
-using HostAppRef = IntoChat.Host.Primitives.AppRef;
-using HostSafeRelativePath = IntoChat.Host.Primitives.SafeRelativePath;
+using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
+using HostSafeRelativePath = IntoChat.Sdk.Storage.SafeRelativePath;
 
 namespace IntoChat.UI.Protocol;
 

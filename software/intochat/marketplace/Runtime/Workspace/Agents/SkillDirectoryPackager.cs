@@ -1,5 +1,7 @@
+using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Text.Json.Serialization;
-using IntoChat.AI.Resonance;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Resonance;
 using IntoChat.Apps.Agents;
 
 namespace IntoChat.Treg;

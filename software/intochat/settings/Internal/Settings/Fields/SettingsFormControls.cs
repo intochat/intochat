@@ -1,10 +1,19 @@
-using IntoChat.Devices.Runtimes.LlamaCpp;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.AI.Devices;
 using System.Globalization;
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Apps.Settings.Sections;
-using IntoChat.AI.Models;
-using IntoChat.Devices;
-using static IntoChat.UI.Kit;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Settings.Fields;
 

@@ -1,4 +1,4 @@
-﻿namespace IntoChat.Graph;
+namespace IntoChat.Sdk.AI.Knowledge;
 
 public sealed record SpectralDecomposition(
     float[] NormalizedEigenvalues,

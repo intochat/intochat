@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using IntoChat.Mcp;
+using IntoChat.Sdk.Tools;
 using IntoChat.Tools;
 
 namespace IntoChat.Plugins;

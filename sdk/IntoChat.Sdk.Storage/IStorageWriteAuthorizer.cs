@@ -1,4 +1,4 @@
-namespace IntoChat.Capabilities.Storage;
+namespace IntoChat.Sdk.Storage;
 
 public interface IStorageWriteAuthorizer
 {

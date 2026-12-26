@@ -1,6 +1,8 @@
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity.Friends;
 
-namespace IntoChat.Capabilities.Identity;
+namespace IntoChat.Sdk.Identity;
 
 [Internal]
 public interface IServiceAssertionSigner

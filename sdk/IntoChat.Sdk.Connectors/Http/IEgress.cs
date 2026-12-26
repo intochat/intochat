@@ -1,4 +1,4 @@
-namespace IntoChat.Capabilities.Http;
+namespace IntoChat.Sdk.Connectors.Http;
 
 public interface IEgress
 {

@@ -1,5 +1,11 @@
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 
 namespace IntoChat.Kernel.Sandbox;
 
@@ -75,9 +81,9 @@ internal static partial class SandboxEdgeEndpoints
             tokens,
             out identity);
 
-    private static async Task<IntoChat.Access.Caller?> CreateEdgeCallerAsync(VerifiedAppToken identity, IServiceProvider services)
+    private static async Task<IntoChat.Sdk.Identity.Access.Caller?> CreateEdgeCallerAsync(VerifiedAppToken identity, IServiceProvider services)
     {
-        var edge = services.GetService<IntoChat.Access.CallerAuthority>();
+        var edge = services.GetService<IntoChat.Sdk.Identity.Access.CallerAuthority>();
         if (edge is null)
         {
             return null;

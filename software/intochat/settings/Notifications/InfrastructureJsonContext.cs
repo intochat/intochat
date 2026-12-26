@@ -1,7 +1,10 @@
-using System.Text.Json.Serialization;
-using IntoChat.Apps.Settings;
 using IntoChat.Notifications;
-using IntoChat.Sdk;
+using IntoChat.Apps.Settings;
+using System.Text.Json.Serialization;
+using IntoChat.Sdk.Cloud.Mesh;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Settings.Notifications;
+using IntoChat.Sdk.Storage;
 
 namespace IntoChat;
 
@@ -20,5 +23,7 @@ namespace IntoChat;
 [JsonSerializable(typeof(NotificationRequest))]
 [JsonSerializable(typeof(NotificationReceipt))]
 [JsonSerializable(typeof(NotificationItem[]))]
+[JsonSerializable(typeof(IntoChat.Sdk.AI.ModelRole), TypeInfoPropertyName = "AiModelRole")]
+[JsonSerializable(typeof(IntoChat.Sdk.AI.Models.ModelRole), TypeInfoPropertyName = "CatalogModelRole")]
 [JsonSerializable(typeof(SettingsAppState))]
 internal sealed partial class InfrastructureJsonContext : JsonSerializerContext;

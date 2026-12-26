@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace IntoChat.UI.Protocol.Compute;
+namespace IntoChat.Sdk.UI.Host.Protocol.Compute;
 
 public sealed class ComputeQuotaLedger
 {

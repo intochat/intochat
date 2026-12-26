@@ -1,7 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using IntoChat.Client;
-using IntoChat.Apps.Scripts;
+using IntoChat.Sdk.Sandbox;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 

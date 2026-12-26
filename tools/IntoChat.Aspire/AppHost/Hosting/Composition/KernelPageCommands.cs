@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Boot.Contracts;
+using IntoChat.Sdk.Cloud.Boot;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

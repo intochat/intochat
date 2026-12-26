@@ -1,4 +1,5 @@
 using IntoChat.Mcp;
+using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Bridge;

@@ -1,4 +1,6 @@
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Runtime.Relay;

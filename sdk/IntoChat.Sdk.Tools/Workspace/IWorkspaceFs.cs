@@ -1,7 +1,10 @@
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
+using Orleans.Concurrency;
 using System.ComponentModel;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Infrastructure.Workspace;
+namespace IntoChat.Sdk.Tools.Workspace;
 
 [GenerateSerializer, Alias("workspace.fs.read-result")]
 public sealed record WorkspaceFileReadResult(
@@ -52,7 +55,7 @@ public interface IWorkspaceFs
 {
     const string DefaultKey = "local";
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     [Description("Read UTF-8 text lines from a file inside consented roots, or detect binary files with CLI inspection guidance.")]
     Task<WorkspaceFileReadResult> Read(
         string path,
@@ -76,14 +79,14 @@ public interface IWorkspaceFs
         bool replaceAll = false,
         CancellationToken cancellationToken = default);
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     [Description("Find files matching a glob pattern inside consented roots while honoring .gitignore and hard-deny rules.")]
     Task<string[]> Glob(
         string pattern,
         string? root = null,
         CancellationToken cancellationToken = default);
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     [Description("Search file contents by regex pattern inside consented roots using ripgrep with a streaming C# fallback.")]
     Task<WorkspaceGrepResult> Grep(
         string pattern,

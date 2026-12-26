@@ -1,4 +1,8 @@
+using IntoChat.Sdk.Tools.Confirmation;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Host;
 using IntoChat.Neurons;
 
@@ -124,7 +128,7 @@ public sealed class ConfirmationsNeuron(NeuronId id, IServiceProvider services)
     {
         var caller = RequireOwnBrain();
         var ownerHere = caller is { Actor: Actor.Person { Principal.Length: > 0 } p, Conversation: null }
-            && !Capabilities.AppPrincipal.IsApp(p.Principal)
+            && !IntoChat.Sdk.Identity.Access.AppPrincipal.IsApp(p.Principal)
             && !caller.RemoteVerified
             && caller.IsOwnerPresent;
         if (!ownerHere)

@@ -1,7 +1,10 @@
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
+using Orleans.Concurrency;
 using System.ComponentModel;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Infrastructure.Workspace;
+namespace IntoChat.Sdk.Tools.Workspace;
 
 [GenerateSerializer, Alias("os.shell.run-result")]
 public sealed record ShellRunResult(
@@ -31,7 +34,7 @@ public interface IShell
 {
     const string DefaultKey = "local";
 
-    [Orleans.Concurrency.AlwaysInterleave, Orleans.ResponseTimeout("00:05:00")]
+    [AlwaysInterleave, Orleans.ResponseTimeout("00:05:00")]
     [Description("Run a command using pwsh, powershell, cmd, bash, zsh, or direct exec inside consented roots with live PATH refresh.")]
     Task<ShellRunResult> Run(
         string command,
@@ -42,7 +45,7 @@ public interface IShell
         bool background = false,
         CancellationToken cancellationToken = default);
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [ReadOnly, AlwaysInterleave]
     [Description("Locate an executable on the live refreshed PATH and well-known tool directories.")]
     Task<ShellWhichResult> Which(string command, CancellationToken cancellationToken = default);
 }

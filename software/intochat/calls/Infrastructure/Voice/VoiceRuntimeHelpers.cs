@@ -1,5 +1,7 @@
 using IntoChat.Access;
-using IntoChat.Host.Brains;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.AI.Calls;
 using IntoChat.AI.Calls.Domain;
 using IntoChat.AI.Conversations;

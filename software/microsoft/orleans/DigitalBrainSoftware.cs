@@ -1,5 +1,8 @@
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

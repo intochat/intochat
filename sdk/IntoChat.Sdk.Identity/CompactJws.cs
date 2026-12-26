@@ -1,10 +1,11 @@
+using IntoChat.Sdk.Identity.Access;
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
-namespace IntoChat.Capabilities.Identity;
+namespace IntoChat.Sdk.Identity;
 
 internal static class CompactJws
 {

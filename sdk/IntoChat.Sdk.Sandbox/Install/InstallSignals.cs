@@ -1,4 +1,5 @@
-namespace IntoChat.Units;
+using IntoChat.Sdk.Sandbox.Host;
+namespace IntoChat.Sdk.Sandbox.Install;
 
 [Signal("synapse.installed")]
 public sealed record Installed(string Alias, string NeedsHash) : Signal;

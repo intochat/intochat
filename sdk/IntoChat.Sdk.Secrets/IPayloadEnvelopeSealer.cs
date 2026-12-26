@@ -1,4 +1,4 @@
-namespace IntoChat.Host.Custody;
+namespace IntoChat.Sdk.Secrets;
 
 public interface IPayloadEnvelopeSealer
 {

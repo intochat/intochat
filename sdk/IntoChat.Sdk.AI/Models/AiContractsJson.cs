@@ -1,7 +1,10 @@
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
 using System.Text.Json.Serialization;
-using IntoChat.Assistant.Work;
+using IntoChat.Sdk.Tools.Work;
 
-namespace IntoChat.AI.Models;
+namespace IntoChat.Sdk.AI.Models;
 
 [JsonSerializable(typeof(ModelCard))]
 [JsonSerializable(typeof(ModelCard[]))]

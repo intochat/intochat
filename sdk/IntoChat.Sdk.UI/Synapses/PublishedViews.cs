@@ -1,11 +1,17 @@
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.WebView;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Text.Json;
-using IntoChat.Units;
 
-namespace IntoChat.UI;
+namespace IntoChat.Sdk.UI.Synapses;
 
 public static class PublishedViews
 {
-    public static IntoChat.UI.Command CommandAt(this PublishedView view, string key, string? value = null)
+    public static IntoChat.Sdk.UI.UIWirePrimitives.Command CommandAt(this PublishedView view, string key, string? value = null)
     {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);

@@ -1,7 +1,8 @@
-using IntoChat.Capabilities.Storage;
-using IntoChat.Invocation;
-using IntoChat.Operations;
 using IntoChat.Sdk.Storage;
+using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.Storage.Operations;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 

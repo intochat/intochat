@@ -1,4 +1,5 @@
-using IntoChat.Mcp;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Tools;
 
 namespace IntoChat.Treg;
 

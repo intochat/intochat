@@ -1,7 +1,8 @@
 using System.Security.Claims;
-using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 
-namespace IntoChat.Host.Http;
+namespace IntoChat.Sdk.Identity.Http;
 
 public static class SessionPrincipal
 {

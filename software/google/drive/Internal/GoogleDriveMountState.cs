@@ -1,4 +1,4 @@
-using IntoChat.Capabilities.Storage;
+using IntoChat.Sdk.Storage;
 
 namespace IntoChat.GoogleDrive.Internal;
 

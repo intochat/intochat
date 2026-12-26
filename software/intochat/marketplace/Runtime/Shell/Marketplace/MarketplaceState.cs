@@ -1,6 +1,8 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
 using System.Text.Json.Serialization;
-using IntoChat.Graph;
-using IntoChat.Mesh;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.Cloud.Mesh;
 
 namespace IntoChat.Apps.Marketplace;
 

@@ -1,4 +1,6 @@
-namespace IntoChat.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+namespace IntoChat.Sdk.Cloud.Devices.Routing;
 
 public interface IClientCodeSandboxConsent
 {

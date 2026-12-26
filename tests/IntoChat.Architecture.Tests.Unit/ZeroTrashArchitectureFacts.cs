@@ -1,4 +1,3 @@
-using IntoChat.Host.Custody;
 using IntoChat.Software;
 
 namespace IntoChat.Architecture.Tests.Unit;

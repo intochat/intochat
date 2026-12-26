@@ -1,8 +1,10 @@
+using IntoChat.AI.Media;
 using IntoChat.AI.Calls.Application;
 using IntoChat.AI.Calls.Domain;
 using IntoChat.AI.Calls.Infrastructure;
-using IntoChat.AI.Media;
-using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.AI.Media;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

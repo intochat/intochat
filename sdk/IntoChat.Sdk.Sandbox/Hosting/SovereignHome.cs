@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
 using IntoChat.Host.Configuration;
-using IntoChat.Host.Custody;
+using IntoChat.Sdk.Secrets;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.Host.Strategies;
+namespace IntoChat.Sdk.Sandbox.Hosting;
 
 public enum SovereignPersistenceMode
 {

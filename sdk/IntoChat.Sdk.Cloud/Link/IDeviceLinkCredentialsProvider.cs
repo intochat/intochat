@@ -1,4 +1,5 @@
-namespace IntoChat.Devices.Link;
+using IntoChat.Sdk.Cloud.Devices;
+namespace IntoChat.Sdk.Cloud.Link;
 
 public interface IDeviceLinkCredentialsProvider
 {

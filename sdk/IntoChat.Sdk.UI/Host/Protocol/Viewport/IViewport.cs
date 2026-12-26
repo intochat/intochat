@@ -1,13 +1,17 @@
+using Orleans.Concurrency;
+using Orleans;
 using IntoChat.Contracts;
-using IntoChat.UI.Protocol.Workspace;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 
-namespace IntoChat.UI.Protocol.Viewport;
+namespace IntoChat.Sdk.UI.Host.Protocol.Viewport;
 
 [NeuronAlias("viewport"), DefaultNeuronType("viewport")]
-public interface IViewport : Orleans.IGrainWithStringKey
+public interface IViewport : IGrainWithStringKey
 {
     Task Set(WorkspaceViewRef? target, long expectedRevision);
-    [Orleans.Concurrency.ReadOnly] Task<ViewportState> Read();
+    [ReadOnly] Task<ViewportState> Read();
 }
 
 [GenerateSerializer]

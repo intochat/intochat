@@ -2,8 +2,10 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 
-namespace IntoChat.Capabilities.Mesh;
+namespace IntoChat.Sdk.Identity.Mesh;
 
 public static class MeshScopes
 {

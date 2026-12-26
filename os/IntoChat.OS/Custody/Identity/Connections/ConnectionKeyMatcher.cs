@@ -1,4 +1,6 @@
 using IntoChat.Capabilities.Connections;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 
 namespace IntoChat.Identity.Connections;
 
@@ -20,7 +22,7 @@ internal static class ConnectionKeyMatcher
     internal static async Task<string[]> TrackedAsync(
         AuthorityNeurons neurons, string connectionId, string? connectorId = null, string? connectionKey = null, string? scopeOverride = null)
     {
-        var scope = scopeOverride ?? IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
+        var scope = scopeOverride ?? IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId();
         var catalog = await neurons.Connections(scope).Read();
         return FilterTrackedKeys(catalog.Rows.Select(r => r.Key), scope, connectionId, connectorId, connectionKey);
     }

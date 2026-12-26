@@ -1,4 +1,5 @@
-namespace IntoChat.Contracts;
+using IntoChat.Contracts;
+namespace IntoChat.Sdk.Tools;
 
 public sealed record ContractInvocationRequest(
     string BrainId,

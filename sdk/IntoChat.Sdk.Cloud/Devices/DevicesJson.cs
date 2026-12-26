@@ -1,6 +1,11 @@
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Devices;
+namespace IntoChat.Sdk.Cloud.Devices;
 
 [JsonSerializable(typeof(RuntimeId))]
 [JsonSerializable(typeof(InstallProgress))]

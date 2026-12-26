@@ -1,9 +1,10 @@
 using IntoChat.Capabilities.Connections.Catalog;
-using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Connections.Sealing;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host;
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 
 namespace IntoChat.Capabilities.Connections;
 
@@ -40,8 +41,8 @@ public abstract class OsConnectionServiceBase<TState> : OsStateServiceBase<TStat
 
     Task IConnectionLifecycleHost<TState>.CheckRulesAsync(string operation, params Rule[] rules) => Check(operation, rules);
     Task IConnectionLifecycleHost<TState>.RecordAsync(TState next, Signal fact) => Record(next, fact);
-    void IConnectionLifecycleHost<TState>.RequireMember() => IntoChat.Host.Runtime.OrleansCallerAmbient.RequireBrainMember(Address.Brain.Value, $"Only a member of the owning brain can manage connection {Address.ConnectorId}/{Address.ConnectionId}.");
-    void IConnectionLifecycleHost<TState>.RequireNotAppCaller() => IntoChat.Host.Runtime.OrleansCallerAmbient.RequireNotAppCaller("Zero-token auth enforcement: sandbox and app callers cannot export or import raw connection secrets.");
+    void IConnectionLifecycleHost<TState>.RequireMember() => IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.RequireBrainMember(Address.Brain.Value, $"Only a member of the owning brain can manage connection {Address.ConnectorId}/{Address.ConnectionId}.");
+    void IConnectionLifecycleHost<TState>.RequireNotAppCaller() => IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.RequireNotAppCaller("Zero-token auth enforcement: sandbox and app callers cannot export or import raw connection secrets.");
     Task<ConnectionProbeResult> IConnectionLifecycleHost<TState>.ProbeCredentialAsync(Credential credential, CancellationToken ct) => ProbeAsync(credential, ct);
     Task<OAuthGrant> IConnectionLifecycleHost<TState>.AcceptOAuthGrantAsync(OAuthGrant grant) => AcceptGrantAsync(grant);
     Task<OAuthGrant> IConnectionLifecycleHost<TState>.RefreshOAuthGrantAsync(Credential credential, CancellationToken ct) => RefreshAsync(credential, ct);

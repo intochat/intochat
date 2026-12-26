@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using IntoChat.Host.Http;
+using IntoChat.Sdk.Identity.Http;
 
 namespace IntoChat.Tests.Unit.Host;
 

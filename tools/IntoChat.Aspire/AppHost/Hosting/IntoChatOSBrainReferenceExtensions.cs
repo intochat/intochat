@@ -1,7 +1,11 @@
 using Aspire.Hosting.Dotnet;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Tools;
 
 using Microsoft.Extensions.Configuration;
 

@@ -1,4 +1,5 @@
-namespace IntoChat.UI.Protocol.Screens;
+using IntoChat.Sdk.UI.Host.Views;
+namespace IntoChat.Sdk.UI.Host.Protocol.Screens;
 
 public sealed record ScreenTarget(NeuronId ScreenId, string Kind);
 

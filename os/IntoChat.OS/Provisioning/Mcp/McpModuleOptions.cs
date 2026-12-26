@@ -1,5 +1,6 @@
+using IntoChat.Sdk.Tools;
 using System.Text.RegularExpressions;
-using IntoChat.Plugins.ConnectorKit;
+using IntoChat.Sdk.Connectors.Http;
 
 namespace IntoChat.Mcp;
 

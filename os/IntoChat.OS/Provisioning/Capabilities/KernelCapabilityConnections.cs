@@ -1,17 +1,20 @@
 using IntoChat.Capabilities;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Broker;
-using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Capabilities.Storage;
+using IntoChat.Sdk.Storage;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Connections;
 using IntoChat.Identity.Directory;
 using IntoChat.Host.Vault;
+using IntoChat.Sdk.Secrets;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using StorageV1 = IntoChat.Capabilities.Storage.IStorage;
+using StorageV1 = IntoChat.Sdk.Storage.IStorage;
 
 namespace IntoChat.Kernel.Composition.Capabilities;
 
@@ -191,7 +194,7 @@ public sealed class KernelCapabilityConnections(IServiceProvider plain, IService
         return true;
     }
 
-    private IntoChat.Access.CallerAuthority Edge => services.GetRequiredService<IntoChat.Access.CallerAuthority>();
+    private IntoChat.Sdk.Identity.Access.CallerAuthority Edge => services.GetRequiredService<IntoChat.Sdk.Identity.Access.CallerAuthority>();
     private IConnectionRequests Requests(BrainId brain) => SiloNeurons.Get<IConnectionRequests>(plain, IConnectionRequests.Key(brain.Value));
 
     private StorageV1 BindStorage(string key, string connector, string? sandboxBadge = null)

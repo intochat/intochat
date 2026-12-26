@@ -1,6 +1,5 @@
-using IntoChat.Mesh;
 
-namespace IntoChat.Apps.Settings;
+namespace IntoChat.Sdk.Cloud.Mesh;
 
 public enum HostMeshTunnelMode
 {

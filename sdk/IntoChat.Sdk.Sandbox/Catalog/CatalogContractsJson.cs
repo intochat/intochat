@@ -1,18 +1,18 @@
+using IntoChat.Sdk.UI.Host;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.Sandbox.Packages;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.Apps.Scripts;
-using IntoChat.Apps.Social;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Sdk.Sandbox.Catalog;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ProfileState))]
 [JsonSerializable(typeof(ProfilePostItem))]
-[JsonSerializable(typeof(Audience))]
-[JsonSerializable(typeof(PostDraft))]
-[JsonSerializable(typeof(SocialPost))]
-[JsonSerializable(typeof(SocialPost[]))]
-[JsonSerializable(typeof(PostPage))]
 [JsonSerializable(typeof(AppTile))]
 [JsonSerializable(typeof(AppTile[]))]
 [JsonSerializable(typeof(MarketplaceSourceDescriptor))]

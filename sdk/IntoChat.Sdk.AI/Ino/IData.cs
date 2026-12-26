@@ -1,6 +1,9 @@
+using Orleans.Concurrency;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Sdk.AI.Ino;
 
 public sealed record InoDataState(string? ConnectedDatabase, InoCard[] Charts)
 {
@@ -19,6 +22,6 @@ public interface IData
 
     Task<InoToolResult> Chart(string spec);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<InoDataState> Read();
 }

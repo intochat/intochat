@@ -1,4 +1,4 @@
-namespace IntoChat.Host.Http;
+namespace IntoChat.Sdk.Identity.Http;
 
 public sealed class OptionalSessionMetadata
 {

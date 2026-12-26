@@ -1,5 +1,6 @@
-using IntoChat.Graph;
-using IntoChat.AI.Resonance;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Resonance;
 
 namespace IntoChat.Apps.Skills;
 
@@ -53,9 +54,8 @@ internal static class MeetingZettelkastenSkill
     private static string BuildCallAndOnboardingDistillerScript() => """
         using System;
         using DigitalBrain;
-        using IntoChat.Chat;
-        using IntoChat.Graph;
-        using IntoChat.Signals;
+        using IntoChat.Sdk.AI.Agents;
+        using IntoChat.Sdk.Tools;
         using IntoChat.Modules.AI.Resonance;
 
         await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))

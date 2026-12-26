@@ -1,7 +1,10 @@
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 
-namespace IntoChat.AI.Models;
+namespace IntoChat.Sdk.AI.Models;
 
 public static class KnownModels
 {

@@ -1,10 +1,18 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities;
-using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Kernel;
-using IntoChat.Identity.Accounts;
-using IntoChat.UI.Protocol;
+using IntoChat.Sdk.Orleans.Runtime;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host.Protocol;
+using IntoChat.Sdk.UI.Host.Protocol.Shared;
+using IntoChat.Sdk.UI.Protocol;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps;
@@ -36,7 +44,7 @@ internal sealed partial class App
         {
             throw new InvalidOperationException(deployment.Error ?? $"Sandbox failed to deploy '{name}'.");
         }
-        var appRefKey = IntoChat.Host.Primitives.AppRef.Of(new BrainId(BrainId()), name).Key;
+        var appRefKey = IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(new BrainId(BrainId()), name).Key;
         AppSignalDispatchBarrier.RegisterDeployedSignals(
             appRefKey,
             [
@@ -160,7 +168,7 @@ internal sealed partial class App
         var name = Name();
         var isUneditedShipped = BuiltInSoftware.Is(Describe(State, []), name);
         if (hosted is not null && isUneditedShipped && hosted.IsHostLoaded(name)) { return; }
-        if (IntoChat.AI.Agents.Tools.ScreenOperationsCatalog.IsRegisteredScreenType(typeName)) { return; }
+        if (IntoChat.Sdk.Tools.Agents.Tools.ScreenOperationsCatalog.IsRegisteredScreenType(typeName)) { return; }
         if (allowRetiredShipped && isUneditedShipped && hosted is not null && !hosted.IsHostLoaded(name) && !BuiltInSoftware.Roots.Contains(name))
         {
             logger.LogInformation("Skipping restore of retired shipped app {App}; compiled type '{Type}' is no longer hosted.", Key, typeName);
@@ -170,8 +178,8 @@ internal sealed partial class App
     }
 
     private static string CanonicalAppKey(BrainId brain, string name, string fallbackFullKey)
-        => IntoChat.Host.Primitives.AppRef.IsValidName(name)
-            ? IntoChat.Host.Primitives.AppRef.Of(brain, name).Key
+        => IntoChat.Sdk.Sandbox.Primitives.AppRef.IsValidName(name)
+            ? IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(brain, name).Key
             : fallbackFullKey;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ensuring optional app principal")]

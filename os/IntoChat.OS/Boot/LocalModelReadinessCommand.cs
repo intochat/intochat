@@ -18,9 +18,9 @@ public static class LocalModelReadinessCommand
         var jsonMode = args.Any(static a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
         var strictMode = args.Any(static a => string.Equals(a, "--strict", StringComparison.OrdinalIgnoreCase));
 
-        using var http = IntoChat.Capabilities.Http.Egress.OwnedClient(
-            IntoChat.Capabilities.Http.EgressPolicy.LoopbackAllowed,
-            IntoChat.Capabilities.Http.EgressHost.OwnMachine);
+        using var http = IntoChat.Sdk.Connectors.Http.Egress.OwnedClient(
+            IntoChat.Sdk.Connectors.Http.EgressPolicy.LoopbackAllowed,
+            IntoChat.Sdk.Connectors.Http.EgressHost.OwnMachine);
         http.Timeout = TimeSpan.FromMilliseconds(1500);
         var results = new List<(string Name, string Url, bool Ready)>(RuntimeEndpoints.Length);
         foreach (var (name, url) in RuntimeEndpoints)

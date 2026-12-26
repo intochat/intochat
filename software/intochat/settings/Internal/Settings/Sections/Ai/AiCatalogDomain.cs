@@ -1,13 +1,19 @@
-using IntoChat.Capabilities.Connections.Catalog;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
-using IntoChat.AI.Connections;
-using IntoChat.Host.Orleans;
-using IntoChat.Host.Vault;
-using IntoChat.AI.Models;
-using IntoChat.Devices;
-using IntoChat.UI.Protocol.Compute;
+using IntoChat.Sdk.AI.Connections;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Secrets;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
+using IntoChat.Sdk.UI.Host.Protocol.Compute;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;

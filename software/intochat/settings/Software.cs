@@ -1,8 +1,12 @@
-using IntoChat.AI.Agents.Tools;
-using IntoChat.Apps.Settings;
-using IntoChat.Host.Http.Surface;
-using IntoChat.Marketplace.Contracts;
 using IntoChat.Notifications;
+using IntoChat.Apps.Settings;
+using IntoChat.Sdk.Tools.Agents;
+using IntoChat.Sdk.Tools.Agents.Tools;
+using IntoChat.Sdk.Cloud.Mesh;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

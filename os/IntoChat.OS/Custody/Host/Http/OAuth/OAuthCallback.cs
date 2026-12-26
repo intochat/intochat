@@ -1,9 +1,16 @@
 using System.Diagnostics;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Compute;
 using IntoChat.Capabilities.Connections;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Neurons;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

@@ -1,9 +1,11 @@
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using Orleans.Serialization;
 using Orleans.Serialization.Serializers;
 using Orleans.Storage;
 
-namespace IntoChat.Runtime.Hosting;
+namespace IntoChat.Sdk.Orleans.Serialization;
 
 public sealed class HybridOrleansGrainStorageSerializer(
     Serializer orleansSerializer,

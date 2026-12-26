@@ -4,8 +4,11 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Sandbox;
+namespace IntoChat.Sdk.Sandbox;
 
 public static class PeAssemblyVerifier
 {

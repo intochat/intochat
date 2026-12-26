@@ -1,9 +1,10 @@
 using System.ComponentModel;
 using System.Text;
 using IntoChat.Contracts;
-using IntoChat.Operations;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.Storage.Operations;
 
-namespace IntoChat.Capabilities.Storage;
+namespace IntoChat.Sdk.Storage;
 
 [Capability("storage", 1), NeuronAlias("storage")]
 public interface IStorage

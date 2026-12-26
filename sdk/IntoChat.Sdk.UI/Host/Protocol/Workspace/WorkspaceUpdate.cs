@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.UI.Protocol.Workspace;
+namespace IntoChat.Sdk.UI.Host.Protocol.Workspace;
 
 [GenerateSerializer]
 public sealed record WorkspaceViewRef([property: Id(0)] string Id, [property: Id(1)] string App,

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using IntoChat.Browser.Internal;
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

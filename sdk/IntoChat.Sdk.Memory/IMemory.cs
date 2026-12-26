@@ -1,5 +1,5 @@
-using IntoChat.AI.Memory;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.Storage;
 
 namespace IntoChat.Sdk.Memory;

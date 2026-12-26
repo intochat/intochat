@@ -1,4 +1,4 @@
-using IntoChat.Capabilities.Cas;
+using IntoChat.Sdk.Storage.Cas;
 using Microsoft.Extensions.Time.Testing;
 
 namespace IntoChat.Tests.Unit.Storage;

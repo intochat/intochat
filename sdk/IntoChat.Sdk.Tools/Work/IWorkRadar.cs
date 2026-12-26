@@ -1,7 +1,8 @@
+using Orleans.Concurrency;
 using IntoChat.Contracts;
-using IntoChat.Signals;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.AI;
+namespace IntoChat.Sdk.Tools.Work;
 
 [NeuronAlias("ino.work-radar"), DefaultNeuronType("ino.work-radar"), DefaultNeuronKey(DefaultKey)]
 public interface IWorkRadar
@@ -10,9 +11,9 @@ public interface IWorkRadar
 
     Task<WorkUpdated?> ProvideInput(string workId, string action, string? input = null, CancellationToken ct = default);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<WorkUpdated?> Get(string workId, CancellationToken ct = default);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<WorkUpdated[]> List(bool includeRecentTerminal = false, string? owner = null, CancellationToken ct = default);
 }

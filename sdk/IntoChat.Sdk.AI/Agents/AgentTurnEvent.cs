@@ -1,9 +1,12 @@
+using GiTurnReceipt = IntoChat.Sdk.AI.Knowledge.GiTurnReceipt;
 using System.Text.Json.Serialization;
-using IntoChat.AI.Inference;
-using IntoChat.AI.Models;
-using IntoChat.AI.Resonance;
+using IntoChat.Sdk.AI.Inference;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.AI.Resonance;
 
-namespace IntoChat.AI.Agents;
+namespace IntoChat.Sdk.AI.Agents;
 
 public enum AgentFailure { Unknown = 0, NoProvider = 1, ProviderRejectedKey = 2, ProviderUnavailable = 3, ToolFailed = 4, TimedOut = 5 }
 

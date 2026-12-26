@@ -1,5 +1,18 @@
 using IntoChat.Access;
 using IntoChat.Apps;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.AI.Ino;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Catalog;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.Sandbox.Packages;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Diagnostics;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host;
 
 namespace IntoChat.Marketplace;
 
@@ -72,7 +85,7 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, ICallerAmbie
     private static void Require(IIncomingGrainCallContext context, string? owner)
     {
         if (owner is not null
-            && (SourceOf(context.SourceId) is not { } source || source.Type != IntoChat.Host.Primitives.AppGrainType.Name || source.Key != owner))
+            && (SourceOf(context.SourceId) is not { } source || source.Type != IntoChat.Sdk.Sandbox.Primitives.AppGrainType.Name || source.Key != owner))
         { throw new UnauthorizedAccessException("Only the app that owns a Marketplace listing may change it."); }
     }
 

@@ -1,4 +1,7 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Identity.Accounts;
 using IntoChat.Identity.Authority;

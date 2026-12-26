@@ -1,6 +1,8 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Host.Orleans;
-using IntoChat.Invites.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Identity.Codes;

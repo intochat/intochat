@@ -4,9 +4,11 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using QRCoder;
 
-namespace IntoChat.Mesh;
+namespace IntoChat.Sdk.Cloud.Mesh;
 
 public sealed record SovereignPeerCard(
     string BrainId,

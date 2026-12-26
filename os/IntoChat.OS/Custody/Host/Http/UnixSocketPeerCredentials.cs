@@ -1,6 +1,6 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Sdk.Storage.Confinement;
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Connections.Features;
 

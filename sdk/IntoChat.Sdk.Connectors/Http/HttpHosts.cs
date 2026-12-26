@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 
-namespace IntoChat.Capabilities.Http;
+namespace IntoChat.Sdk.Connectors.Http;
 
 public static class HttpHosts
 {

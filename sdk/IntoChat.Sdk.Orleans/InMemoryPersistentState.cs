@@ -1,6 +1,8 @@
+using IntoChat;
+using IntoChat.Sdk.Identity;
 using Orleans.Runtime;
 
-namespace IntoChat;
+namespace IntoChat.Sdk.Orleans;
 
 public sealed class InMemoryPersistentState<TState> : IPersistentState<TState>
     where TState : new()

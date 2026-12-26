@@ -1,4 +1,4 @@
-namespace IntoChat.Host.Storage;
+namespace IntoChat.Sdk.Memory;
 
 public static class ReciprocalRankFusion
 {

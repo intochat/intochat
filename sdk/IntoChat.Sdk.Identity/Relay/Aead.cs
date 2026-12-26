@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.Cryptography;
+namespace IntoChat.Sdk.Identity.Relay;
 
 public static class Aead
 {

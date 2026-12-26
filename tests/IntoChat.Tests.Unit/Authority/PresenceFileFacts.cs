@@ -2,8 +2,10 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Identity.Accounts;
+using IntoChat.Sdk.Identity;
 using Microsoft.Extensions.Configuration;
 using IntoChat.Boot.Contracts;
+using IntoChat.Sdk.Cloud.Boot;
 
 namespace IntoChat.Tests.Unit.Authority;
 

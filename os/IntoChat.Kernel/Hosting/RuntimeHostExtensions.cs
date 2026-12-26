@@ -1,34 +1,58 @@
 using System.IO.Compression;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.BrainHost.Kernel;
-using IntoChat.Capabilities.Cas;
+using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Capabilities.Connections;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Orleans.Serialization;
 using IntoChat.Host.Client;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Secrets;
 using IntoChat.Host.Http;
+using IntoChat.Sdk.Identity.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Kernel;
+using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Host.Machine;
 using IntoChat.Host.Mesh;
 using IntoChat.Host.Modules;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Kernel;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Sandbox;
 using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Kernel.Platform;
 using IntoChat.Kernel.Sandbox;
-using IntoChat.Apps;
-using IntoChat.Apps.Scripts;
+using IntoChat.Sdk.AI.Ino;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Catalog;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.Sandbox.Packages;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Diagnostics;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host;
 using IntoChat.Configuration;
 using IntoChat.Devices;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
 using IntoChat.Identity;
+using IntoChat.Sdk.Identity;
 using IntoChat.Identity.Accounts;
 using IntoChat.Identity.Hosting;
 using IntoChat.OrleansHost;
 using IntoChat.Runtime.Orleans;
 using IntoChat.Runtime.Relay;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Sandbox.Wire;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -95,7 +119,7 @@ public static class RuntimeHostExtensions
         _ = app.MapIntoChatOSModules();
         _ = app.MapIntoChatOSPlatform();
         MapCallsEndpoints(app);
-        _ = app.MapGrpcService<NeuronsGrpcService>().WithMetadata(IntoChat.Capabilities.Identity.GuestSurface.Door.Instance);
+        _ = app.MapGrpcService<NeuronsGrpcService>().WithMetadata(IntoChat.Sdk.Identity.GuestSurface.Door.Instance);
         return app;
     }
 
@@ -121,13 +145,13 @@ public static class RuntimeHostExtensions
     {
         RuntimeProtocol.Register(KernelMcpJsonContext.Default);
         RuntimeProtocol.Register(BrainRelayJsonContext.Default);
-        RuntimeProtocol.Register(IntoChat.Capabilities.Mesh.MeshJsonContext.Default);
+        RuntimeProtocol.Register(IntoChat.Sdk.Storage.Mesh.MeshJsonContext.Default);
         _ = builder.Services.ConfigureHttpJsonOptions(static options =>
         {
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, KernelMcpJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(1, SandboxWireJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(2, SandboxEdgeJsonContext.Default);
-            options.SerializerOptions.TypeInfoResolverChain.Insert(3, IntoChat.Capabilities.Mesh.MeshJsonContext.Default);
+            options.SerializerOptions.TypeInfoResolverChain.Insert(3, IntoChat.Sdk.Storage.Mesh.MeshJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(RuntimeProtocol.Json.TypeInfoResolver!);
         });
     }
@@ -137,16 +161,16 @@ public static class RuntimeHostExtensions
         var inventory = new ModuleInventory(modules);
         _ = builder.Services.AddSingleton(inventory);
         _ = builder.Services.AddSingleton<IContractAssemblySource>(inventory);
-        _ = builder.Services.AddSingleton<IntoChat.Software.IModuleAssemblyInventory>(inventory);
+        _ = builder.Services.AddSingleton<IntoChat.Sdk.Sandbox.Hosting.IModuleAssemblyInventory>(inventory);
         _ = builder.Services.AddSingleton<CompiledTypes>();
         _ = builder.Services.AddSingleton<ICompiledTypes>(static sp => sp.GetRequiredService<CompiledTypes>());
-        IntoChat.Sandbox.PeSurfaceVerifierPort.Verifier = static pe => IntoChat.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(pe);
+        IntoChat.Sdk.Sandbox.PeSurfaceVerifierPort.Verifier = static pe => IntoChat.Sdk.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(pe);
         _ = builder.Services.AddSingleton(new ConnectionNeuronTypes(modules));
-        IntoChat.Capabilities.Http.Egress.AddEgressClient(
+        IntoChat.Sdk.Connectors.Http.Egress.AddEgressClient(
             builder.Services,
             IntoChat.Provisioning.Software.LocalSoftwareWebBundleHost.EgressClientName,
-            IntoChat.Capabilities.Http.EgressPolicy.Public);
-        builder.Services.TryAddSingleton<IntoChat.Provisioning.Software.ISoftwareRegistry, IntoChat.Provisioning.Software.SoftwareRegistry>();
+            IntoChat.Sdk.Connectors.Http.EgressPolicy.Public);
+        builder.Services.TryAddSingleton<IntoChat.Sdk.Sandbox.Hosting.ISoftwareRegistry, IntoChat.Provisioning.Software.SoftwareRegistry>();
         builder.Services.TryAddSingleton<IntoChat.Software.ISoftwareWebBundleHost, IntoChat.Provisioning.Software.LocalSoftwareWebBundleHost>();
         builder.Services.AddKernelSandboxBridge();
         _ = builder.AddKernelCapabilities();
@@ -229,10 +253,10 @@ public static class RuntimeHostExtensions
         builder.Services.TryAddSingleton<IFastCdcInformationStore>(static sp => new FileSystemFastCdcInformationStore(
             Path.Combine(sp.GetRequiredService<IOptions<OsBrainStoreOptions>>().Value.Directory, "cas"),
             sp.GetRequiredService<TimeProvider>()));
-        builder.Services.TryAddSingleton<IntoChat.Capabilities.Mesh.IMeshShardStore>(static sp => new IntoChat.Capabilities.Mesh.FileSystemMeshShardStore(
+        builder.Services.TryAddSingleton<IntoChat.Sdk.Storage.Mesh.IMeshShardStore>(static sp => new IntoChat.Capabilities.Mesh.FileSystemMeshShardStore(
             Path.Combine(sp.GetRequiredService<IOptions<OsBrainStoreOptions>>().Value.Directory, "mesh")));
         builder.Services.TryAddSingleton<IntoChat.Host.Http.Surface.NeuronSurface>();
-        builder.Services.TryAddSingleton<IntoChat.Contracts.ISoftwareContractDispatcher, IntoChat.Host.Http.Surface.NeuronSurfaceContractDispatcher>();
+        builder.Services.TryAddSingleton<IntoChat.Sdk.Tools.ISoftwareContractDispatcher, IntoChat.Host.Http.Surface.NeuronSurfaceContractDispatcher>();
         _ = builder.Services.AddKernelBrainRelayTransport();
         _ = builder.Services.AddHealthChecks().AddCheck<OrleansSiloHealthCheck>("orleans-silo");
     }
@@ -263,7 +287,7 @@ public static class RuntimeHostExtensions
         callsGroup.AddEndpointFilter(static async (context, next) =>
         {
             var http = context.HttpContext;
-            if (http.RequestServices.GetService<IntoChat.Access.ICallerAmbient>()?.Current is not null)
+            if (http.RequestServices.GetService<IntoChat.Sdk.Identity.Access.ICallerAmbient>()?.Current is not null)
             {
                 return await next(context).ConfigureAwait(false);
             }
@@ -276,7 +300,7 @@ public static class RuntimeHostExtensions
                 return await next(context).ConfigureAwait(false);
             }
 
-            var edge = http.RequestServices.GetRequiredService<IntoChat.Access.CallerAuthority>();
+            var edge = http.RequestServices.GetRequiredService<IntoChat.Sdk.Identity.Access.CallerAuthority>();
             using (edge.Enter(caller))
             {
                 return await next(context).ConfigureAwait(false);

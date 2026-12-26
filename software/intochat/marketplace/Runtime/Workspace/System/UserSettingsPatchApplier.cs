@@ -1,4 +1,7 @@
-using IntoChat.AI.Models;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
+using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 
 namespace IntoChat.Apps;
 

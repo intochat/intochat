@@ -1,13 +1,14 @@
+using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.Text;
-using IntoChat.AI.Memory;
-using IntoChat.AI.Models;
-using IntoChat.Capabilities.Storage;
-using IntoChat.Sdk.AI;
 using IntoChat.Sdk.Memory;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
-using ModelRole = IntoChat.Sdk.AI.ModelRole;
 
 namespace IntoChat.Notes.Internal;
 

@@ -1,8 +1,13 @@
+using Orleans;
+using GiTurnReceipt = IntoChat.Sdk.AI.Knowledge.GiTurnReceipt;
 using System.ComponentModel;
 using IntoChat.Contracts;
-using IntoChat.AI.Resonance;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Resonance;
 
-namespace IntoChat.AI.Agents;
+namespace IntoChat.Sdk.AI.Agents;
 
 [GenerateSerializer, Alias("ai.ask-request")]
 public sealed record AgentAskRequest(
@@ -28,15 +33,15 @@ public sealed record AssistantTurnEvent(
 [NeuronAlias("ai.ask"), DefaultNeuronType("ai.ask")]
 public interface IAgentAsk : IGrainWithStringKey
 {
-    [Orleans.ResponseTimeout("00:10:00")]
+    [ResponseTimeout("00:10:00")]
     [Description("Ask an agent one idempotent question (optionally with scoped MCP toolSources) and persist the answer under this neuron key.")]
     Task<string> Ask(string instructions, string question, string? model = null, string[]? toolSources = null);
 
-    [Orleans.ResponseTimeout("00:10:00")]
+    [ResponseTimeout("00:10:00")]
     [Description("Invoke a bounded, capability-scoped agent step from a C# skill or workflow with explicit neuron contracts, memory scope, or structured JSON schema.")]
     Task<AgentAskResult> AskAgent(AgentAskRequest request, CancellationToken ct = default);
 
-    [Orleans.ResponseTimeout("00:10:00")]
+    [ResponseTimeout("00:10:00")]
     [Description("Stream progressive LLM response tokens and tool events back to the caller/UI via Orleans IAsyncEnumerable.")]
     IAsyncEnumerable<AssistantTurnEvent> StreamAsk(AgentAskRequest request, CancellationToken ct = default);
 }

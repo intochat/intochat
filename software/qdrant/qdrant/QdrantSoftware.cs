@@ -1,4 +1,5 @@
 using IntoChat.Capabilities;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Qdrant.Internal;
 using IntoChat.Sdk.Memory;
 using Microsoft.Extensions.Configuration;

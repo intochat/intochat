@@ -1,17 +1,19 @@
+using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using IntoChat.AI.Models;
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Secrets;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
 using OpenAI;
-using ModelRole = IntoChat.Sdk.AI.ModelRole;
 
 namespace IntoChat.Assistant.Internal.Providers;
 

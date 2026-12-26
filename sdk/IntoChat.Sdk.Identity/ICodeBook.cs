@@ -1,6 +1,8 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 
-namespace IntoChat.Invites.Contracts;
+namespace IntoChat.Sdk.Identity;
 
 public enum CodePurpose
 {

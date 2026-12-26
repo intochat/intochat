@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Identity.Keys;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 

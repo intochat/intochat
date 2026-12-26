@@ -1,8 +1,10 @@
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Invocation;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Invocation;
+namespace IntoChat.Sdk.Identity.Relay;
 
 public sealed record RemoteInvocationRequest(
     NeuronId Target,

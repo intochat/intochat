@@ -1,6 +1,7 @@
+using IntoChat.Sdk.Tools.Agents;
 using System.Collections.Concurrent;
 
-namespace IntoChat.AI.Agents.Tools;
+namespace IntoChat.Sdk.Tools.Agents.Tools;
 
 public sealed record OperationSpec(
     string Name,

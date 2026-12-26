@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox.Apps;
 using System.Security.Cryptography;
 using System.Text;
 

@@ -1,9 +1,9 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Kernel.Sandbox;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Sandbox.Wire;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;

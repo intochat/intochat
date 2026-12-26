@@ -1,4 +1,4 @@
-namespace IntoChat.AI.Agents.Signals;
+namespace IntoChat.Sdk.AI.Agents.Signals;
 
 [Signal("ai.turn.settled")]
 public sealed record TurnSettled(string ConversationId, string RunId, string AgentId, string UserText, string Reply) : DigitalBrain.Signal

@@ -1,6 +1,9 @@
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Models;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Sdk.AI;
+namespace IntoChat.Sdk.AI.Knowledge;
 
 [GenerateSerializer, Alias("gi.scorecard.metrics")]
 public sealed record GiScorecardMetrics(
@@ -76,5 +79,5 @@ public static class GiScorecardFormula
 [JsonSerializable(typeof(GiScorecardSnapshot))]
 [JsonSerializable(typeof(GiScorecardMetrics))]
 [JsonSerializable(typeof(GiEpochRecord))]
-[JsonSerializable(typeof(IntoChat.AI.Resonance.PortableKnowledgeGraph))]
+[JsonSerializable(typeof(IntoChat.Sdk.AI.Knowledge.PortableKnowledgeGraph))]
 public sealed partial class GiScorecardJsonContext : JsonSerializerContext;

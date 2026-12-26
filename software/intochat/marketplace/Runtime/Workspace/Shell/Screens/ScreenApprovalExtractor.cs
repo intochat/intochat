@@ -1,5 +1,6 @@
-using IntoChat.Confirmation;
-using IntoChat.Apps.Approvals;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.Tools.Confirmation;
+using IntoChat.Sdk.Tools.Approvals;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.UI.Protocol.Screens;

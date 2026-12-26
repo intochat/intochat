@@ -1,16 +1,26 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using IntoChat.Access;
-using IntoChat.Sdk.AI;
-using IntoChat.AI.Agents;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.Neurons;
-using IntoChat.UI;
-using SenderIdentity = IntoChat.Sdk.AI.SenderIdentity;
-using SenderKind = IntoChat.Sdk.AI.SenderKind;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.WebView;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using SenderIdentity = IntoChat.Sdk.AI.Agents.SenderIdentity;
+using SenderKind = IntoChat.Sdk.AI.Agents.SenderKind;
 
-namespace IntoChat.Chat;
+namespace IntoChat.Sdk.AI.Agents;
 
 public static partial class SharedRoomAgentPolicy
 {

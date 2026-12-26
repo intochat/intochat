@@ -1,5 +1,12 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 
 namespace IntoChat.Tests.Unit.Sandbox;
 
@@ -10,26 +17,26 @@ public sealed class AuthorityMetadataParityFacts
 {
     public static TheoryData<Type> AttributedAuthorityContracts => new()
     {
-        typeof(IntoChat.Confirmation.IConfirmations),
-        typeof(IntoChat.Capabilities.Identity.IIdentity),
-        typeof(IntoChat.Capabilities.Identity.IGrants),
-        typeof(IntoChat.Capabilities.Identity.ISessions),
+        typeof(IntoChat.Sdk.Tools.Confirmation.IConfirmations),
+        typeof(IntoChat.Sdk.Identity.IIdentity),
+        typeof(IntoChat.Sdk.Identity.IGrants),
+        typeof(IntoChat.Sdk.Identity.ISessions),
         typeof(IntoChat.Capabilities.Identity.IIdentityProvider),
         typeof(IntoChat.Capabilities.Identity.IIdentityDirectoryPort),
         typeof(IntoChat.Capabilities.Identity.IIdentitySessionPort),
         typeof(IntoChat.Capabilities.Secrets.ISecretRedactor),
         typeof(IntoChat.Capabilities.Secrets.ISecretValueSource),
-        typeof(IntoChat.Capabilities.Secrets.ISecretVaultPort),
-        typeof(IntoChat.Capabilities.Connections.Sealing.ISecretSealer),
-        typeof(IntoChat.Capabilities.Identity.IBrainBirths),
-        typeof(IntoChat.Capabilities.Identity.IIdentityClient),
-        typeof(IntoChat.Capabilities.Identity.IServiceAssertions),
-        typeof(IntoChat.Capabilities.Identity.IServiceAssertionSigner),
-        typeof(IntoChat.Capabilities.Connections.IConnectionSecretBinder),
-        typeof(IntoChat.Host.Vault.IVault),
+        typeof(IntoChat.Sdk.Secrets.ISecretVaultPort),
+        typeof(IntoChat.Sdk.Secrets.ISecretSealer),
+        typeof(IntoChat.Sdk.Identity.IBrainBirths),
+        typeof(IntoChat.Sdk.Identity.IIdentityClient),
+        typeof(IntoChat.Sdk.Identity.IServiceAssertions),
+        typeof(IntoChat.Sdk.Identity.IServiceAssertionSigner),
+        typeof(IntoChat.Sdk.Connectors.Connections.IConnectionSecretBinder),
+        typeof(IntoChat.Sdk.Secrets.IVault),
         typeof(IntoChat.Identity.Codes.ICodeKey),
         typeof(IntoChat.Identity.Codes.ICodeIndex),
-        typeof(IntoChat.Invites.Contracts.ICodeBook),
+        typeof(IntoChat.Sdk.Identity.ICodeBook),
     };
 
     [Theory]
@@ -59,8 +66,8 @@ public sealed class AuthorityMetadataParityFacts
         // Contracts scripts legitimately use stay outside the authority set (Ai.Memory is script-facing via ai.memory).
         Type[] ordinary =
         [
-            typeof(IntoChat.AI.Memory.IBrainMemory),
-            typeof(IntoChat.AI.Agents.IAgentAsk),
+            typeof(IntoChat.Sdk.Memory.IBrainMemory),
+            typeof(IntoChat.Sdk.AI.Agents.IAgentAsk),
         ];
 
         foreach (var contract in ordinary)
@@ -72,9 +79,9 @@ public sealed class AuthorityMetadataParityFacts
     [Fact]
     public void MethodLevelInternalOrchestrationOperationsAreFilteredFromTheDescribedContract()
     {
-        var described = ContractCatalog.Describe(typeof(IntoChat.AI.Memory.IBrainMemory));
+        var described = ContractCatalog.Describe(typeof(IntoChat.Sdk.Memory.IBrainMemory));
 
-        Assert.DoesNotContain(described.Methods, static m => m.Name is nameof(IntoChat.AI.Memory.IBrainMemory.AssembleTurnPack) or nameof(IntoChat.AI.Memory.IBrainMemory.RecordSettledTurn));
-        Assert.Contains(described.Methods, static m => m.Name == nameof(IntoChat.AI.Memory.IBrainMemory.SearchMemory));
+        Assert.DoesNotContain(described.Methods, static m => m.Name is nameof(IntoChat.Sdk.Memory.IBrainMemory.AssembleTurnPack) or nameof(IntoChat.Sdk.Memory.IBrainMemory.RecordSettledTurn));
+        Assert.Contains(described.Methods, static m => m.Name == nameof(IntoChat.Sdk.Memory.IBrainMemory.SearchMemory));
     }
 }

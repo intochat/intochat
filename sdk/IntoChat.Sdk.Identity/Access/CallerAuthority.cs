@@ -1,6 +1,9 @@
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Access;
 using System.Diagnostics.CodeAnalysis;
 
-namespace IntoChat.Access;
+namespace IntoChat.Sdk.Identity.Access;
 
 [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Instance authority fluent API.")]
 public sealed class CallerAuthority

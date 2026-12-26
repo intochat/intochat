@@ -1,8 +1,14 @@
 using IntoChat.Access;
-using IntoChat.Apps.Scripts;
-using IntoChat.Capabilities.Mesh;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Contracts;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.Sandbox.Wire;
 using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.Sandbox;

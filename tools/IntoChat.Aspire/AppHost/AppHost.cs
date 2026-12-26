@@ -1,6 +1,7 @@
 using IntoChat.Aspire.Hosting;
 using IntoChat.AppHost;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
 using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);

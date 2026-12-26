@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
-using IntoChat.Units;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.UI.Synapses;
 
 namespace IntoChat.UI.Protocol;
 

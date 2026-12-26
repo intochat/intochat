@@ -1,11 +1,14 @@
+using Orleans.Concurrency;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.UI.Protocol.Compute;
+namespace IntoChat.Sdk.UI.Host.Protocol.Compute;
 
 [NeuronAlias("compute"), DefaultNeuronType("ui.compute")]
 public interface ICompute
 {
-    [Orleans.Concurrency.ReadOnly] Task<ComputeState> Read();
+    [ReadOnly] Task<ComputeState> Read();
     Task<ComputeState> Record(string key, long micros);
 
     Task<ComputeState> SetBudget(long monthlyBudgetMicros);

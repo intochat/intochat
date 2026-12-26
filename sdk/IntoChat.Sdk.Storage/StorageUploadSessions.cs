@@ -1,4 +1,4 @@
-namespace IntoChat.Capabilities.Storage;
+namespace IntoChat.Sdk.Storage;
 
 public sealed class StorageUploadSessions : IStorageUpload, IAsyncDisposable
 {

@@ -1,4 +1,4 @@
-using IntoChat.Sandbox;
+using IntoChat.Sdk.Sandbox;
 using Xunit;
 
 namespace IntoChat.Tests.Unit.Sandbox;

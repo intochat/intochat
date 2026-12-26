@@ -1,5 +1,8 @@
 using IntoChat.Host.Strategies;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Kernel;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Sandbox;
 
 if (args is ["skill", .. var skillArgs])
 {

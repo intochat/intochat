@@ -1,20 +1,39 @@
-using IntoChat.UI;
-using IntoChat.BrainHost.Runtime;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 using IntoChat.Host.Kernel;
+using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Invocation;
-using IntoChat.UI.Protocol;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.UI.Host.Protocol;
+using IntoChat.Sdk.UI.Host.Protocol.Shared;
+using IntoChat.Sdk.UI.Protocol;
+using IntoChat.Sdk.UI.Host.Protocol.Screens;
 using IntoChat.UI.Protocol.Screens;
-using IntoChat.UI.Protocol.Views;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.UI.Views;
 using IntoChat.Rules;
-using IntoChat.Units;
+using IntoChat.Sdk.Sandbox.Rules;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.Host.Primitives.AppRef;
-using HostUnitAlias = IntoChat.Host.Primitives.UnitAlias;
+using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
+using HostUnitAlias = IntoChat.Sdk.Sandbox.Primitives.UnitAlias;
 
 namespace IntoChat.Apps;
 
@@ -30,7 +49,7 @@ internal static partial class AppsEndpoints
             [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons,
             [FromServices] ILoggerFactory loggerFactory,
             CancellationToken ct) => Respond(() => ReadViewAsync(
-                name, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct,
+                name, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct,
                 hosted.FirstOrDefault(), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), loggerFactory.CreateLogger(typeof(AppsEndpoints)))));
 
         apps.MapPost("/{name}/request", (
@@ -57,7 +76,7 @@ internal static partial class AppsEndpoints
     {
         var operation = request?.Operation ?? "ask";
         var input = string.IsNullOrWhiteSpace(request?.Input) ? "{}" : request.Input;
-        var scope = IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId();
+        var scope = IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId();
         var location = $"/brains/{scope}/apps/{name}";
         try
         {

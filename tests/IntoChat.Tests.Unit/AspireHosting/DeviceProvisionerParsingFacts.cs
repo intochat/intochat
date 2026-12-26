@@ -1,4 +1,7 @@
-using IntoChat.UI.Protocol;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host.Protocol;
+using IntoChat.Sdk.UI.Host.Protocol.Shared;
+using IntoChat.Sdk.UI.Protocol;
 using IntoChat.Release.Devices;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;

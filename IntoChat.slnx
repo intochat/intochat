@@ -39,107 +39,107 @@
   </Folder>
   <Folder Name="/software/" />
   <Folder Name="/software/artcraft/">
-    <Project Path="software/artcraft/suite/ArtCraft.Suite.csproj" />
+    <Project Path="software/artcraft/suite/ArtCraft.Software.Suite.csproj" />
   </Folder>
   <Folder Name="/software/browser/">
-    <Project Path="software/intochat/browser/IntoChat.Browser.csproj" />
+    <Project Path="software/intochat/browser/IntoChat.Software.Browser.csproj" />
   </Folder>
   <Folder Name="/software/calculator/">
-    <Project Path="software/intochat/calculator/IntoChat.Calculator.csproj" />
+    <Project Path="software/intochat/calculator/IntoChat.Software.Calculator.csproj" />
   </Folder>
   <Folder Name="/software/calls/">
-    <Project Path="software/intochat/calls/IntoChat.Calls.csproj" />
+    <Project Path="software/intochat/calls/IntoChat.Software.Calls.csproj" />
   </Folder>
   <Folder Name="/software/chat/">
     <Project Path="software/intochat/chat/IntoChat.Software.Chat.csproj" />
   </Folder>
   <Folder Name="/software/files/">
-    <Project Path="software/intochat/files/IntoChat.Files.csproj" />
+    <Project Path="software/intochat/files/IntoChat.Software.Files.csproj" />
   </Folder>
   <Folder Name="/software/notes/">
-    <Project Path="software/intochat/notes/IntoChat.Notes.csproj" />
+    <Project Path="software/intochat/notes/IntoChat.Software.Notes.csproj" />
   </Folder>
   <Folder Name="/software/cloud/">
-    <Project Path="software/intochat/cloud/IntoChat.Cloud.csproj" />
+    <Project Path="software/intochat/cloud/IntoChat.Software.Cloud.csproj" />
   </Folder>
   <Folder Name="/software/data-studio/">
-    <Project Path="software/intochat/data-studio/IntoChat.DataStudio.csproj" />
+    <Project Path="software/intochat/data-studio/IntoChat.Software.DataStudio.csproj" />
   </Folder>
   <Folder Name="/software/gallery/">
-    <Project Path="software/intochat/gallery/IntoChat.Gallery.csproj" />
+    <Project Path="software/intochat/gallery/IntoChat.Software.Gallery.csproj" />
   </Folder>
   <Folder Name="/software/github/">
-    <Project Path="software/github/github/IntoChat.GitHub.csproj" />
+    <Project Path="software/github/github/GitHub.Software.GitHub.csproj" />
   </Folder>
   <Folder Name="/software/google/">
-    <Project Path="software/google/drive/IntoChat.GoogleDrive.csproj" />
-    <Project Path="software/google/gmail/IntoChat.Gmail.csproj" />
+    <Project Path="software/google/drive/Google.Software.Drive.csproj" />
+    <Project Path="software/google/gmail/Google.Software.Gmail.csproj" />
   </Folder>
   <Folder Name="/software/1password/">
-    <Project Path="software/1password/connect/IntoChat.OnePassword.csproj" />
+    <Project Path="software/1password/connect/OnePassword.Software.Connect.csproj" />
   </Folder>
   <Folder Name="/software/vaultwarden/">
-    <Project Path="software/vaultwarden/server/IntoChat.Vaultwarden.csproj" />
+    <Project Path="software/vaultwarden/server/Vaultwarden.Software.Server.csproj" />
   </Folder>
   <Folder Name="/software/salesforce/">
-    <Project Path="software/salesforce/crm/IntoChat.Salesforce.csproj" />
+    <Project Path="software/salesforce/crm/Salesforce.Software.Crm.csproj" />
   </Folder>
   <Folder Name="/software/clickhouse/">
-    <Project Path="software/clickhouse/clickhouse/IntoChat.ClickHouse.csproj" />
+    <Project Path="software/clickhouse/clickhouse/ClickHouse.Software.ClickHouse.csproj" />
   </Folder>
   <Folder Name="/software/hanzhad/">
-    <Project Path="software/hanzhad/devtools/Hanzhad.DevTools.csproj" />
+    <Project Path="software/hanzhad/devtools/Hanzhad.Software.DevTools.csproj" />
   </Folder>
   <Folder Name="/software/assistant/">
-    <Project Path="software/intochat/assistant/IntoChat.Assistant.csproj" />
+    <Project Path="software/intochat/assistant/IntoChat.Software.Assistant.csproj" />
   </Folder>
   <Folder Name="/software/knowledge/">
-    <Project Path="software/intochat/knowledge/IntoChat.Knowledge.csproj" />
+    <Project Path="software/intochat/knowledge/IntoChat.Software.Knowledge.csproj" />
   </Folder>
   <Folder Name="/software/linear/">
-    <Project Path="software/linear/linear/IntoChat.Linear.csproj" />
+    <Project Path="software/linear/linear/Linear.Software.Linear.csproj" />
   </Folder>
   <Folder Name="/software/markdraw/">
-    <Project Path="software/intochat/markdraw/IntoChat.Markdraw.csproj" />
+    <Project Path="software/intochat/markdraw/IntoChat.Software.Markdraw.csproj" />
   </Folder>
   <Folder Name="/software/marketplace/">
-    <Project Path="software/intochat/marketplace/IntoChat.Marketplace.csproj" />
+    <Project Path="software/intochat/marketplace/IntoChat.Software.Marketplace.csproj" />
   </Folder>
   <Folder Name="/software/memory/">
-    <Project Path="software/intochat/memory/IntoChat.Memory.csproj" />
+    <Project Path="software/intochat/memory/IntoChat.Software.Memory.csproj" />
   </Folder>
   <Folder Name="/software/mesh/">
-    <Project Path="software/intochat/mesh/IntoChat.Mesh.csproj" />
+    <Project Path="software/intochat/mesh/IntoChat.Software.Mesh.csproj" />
   </Folder>
   <Folder Name="/software/orleans/">
-    <Project Path="software/microsoft/orleans/IntoChat.Orleans.csproj" />
+    <Project Path="software/microsoft/orleans/Microsoft.Software.Orleans.csproj" />
   </Folder>
   <Folder Name="/software/passenger/">
-    <Project Path="software/zaneris/passenger/Zaneris.Passenger.csproj" />
+    <Project Path="software/zaneris/passenger/Zaneris.Software.Passenger.csproj" />
   </Folder>
   <Folder Name="/software/postgres/">
-    <Project Path="software/postgres/postgres/IntoChat.Postgres.csproj" />
+    <Project Path="software/postgres/postgres/Postgres.Software.Postgres.csproj" />
   </Folder>
   <Folder Name="/software/sqlite/">
-    <Project Path="software/sqlite/sqlite/IntoChat.Sqlite.csproj" />
+    <Project Path="software/sqlite/sqlite/Sqlite.Software.Sqlite.csproj" />
   </Folder>
   <Folder Name="/software/qdrant/">
-    <Project Path="software/qdrant/qdrant/IntoChat.Qdrant.csproj" />
+    <Project Path="software/qdrant/qdrant/Qdrant.Software.Qdrant.csproj" />
   </Folder>
   <Folder Name="/software/relate/">
-    <Project Path="software/relatedb/relate/IntoChat.Relate.csproj" />
+    <Project Path="software/relatedb/relate/RelateDb.Software.Relate.csproj" />
   </Folder>
   <Folder Name="/software/settings/">
-    <Project Path="software/intochat/settings/IntoChat.Settings.csproj" />
+    <Project Path="software/intochat/settings/IntoChat.Software.Settings.csproj" />
   </Folder>
   <Folder Name="/software/spaces/">
-    <Project Path="software/intochat/spaces/IntoChat.Spaces.csproj" />
+    <Project Path="software/intochat/spaces/IntoChat.Software.Spaces.csproj" />
   </Folder>
   <Folder Name="/software/tasks/">
-    <Project Path="software/intochat/tasks/IntoChat.Tasks.csproj" />
+    <Project Path="software/intochat/tasks/IntoChat.Software.Tasks.csproj" />
   </Folder>
   <Folder Name="/software/ui/">
-    <Project Path="software/intochat/ui/IntoChat.UI.Host.csproj" />
+    <Project Path="software/intochat/ui/IntoChat.Software.UI.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/IntoChat.Architecture.Tests.Unit/IntoChat.Architecture.Tests.Unit.csproj" />

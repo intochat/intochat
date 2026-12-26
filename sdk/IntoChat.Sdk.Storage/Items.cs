@@ -1,4 +1,4 @@
-namespace IntoChat.Capabilities.Storage;
+namespace IntoChat.Sdk.Storage;
 
 [GenerateSerializer, Immutable]
 public readonly record struct ItemId([property: Id(0)] string Value)

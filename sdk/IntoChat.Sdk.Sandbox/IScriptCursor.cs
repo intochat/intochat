@@ -1,6 +1,9 @@
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Apps.Scripts;
+namespace IntoChat.Sdk.Sandbox;
 
 [NeuronAlias("script.cursor"), DefaultNeuronType("script.cursor")]
 public interface IScriptCursor

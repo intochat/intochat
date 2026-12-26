@@ -1,11 +1,21 @@
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.WebView;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Reflection;
 using System.Text.Json;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Neurons;
-using IntoChat.Units;
 
-namespace IntoChat.UI;
+namespace IntoChat.Sdk.UI.Screens;
 
 internal sealed record StoredState<TState>(TState? State, PublishedView? View) where TState : class;
 

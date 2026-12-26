@@ -1,4 +1,6 @@
-using IntoChat.UI.Protocol.Views;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Views;
 
 namespace IntoChat.UI.Protocol.Screens;
 

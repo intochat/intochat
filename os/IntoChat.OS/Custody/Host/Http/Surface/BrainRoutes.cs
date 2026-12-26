@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Identity.Http;
 using Microsoft.AspNetCore.Routing;
 
 namespace IntoChat.Host.Http.Surface;

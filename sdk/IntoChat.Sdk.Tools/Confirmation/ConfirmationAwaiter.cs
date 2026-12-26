@@ -1,4 +1,4 @@
-namespace IntoChat.Confirmation;
+namespace IntoChat.Sdk.Tools.Confirmation;
 
 public static class ConfirmationAwaiter
 {

@@ -2,8 +2,12 @@ using System.Text.Json;
 using System.Net;
 using System.Security.Cryptography;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Host.Http;
+using IntoChat.Sdk.Identity.Http;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -15,6 +19,7 @@ using DbIdentity = IntoChat.Capabilities.Identity;
 using IntoChat.Identity.Accounts;
 using IntoChat.Identity.Authority;
 using IntoChat.Boot.Contracts;
+using IntoChat.Sdk.Cloud.Boot;
 
 namespace IntoChat.Tests.Unit.Authority;
 

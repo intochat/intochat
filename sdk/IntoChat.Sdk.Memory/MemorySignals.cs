@@ -1,4 +1,4 @@
-namespace IntoChat.Memory;
+namespace IntoChat.Sdk.Memory;
 
 [Signal("memory.item.upserted")]
 public sealed record MemoryItemUpserted(

@@ -1,9 +1,13 @@
+using IntoChat.AI.Media;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json.Serialization;
 using IntoChat.Access;
-using IntoChat.Capabilities.Storage;
-using IntoChat.AI.Media;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.AI.Media;
 
 namespace IntoChat.AI.Calls.Application;
 

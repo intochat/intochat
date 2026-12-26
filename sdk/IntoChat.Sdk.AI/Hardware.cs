@@ -1,6 +1,11 @@
+using IntoChat;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.UI.Rules;
+using IntoChat.Sdk.UI.Synapses;
 using System.Text.Json.Serialization;
 
-namespace IntoChat;
+namespace IntoChat.Sdk.AI;
 
 [JsonConverter(typeof(JsonStringEnumConverter<Accelerator>))]
 public enum Accelerator

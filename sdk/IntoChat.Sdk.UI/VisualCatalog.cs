@@ -2,7 +2,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace IntoChat.Host.Visuals;
+namespace IntoChat.Sdk.UI;
 
 public readonly record struct VisualDescriptor(string Label, string IconKey, string AccentHex, string Category);
 

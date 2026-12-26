@@ -2,12 +2,16 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
 using Microsoft.Extensions.DependencyInjection;
 using Polly;
 using Polly.Retry;
 
-namespace IntoChat.Capabilities.Http;
+namespace IntoChat.Sdk.Connectors.Http;
 
 public enum HttpResilienceProfile
 {

@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
-using IntoChat.Capabilities.Mesh;
-using IntoChat.Host.Runtime;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
+using IntoChat.Sdk.Identity.Access;
 using IntoChat.Host.Runtime.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Providers;

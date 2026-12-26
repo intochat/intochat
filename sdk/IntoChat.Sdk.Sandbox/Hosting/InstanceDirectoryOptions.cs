@@ -1,4 +1,6 @@
-namespace IntoChat.Host.Kernel;
+using IntoChat.Host.Kernel;
+using IntoChat.Sdk.Orleans.Runtime;
+namespace IntoChat.Sdk.Sandbox.Hosting;
 
 public sealed class InstanceDirectoryOptions
 {

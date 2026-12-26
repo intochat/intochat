@@ -1,4 +1,8 @@
-namespace IntoChat.AI;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
+namespace IntoChat.Sdk.AI.Clients;
 
 public sealed class NoProviderConfiguredException : InvalidOperationException
 {

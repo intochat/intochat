@@ -1,6 +1,6 @@
-using IntoChat.Operations;
+using IntoChat.Sdk.Storage.Operations;
 
-namespace IntoChat.Capabilities.Storage;
+namespace IntoChat.Sdk.Storage;
 
 public delegate Task<StorageMount> StorageOwner(ItemId item, CancellationToken ct);
 

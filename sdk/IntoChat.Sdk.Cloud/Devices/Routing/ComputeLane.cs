@@ -1,7 +1,9 @@
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.Devices.Link;
+using IntoChat.Sdk.Cloud.Link;
 
-namespace IntoChat.Devices;
+namespace IntoChat.Sdk.Cloud.Devices.Routing;
 
 public interface IComputeLaneStream<TRequest, TResponse>
     where TRequest : class where TResponse : class

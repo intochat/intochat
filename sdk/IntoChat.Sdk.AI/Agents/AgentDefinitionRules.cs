@@ -1,7 +1,8 @@
-using IntoChat.Capabilities.Identity;
-using MemoryScope = IntoChat.AI.Memory.MemoryScope;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using MemoryScope = IntoChat.Sdk.Memory.MemoryScope;
 
-namespace IntoChat.AI.Agents;
+namespace IntoChat.Sdk.AI.Agents;
 
 public static class AgentDefinitionRules
 {

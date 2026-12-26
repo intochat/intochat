@@ -1,5 +1,11 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.UI.Host;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Kernel;
+using IntoChat.Sdk.Sandbox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 

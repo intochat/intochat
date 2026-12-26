@@ -1,4 +1,4 @@
-namespace IntoChat.Apps.DevBox;
+namespace IntoChat.Sdk.Cloud.DevBox;
 
 public static class DevBoxKeyCodec
 {

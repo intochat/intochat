@@ -1,7 +1,9 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Software;
 
-namespace IntoChat.Host.Runtime;
+namespace IntoChat.Sdk.Identity.Access;
 
 public sealed class OrleansCallerAmbient : ICallerCarrier
 {

@@ -166,7 +166,7 @@ public sealed class SlotProxyAuthBridge
         var secret = await _vaultResolver(secretKey, ct).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(secret))
         {
-            throw new IntoChat.Capabilities.Secrets.SecretNotConfiguredException(secretKey);
+            throw new IntoChat.Sdk.Secrets.SecretNotConfiguredException(secretKey);
         }
 
         return secret;

@@ -1,4 +1,7 @@
+using IntoChat.Sdk.Settings;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Apps;

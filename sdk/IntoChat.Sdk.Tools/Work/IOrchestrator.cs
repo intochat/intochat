@@ -1,7 +1,8 @@
 using System.ComponentModel;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Assistant.Work;
+namespace IntoChat.Sdk.Tools.Work;
 
 public static class OrchestrationPhases
 {

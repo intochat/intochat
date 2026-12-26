@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace IntoChat.Capabilities.Http;
+namespace IntoChat.Sdk.Connectors.Http;
 
 public enum EgressReach
 {

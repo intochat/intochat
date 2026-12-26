@@ -1,5 +1,5 @@
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.AI.Memory;
+using IntoChat.Sdk.Memory;
 
 namespace IntoChat.Apps.Settings.Sections;
 

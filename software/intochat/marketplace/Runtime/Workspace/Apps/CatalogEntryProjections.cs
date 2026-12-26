@@ -1,3 +1,5 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
 namespace IntoChat.Apps;
 
 internal static class CatalogEntryProjections
@@ -69,8 +71,8 @@ internal static class CatalogEntryProjections
         ArgumentNullException.ThrowIfNull(listing);
         if (listing.Source is AppSource.Brain brain && string.IsNullOrWhiteSpace(brain.AccountId))
         {
-            return string.IsNullOrWhiteSpace(brain.BrainId) ? null : IntoChat.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain.BrainId), listing.Name).Key;
+            return string.IsNullOrWhiteSpace(brain.BrainId) ? null : IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain.BrainId), listing.Name).Key;
         }
-        return listing.Source.Scope() is { } scope ? IntoChat.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), listing.Name).Key : null;
+        return listing.Source.Scope() is { } scope ? IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), listing.Name).Key : null;
     }
 }

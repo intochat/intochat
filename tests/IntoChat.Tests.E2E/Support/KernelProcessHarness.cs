@@ -9,7 +9,9 @@ using System.Text.RegularExpressions;
 using IntoChat.Testing.Orleans;
 using IntoChat.Host.Configuration;
 using IntoChat.Identity.Accounts;
+using IntoChat.Sdk.Identity;
 using IntoChat.Boot.Contracts;
+using IntoChat.Sdk.Cloud.Boot;
 
 namespace IntoChat.Tests.Support;
 

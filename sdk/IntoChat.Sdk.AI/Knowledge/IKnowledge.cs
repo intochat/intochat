@@ -1,9 +1,16 @@
+using ReadOnlyAttribute = Orleans.Concurrency.ReadOnlyAttribute;
+using Orleans.Concurrency;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Models;
 using System.ComponentModel;
-using IntoChat.AI.Resonance;
+using IntoChat.Sdk.AI.Resonance;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 using OrleansReadOnly = Orleans.Concurrency.ReadOnlyAttribute;
 
-namespace IntoChat.Sdk.AI;
+namespace IntoChat.Sdk.AI.Knowledge;
 
 [Signal("knowledge.pack.mounted")]
 public sealed record KnowledgePackMounted(

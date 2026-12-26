@@ -1,8 +1,7 @@
 using IntoChat.Access;
-using IntoChat.Capabilities.Secrets;
 using IntoChat.Contracts;
 
-namespace IntoChat.Host.Vault;
+namespace IntoChat.Sdk.Secrets;
 
 [Internal, NeuronAlias(IVault.Type), DefaultNeuronType(IVault.Type)]
 public interface IVault

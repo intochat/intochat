@@ -1,4 +1,4 @@
-using IntoChat.Devices.Voice;
+using IntoChat.Sdk.AI.Devices.Voice;
 using LiveKit.Rtc;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;

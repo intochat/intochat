@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 
-namespace IntoChat.Capabilities.Mesh;
+namespace IntoChat.Sdk.Identity.Mesh;
 
 public static class PinnedPeerCertificateTools
 {

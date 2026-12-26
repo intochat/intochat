@@ -1,6 +1,7 @@
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.AI.Connections;
+using IntoChat.Sdk.AI.Connections;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings;

@@ -1,9 +1,13 @@
+using IntoChat.Sdk.Settings;
 using System.Text.Json.Serialization;
-using IntoChat.Mesh;
+using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.Devices;
-using IntoChat.Devices.Link;
-using IntoChat.Devices.Contracts;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
+using IntoChat.Sdk.Cloud.Link;
+using IntoChat.Sdk.Identity.Devices;
 
 namespace IntoChat.Apps.Settings.Sections;
 

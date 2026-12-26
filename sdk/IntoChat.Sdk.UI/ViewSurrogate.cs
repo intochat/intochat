@@ -1,8 +1,14 @@
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Text.Json;
 using Orleans;
 using Orleans.Serialization.Cloning;
 
-namespace IntoChat.UI;
+namespace IntoChat.Sdk.UI;
 
 [GenerateSerializer, Alias("ui.view")]
 public struct ViewSurrogate

@@ -1,12 +1,23 @@
-using IntoChat.UI;
-using IntoChat.Host.Http;
-using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Sandbox.Packages;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Kernel;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Sandbox;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using HostAppRef = IntoChat.Host.Primitives.AppRef;
+using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.Apps;
 
@@ -50,7 +61,7 @@ internal static partial class AppsEndpoints
             ArgumentNullException.ThrowIfNull(request);
             ArgumentException.ThrowIfNullOrWhiteSpace(request.Signal);
             var payload = string.IsNullOrWhiteSpace(request.PayloadJson) ? "{}" : request.PayloadJson;
-            var result = await bridge.DispatchSignalAsync(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), name, request.Signal, payload, ct).ConfigureAwait(false);
+            var result = await bridge.DispatchSignalAsync(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), name, request.Signal, payload, ct).ConfigureAwait(false);
             return result.Error is { Length: > 0 } ? TypedResults.Conflict(result) : TypedResults.Ok(result);
         }));
     }
@@ -58,7 +69,7 @@ internal static partial class AppsEndpoints
     private static void MapCatalog(IEndpointRouteBuilder apps)
     {
         apps.MapGet("", (INeuronProxies brain, IBrainObserver kernel, [FromServices] MarketplaceView marketplace, CancellationToken ct) => Respond(() => ListCatalogAsync(brain, kernel, marketplace, ct)));
-        apps.MapGet("/manifest", (INeuronProxies brain, IBrainObserver kernel, CancellationToken ct) => Respond(async () => TypedResults.Ok(await BuildManifestAsync(brain, kernel, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct).ConfigureAwait(false))));
+        apps.MapGet("/manifest", (INeuronProxies brain, IBrainObserver kernel, CancellationToken ct) => Respond(async () => TypedResults.Ok(await BuildManifestAsync(brain, kernel, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct).ConfigureAwait(false))));
         apps.MapGet("/{name}", (string name, INeuronProxies brain, CancellationToken ct) => Respond(() => ReadAppViewAsync(name, brain, ct)));
         apps.MapPut("/{name}/settings", (string name, SettingsRequest request, INeuronProxies brain) => Respond(async () => EndpointErrorResults.Json(View(await App(brain, name).Configure(request?.Settings ?? [], request?.Connections ?? [])), WorkspaceJsonContext.Default.AppViewResponse)));
         apps.MapPost("/{name}/rollback", (string name, RollbackRequest request, INeuronProxies brain) => Respond(async () => { ArgumentException.ThrowIfNullOrWhiteSpace(request?.Version); return EndpointErrorResults.Json(View(await App(brain, name).Rollback(request.Version)), WorkspaceJsonContext.Default.AppViewResponse); }));
@@ -72,7 +83,7 @@ internal static partial class AppsEndpoints
     {
         var listings = await marketplace.List(ct).ConfigureAwait(false);
         var items = new List<AppCatalogItemResponse>();
-        foreach (var (name, snapshot) in await InstalledApps.Read(brain, kernel, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), ct).ConfigureAwait(false))
+        foreach (var (name, snapshot) in await InstalledApps.Read(brain, kernel, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), ct).ConfigureAwait(false))
         {
             items.Add(ToCatalogItem(name, snapshot, listings));
         }
@@ -134,9 +145,9 @@ internal static partial class AppsEndpoints
 
     internal static Task<IResult> Respond(Func<Task<IResult>> handler) => EndpointErrorResults.RespondAsync(handler);
 
-    internal static bool IsPerson(IntoChat.Access.Caller? caller) => caller?.Actor is IntoChat.Access.Actor.Person;
+    internal static bool IsPerson(IntoChat.Sdk.Identity.Access.Caller? caller) => caller?.Actor is IntoChat.Sdk.Identity.Access.Actor.Person;
 
-    private static string AppKey(string name) => HostAppRef.Of(new BrainId(IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId()), name).Key;
+    private static string AppKey(string name) => HostAppRef.Of(new BrainId(IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId()), name).Key;
 
     private static IApp App(INeuronProxies brain, string name) => brain.Get<IApp>(AppKey(name));
 }

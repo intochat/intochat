@@ -1,9 +1,13 @@
-using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Host.Http;
+using IntoChat.Sdk.Identity.Http;
 using IntoChat.Provisioning.Mcp;
 using IntoChat.Provisioning.Software;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

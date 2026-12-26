@@ -1,4 +1,4 @@
-namespace IntoChat.Sdk.Wire.Compute;
+namespace IntoChat.Sdk.Cloud.Compute;
 
 public sealed record RtcTokenRequest(string RoomName, string? ParticipantName, int? TtlSeconds = null);
 

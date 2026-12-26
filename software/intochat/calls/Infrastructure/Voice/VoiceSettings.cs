@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Settings;
 using IntoChat.AI.Calls;
 using Microsoft.Extensions.Logging;
 

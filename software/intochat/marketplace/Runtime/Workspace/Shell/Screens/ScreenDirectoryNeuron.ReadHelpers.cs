@@ -1,10 +1,19 @@
+using IntoChat.Sdk.UI.Host.Protocol.Screens;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host.Views;
 using IntoChat.Access;
-using IntoChat.Confirmation;
-using IntoChat.Units;
-using IntoChat.UI.Protocol.Views;
-using IntoChat.UI.Protocol.Workspace;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Tools.Confirmation;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.Views;
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.Host.Primitives.AppRef;
+using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.UI.Protocol.Screens;
 

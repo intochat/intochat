@@ -1,5 +1,8 @@
+using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Apps.Rules;
-using IntoChat.Units;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.UI.Synapses;
 using PresentationCollaborator = IntoChat.Apps.Presentations.AppPresentation;
 
 namespace IntoChat.Apps;
@@ -51,7 +54,7 @@ internal sealed partial class App
         {
             next.Activity = [.. next.Activity.TakeLast(MaxActivity - 1), trimmed];
         }
-        var activity = new Signals.AppActivity(Name(), state!, trimmed);
+        var activity = new IntoChat.Sdk.Sandbox.Signals.AppActivity(Name(), state!, trimmed);
         next.ActivitySequence++;
         next.LastActivity = activity;
         var presentation = PresentationCollaborator.ApplyActivity(next, Key, state!);

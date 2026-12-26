@@ -3,8 +3,10 @@ using System.Reflection;
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.Invocation;
-using IntoChat.Sandbox;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Wire;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IntoChat.Kernel.Sandbox;

@@ -3,9 +3,11 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Host.Http.Surface;
+namespace IntoChat.Sdk.Identity.Http;
 
 public sealed record ValidationIssue(string Field, string Code, string Message);
 

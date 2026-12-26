@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox.Apps;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Marketplace;

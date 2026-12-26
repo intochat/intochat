@@ -1,8 +1,18 @@
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.WebView;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Text.Json;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Kernel;
+using IntoChat.Sdk.Identity.Access;
 
-namespace IntoChat.UI;
+namespace IntoChat.Sdk.UI.Screens;
 
 public static class ScreenCommands
 {

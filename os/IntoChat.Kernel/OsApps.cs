@@ -1,10 +1,17 @@
 using System.Collections.Concurrent;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Neurons;
 using IntoChat.Host.Http;
-using IntoChat.Signals;
-using IntoChat.UI.Protocol;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host.Protocol;
+using IntoChat.Sdk.UI.Host.Protocol.Shared;
+using IntoChat.Sdk.UI.Protocol;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Kernel;

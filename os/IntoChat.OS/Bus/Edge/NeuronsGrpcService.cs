@@ -1,6 +1,11 @@
 using System.Threading.Channels;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using Google.Protobuf;
 using Grpc.Core;
 using IntoChat.Kernel.Platform.Proto;

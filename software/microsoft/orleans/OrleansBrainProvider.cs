@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain.Engine;
-using IntoChat.Host.Brains;
+using IntoChat.Sdk.Identity;
 using IntoChat.Signals.Watch;
 
 namespace IntoChat.Orleans;

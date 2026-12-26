@@ -1,7 +1,9 @@
+using IntoChat.Sdk.Sandbox;
 using System.Collections.Concurrent;
 using IntoChat.Apps.Rules;
-using IntoChat.Apps.Signals;
+using IntoChat.Sdk.Sandbox.Signals;
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps;

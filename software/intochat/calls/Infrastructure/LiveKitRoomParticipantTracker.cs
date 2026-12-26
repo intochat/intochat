@@ -1,8 +1,11 @@
+using IntoChat.AI.Voice;
 using System.Collections.Concurrent;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.AI.Calls.Domain;
-using IntoChat.AI.Voice;
-using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.AI.Voice;
 using LiveKit.Rtc;
 using Microsoft.Extensions.Logging;
 

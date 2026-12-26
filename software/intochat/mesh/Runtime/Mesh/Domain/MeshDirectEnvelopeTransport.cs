@@ -1,6 +1,9 @@
-using IntoChat.Capabilities.Mesh;
+using IntoChat.Sdk.Cloud.Mesh;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Invocation;
-using IntoChat.Relay;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Host.Mesh;
 
 namespace IntoChat.Mesh.Domain;

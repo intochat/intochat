@@ -5,10 +5,13 @@
 #:property PublishAot=false
 using System.Text;
 using DigitalBrain;
-using IntoChat.Chat;
+using IntoChat.Sdk.AI.Agents;
 using IntoChat.Client;
 using IntoChat.Contracts;
-using IntoChat.AI.Agents;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.Data;
 
 // Scrum Master skill: keeps Linear issues and [:BLOCKS] relationships synced into RelateDB (Cypher 25),

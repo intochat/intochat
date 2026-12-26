@@ -1,8 +1,14 @@
+using Orleans.Concurrency;
 using System.Text.Json.Serialization;
 using IntoChat.Contracts;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 
-namespace IntoChat.Devices;
+namespace IntoChat.Sdk.AI.Devices;
 
 [JsonConverter(typeof(JsonStringEnumConverter<Fit>))]
 public enum Fit { Good, Slow, WontFit }
@@ -19,7 +25,7 @@ public sealed record DeviceView(
 public interface IDevice
 {
     static string Key(string brainId, string machineId) => $"{brainId}/devices/{machineId}";
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave] Task<DeviceView> Read();
+    [ReadOnly, AlwaysInterleave] Task<DeviceView> Read();
     Task Use(ModelRole role, ModelId model);
     Task Install(ModelId model);
     Task Pause(ModelId model);

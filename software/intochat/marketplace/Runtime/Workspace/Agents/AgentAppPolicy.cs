@@ -1,4 +1,6 @@
-using IntoChat.AI.Agents;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.AI.Agents;
 
 namespace IntoChat.Apps.Agents;
 
@@ -96,7 +98,7 @@ internal static class AgentAppPolicy
     {
         if (scope != MemoryScope.IsolatedBotScope) { return null; }
         if (string.IsNullOrWhiteSpace(appId)) { throw new InvalidOperationException("IsolatedBotScope requires a specialist appId to root memory at memory/bots/{appId}."); }
-        return AI.Memory.MemoryScope.Agent(appId).ToString();
+        return IntoChat.Sdk.Memory.MemoryScope.Agent(appId).ToString();
     }
 
     private static string NormalizeAppId(string appId)

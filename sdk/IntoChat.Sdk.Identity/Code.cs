@@ -1,9 +1,10 @@
+using IntoChat;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat;
+namespace IntoChat.Sdk.Identity;
 
 [GenerateSerializer, Alias("os.code"), JsonConverter(typeof(CodeJsonConverter))]
 public readonly record struct Code([property: Id(0)] string Value)

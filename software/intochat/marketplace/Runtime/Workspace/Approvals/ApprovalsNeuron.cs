@@ -1,7 +1,15 @@
+using IntoChat.Sdk.Tools.Approvals;
 using IntoChat.Access;
-using IntoChat.Confirmation;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Tools.Confirmation;
 using IntoChat.Invocation;
-using IntoChat.Units;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.UI.Synapses;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Apps.Approvals;

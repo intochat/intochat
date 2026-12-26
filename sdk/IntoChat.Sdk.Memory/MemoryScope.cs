@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace IntoChat.AI.Memory;
+namespace IntoChat.Sdk.Memory;
 
 [GenerateSerializer, Immutable]
 public readonly partial record struct MemoryScope

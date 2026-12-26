@@ -1,15 +1,26 @@
+using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
-using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Host.Kernel;
-using IntoChat.Host.Primitives;
+using IntoChat.Sdk.Orleans.Runtime;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Sandbox.Primitives;
+using IntoChat.Sdk.Storage;
 using IntoChat.Marketplace;
 using IntoChat.Apps.Rules;
-using IntoChat.Apps.Signals;
-using IntoChat.Units;
+using IntoChat.Sdk.Sandbox.Signals;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.UI.Synapses;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orleans;
@@ -68,9 +79,9 @@ internal sealed partial class App(
         {
             var brainId = BrainId();
             var appName = Name();
-            var appRefKey = IntoChat.Host.Primitives.AppRef.TryParse(Id.Brain, Key, out var parsedApp)
+            var appRefKey = IntoChat.Sdk.Sandbox.Primitives.AppRef.TryParse(Id.Brain, Key, out var parsedApp)
                 ? parsedApp.Key
-                : IntoChat.Host.Primitives.AppRef.Of(Id.Brain, appName).Key;
+                : IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(Id.Brain, appName).Key;
             string[] operations = [.. State.Manifest!.Operations.Select(static c => c.Name)];
             var isDeclaredOperation = operations.Contains(signal, StringComparer.Ordinal)
                 || (IsParameterlessOpen(signal, args) && !operations.Contains(OpenOperation, StringComparer.Ordinal));
@@ -149,7 +160,7 @@ internal sealed partial class App(
 
     private bool IsOwnerInPerson() => this.Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
     private AppPublisher? CapturePublisher() => this.Caller is { For: { } person } caller && CallerRules.ActsFor(caller) is not null ? new AppPublisher(person.Account, caller.Brain.Value) : null;
-    private string Name() => IntoChat.Host.Primitives.AppRef.TryParse(Id.Brain, Key, out var app) ? app.Name : IntoChat.Host.Primitives.AppRef.TryParse(Id.Brain, Id.Key, out var alt) ? alt.Name : Id.Key;
+    private string Name() => IntoChat.Sdk.Sandbox.Primitives.AppRef.TryParse(Id.Brain, Key, out var app) ? app.Name : IntoChat.Sdk.Sandbox.Primitives.AppRef.TryParse(Id.Brain, Id.Key, out var alt) ? alt.Name : Id.Key;
     private string BrainId() => Id.Brain.Value;
     private async Task Reopen() { foreach (var hook in storageHooks) { await hook.OnCreated(BrainId(), Key, CancellationToken.None).ConfigureAwait(true); } }
     private static void AdvanceProgram(AppState next) { next.ProgramRevision = checked(next.ProgramRevision + 1); next.Presentation = null; }
@@ -160,9 +171,9 @@ internal sealed partial class App(
 
     private async Task ClearAndDeleteAsync()
     {
-        if (IntoChat.Host.Primitives.AppRef.IsValidName(Name()))
+        if (IntoChat.Sdk.Sandbox.Primitives.AppRef.IsValidName(Name()))
         {
-            AppSignalDispatchBarrier.ClearDeployedSignals(IntoChat.Host.Primitives.AppRef.Of(Id.Brain, Name()).Key);
+            AppSignalDispatchBarrier.ClearDeployedSignals(IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(Id.Brain, Name()).Key);
         }
         await Store(Cleared).ConfigureAwait(true);
         await Emit(new AppChanged(Name(), Cleared.Version, Cleared.Status)).ConfigureAwait(true);

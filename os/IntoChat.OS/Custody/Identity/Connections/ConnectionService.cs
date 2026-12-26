@@ -1,7 +1,7 @@
 using System.Text.Json;
 using IntoChat.Capabilities.Connections;
-using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Identity.Connections;

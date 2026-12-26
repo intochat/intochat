@@ -1,4 +1,4 @@
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Secrets;
 using IntoChat.Vaultwarden.Internal;
 using Microsoft.Extensions.Configuration;

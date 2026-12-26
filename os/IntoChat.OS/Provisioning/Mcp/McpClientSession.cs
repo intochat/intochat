@@ -1,9 +1,9 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.Capabilities.Http;
-using IntoChat.Plugins.ConnectorKit;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Tools;
+using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;

@@ -1,5 +1,6 @@
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Boot.Contracts;
+using IntoChat.Sdk.Cloud.Boot;
 using IntoChat.Release.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;

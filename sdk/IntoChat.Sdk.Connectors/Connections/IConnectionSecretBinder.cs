@@ -2,8 +2,11 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 
-namespace IntoChat.Capabilities.Connections;
+namespace IntoChat.Sdk.Connectors.Connections;
 
 [Internal]
 public interface IConnectionSecretBinder

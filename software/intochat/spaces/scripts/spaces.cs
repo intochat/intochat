@@ -1,5 +1,10 @@
 using DigitalBrain;
 using IntoChat;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.UI.Rules;
+using IntoChat.Sdk.UI.Synapses;
 
 var channels = new Dictionary<string, SpaceChannel>(StringComparer.OrdinalIgnoreCase);
 var online = new HashSet<string>(StringComparer.Ordinal);

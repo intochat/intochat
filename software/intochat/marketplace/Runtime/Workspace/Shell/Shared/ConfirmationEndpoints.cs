@@ -1,8 +1,11 @@
 using IntoChat.Access;
-using IntoChat.Confirmation;
-using IntoChat.Host.Http;
-using IntoChat.Host.Http.Surface;
-using IntoChat.UI.Protocol.WebBrowser;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Tools.Confirmation;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.UI.Host.Protocol.WebBrowser;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -16,7 +19,7 @@ internal static class ConfirmationEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         BrainRouteGroups.Brain(endpoints, "/confirmations").AddEndpointFilter(ModuleRouteGuard.Guard)
             .MapPost("/{**planId}", (HttpContext http, string planId, ConfirmationAnswer input, INeuronProxies brain, CancellationToken ct)
-                => Answer(planId, input, brain, IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId(), HttpCaller.Current(http), ct));
+                => Answer(planId, input, brain, IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId(), HttpCaller.Current(http), ct));
     }
 
     internal static async Task<IResult> Answer(string planId, ConfirmationAnswer input, INeuronProxies brain, string scope, Caller? caller, CancellationToken ct)

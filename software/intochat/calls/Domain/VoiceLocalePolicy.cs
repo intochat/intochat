@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Settings;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.AI.Calls.Domain;

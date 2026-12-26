@@ -1,6 +1,9 @@
 using IntoChat.Host.Configuration;
 using IntoChat.Configuration;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.Tools;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;

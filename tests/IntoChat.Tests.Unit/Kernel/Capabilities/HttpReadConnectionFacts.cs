@@ -1,5 +1,5 @@
 using System.Net;
-using IntoChat.Capabilities.Http;
+using IntoChat.Sdk.Connectors.Http;
 
 namespace IntoChat.Kernel.Tests.Unit.Capabilities;
 

@@ -1,7 +1,14 @@
-using IntoChat.UI;
-using IntoChat.Apps.Scripts;
-using AppGrainType = IntoChat.Host.Primitives.AppGrainType;
-using HostAppRef = IntoChat.Host.Primitives.AppRef;
+using IntoChat.Sdk.Tools.Diagnostics;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.Sandbox;
+using AppGrainType = IntoChat.Sdk.Sandbox.Primitives.AppGrainType;
+using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.Apps;
 

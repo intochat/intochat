@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace IntoChat.BrainHost.Runtime;
+namespace IntoChat.Sdk.Sandbox.Hosting;
 
 public interface IHostedNeuronTypes
 {

@@ -1,4 +1,5 @@
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.AI.Voice;

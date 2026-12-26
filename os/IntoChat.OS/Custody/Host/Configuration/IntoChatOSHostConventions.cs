@@ -1,4 +1,4 @@
-using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Sdk.Storage.Confinement;
 
 namespace IntoChat.Host.Configuration;
 

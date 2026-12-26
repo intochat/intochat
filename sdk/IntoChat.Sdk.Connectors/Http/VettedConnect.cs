@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace IntoChat.Capabilities.Http;
+namespace IntoChat.Sdk.Connectors.Http;
 
 public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoopback = false, EgressPolicy? fixedHosts = null)
 {

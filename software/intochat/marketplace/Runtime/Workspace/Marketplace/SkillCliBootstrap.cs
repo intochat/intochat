@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Host.Configuration;
 
 namespace IntoChat.Apps;

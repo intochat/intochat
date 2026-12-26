@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text.Json;
-using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 using IntoChat.LocalSetup;
 using IntoChat.Tests.Browser.Scenarios;
 using IntoChat.Tests.E2E.Desktop;

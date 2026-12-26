@@ -1,7 +1,6 @@
 using IntoChat.Access;
-using IntoChat.Capabilities.Secrets;
 
-namespace IntoChat.Capabilities.Connections.Sealing;
+namespace IntoChat.Sdk.Secrets;
 
 [Internal]
 public interface ISecretSealer

@@ -1,10 +1,16 @@
-using IntoChat.BrainHost.Runtime;
+using IntoChat.Sdk.UI.Host.Protocol.Screens;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Invocation;
-using IntoChat.Units;
+using IntoChat.Sdk.Identity.Keys;
+using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Sdk.Sandbox.Host;
+using IntoChat.Sdk.Sandbox.Install;
+using IntoChat.Sdk.UI.Synapses;
 using IntoChat.Host.Kernel;
+using IntoChat.Sdk.Orleans.Runtime;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.Host.Primitives.AppRef;
-using HostUnitAlias = IntoChat.Host.Primitives.UnitAlias;
+using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
+using HostUnitAlias = IntoChat.Sdk.Sandbox.Primitives.UnitAlias;
 
 namespace IntoChat.UI.Protocol.Screens;
 

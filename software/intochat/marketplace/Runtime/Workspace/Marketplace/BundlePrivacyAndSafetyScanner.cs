@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox.Marketplace;
 namespace IntoChat.Apps;
 
 internal static class BundlePrivacyAndSafetyScanner
@@ -155,7 +156,7 @@ internal static class BundlePrivacyAndSafetyScanner
         {
             for (var i = 0; i < peBlobs.Count; i++)
             {
-                foreach (var v in IntoChat.Sandbox.PeSurfaceVerifierPort.VerifyAdmittedSurfaceAndNoPInvoke(peBlobs[i]))
+                foreach (var v in IntoChat.Sdk.Sandbox.PeSurfaceVerifierPort.VerifyAdmittedSurfaceAndNoPInvoke(peBlobs[i]))
                 {
                     findings.Add($"pe[{i}]: {v}");
                 }

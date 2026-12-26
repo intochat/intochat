@@ -1,6 +1,7 @@
-using IntoChat.Capabilities.Mesh;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
 
-namespace IntoChat.Capabilities.Cas;
+namespace IntoChat.Sdk.Storage.Cas;
 
 public readonly record struct FastCdcChunkSlice(int Offset, int Length, ShardCid Cid);
 

@@ -1,8 +1,10 @@
+using IntoChat.Sdk.Identity.Access;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Access;
+using IntoChat.Sdk.Identity.Friends;
 
-namespace IntoChat.Capabilities.Identity;
+namespace IntoChat.Sdk.Identity;
 
 public static class GuestSurface
 {

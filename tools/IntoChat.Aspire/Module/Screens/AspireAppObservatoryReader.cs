@@ -1,7 +1,7 @@
 using System.Globalization;
-using IntoChat.Chat;
-using IntoChat.AI.Decisions;
-using IntoChat.AI.Resonance;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Resonance;
+using IntoChat.Sdk.AI.Knowledge;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 

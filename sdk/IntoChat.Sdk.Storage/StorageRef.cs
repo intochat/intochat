@@ -1,5 +1,5 @@
-using IntoChat.Capabilities.Mesh;
-using IntoChat.Capabilities.Storage;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
 
 namespace IntoChat.Sdk.Storage;
 

@@ -1,7 +1,14 @@
 using System.Globalization;
 using IntoChat.Rules;
-using IntoChat.UI;
-using static IntoChat.UI.Kit;
+using IntoChat.Sdk.Sandbox.Rules;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Aspire.Screens;
 

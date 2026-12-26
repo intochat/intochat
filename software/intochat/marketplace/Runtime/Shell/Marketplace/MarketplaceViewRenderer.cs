@@ -1,4 +1,7 @@
-using static IntoChat.UI.Kit;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Models;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 namespace IntoChat.Apps.Marketplace;
 

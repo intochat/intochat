@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.Kernel.Sandbox;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Sandbox.Wire;
 
 namespace IntoChat.Tests.Unit.Sandbox;
 

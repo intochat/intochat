@@ -1,7 +1,15 @@
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.WebView;
+using IntoChat.Sdk.UI.Host.Protocol.Shared;
+using IntoChat.Sdk.UI.Protocol;
 using System.Text.Json.Serialization;
-using IntoChat.Apps;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Tools.Diagnostics;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Host;
 
-namespace IntoChat.UI.Protocol;
+namespace IntoChat.Sdk.UI.Host.Protocol;
 
 [GenerateSerializer, Alias("ui.desktop-tab-projection")]
 public sealed record DesktopTabProjection(

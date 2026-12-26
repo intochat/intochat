@@ -1,4 +1,6 @@
 using IntoChat.Capabilities.Connections;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Orleans;
 
 namespace IntoChat.Host.Http.OAuth;
 

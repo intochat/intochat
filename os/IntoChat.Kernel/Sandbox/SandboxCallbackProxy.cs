@@ -1,4 +1,4 @@
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Sandbox.Wire;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Kernel.Sandbox;

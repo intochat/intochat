@@ -1,8 +1,19 @@
+using SenderIdentity = IntoChat.Sdk.AI.Agents.SenderIdentity;
 using System.Text.Json.Serialization;
-using IntoChat.UI;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.WebView;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 
-namespace IntoChat.AI.Inference;
+namespace IntoChat.Sdk.AI.Inference;
 
 public sealed record AiMessage(string Role, IReadOnlyList<AiContent> Content)
 {

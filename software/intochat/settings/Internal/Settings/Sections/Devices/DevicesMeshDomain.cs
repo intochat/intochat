@@ -1,9 +1,12 @@
 using System.Security.Cryptography;
-using IntoChat.Capabilities.Mesh;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Rules;
-using IntoChat.Mesh;
+using IntoChat.Sdk.Sandbox.Rules;
+using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Host.Configuration;
-using IntoChat.Devices.Link;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Link;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;

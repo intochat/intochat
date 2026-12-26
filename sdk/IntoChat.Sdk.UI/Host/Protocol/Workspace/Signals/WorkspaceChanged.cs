@@ -1,4 +1,4 @@
-namespace IntoChat.UI.Protocol.Workspace.Signals;
+namespace IntoChat.Sdk.UI.Host.Protocol.Workspace.Signals;
 
 [Signal("ui.workspace-changed")]
 public sealed record WorkspaceChanged(

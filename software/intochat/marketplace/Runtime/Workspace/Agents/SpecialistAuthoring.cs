@@ -1,3 +1,5 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
 using IntoChat.Treg;
 
 namespace IntoChat.Apps.Agents;

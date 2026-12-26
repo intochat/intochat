@@ -1,4 +1,9 @@
+using IntoChat.Sdk.UI.Protocol;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
 
 namespace IntoChat.UI.Protocol.WebBrowser;
 

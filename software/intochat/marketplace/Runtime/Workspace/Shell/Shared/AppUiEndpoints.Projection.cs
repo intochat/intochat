@@ -1,13 +1,20 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Apps;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.UI.Host;
+using IntoChat.Sdk.UI.Host.Protocol;
 using System.Diagnostics;
 using IntoChat.Access;
-using IntoChat.UI.Protocol.Compute;
-using IntoChat.UI.Protocol.Workspace;
-using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.UI.Host.Protocol.Compute;
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using HostAppRef = IntoChat.Host.Primitives.AppRef;
+using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.UI.Protocol;
 

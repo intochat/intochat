@@ -1,7 +1,14 @@
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Sdk.UI.WebView;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace IntoChat.UI;
+namespace IntoChat.Sdk.UI.Synapses;
 
 internal static class ViewNodes
 {
@@ -50,7 +57,7 @@ internal static class ViewNodes
 
     private static bool Has(JsonElement element, string name, JsonValueKind kind) => element.TryGetProperty(name, out var value) && value.ValueKind == kind;
 
-    public static IntoChat.UI.Command? CommandOf(JsonElement node)
+    public static IntoChat.Sdk.UI.UIWirePrimitives.Command? CommandOf(JsonElement node)
     {
         var kindStr = node.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String ? kind.GetString() : null;
         if (kindStr == "neuronRef" && ChildKeyOf(node) is { } childKey)
@@ -58,8 +65,8 @@ internal static class ViewNodes
             var neuronType = node.TryGetProperty("neuronType", out var nt) && nt.ValueKind == JsonValueKind.String ? nt.GetString() : null;
             return neuronType switch
             {
-                "control.button" => new IntoChat.UI.Command(childKey, "control.click"),
-                "control.searchBox" => new IntoChat.UI.Command(childKey, "control.search"),
+                "control.button" => new IntoChat.Sdk.UI.UIWirePrimitives.Command(childKey, "control.click"),
+                "control.searchBox" => new IntoChat.Sdk.UI.UIWirePrimitives.Command(childKey, "control.search"),
                 _ => null,
             };
         }
@@ -70,7 +77,7 @@ internal static class ViewNodes
         if (!command.TryGetProperty("target", out var target) || target.ValueKind != JsonValueKind.String
             || !command.TryGetProperty("signal", out var signal) || signal.ValueKind != JsonValueKind.String) { return null; }
         JsonElement? args = command.TryGetProperty("args", out var a) && a.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? a : null;
-        return new IntoChat.UI.Command(target.GetString()!, signal.GetString()!, args);
+        return new IntoChat.Sdk.UI.UIWirePrimitives.Command(target.GetString()!, signal.GetString()!, args);
     }
 
     public const string By = "by";

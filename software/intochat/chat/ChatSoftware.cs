@@ -1,6 +1,8 @@
-using IntoChat.Capabilities;
-using IntoChat.Chat.Internal;
 using IntoChat.Sdk.Settings;
+using IntoChat.Capabilities;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Chat.Internal;
+using IntoChat.Sdk.Settings.Notifications;
 using IntoChat.Software.Chat.Internal;
 using IntoChat.Software.Chat.Options;
 using Microsoft.Extensions.Configuration;

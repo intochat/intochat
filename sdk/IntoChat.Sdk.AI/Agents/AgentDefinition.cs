@@ -1,7 +1,9 @@
-using IntoChat.AI.Inference;
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI.Inference;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 
-namespace IntoChat.AI.Agents;
+namespace IntoChat.Sdk.AI.Agents;
 
 public sealed record AgentDefinition
 {

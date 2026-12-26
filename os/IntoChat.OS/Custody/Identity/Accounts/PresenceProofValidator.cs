@@ -1,10 +1,12 @@
+using IntoChat.Sdk.Identity;
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Boot.Contracts;
+using IntoChat.Sdk.Cloud.Boot;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
-using static IntoChat.Boot.Contracts.PresenceProof;
+using static IntoChat.Sdk.Cloud.Boot.PresenceProof;
 
 namespace IntoChat.Identity.Accounts;
 

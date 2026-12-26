@@ -1,6 +1,9 @@
+using Orleans.Concurrency;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Apps;
+namespace IntoChat.Sdk.AI.Ino;
 
 public sealed record InoFileWrite(string Operation, string Conversation, string Name, string Folder, string? Outcome = null);
 
@@ -20,13 +23,13 @@ public interface IFiles
 {
     const string DefaultKey = "ino/files";
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<InoToolResult> Find(string pattern);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<InoToolResult> Open(string path);
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<InoToolResult> Summarize(string path);
 
     [System.ComponentModel.Description("Create a new text file in the owner's Documents folder. The owner approves it first. name is a file name only, e.g. hello.txt.")]

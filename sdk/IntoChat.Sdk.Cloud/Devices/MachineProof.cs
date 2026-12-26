@@ -1,10 +1,11 @@
+using IntoChat.Sdk.Cloud.Link;
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Devices.Link;
+namespace IntoChat.Sdk.Cloud.Devices;
 
 public sealed record MachineProofHeader(
     [property: JsonPropertyName("alg")] string Alg,

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.Operations;
+namespace IntoChat.Sdk.Storage.Operations;
 
 public enum OperationPhase
 {

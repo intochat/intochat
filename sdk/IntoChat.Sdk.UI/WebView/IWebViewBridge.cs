@@ -1,10 +1,14 @@
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 using System.Text.Json.Serialization;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 using IntoChat.Neurons;
 using IntoChat.Sdk.Storage;
 using Orleans.Concurrency;
 
-namespace IntoChat.Sdk.UI;
+namespace IntoChat.Sdk.UI.WebView;
 
 [GenerateSerializer, Immutable, Alias("ui.webview.rpc-envelope")]
 public sealed record WebViewRpcEnvelope(

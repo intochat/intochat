@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Host.Http.Surface;
+namespace IntoChat.Sdk.Identity.Http;
 
 public interface IHttpModule
 {

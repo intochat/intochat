@@ -1,6 +1,6 @@
-using IntoChat.Confirmation;
+using IntoChat.Sdk.Tools.Confirmation;
 
-namespace IntoChat.Capabilities.Storage;
+namespace IntoChat.Sdk.Storage;
 
 public static class StorageConfirmation
 {

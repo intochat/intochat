@@ -3,7 +3,11 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Contracts;
-using IntoChat.Sandbox.Wire;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Sandbox;
+using IntoChat.Sdk.Sandbox.Software;
+using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.Sandbox.Wire;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 

@@ -1,4 +1,8 @@
-using IntoChat.AI.Resonance;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Resonance;
 using IntoChat.Apps.Agents;
 
 namespace IntoChat.Treg;
@@ -160,8 +164,11 @@ internal static class AppAuthoringService
         var escapedSlug = slug.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
         return $$"""
             using IntoChat.Modules.Apps.Signals;
-            using IntoChat.UI.Protocol;
-            using IntoChat.UI.Protocol.Views;
+            using IntoChat.Sdk.UI;
+            using IntoChat.Sdk.UI.Host.Protocol;
+            using IntoChat.Sdk.UI.Host.Protocol.Shared;
+            using IntoChat.Sdk.UI.Protocol;
+            using IntoChat.Sdk.UI.Views;
 
             var viewId = new NeuronId(brain.Id, UIVocabulary.ViewType, $"apps/{{escapedSlug}}/view");
             var view = brain.Get<IView>(viewId);

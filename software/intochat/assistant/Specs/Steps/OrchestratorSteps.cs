@@ -1,4 +1,4 @@
-using IntoChat.Assistant.Work;
+using IntoChat.Sdk.Tools.Work;
 using Reqnroll;
 using Xunit;
 

@@ -2,7 +2,11 @@ using System.Globalization;
 using System.Text.Json;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Strategies;
-using IntoChat.Sdk.AI;
+using IntoChat.Sdk.Sandbox.Hosting;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Models;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.LocalSetup;
@@ -47,9 +51,9 @@ public static class GiScorecardCommand
 
     private static async Task<int> FetchRemoteScorecardAsync(ScorecardArgs options, TextWriter output)
     {
-        using var http = IntoChat.Capabilities.Http.Egress.OwnedClient(
-            IntoChat.Capabilities.Http.EgressPolicy.LoopbackAllowed,
-            IntoChat.Capabilities.Http.EgressHost.OwnMachine);
+        using var http = IntoChat.Sdk.Connectors.Http.Egress.OwnedClient(
+            IntoChat.Sdk.Connectors.Http.EgressPolicy.LoopbackAllowed,
+            IntoChat.Sdk.Connectors.Http.EgressHost.OwnMachine);
         var baseUrl = options.Url!.TrimEnd('/');
         var uri = new Uri($"{baseUrl}/ai/gi/scorecard?brain={Uri.EscapeDataString(options.BrainId)}");
         var json = await http.GetStringAsync(uri).ConfigureAwait(false);

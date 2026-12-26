@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox.Apps;
 using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
 
@@ -26,7 +27,7 @@ public sealed class AppState
     [Id(22)] public string? Publisher { get; set; }
     [Id(23)] public RetainedRequest[] RequestRetention { get; set; } = [];
     [Id(24)] public long RequestSequence { get; set; }
-    [Id(25)] public Signals.AppActivity? LastActivity { get; set; }
+    [Id(25)] public IntoChat.Sdk.Sandbox.Signals.AppActivity? LastActivity { get; set; }
     [Id(26)] public long ActivitySequence { get; set; }
     [Id(28)] public AppReleaseRecord[] Releases { get; set; } = [];
     [Id(29)] public AppInstallReceipt? Installation { get; set; }
@@ -145,7 +146,7 @@ public sealed record DeadLetterEntry(
     [property: Id(4)] DateTimeOffset At);
 
 [GenerateSerializer, Alias("apps.retained-request")]
-public sealed record RetainedRequest([property: Id(0)] long Sequence, [property: Id(1)] Signals.AppRequested Request);
+public sealed record RetainedRequest([property: Id(0)] long Sequence, [property: Id(1)] IntoChat.Sdk.Sandbox.Signals.AppRequested Request);
 
 [GenerateSerializer, Alias("apps.publisher")]
 internal sealed record AppPublisher([property: Id(0)] string Account, [property: Id(1)] string Brain);

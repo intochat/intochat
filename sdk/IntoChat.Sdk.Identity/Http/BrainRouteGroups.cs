@@ -1,13 +1,14 @@
 using IntoChat.Access;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Capabilities;
-using IntoChat.Capabilities.Identity;
-using IntoChat.Host.Http.Surface;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.Host.Http;
+namespace IntoChat.Sdk.Identity.Http;
 
 public static class BrainRouteGroups
 {

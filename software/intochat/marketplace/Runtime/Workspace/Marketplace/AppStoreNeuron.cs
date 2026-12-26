@@ -1,8 +1,14 @@
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Access;
-using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Kernel;
+using IntoChat.Sdk.Sandbox;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.Host.Primitives.AppRef;
+using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 
 namespace IntoChat.Apps;
 
@@ -35,7 +41,7 @@ internal sealed partial class AppStoreNeuron(
 
     public async Task<IReadOnlyList<GalleryEntry>> List()
     {
-        if (IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId() != Scope) { return []; }
+        if (IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId() != Scope) { return []; }
         var account = CurrentCaller?.For?.Account;
         var listings = await marketplace.List(default).ConfigureAwait(true);
         var installed = await InstalledApps.Read(proxies, observer, Scope, default).ConfigureAwait(true);
@@ -63,7 +69,7 @@ internal sealed partial class AppStoreNeuron(
 
     public async Task<AppInstallOutcome> Get(string publisher, string name) => await Answer(async () =>
     {
-        if (IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId() != Scope) { return AppInstallOutcome.Refused("Apps install only into your own brain."); }
+        if (IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId() != Scope) { return AppInstallOutcome.Refused("Apps install only into your own brain."); }
         if (CurrentCaller?.Actor is not Actor.Person) { return AppInstallOutcome.Refused("Only you can install apps."); }
         if (await marketplace.Read(publisher, name, default).ConfigureAwait(true) is { } l && !AppConsent.IsEmpty(l.Requires))
         { return AppInstallOutcome.Refused(AppInstaller.ReviewInApps); }
@@ -74,7 +80,7 @@ internal sealed partial class AppStoreNeuron(
     public Task<AppInstallOutcome> Install(AppInstallRequest request) => Answer(async () =>
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId() != Scope) { return AppInstallOutcome.Refused("Apps install only into your own brain."); }
+        if (IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId() != Scope) { return AppInstallOutcome.Refused("Apps install only into your own brain."); }
         return CurrentCaller?.Actor is not Actor.Person
             ? AppInstallOutcome.Refused("Only you or the desktop can install apps.")
             : await installer.Install(request, default).ConfigureAwait(true);
@@ -83,7 +89,7 @@ internal sealed partial class AppStoreNeuron(
     public Task<AppInstallOutcome> Update(UpdateRequest request) => Answer(async () =>
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId() != Scope) { return AppInstallOutcome.Refused("Apps update only in your own brain."); }
+        if (IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId() != Scope) { return AppInstallOutcome.Refused("Apps update only in your own brain."); }
         return CurrentCaller?.Actor is not Actor.Person
             ? AppInstallOutcome.Refused("Only you or the desktop can update apps.")
             : await installer.Update(request, default).ConfigureAwait(true);
@@ -100,7 +106,7 @@ internal sealed partial class AppStoreNeuron(
     public async Task<AppDetail?> Describe(AppRef reference)
     {
         ArgumentNullException.ThrowIfNull(reference);
-        if (IntoChat.Host.Runtime.OrleansCallerAmbient.CurrentBrainId() != Scope) { return null; }
+        if (IntoChat.Sdk.Identity.Access.OrleansCallerAmbient.CurrentBrainId() != Scope) { return null; }
         bool exact;
         try { exact = reference.IsExact(); } catch (ArgumentException) { return null; }
         var listing = await marketplace.Read(reference.Publisher, reference.App, default).ConfigureAwait(true);

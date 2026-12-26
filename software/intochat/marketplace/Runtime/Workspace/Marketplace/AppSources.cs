@@ -1,3 +1,4 @@
+using IntoChat.Sdk.Sandbox.Apps;
 
 namespace IntoChat.Apps;
 

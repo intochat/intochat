@@ -1,12 +1,15 @@
+using Orleans.Concurrency;
 using System.Text.Json;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.Units;
+namespace IntoChat.Sdk.UI.Synapses;
 
 [NeuronAlias("synapse.view")]
 public interface IViewReader
 {
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<PublishedView?> Read(string alias);
 }
 

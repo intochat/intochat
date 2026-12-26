@@ -1,6 +1,6 @@
 using DigitalBrain;
-using IntoChat.Chat;
-using static IntoChat.UI.Kit;
+using IntoChat.Sdk.AI.Agents;
+using static IntoChat.Sdk.UI.Kit.Kit;
 
 await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
 {

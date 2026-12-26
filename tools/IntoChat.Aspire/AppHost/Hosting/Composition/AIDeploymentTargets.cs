@@ -1,4 +1,5 @@
-using IntoChat.AI.Models;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
 
 namespace IntoChat.Aspire.Hosting;
 

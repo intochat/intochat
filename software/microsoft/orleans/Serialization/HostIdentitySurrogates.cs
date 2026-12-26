@@ -1,6 +1,8 @@
 using IntoChat.Access;
-using IntoChat.Capabilities.Identity;
-using IdentityBrainEntry = IntoChat.Capabilities.Identity.BrainEntry;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Friends;
+using IdentityBrainEntry = IntoChat.Sdk.Identity.BrainEntry;
 
 namespace IntoChat.Host.Runtime.Serialization;
 

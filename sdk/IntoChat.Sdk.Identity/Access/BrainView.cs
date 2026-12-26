@@ -1,4 +1,5 @@
-namespace IntoChat.Kernel;
+using IntoChat.Kernel;
+namespace IntoChat.Sdk.Identity.Access;
 
 public sealed record BrainInstance(string Type, string Key, DateTimeOffset Created, string? Creator);
 

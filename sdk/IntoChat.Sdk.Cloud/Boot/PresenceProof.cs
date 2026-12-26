@@ -3,7 +3,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.Boot.Contracts;
+namespace IntoChat.Sdk.Cloud.Boot;
 
 public static class PresenceProof
 {

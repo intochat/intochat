@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Identity;
+using IntoChat.Sdk.Identity;
+using IntoChat.Sdk.Identity.Access;
 
 namespace IntoChat.Host.Directory;
 

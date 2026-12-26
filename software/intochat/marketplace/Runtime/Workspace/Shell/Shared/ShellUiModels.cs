@@ -1,6 +1,7 @@
+using IntoChat.Sdk.UI.Protocol;
 using System.Text.Json.Serialization;
-using IntoChat.UI.Protocol.Compute;
-using IntoChat.UI.Protocol.Workspace;
+using IntoChat.Sdk.UI.Host.Protocol.Compute;
+using IntoChat.Sdk.UI.Host.Protocol.Workspace;
 
 namespace IntoChat.UI.Protocol;
 

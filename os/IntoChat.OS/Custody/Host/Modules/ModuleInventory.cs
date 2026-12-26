@@ -1,7 +1,11 @@
 using System.Reflection;
-using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Host.Http.Surface;
+using IntoChat.Sdk.Identity.Http;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Software;
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Tools;
 
 namespace IntoChat.Host.Modules;
 
@@ -23,15 +27,15 @@ public sealed class ModuleInventory : IModuleAssemblyInventory
         => [.. new[]
             {
                 typeof(ISoftware).Assembly,
-                typeof(IntoChat.Capabilities.Secrets.ISecrets).Assembly,
-                typeof(IntoChat.Capabilities.Connections.IConnection).Assembly,
-                typeof(IntoChat.Apps.IFriends).Assembly,
-                typeof(IntoChat.Devices.Link.IDeviceLink).Assembly,
-                typeof(IntoChat.Capabilities.Storage.IStorage).Assembly,
-                typeof(IntoChat.Capabilities.Tools.ITool).Assembly,
-                typeof(IntoChat.Sdk.IBrainNotifications).Assembly,
-                typeof(IntoChat.Apps.Scripts.IScriptCursor).Assembly,
-                typeof(IntoChat.AI.Models.ModelCard).Assembly,
+                typeof(IntoChat.Sdk.Secrets.ISecrets).Assembly,
+                typeof(IntoChat.Sdk.Connectors.Connections.IConnection).Assembly,
+                typeof(IntoChat.Sdk.Identity.Friends.IFriends).Assembly,
+                typeof(IntoChat.Sdk.Cloud.Link.IDeviceLink).Assembly,
+                typeof(IntoChat.Sdk.Storage.IStorage).Assembly,
+                typeof(IntoChat.Sdk.Tools.ITool).Assembly,
+                typeof(IntoChat.Sdk.Settings.IBrainNotifications).Assembly,
+                typeof(IntoChat.Sdk.Sandbox.IScriptCursor).Assembly,
+                typeof(IntoChat.Sdk.AI.ModelCard).Assembly,
                 ConnectionContracts(),
             }
             .OfType<Assembly>()

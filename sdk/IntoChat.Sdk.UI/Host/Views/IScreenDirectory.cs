@@ -1,19 +1,24 @@
+using Orleans.Concurrency;
+using Orleans;
+using IntoChat.Sdk.UI.Host.Protocol.Screens;
 using IntoChat.Contracts;
+using IntoChat.Sdk.Connectors.Connections;
+using IntoChat.Sdk.Tools;
 
-namespace IntoChat.UI.Protocol.Screens;
+namespace IntoChat.Sdk.UI.Host.Views;
 
 [NeuronAlias("ui.screens"), DefaultNeuronType("ui.screens"), DefaultNeuronKey(DefaultKey)]
-public interface IScreenDirectory : Orleans.IGrainWithStringKey
+public interface IScreenDirectory : IGrainWithStringKey
 {
     const string TypeName = "ui.screens";
     const string DefaultKey = "main";
 
     static string Key(string brainId) => $"{brainId}/main";
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<ScreenSummary[]> List();
 
-    [Orleans.Concurrency.ReadOnly]
+    [ReadOnly]
     Task<ScreenSnapshot?> Read(string appId, string instanceId = "main");
 
     Task<ScreenActionResult> Act(string appId, string key, string? value = null, long? generation = null, string instanceId = "main");

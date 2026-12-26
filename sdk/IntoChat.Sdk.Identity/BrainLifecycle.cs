@@ -1,6 +1,8 @@
+using Orleans.Concurrency;
+using IntoChat;
 using IntoChat.Contracts;
 
-namespace IntoChat;
+namespace IntoChat.Sdk.Identity;
 
 public sealed record Owner(string AccountId);
 
@@ -15,5 +17,5 @@ public interface IBrainLifecycle
 
     Task Create(Owner owner);
 
-    [Orleans.Concurrency.ReadOnly] Task<BrainState> Read();
+    [ReadOnly] Task<BrainState> Read();
 }

@@ -1,11 +1,18 @@
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.UI.Rules;
 using System.Text.Json.Serialization;
 using IntoChat.Rules;
+using IntoChat.Sdk.Sandbox.Rules;
 using IntoChat.Apps.Settings.Fields;
 using IntoChat.Host.Configuration;
-using IntoChat.AI.Connections;
-using IntoChat.AI.Models;
-using IntoChat.Devices;
-using IntoChat.UI.Protocol.Compute;
+using IntoChat.Sdk.AI.Connections;
+using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.AI.Devices;
+using IntoChat.Sdk.Cloud.Devices;
+using IntoChat.Sdk.Cloud.Devices.Enrollment;
+using IntoChat.Sdk.Cloud.Devices.Routing;
+using IntoChat.Sdk.UI.Host.Protocol.Compute;
 
 namespace IntoChat.Apps.Settings.Sections;
 

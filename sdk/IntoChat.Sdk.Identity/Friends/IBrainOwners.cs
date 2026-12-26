@@ -1,4 +1,4 @@
-namespace IntoChat.Apps;
+namespace IntoChat.Sdk.Identity.Friends;
 
 public interface IBrainOwners
 {

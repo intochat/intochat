@@ -1,4 +1,8 @@
-namespace IntoChat.AI.Models
+using Orleans;
+using IntoChat.Sdk.AI.Agents;
+using IntoChat.Sdk.AI.Audio;
+using IntoChat.Sdk.AI.Knowledge;
+namespace IntoChat.Sdk.AI.Models
 {
     public static class ModelAddress
     {
@@ -12,11 +16,11 @@ namespace IntoChat.AI.Models
         public static bool IsKnown(string model) => KnownModels.Find(model) is not null;
     }
 
-    [Orleans.GenerateSerializer]
+    [GenerateSerializer]
     public sealed record ModelSelection(
-        [property: Orleans.Id(0)] string? Model = null,
-        [property: Orleans.Id(1)] string? Reasoning = null,
-        [property: Orleans.Id(2)] int? MaxOutputTokens = null);
+        [property: Id(0)] string? Model = null,
+        [property: Id(1)] string? Reasoning = null,
+        [property: Id(2)] int? MaxOutputTokens = null);
 
     public sealed record ResolvedModel(
         AiProvider Provider,
