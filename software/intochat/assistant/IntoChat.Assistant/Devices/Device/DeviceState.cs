@@ -1,9 +1,0 @@
-
-namespace IntoChat.Devices;
-
-[GenerateSerializer, Alias("devices.device-state")]
-internal sealed record DeviceState
-{
-    [Id(0)] public Install[] Queue { get; init; } = [];
-    [Id(1)] public Install[] Recent { get; init; } = [];
-}

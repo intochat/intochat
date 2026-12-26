@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IntoChatOSSoftware>true</IntoChatOSSoftware>
+    <PackageId>IntoChat.Spaces</PackageId>
+    <Description>Encrypted community and team Spaces with signed role-bounded invites and CAS-grounded skill crystallization.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="scripts/**/*.cs" />
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+    <Using Include="IntoChat.Contracts" />
+    <Using Include="IntoChat.Neurons" />
+    <Using Include="IntoChat.Software" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

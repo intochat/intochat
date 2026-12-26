@@ -24,7 +24,6 @@
     <ProjectReference Include="../../sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
     <ProjectReference Include="../../software/intochat/knowledge/IntoChat.Knowledge.Contracts/IntoChat.Knowledge.Contracts.csproj" />
     <ProjectReference Include="../../software/intochat/chat/IntoChat.Chat.csproj" />
-    <ProjectReference Include="../../software/intochat/assistant/IntoChat.Assistant.Contracts/IntoChat.Assistant.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />

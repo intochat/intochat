@@ -1,0 +1,62 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.Options;
+
+namespace IntoChat.Assistant;
+
+public sealed class AssistantOptions
+{
+    public Uri? CloudComputeEndpoint { get; set; }
+    public Uri? OllamaEndpoint { get; set; }
+
+    [Range(1, 1024)]
+    public int MaxConcurrentRequests { get; set; } = 32;
+
+    [Range(1, 3600)]
+    public int MaxExecutionSeconds { get; set; } = 120;
+
+    [Range(1, 1_000_000)]
+    public int MaxOutputTokens { get; set; } = 8192;
+
+    public bool EnableSensitiveTelemetry { get; set; }
+    public bool EnableSystemOneFastPath { get; set; } = true;
+
+    [Range(0.0, 1.0)]
+    public double SystemOneConfidenceThreshold { get; set; } = 0.85;
+
+    [Range(1, 64)]
+    public int MaxWokenZettels { get; set; } = 8;
+}
+
+internal sealed class AssistantOptionsValidator : IValidateOptions<AssistantOptions>
+{
+    public ValidateOptionsResult Validate(string? name, AssistantOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.MaxConcurrentRequests is < 1 or > 1024)
+        {
+            return ValidateOptionsResult.Fail("MaxConcurrentRequests must be between 1 and 1024.");
+        }
+
+        if (options.MaxExecutionSeconds is < 1 or > 3600)
+        {
+            return ValidateOptionsResult.Fail("MaxExecutionSeconds must be between 1 and 3600.");
+        }
+
+        if (options.MaxOutputTokens is < 1 or > 1_000_000)
+        {
+            return ValidateOptionsResult.Fail("MaxOutputTokens must be between 1 and 1000000.");
+        }
+
+        if (options.SystemOneConfidenceThreshold is < 0.0 or > 1.0)
+        {
+            return ValidateOptionsResult.Fail("SystemOneConfidenceThreshold must be between 0.0 and 1.0.");
+        }
+
+        if (options.MaxWokenZettels is < 1 or > 64)
+        {
+            return ValidateOptionsResult.Fail("MaxWokenZettels must be between 1 and 64.");
+        }
+
+        return ValidateOptionsResult.Success;
+    }
+}

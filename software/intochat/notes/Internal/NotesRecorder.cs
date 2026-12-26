@@ -7,6 +7,7 @@ using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Storage;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
+using ModelRole = IntoChat.Sdk.AI.ModelRole;
 
 namespace IntoChat.Notes.Internal;
 

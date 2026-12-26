@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reqnroll;
 using Xunit;
+using ModelRole = IntoChat.Sdk.AI.ModelRole;
 
 namespace IntoChat.Notes.Specs;
 
