@@ -42,10 +42,10 @@ public sealed class KnowledgeGraphNeuron(
 
         if (mountVerifiedScripts && pack.Scripts is { Length: > 0 } && (contractBridge is not null || proxies is not null))
         {
-            var behaviorHostId = new NeuronId(Id.Brain, "app.behavior-host", "default");
-            var behaviorHost = contractBridge is not null && contractBridge.TryResolve<IBehaviorHost>(behaviorHostId, out var resolved) && resolved is not null
+            var softwareHostId = new NeuronId(Id.Brain, IntoChat.Sdk.Sandbox.ISoftwareHost.TypeName, IntoChat.Sdk.Sandbox.ISoftwareHost.DefaultKey);
+            var softwareHost = contractBridge is not null && contractBridge.TryResolve<IntoChat.Sdk.Sandbox.ISoftwareHost>(softwareHostId, out var resolved) && resolved is not null
                 ? resolved
-                : proxies!.Get<IBehaviorHost>(behaviorHostId);
+                : proxies!.Get<IntoChat.Sdk.Sandbox.ISoftwareHost>(softwareHostId);
             foreach (var script in pack.Scripts)
             {
                 if (string.IsNullOrWhiteSpace(script.ScriptId) || string.IsNullOrWhiteSpace(script.CSharpSource))
@@ -53,12 +53,12 @@ public sealed class KnowledgeGraphNeuron(
                     continue;
                 }
 
-                await behaviorHost.Mount(
+                await softwareHost.MountAsync(
                     script.ScriptId.Trim(),
                     script.CSharpSource,
+                    featureGherkin: null,
                     script.Sha256,
-                    experienceId: pack.PackId,
-                    ct: ct).ConfigureAwait(true);
+                    ct: ct);
                 mountedScripts++;
             }
         }

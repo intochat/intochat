@@ -2,12 +2,14 @@ using IntoChat.Capabilities.Connections.Catalog;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Capabilities.Secrets;
+using IntoChat.Invocation;
+using IntoChat.Neurons;
 using IntoChat.Rules;
 using Orleans.Runtime;
 
 namespace IntoChat.Capabilities.Connections;
 
-public abstract class ConnectionGrainBase<TState> : Entity<TState>, IConnection, IConnectionInbound, IConnectionLifecycleHost<TState>
+public abstract class ConnectionGrainBase<TState> : Neuron<TState>, IConnection, IConnectionInbound, IConnectionLifecycleHost<TState>
     where TState : ConnectionState, new()
 {
     private readonly ConnectionLifecycle<TState> _lifecycle;
@@ -43,7 +45,7 @@ public abstract class ConnectionGrainBase<TState> : Entity<TState>, IConnection,
         ?? throw new InvalidOperationException($"No composed module declares connector '{Address.ConnectorId}'.");
     IOAuthTokenExchange IConnectionLifecycleHost<TState>.OAuth => GetRequiredService<IOAuthTokenExchange>();
 
-    Task IConnectionLifecycleHost<TState>.CheckRulesAsync(string operation, params Rule[] rules) => Check(operation, rules);
+    Task IConnectionLifecycleHost<TState>.CheckRulesAsync(string operation, params Rule[] rules) => this.Check(operation, rules);
     Task IConnectionLifecycleHost<TState>.RecordAsync(TState next, Signal fact) => Record(next, fact);
     void IConnectionLifecycleHost<TState>.RequireMember() => IntoChat.Host.Runtime.OrleansCallerAmbient.RequireBrainMember(Address.Brain.Value, $"Only a member of the owning brain can manage connection {Address.ConnectorId}/{Address.ConnectionId}.");
     void IConnectionLifecycleHost<TState>.RequireNotAppCaller() => IntoChat.Host.Runtime.OrleansCallerAmbient.RequireNotAppCaller("Zero-token auth enforcement: sandbox and app callers cannot export or import raw connection secrets.");
@@ -58,17 +60,25 @@ public abstract class ConnectionGrainBase<TState> : Entity<TState>, IConnection,
     {
         if (!_catalogued)
         {
-            await Get<IConnectionCatalog>(IConnectionCatalog.Id(Address.Brain.Value)).Subscribed();
+            var catalogId = IConnectionCatalog.Id(Address.Brain.Value);
+            var catalog = ContractGrainBridge.TryResolve(Services, typeof(IConnectionCatalog), catalogId, out var resolved) && resolved is IConnectionCatalog typed
+                ? typed
+                : GetRequiredService<INeuronProxies>().Get<IConnectionCatalog>(catalogId);
+            await catalog.Subscribed();
             _catalogued = true;
         }
 
         await Save(next, fact);
     }
 
-    protected Task PublishAsync(Signal signal) => Publish(signal);
+    protected Task PublishAsync(Signal signal) => Emit(signal);
     protected Task Commit(TState next, params Signal[] signals) => Save(next, signals);
     protected Task SaveQuietly(TState next) => Save(next, new ConnectionUpdated(Address.ConnectorId, Address.ConnectionId));
-    protected sealed override Task OnActivate(CancellationToken cancellationToken) => Activated(cancellationToken);
+    public sealed override async Task OnActivateAsync(CancellationToken cancellationToken)
+    {
+        await base.OnActivateAsync(cancellationToken);
+        await Activated(cancellationToken);
+    }
     protected virtual Task Activated(CancellationToken cancellationToken) => Task.CompletedTask;
     protected abstract Task<ConnectionProbeResult> ProbeAsync(Credential credential, CancellationToken ct);
     protected virtual Task<OAuthGrant> AcceptGrantAsync(OAuthGrant grant) => Task.FromResult(grant);

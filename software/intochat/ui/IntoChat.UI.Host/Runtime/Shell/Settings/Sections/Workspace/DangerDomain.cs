@@ -23,7 +23,7 @@ public sealed class DangerDomain
     {
         var snapshot = await PortableBrainArchive.ExportAsync(
             turn.BrainId?.Value ?? string.Empty, turn.UserSettings, RequireProfile(turn),
-            turn.OptionalNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey), turn.OptionalSingleton<IPosts>());
+            turn.OptionalNeuron<IntoChat.Sdk.Sandbox.ISoftwareHost>(IntoChat.Sdk.Sandbox.ISoftwareHost.DefaultKey), turn.OptionalSingleton<IPosts>());
         var json = PortableBrainArchive.ToJson(snapshot);
         return (state with { General = state.General with { ExportedArchiveJson = json } },
             new SettingsActionResult($"Exported portable brain archive ({snapshot.Units.Count} unit(s)).", NavigateSection: "danger", NavigateSheet: "export-archive"));
@@ -38,7 +38,7 @@ public sealed class DangerDomain
 
         var archiveJson = string.IsNullOrWhiteSpace(request.ArchiveJson) ? state.General.ExportedArchiveJson! : request.ArchiveJson;
         var snapshot = PortableBrainArchive.FromJson(archiveJson);
-        await PortableBrainArchive.ImportAsync(snapshot, turn.UserSettings, RequireProfile(turn), turn.OptionalNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey), turn.OptionalSingleton<IPosts>());
+        await PortableBrainArchive.ImportAsync(snapshot, turn.UserSettings, RequireProfile(turn), turn.OptionalNeuron<IntoChat.Sdk.Sandbox.ISoftwareHost>(IntoChat.Sdk.Sandbox.ISoftwareHost.DefaultKey), turn.OptionalSingleton<IPosts>());
         var user = await turn.UserSettings.Read();
         return (state with { General = state.General.HydrateFrom(user, archiveJson: archiveJson) },
             new SettingsActionResult($"Restored portable brain archive from {snapshot.BrainId} ({snapshot.Units.Count} unit(s)).", NavigateSection: "danger"));

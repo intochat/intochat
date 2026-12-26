@@ -24,7 +24,7 @@ internal interface IBrainSoftwareGrain : IBrainSoftware, IGrainWithStringKey;
 internal sealed class BrainSoftwareNeuron(
     [PersistentState("brain-software", "brain-state")] IPersistentState<BrainSoftwareState> state,
     ISoftwareRegistry registry,
-    TimeProvider clock) : Entity<BrainSoftwareState>(state), IBrainSoftwareGrain
+    TimeProvider clock) : Neuron<BrainSoftwareState>(state), IBrainSoftwareGrain
 {
     static BrainSoftwareNeuron()
     {
@@ -34,21 +34,21 @@ internal sealed class BrainSoftwareNeuron(
 
     public Task<BrainSoftwareEntry[]> ListAsync(CancellationToken ct = default)
     {
-        _ = RequireSameBrain();
+        _ = this.RequireSameBrain();
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(State.Entries.Values.OrderBy(static e => e.Id.FullName, StringComparer.Ordinal).ToArray());
     }
 
     public Task<BrainSoftwareEntry?> GetAsync(SoftwareId id, CancellationToken ct = default)
     {
-        _ = RequireSameBrain();
+        _ = this.RequireSameBrain();
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(State.Entries.GetValueOrDefault(id.FullName));
     }
 
     public async Task<BrainSoftwareEntry> InstallAsync(SoftwareId id, SoftwareOverride? @override = null, CancellationToken ct = default)
     {
-        _ = RequireSameBrain();
+        _ = this.RequireSameBrain();
         ct.ThrowIfCancellationRequested();
         var descriptor = registry.Find(id)
             ?? throw new KeyNotFoundException($"Software '{id}' is not available in the host registry.");
@@ -71,7 +71,7 @@ internal sealed class BrainSoftwareNeuron(
 
     public async Task<bool> UninstallAsync(SoftwareId id, CancellationToken ct = default)
     {
-        _ = RequireSameBrain();
+        _ = this.RequireSameBrain();
         ct.ThrowIfCancellationRequested();
         if (!State.Entries.ContainsKey(id.FullName)) { return false; }
 
@@ -85,7 +85,7 @@ internal sealed class BrainSoftwareNeuron(
     public async Task<BrainSoftwareEntry> ApplyOverrideAsync(SoftwareOverride nextOverride, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(nextOverride);
-        _ = RequireSameBrain();
+        _ = this.RequireSameBrain();
         ct.ThrowIfCancellationRequested();
         if (!State.Entries.TryGetValue(nextOverride.Id.FullName, out var current))
         {

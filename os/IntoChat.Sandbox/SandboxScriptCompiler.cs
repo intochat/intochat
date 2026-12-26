@@ -212,24 +212,11 @@ public sealed class SandboxScriptCompiler
                 Scenarios: [failedScenario]);
         }
 
-        var passedScenario = new VerifySkillScenarioWire(
-            ScenarioName: "CompileAndVerify",
-            Passed: true,
-            ElapsedMs: sw.Elapsed.TotalMilliseconds,
-            FailureMessage: null,
-            Steps: [],
-            CausalTrace: [$"Compiled SHA-256: {compile.Sha256}"]);
-
-        return new VerifySkillWireResponse(
-            ScriptId: request.ScriptId,
-            FeatureName: request.ScriptId,
-            Passed: true,
-            TotalCount: 1,
-            PassedCount: 1,
-            FailedCount: 0,
-            ElapsedMs: sw.Elapsed.TotalMilliseconds,
-            Summary: "Skill compiled and verified cleanly.",
-            Scenarios: [passedScenario]);
+        return GherkinBddRunner.Run(
+            request.ScriptId,
+            Convert.FromBase64String(compile.AssemblyBase64 ?? string.Empty),
+            request.FeatureText,
+            compile.Sha256);
     }
 
     private static string SanitizeAssemblyName(string scriptId)
@@ -305,33 +292,37 @@ public sealed class SandboxScriptCompiler
 
         if (Directory.Exists(trustedDir))
         {
-            foreach (var contractPath in Directory.EnumerateFiles(trustedDir, "IntoChat.*.Contracts.dll", SearchOption.TopDirectoryOnly))
+            foreach (var resolvedRefPath in ResolveAdmittedSoftwareReferencePaths(trustedDir))
             {
-                var fileName = Path.GetFileNameWithoutExtension(contractPath);
-                if (fileName.Contains(".Identity.", StringComparison.OrdinalIgnoreCase)
-                    || fileName.Contains(".Auth.", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                // Exclude any contract assembly carrying [IntoChatOSRestrictedContract]
-                try
-                {
-                    var asm = Assembly.LoadFrom(contractPath);
-                    if (asm.IsDefined(typeof(IntoChatOSRestrictedContractAttribute), inherit: false))
-                    {
-                        continue;
-                    }
-                }
-                catch
-                {
-                    continue;
-                }
-
-                TryAdd(contractPath);
+                TryAdd(resolvedRefPath);
             }
         }
 
         return [.. refs];
+    }
+
+    public static IReadOnlyList<string> ResolveAdmittedSoftwareReferencePaths(string trustedDir)
+    {
+        if (!Directory.Exists(trustedDir))
+        {
+            return [];
+        }
+
+        var result = new List<string>();
+        var refDir = Path.Combine(trustedDir, "ref");
+        foreach (var dllPath in Directory.EnumerateFiles(trustedDir, "*.dll", SearchOption.TopDirectoryOnly))
+        {
+            var name = Path.GetFileNameWithoutExtension(dllPath);
+            if (!PeAssemblyVerifier.IsTrustedAdmittedContractAssembly(name, trustedDir))
+            {
+                continue;
+            }
+
+            // Prefer metadata-only Reference Assembly (ref/<Name>.dll) for Roslyn compile-time references.
+            var refPath = Path.Combine(refDir, Path.GetFileName(dllPath));
+            result.Add(File.Exists(refPath) ? refPath : dllPath);
+        }
+
+        return result;
     }
 }

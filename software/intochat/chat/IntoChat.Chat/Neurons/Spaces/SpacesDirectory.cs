@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Chat.Contracts;
 using IntoChat.Invocation;
 using Orleans;
@@ -15,7 +16,7 @@ internal sealed record SpacesDirectoryState
 [GrainType(ISpacesDirectory.TypeName)]
 internal sealed class SpacesDirectory(
     [PersistentState("spaces-directory", "brain-state")] IPersistentState<SpacesDirectoryState> state)
-    : Entity<SpacesDirectoryState>(state), ISpacesDirectory
+    : Neuron<SpacesDirectoryState>(state), ISpacesDirectory
 {
     static SpacesDirectory()
     {
@@ -39,7 +40,7 @@ internal sealed class SpacesDirectory(
         ct.ThrowIfCancellationRequested();
 
         var spaceId = $"sp-{Guid.NewGuid():N}";
-        var space = Brain.Get<ISpace>(new NeuronId(Id.Brain, ISpace.TypeName, spaceId));
+        var space = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<ISpace>(new NeuronId(Id.Brain, ISpace.TypeName, spaceId));
         var snapshot = await space.Initialize(
             title.Trim(),
             Id.Brain.Value,
@@ -61,7 +62,7 @@ internal sealed class SpacesDirectory(
 
         var (hostBrainId, spaceId, role) = ParseInviteUri(inviteUri, Id.Brain.Value);
         var targetBrain = new BrainId(hostBrainId);
-        var space = Brain.Get<ISpace>(new NeuronId(targetBrain, ISpace.TypeName, spaceId));
+        var space = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<ISpace>(new NeuronId(targetBrain, ISpace.TypeName, spaceId));
         var memberDisplay = string.IsNullOrWhiteSpace(displayName) ? Id.Brain.Value : displayName.Trim();
         var snapshot = await space.JoinMember(Id.Brain.Value, memberDisplay, role, isAgent: false, ct);
 

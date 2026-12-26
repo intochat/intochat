@@ -1,3 +1,4 @@
+using IntoChat.Invocation;
 using IntoChat.Access;
 using IntoChat.AI.Calls.Domain;
 using IntoChat.UI;
@@ -23,7 +24,7 @@ internal sealed record CallRoomPersistedState
 }
 
 [GrainType(ICallRoom.Type)]
-internal sealed class CallRoomNeuron : Entity<CallRoomPersistedState>, ICallRoom
+internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
 {
     private static readonly CallAuthority UnrosteredAuthority = new();
     private readonly CallAuthority? _authority;
@@ -49,7 +50,7 @@ internal sealed class CallRoomNeuron : Entity<CallRoomPersistedState>, ICallRoom
         if (IsHostBrainCaller()) { return snapshot; }
 
         await RequireAsync(snapshot, CallAct.Read, inviteCode: null, ct).ConfigureAwait(true);
-        return CallRoomState.ForActor(snapshot, Caller?.Brain.Value);
+        return CallRoomState.ForActor(snapshot, this.Caller?.Brain.Value);
     }
 
     public async Task<CallRoomSnapshot> ConfigureAsync(
@@ -61,7 +62,7 @@ internal sealed class CallRoomNeuron : Entity<CallRoomPersistedState>, ICallRoom
             var snapshot = CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value);
             await RequireAsync(snapshot, CallAct.Configure, inviteCode: null, ct).ConfigureAwait(true);
             includeIno = false;
-            if (State.Initialized && State.Participants.Length > 0) { return CallRoomState.ForActor(snapshot, Caller?.Brain.Value); }
+            if (State.Initialized && State.Participants.Length > 0) { return CallRoomState.ForActor(snapshot, this.Caller?.Brain.Value); }
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(conversationId);
@@ -79,7 +80,7 @@ internal sealed class CallRoomNeuron : Entity<CallRoomPersistedState>, ICallRoom
         };
         using var module = sameBrain ? null : OwnModule();
         await Store(next).ConfigureAwait(true);
-        return CallRoomState.ForActor(CallRoomState.Snapshot(next, Id.Key, Id.Brain.Value), Caller?.Brain.Value);
+        return CallRoomState.ForActor(CallRoomState.Snapshot(next, Id.Key, Id.Brain.Value), this.Caller?.Brain.Value);
     }
 
     public async Task<CallRoomJoinResult> JoinAsync(
@@ -105,11 +106,11 @@ internal sealed class CallRoomNeuron : Entity<CallRoomPersistedState>, ICallRoom
         await Store(next).ConfigureAwait(true);
         if (isHuman && wasEmpty)
         {
-            await Publish(new CallRoomStateChanged(room.Id.Value, room.ConversationId, true, room.Media == CallMedia.Video, resolvedName)).ConfigureAwait(true);
-            await Publish(new CallStarted(room.Id.Value, room.ConversationId, "peer")).ConfigureAwait(true);
+            await Emit(new CallRoomStateChanged(room.Id.Value, room.ConversationId, true, room.Media == CallMedia.Video, resolvedName), ct);
+            await Emit(new CallStarted(room.Id.Value, room.ConversationId, "peer"), ct);
         }
 
-        return new CallRoomJoinResult(CallRoomState.ForActor(CallRoomState.Snapshot(next, Id.Key, Id.Brain.Value), Caller?.Brain.Value), wasEmpty);
+        return new CallRoomJoinResult(CallRoomState.ForActor(CallRoomState.Snapshot(next, Id.Key, Id.Brain.Value), this.Caller?.Brain.Value), wasEmpty);
     }
 
     public async Task LeaveAsync(string participantId, CancellationToken ct = default)
@@ -128,14 +129,14 @@ internal sealed class CallRoomNeuron : Entity<CallRoomPersistedState>, ICallRoom
         await Store(CallRoomState.Persist(room)).ConfigureAwait(true);
         if (hadHumans && resetDispatch)
         {
-            await Publish(new CallRoomStateChanged(room.Id.Value, room.ConversationId, false, room.Media == CallMedia.Video)).ConfigureAwait(true);
-            await Publish(new CallEnded(room.Id.Value, room.ConversationId, TimeSpan.Zero, 0)).ConfigureAwait(true);
+            await Emit(new CallRoomStateChanged(room.Id.Value, room.ConversationId, false, room.Media == CallMedia.Video), ct);
+            await Emit(new CallEnded(room.Id.Value, room.ConversationId, TimeSpan.Zero, 0), ct);
         }
     }
 
     public async Task<CallRoomSnapshot> IncludeInoAsync(CancellationToken ct = default)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         if (!State.Initialized) { throw new InvalidOperationException($"Call room '{Id.Key}' is not configured."); }
 
         var room = CallRoomState.FromState(State, Id.Key, Id.Brain.Value);
@@ -147,7 +148,7 @@ internal sealed class CallRoomNeuron : Entity<CallRoomPersistedState>, ICallRoom
 
     public async Task MarkAgentDispatchedAsync(bool dispatched, string? error = null, CancellationToken ct = default)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         var next = State with
         {
             Initialized = true,
@@ -199,13 +200,13 @@ internal sealed class CallRoomNeuron : Entity<CallRoomPersistedState>, ICallRoom
         if (!sameBrain) { await RequireAsync(CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value), CallAct.Read, null, ct).ConfigureAwait(true); }
 
         using var module = sameBrain ? null : OwnModule();
-        return await Brain.Get<ICallTranscript>(ICallTranscript.DefaultKey).Read(skip, take, ct).ConfigureAwait(true);
+        return await Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<ICallTranscript>(ICallTranscript.DefaultKey).Read(skip, take, ct).ConfigureAwait(true);
     }
 
     private Task RequireAsync(CallRoomSnapshot? snapshot, CallAct act, string? inviteCode, CancellationToken ct)
-        => Authority.RequireAsync(snapshot, Id.Brain, Caller, act, inviteCode, ct);
+        => Authority.RequireAsync(snapshot, Id.Brain, this.Caller, act, inviteCode, ct);
 
-    private bool IsHostBrainCaller() => Caller is { } caller && caller.Brain == Id.Brain;
+    private bool IsHostBrainCaller() => this.Caller is { } caller && caller.Brain == Id.Brain;
 
     private IDisposable? OwnModule()
         => _callerAuthority is { } edge ? edge.Enter(edge.Module(ICallRoom.Type, Id.Brain)) : null;

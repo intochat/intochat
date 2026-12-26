@@ -49,8 +49,8 @@ internal sealed partial class ScreenDirectoryNeuron : UiNeuron<ScreenDirectorySt
     private bool CanResolveContract(NeuronId id, Type contract)
     {
         if (!UseDirectContextGet) { return true; }
-        if (contract == typeof(IScreen)) { return Implements<IScreen>(id); }
-        if (contract == typeof(IViewReader)) { return Implements<IViewReader>(id); }
+        if (contract == typeof(IScreen)) { return this.Implements<IScreen>(id); }
+        if (contract == typeof(IViewReader)) { return this.Implements<IViewReader>(id); }
         return true;
     }
 
@@ -84,7 +84,7 @@ internal sealed partial class ScreenDirectoryNeuron : UiNeuron<ScreenDirectorySt
             ? await ScreenViewResolver.ResolveAsync(new BrainId(brainId), normalizedApp, targetResolver, hosted: null)
             : null;
 
-        var (viewObject, viewJson, generation, kind) = await TryReadConfirmationOrScreenAsync(brainId, normalizedApp, resolved, Caller);
+        var (viewObject, viewJson, generation, kind) = await TryReadConfirmationOrScreenAsync(brainId, normalizedApp, resolved, this.Caller);
 
         if (viewObject is null && viewJson is null) { (viewJson, generation) = await TryReadViewAsync(brainId, appId, normalizedApp, generation); }
         if (viewObject is null && viewJson is null) { (viewJson, generation, kind) = await TryReadUnitViewReaderAsync(brainId, normalizedApp, generation, kind); }

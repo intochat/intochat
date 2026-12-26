@@ -10,7 +10,7 @@ namespace IntoChat.Apps.Social;
 [GrainType(PostsType)]
 internal sealed partial class PostsNeuron(
     [PersistentState("social-posts", "brain-state")] IPersistentState<PostsState> state,
-    IFriendCheck? friends = null) : Entity<PostsState>(state), IPosts
+    IFriendCheck? friends = null) : Neuron<PostsState>(state), IPosts
 {
     public const string PostsType = "social.posts";
     public const int MaxRecentPosts = 200;
@@ -26,7 +26,7 @@ internal sealed partial class PostsNeuron(
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentException.ThrowIfNullOrWhiteSpace(draft.Text);
-        var author = RequireSameBrain(() => new UnauthorizedAccessException($"Only brain '{Id.Brain.Value}' may publish posts.")).For?.Account ?? Id.Brain.Value;
+        var author = this.RequireSameBrain(() => new UnauthorizedAccessException($"Only brain '{Id.Brain.Value}' may publish posts.")).For?.Account ?? Id.Brain.Value;
 
         var sequence = State.NextSequence + 1;
         var postId = string.IsNullOrWhiteSpace(draft.Id) ? Guid.NewGuid().ToString("N") : draft.Id.Trim();
@@ -103,8 +103,8 @@ internal sealed partial class PostsNeuron(
 
     private async Task<(string Account, bool IsOwner)> AuthorizeReaderAsync()
     {
-        var caller = RequireCaller();
-        if (IsSameBrainCaller()) { return (caller.For?.Account ?? Id.Brain.Value, true); }
+        var caller = this.RequireCaller();
+        if (this.IsSameBrainCaller()) { return (caller.For?.Account ?? Id.Brain.Value, true); }
         var account = caller.For?.Account;
         if (string.IsNullOrEmpty(account) || friends is null || !await friends.IsFriend(Id.Brain, account))
         {

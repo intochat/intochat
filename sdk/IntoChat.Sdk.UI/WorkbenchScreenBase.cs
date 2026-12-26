@@ -22,15 +22,15 @@ public abstract class WorkbenchScreenBase<TState> : Screen<TState>
     protected T? TryNeuron<T>(string key) where T : class
     {
         var type = DefaultNeuronTypeAttribute.Of(typeof(T));
-        return type is not null && HasContract(type)
-            ? Get<T>(new NeuronId(Id.Brain, type, key))
+        return type is not null && this.HasContract(type)
+            ? ResolveContract<T>(new NeuronId(Id.Brain, type, key))
             : null;
     }
 
     protected T? TrySystemNeuron<T>(string neuronType, string key) where T : class
-        => !HasContract(neuronType)
+        => !this.HasContract(neuronType)
             ? null
-            : GetAnyBrain<T>(new NeuronId(new BrainId("system"), neuronType, key));
+            : ResolveContract<T>(new NeuronId(new BrainId("system"), neuronType, key));
 
     protected T? GetOptional<T>(string key, ILogger logger) where T : class
     {

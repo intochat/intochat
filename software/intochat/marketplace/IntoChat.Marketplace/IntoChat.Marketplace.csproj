@@ -54,7 +54,6 @@
     <ProjectReference Include="../IntoChat.Marketplace.Contracts/IntoChat.Marketplace.Contracts.csproj" />
     <ProjectReference Include="../../settings/IntoChat.Settings.Contracts/IntoChat.Settings.Contracts.csproj" />
     <ProjectReference Include="../../ui/IntoChat.UI.Host.Contracts/IntoChat.UI.Host.Contracts.csproj" />
-    <ProjectReference Include="../../shell-apps/IntoChat.Behaviors.Contracts/IntoChat.Behaviors.Contracts.csproj" />
     <ProjectReference Include="../../../relatedb/relate/IntoChat.Relate.Contracts/IntoChat.Relate.Contracts.csproj" />
     <ProjectReference Include="../../../artcraft/suite/ArtCraft.Suite.Contracts/ArtCraft.Suite.Contracts.csproj" />
     <ProjectReference Include="../../tasks/IntoChat.Tasks.Contracts/IntoChat.Tasks.Contracts.csproj" />

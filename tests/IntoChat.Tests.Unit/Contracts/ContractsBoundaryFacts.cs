@@ -12,7 +12,6 @@ public sealed class ContractsBoundaryFacts
         "IntoChat.Memory.Contracts",
         "IntoChat.Knowledge.Contracts",
         "IntoChat.Chat.Contracts",
-        "IntoChat.Behaviors.Contracts",
         "IntoChat.Assistant.Contracts",
     ];
 

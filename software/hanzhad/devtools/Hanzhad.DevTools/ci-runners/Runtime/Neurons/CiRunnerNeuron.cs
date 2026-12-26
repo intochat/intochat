@@ -23,7 +23,7 @@ internal sealed class CiRunnerNeuron(
     CiRunnerControlClient? controlClient = null,
     CiRunnerSchedulePolicy? schedulePolicy = null,
     TimeProvider? clock = null,
-    ILogger<CiRunnerNeuron>? logger = null) : Entity<CiRunnerNeuronState>(state), ICiRunnerPool
+    ILogger<CiRunnerNeuron>? logger = null) : Neuron<CiRunnerNeuronState>(state), ICiRunnerPool
 {
     private readonly CiRunnerControlClient _client = controlClient ?? new CiRunnerControlClient();
     private readonly CiRunnerSchedulePolicy _policy = schedulePolicy ?? new CiRunnerSchedulePolicy();
@@ -132,12 +132,12 @@ internal sealed class CiRunnerNeuron(
                 {
                     var (repo, job) = (pod.Repository ?? "unknown", pod.WorkflowJobName ?? "job");
                     _activeJobs[pod.PodId] = (repo, job, pod.Tier, pod.StartedAtUtc ?? now);
-                    await Publish(new CiJobStarted(pod.PodId, repo, job, pod.Tier));
+                    await Emit(new CiJobStarted(pod.PodId, repo, job, pod.Tier));
                 }
             }
             else if (_activeJobs.Remove(pod.PodId, out var prev))
             {
-                await Publish(new CiJobCompleted(pod.PodId, prev.Repo, prev.Job, pod.State != CiRunnerPodState.Faulted, (int)Math.Max(0, (now - prev.StartedAt).TotalSeconds)));
+                await Emit(new CiJobCompleted(pod.PodId, prev.Repo, prev.Job, pod.State != CiRunnerPodState.Faulted, (int)Math.Max(0, (now - prev.StartedAt).TotalSeconds)));
             }
         }
 
@@ -145,7 +145,7 @@ internal sealed class CiRunnerNeuron(
         {
             if (_activeJobs.Remove(staleId, out var done))
             {
-                await Publish(new CiJobCompleted(staleId, done.Repo, done.Job, Succeeded: true, (int)Math.Max(0, (now - done.StartedAt).TotalSeconds)));
+                await Emit(new CiJobCompleted(staleId, done.Repo, done.Job, Succeeded: true, (int)Math.Max(0, (now - done.StartedAt).TotalSeconds)));
             }
         }
     }
@@ -153,7 +153,7 @@ internal sealed class CiRunnerNeuron(
     private void RequireOwnerOrModule()
     {
         Caller? caller;
-        try { caller = Caller; }
+        try { caller = this.Caller; }
         catch (InvalidOperationException) { return; }
 
         if (caller is null) { throw new UnauthorizedAccessException("CiRunnerPool mutations require an authenticated owner caller."); }

@@ -56,11 +56,11 @@ public sealed partial class MarketplaceApp
         {
             try
             {
-                foreach (var script in await host.ListMounted())
+                foreach (var script in await host.ListMountedAsync())
                 {
-                    if (script.ExperienceId is { Length: > 6 } expId && expId.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
+                    if (!string.IsNullOrWhiteSpace(script.SoftwareKey))
                     {
-                        installed.Add(SkillIdentityMigration.NormalizeId(expId["skill:".Length..]));
+                        installed.Add(SkillIdentityMigration.NormalizeId(script.SoftwareKey));
                     }
                 }
             }

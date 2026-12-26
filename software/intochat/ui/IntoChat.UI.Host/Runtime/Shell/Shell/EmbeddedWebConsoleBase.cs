@@ -21,7 +21,7 @@ public abstract class EmbeddedWebConsoleBase<TState> : Screen<TState>
     protected T? TryNeuron<T>(string key) where T : class
     {
         var type = DefaultNeuronTypeAttribute.Of(typeof(T));
-        return type is not null && HasContract(type) ? Brain.Get<T>(key) : null;
+        return type is not null && this.HasContract(type) ? Brain.Get<T>(key) : null;
     }
 
     protected static Node RenderEmbeddedSurface(

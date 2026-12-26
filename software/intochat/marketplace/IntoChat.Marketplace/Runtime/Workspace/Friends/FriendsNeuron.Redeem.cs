@@ -38,7 +38,7 @@ internal sealed partial class FriendsNeuron
         using var transientScope = bundleKeys is not null && KeyDirectory is { } dir
             ? await dir.BeginTransientHandshakeKeyAsync(Id.Brain, targetBrain, bundleKeys)
             : null;
-        try { return await GetAnyBrain<IFriends>(FriendsDefaults.Id(targetBrain.Value)).Accepted(acceptedHash, myName, myKeys, RelayHint, myAvatar); }
+        try { return await ResolveAnyBrain<IFriends>(FriendsDefaults.Id(targetBrain.Value)).Accepted(acceptedHash, myName, myKeys, RelayHint, myAvatar); }
         catch (UnauthorizedAccessException) { await RecordMissAsync(roster, now); throw; }
     }
 
@@ -81,9 +81,9 @@ internal sealed partial class FriendsNeuron
 
     private async Task<(string Name, string? Avatar)> ReadSelfProfileAsync(string fallback)
     {
-        if (!HasContract("os.profile")) { return (fallback, null); }
+        if (!this.HasContract("os.profile")) { return (fallback, null); }
         using var _ = AsFriendsModule();
-        var me = await Get<IProfile>(new NeuronId(Id.Brain, "os.profile", "profile")).Read();
+        var me = await ResolveAnyBrain<IProfile>(new NeuronId(Id.Brain, "os.profile", "profile")).Read();
         var name = !string.IsNullOrWhiteSpace(me.DisplayName) ? me.DisplayName : !string.IsNullOrWhiteSpace(me.Handle) ? me.Handle : fallback;
         return (name, string.IsNullOrWhiteSpace(me.AvatarUrl) ? null : me.AvatarUrl.Trim());
     }

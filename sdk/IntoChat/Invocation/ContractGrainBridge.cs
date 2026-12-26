@@ -50,6 +50,7 @@ public sealed class ServiceProviderContractBridgeResolver(IServiceProvider servi
 
 public static class ContractGrainBridge
 {
+    public static Action<object, NeuronId, IServiceProvider>? InMemoryNeuronAttacher { get; set; }
     private sealed class Registration
     {
         public Func<IServiceProvider, NeuronId, object>? SiloResolver { get; init; }
@@ -204,6 +205,10 @@ public static class ContractGrainBridge
                 if (value is IInMemoryGrainAttachable attachable)
                 {
                     attachable.AttachInMemory(id, services);
+                }
+                else
+                {
+                    InMemoryNeuronAttacher?.Invoke(value, id, services);
                 }
 
                 return value;

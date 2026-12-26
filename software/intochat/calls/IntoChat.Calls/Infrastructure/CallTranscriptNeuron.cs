@@ -15,11 +15,11 @@ internal sealed record CallTranscriptState
 [GrainType(ICallTranscript.Type)]
 internal sealed class CallTranscriptNeuron(
     [PersistentState("call-transcript", "brain-state")] IPersistentState<CallTranscriptState> state)
-    : Entity<CallTranscriptState>(state), ICallTranscript
+    : Neuron<CallTranscriptState>(state), ICallTranscript
 {
     public async Task<int> Append(CallTranscriptLine[] lines, CancellationToken ct = default)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         ArgumentNullException.ThrowIfNull(lines);
         if (lines.Length == 0) { return 0; }
 
@@ -32,7 +32,7 @@ internal sealed class CallTranscriptNeuron(
 
     public Task<CallTranscriptLine[]> Read(int skip = 0, int take = 500, CancellationToken ct = default)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         var start = Math.Clamp(skip, 0, State.Lines.Length);
         var count = Math.Min(Math.Clamp(take, 1, 500), State.Lines.Length - start);
         return Task.FromResult(State.Lines.AsSpan(start, count).ToArray());

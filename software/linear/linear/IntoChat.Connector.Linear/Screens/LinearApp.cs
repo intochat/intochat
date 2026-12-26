@@ -220,7 +220,7 @@ public sealed class LinearApp : MasterDetailScreen<LinearAppState>
 
     private async Task<LinearTeamState[]> ReadTeamStatesAsync(CancellationToken ct)
     {
-        if (!HasContract(LinearKeys.TeamNeuronType)) { return []; }
+        if (!this.HasContract(LinearKeys.TeamNeuronType)) { return []; }
         try
         {
             var state = await Brain.Get<ILinearTeam>(LinearKeys.NormalizeTeamKey(LinearKeys.DefaultTeamKey)).State(ct);

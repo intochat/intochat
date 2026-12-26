@@ -18,17 +18,17 @@ internal sealed record ViewportStorage
 [GrainType("viewport")]
 internal sealed class ViewportNeuron(
     [PersistentState("viewport", "brain-state")] IPersistentState<ViewportStorage> state)
-    : Entity<ViewportStorage>(state), IViewport
+    : Neuron<ViewportStorage>(state), IViewport
 {
     public Task<ViewportState> Read()
     {
-        _ = RequireSameBrain();
+        _ = this.RequireSameBrain();
         return Task.FromResult(new ViewportState(State.Name ?? Id.Key, State.Revision, State.Target));
     }
 
     public async Task Set(WorkspaceViewRef? target, long expectedRevision)
     {
-        var caller = RequireSameBrain();
+        var caller = this.RequireSameBrain();
         if (caller.Actor is Actor.App app
             && !string.Equals(Id.FullKey(), app.Key, StringComparison.Ordinal)
             && !Id.FullKey().StartsWith(app.Key + "/", StringComparison.Ordinal)

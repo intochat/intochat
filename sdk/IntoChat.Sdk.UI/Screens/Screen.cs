@@ -1,11 +1,13 @@
 using System.Text.Json;
 using IntoChat.Invocation;
+using IntoChat.Neurons;
 using IntoChat.Units;
+using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
 namespace IntoChat.UI;
 
-public abstract class Screen<TState> : Entity<TState>, IScreen
+public abstract class Screen<TState> : Neuron<TState>, IScreen
     where TState : class, new()
 {
     private PublishedView? _view;
@@ -25,6 +27,8 @@ public abstract class Screen<TState> : Entity<TState>, IScreen
 
     protected string Alias => Id.Type;
 
+    protected IBrain Brain => Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain);
+
     protected abstract View Render(TState state);
 
     protected Task Show(TState next, params Signal[] facts)
@@ -35,7 +39,17 @@ public abstract class Screen<TState> : Entity<TState>, IScreen
 
     protected static Command Sends<TSignal>(TSignal signal) where TSignal : Signal => ScreenCommands.Sends(signal);
 
-    protected T Get<T>(string key) where T : class => Get<T>(IdOf(typeof(T), key));
+    protected new T Get<T>(string key) where T : class => ResolveContract<T>(IdOf(typeof(T), key));
+
+    protected T ResolveContract<T>(NeuronId id) where T : class
+    {
+        if (ContractGrainBridge.TryResolve(Services, typeof(T), id, out var resolved) && resolved is T typed)
+        {
+            return typed;
+        }
+
+        return Services.GetRequiredService<INeuronProxies>().Get<T>(id);
+    }
 
     protected string? SignalChild
     {
@@ -62,7 +76,7 @@ public abstract class Screen<TState> : Entity<TState>, IScreen
         ArgumentNullException.ThrowIfNull(decision);
         if (decision.IsRefused)
         {
-            await PublishEphemeral(decision.Rejection);
+            await EmitEphemeral(decision.Rejection);
             return false;
         }
 
@@ -112,12 +126,12 @@ public abstract class Screen<TState> : Entity<TState>, IScreen
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Signal);
         if (command.Target is "." or "/")
         {
-            var payload = ViewNodes.Payload(command.Args, fieldValue: null, by: Caller?.For?.Principal);
+            var payload = ViewNodes.Payload(command.Args, fieldValue: null, by: this.Caller?.For?.Principal);
             return Handle(command.Signal, payload);
         }
 
         var child = Hop(command.Target, out var rest);
-        return Get<IScreen>(child.Id).Dispatch(command with { Target = rest, Props = null });
+        return ResolveContract<IScreen>(child.Id).Dispatch(command with { Target = rest, Props = null });
     }
 
     public Task<PublishedView?> ReadChild(string path)
@@ -126,7 +140,7 @@ public abstract class Screen<TState> : Entity<TState>, IScreen
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
             var childEntry = Hop(path, out var rest);
-            var child = Get<IScreen>(childEntry.Id);
+            var child = ResolveContract<IScreen>(childEntry.Id);
             return rest == "." ? child.Read() : child.ReadChild(rest);
         }
         catch (Exception error) when (error is ArgumentException or ActivationRefusedException)
@@ -144,9 +158,15 @@ public abstract class Screen<TState> : Entity<TState>, IScreen
     }
 
     private bool NotFromParent()
-        => ScreenViewCodec.ParentIdOf(Id) is { } parent && !(Caller is { Inside: true, Via: { } via } && via == parent);
+        => ScreenViewCodec.ParentIdOf(Id) is { } parent && !(this.Caller is { Inside: true, Via: { } via } && via == parent);
 
-    protected override async Task OnActivate(CancellationToken cancellationToken)
+    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    {
+        await base.OnActivateAsync(cancellationToken);
+        await OnActivate(cancellationToken);
+    }
+
+    protected virtual async Task OnActivate(CancellationToken cancellationToken)
     {
         if (_view is not null)
         {
@@ -243,7 +263,7 @@ public abstract class Screen<TState> : Entity<TState>, IScreen
 
         for (var i = 0; i < entry.Count; i++)
         {
-            await Publish(entry[i]);
+            await Emit(entry[i]);
         }
 
         OnCommitted();

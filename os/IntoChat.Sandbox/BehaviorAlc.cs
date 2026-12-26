@@ -53,15 +53,8 @@ public sealed class BehaviorAlc : AssemblyLoadContext
     {
         if (string.IsNullOrWhiteSpace(simpleName)) { return false; }
         if (AdmittedAssemblies.Contains(simpleName)) { return true; }
-        if (simpleName.EndsWith(".Contracts", StringComparison.OrdinalIgnoreCase)
-            && !simpleName.Contains(".Identity.", StringComparison.OrdinalIgnoreCase)
-            && !simpleName.Contains(".Auth.", StringComparison.OrdinalIgnoreCase))
-        {
-            var candidatePath = Path.Combine(AppContext.BaseDirectory, $"{simpleName}.dll");
-            return File.Exists(candidatePath);
-        }
-
-        return false;
+        // Load runtime .dll assemblies ONLY (never ref/*.dll) verified via PeAssemblyVerifier.
+        return PeAssemblyVerifier.IsTrustedAdmittedContractAssembly(simpleName, AppContext.BaseDirectory);
     }
 
     protected override Assembly? Load(AssemblyName assemblyName)

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using IntoChat.Invocation;
 using IntoChat.Contracts;
 using IntoChat.UI;
 using Orleans;
@@ -25,14 +27,14 @@ internal interface ITableIndexGrain : ITableIndex, IGrainWithStringKey
 [GrainType(GrainType)]
 internal sealed class TableIndexNeuron(
     [PersistentState("postgres-table-index", "brain-state")] IPersistentState<TableIndexState> state)
-    : Entity<TableIndexState>(state), ITableIndexGrain
+    : Neuron<TableIndexState>(state), ITableIndexGrain
 {
     public const string GrainType = "postgres.tables";
     private string OwnerKey => $"{Id.Brain.Value}/{Id.Key}";
 
     public Task<string[]> ReadTables()
     {
-        RequireSameBrain(() => new UnauthorizedAccessException("This storage belongs to another brain."));
+        this.RequireSameBrain(() => new UnauthorizedAccessException("This storage belongs to another brain."));
         return Task.FromResult(State.Tables.ToArray());
     }
 
@@ -54,7 +56,7 @@ internal sealed class TableIndexNeuron(
         if (!State.Retired) { await Store(State with { Retired = true }).ConfigureAwait(true); }
         foreach (var table in State.Tables)
         {
-            await Brain.Get<ITableLifetime>(PlainNeuronContracts.IdOf(typeof(ITableLifetime), table)).Retire(OwnerKey).ConfigureAwait(true);
+            await Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<ITableLifetime>(PlainNeuronContracts.IdOf(typeof(ITableLifetime), table)).Retire(OwnerKey).ConfigureAwait(true);
         }
     }
 

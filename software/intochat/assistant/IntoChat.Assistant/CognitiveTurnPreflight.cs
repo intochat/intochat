@@ -10,7 +10,7 @@ public sealed record CognitivePreflightRequest(
     string? EnvironmentAnchor = null,
     IResonanceField? ResonanceField = null,
     IBrainMemory? BrainMemory = null,
-    IBehaviorHost? BehaviorHost = null,
+    IntoChat.Sdk.Sandbox.ISoftwareHost? BehaviorHost = null,
     double SystemOneThreshold = 0.85,
     int MaxWokenZettels = 8);
 
@@ -110,10 +110,9 @@ public sealed class CognitiveTurnPreflight
         string[] activeSkillIds = [];
         if (request.BehaviorHost is not null)
         {
-            var mounted = await request.BehaviorHost.ListMounted(cancellationToken).ConfigureAwait(false);
+            var mounted = await request.BehaviorHost.ListMountedAsync(cancellationToken).ConfigureAwait(false);
             activeSkillIds = mounted
-                .Where(static s => s.Status is BehaviorMountStatus.Mounted or BehaviorMountStatus.Running)
-                .Select(static s => s.ScriptId)
+                .Select(static s => s.SoftwareKey)
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();
         }

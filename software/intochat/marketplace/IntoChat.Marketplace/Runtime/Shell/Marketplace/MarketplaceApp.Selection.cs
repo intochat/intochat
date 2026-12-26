@@ -128,9 +128,9 @@ public sealed partial class MarketplaceApp
 
         return contract switch
         {
-            "entity.vcs" => HasContract("workspace.entity.vcs"),
-            "entity.canvas.raster" => HasContract("workspace.entity.canvas") || HasContract("artcraft.studio"),
-            _ => HasContract(contract),
+            "entity.vcs" => this.HasContract("workspace.entity.vcs"),
+            "entity.canvas.raster" => this.HasContract("workspace.entity.canvas") || this.HasContract("artcraft.studio"),
+            _ => this.HasContract(contract),
         };
     }
 

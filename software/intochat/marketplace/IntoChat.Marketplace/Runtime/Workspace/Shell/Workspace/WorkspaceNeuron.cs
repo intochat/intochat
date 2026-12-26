@@ -56,7 +56,7 @@ internal sealed partial class WorkspaceNeuron(
 
     public async Task<WorkspaceState> OpenWindow(string appId)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         if (string.IsNullOrWhiteSpace(appId)) { return await Read(); }
         var normalized = NormalizeAppKey(appId);
         return IsSafeOwnKey(normalized) && IsApp(normalized) ? await Show(normalized, NewOpId("open"), Snapshot.Revision) : await Read();
@@ -64,32 +64,32 @@ internal sealed partial class WorkspaceNeuron(
 
     public Task<WorkspaceState> FocusWindow(string windowId)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         return string.IsNullOrWhiteSpace(windowId) ? Read() : MutateCurrentAsync("focus", state => WorkspaceWindowOps.ApplyFocusWindow(state, windowId.Trim()));
     }
 
     public Task<WorkspaceState> CloseWindow(string target)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         return string.IsNullOrWhiteSpace(target) ? Read() : MutateCurrentAsync("close-win", state => WorkspaceWindowOps.ApplyCloseWindow(state, target.Trim()));
     }
 
     public Task<WorkspaceState> SelectTab(string windowId, int tabIndex)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         return string.IsNullOrWhiteSpace(windowId) ? Read() : MutateCurrentAsync("tab", state => WorkspaceWindowOps.ApplySelectTab(state, windowId, tabIndex));
     }
 
     public Task<WorkspaceState> NewTab(string? windowId = null, string appId = "ino")
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         var normalizedApp = NormalizeAppKey(string.IsNullOrWhiteSpace(appId) ? "ino" : appId);
         return MutateCurrentAsync("newtab", state => WorkspaceWindowOps.ApplyNewTab(Id.Brain, state, windowId, normalizedApp));
     }
 
     public Task<WorkspaceState> SetPinned(string appId, bool pinned)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         if (string.IsNullOrWhiteSpace(appId)) { return Read(); }
         var normalizedApp = NormalizeAppKey(appId);
         var shortId = AppRef.TryParse(Id.Brain, normalizedApp, out var appRef) ? appRef.Name : appId.Trim().ToLowerInvariant();
@@ -98,7 +98,7 @@ internal sealed partial class WorkspaceNeuron(
 
     public Task<WorkspaceState> ToggleFavourite(string windowId)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         return string.IsNullOrWhiteSpace(windowId) ? Read() : MutateCurrentAsync("fav", state => WorkspaceWindowOps.ApplyToggleFavourite(state, windowId));
     }
 
@@ -174,7 +174,7 @@ internal sealed partial class WorkspaceNeuron(
 
     private async Task<bool> ShippedCaller(params string[] names)
     {
-        var contextCaller = Caller;
+        var contextCaller = this.Caller;
         string? matchedName = null;
         if (CallerRules.IsApp(contextCaller, out var callerAppKey) && contextCaller!.Brain == Id.Brain)
         {
@@ -187,7 +187,7 @@ internal sealed partial class WorkspaceNeuron(
         if (matchedName is null) { return false; }
 
         var appKey = AppRef.Of(Id.Brain, matchedName).Key;
-        return BuiltInSoftware.Is(await (proxies is not null ? proxies.Get<IApp>(PlainNeuronContracts.IdOf(typeof(IApp), appKey)) : Brain.Get<IApp>(PlainNeuronContracts.IdOf(typeof(IApp), appKey))).Read(), matchedName);
+        return BuiltInSoftware.Is(await (proxies is not null ? proxies.Get<IApp>(PlainNeuronContracts.IdOf(typeof(IApp), appKey)) : Get<IApp>(PlainNeuronContracts.IdOf(typeof(IApp), appKey))).Read(), matchedName);
     }
 
     private void ValidateApplyInput(WorkspaceUpdate next, string operationId)

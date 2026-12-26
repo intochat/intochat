@@ -20,22 +20,22 @@ internal sealed class ShippedInoBehaviorSeeder(
     ];
 
     public async Task EnsureMountedAsync(
-        IBehaviorHost host,
+        IntoChat.Sdk.Sandbox.ISoftwareHost host,
         CancellationToken ct = default,
         Func<string, ISkill?>? skillResolver = null)
     {
         ArgumentNullException.ThrowIfNull(host);
-        var mounted = (await host.ListMounted(ct).ConfigureAwait(false))
-            .ToDictionary(static m => m.ScriptId, StringComparer.Ordinal);
+        var mounted = (await host.ListMountedAsync(ct).ConfigureAwait(false))
+            .ToDictionary(static m => m.SoftwareKey, StringComparer.Ordinal);
         await MountDefaultInoAsync(host, mounted, skillResolver, ct).ConfigureAwait(false);
         await MountAutoSkillsAsync(host, mounted, skillResolver, ct).ConfigureAwait(false);
     }
 
-    public async Task<string[]> GetMountedSpecialistHandlesAsync(IBehaviorHost host, CancellationToken ct = default)
+    public async Task<string[]> GetMountedSpecialistHandlesAsync(IntoChat.Sdk.Sandbox.ISoftwareHost host, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(host);
-        var mounted = await host.ListMounted(ct).ConfigureAwait(false);
-        var ids = mounted.Select(static m => m.ScriptId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var mounted = await host.ListMountedAsync(ct).ConfigureAwait(false);
+        var ids = mounted.Select(static m => m.SoftwareKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var handles = new List<string>(4);
         if (ids.Contains("swe/intake") || ids.Contains("swe/architect")) { handles.Add("architect"); handles.Add("software-engineering"); }
         if (ids.Contains("creative-studio/director")) { handles.Add("creative-director"); handles.Add("creative-studio"); }
@@ -43,11 +43,11 @@ internal sealed class ShippedInoBehaviorSeeder(
         return [.. handles];
     }
 
-    private async Task MountDefaultInoAsync(IBehaviorHost host, Dictionary<string, BehaviorScriptManifest> mounted, Func<string, ISkill?>? skillResolver, CancellationToken ct)
+    private async Task MountDefaultInoAsync(IntoChat.Sdk.Sandbox.ISoftwareHost host, Dictionary<string, IntoChat.Sdk.Sandbox.UserSoftwareManifest> mounted, Func<string, ISkill?>? skillResolver, CancellationToken ct)
     {
         foreach (var retiredId in EmbeddedScriptReader.RetiredInoScriptIds)
         {
-            if (mounted.ContainsKey(retiredId)) { await host.Unmount(retiredId, ct).ConfigureAwait(false); }
+            if (mounted.ContainsKey(retiredId)) { await host.UnmountAsync(retiredId, ct).ConfigureAwait(false); }
         }
 
         foreach (var (scriptId, fileName) in EmbeddedScriptReader.DefaultInoScripts)
@@ -59,7 +59,7 @@ internal sealed class ShippedInoBehaviorSeeder(
         }
     }
 
-    private async Task MountAutoSkillsAsync(IBehaviorHost host, Dictionary<string, BehaviorScriptManifest> mounted, Func<string, ISkill?>? skillResolver, CancellationToken ct)
+    private async Task MountAutoSkillsAsync(IntoChat.Sdk.Sandbox.ISoftwareHost host, Dictionary<string, IntoChat.Sdk.Sandbox.UserSoftwareManifest> mounted, Func<string, ISkill?>? skillResolver, CancellationToken ct)
     {
         var bundles = ShippedSkillCatalog.All
             .Concat(extraSkills?.Select(static r => r.Bundle) ?? [])
@@ -75,7 +75,7 @@ internal sealed class ShippedInoBehaviorSeeder(
         }
     }
 
-    private async Task MountBundleScriptsAsync(IBehaviorHost host, Dictionary<string, BehaviorScriptManifest> mounted, SoftwareSkillPackage bundle, Func<string, ISkill?>? skillResolver, CancellationToken ct)
+    private async Task MountBundleScriptsAsync(IntoChat.Sdk.Sandbox.ISoftwareHost host, Dictionary<string, IntoChat.Sdk.Sandbox.UserSoftwareManifest> mounted, SoftwareSkillPackage bundle, Func<string, ISkill?>? skillResolver, CancellationToken ct)
     {
         var experienceId = $"skill:{bundle.Manifest.SkillId}";
         var defaultFeatureText = bundle.FeatureFiles is { Length: > 0 } ? bundle.FeatureFiles[0].Content : string.Empty;
@@ -93,25 +93,26 @@ internal sealed class ShippedInoBehaviorSeeder(
         }
     }
 
-    private async Task<string[]?> EnsureScriptMountedAsync(IBehaviorHost host, Dictionary<string, BehaviorScriptManifest> mounted, string scriptId, string source, string sha, string experienceId, CancellationToken ct)
+    private async Task<string[]?> EnsureScriptMountedAsync(IntoChat.Sdk.Sandbox.ISoftwareHost host, Dictionary<string, IntoChat.Sdk.Sandbox.UserSoftwareManifest> mounted, string scriptId, string source, string sha, string experienceId, CancellationToken ct)
     {
+        _ = experienceId;
         if (mounted.TryGetValue(scriptId, out var existing)
-            && string.Equals(existing.Sha256, sha, StringComparison.OrdinalIgnoreCase)
-            && existing.Status is BehaviorMountStatus.Running or BehaviorMountStatus.Mounted)
+            && string.Equals(existing.Sha256, sha, StringComparison.OrdinalIgnoreCase))
         {
-            _ = await host.RefreshGrants(scriptId, ct).ConfigureAwait(false);
             return existing.ScopedContracts;
         }
 
-        var result = await host.Mount(scriptId, source, sha, experienceId: experienceId, ct: ct).ConfigureAwait(false);
-        if (!result.Succeeded)
+        try
         {
-            logger.LogWarning("Failed auto-mounting shipped script '{ScriptId}': {Errors}", scriptId, string.Join("; ", result.Errors));
+            var manifest = await host.MountAsync(scriptId, source, featureGherkin: null, sha, ct: ct).ConfigureAwait(false);
+            mounted[scriptId] = manifest;
+            return manifest.ScopedContracts;
+        }
+        catch (InvalidOperationException ex)
+        {
+            logger.LogWarning("Failed auto-mounting shipped script '{ScriptId}': {Errors}", scriptId, ex.Message);
             return null;
         }
-
-        if (result.Manifest is not null) { mounted[scriptId] = result.Manifest; }
-        return result.Manifest?.ScopedContracts ?? [];
     }
 
     private async Task TrySyncSkillAsync(Func<string, ISkill?>? skillResolver, string scriptId, string source, string featureText, string summary, string sha, string[]? consented, CancellationToken ct)

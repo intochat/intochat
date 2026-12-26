@@ -1,3 +1,4 @@
+using IntoChat.Invocation;
 using IntoChat.Access;
 using IntoChat.Apps;
 using IntoChat.Neurons;
@@ -51,7 +52,7 @@ public sealed partial class AspireApp : Screen<AspireAppState>, IAspireAppGrain
         ArgumentNullException.ThrowIfNull(decision);
         if (decision.IsRefused)
         {
-            await PublishEphemeral(decision.Rejection).ConfigureAwait(true);
+            await EmitEphemeral(decision.Rejection).ConfigureAwait(true);
             await Show(State with { LastRejection = decision.Rejection }).ConfigureAwait(true);
             return false;
         }
@@ -184,14 +185,14 @@ public sealed partial class AspireApp : Screen<AspireAppState>, IAspireAppGrain
     private async Task<AspireAppState> RefreshObservatoryStateAsync(AspireAppState current, CancellationToken ct)
         => current.WithObservatory(await AspireAppObservatoryReader.ReadAsync(this, current.Observatory, Configuration, Clock, Log, ct));
 
-    internal object? TryGetContextClass(string id) => HasContract(id) ? id : null;
-    internal T GetBrainGrain<T>(NeuronId id) where T : class => Brain.Get<T>(id);
-    internal ValueTask<Impulse<TReply>> AskBrainAsync<TReply>(Signal request, CancellationToken ct = default) where TReply : Signal => Brain.AskAsync<TReply>(request, ct);
+    internal object? TryGetContextClass(string id) => this.HasContract(id) ? id : null;
+    internal T GetBrainGrain<T>(NeuronId id) where T : class => Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<T>(id);
+    internal ValueTask<Impulse<TReply>> AskBrainAsync<TReply>(Signal request, CancellationToken ct = default) where TReply : Signal => Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).AskAsync<TReply>(request, ct);
     internal BrainId TryBrainIdOrDefault() { try { return Id.Brain; } catch (InvalidOperationException) { return new BrainId("owner"); } }
-    internal IAspire? OptionalAspire() { try { return !HasContract("aspire") ? null : Brain.Get<IAspire>(IAspire.KeyPattern); } catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "IAspire", ex); return null; } }
+    internal IAspire? OptionalAspire() { try { return !this.HasContract("aspire") ? null : Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IAspire>(IAspire.KeyPattern); } catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "IAspire", ex); return null; } }
     internal void LogOptionalSourceFailure(ILogger logger, string source, Exception ex) => Debug_ObservatoryReadOptional(logger, source, ex);
     private string SafeScreenLabel() { try { return Id.ToString(); } catch (InvalidOperationException ex) { Debug_NeuronIdUnavailable(Log, ex); return "app.aspire"; } }
-    private bool IsOwnerAuthorized() { try { return Caller is { Standing: Standing.Owner }; } catch (InvalidOperationException ex) { Debug_ObservatoryReadOptional(Log, "Caller", ex); return false; } }
+    private bool IsOwnerAuthorized() { try { return this.Caller is { Standing: Standing.Owner }; } catch (InvalidOperationException ex) { Debug_ObservatoryReadOptional(Log, "Caller", ex); return false; } }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Activated AspireApp screen ({Alias}).")] private static partial void Debug_ActivatedScreen(ILogger logger, string alias);
     [LoggerMessage(Level = LogLevel.Debug, Message = "AspireApp neuron ID unavailable during standalone activation.")] private static partial void Debug_NeuronIdUnavailable(ILogger logger, Exception exception);

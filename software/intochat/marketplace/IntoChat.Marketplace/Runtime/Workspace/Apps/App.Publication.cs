@@ -8,7 +8,7 @@ internal sealed partial class App
 {
     public async Task<SoftwareAppPackage> Export()
     {
-        await Check("Export", new AppExists(Name(), State.Manifest)).ConfigureAwait(true);
+        await this.Check("Export", new AppExists(Name(), State.Manifest)).ConfigureAwait(true);
         return new SoftwareAppPackage(Name(), State.Version, State.Manifest!, State.Spec, new(State.Files, StringComparer.Ordinal));
     }
 
@@ -16,10 +16,10 @@ internal sealed partial class App
     {
         var name = Name();
         var brain = BrainId();
-        await Check("Publish", new AppExists(name, State.Manifest)).ConfigureAwait(true);
-        var caller = Caller;
+        await this.Check("Publish", new AppExists(name, State.Manifest)).ConfigureAwait(true);
+        var caller = this.Caller;
         var person = caller?.For;
-        await Check("Publish", new PublisherIsSignedIn(person?.Principal)).ConfigureAwait(true);
+        await this.Check("Publish", new PublisherIsSignedIn(person?.Principal)).ConfigureAwait(true);
         if (person is null || !string.Equals(caller?.Brain.Value, brain, StringComparison.Ordinal))
         {
             throw new UnauthorizedAccessException("Only the brain that owns an app can publish it.");
@@ -35,7 +35,7 @@ internal sealed partial class App
 
     public async Task<SoftwareAppPackage> ExportPublished()
     {
-        await Check("ExportPublished", new HasPublishedVersion(State.Published)).ConfigureAwait(true);
+        await this.Check("ExportPublished", new HasPublishedVersion(State.Published)).ConfigureAwait(true);
         var published = State.Published!;
         return new SoftwareAppPackage(Name(), published.Version, published.Manifest, published.Spec, new(published.Files, StringComparer.Ordinal));
     }
@@ -67,7 +67,7 @@ internal sealed partial class App
         var releases = Releases(current, name);
         var release = PublishedRelease.Create(next.Published, person.Principal, new AppSource.Brain(person.Account, brain), name);
         var existing = releases.FirstOrDefault(item => item.Bundle.Version == next.Version);
-        await Check("Publish",
+        await this.Check("Publish",
             new PublicationIsNotForeign(listed?.Source.Scope(), brain),
             new VersionContentIsUnchanged(existing, release.Reference)).ConfigureAwait(true);
         next.Releases = existing is null ? [.. releases, release.ToRecord()] : releases;

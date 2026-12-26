@@ -19,12 +19,12 @@ internal sealed record MeshNeuronState(
 [GrainType(MeshSoftware.ManifestName)]
 internal sealed partial class MeshNeuron(
     [PersistentState("mesh", "brain-state")] IPersistentState<MeshNeuronState> state,
-    DynamicMeshTrustStore? trustStore = null) : Entity<MeshNeuronState>(state), IMesh
+    DynamicMeshTrustStore? trustStore = null) : Neuron<MeshNeuronState>(state), IMesh
 {
-    protected override Task OnActivate(CancellationToken cancellationToken)
+    public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
+        await base.OnActivateAsync(cancellationToken);
         SyncTrustStore(State);
-        return Task.CompletedTask;
     }
 
     public Task<MeshStatusSnapshot> Status()
@@ -200,7 +200,7 @@ internal sealed partial class MeshNeuron(
 
     private void RequireOwnerOrModule()
     {
-        var caller = Caller ?? throw new UnauthorizedAccessException("Mesh mutations require an authenticated owner or module caller.");
+        var caller = this.Caller ?? throw new UnauthorizedAccessException("Mesh mutations require an authenticated owner or module caller.");
         if (caller.Actor is Actor.Kernel or Actor.Module { Id: MeshSoftware.ManifestName }) { return; }
         if (!caller.IsOwnerPresent || caller.Brain != Id.Brain)
         {

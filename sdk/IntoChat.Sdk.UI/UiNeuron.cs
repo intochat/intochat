@@ -1,12 +1,25 @@
+using IntoChat.Invocation;
+using IntoChat.Neurons;
+using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
 namespace IntoChat.UI.Protocol;
 
-public abstract class UiNeuron<TState> : Entity<TState> where TState : class, new()
+public abstract class UiNeuron<TState> : Neuron<TState> where TState : class, new()
 {
     protected UiNeuron(IPersistentState<TState> state) : base(state) { }
     protected UiNeuron() { }
 
     protected TState Snapshot => State;
     protected string FullKey => $"{Id.Brain.Value}/{Id.Key}";
+
+    protected new T Get<T>(NeuronId id) where T : class
+    {
+        if (ContractGrainBridge.TryResolve(Services, typeof(T), id, out var resolved) && resolved is T typed)
+        {
+            return typed;
+        }
+
+        return Services.GetRequiredService<INeuronProxies>().Get<T>(id);
+    }
 }

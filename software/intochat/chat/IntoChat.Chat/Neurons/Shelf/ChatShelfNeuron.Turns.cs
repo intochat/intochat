@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using IntoChat.Invocation;
 using IntoChat.Chat;
 using IntoChat.Chat.Contracts;
 
@@ -12,7 +14,7 @@ internal sealed partial class ChatShelfNeuron
 
         var (existing, index) = await EnsureThreadEntryAsync(threadId).ConfigureAwait(true);
         var conversationId = ResolveConversationId(existing.Id, existing);
-        var conversation = Brain.Get<IConversation>(conversationId);
+        var conversation = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IConversation>(conversationId);
         var message = await conversation.AppendUserMessageAsync(Id.Brain.Value, text, ct).ConfigureAwait(true);
 
         var updated = existing with
@@ -31,7 +33,7 @@ internal sealed partial class ChatShelfNeuron
             Revision: nextRev,
             ModelId: existing.ModelChoice,
             EntryId: new EntryId(message.EntryId));
-        await Publish(sent).ConfigureAwait(true);
+        await PublishSignalAsync(sent, ct);
 
         if (ResolveAgentHandleForTurn(existing, text) is { } agentHandle)
         {
@@ -42,7 +44,7 @@ internal sealed partial class ChatShelfNeuron
                 MessageId: message.EntryId,
                 ModelId: existing.ModelChoice,
                 OriginPersonAccount: Id.Brain.Value);
-            await Publish(turnRequested).ConfigureAwait(true);
+            await PublishSignalAsync(turnRequested, ct);
         }
 
         return message;
@@ -55,18 +57,18 @@ internal sealed partial class ChatShelfNeuron
 
         var (existing, _) = await EnsureThreadEntryAsync(threadId).ConfigureAwait(true);
         var conversationId = ResolveConversationId(existing.Id, existing);
-        var conversation = Brain.Get<IConversation>(conversationId);
+        var conversation = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IConversation>(conversationId);
         var page = await conversation.ReadPageAsync(ct: ct).ConfigureAwait(true);
         var lastUser = page.Messages.LastOrDefault(static m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase) && !m.Deleted);
         if (lastUser is not null && ResolveAgentHandleForTurn(existing, lastUser.Text) is { } agentHandle)
         {
-            await Publish(new AgentTurnRequested(
+            await PublishSignalAsync(new AgentTurnRequested(
                 Thread: conversationId,
                 AgentHandle: agentHandle,
                 UserMessage: lastUser.Text,
                 MessageId: lastUser.EntryId,
                 ModelId: existing.ModelChoice,
-                OriginPersonAccount: Id.Brain.Value)).ConfigureAwait(true);
+                OriginPersonAccount: Id.Brain.Value), ct);
         }
 
         return new ChatAck(existing.Id, page.Revision, 1, ChatWorkspaceDomain.ToSummary(Id.Brain, existing));
@@ -77,17 +79,26 @@ internal sealed partial class ChatShelfNeuron
         ct.ThrowIfCancellationRequested();
         var (existing, _) = await EnsureThreadEntryAsync(threadId).ConfigureAwait(true);
         var conversationId = ResolveConversationId(existing.Id, existing);
-        var conversation = Brain.Get<IConversation>(conversationId);
+        var conversation = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IConversation>(conversationId);
         await conversation.StopActiveTurnAsync(ct).ConfigureAwait(true);
-        await Publish(new AgentTurnCancelled(conversationId, existing.Id)).ConfigureAwait(true);
+        await PublishSignalAsync(new AgentTurnCancelled(conversationId, existing.Id), ct);
         return new ChatAck(existing.Id, State.Revision, 1);
+    }
+
+    private async Task PublishSignalAsync(Signal signal, CancellationToken ct)
+    {
+        await Emit(signal, ct);
+        if (GrainContext is null && Services.GetService<IGrainSignalSink>() is { } sink)
+        {
+            await sink.PublishAsync(Id, signal, ephemeral: false, ct);
+        }
     }
 
     public async Task<ChatAck> ReactMessageAsync(string threadId, string entryId, string emoji, bool remove = false, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         var (existing, _) = await EnsureThreadEntryAsync(threadId).ConfigureAwait(true);
-        var conversation = Brain.Get<IConversation>(ResolveConversationId(existing.Id, existing));
+        var conversation = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IConversation>(ResolveConversationId(existing.Id, existing));
         if (remove)
         {
             await conversation.RemoveReactionAsync(entryId, emoji, ct).ConfigureAwait(true);
@@ -104,7 +115,7 @@ internal sealed partial class ChatShelfNeuron
     {
         ct.ThrowIfCancellationRequested();
         var (existing, _) = await EnsureThreadEntryAsync(threadId).ConfigureAwait(true);
-        var conversation = Brain.Get<IConversation>(ResolveConversationId(existing.Id, existing));
+        var conversation = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IConversation>(ResolveConversationId(existing.Id, existing));
         await conversation.EditMessageAsync(entryId, text, ct).ConfigureAwait(true);
         return new ChatAck(existing.Id, State.Revision, 1);
     }
@@ -113,7 +124,7 @@ internal sealed partial class ChatShelfNeuron
     {
         ct.ThrowIfCancellationRequested();
         var (existing, _) = await EnsureThreadEntryAsync(threadId).ConfigureAwait(true);
-        var conversation = Brain.Get<IConversation>(ResolveConversationId(existing.Id, existing));
+        var conversation = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IConversation>(ResolveConversationId(existing.Id, existing));
         await conversation.DeleteMessageAsync(entryId, ct).ConfigureAwait(true);
         return new ChatAck(existing.Id, State.Revision, 1);
     }

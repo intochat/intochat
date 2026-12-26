@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Chat;
 using IntoChat.Chat.Contracts;
 using IntoChat.Invocation;
@@ -22,7 +23,7 @@ internal sealed record ChatShelfState
 internal sealed partial class ChatShelfNeuron(
     [PersistentState("chat-shelf", "brain-state")] IPersistentState<ChatShelfState> state,
     ILogger<ChatShelfNeuron>? logger = null)
-    : Entity<ChatShelfState>(state), IChatShelf
+    : Neuron<ChatShelfState>(state), IChatShelf
 {
     private readonly ILogger _logger = logger ?? NullLogger<ChatShelfNeuron>.Instance;
 
@@ -55,7 +56,7 @@ internal sealed partial class ChatShelfNeuron(
         var cleanId = NormalizeThreadId(threadId);
         var entry = FindEntry(cleanId) ?? (ChatWorkspaceDomain.IsMain(cleanId) ? CreateMainEntry() : null);
         var convId = ResolveConversationId(cleanId, entry);
-        var conversation = Brain.Get<IConversation>(convId);
+        var conversation = Services.GetRequiredService<IGrainBrainResolver>().ResolveBrain(Id.Brain).Get<IConversation>(convId);
         var page = await conversation.ReadPageAsync(sinceRevision, ct).ConfigureAwait(true);
 
         var summary = entry is not null

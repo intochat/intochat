@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Chat.Contracts;
 using IntoChat.Invocation;
+using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Runtime;
 
@@ -24,13 +25,25 @@ internal sealed record SpaceState
 [GrainType(ISpace.TypeName)]
 internal sealed class Space(
     [PersistentState("space", "brain-state")] IPersistentState<SpaceState> state)
-    : Entity<SpaceState>(state), ISpace
+    : Neuron<SpaceState>(state), ISpace
 {
     private const string DefaultCategoryId = "cat-general";
 
     static Space()
     {
         RuntimeProtocol.Register(ChatContractsJsonContext.Default);
+    }
+
+    protected override async Task Save(SpaceState next, IReadOnlyList<Signal> signals)
+    {
+        await base.Save(next, signals);
+        if (GrainContext is null && Services.GetService<IGrainSignalSink>() is { } sink)
+        {
+            for (var i = 0; i < signals.Count; i++)
+            {
+                await sink.PublishAsync(Id, signals[i], ephemeral: false);
+            }
+        }
     }
 
     public Task<SpaceSnapshotDto> GetSnapshot(CancellationToken ct = default)

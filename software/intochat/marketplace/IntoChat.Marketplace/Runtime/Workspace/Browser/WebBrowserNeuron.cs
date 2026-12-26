@@ -43,7 +43,7 @@ internal sealed partial class WebBrowserNeuron(
         _session = sessionId;
         _actualUrl = Snapshot.Uri;
         await Observe(BrowserConnection.Attached, "");
-        await Publish(new BrowserConnected(FullKey, sessionId));
+        await Emit(new BrowserConnected(FullKey, sessionId));
     }
 
     public async Task Disconnect(string sessionId)
@@ -52,7 +52,7 @@ internal sealed partial class WebBrowserNeuron(
         if (_session != sessionId) { return; }
         _session = null;
         await Observe(BrowserConnection.Waiting, "");
-        await Publish(new BrowserDisconnected(FullKey, sessionId));
+        await Emit(new BrowserDisconnected(FullKey, sessionId));
     }
 
     public async Task Unavailable(string reason)
@@ -100,7 +100,7 @@ internal sealed partial class WebBrowserNeuron(
         return Task.CompletedTask;
     }
 
-    private Task Review() => Publish(new BrowserObservationChanged(FullKey));
+    private Task Review() => Emit(new BrowserObservationChanged(FullKey));
 
     private static void ValidateSession(string sessionId)
     {

@@ -109,32 +109,35 @@ public sealed record VerifySkillWireRequest(
     string FeatureText,
     string[]? SubscribedSignals = null);
 
+[GenerateSerializer, Alias("sandbox.verify-skill-step-wire")]
 public sealed record VerifySkillStepWire(
-    string Keyword,
-    string Text,
-    int LineNumber,
-    bool Passed,
-    double ElapsedMs,
-    string? FailureMessage = null);
+    [property: Id(0)] string Keyword,
+    [property: Id(1)] string Text,
+    [property: Id(2)] int LineNumber,
+    [property: Id(3)] bool Passed,
+    [property: Id(4)] double ElapsedMs,
+    [property: Id(5)] string? FailureMessage = null);
 
+[GenerateSerializer, Alias("sandbox.verify-skill-scenario-wire")]
 public sealed record VerifySkillScenarioWire(
-    string ScenarioName,
-    bool Passed,
-    double ElapsedMs,
-    string? FailureMessage,
-    VerifySkillStepWire[] Steps,
-    string[] CausalTrace);
+    [property: Id(0)] string ScenarioName,
+    [property: Id(1)] bool Passed,
+    [property: Id(2)] double ElapsedMs,
+    [property: Id(3)] string? FailureMessage,
+    [property: Id(4)] VerifySkillStepWire[] Steps,
+    [property: Id(5)] string[] CausalTrace);
 
+[GenerateSerializer, Alias("sandbox.verify-skill-wire-response")]
 public sealed record VerifySkillWireResponse(
-    string ScriptId,
-    string FeatureName,
-    bool Passed,
-    int TotalCount,
-    int PassedCount,
-    int FailedCount,
-    double ElapsedMs,
-    string Summary,
-    VerifySkillScenarioWire[] Scenarios);
+    [property: Id(0)] string ScriptId,
+    [property: Id(1)] string FeatureName,
+    [property: Id(2)] bool Passed,
+    [property: Id(3)] int TotalCount,
+    [property: Id(4)] int PassedCount,
+    [property: Id(5)] int FailedCount,
+    [property: Id(6)] double ElapsedMs,
+    [property: Id(7)] string Summary,
+    [property: Id(8)] VerifySkillScenarioWire[] Scenarios);
 
 public sealed record UnitHostFrameRequest(
     string Id,

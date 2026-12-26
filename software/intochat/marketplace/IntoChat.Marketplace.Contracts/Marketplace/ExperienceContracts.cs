@@ -44,8 +44,4 @@ public sealed record PublicProfileMetadata(
 [JsonSerializable(typeof(SkillSharePayload))]
 [JsonSerializable(typeof(SkillSafetyScanReport))]
 [JsonSerializable(typeof(SkillMasteryReport))]
-[JsonSerializable(typeof(VibeComposeRequest))]
-[JsonSerializable(typeof(VibeComposeResult))]
-[JsonSerializable(typeof(VibeActionResult))]
-[JsonSerializable(typeof(VibePinnedApp))]
 public sealed partial class MarketplaceContractsJson : JsonSerializerContext;

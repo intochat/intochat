@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using IntoChat.Access;
+using IntoChat.Neurons;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Invocation;
 using IntoChat.Marketplace;
@@ -39,7 +40,7 @@ internal sealed partial class FriendsNeuron(
     IBrainOwners owners,
     ICodeBook codeBook,
     ILogger<FriendsNeuron> logger,
-    FriendsRuntimePorts? ports = null) : Entity<FriendsRecord>(state), IFriendsGrain
+    FriendsRuntimePorts? ports = null) : Neuron<FriendsRecord>(state), IFriendsGrain
 {
     private const string FriendsModule = "apps.friends";
 
@@ -88,7 +89,7 @@ internal sealed partial class FriendsNeuron(
 
     public async Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null, string? avatarUrl = null)
     {
-        var (account, brain) = await FriendRelay.Require(Caller, FriendsDefaults.TypeName, owners, ResolveFriendAccountAsync, allowVerifiedRemoteHandshake: true, logger: logger);
+        var (account, brain) = await FriendRelay.Require(this.Caller, FriendsDefaults.TypeName, owners, ResolveFriendAccountAsync, allowVerifiedRemoteHandshake: true, logger: logger);
         if (brain == Id.Brain) { throw PersonActs.Refused(); }
         if (publicKeys is not null) { BrainPublicKeyValidation.ValidateNistP256(publicKeys); }
 
@@ -124,13 +125,18 @@ internal sealed partial class FriendsNeuron(
 
         await Save(roster.Snapshot(), signals);
         if (ResourceGrants is { } grants) { await grants.RevokeAllForGranteeAsync(Id.Brain, friend); }
-        try { await GetAnyBrain<IFriends>(FriendsDefaults.Id(removed.Brain.Value)).Unfriended(); }
+        try { await ResolveAnyBrain<IFriends>(FriendsDefaults.Id(removed.Brain.Value)).Unfriended(); }
         catch (UnauthorizedAccessException refused) { LogPeerUnfriendRefused(logger, refused, removed.Brain.Value); }
     }
 
+    private T ResolveAnyBrain<T>(NeuronId id) where T : class
+        => ContractGrainBridge.TryResolve(Services, typeof(T), id, out var resolved) && resolved is T typed
+            ? typed
+            : Services.GetRequiredService<INeuronProxies>().Get<T>(id);
+
     public async Task Unfriended()
     {
-        var (account, brain) = await FriendRelay.Require(Caller, FriendsDefaults.TypeName, owners, ResolveFriendAccountAsync, logger: logger);
+        var (account, brain) = await FriendRelay.Require(this.Caller, FriendsDefaults.TypeName, owners, ResolveFriendAccountAsync, logger: logger);
         if (brain == Id.Brain) { throw PersonActs.Refused(); }
 
         var target = new AccountId(account);
@@ -142,15 +148,15 @@ internal sealed partial class FriendsNeuron(
     }
 
     [Orleans.Concurrency.ReadOnly]
-    public Task<Friend[]> List() { RequireSameBrain(PersonActs.Refused); return Task.FromResult(State.Friends ?? []); }
+    public Task<Friend[]> List() { this.RequireSameBrain(PersonActs.Refused); return Task.FromResult(State.Friends ?? []); }
 
     [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
     public Task<bool> IsFriend(AccountId account) { RequireIsFriendCaller(account); return Task.FromResult(new FriendRoster(State).IsFriend(account)); }
 
     [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
-    public Task<AccountId?> AccountOf(BrainId brain) { RequireSameBrain(PersonActs.Refused); return Task.FromResult(new FriendRoster(State).AccountOf(brain)); }
+    public Task<AccountId?> AccountOf(BrainId brain) { this.RequireSameBrain(PersonActs.Refused); return Task.FromResult(new FriendRoster(State).AccountOf(brain)); }
 
-    public async Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default) { RequireSameBrain(PersonActs.Refused); return await KeySigner.GetPublicKeysAsync(Id.Brain, ct); }
+    public async Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default) { this.RequireSameBrain(PersonActs.Refused); return await KeySigner.GetPublicKeysAsync(Id.Brain, ct); }
 
     private async Task<Code> MintCoreAsync(TimeSpan validity, bool isShortCode)
     {
@@ -193,14 +199,14 @@ internal sealed partial class FriendsNeuron(
 
     private async Task<string> RequireOwnerAsync()
     {
-        var (account, brain) = await PersonActs.Require(Caller, owners, logger);
+        var (account, brain) = await PersonActs.Require(this.Caller, owners, logger);
         return brain == Id.Brain ? account : throw PersonActs.Refused();
     }
 
     private void RequireIsFriendCaller(AccountId account)
     {
-        var caller = RequireCaller();
-        if (IsSameBrainCaller() || caller.Via?.Brain == Id.Brain) { return; }
+        var caller = this.RequireCaller();
+        if (this.IsSameBrainCaller() || caller.Via?.Brain == Id.Brain) { return; }
         if (caller.Actor is Actor.Person person && string.Equals(person.Account, account.Value, StringComparison.Ordinal)) { return; }
         throw PersonActs.Refused();
     }

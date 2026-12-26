@@ -43,7 +43,7 @@ internal sealed class ViewNeuron(
     public async Task Dispatch(Command command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        RequireSameBrain();
+        this.RequireSameBrain();
         if (!ViewValidation.ToSelf(command))
         {
             var childId = ResolveChildId(command.Target);
@@ -54,7 +54,7 @@ internal sealed class ViewNeuron(
         {
             throw new ActivationRefusedException(ActivationRefusedException.NoEmit, $"The view of {FullKey} sends no '{command.Signal}'.");
         }
-        await Emit(command.Signal, command.Args, Caller?.For?.Principal);
+        await Emit(command.Signal, command.Args, this.Caller?.For?.Principal);
     }
 
     private NeuronId ResolveChildId(string path)
@@ -120,7 +120,7 @@ internal sealed class ViewNeuron(
 
     private void RequireWriter()
     {
-        var caller = Caller ?? throw new UnauthorizedAccessException("No caller was stamped on this call; a view is published only by a stamped one.");
+        var caller = this.Caller ?? throw new UnauthorizedAccessException("No caller was stamped on this call; a view is published only by a stamped one.");
         if (!Writes(caller, FullKey)) { throw new UnauthorizedAccessException("Only the owning brain and app may publish this view."); }
     }
 }

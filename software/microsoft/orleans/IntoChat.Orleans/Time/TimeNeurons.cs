@@ -8,7 +8,7 @@ using Orleans.Runtime;
 namespace IntoChat.Time.Reminders
 {
     [GrainType("reminder")]
-    internal sealed class ReminderNeuron : Entity, IReminder, IRemindable
+    internal sealed class ReminderNeuron : Neuron, IReminder, IRemindable
     {
         private const string Name = "tick";
         private const string RetiredJob = "job";
@@ -39,7 +39,7 @@ namespace IntoChat.Time.Reminders
         {
             if (reminderName == Name)
             {
-                await Publish(new ReminderTick(Id, Clock.GetUtcNow())).ConfigureAwait(true);
+                await Emit(new ReminderTick(Id, Clock.GetUtcNow()));
             }
             else if (reminderName == RetiredJob && GrainContext is not null)
             {
@@ -55,7 +55,7 @@ namespace IntoChat.Time.Reminders
 namespace IntoChat.Time.Timers
 {
     [GrainType("timer")]
-    internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null) : Entity, ITimer
+    internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null) : Neuron, ITimer
     {
         internal const int MaxConsecutiveFailures = 3;
         internal static readonly TimeSpan MaximumDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
@@ -119,7 +119,7 @@ namespace IntoChat.Time.Timers
             if (_once) { await Stop().ConfigureAwait(true); }
             try
             {
-                await Publish(new TimerTick(Id.FullKey(), Clock.GetUtcNow())).ConfigureAwait(true);
+                await Emit(new TimerTick(Id.FullKey(), Clock.GetUtcNow()), cancellationToken);
                 _failures = 0;
             }
             catch (Exception) when (!cancellationToken.IsCancellationRequested)

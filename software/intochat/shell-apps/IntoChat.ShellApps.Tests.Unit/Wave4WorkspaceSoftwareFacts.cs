@@ -77,9 +77,9 @@ public sealed class Wave4WorkspaceSoftwareFacts
         Assert.NotEmpty(browser.State.SearchRows);
     }
 
-    private static T Attach<T>(T grain, string type) where T : IInMemoryGrainAttachable
+    private static T Attach<T>(T grain, string type) where T : Neuron
     {
-        grain.AttachInMemory(new NeuronId(new BrainId("test"), type, "default"), new ServiceCollection().BuildServiceProvider());
+        grain.AttachTestContext(new NeuronId(new BrainId("test"), type, "default"), new ServiceCollection().BuildServiceProvider());
         return grain;
     }
 

@@ -3,6 +3,9 @@ using IntoChat.Access;
 using IntoChat.AI.Agents.Context;
 using IntoChat.AI.Models;
 using IntoChat.UI;
+using IntoChat.Invocation;
+using IntoChat.Neurons;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Orleans.Runtime;
@@ -13,22 +16,22 @@ namespace IntoChat.Apps;
 [GrainType("os.settings"), OwnerSurface]
 public sealed partial class UserSettingsNeuron(
     [PersistentState("os-settings", "brain-state")] IPersistentState<UserSettingsState> state,
-    ILogger<UserSettingsNeuron> logger) : Entity<UserSettingsState>(state), IUserSettings
+    ILogger<UserSettingsNeuron> logger) : Neuron<UserSettingsState>(state), IUserSettings
 {
     public Task<UserSettingsState> Read() => Task.FromResult(State);
 
     public async Task<UserSettingsState> Open(string section, string? item = null)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         ArgumentException.ThrowIfNullOrWhiteSpace(section);
         var route = string.IsNullOrWhiteSpace(item) ? section.Trim() : $"{section.Trim()}:{item.Trim()}";
-        await Publish(new IntoChat.Software.SettingsNavigationRequested(route));
+        await Emit(new IntoChat.Software.SettingsNavigationRequested(route));
         return State;
     }
 
     public async Task<UserSettingsState> SetInference(string? model = null, float? temperature = null)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         if (temperature is { } temp && (float.IsNaN(temp) || temp < 0f || temp > 2f))
         {
             throw new ArgumentOutOfRangeException(nameof(temperature), "Temperature is between 0 and 2.");
@@ -43,7 +46,7 @@ public sealed partial class UserSettingsNeuron(
 
     public async Task<UserSettingsState> SetProfile(string displayName, string theme, string defaultModel)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         var nextDefaultModel = string.IsNullOrWhiteSpace(defaultModel) ? State.DefaultModel : defaultModel.Trim();
         var nextMode = UserSettingsPatchApplier.NormalizeMode(theme, State.ThemeMode);
         var next = State with
@@ -62,7 +65,7 @@ public sealed partial class UserSettingsNeuron(
 
     public async Task<UserSettingsState> SetUiIdentity(string stylePreset, string barLayout)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         var next = State with
         {
             StylePreset = string.IsNullOrWhiteSpace(stylePreset) ? State.StylePreset : SettingChoices.NormalizeStylePreset(stylePreset),
@@ -74,7 +77,7 @@ public sealed partial class UserSettingsNeuron(
 
     public async Task<UserSettingsState> SetBarLayout(string barLayout)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         var next = State with { BarLayout = string.IsNullOrWhiteSpace(barLayout) ? State.BarLayout : SettingChoices.NormalizeBarLayout(barLayout) };
         await Save(next, UserSettingsPatchApplier.Changed(next));
         return next;
@@ -88,7 +91,7 @@ public sealed partial class UserSettingsNeuron(
         string? dateFormat = null,
         string? artCraftDefaultMode = null)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         var nextMode = UserSettingsPatchApplier.NormalizeMode(themeMode, State.ThemeMode);
         var next = State with
         {
@@ -106,7 +109,7 @@ public sealed partial class UserSettingsNeuron(
 
     public async Task<UserSettingsState> SetVariable(string key, string value)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         var allowedKey = UserSettingsKeyPolicy.EnsureAllowed(key);
         ArgumentNullException.ThrowIfNull(value);
 
@@ -122,7 +125,7 @@ public sealed partial class UserSettingsNeuron(
 
     public async Task<UserSettingsState> SetRole(ModelRole role, ModelId model)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         ArgumentException.ThrowIfNullOrWhiteSpace(model.Value);
         var normalized = KnownModels.Find(model.Value)?.Id ?? new ModelId(model.Value.Trim());
         var roles = State.Roles is { Length: > 0 } existing ? existing.ToList() : new List<RoleChoice>();
@@ -138,7 +141,7 @@ public sealed partial class UserSettingsNeuron(
 
     public async Task<UserSettingsState> Patch(PreferencesPatch patch)
     {
-        RequireSameBrain();
+        this.RequireSameBrain();
         ArgumentNullException.ThrowIfNull(patch);
         if (patch.IsEmpty) { return State; }
 
@@ -149,9 +152,14 @@ public sealed partial class UserSettingsNeuron(
         return next;
     }
 
+    private T ResolveContract<T>(NeuronId id) where T : class
+        => ContractGrainBridge.TryResolve(Services, typeof(T), id, out var resolved) && resolved is T typed
+            ? typed
+            : Services.GetRequiredService<INeuronProxies>().Get<T>(id);
+
     private async Task WriteInferenceContextAsync(string? trimmedModel, float? temperature)
     {
-        var context = Get<IAgentContext>(new DigitalBrain.NeuronId(Id.Brain, "agent-context", "context/conversation.inference"));
+        var context = ResolveContract<IAgentContext>(new NeuronId(Id.Brain, "agent-context", "context/conversation.inference"));
         var snapshot = await context.Read();
         var existing = snapshot.Entries.FirstOrDefault(entry => entry.Name == "inference");
         JsonObject inference;
@@ -164,10 +172,10 @@ public sealed partial class UserSettingsNeuron(
 
     private async Task SyncProfileDisplayNameAsync(string displayName)
     {
-        if (!HasContract("os.profile")) { return; }
+        if (!this.HasContract("os.profile")) { return; }
         try
         {
-            var profile = Get<IProfile>(new DigitalBrain.NeuronId(Id.Brain, "os.profile", "profile"));
+            var profile = ResolveContract<IProfile>(new NeuronId(Id.Brain, "os.profile", "profile"));
             var currentProfile = await profile.Read();
             if (!string.Equals(currentProfile.DisplayName, displayName, StringComparison.Ordinal))
             {
@@ -182,10 +190,10 @@ public sealed partial class UserSettingsNeuron(
 
     private async Task ClearStaleInferenceModelAsync()
     {
-        if (!HasContract("agent-context")) { return; }
+        if (!this.HasContract("agent-context")) { return; }
         try
         {
-            var context = Get<IAgentContext>(new DigitalBrain.NeuronId(Id.Brain, "agent-context", "context/conversation.inference"));
+            var context = ResolveContract<IAgentContext>(new NeuronId(Id.Brain, "agent-context", "context/conversation.inference"));
             var snapshot = await context.Read();
             var existing = snapshot.Entries.FirstOrDefault(entry => entry.Name == "inference");
             if (existing is null || JsonNode.Parse(existing.Text) is not JsonObject inference || !inference.Remove("model")) { return; }
