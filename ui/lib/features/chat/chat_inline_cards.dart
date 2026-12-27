@@ -1,9 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_content.dart';
-import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
-import 'package:intochat_os_flutter_shell/wire/nodes/data_nodes.dart';
+import 'package:intochat_os_flutter_shell/controls.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
 
 final class ChatInlineCardsList extends StatelessWidget {

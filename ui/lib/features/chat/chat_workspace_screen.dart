@@ -9,7 +9,7 @@ import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
 import 'package:intochat_os_flutter_shell/controls/feedback/ic_empty_state.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
-import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_brand_icon.dart';
 import 'package:intochat_os_flutter_shell/features/chat/cards/prompt_dock.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_message_bubble.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_provider_router_popover.dart';

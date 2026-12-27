@@ -1,5 +1,5 @@
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_content.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_approval_card.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_select.dart';
 import 'package:intochat_os_flutter_shell/controls/navigation/ic_tabs.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
