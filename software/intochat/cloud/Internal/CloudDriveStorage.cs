@@ -4,6 +4,7 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.Storage.Operations;
+using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
@@ -61,6 +62,11 @@ internal sealed class CloudDriveStorage(
             throw new FileNotFoundException($"Cloud item '{id.Value}' not found.");
         }
 
+        if (bytes.Length > 0)
+        {
+            IntoChatTelemetry.StorageIoBytes.Add(bytes.Length, new KeyValuePair<string, object?>("source", "cloud"));
+        }
+
         return Task.FromResult(new Content(bytes, entry.MediaType, bytes.LongLength));
     }
 
@@ -76,6 +82,10 @@ internal sealed class CloudDriveStorage(
         var fileName = plan.Name ?? plan.Source?.Value ?? "untitled";
         var normalized = string.IsNullOrEmpty(folder) ? fileName : $"{folder}/{fileName}";
         var bytes = (plan.Inline ?? ReadOnlyMemory<byte>.Empty).ToArray();
+        if (bytes.Length > 0)
+        {
+            IntoChatTelemetry.StorageIoBytes.Add(bytes.Length, new KeyValuePair<string, object?>("source", "cloud"));
+        }
         var cid = await cloudHttp.ComputeShardCidAsync(bytes, ct);
         const string mediaType = "application/octet-stream";
 

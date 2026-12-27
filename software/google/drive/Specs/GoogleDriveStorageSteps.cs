@@ -2,7 +2,9 @@ using Google.Software.Drive.Contracts;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Secrets;
+using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Storage;
 using Google.Software.Drive.Internal;
 using IntoChat.Secrets;
@@ -105,6 +107,20 @@ public sealed class GoogleDriveStorageSteps : IAsyncDisposable
     {
         var ex = Assert.IsType<SecretNotConfiguredException>(_lastException);
         Assert.Contains(expectedSlot, ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Then(@"GoogleDriveSoftware exposes Files settings contributor and brand asset ""(.*)""")]
+    public async Task ThenExposesSettingsAndConnector(string expectedBrandAsset)
+    {
+        var contributor = new GoogleDriveSettingsContributor();
+        var schema = contributor.DescribeSettings();
+        Assert.Equal(SettingsSectionId.Files, schema.Section);
+        Assert.NotNull(schema.SecretSlots);
+        Assert.Contains(schema.SecretSlots!, static s => s.SecretName == "oauth_token");
+
+        var descriptor = await contributor.DescribeConnectorAsync();
+        Assert.Equal("google-drive", descriptor.Id);
+        Assert.Equal(expectedBrandAsset, descriptor.BrandAsset);
     }
 
     public async ValueTask DisposeAsync()

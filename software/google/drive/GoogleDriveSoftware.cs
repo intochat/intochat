@@ -44,5 +44,8 @@ public sealed class GoogleDriveSoftware : ISoftware<GoogleDriveOptions, GoogleDr
             EgressPolicy.Public,
             auth: SecretHeaderBinding.Bearer("oauth_token"),
             resilience: HttpResilienceProfile.Standard);
+        services.AddSingleton<Internal.GoogleDriveSettingsContributor>();
+        services.AddSingleton<IntoChat.Sdk.Settings.ISettingsContributor>(static sp => sp.GetRequiredService<Internal.GoogleDriveSettingsContributor>());
+        services.AddSingleton<IntoChat.Sdk.Connectors.IConnectorDescriptor>(static sp => sp.GetRequiredService<Internal.GoogleDriveSettingsContributor>());
     }
 }

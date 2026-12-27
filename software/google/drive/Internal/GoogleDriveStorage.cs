@@ -4,6 +4,7 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.Storage.Operations;
+using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
@@ -30,8 +31,16 @@ internal sealed class GoogleDriveStorage(
     public Task<Item> Stat(ItemId id, CancellationToken ct = default)
         => api.StatAsync(id, ct);
 
-    public Task<Content> Read(ItemId id, ByteRange? range, CancellationToken ct = default)
-        => api.ReadBytesAsync(id, range, ct);
+    public async Task<Content> Read(ItemId id, ByteRange? range, CancellationToken ct = default)
+    {
+        var content = await api.ReadBytesAsync(id, range, ct);
+        if (content.Bytes.Length > 0)
+        {
+            IntoChatTelemetry.StorageIoBytes.Add(content.Bytes.Length, new KeyValuePair<string, object?>("source", "gdrive"));
+        }
+
+        return content;
+    }
 
     public Task<Page<Item>> Search(SearchQuery query, CancellationToken ct = default)
         => api.SearchAsync(query, ct);
@@ -42,6 +51,10 @@ internal sealed class GoogleDriveStorage(
     public async Task<OperationId> Write(WritePlan plan, CancellationToken ct = default)
     {
         var (opId, item) = await api.ExecuteWriteAsync(plan, ct);
+        if (plan.Inline is { Length: > 0 } payload)
+        {
+            IntoChatTelemetry.StorageIoBytes.Add(payload.Length, new KeyValuePair<string, object?>("source", "gdrive"));
+        }
         var signal = new StorageItemChanged(
             StorageUri.For("gdrive", item.Id.Value),
             item.Kind,

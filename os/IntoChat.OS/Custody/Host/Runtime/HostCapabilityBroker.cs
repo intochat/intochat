@@ -72,10 +72,36 @@ public sealed class HostStorageMounts : IStorageMounts
             {
                 implementation = interceptor.Wrap(brain, connection, CallerApp, implementation);
             }
-            bound.Add(new StorageMount(connection.Key, connection.Label, implementation));
+            bound.Add(new StorageMount(connection.Key, connection.Label, implementation, InferSourceKind(connection.Key, connection.Label)));
         }
 
         return bound;
+    }
+
+    private static StorageSourceKind InferSourceKind(string key, string label)
+    {
+        var combined = $"{key} {label}".ToLowerInvariant();
+        if (combined.Contains("gdrive", StringComparison.Ordinal) || combined.Contains("google", StringComparison.Ordinal))
+        {
+            return StorageSourceKind.GoogleDrive;
+        }
+        if (combined.Contains("mesh", StringComparison.Ordinal))
+        {
+            return StorageSourceKind.Mesh;
+        }
+        if (combined.Contains("local-cloud", StringComparison.Ordinal) || combined.Contains("workspace", StringComparison.Ordinal))
+        {
+            return StorageSourceKind.Workspace;
+        }
+        if (combined.Contains("cloud", StringComparison.Ordinal))
+        {
+            return StorageSourceKind.Cloud;
+        }
+        if (combined.Contains("local", StringComparison.Ordinal))
+        {
+            return StorageSourceKind.LocalPc;
+        }
+        return StorageSourceKind.Workspace;
     }
 }
 

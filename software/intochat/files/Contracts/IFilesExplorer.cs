@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.UI.Screens;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software.Files.Contracts;
@@ -38,6 +39,9 @@ public interface ILocalDiskStorage : INeuron, IStorage
 
     Task ConfigureRootsAsync(string[] consentedRoots, CancellationToken ct = default);
 }
+
+[NeuronAlias("app.files"), DefaultNeuronType("app.files")]
+public interface IFilesScreen : IScreen;
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IFilesExplorer : INeuron

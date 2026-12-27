@@ -1,10 +1,15 @@
 using IntoChat.Software.Files.Contracts;
+using IntoChat.Software.Files.Internal;
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
 using System.Text;
+using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.Storage.Operations;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -23,6 +28,15 @@ public sealed class FilesSteps : IAsyncDisposable
     private readonly List<ConfinementDenied> _capturedExceptions = [];
     private StorageRef? _copiedRef;
     private byte[]? _sourceBytes;
+    private InMemoryStorageMount? _localScreenMount;
+    private InMemoryStorageMount? _gdriveScreenMount;
+    private InMemoryPersistentState<FilesScreenState>? _screenState;
+    private FilesScreen? _screen;
+    private string? _lastScreenJson;
+    private MeterListener? _meterListener;
+    private long _ioBytes;
+    private long _searches;
+    private long _opens;
 
     private IFilesExplorer Explorer => _harness!.Get<IFilesExplorer>();
     private ILocalDiskStorage LocalDisk => _harness!.Get<ILocalDiskStorage>();
@@ -93,7 +107,7 @@ public sealed class FilesSteps : IAsyncDisposable
         Assert.All(_capturedExceptions, static ex => Assert.IsType<ConfinementDenied>(ex));
     }
 
-    [Given(@"""(.*)"" contains ""(.*)""")]
+    [Given(@"^""([^""]*)"" contains ""([^""]*)""$")]
     public void GivenFileContains(string uri, string content)
     {
         const string prefix = "storage://gdrive/";
@@ -136,8 +150,96 @@ public sealed class FilesSteps : IAsyncDisposable
         Assert.Contains(emitted, s => string.Equals(s.Uri.Value, expectedUri, StringComparison.Ordinal));
     }
 
+    [Given(@"""(.*)"" contains ""(.*)"" and Google Drive mount contains ""(.*)""")]
+    public void GivenDownloadsAndGoogleDriveContain(string localFolder, string localFile, string gdriveFile)
+    {
+        _meterListener?.Dispose();
+        _meterListener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName)
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "intochat.storage.io_bytes") { Interlocked.Add(ref _ioBytes, measurement); }
+            else if (instrument.Name == "intochat.files.searches") { Interlocked.Add(ref _searches, measurement); }
+            else if (instrument.Name == "intochat.files.opens") { Interlocked.Add(ref _opens, measurement); }
+        });
+        _meterListener.Start();
+
+        _localScreenMount = new InMemoryStorageMount("Local Disk", "local-disk", rootFolderName: localFolder);
+        _localScreenMount.Put($"{localFolder}/{localFile}", Encoding.UTF8.GetBytes("PK\x03\x04-xlsx-demo-workbook"));
+        _gdriveScreenMount = new InMemoryStorageMount("Google Drive", "google.drive");
+        _gdriveScreenMount.Put(gdriveFile, Encoding.UTF8.GetBytes("%PDF-1.7 Q4 Targets"));
+    }
+
+    [When(@"the owner opens ""(.*)""")]
+    public async Task WhenOwnerOpensFilesScreen(string screenAlias)
+    {
+        Assert.Equal("app.files", screenAlias);
+        var mounts = new TwoSourceStorageMounts(_localScreenMount!, _gdriveScreenMount!);
+        _screenState = new InMemoryPersistentState<FilesScreenState>();
+        _screen = new FilesScreen(_screenState, mounts);
+        await _screen.On(new FilesOpen());
+        _lastScreenJson = ViewValidation.Serialize(_screen.Render()).Replace("\\u00B7", "·", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Then(@"""(.*)"" shows icon ""(.*)"", source badge ""(.*)"", and action ""(.*)""")]
+    public void ThenFileShowsIconSourceAndAction(string fileName, string iconFile, string sourceBadge, string actionLabel)
+    {
+        Assert.NotNull(_lastScreenJson);
+        Assert.Contains(fileName, _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains(iconFile, _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains(sourceBadge, _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains(actionLabel, _lastScreenJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"kind\":\"emptyState\"", _lastScreenJson, StringComparison.Ordinal);
+    }
+
+    [Then(@"""(.*)"" shows icon ""(.*)"" and source badge ""(.*)""")]
+    public void ThenFileShowsIconAndSource(string fileName, string iconFile, string sourceBadge)
+    {
+        Assert.NotNull(_lastScreenJson);
+        Assert.Contains(fileName, _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains(iconFile, _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains(sourceBadge, _lastScreenJson, StringComparison.Ordinal);
+    }
+
+    [When(@"the owner filters ""(.*)"" by ""(.*)"", selects ""(.*)"", and switches to ""(.*)"" view")]
+    public async Task WhenOwnerFiltersSelectsAndSwitchesView(string _, string typeFilter, string fileName, string viewMode)
+    {
+        await _screen!.On(new FilesSearch("Book1"));
+        await _screen.On(new FilesSearch(""));
+        await _screen.On(new FilesToggleFilter(typeFilter));
+        var target = Assert.Single(_screenState!.State.Entries ?? [], e => string.Equals(e.Name, fileName, StringComparison.OrdinalIgnoreCase));
+        await _screen.On(new FilesSelectFile(target.Id));
+        await _screen.On(new FilesOpenInApp(target.Id));
+        await _screen.On(new FilesToggleViewMode(viewMode));
+        _lastScreenJson = ViewValidation.Serialize(_screen.Render()).Replace("\\u00B7", "·", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Then(@"only ""(.*)"" is shown in Thumbnail Grid mode and the inspector displays its SHA-256 and Custody lease")]
+    public void ThenOnlyFileShownInGridWithInspectorMetadata(string fileName)
+    {
+        Assert.NotNull(_lastScreenJson);
+        Assert.Contains("\"kind\":\"grid\"", _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains($"grid-card:", _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains(fileName, _lastScreenJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Q4_Targets.pdf", _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains("SHA-256", _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains("OwnerTrusted", _lastScreenJson, StringComparison.Ordinal);
+        Assert.True(Interlocked.Read(ref _ioBytes) > 0);
+        Assert.True(Interlocked.Read(ref _searches) >= 1);
+        Assert.True(Interlocked.Read(ref _opens) >= 1);
+    }
+
     public async ValueTask DisposeAsync()
     {
+        _meterListener?.Dispose();
         if (_harness is not null)
         {
             await _harness.DisposeAsync();
@@ -169,7 +271,21 @@ public sealed class FilesSteps : IAsyncDisposable
         }
     }
 
-    private sealed class InMemoryStorageMount(string label, string kind) : IStorage
+    private sealed class TwoSourceStorageMounts(IStorage local, IStorage gdrive) : IStorageMounts
+    {
+        public Task<IReadOnlyList<StorageMount>> ListAsync(BrainId brainId, CancellationToken ct = default)
+        {
+            var id = string.IsNullOrEmpty(brainId.Value) ? "alice" : brainId.Value;
+            IReadOnlyList<StorageMount> list =
+            [
+                new StorageMount($"{id}/local/default", "local", local, StorageSourceKind.LocalPc),
+                new StorageMount($"{id}/gdrive/default", "gdrive", gdrive, StorageSourceKind.GoogleDrive),
+            ];
+            return Task.FromResult(list);
+        }
+    }
+
+    private sealed class InMemoryStorageMount(string label, string kind, string? rootFolderName = null) : IStorage
     {
         private readonly ConcurrentDictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
 
@@ -179,10 +295,26 @@ public sealed class FilesSteps : IAsyncDisposable
             => Task.FromResult(new StorageDescriptor(label, kind, Quota.Unknown, ItemFlags.Read | ItemFlags.Write));
 
         public Task<IReadOnlyList<Item>> Roots(CancellationToken ct = default)
-            => Task.FromResult<IReadOnlyList<Item>>([]);
+        {
+            if (!string.IsNullOrWhiteSpace(rootFolderName))
+            {
+                return Task.FromResult<IReadOnlyList<Item>>([
+                    new Item(new ItemId(rootFolderName), rootFolderName, ItemKind.Folder, 0, null, ItemFlags.Read | ItemFlags.Write),
+                ]);
+            }
+
+            return Task.FromResult<IReadOnlyList<Item>>([]);
+        }
 
         public Task<Page<Item>> List(ItemId folder, ListQuery query, CancellationToken ct = default)
-            => Task.FromResult(new Page<Item>([], null));
+        {
+            var prefix = (folder.Value ?? string.Empty).Trim('/');
+            var items = _files
+                .Where(kv => string.IsNullOrEmpty(prefix) || kv.Key.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase))
+                .Select(kv => new Item(new ItemId(kv.Key), Path.GetFileName(kv.Key), ItemKind.File, kv.Value.LongLength, null, ItemFlags.Read | ItemFlags.Write))
+                .ToArray();
+            return Task.FromResult(new Page<Item>(items, null));
+        }
 
         public Task<Item> Stat(ItemId id, CancellationToken ct = default)
             => Task.FromResult(new Item(id, id.Value, ItemKind.File, 0, null, ItemFlags.Read));

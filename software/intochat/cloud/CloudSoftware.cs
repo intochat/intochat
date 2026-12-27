@@ -46,5 +46,8 @@ public sealed class CloudSoftware : ISoftware<CloudOptions, CloudOptionsValidato
             auth: SecretHeaderBinding.DeviceLink("cloud.device_token"),
             resilience: HttpResilienceProfile.Standard,
             configure: static c => c.BaseAddress = new Uri("https://cloud.intochat.ai/"));
+        services.AddSingleton<CloudDriveSettingsContributor>();
+        services.AddSingleton<IntoChat.Sdk.Settings.ISettingsContributor>(static sp => sp.GetRequiredService<CloudDriveSettingsContributor>());
+        services.AddSingleton<IntoChat.Sdk.Connectors.IConnectorDescriptor>(static sp => sp.GetRequiredService<CloudDriveSettingsContributor>());
     }
 }

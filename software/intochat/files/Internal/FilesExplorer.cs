@@ -81,13 +81,18 @@ internal sealed class FilesExplorer(
 
     public Task<AppLaunchIntent> ResolveOpenIntentAsync(StorageUri fileUri, CancellationToken ct = default)
     {
+        var assoc = FileAssociationCatalog.Resolve(fileUri.Value);
         var ext = Path.GetExtension(fileUri.Value).ToLowerInvariant();
         var (software, mediaType) = ext switch
         {
             ".md" or ".txt" => ("intochat/notes", ext == ".md" ? "text/markdown" : "text/plain"),
             ".png" or ".jpg" or ".jpeg" or ".webp" => ("intochat/gallery", $"image/{ext.TrimStart('.')}"),
             ".wav" or ".mp3" or ".m4a" => ("intochat/notes", "audio/mpeg"),
-            _ => ("intochat/files", "application/octet-stream"),
+            ".xlsx" or ".xls" or ".csv" or ".gridcraft" => ("artcraft/gridcraft", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ".figcraft" => ("artcraft/figcraft", "application/vnd.intochat.figcraft"),
+            ".pdf" => ("artcraft/pdfcraft", "application/pdf"),
+            ".deckcraft" or ".pptx" => ("artcraft/deckcraft", "application/vnd.intochat.deckcraft"),
+            _ => (assoc.AppId == "files" ? "intochat/files" : $"intochat/{assoc.AppId}", "application/octet-stream"),
         };
 
         return Task.FromResult(new AppLaunchIntent(fileUri, software, mediaType));
