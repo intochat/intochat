@@ -5,7 +5,9 @@ import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_content.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_approval_card.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_code_block.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_markdown.dart';
 import 'package:intochat_os_flutter_shell/controls/dataviz/ic_data_table.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_list_item.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';

@@ -7,13 +7,13 @@ import 'package:naked_ui/naked_ui.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_content.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_markdown.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
-import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_tool_call_card.dart';
+import 'package:intochat_os_flutter_shell/controls/media/ic_task_progress_card.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/data_nodes.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_inline_cards.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
-import 'package:intochat_os_flutter_shell/features/chat/chat_telemetry_cards.dart';
 
 final class ChatMessageBubble extends StatefulWidget {
   const ChatMessageBubble({super.key, required this.message, this.onOpenApp});
