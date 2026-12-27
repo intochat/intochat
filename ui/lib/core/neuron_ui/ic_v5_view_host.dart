@@ -118,12 +118,13 @@ abstract final class IcV5ViewHost {
       size: n.size,
       isAppTile: n.isAppTile,
     ),
-    KeyCapUiNode n => IcKeyCap(label: n.label),
+    KeyCapUiNode n => IcKeyCap(label: n.label, keys: n.keys),
     HyperlinkPillUiNode n => IcHyperlinkPill(
       semanticsId: n.key,
       label: n.label,
       appIcon: n.appIcon,
       brandAsset: n.brandAsset,
+      inlineLink: n.inlineLink,
       onPressed: () => onTrigger(n.command, n.intent),
     ),
     TaskProgressCardUiNode n => IcTaskProgressCard(

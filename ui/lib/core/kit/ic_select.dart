@@ -21,6 +21,7 @@ final class IcSelect extends StatefulWidget {
     this.selectedId,
     this.enabled = true,
     this.showLabel = true,
+    this.searchable = false,
     this.semanticsId,
   });
 
@@ -30,6 +31,7 @@ final class IcSelect extends StatefulWidget {
   final String? selectedId;
   final bool enabled;
   final bool showLabel;
+  final bool searchable;
   final String? semanticsId;
 
   @override
@@ -38,6 +40,8 @@ final class IcSelect extends StatefulWidget {
 
 final class _IcSelectState extends State<IcSelect> {
   final LayerLink _link = LayerLink();
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   OverlayEntry? _entry;
 
   void _toggleMenu() {
@@ -49,6 +53,7 @@ final class _IcSelectState extends State<IcSelect> {
     if (overlay == null) return;
     final box = context.findRenderObject() as RenderBox?;
     final width = box?.size.width ?? 220;
+    _searchController.clear();
 
     _entry = OverlayEntry(
       builder: (ctx) {
@@ -67,64 +72,158 @@ final class _IcSelectState extends State<IcSelect> {
               offset: Offset(0, (box?.size.height ?? 36) + 4),
               child: IcTheme(
                 data: t,
-                child: Container(
-                  width: width,
-                  constraints: const BoxConstraints(maxHeight: 240),
-                  padding: EdgeInsets.all(t.space.p4),
-                  decoration: BoxDecoration(
-                    color: t.colors.surface,
-                    borderRadius: BorderRadius.circular(t.radii.card),
-                    border: Border.all(color: t.colors.borderStrong),
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final opt in widget.options)
-                          NakedButton(
-                            onPressed: () {
-                              _closeMenu();
-                              widget.onChanged?.call(opt.id);
-                            },
-                            builder: (_, state, _) => Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: t.space.p10,
-                                vertical: t.space.p8,
+                child: StatefulBuilder(
+                  builder: (_, setOverlayState) {
+                    final query = _searchController.text.trim().toLowerCase();
+                    final visible = query.isEmpty
+                        ? widget.options
+                        : widget.options
+                              .where(
+                                (o) => o.label.toLowerCase().contains(query),
+                              )
+                              .toList(growable: false);
+                    return Container(
+                      width: width,
+                      constraints: const BoxConstraints(maxHeight: 280),
+                      padding: EdgeInsets.all(t.space.p4),
+                      decoration: BoxDecoration(
+                        color: t.colors.surface,
+                        borderRadius: BorderRadius.circular(t.radii.card),
+                        border: Border.all(color: t.colors.borderStrong),
+                        boxShadow: t.elevation.xl,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (widget.searchable)
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                t.space.p4,
+                                t.space.p4,
+                                t.space.p4,
+                                t.space.p6,
                               ),
-                              decoration: BoxDecoration(
-                                color: opt.id == widget.selectedId
-                                    ? t.colors.accentSoft
-                                    : state.isHovered
-                                    ? t.colors.recessed
-                                    : const Color(0x00000000),
-                                borderRadius: BorderRadius.circular(t.radii.sm),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      opt.label,
-                                      style: t.type.controlLabel.copyWith(
-                                        color: opt.id == widget.selectedId
-                                            ? t.colors.accent
-                                            : t.colors.ink,
+                              child: Container(
+                                height: 30,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: t.space.p8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: t.colors.recessed,
+                                  borderRadius: BorderRadius.circular(
+                                    t.radii.input,
+                                  ),
+                                  border: Border.all(color: t.colors.border),
+                                ),
+                                child: Row(
+                                  spacing: t.space.p6,
+                                  children: [
+                                    IcIcon(
+                                      name: 'search',
+                                      size: 13,
+                                      color: t.colors.inkMuted,
+                                    ),
+                                    Expanded(
+                                      child: Stack(
+                                        alignment: Alignment.centerLeft,
+                                        children: [
+                                          if (_searchController.text.isEmpty)
+                                            IgnorePointer(
+                                              child: Text(
+                                                'Filter options...',
+                                                style: t.type.caption.copyWith(
+                                                  color: t.colors.inkSubtle,
+                                                ),
+                                              ),
+                                            ),
+                                          EditableText(
+                                            controller: _searchController,
+                                            focusNode: _searchFocus,
+                                            autofocus: true,
+                                            style: t.type.body,
+                                            cursorColor: t.colors.accent,
+                                            backgroundCursorColor:
+                                                t.colors.border,
+                                            selectionColor: t.colors.accentSoft,
+                                            onChanged: (_) =>
+                                                setOverlayState(() {}),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                  ),
-                                  if (opt.id == widget.selectedId)
-                                    IcIcon(
-                                      name: 'check',
-                                      size: 14,
-                                      color: t.colors.accent,
+                                  ],
+                                ),
+                              ),
+                            ),
+                          Flexible(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (final opt in visible)
+                                    NakedButton(
+                                      onPressed: () {
+                                        _closeMenu();
+                                        widget.onChanged?.call(opt.id);
+                                      },
+                                      builder: (_, state, _) => Container(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: t.space.p10,
+                                          vertical: t.space.p8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: opt.id == widget.selectedId
+                                              ? t.colors.accentSoft
+                                              : state.isHovered
+                                              ? t.colors.recessed
+                                              : const Color(0x00000000),
+                                          borderRadius: BorderRadius.circular(
+                                            t.radii.sm,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                opt.label,
+                                                style: t.type.controlLabel
+                                                    .copyWith(
+                                                      color:
+                                                          opt.id ==
+                                                              widget.selectedId
+                                                          ? t.colors.accent
+                                                          : t.colors.ink,
+                                                    ),
+                                              ),
+                                            ),
+                                            if (opt.id == widget.selectedId)
+                                              IcIcon(
+                                                name: 'check',
+                                                size: 14,
+                                                color: t.colors.accent,
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  if (visible.isEmpty)
+                                    Padding(
+                                      padding: EdgeInsets.all(t.space.p10),
+                                      child: Text(
+                                        'No matches',
+                                        style: t.type.caption,
+                                      ),
                                     ),
                                 ],
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                  ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -143,6 +242,8 @@ final class _IcSelectState extends State<IcSelect> {
   @override
   void dispose() {
     _closeMenu();
+    _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -176,10 +277,13 @@ final class _IcSelectState extends State<IcSelect> {
                   color: t.colors.surface,
                   borderRadius: BorderRadius.circular(t.radii.input),
                   border: Border.all(
-                    color: state.isHovered
+                    color: state.isFocused
+                        ? t.colors.accent
+                        : state.isHovered
                         ? t.colors.borderStrong
                         : t.colors.border,
                   ),
+                  boxShadow: state.isFocused ? t.focusRing : const [],
                 ),
                 child: Row(
                   mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
@@ -193,8 +297,8 @@ final class _IcSelectState extends State<IcSelect> {
                       ),
                     ),
                     IcIcon(
-                      name: 'chevron-down',
-                      size: 15,
+                      name: 'caret-down',
+                      size: 14,
                       color: t.colors.inkMuted,
                     ),
                   ],

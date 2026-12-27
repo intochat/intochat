@@ -135,9 +135,10 @@ final class BrandIconUiNode extends UiV5AppNode {
 }
 
 final class KeyCapUiNode extends UiV5AppNode {
-  const KeyCapUiNode({required this.label, this.flat = false});
+  const KeyCapUiNode({required this.label, this.flat = false, this.keys});
   final String label;
   final bool flat;
+  final List<String>? keys;
 }
 
 final class HyperlinkPillUiNode extends UiV5AppNode {
@@ -146,11 +147,13 @@ final class HyperlinkPillUiNode extends UiV5AppNode {
     required this.label,
     this.appIcon,
     this.brandAsset,
+    this.inlineLink = false,
     this.intent,
     this.command,
   });
   final String key, label;
   final String? appIcon, brandAsset;
+  final bool inlineLink;
   final UiIntent? intent;
   final UiCommand? command;
 }

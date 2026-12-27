@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 using IntoChat.Rules;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Models;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 
 namespace IntoChat.Sdk.UI.Nodes;
@@ -17,18 +19,54 @@ public enum TextBoxKind
     Multiline,
 }
 
-public sealed record TextBox(
-    string Key,
-    string Label,
-    [property: JsonPropertyName("textBoxKind")] TextBoxKind Kind = TextBoxKind.Text,
-    string? Value = null,
-    string? Placeholder = null,
-    Command? OnSubmit = null,
-    string? Helper = null,
-    string? Error = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool LiveChange = false,
-    [property: DefaultValue(true)] bool Enabled = true) : Node
+public sealed record TextBox : InputControl
 {
+    [JsonConstructor]
+    public TextBox(
+        string Key,
+        string Label,
+        TextBoxKind Kind = TextBoxKind.Text,
+        string? Value = null,
+        string? Placeholder = null,
+        Command? OnSubmit = null,
+        string? Helper = null,
+        string? Error = null,
+        bool LiveChange = false,
+        bool Enabled = true)
+        : base(Key)
+    {
+        this.Label = Label;
+        this.Kind = Kind;
+        this.Value = Value;
+        this.Placeholder = Placeholder;
+        this.OnSubmit = OnSubmit;
+        this.Helper = Helper;
+        this.Error = Error;
+        this.LiveChange = LiveChange;
+        this.Enabled = Enabled;
+    }
+
+    [JsonPropertyName("textBoxKind")]
+    public TextBoxKind Kind { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Value { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Placeholder { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnSubmit { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxLength { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ShortcutHint { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Sealed { get; init; }
+
     public TextBox Guard(Rule rule)
     {
         ArgumentNullException.ThrowIfNull(rule);
@@ -74,19 +112,40 @@ public static class ButtonTone
     public const string Accent = "accent";
 }
 
-public sealed record Button(
-    string Key,
-    string Label,
-    Command? Command = null,
-    Intent? Intent = null,
-    bool Enabled = true,
-    string Tone = ButtonTone.Neutral,
-    string AutomationName = "",
-    string? Tooltip = null,
-    [property: DefaultValue(true)] bool Visible = true) : Node
+public sealed record Button : ActionControl
 {
-    public Command? Command { get; init; } = OneAction(Command, Intent, "A button carries exactly one of Command and Intent.");
-    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
+    [JsonConstructor]
+    public Button(
+        string Key,
+        string Label,
+        Command? Command = null,
+        Intent? Intent = null,
+        bool Enabled = true,
+        string Tone = ButtonTone.Neutral,
+        string AutomationName = "",
+        string? Tooltip = null,
+        bool Visible = true)
+        : base(Key)
+    {
+        this.Label = Label;
+        this.Command = OneActionOrDefault(Key, Command, Intent, "A button carries at most one of Command and Intent.");
+        this.Intent = Intent;
+        this.Enabled = Enabled;
+        this.Tone = Tone;
+        this.AutomationName = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
+        this.Tooltip = Tooltip;
+        this.Visible = Visible;
+    }
+
+    public string Label { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? Command { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Intent? Intent { get; init; }
+
+    public string Tone { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Icon { get; init; }
@@ -94,14 +153,12 @@ public sealed record Button(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ButtonVariant? Variant { get; init; }
 
+    [JsonPropertyName("buttonKind")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public ControlSize? Size { get; init; }
+    public ButtonKind? Kind { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Loading { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? GuardReason { get; init; }
 
     public Button Guard(Rule rule)
     {
@@ -115,27 +172,61 @@ public sealed record Button(
     public Button WithIntent(IntentKind kind, string? arg = null)
         => this with { Intent = new Intent(kind, arg), Command = null };
 
-    internal static Command? OneAction(Command? command, Intent? intent, string message)
-        => (command is null) != (intent is null) ? command : throw new ArgumentException(message, nameof(intent));
+    internal static Command? OneActionOrDefault(string key, Command? command, Intent? intent, string message)
+    {
+        if (command is not null && intent is not null)
+        {
+            throw new ArgumentException(message, nameof(intent));
+        }
+
+        if (command is null && intent is null)
+        {
+            return ScreenCommands.Sends(new Clicked(key));
+        }
+
+        return command;
+    }
 }
 
-public sealed record IconButton(
-    string Key,
-    string Icon,
-    string Tooltip,
-    Command? Command = null,
-    Intent? Intent = null,
-    bool Enabled = true,
-    string AutomationName = "",
-    [property: DefaultValue(true)] bool Visible = true) : Node
+public sealed record IconButton : ActionControl
 {
-    public Command? Command { get; init; } = Button.OneAction(Command, Intent, "An icon button carries exactly one of Command and Intent.");
-    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
+    [JsonConstructor]
+    public IconButton(
+        string Key,
+        string Icon,
+        string Tooltip,
+        Command? Command = null,
+        Intent? Intent = null,
+        bool Enabled = true,
+        string AutomationName = "",
+        bool Visible = true)
+        : base(Key)
+    {
+        this.Icon = Icon;
+        this.Tooltip = Tooltip;
+        this.Command = Button.OneActionOrDefault(Key, Command, Intent, "An icon button carries at most one of Command and Intent.");
+        this.Intent = Intent;
+        this.Enabled = Enabled;
+        this.AutomationName = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
+        this.Visible = Visible;
+    }
+
+    public string Icon { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? Command { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Intent? Intent { get; init; }
+
+    [JsonPropertyName("buttonKind")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ButtonKind? Kind { get; init; }
 
     public IconButton Guard(Rule rule)
     {
         ArgumentNullException.ThrowIfNull(rule);
-        return rule.Broken ? this with { Enabled = false } : this;
+        return rule.Broken ? this with { Enabled = false, GuardReason = rule.Message } : this;
     }
 }
 
@@ -149,24 +240,91 @@ public enum IntentKind
 
 public sealed record Intent([property: JsonPropertyName("intentKind")] IntentKind Kind, string? Arg = null);
 
-public sealed record Toggle(string Key, string Label, bool IsOn, Command OnToggle, string? Help = null, bool Enabled = true) : Node;
-
-public sealed record CheckBox(string Key, string Label, bool IsOn, Command OnToggle, bool Enabled = true) : Node;
-
-public sealed record Slider(string Key, string Label, double Value, double Min, double Max, Command OnChange, double Step = 1, bool Enabled = true) : Node;
-
-public sealed record Select(string Key, string Label, string? SelectedId, IReadOnlyList<ComboBoxOption> Options, Command OnSelect, bool Enabled = true) : Node
+public sealed record Toggle : InputControl
 {
+    [JsonConstructor]
+    public Toggle(string Key, string Label, bool IsOn, Command OnToggle, string? Help = null, bool Enabled = true)
+        : base(Key)
+    {
+        this.Label = Label;
+        this.IsOn = IsOn;
+        this.OnToggle = OnToggle;
+        this.Help = Help;
+        this.Enabled = Enabled;
+    }
+
+    public bool IsOn { get; init; }
+    public Command OnToggle { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Help { get; init; }
+}
+
+public sealed record CheckBox : InputControl
+{
+    [JsonConstructor]
+    public CheckBox(string Key, string Label, bool IsOn, Command OnToggle, bool Enabled = true)
+        : base(Key)
+    {
+        this.Label = Label;
+        this.IsOn = IsOn;
+        this.OnToggle = OnToggle;
+        this.Enabled = Enabled;
+    }
+
+    public bool IsOn { get; init; }
+    public Command OnToggle { get; init; }
+}
+
+public sealed record Slider : InputControl
+{
+    [JsonConstructor]
+    public Slider(string Key, string Label, double Value, double Min, double Max, Command OnChange, double Step = 1, bool Enabled = true)
+        : base(Key)
+    {
+        this.Label = Label;
+        this.Value = Value;
+        this.Min = Min;
+        this.Max = Max;
+        this.OnChange = OnChange;
+        this.Step = Step;
+        this.Enabled = Enabled;
+    }
+
+    public double Value { get; init; }
+    public double Min { get; init; }
+    public double Max { get; init; }
+    public Command OnChange { get; init; }
+    public double Step { get; init; }
+}
+
+public sealed record Select : InputControl
+{
+    [JsonConstructor]
+    public Select(string Key, string Label, string? SelectedId, IReadOnlyList<ComboBoxOption> Options, Command OnSelect, bool Enabled = true)
+        : base(Key)
+    {
+        this.Label = Label;
+        this.SelectedId = SelectedId;
+        this.Options = Options;
+        this.OnSelect = OnSelect;
+        this.Enabled = Enabled;
+    }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SelectedId { get; init; }
+
+    public IReadOnlyList<ComboBoxOption> Options { get; init; }
+    public Command OnSelect { get; init; }
+
     public bool Equals(Select? other) =>
         other is not null
-        && Key == other.Key
-        && Label == other.Label
+        && base.Equals(other)
         && SelectedId == other.SelectedId
-        && Enabled == other.Enabled
         && Equals(OnSelect, other.OnSelect)
         && Options.SequenceEqual(other.Options);
 
-    public override int GetHashCode() => HashCode.Combine(Key, SelectedId, Options.Count);
+    public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), SelectedId, Options.Count);
 }
 
 public sealed record Tabs(string Key, string? SelectedId, IReadOnlyList<TabStripItem> Items, Command OnSelect) : Node

@@ -1,4 +1,5 @@
 import '../design/ic_palette.dart';
+import '../kit/ic_button.dart';
 import '../kit/ic_content.dart';
 import '../kit/ic_select.dart';
 import '../kit/ic_tabs.dart';
@@ -9,6 +10,7 @@ import 'ui_node_parser.dart';
 export 'ui_command.dart';
 export 'ui_v5_app_nodes.dart';
 export 'ui_v5_layout_nodes.dart';
+export 'ui_v8_control_nodes.dart';
 
 abstract class UiNode {
   const UiNode();
@@ -95,11 +97,15 @@ final class TextBoxUiNode extends UiCoreNode {
     required this.liveChange,
     required this.enabled,
     this.onSubmit,
+    this.maxLength,
+    this.shortcutHint,
+    this.sealed = false,
   });
   final String key, label;
   final IcTextBoxKind kind;
-  final String? value, placeholder, helper, error;
-  final bool liveChange, enabled;
+  final String? value, placeholder, helper, error, shortcutHint;
+  final int? maxLength;
+  final bool liveChange, enabled, sealed;
   final UiCommand? onSubmit;
 }
 
@@ -109,6 +115,7 @@ final class ButtonUiNode extends UiCoreNode {
     required this.label,
     this.icon,
     required this.tone,
+    this.size = IcControlSize.md,
     required this.enabled,
     required this.loading,
     this.command,
@@ -117,6 +124,7 @@ final class ButtonUiNode extends UiCoreNode {
   final String key, label;
   final String? icon;
   final IcButtonTone tone;
+  final IcControlSize size;
   final bool enabled, loading;
   final UiCommand? command;
   final UiIntent? intent;
@@ -127,11 +135,15 @@ final class IconButtonUiNode extends UiCoreNode {
     required this.key,
     required this.icon,
     required this.tooltip,
+    this.tone = IcButtonTone.ghost,
+    this.size,
     required this.enabled,
     this.command,
     this.intent,
   });
   final String key, icon, tooltip;
+  final IcButtonTone tone;
+  final IcControlSize? size;
   final bool enabled;
   final UiCommand? command;
   final UiIntent? intent;

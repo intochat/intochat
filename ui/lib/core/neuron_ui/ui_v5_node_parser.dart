@@ -106,12 +106,16 @@ abstract final class UiV5NodeParser {
         'keyCap' => KeyCapUiNode(
           label: _str(json['label']),
           flat: json['flat'] == true,
+          keys: json['keys'] is List
+              ? [for (final k in json['keys'] as List) '$k']
+              : null,
         ),
         'hyperlinkPill' => HyperlinkPillUiNode(
           key: _str(json['key']),
           label: _str(json['label']),
           appIcon: _strOrNull(json['appIcon']),
           brandAsset: _strOrNull(json['brandAsset']),
+          inlineLink: json['inlineLink'] == true,
           intent: UiIntent.fromJson(json['intent']),
           command: UiCommand.fromJson(json['command']),
         ),

@@ -5,6 +5,7 @@ import '../kit/ic_tabs.dart';
 import '../kit/ic_text_box.dart';
 import 'ui_node.dart';
 import 'ui_v5_node_parser.dart';
+import 'ui_v8_node_parser.dart';
 
 abstract final class UiNodeParser {
   static UiNode parse(Map<String, dynamic> json) {
@@ -56,12 +57,21 @@ abstract final class UiNodeParser {
         liveChange: json['liveChange'] == true,
         enabled: json['enabled'] != false,
         onSubmit: UiCommand.fromJson(json['onSubmit']),
+        maxLength: json['maxLength'] is num
+            ? (json['maxLength'] as num).toInt()
+            : null,
+        shortcutHint: _strOrNull(json['shortcutHint']),
+        sealed: json['sealed'] == true,
       ),
       'button' => ButtonUiNode(
         key: _str(json['key']),
         label: _str(json['label']),
         icon: _strOrNull(json['icon']),
-        tone: _parseButtonTone(json['variant'], json['tone']),
+        tone: _parseButtonTone(
+          json['buttonKind'] ?? json['variant'],
+          json['tone'],
+        ),
+        size: UiV8NodeParser.parseControlSize(json['size']),
         enabled: json['enabled'] != false,
         loading: json['loading'] == true,
         command: UiCommand.fromJson(json['command']),
@@ -71,6 +81,12 @@ abstract final class UiNodeParser {
         key: _str(json['key']),
         icon: _str(json['icon'], 'circle'),
         tooltip: _str(json['tooltip']),
+        tone: json['buttonKind'] != null
+            ? UiV8NodeParser.parseButtonKind(json['buttonKind'])
+            : IcButtonTone.ghost,
+        size: json['size'] != null
+            ? UiV8NodeParser.parseControlSize(json['size'])
+            : null,
         enabled: json['enabled'] != false,
         command: UiCommand.fromJson(json['command']),
         intent: UiIntent.fromJson(json['intent']),
@@ -257,6 +273,7 @@ abstract final class UiNodeParser {
       ),
       _ =>
         UiV5NodeParser.tryParse(kind, json) ??
+            UiV8NodeParser.tryParse(kind, json) ??
             TextUiNode(value: _str(json['value'], kind)),
     };
   }
@@ -285,7 +302,7 @@ IcButtonTone _parseButtonTone(Object? variant, Object? tone) =>
       'primary' => IcButtonTone.primary,
       'soft' => IcButtonTone.soft,
       'ghost' => IcButtonTone.ghost,
-      'dangersecondary' || 'danger' => IcButtonTone.danger,
+      'dangersecondary' || 'danger' || 'destructive' => IcButtonTone.danger,
       'dangerprimary' => IcButtonTone.dangerPrimary,
       'link' => IcButtonTone.link,
       _ when '$tone'.toLowerCase() == 'accent' => IcButtonTone.primary,

@@ -48,7 +48,44 @@ List<String> _verifyWireSync() {
 
   _verifyRpcs(protoText, grpcText, errors);
   _verifyMessages(protoText, pbText, errors);
+  _verifyNodeDiscriminators(errors);
   return errors;
+}
+
+void _verifyNodeDiscriminators(List<String> errors) {
+  final nodeFile = File('../sdk/IntoChat.Sdk.UI/Node.cs');
+  final parserFiles = [
+    File('lib/core/neuron_ui/ui_node_parser.dart'),
+    File('lib/core/neuron_ui/ui_v5_node_parser.dart'),
+    File('lib/core/neuron_ui/ui_v8_node_parser.dart'),
+  ];
+  for (final file in [nodeFile, ...parserFiles]) {
+    if (!file.existsSync()) {
+      errors.add('Missing required SDUI wire file: ${file.path}');
+    }
+  }
+  if (errors.isNotEmpty) return;
+
+  final csharpPattern = RegExp(r'\[JsonDerivedType\(typeof\([^)]+\),\s*"([^"]+)"\)\]');
+  final csharpKinds = csharpPattern
+      .allMatches(nodeFile.readAsStringSync())
+      .map((m) => m.group(1)!)
+      .toSet();
+
+  final dartPattern = RegExp(r"'([a-zA-Z0-9_]+)'\s*=>\s*[A-Z][a-zA-Z0-9_]*UiNode\(");
+  final dartKinds = <String>{};
+  for (final file in parserFiles) {
+    for (final m in dartPattern.allMatches(file.readAsStringSync())) {
+      dartKinds.add(m.group(1)!);
+    }
+  }
+
+  for (final kind in csharpKinds.difference(dartKinds)) {
+    errors.add('Missing Dart parser case for C# discriminator "$kind"');
+  }
+  for (final kind in dartKinds.difference(csharpKinds)) {
+    errors.add('Extra Dart parser case "$kind" not in Node.cs');
+  }
 }
 
 void _verifyRpcs(String protoText, String grpcText, List<String> errors) {
