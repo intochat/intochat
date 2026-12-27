@@ -72,18 +72,30 @@ final class IcTheme extends InheritedWidget {
 }
 
 final class IcThemeController extends ChangeNotifier {
-  IcThemeController({IcThemeMode initialMode = IcThemeMode.auto})
-    : _mode = initialMode;
+  IcThemeController({
+    IcThemeMode initialMode = IcThemeMode.auto,
+    String initialPreset = 'warm-paper',
+  }) : _mode = initialMode,
+       _preset = initialPreset;
 
   IcThemeMode _mode;
+  String _preset;
   bool _reducedMotion = false;
 
   IcThemeMode get mode => _mode;
+  String get preset => _preset;
   bool get reducedMotion => _reducedMotion;
 
   void setMode(IcThemeMode next) {
     if (_mode == next) return;
     _mode = next;
+    notifyListeners();
+  }
+
+  void setPreset(String next) {
+    final norm = next.trim().toLowerCase();
+    if (_preset == norm || norm.isEmpty) return;
+    _preset = norm;
     notifyListeners();
   }
 
@@ -103,7 +115,15 @@ final class IcThemeController extends ChangeNotifier {
       IcThemeMode.dark => Brightness.dark,
       IcThemeMode.auto => platformBrightness,
     };
-    return IcThemeData.fromBrightness(brightness, reducedMotion: _reducedMotion);
+    final palette = IcPalette.forPreset(_preset, brightness);
+    return IcThemeData(
+      brightness: brightness,
+      colors: palette,
+      type: IcTypography.forPalette(palette),
+      space: IcSpacing.standard,
+      radii: IcRadii.standard,
+      motion: _reducedMotion ? IcMotion.reduced : IcMotion.standard,
+    );
   }
 }
 
@@ -114,12 +134,14 @@ final class IcRootApp extends StatelessWidget {
     this.title = 'IntoChat',
     this.themeController,
     this.themeOverride,
+    this.transparentCanvas = false,
   });
 
   final Widget home;
   final String title;
   final IcThemeController? themeController;
   final IcThemeData? themeOverride;
+  final bool transparentCanvas;
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +168,9 @@ final class IcRootApp extends StatelessWidget {
               ),
             ),
         builder: (ctx, child) => ColoredBox(
-          color: theme.colors.canvas,
+          color: transparentCanvas
+              ? const Color(0x00000000)
+              : theme.colors.canvas,
           child: DefaultTextStyle(
             style: theme.type.body,
             child: child ?? const SizedBox.shrink(),

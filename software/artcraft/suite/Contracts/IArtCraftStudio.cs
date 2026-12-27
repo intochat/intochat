@@ -12,7 +12,8 @@ public sealed record ArtCraftStudioDescriptor(
     [property: Id(4)] string AccentColor,
     [property: Id(5)] string CliBinary,
     [property: Id(6)] string DefaultTool,
-    [property: Id(7)] string[] SupportedExtensions);
+    [property: Id(7)] string[] SupportedExtensions,
+    [property: Id(8)] bool HasUpstreamMcp = true);
 
 [GenerateSerializer, Immutable, Alias("artcraft.studio.tool-result")]
 public sealed record StudioToolResult(
@@ -59,12 +60,12 @@ internal static class ArtCraftCatalog
 {
     public static readonly IReadOnlyList<ArtCraftStudioDescriptor> All =
     [
-        new("artcraft", "ArtCraft", "Unified Creative Suite & Launcher", "Studio", "#6366F1", "craft-cli", "suite.inspect", [".craft"]),
+        new("artcraft", "ArtCraft", "Unified Creative Suite & Launcher", "Studio", "#6366F1", "craft-cli", "suite.inspect", [".craft"], HasUpstreamMcp: false),
         new("photocraft", "PhotoCraft", "Layered Raster & Photo Studio", "Studio", "#06B6D4", "photocraft-cli", "layer.removeBackground", [".png", ".jpg", ".jpeg", ".webp", ".psd"]),
         new("filmcraft", "FilmCraft", "Non-Linear Video Editor", "Studio", "#8B5CF6", "filmcraft-cli", "timeline.razor", [".mp4", ".mov", ".fcproj", ".mkv", ".webm"]),
         new("vectorcraft", "VectorCraft", "Vector Illustration & Bézier Studio", "Studio", "#F59E0B", "vectorcraft-cli", "path.booleanUnion", [".svg", ".ai", ".eps", ".vcproj"]),
         new("lightcraft", "LightCraft", "RAW Photo Development & Grading", "Studio", "#38BDF8", "lightcraft-cli", "develop.autoTone", [".dng", ".cr2", ".cr3", ".nef", ".arw"]),
-        new("effectcraft", "EffectCraft", "Motion Graphics & VFX Compositor", "Studio", "#A855F7", "effectcraft-cli", "comp.renderPreview", [".ecproj", ".exr"]),
+        new("effectcraft", "EffectCraft", "Motion Graphics & VFX Compositor", "Studio", "#A855F7", "effectcraft-cli", "comp.renderPreview", [".ecproj", ".exr", ".lottie"]),
         new("designcraft", "DesignCraft", "Page Layout & Desktop Publishing", "Studio", "#EC4899", "designcraft-cli", "layout.preflightExport", [".dcproj", ".idml"]),
         new("pdfcraft", "PdfCraft", "PDF Editor, Organizer & Redactor", "Workspace", "#EF4444", "pdfcraft-cli", "pdf.optimizeAndOcr", [".pdf"]),
         new("wordcraft", "WordCraft", "Clean-Room Document & Word Processor", "Workspace", "#2563EB", "wordcraft-cli", "document.formatStyles", [".docx", ".doc", ".odt", ".rtf"]),
@@ -75,8 +76,8 @@ internal static class ArtCraftCatalog
         new("figcraft", "FigCraft", "Collaborative Interface & UX Prototyping", "Studio", "#F43F5E", "figcraft-cli", "design.exportTokens", [".fig", ".figcraft", ".svg", ".png"]),
         new("texturecraft", "TextureCraft", "3D PBR Texture Painting Studio", "Studio", "#D97706", "texturecraft-cli", "texture.bakeAndExportPbr", [".tcproj", ".hdr", ".exr"]),
         new("materialcraft", "MaterialCraft", "Procedural PBR Material Graph Authoring", "Studio", "#EA580C", "materialcraft-cli", "material.evaluateGraph", [".mcproj", ".sbsar"]),
-        new("solidcraft", "SolidCraft", "3D Polygonal Modeling, Sculpting & Scene Studio", "Studio", "#14B8A6", "solidcraft-cli", "scene.subdivideAndExportGltf", [".glb", ".gltf", ".obj", ".fbx", ".usdz"]),
-        new("sculta", "Sculta", "Headless B-Rep 3D CAD & Live glTF Viewport", "Studio", "#22D3EE", "sculta-cli", "sculta.generateGlb", [".sculta", ".glb", ".gltf", ".step"]),
+        new("solidcraft", "SolidCraft", "3D Polygonal Modeling, Sculpting & Scene Studio", "Studio", "#14B8A6", "solidcraft-cli", "scene.subdivideAndExportGltf", [".glb", ".gltf", ".obj", ".fbx", ".usdz"], HasUpstreamMcp: false),
+        new("sculta", "Sculta", "Headless B-Rep 3D CAD & Live glTF Viewport", "Studio", "#22D3EE", "sculta-cli", "sculta.generateGlb", [".sculta", ".glb", ".gltf", ".step"], HasUpstreamMcp: false),
     ];
 
     public static bool IsArtCraftStudio(string? studioId)
@@ -87,4 +88,20 @@ internal static class ArtCraftCatalog
         => string.IsNullOrWhiteSpace(studioId)
             ? null
             : All.FirstOrDefault(s => string.Equals(s.Id, studioId.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    public static ArtCraftStudioDescriptor? FindByExtension(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var ext = Path.GetExtension(path.Trim());
+        if (string.IsNullOrEmpty(ext))
+        {
+            return null;
+        }
+
+        return All.FirstOrDefault(s => s.SupportedExtensions.Any(e => string.Equals(e, ext, StringComparison.OrdinalIgnoreCase)));
+    }
 }

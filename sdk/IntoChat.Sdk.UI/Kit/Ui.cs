@@ -152,6 +152,79 @@ public static class Ui
     public static EmptyState EmptyState(string title, string? body = null, IReadOnlyList<Button>? suggestions = null)
         => new(title, body, suggestions);
 
+    public static MasterDetail MasterDetail(
+        string key,
+        IReadOnlyList<Node> master,
+        IReadOnlyList<Node> detail,
+        double masterWidth = 340,
+        string? searchKey = null,
+        string? searchValue = null,
+        string? searchPlaceholder = null,
+        Command? onSearch = null)
+        => new(key, master, detail, masterWidth, searchKey, searchValue, searchPlaceholder, onSearch);
+
+    public static ListItem ListItem(
+        string key,
+        string title,
+        string? subtitle = null,
+        string? icon = null,
+        string? brandAsset = null,
+        string? accentHex = null,
+        string? trailingBadge = null,
+        string trailingTone = "neutral",
+        bool selected = false,
+        Command? onSelect = null)
+        => new(key, title, subtitle, icon, brandAsset, accentHex, trailingBadge, trailingTone, selected, onSelect);
+
+    public static ListItem ListItem<TSignal>(
+        string key,
+        string title,
+        TSignal onSelect,
+        string? subtitle = null,
+        string? icon = null,
+        string? brandAsset = null,
+        string? accentHex = null,
+        string? trailingBadge = null,
+        string trailingTone = "neutral",
+        bool selected = false) where TSignal : Signal
+        => new(key, title, subtitle, icon, brandAsset, accentHex, trailingBadge, trailingTone, selected, ScreenCommands.Sends(onSelect));
+
+    public static SettingRow SettingRow(string key, string title, Node control, string? description = null, string? icon = null)
+        => new(key, title, control, description, icon);
+
+    public static InlineSave InlineSave<TSignal>(
+        string key,
+        string label,
+        TSignal onSave,
+        string value = "",
+        string? placeholder = null,
+        bool enabled = true) where TSignal : Signal
+        => new(key, label, value, placeholder, ScreenCommands.Sends(onSave), enabled);
+
+    public static Banner Banner(string key, string message, string tone = "info", string? title = null, Button? action = null)
+        => new(key, message, tone, title, action);
+
+    public static Lottie Lottie(
+        string key,
+        string source,
+        string? stateMarker = null,
+        double width = 48,
+        double height = 48,
+        bool loop = true,
+        bool autoplay = true,
+        double speed = 1.0,
+        string? fallbackIcon = null,
+        string? semanticsLabel = null)
+        => new(key, source, stateMarker, width, height, loop, autoplay, speed, fallbackIcon, semanticsLabel);
+
+    public static Viewport Viewport(
+        string key,
+        string studioId,
+        string embedUrl,
+        string? documentPath = null,
+        bool allowPopOut = true)
+        => new(key, studioId, embedUrl, documentPath, allowPopOut);
+
     private static Node[] Compact(ReadOnlySpan<Node?> items)
     {
         var result = new List<Node>(items.Length);

@@ -11,7 +11,7 @@ import '../../core/neuron_ui/screen_view_model.dart';
 import '../../core/neuron_ui/ui_node.dart';
 import '../../core/transport/host_env.dart';
 import '../calls/calls_stage_screen.dart';
-import '../studios/gridcraft_studio_screen.dart';
+import '../studios/artcraft_viewport_screen.dart';
 
 final class NeuronWindowScreen extends StatefulWidget {
   const NeuronWindowScreen({
@@ -131,7 +131,9 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
   }
 
   Widget _buildBody(IcThemeData t) {
-    if (_normApp == 'gridcraft') return const GridCraftStudioScreen();
+    if (ArtCraftViewportScreen.isStudioApp(_normApp)) {
+      return ArtCraftViewportScreen(studioId: _normApp, onClose: widget.onClose);
+    }
     if (_normApp == 'calls') return const CallsStageScreen();
 
     return ListenableBuilder(

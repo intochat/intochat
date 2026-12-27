@@ -29,6 +29,7 @@ public sealed class SettingsPackage : ISoftware
             typeof(AiProvidersScreen),
             typeof(ConnectionsScreen),
             typeof(AppearanceScreen),
+            typeof(CompanionSettingsScreen),
             typeof(UserSettings),
             typeof(UserProfile),
             typeof(Internal.Preferences.AppearancePreferences),

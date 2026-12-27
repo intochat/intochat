@@ -51,10 +51,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('How can I help?'), findsOneWidget);
+    expect(find.text('What do you need?'), findsOneWidget);
     expect(find.textContaining('PIN-Vault'), findsNothing);
 
-    await tester.tap(find.text('Auto Routing'));
+    await tester.tap(find.text('Auto'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Configure Providers…'));
     await tester.pump();
     expect(openedSettingsPane, 'ai');
 

@@ -35,7 +35,7 @@ public static class ViewValidation
     }
 
     private static bool IsActionProp(string name)
-        => name is "command" or "close" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "select";
+        => name is "command" or "close" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "onSave" or "onSearch" or "select";
 
     public static bool HasChildren(JsonElement root)
     {
@@ -149,12 +149,15 @@ public static class ViewValidation
     }
 
     private static bool IsMatchedKeyNode(JsonElement element, string key)
-        => element.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == key
+        => (element.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == key
             && (Has(element, "kind", JsonValueKind.String) || Has(element, "command", JsonValueKind.Object)
                 || Has(element, "close", JsonValueKind.Object) || Has(element, "intent", JsonValueKind.Object)
                 || Has(element, "resolve", JsonValueKind.Object) || Has(element, "onSubmit", JsonValueKind.Object)
                 || Has(element, "onToggle", JsonValueKind.Object) || Has(element, "onSelect", JsonValueKind.Object)
-                || Has(element, "onChange", JsonValueKind.Object) || Has(element, "select", JsonValueKind.Object));
+                || Has(element, "onChange", JsonValueKind.Object) || Has(element, "onSave", JsonValueKind.Object)
+                || Has(element, "onSearch", JsonValueKind.Object) || Has(element, "select", JsonValueKind.Object)))
+            || (element.TryGetProperty("searchKey", out var sk) && sk.ValueKind == JsonValueKind.String && sk.GetString() == key
+                && Has(element, "onSearch", JsonValueKind.Object));
 
     private static string? Text(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

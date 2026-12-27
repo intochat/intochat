@@ -10,6 +10,7 @@ using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
 using IntoChat.Sdk.UI.WebView;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Orleans.Runtime;
 
 namespace ArtCraft.Software.Suite.Internal;
@@ -78,7 +79,26 @@ internal sealed class ArtCraftStudio(
             return await CommitResultAsync(studioId, tool, documentRef, documentRef, json, ct);
         }
 
-        // Tier 2: Native *-cli --mcp binary over staged StorageRef
+        // Tier 2: Native *-cli --mcp binary via upstream ArtCraft MCP server or ISoftwareMcpToolProvider
+        var artCraftOptions = Services.GetService<IOptions<ArtCraftOptions>>()?.Value;
+        var upstreamUrl = artCraftOptions?.ResolveMcpUrl(studioId);
+        if (!string.IsNullOrWhiteSpace(upstreamUrl) && Services.GetService<INeuronProxies>() is { } proxies)
+        {
+            var descriptor = ArtCraftCatalog.Find(studioId);
+            var conn = proxies.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brainId, studioId));
+            if (await conn.ReadState(ct) is not { Connected: true } connState
+                || !string.Equals(connState.Url, upstreamUrl, StringComparison.Ordinal))
+            {
+                await conn.ConnectServer(new McpConnectionConfig(upstreamUrl, descriptor?.Title ?? studioId, ConfirmationMode: McpConfirmationMode.None), ct);
+            }
+
+            var upstreamResult = await conn.Run(tool, string.IsNullOrWhiteSpace(paramsJson) ? "{}" : paramsJson, ct);
+            if (!upstreamResult.IsError)
+            {
+                return await CommitResultAsync(studioId, tool, documentRef, documentRef, upstreamResult.Text, ct);
+            }
+        }
+
         var mcp = await mcpTools.InvokeToolAsync(new SoftwareId("artcraft", studioId), tool, paramsJson, ct: ct);
         if (mcp.Succeeded)
         {

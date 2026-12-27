@@ -22,8 +22,10 @@ internal static class ViewNodes
             var element = pending.Pop();
             if (element.ValueKind == JsonValueKind.Object)
             {
-                if (element.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == key
-                    && (Has(element, "kind", JsonValueKind.String) || CarriesAction(element))) { return element; }
+                if ((element.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == key
+                    && (Has(element, "kind", JsonValueKind.String) || CarriesAction(element)))
+                    || (element.TryGetProperty("searchKey", out var sk) && sk.ValueKind == JsonValueKind.String && sk.GetString() == key
+                        && Has(element, "onSearch", JsonValueKind.Object))) { return element; }
                 if (IsChildControlRef(element, key)) { return element; }
                 foreach (var property in element.EnumerateObject().Reverse().Where(p => p.Name is not ("command" or "close" or "onSubmit" or "args"))) { pending.Push(property.Value); }
             }
@@ -58,6 +60,8 @@ internal static class ViewNodes
             || Has(element, "onToggle", JsonValueKind.Object)
             || Has(element, "onSelect", JsonValueKind.Object)
             || Has(element, "onChange", JsonValueKind.Object)
+            || Has(element, "onSave", JsonValueKind.Object)
+            || Has(element, "onSearch", JsonValueKind.Object)
             || Has(element, "select", JsonValueKind.Object)
             || Has(element, "intent", JsonValueKind.Object)
             || Has(element, "resolve", JsonValueKind.Object);
@@ -81,14 +85,18 @@ internal static class ViewNodes
         {
             "textBox" => "onSubmit",
             "toggle" or "checkBox" => "onToggle",
-            "select" or "tabs" => "onSelect",
+            "select" or "tabs" or "listItem" => "onSelect",
             "slider" => "onChange",
+            "inlineSave" => "onSave",
+            "masterDetail" => "onSearch",
             "dataTable" => "select",
             _ => Has(node, "command", JsonValueKind.Object) ? "command"
                 : Has(node, "onSubmit", JsonValueKind.Object) ? "onSubmit"
                 : Has(node, "onToggle", JsonValueKind.Object) ? "onToggle"
                 : Has(node, "onSelect", JsonValueKind.Object) ? "onSelect"
                 : Has(node, "onChange", JsonValueKind.Object) ? "onChange"
+                : Has(node, "onSave", JsonValueKind.Object) ? "onSave"
+                : Has(node, "onSearch", JsonValueKind.Object) ? "onSearch"
                 : "command",
         };
         if (!node.TryGetProperty(member, out var command) || command.ValueKind != JsonValueKind.Object) { return null; }

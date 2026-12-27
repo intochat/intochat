@@ -20,7 +20,7 @@ internal static partial class ScreenApprovalExtractor
             if (element.ValueKind == JsonValueKind.Object)
             {
                 TryCollectInteractiveNode(element, seenKeys, results);
-                foreach (var prop in element.EnumerateObject().Where(p => p.Name is not ("command" or "args" or "intent" or "resolve" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "select")))
+                foreach (var prop in element.EnumerateObject().Where(p => p.Name is not ("command" or "args" or "intent" or "resolve" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "onSave" or "onSearch" or "select")))
                 {
                     pending.Push(prop.Value);
                 }
@@ -52,15 +52,30 @@ internal static partial class ScreenApprovalExtractor
         var key = ReadString(element, "key") ?? ReadString(element, "name");
         if (key is null) { return; }
         var kind = ReadString(element, "kind") ?? "action";
-        var isInteractive = kind is "button" or "iconButton" or "textBox" or "toggle" or "checkBox" or "select" or "slider" or "tabs" or "approvalCard" or "dataTable"
+        if (kind == "masterDetail"
+            && ReadString(element, "searchKey") is { Length: > 0 } searchKey
+            && element.TryGetProperty("onSearch", out _)
+            && seenKeys.Add(searchKey))
+        {
+            results.Add(new ScreenNodeItem(
+                searchKey,
+                "textBox",
+                ReadString(element, "searchPlaceholder") ?? "Search",
+                ReadString(element, "searchValue")));
+        }
+
+        var isInteractive = kind is "button" or "iconButton" or "textBox" or "toggle" or "checkBox" or "select" or "slider" or "tabs" or "approvalCard" or "dataTable" or "listItem" or "inlineSave" or "lottie" or "viewport"
             || element.TryGetProperty("intent", out _) || element.TryGetProperty("resolve", out _)
             || element.TryGetProperty("onSubmit", out _) || element.TryGetProperty("onToggle", out _)
-            || element.TryGetProperty("onSelect", out _) || element.TryGetProperty("onChange", out _);
+            || element.TryGetProperty("onSelect", out _) || element.TryGetProperty("onChange", out _)
+            || element.TryGetProperty("onSave", out _) || element.TryGetProperty("onSearch", out _);
         if (!isInteractive || !seenKeys.Add(key)) { return; }
 
-        var label = ReadString(element, "label") ?? ReadString(element, "title") ?? ReadString(element, "tooltip") ?? ReadString(element, "text") ?? key;
+        var label = ReadString(element, "label") ?? ReadString(element, "title") ?? ReadString(element, "tooltip") ?? ReadString(element, "semanticsLabel") ?? ReadString(element, "studioId") ?? ReadString(element, "text") ?? key;
         var val = ReadString(element, "value")
             ?? ReadString(element, "selectedId")
+            ?? ReadString(element, "source")
+            ?? ReadString(element, "documentPath")
             ?? ReadBoolOrNumber(element, "isOn")
             ?? ReadBoolOrNumber(element, "value");
         results.Add(new ScreenNodeItem(key, kind, label, val));
