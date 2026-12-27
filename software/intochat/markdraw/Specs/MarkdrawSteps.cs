@@ -1,7 +1,12 @@
 using IntoChat.Software.Markdraw.Contracts;
+using IntoChat.Software.Markdraw.Internal;
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
+using System.Text.Json;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Operations;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -14,6 +19,9 @@ public sealed class MarkdrawSteps : IAsyncDisposable
 {
     private SoftwareTestHarness<MarkdrawSoftware>? _harness;
     private readonly InMemoryStorageMount _cloudStorage = new("cloud");
+    private MarkdrawScreen? _screen;
+    private long _revisionsCount;
+    private MeterListener? _meterListener;
 
     [When(@"""(.*)"" upserts nodes ""(.*)"" and ""(.*)"" on board ""(.*)"" and connects ""(.*)"" -> ""(.*)"" labeled ""(.*)""")]
     public async Task WhenUpsertsAndConnects(
@@ -66,6 +74,68 @@ public sealed class MarkdrawSteps : IAsyncDisposable
     {
         var relative = storageUri["storage://cloud/".Length..];
         Assert.True(_cloudStorage.ContainsFile(relative), $"Expected '{relative}' to exist in storage.");
+    }
+
+    [Given(@"""(.*)"" is at Revision (\d+)")]
+    public async Task GivenMarkdrawIsAtRevision(string screenAlias, int revision)
+    {
+        Assert.Equal("app.markdraw", screenAlias);
+        _revisionsCount = 0;
+        _meterListener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.markdraw.revisions")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "intochat.markdraw.revisions")
+            {
+                Interlocked.Add(ref _revisionsCount, measurement);
+            }
+        });
+        _meterListener.Start();
+
+        _harness = await SoftwareTestHarness<MarkdrawSoftware>.StartAsync(
+            SoftwareRuntimeMode.InMemory,
+            defaultBrain: "owner",
+            configureFakes: services => services.AddSingleton<IStorageMounts>(new FakeStorageMounts(_cloudStorage)));
+
+        _screen = (MarkdrawScreen)_harness.Get<IMarkdrawScreen>("default");
+        await _screen.Open();
+        await _screen.On(new MarkdrawSeedRevision(revision));
+    }
+
+    [When(@"a stale update with baseRevision (\d+) is submitted")]
+    public async Task WhenStaleUpdateIsSubmitted(int baseRevision)
+    {
+        await _screen!.On(new MarkdrawAddNode("Stale Node", baseRevision));
+    }
+
+    [Then(@"it is rejected without corrupting Revision (\d+)")]
+    public async Task ThenRejectedWithoutCorruptingRevision(int expectedRevision)
+    {
+        var json = ViewValidation.Serialize(_screen!.Render());
+        Assert.Contains($"Revision #{expectedRevision}", json, StringComparison.Ordinal);
+        Assert.Contains("Rejected stale update", json, StringComparison.Ordinal);
+
+        // Now verify valid baseRevision increments monotonically to Revision + 1
+        await _screen.On(new MarkdrawAddNode("Fresh Node", expectedRevision));
+        var nextJson = ViewValidation.Serialize(_screen.Render());
+        Assert.Contains($"Revision #{expectedRevision + 1}", nextJson, StringComparison.Ordinal);
+
+        // Also verify markdraw_compose toolContributor emits valid SVG
+        var contributor = new MarkdrawToolContributor();
+        using var args = JsonDocument.Parse("{\"boardId\":\"arch-v1\",\"title\":\"Core Kernel\"}");
+        var toolResult = await contributor.InvokeAsync(new BrainId("owner"), MarkdrawToolContributor.ComposeToolName, args.RootElement);
+        Assert.Contains("<svg", toolResult.Replace("\\u003C", "<", StringComparison.OrdinalIgnoreCase), StringComparison.Ordinal);
+        Assert.True(Interlocked.Read(ref _revisionsCount) >= 1, "Expected intochat.markdraw.revisions >= 1.");
+        _meterListener?.Dispose();
+        _meterListener = null;
     }
 
     public async ValueTask DisposeAsync()

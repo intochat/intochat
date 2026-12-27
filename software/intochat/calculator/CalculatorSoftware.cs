@@ -1,5 +1,9 @@
+using IntoChat.Invocation;
+using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Software.Calculator.Contracts;
+using IntoChat.Software.Calculator.Internal;
 using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Agents.Tools;
 using System.ComponentModel.DataAnnotations;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
@@ -32,6 +36,7 @@ public sealed class CalculatorSoftware : ISoftware<CalculatorOptions, Calculator
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(CalculatorSoftware),
+        NeuronTypes = [typeof(Internal.Calculator), typeof(CalculatorScreen)],
         ContractsAssembly = typeof(ICalculator).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "Calculator",
@@ -47,7 +52,10 @@ public sealed class CalculatorSoftware : ISoftware<CalculatorOptions, Calculator
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
-        services.AddScreen<Internal.CalculatorScreen>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, Internal.CalculatorSettingsContributor>());
+        RuntimeProtocol.Register(CalculatorScreenJsonContext.Default);
+        ScreenPackageRegistry.Register(typeof(CalculatorScreen), static () => CalculatorScreen.Bundle);
+        ScreenOperationsCatalog.RegisterScreenType(typeof(CalculatorScreen));
+        services.AddScreen<CalculatorScreen>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, CalculatorSettingsContributor>());
     }
 }

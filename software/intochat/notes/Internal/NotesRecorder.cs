@@ -8,6 +8,7 @@ using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Telemetry;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
 
@@ -117,6 +118,7 @@ internal sealed class NotesRecorder(
         var (audioRef, noteRef) = await PersistRecordingAsync(recordingId, audioBytes, clip.ContentType, structured.Text, ct);
 
         State.Notes[recordingId] = new NoteSummary(recordingId, title, noteRef, audioRef, duration, stoppedAt);
+        IntoChatTelemetry.NotesSaved.Add(1, new KeyValuePair<string, object?>("source", "voice-memory"));
         await Save(State, [
             new NoteRecorded(recordingId, title, noteRef),
             new EpisodeCaptured(
@@ -145,6 +147,7 @@ internal sealed class NotesRecorder(
         var noteRef = new StorageRef(StorageUri.For(mountLabel, $"notes/{noteId}.md"), MediaType: "text/markdown");
         var summary = new NoteSummary(noteId, title, noteRef, AudioRef: null, TimeSpan.Zero, _clock.GetUtcNow());
         State.Notes[noteId] = summary;
+        IntoChatTelemetry.NotesSaved.Add(1, new KeyValuePair<string, object?>("source", "upsert"));
         await Save(State, []);
         return summary;
     }

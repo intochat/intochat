@@ -3,6 +3,7 @@ using IntoChat.Sdk.Storage;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Runtime;
@@ -99,6 +100,7 @@ internal sealed class MarkdrawCanvas(
         ct.ThrowIfCancellationRequested();
         var next = State.UpsertNode(node);
         await Save(next, new MarkdrawChanged(Id.Key, next.Revision));
+        IntoChatTelemetry.MarkdrawRevisions.Add(1, new KeyValuePair<string, object?>("board", Id.Key));
         return next.ToSnapshot(Id.Key);
     }
 
@@ -107,6 +109,7 @@ internal sealed class MarkdrawCanvas(
         ct.ThrowIfCancellationRequested();
         var next = State.Connect(fromNodeId, toNodeId, label);
         await Save(next, new MarkdrawChanged(Id.Key, next.Revision));
+        IntoChatTelemetry.MarkdrawRevisions.Add(1, new KeyValuePair<string, object?>("board", Id.Key));
         return next.ToSnapshot(Id.Key);
     }
 
@@ -114,6 +117,50 @@ internal sealed class MarkdrawCanvas(
     {
         ct.ThrowIfCancellationRequested();
         var next = State.RemoveNodeAndCascadeEdges(nodeId);
+        await Save(next, new MarkdrawChanged(Id.Key, next.Revision));
+        IntoChatTelemetry.MarkdrawRevisions.Add(1, new KeyValuePair<string, object?>("board", Id.Key));
+        return next.ToSnapshot(Id.Key);
+    }
+
+    public async Task<MarkdrawRevisionResult> ApplyRevisionAsync(
+        int expectedBaseRevision,
+        MarkdrawNode[] nodes,
+        MarkdrawEdge[] edges,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (expectedBaseRevision != State.Revision)
+        {
+            return new MarkdrawRevisionResult(
+                false,
+                State.ToSnapshot(Id.Key),
+                $"Rejected stale write: baseRevision {expectedBaseRevision} does not match current Revision #{State.Revision}.");
+        }
+
+        var next = State with
+        {
+            Nodes = nodes ?? [],
+            Edges = edges ?? [],
+            Revision = State.Revision + 1,
+        };
+        await Save(next, new MarkdrawChanged(Id.Key, next.Revision));
+        IntoChatTelemetry.MarkdrawRevisions.Add(1, new KeyValuePair<string, object?>("board", Id.Key));
+        return new MarkdrawRevisionResult(true, next.ToSnapshot(Id.Key));
+    }
+
+    public async Task<MarkdrawSnapshot> SeedRevisionAsync(
+        int revision,
+        MarkdrawNode[] nodes,
+        MarkdrawEdge[] edges,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var next = State with
+        {
+            Nodes = nodes ?? [],
+            Edges = edges ?? [],
+            Revision = Math.Max(revision, State.Revision),
+        };
         await Save(next, new MarkdrawChanged(Id.Key, next.Revision));
         return next.ToSnapshot(Id.Key);
     }

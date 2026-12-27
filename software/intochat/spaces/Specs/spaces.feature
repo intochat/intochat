@@ -10,3 +10,9 @@ Feature: Encrypted Community & Team Spaces (intochat/spaces)
   Scenario: Crystallizing a channel skill stores grounded transcript in ICasStore
     When "alice" crystallizes channel "#general" into skill "Release Checklist"
     Then the returned CrystallizedSkill carries a valid ShardCid readable from ICasStore
+
+  Scenario: Spaces enforces SharedRoomOnly Room Assistant and generates signed E2EE invite link
+    Given the owner opens "app.spaces" in channel "#design-v5"
+    When the owner clicks "Invite People"
+    Then "modal:invite-people" displays a signed E2EE mesh invite link
+    And Room Assistant authority in "#design-v5" is strictly SharedRoomOnly

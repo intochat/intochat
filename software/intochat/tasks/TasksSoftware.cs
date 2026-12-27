@@ -1,7 +1,14 @@
+using IntoChat.Invocation;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Agents.Tools;
+using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Tasks.Contracts;
+using IntoChat.Software.Tasks.Internal;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software.Tasks;
@@ -23,6 +30,7 @@ public sealed class TasksSoftware : ISoftware<TasksOptions, TasksOptionsValidato
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(TasksSoftware),
+        NeuronTypes = [typeof(TaskLedger), typeof(TasksScreen)],
         ContractsAssembly = typeof(ITasks).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "Tasks",
@@ -40,5 +48,10 @@ public sealed class TasksSoftware : ISoftware<TasksOptions, TasksOptionsValidato
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        RuntimeProtocol.Register(TasksScreenJsonContext.Default);
+        ScreenPackageRegistry.Register(typeof(TasksScreen), static () => TasksScreen.Bundle);
+        ScreenOperationsCatalog.RegisterScreenType(typeof(TasksScreen));
+        services.AddScreen<TasksScreen>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, TasksSettingsContributor>());
     }
 }

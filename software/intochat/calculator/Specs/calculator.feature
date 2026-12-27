@@ -44,3 +44,7 @@ Feature: Deterministic Scientific Calculator Software
       | 2 + 2      | 4      |
       | 3 + 3      | 6      |
       | 4 + 4      | 8      |
+
+  Scenario: Calculator UI v5 screen renders 4x5 keypad and persists tabular tape
+    When the owner evaluates "(128 * 4) + 32" on "app.calculator"
+    Then "app.calculator" displays "544" in the 4x5 keypad view and tabular tape

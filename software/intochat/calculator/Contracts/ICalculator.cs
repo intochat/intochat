@@ -1,3 +1,4 @@
+using IntoChat.Sdk.UI.Screens;
 using Orleans;
 
 namespace IntoChat.Software.Calculator.Contracts;
@@ -39,3 +40,6 @@ public interface ICalculator : IGrainWithStringKey
 
     Task ClearHistoryAsync(CancellationToken ct = default);
 }
+
+[NeuronAlias("app.calculator"), DefaultNeuronType("app.calculator")]
+public interface ICalculatorScreen : IScreen;

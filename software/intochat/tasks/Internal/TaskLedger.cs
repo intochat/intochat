@@ -9,6 +9,7 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.Storage;
+using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Orleans;
@@ -147,6 +148,7 @@ internal sealed class TaskLedger(
             clock.GetUtcNow(),
             options.Value.MaxTasksPerBoard);
         await Save(nextState, new TasksChanged(created.TaskId, created.Status));
+        IntoChatTelemetry.TasksCreated.Add(1, new KeyValuePair<string, object?>("tag", created.Tag));
         return created;
     }
 

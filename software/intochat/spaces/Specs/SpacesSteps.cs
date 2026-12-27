@@ -1,11 +1,16 @@
 using IntoChat.Software.Spaces.Contracts;
 using System.Text;
 using IntoChat.Access;
+using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Storage.Cas;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Software.Spaces.Internal;
+using IntoChat.Telemetry;
 using IntoChat.Testing;
+using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 using Reqnroll;
@@ -23,6 +28,10 @@ public sealed class SpacesSteps : IAsyncDisposable
     private SignedSpaceInvite? _invite;
     private UnauthorizedAccessException? _lastException;
     private CrystallizedSkillDto? _crystallized;
+    private SpacesScreen? _screen;
+    private string _lastViewJson = string.Empty;
+    private long _spacesMessagesCount;
+    private MeterListener? _meterListener;
 
     private ISpace Space => _harness!.Get<ISpace>(SpaceKey);
 
@@ -121,6 +130,70 @@ public sealed class SpacesSteps : IAsyncDisposable
     {
         Assert.NotNull(_lastException);
         Assert.IsType<UnauthorizedAccessException>(_lastException);
+    }
+
+    [Given(@"the owner opens ""(.*)"" in channel ""(.*)""")]
+    public async Task GivenOwnerOpensSpacesInChannel(string screenAlias, string channelId)
+    {
+        Assert.Equal("app.spaces", screenAlias);
+        _spacesMessagesCount = 0;
+        _meterListener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.spaces.messages")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "intochat.spaces.messages")
+            {
+                Interlocked.Add(ref _spacesMessagesCount, measurement);
+            }
+        });
+        _meterListener.Start();
+
+        _harness = await SoftwareTestHarness<SpacesSoftware>.StartAsync(
+            SoftwareRuntimeMode.InMemory,
+            defaultBrain: "owner",
+            configureFakes: services => services.AddSingleton<IFastCdcInformationStore>(_casStore));
+        _screen = (SpacesScreen)_harness.Get<ISpacesScreen>("default");
+        await _screen.Open();
+        await _screen.On(new SpacesSelectChannel(channelId));
+        await _screen.On(new SpacesSendMessage("Hello @Ino, summarize #design-v5 status."));
+    }
+
+    [When(@"the owner clicks ""Invite People""")]
+    public async Task WhenOwnerClicksInvitePeople()
+    {
+        await _screen!.On(new SpacesOpenInviteModal());
+        _lastViewJson = ViewValidation.Serialize(_screen.Render());
+    }
+
+    [Then(@"""(.*)"" displays a signed E2EE mesh invite link")]
+    public void ThenInviteModalDisplaysSignedLink(string modalKey)
+    {
+        var normalized = _lastViewJson.Replace("\\u0026", "&", StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(modalKey, normalized, StringComparison.Ordinal);
+        Assert.Contains("intochat://space/join?space=", normalized, StringComparison.Ordinal);
+        Assert.Contains("&sig=", normalized, StringComparison.Ordinal);
+        Assert.Contains("IC-24H-", normalized, StringComparison.Ordinal);
+        Assert.True(Interlocked.Read(ref _spacesMessagesCount) >= 1, "Expected intochat.spaces.messages >= 1.");
+        _meterListener?.Dispose();
+        _meterListener = null;
+    }
+
+    [Then(@"Room Assistant authority in ""(.*)"" is strictly SharedRoomOnly")]
+    public void ThenRoomAssistantIsStrictlySharedRoomOnly(string channelId)
+    {
+        Assert.Contains(channelId, _lastViewJson, StringComparison.Ordinal);
+        Assert.Contains("SharedRoomOnly", _lastViewJson, StringComparison.Ordinal);
+        Assert.True(SharedRoomAgentPolicy.RoomAgentSender.RoomScoped);
+        Assert.True(SharedRoomAgentPolicy.IsHostPrivateScreenType("app.files"));
+        Assert.True(SharedRoomAgentPolicy.IsHostPrivateScreenType("app.settings"));
     }
 
     [When(@"""(.*)"" crystallizes channel ""(.*)"" into skill ""(.*)""")]

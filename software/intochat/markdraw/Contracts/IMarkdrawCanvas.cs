@@ -1,4 +1,5 @@
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Software.Markdraw.Contracts;
 
@@ -28,6 +29,15 @@ public sealed record MarkdrawChanged(
     [property: Id(0)] string BoardId,
     [property: Id(1)] int Revision) : Signal;
 
+[GenerateSerializer, Immutable, Alias("markdraw.revision-result")]
+public sealed record MarkdrawRevisionResult(
+    [property: Id(0)] bool Accepted,
+    [property: Id(1)] MarkdrawSnapshot Snapshot,
+    [property: Id(2)] string? ConflictError = null);
+
+[NeuronAlias("app.markdraw"), DefaultNeuronType("app.markdraw")]
+public interface IMarkdrawScreen : IScreen;
+
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
 public interface IMarkdrawCanvas : INeuron
 {
@@ -41,6 +51,18 @@ public interface IMarkdrawCanvas : INeuron
     Task<MarkdrawSnapshot> ConnectAsync(string fromNodeId, string toNodeId, string label = "", CancellationToken ct = default);
 
     Task<MarkdrawSnapshot> RemoveNodeAsync(string nodeId, CancellationToken ct = default);
+
+    Task<MarkdrawRevisionResult> ApplyRevisionAsync(
+        int expectedBaseRevision,
+        MarkdrawNode[] nodes,
+        MarkdrawEdge[] edges,
+        CancellationToken ct = default);
+
+    Task<MarkdrawSnapshot> SeedRevisionAsync(
+        int revision,
+        MarkdrawNode[] nodes,
+        MarkdrawEdge[] edges,
+        CancellationToken ct = default);
 
     Task<StorageRef> ExportSvgAsync(StorageUri targetUri, CancellationToken ct = default);
 }

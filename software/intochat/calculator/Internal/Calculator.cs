@@ -3,6 +3,7 @@ using System.Globalization;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
+using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Orleans;
@@ -58,6 +59,7 @@ internal sealed class Calculator(
             : (CalculationEntry[])[.. State.Tape, entry];
 
         await Save(State with { Tape = nextTape }, new CalculationEvaluated(entry, nextTape.Length));
+        IntoChatTelemetry.CalculatorEvaluations.Add(1);
         return entry;
     }
 

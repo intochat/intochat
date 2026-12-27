@@ -11,7 +11,11 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Software.Notes.Internal;
+using IntoChat.Telemetry;
 using IntoChat.Testing;
+using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reqnroll;
@@ -26,6 +30,10 @@ public sealed class NotesSteps : IAsyncDisposable
     private ManualTimeProvider? _clock;
     private InMemoryNotesStorage? _storage;
     private RecordingOutcome? _lastOutcome;
+    private INotesScreen? _screen;
+    private string _lastViewJson = string.Empty;
+    private long _notesSavedCount;
+    private MeterListener? _meterListener;
 
     private INotesRecorder Recorder => _harness!.Get<INotesRecorder>();
 
@@ -117,6 +125,61 @@ public sealed class NotesSteps : IAsyncDisposable
         Assert.Equal("os.memory.episode-captured", signalName);
         var count = _harness!.EmittedSignals<EpisodeCaptured>().Count;
         Assert.Equal(expectedCount, count);
+    }
+
+    [Given(@"the owner opens ""(.*)""")]
+    public async Task GivenOwnerOpensNotesScreen(string screenAlias)
+    {
+        Assert.Equal("app.notes", screenAlias);
+        _notesSavedCount = 0;
+        _meterListener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.notes.saved")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "intochat.notes.saved")
+            {
+                Interlocked.Add(ref _notesSavedCount, measurement);
+            }
+        });
+        _meterListener.Start();
+
+        _harness = await SoftwareTestHarness<NotesSoftware>.StartAsync(
+            SoftwareRuntimeMode.InMemory,
+            defaultBrain: "owner");
+        _screen = _harness.Get<INotesScreen>("default");
+        var screen = (NotesScreen)_screen;
+        await screen.On(new NotesOpen());
+        _lastViewJson = ViewValidation.Serialize(screen.Render());
+        Assert.DoesNotContain("\"kind\":\"emptyState\"", _lastViewJson, StringComparison.Ordinal);
+    }
+
+    [When(@"the owner renames tab ""(.*)"" to ""(.*)"" and opens the ""/"" slash menu")]
+    public async Task WhenOwnerRenamesTabAndOpensSlashMenu(string _, string newTitle)
+    {
+        var screen = (NotesScreen)_screen!;
+        await screen.On(new NotesRenameNotebook(newTitle, "arch"));
+        await screen.On(new NotesToggleSlashMenu());
+        _lastViewJson = ViewValidation.Serialize(screen.Render());
+        await screen.On(new NotesInsertSlashBlock("checklist"));
+    }
+
+    [Then(@"the tab displays ""(.*)"" with color ""(.*)"" and the slash menu offers ""(.*)""")]
+    public void ThenTabDisplaysAndSlashMenuOffers(string expectedTitle, string expectedColor, string expectedSlashItem)
+    {
+        Assert.Contains(expectedTitle, _lastViewJson, StringComparison.Ordinal);
+        Assert.Contains(expectedColor, _lastViewJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(expectedSlashItem, _lastViewJson, StringComparison.Ordinal);
+        Assert.True(Interlocked.Read(ref _notesSavedCount) >= 1, "Expected intochat.notes.saved >= 1.");
+        _meterListener?.Dispose();
+        _meterListener = null;
     }
 
     public async ValueTask DisposeAsync()
