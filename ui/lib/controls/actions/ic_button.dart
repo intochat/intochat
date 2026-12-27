@@ -7,6 +7,12 @@ import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 
 enum IcControlSize { sm, md, lg }
 
+double icControlHeight(IcThemeData t, IcControlSize size) => switch (size) {
+  IcControlSize.sm => t.densityTokens.controlHeightSm,
+  IcControlSize.md => t.densityTokens.controlHeightMd,
+  IcControlSize.lg => t.densityTokens.controlHeightLg,
+};
+
 final class IcButton extends StatelessWidget {
   const IcButton({
     super.key,
@@ -73,7 +79,9 @@ final class IcButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: surface.fill,
                 borderRadius: BorderRadius.circular(t.radii.button),
-                border: surface.border != null
+                border: state.isFocused
+                    ? Border.all(color: t.colors.accent, width: 1.5)
+                    : surface.border != null
                     ? Border.all(color: surface.border!)
                     : null,
                 boxShadow: state.isFocused ? t.focusRing : const [],
@@ -161,7 +169,9 @@ final class IcIconButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: surface.fill,
                 borderRadius: BorderRadius.circular(t.radii.button),
-                border: surface.border != null
+                border: state.isFocused
+                    ? Border.all(color: t.colors.accent, width: 1.5)
+                    : surface.border != null
                     ? Border.all(color: surface.border!)
                     : null,
                 boxShadow: state.isFocused ? t.focusRing : const [],

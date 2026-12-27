@@ -113,4 +113,51 @@ void main() {
     final studio = IcAssetResolver.resolve('studio:figcraft');
     expect(studio.path, 'assets/brands/artcraft/figcraft.png');
   });
+
+  test('V8.1 Vellum surfaces, blurs, radii, and destructive tokens are populated across all 7 presets', () {
+    for (final preset in const [
+      'warm-paper',
+      'warm-ink',
+      'nordic-slate',
+      'forest-moss',
+      'terracotta',
+      'amethyst',
+      'monochrome',
+    ]) {
+      for (final brightness in Brightness.values) {
+        final p = IcPalette.forPreset(preset, brightness);
+        expect(p.vellum, isNot(const Color(0xFF000000)));
+        expect(p.vellumSidebar, isNot(const Color(0xFF000000)));
+        expect(p.vellumPill, isNot(const Color(0xFF000000)));
+        expect(p.borderSpecular2, isNot(const Color(0xFF000000)));
+        expect(p.destructiveBtn, isNot(const Color(0xFF000000)));
+        expect(p.windowFocusHalo, isNot(const Color(0xFF000000)));
+      }
+    }
+
+    final light = IcThemeData.warmPaper();
+    final dark = IcThemeData.obsidianInk();
+    expect(light.blur.bar, 16);
+    expect(light.blur.pill, 20);
+    expect(light.blur.shell, 26);
+    expect(light.blur.chrome, 30);
+    expect(light.radii.shellWindow, 24);
+    expect(light.radii.shellPane, 16);
+    expect(light.radii.cardV81, 16);
+    expect(
+      dark.colors
+          .buttonSurface(
+            IcButtonTone.dangerPrimary,
+            hovered: false,
+            pressed: false,
+            enabled: true,
+          )
+          .fill,
+      fc.IcSemanticWarmInkDark.statusDestructiveBtn,
+    );
+    expect(
+      IcElevation.forBrightness(Brightness.dark).md.first.color,
+      isNot(IcElevation.forBrightness(Brightness.light).md.first.color),
+    );
+  });
 }

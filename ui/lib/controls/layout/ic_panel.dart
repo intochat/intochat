@@ -25,15 +25,20 @@ final class IcPanel extends StatelessWidget {
     final t = IcTheme.of(context);
     final bg = switch (surface.toLowerCase()) {
       'recessed' => t.colors.recessed,
-      'subtle' => t.colors.canvas,
+      'subtle' => t.colors.surfaceSubtle,
+      'vellum' || 'acrylic' => t.colors.vellum,
       _ => t.colors.surface,
+    };
+    final borderColor = switch (surface.toLowerCase()) {
+      'vellum' || 'acrylic' => t.colors.borderSpecular2,
+      _ => t.colors.border,
     };
     return Container(
       padding: EdgeInsets.all(padding),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(t.radii.card),
-        border: Border.all(color: t.colors.border),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

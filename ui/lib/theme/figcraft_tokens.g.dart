@@ -66,6 +66,18 @@ abstract final class IcFoundation {
   static const double windowBlurBorder = 1;
   static const double windowFocusHaloAlpha = 0.14;
   static const double windowInactiveDim = 0.94;
+  static const double radiusShellWindow = 24;
+  static const double radiusShellPane = 16;
+  static const double radiusCardV81 = 16;
+  static const double radiusControlV81 = 10;
+  static const double blurPill = 20;
+  static const double blurShell = 26;
+  static const Color shadowInkLightMd = Color(0x141B1916);
+  static const Color shadowInkLightXl = Color(0x291B1916);
+  static const Color shadowInkDarkMd = Color(0x3D000000);
+  static const Color shadowInkDarkXl = Color(0x66000000);
+  static const Color accentPink = Color(0xFFEC4899);
+  static const Color contrastWellLight = Color(0xFFFFFFFF);
 }
 
 /// IcDensity · Compact
@@ -145,6 +157,15 @@ abstract final class IcSemantic {
   static const Color scrim = Color(0x661B1916);
   static const Color focusRingInner = Color(0xFFFFFFFF);
   static const Color focusRingOuter = Color(0xFF1F5EFF);
+  static const Color surfaceVellum = Color(0xD6F5F1E9);
+  static const Color surfaceVellumSidebar = Color(0xCCFAF7F1);
+  static const Color surfaceVellumPill = Color(0xE6F5F1E9);
+  static const Color borderSpecular = Color(0xFFE4DFD5);
+  static const Color borderSpecular2 = Color(0x99FFFFFF);
+  static const Color overlayHover = Color(0x0A1B1916);
+  static const Color overlaySelected = Color(0x121B1916);
+  static const Color statusDestructiveBtn = Color(0xFFE0402F);
+  static const Color windowFocusHalo = Color(0x242563EB);
 }
 
 /// IcSemantic · WarmInkDark (V8 Dark Default)
@@ -179,6 +200,15 @@ abstract final class IcSemanticWarmInkDark {
   static const Color scrim = Color(0x99000000);
   static const Color focusRingInner = Color(0xFF17140F);
   static const Color focusRingOuter = Color(0xFF4B7DFF);
+  static const Color surfaceVellum = Color(0xD41D1914);
+  static const Color surfaceVellumSidebar = Color(0xCC252019);
+  static const Color surfaceVellumPill = Color(0xE6252019);
+  static const Color borderSpecular = Color(0x14FFFFFF);
+  static const Color borderSpecular2 = Color(0x1AFFFFFF);
+  static const Color overlayHover = Color(0x14F5F2EB);
+  static const Color overlaySelected = Color(0x1FF5F2EB);
+  static const Color statusDestructiveBtn = Color(0xFFDC2626);
+  static const Color windowFocusHalo = Color(0x2460A5FA);
 }
 
 /// IcSemantic · NordicSlateDark
@@ -213,6 +243,15 @@ abstract final class IcSemanticNordicSlateDark {
   static const Color scrim = Color(0x99000000);
   static const Color focusRingInner = Color(0xFF0F172A);
   static const Color focusRingOuter = Color(0xFF38BDF8);
+  static const Color surfaceVellum = Color(0xD40F172A);
+  static const Color surfaceVellumSidebar = Color(0xCC1E293B);
+  static const Color surfaceVellumPill = Color(0xE61E293B);
+  static const Color borderSpecular = Color(0x14FFFFFF);
+  static const Color borderSpecular2 = Color(0x1AFFFFFF);
+  static const Color overlayHover = Color(0x14F5F2EB);
+  static const Color overlaySelected = Color(0x1FF5F2EB);
+  static const Color statusDestructiveBtn = Color(0xFFDC2626);
+  static const Color windowFocusHalo = Color(0x2438BDF8);
 }
 
 /// IcSemantic · NordicSlateLight
@@ -247,6 +286,15 @@ abstract final class IcSemanticNordicSlateLight {
   static const Color scrim = Color(0x660F172A);
   static const Color focusRingInner = Color(0xFFFFFFFF);
   static const Color focusRingOuter = Color(0xFF0284C7);
+  static const Color surfaceVellum = Color(0xD6F0F4F8);
+  static const Color surfaceVellumSidebar = Color(0xCCFFFFFF);
+  static const Color surfaceVellumPill = Color(0xE6F0F4F8);
+  static const Color borderSpecular = Color(0xFFE2DDD2);
+  static const Color borderSpecular2 = Color(0x99FFFFFF);
+  static const Color overlayHover = Color(0x0A1B1916);
+  static const Color overlaySelected = Color(0x121B1916);
+  static const Color statusDestructiveBtn = Color(0xFFE0402F);
+  static const Color windowFocusHalo = Color(0x240284C7);
 }
 
 /// IcSemantic · ForestMossDark
@@ -281,6 +329,15 @@ abstract final class IcSemanticForestMossDark {
   static const Color scrim = Color(0x99000000);
   static const Color focusRingInner = Color(0xFF111A14);
   static const Color focusRingOuter = Color(0xFF4ADE80);
+  static const Color surfaceVellum = Color(0xD4111A14);
+  static const Color surfaceVellumSidebar = Color(0xCC1A2920);
+  static const Color surfaceVellumPill = Color(0xE61A2920);
+  static const Color borderSpecular = Color(0x14FFFFFF);
+  static const Color borderSpecular2 = Color(0x1AFFFFFF);
+  static const Color overlayHover = Color(0x14F5F2EB);
+  static const Color overlaySelected = Color(0x1FF5F2EB);
+  static const Color statusDestructiveBtn = Color(0xFFDC2626);
+  static const Color windowFocusHalo = Color(0x244ADE80);
 }
 
 /// IcSemantic · ForestMossLight
@@ -315,6 +372,15 @@ abstract final class IcSemanticForestMossLight {
   static const Color scrim = Color(0x66111A14);
   static const Color focusRingInner = Color(0xFFFFFFFF);
   static const Color focusRingOuter = Color(0xFF15803D);
+  static const Color surfaceVellum = Color(0xD6F2F7F4);
+  static const Color surfaceVellumSidebar = Color(0xCCFFFFFF);
+  static const Color surfaceVellumPill = Color(0xE6F2F7F4);
+  static const Color borderSpecular = Color(0xFFE2DDD2);
+  static const Color borderSpecular2 = Color(0x99FFFFFF);
+  static const Color overlayHover = Color(0x0A1B1916);
+  static const Color overlaySelected = Color(0x121B1916);
+  static const Color statusDestructiveBtn = Color(0xFFE0402F);
+  static const Color windowFocusHalo = Color(0x2415803D);
 }
 
 /// IcSemantic · TerracottaLight
@@ -349,6 +415,15 @@ abstract final class IcSemanticTerracottaLight {
   static const Color scrim = Color(0x661C1410);
   static const Color focusRingInner = Color(0xFFFFFFFF);
   static const Color focusRingOuter = Color(0xFFC2410C);
+  static const Color surfaceVellum = Color(0xD6FAF3ED);
+  static const Color surfaceVellumSidebar = Color(0xCCFFFFFF);
+  static const Color surfaceVellumPill = Color(0xE6FAF3ED);
+  static const Color borderSpecular = Color(0xFFE2DDD2);
+  static const Color borderSpecular2 = Color(0x99FFFFFF);
+  static const Color overlayHover = Color(0x0A1B1916);
+  static const Color overlaySelected = Color(0x121B1916);
+  static const Color statusDestructiveBtn = Color(0xFFE0402F);
+  static const Color windowFocusHalo = Color(0x24C2410C);
 }
 
 /// IcSemantic · TerracottaDark
@@ -383,6 +458,15 @@ abstract final class IcSemanticTerracottaDark {
   static const Color scrim = Color(0x99000000);
   static const Color focusRingInner = Color(0xFF1C1410);
   static const Color focusRingOuter = Color(0xFFF97316);
+  static const Color surfaceVellum = Color(0xD41C1410);
+  static const Color surfaceVellumSidebar = Color(0xCC291D18);
+  static const Color surfaceVellumPill = Color(0xE6291D18);
+  static const Color borderSpecular = Color(0x14FFFFFF);
+  static const Color borderSpecular2 = Color(0x1AFFFFFF);
+  static const Color overlayHover = Color(0x14F5F2EB);
+  static const Color overlaySelected = Color(0x1FF5F2EB);
+  static const Color statusDestructiveBtn = Color(0xFFDC2626);
+  static const Color windowFocusHalo = Color(0x24F97316);
 }
 
 /// IcSemantic · AmethystDark
@@ -417,6 +501,15 @@ abstract final class IcSemanticAmethystDark {
   static const Color scrim = Color(0x99000000);
   static const Color focusRingInner = Color(0xFF16121F);
   static const Color focusRingOuter = Color(0xFFA78BFA);
+  static const Color surfaceVellum = Color(0xD416121F);
+  static const Color surfaceVellumSidebar = Color(0xCC231D33);
+  static const Color surfaceVellumPill = Color(0xE6231D33);
+  static const Color borderSpecular = Color(0x14FFFFFF);
+  static const Color borderSpecular2 = Color(0x1AFFFFFF);
+  static const Color overlayHover = Color(0x14F5F2EB);
+  static const Color overlaySelected = Color(0x1FF5F2EB);
+  static const Color statusDestructiveBtn = Color(0xFFDC2626);
+  static const Color windowFocusHalo = Color(0x24A78BFA);
 }
 
 /// IcSemantic · AmethystLight
@@ -451,6 +544,15 @@ abstract final class IcSemanticAmethystLight {
   static const Color scrim = Color(0x6616121F);
   static const Color focusRingInner = Color(0xFFFFFFFF);
   static const Color focusRingOuter = Color(0xFF7C3AED);
+  static const Color surfaceVellum = Color(0xD6F6F3FA);
+  static const Color surfaceVellumSidebar = Color(0xCCFFFFFF);
+  static const Color surfaceVellumPill = Color(0xE6F6F3FA);
+  static const Color borderSpecular = Color(0xFFE2DDD2);
+  static const Color borderSpecular2 = Color(0x99FFFFFF);
+  static const Color overlayHover = Color(0x0A1B1916);
+  static const Color overlaySelected = Color(0x121B1916);
+  static const Color statusDestructiveBtn = Color(0xFFE0402F);
+  static const Color windowFocusHalo = Color(0x247C3AED);
 }
 
 /// IcSemantic · MonochromeLight
@@ -485,6 +587,15 @@ abstract final class IcSemanticMonochromeLight {
   static const Color scrim = Color(0x6618181B);
   static const Color focusRingInner = Color(0xFFFFFFFF);
   static const Color focusRingOuter = Color(0xFF18181B);
+  static const Color surfaceVellum = Color(0xD6FFFFFF);
+  static const Color surfaceVellumSidebar = Color(0xCCFFFFFF);
+  static const Color surfaceVellumPill = Color(0xE6FFFFFF);
+  static const Color borderSpecular = Color(0xFFE2DDD2);
+  static const Color borderSpecular2 = Color(0x99FFFFFF);
+  static const Color overlayHover = Color(0x0A1B1916);
+  static const Color overlaySelected = Color(0x121B1916);
+  static const Color statusDestructiveBtn = Color(0xFFE0402F);
+  static const Color windowFocusHalo = Color(0x2418181B);
 }
 
 /// IcSemantic · MonochromeDark
@@ -519,6 +630,15 @@ abstract final class IcSemanticMonochromeDark {
   static const Color scrim = Color(0x99000000);
   static const Color focusRingInner = Color(0xFF09090B);
   static const Color focusRingOuter = Color(0xFFF4F4F5);
+  static const Color surfaceVellum = Color(0xD409090B);
+  static const Color surfaceVellumSidebar = Color(0xCC18181B);
+  static const Color surfaceVellumPill = Color(0xE618181B);
+  static const Color borderSpecular = Color(0x14FFFFFF);
+  static const Color borderSpecular2 = Color(0x1AFFFFFF);
+  static const Color overlayHover = Color(0x14F5F2EB);
+  static const Color overlaySelected = Color(0x1FF5F2EB);
+  static const Color statusDestructiveBtn = Color(0xFFDC2626);
+  static const Color windowFocusHalo = Color(0x24F4F4F5);
 }
 
 /// IcTypography · Default

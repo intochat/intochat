@@ -253,39 +253,3 @@ final class IcBanner extends StatelessWidget {
     );
   }
 }
-
-final class IcKeyCap extends StatelessWidget {
-  const IcKeyCap({super.key, required this.label, this.keys});
-  final String label;
-  final List<String>? keys;
-
-  Widget _cap(IcThemeData t, String text) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    decoration: BoxDecoration(
-      color: t.colors.recessed,
-      borderRadius: BorderRadius.circular(t.radii.keyCap),
-      border: Border.all(color: t.colors.borderStrong),
-    ),
-    child: Text(text, style: t.type.keyCap.copyWith(color: t.colors.ink)),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
-    final chord = keys;
-    if (chord == null || chord.isEmpty) {
-      return _cap(t, label);
-    }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 4,
-      children: [
-        for (var i = 0; i < chord.length; i++) ...[
-          if (i > 0)
-            Text('+', style: t.type.caption.copyWith(color: t.colors.inkMuted)),
-          _cap(t, chord[i]),
-        ],
-      ],
-    );
-  }
-}

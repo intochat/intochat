@@ -1,6 +1,6 @@
+import 'package:intochat_os_flutter_shell/controls/display/ic_key_cap.dart';
 import 'package:flutter/widgets.dart';
 
-import 'package:intochat_os_flutter_shell/controls/layout/ic_setting_row.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
 import 'package:intochat_os_flutter_shell/controls/dataviz/ic_collections.dart';
 import 'package:intochat_os_flutter_shell/controls/navigation/ic_navigation_layout.dart';
@@ -118,7 +118,7 @@ abstract final class IcV5ViewHost {
       size: n.size,
       isAppTile: n.isAppTile,
     ),
-    KeyCapUiNode n => IcKeyCap(label: n.label, keys: n.keys),
+    KeyCapUiNode n => IcKeyCap(label: n.label, keys: n.keys, flat: n.flat),
     HyperlinkPillUiNode n => IcHyperlinkPill(
       semanticsId: n.key,
       label: n.label,

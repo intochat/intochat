@@ -121,7 +121,11 @@ final class IcRadii {
     this.input = fc.IcFoundation.radiusInput,
     this.button = fc.IcFoundation.radiusButton,
     this.card = fc.IcFoundation.radiusCard,
+    this.cardV81 = fc.IcFoundation.radiusCardV81,
+    this.controlV81 = fc.IcFoundation.radiusControlV81,
     this.window = fc.IcFoundation.radiusWindow,
+    this.shellWindow = fc.IcFoundation.radiusShellWindow,
+    this.shellPane = fc.IcFoundation.radiusShellPane,
     this.pill = fc.IcFoundation.radiusPill,
     this.cornerSmoothing = fc.IcFoundation.cornerSmoothing,
   });
@@ -131,11 +135,32 @@ final class IcRadii {
   final double input;
   final double button;
   final double card;
+  final double cardV81;
+  final double controlV81;
   final double window;
+  final double shellWindow;
+  final double shellPane;
   final double pill;
   final double cornerSmoothing;
 
   static const standard = IcRadii();
+}
+
+@immutable
+final class IcBlur {
+  const IcBlur({
+    this.bar = fc.IcFoundation.blurBar,
+    this.pill = fc.IcFoundation.blurPill,
+    this.shell = fc.IcFoundation.blurShell,
+    this.chrome = fc.IcFoundation.blurChrome,
+  });
+
+  final double bar;
+  final double pill;
+  final double shell;
+  final double chrome;
+
+  static const standard = IcBlur();
 }
 
 abstract final class IcSquircle {
@@ -152,14 +177,14 @@ final class IcElevation {
     this.flat = const [],
     this.md = const [
       BoxShadow(
-        color: Color(0x141B1916),
+        color: fc.IcFoundation.shadowInkLightMd,
         offset: Offset(0, 4),
         blurRadius: 12,
       ),
     ],
     this.xl = const [
       BoxShadow(
-        color: Color(0x291B1916),
+        color: fc.IcFoundation.shadowInkLightXl,
         offset: Offset(0, 12),
         blurRadius: 28,
         spreadRadius: -4,
@@ -172,6 +197,26 @@ final class IcElevation {
   final List<BoxShadow> xl;
 
   static const standard = IcElevation();
+  static const dark = IcElevation(
+    md: [
+      BoxShadow(
+        color: fc.IcFoundation.shadowInkDarkMd,
+        offset: Offset(0, 4),
+        blurRadius: 12,
+      ),
+    ],
+    xl: [
+      BoxShadow(
+        color: fc.IcFoundation.shadowInkDarkXl,
+        offset: Offset(0, 12),
+        blurRadius: 28,
+        spreadRadius: -4,
+      ),
+    ],
+  );
+
+  static IcElevation forBrightness(Brightness brightness) =>
+      brightness == Brightness.dark ? dark : standard;
 }
 
 abstract final class IcFocusRing {
