@@ -72,12 +72,12 @@ public sealed class Wave8MarketplaceAndPresetsFacts
     }
 
     [Fact]
-    public void MarketplaceApp_RendersSkillsAndPresetsTab_PresetsFilter_AndSourcesStrip()
+    public void MarketplaceApp_RendersClean4TabStore_ZeroMasterDetail_AndZeroGherkinCodeBlocks()
     {
         var state = new InMemoryPersistentState<MarketplaceScreenState>
         {
             State = new MarketplaceScreenState(
-                Tab: "skills",
+                Tab: "connectors",
                 SkillFilter: "preset",
                 Skills: BuiltInKnowledgePacksAndPresets.Presets.Select(static p => p.Manifest).ToArray(),
                 KnowledgePacks: BuiltInKnowledgePacksAndPresets.KnowledgePacks,
@@ -90,24 +90,38 @@ public sealed class Wave8MarketplaceAndPresetsFacts
         var rendered = System.Text.RegularExpressions.Regex.Unescape(
             JsonSerializer.Serialize(view, IntoChat.Invocation.RuntimeProtocol.Json));
 
-        Assert.Contains("Skills & Presets", rendered, StringComparison.Ordinal);
-        Assert.Contains("Presets", rendered, StringComparison.Ordinal);
-        Assert.Contains("\"kind\":\"masterDetail\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("tabs:store", rendered, StringComparison.Ordinal);
+        Assert.Contains("Discover", rendered, StringComparison.Ordinal);
+        Assert.Contains("Apps & Studios", rendered, StringComparison.Ordinal);
+        Assert.Contains("Connectors", rendered, StringComparison.Ordinal);
+        Assert.Contains("Installed", rendered, StringComparison.Ordinal);
+        Assert.Contains("GitHub", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"kind\":\"masterDetail\"", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"kind\":\"codeBlock\"", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"kind\":\"emptyState\"", rendered, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void MarketplaceApp_RefusesKnowledgePackInstall_WhenAllowancePolicyDenies()
+    public async Task MarketplaceApp_RefusesKnowledgePackInstall_WhenAllowancePolicyDenies()
     {
         var pack = BuiltInKnowledgePacksAndPresets.KnowledgePacks[0];
         var policy = new DenyAllPolicy();
-        var app = new MarketplaceScreen(new InMemoryPersistentState<MarketplaceScreenState>())
+        var state = new InMemoryPersistentState<MarketplaceScreenState>
+        {
+            State = new MarketplaceScreenState(KnowledgePacks: [pack]),
+        };
+        var app = new MarketplaceScreen(state)
         {
             AllowancePolicy = policy,
         };
 
+        await app.On(new MarketplaceRequestInstall($"pack:{pack.PackCid.Value}"));
+
         Assert.NotNull(app.AllowancePolicy);
         Assert.True(app.AllowancePolicy!.ClosedOrgMode);
         Assert.False(app.AllowancePolicy.Allows(pack.Name, pack.SchemaVersion));
+        Assert.Null(state.State.PendingConsentId);
+        Assert.False(string.IsNullOrWhiteSpace(state.State.ErrorMessage));
     }
 
     private sealed class DenyAllPolicy : ISoftwareAllowancePolicy

@@ -6,7 +6,6 @@ using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
-using IntoChat.Software.Marketplace.Runtime.Shell.Marketplace;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using Microsoft.Extensions.DependencyInjection;
 

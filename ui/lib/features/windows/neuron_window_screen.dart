@@ -168,21 +168,50 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
         if (view == null) {
           return const Center(child: IcStatusPill(label: 'Loading…'));
         }
-        final host = IcViewHost(
-          node: view.root,
+        Widget buildHost(UiNode target) => IcViewHost(
+          node: target,
           parentAppId: _normApp,
           repository: widget.repository,
           refreshEpoch: _vm.refreshEpoch,
           onIntent: widget.onIntent,
           onDispatch: (cmd) => unawaited(_vm.dispatch(cmd)),
         );
+        final root = view.root;
+        if (root is ColumnUiNode) {
+          final overlays = [
+            for (final c in root.children)
+              if (c is ModalOverlayUiNode || c is DrawerUiNode) c,
+          ];
+          if (overlays.isNotEmpty) {
+            final flowChildren = [
+              for (final c in root.children)
+                if (c is! ModalOverlayUiNode && c is! DrawerUiNode) c,
+            ];
+            final baseNode = ColumnUiNode(
+              children: flowChildren,
+              gap: root.gap,
+              padding: root.padding,
+            );
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                SingleChildScrollView(
+                  padding: EdgeInsets.all(t.space.p20),
+                  child: buildHost(baseNode),
+                ),
+                for (final overlay in overlays) buildHost(overlay),
+              ],
+            );
+          }
+        }
+        final host = buildHost(root);
         final bool isFullViewportRoot =
-            view.root is NavigationViewUiNode ||
-            view.root is MasterDetailUiNode ||
-            view.root is SplitPaneUiNode ||
-            view.root is DockPanelUiNode ||
-            view.root is ScrollViewerUiNode ||
-            view.root is ViewportUiNode;
+            root is NavigationViewUiNode ||
+            root is MasterDetailUiNode ||
+            root is SplitPaneUiNode ||
+            root is DockPanelUiNode ||
+            root is ScrollViewerUiNode ||
+            root is ViewportUiNode;
 
         return isFullViewportRoot
             ? SizedBox.expand(child: host)

@@ -23,7 +23,7 @@ internal sealed class MarketplaceCatalog(
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
         await base.OnActivateAsync(cancellationToken);
-        var (nextSkills, changed) = MarketplaceProjectionHelpers.NormalizePersistedCatalog(State.Skills);
+        var (nextSkills, changed) = NormalizePersistedCatalog(State.Skills);
         if (changed) { await SaveState(State with { Skills = nextSkills }); }
     }
 
@@ -100,7 +100,7 @@ internal sealed class MarketplaceCatalog(
         var scan = BundlePrivacyAndSafetyScanner.Scan(normInput, requireSigned: false, requireFeatureFiles: false);
         if (!scan.Passed) { throw new InvalidOperationException($"SkillBundle '{normInput.Manifest.SkillId}' failed safety scan: {string.Join("; ", scan.Findings)}"); }
         var entry = await PersistSkillBlobAsync(normInput);
-        var (existingSkills, _) = MarketplaceProjectionHelpers.NormalizePersistedCatalog(State.Skills);
+        var (existingSkills, _) = NormalizePersistedCatalog(State.Skills);
         var nextSkills = existingSkills
             .Where(i => !string.Equals(SkillIdentityMigration.NormalizeId(i.Manifest.SkillId), entry.Manifest.SkillId, StringComparison.OrdinalIgnoreCase))
             .Append(entry)
@@ -208,7 +208,7 @@ internal sealed class MarketplaceCatalog(
                 digest);
         }
 
-        var (skills, _) = MarketplaceProjectionHelpers.NormalizePersistedCatalog(State.Skills);
+        var (skills, _) = NormalizePersistedCatalog(State.Skills);
         foreach (var s in skills)
         {
             if (s?.Manifest?.SkillId is { Length: > 0 } sid)
@@ -241,5 +241,21 @@ internal sealed class MarketplaceCatalog(
         }
         var withSize = norm with { Manifest = updatedManifest with { TotalSizeBytes = bytes.LongLength }, Sha256 = digest };
         return new(withSize.Manifest, await Blobs.PutJsonAsync(withSize, MarketplaceContractsJson.Default.SoftwareSkillPackage), digest);
+    }
+
+    private static (SkillIndexEntry[] Skills, bool Changed) NormalizePersistedCatalog(SkillIndexEntry[]? rawSkills)
+    {
+        var anyChanged = false;
+        var skillMap = new Dictionary<string, SkillIndexEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in rawSkills ?? [])
+        {
+            if (item?.Manifest?.SkillId is not { Length: > 0 } rawId) { anyChanged = true; continue; }
+            var migrated = SkillIdentityMigration.TryMigrateLegacyId(rawId, out var canonicalId);
+            if (migrated || skillMap.ContainsKey(canonicalId)) { anyChanged = true; }
+            skillMap[canonicalId] = migrated ? item with { Manifest = item.Manifest with { SkillId = canonicalId } } : item;
+        }
+        var nextSkills = skillMap.Values.OrderBy(static s => s.Manifest.SkillId, StringComparer.OrdinalIgnoreCase).ToArray();
+        var changed = anyChanged || nextSkills.Length != (rawSkills?.Length ?? 0);
+        return (nextSkills, changed);
     }
 }

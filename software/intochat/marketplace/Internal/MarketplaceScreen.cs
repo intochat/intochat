@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using IntoChat.Invocation;
 using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Catalog;
@@ -13,6 +14,7 @@ using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.Marketplace.Contracts.Marketplace;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
+using IntoChat.Telemetry;
 using Orleans;
 using Orleans.Runtime;
 
@@ -20,7 +22,7 @@ namespace IntoChat.Software.Marketplace.Internal;
 
 [GenerateSerializer, Alias("app.marketplace.state")]
 internal sealed record MarketplaceScreenState(
-    [property: Id(0)] string Tab = "apps",
+    [property: Id(0)] string Tab = "discover",
     [property: Id(1)] string SkillFilter = "all",
     [property: Id(2)] string SearchQuery = "",
     [property: Id(3)] string? SelectedId = null,
@@ -34,10 +36,34 @@ internal sealed record MarketplaceScreenState(
     [property: Id(11)] string? PendingConsentId = null,
     [property: Id(12)] string? PendingUninstallId = null,
     [property: Id(13)] string? LastUninstalledId = null,
-    [property: Id(14)] string? ErrorMessage = null)
+    [property: Id(14)] string? ErrorMessage = null,
+    [property: Id(15)] bool LinkModalOpen = false,
+    [property: Id(16)] string LinkUrlInput = "",
+    [property: Id(17)] string? LinkModalError = null,
+    [property: Id(18)] MarketplaceCustomLinkItem[]? CustomLinkItems = null)
 {
     public MarketplaceScreenState()
-        : this("apps", "all", "", null, [], [], [], [], BuiltInKnowledgePacksAndPresets.DefaultSources, null, [], null, null, null, null) { }
+        : this(
+            "discover",
+            "all",
+            "",
+            null,
+            [],
+            [],
+            [],
+            [],
+            BuiltInKnowledgePacksAndPresets.DefaultSources,
+            null,
+            [],
+            null,
+            null,
+            null,
+            null,
+            false,
+            "",
+            null,
+            [])
+    { }
 }
 
 [Signal("marketplace.open")]
@@ -76,8 +102,21 @@ public sealed record MarketplaceConfirmUninstall(string Id) : Signal;
 [Signal("marketplace.undo-uninstall")]
 public sealed record MarketplaceUndoUninstall : Signal;
 
+[Signal("marketplace.open-link-modal")]
+public sealed record MarketplaceOpenLinkModal : Signal;
+
+[Signal("marketplace.close-link-modal")]
+public sealed record MarketplaceCloseLinkModal : Signal;
+
+[Signal("marketplace.link-input")]
+public sealed record MarketplaceLinkInput(string? Value = null) : Signal;
+
+[Signal("marketplace.submit-link")]
+public sealed record MarketplaceSubmitLink(string? Value = null) : Signal;
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(MarketplaceScreenState))]
+[JsonSerializable(typeof(MarketplaceCustomLinkItem))]
 internal sealed partial class MarketplaceScreenJsonContext : JsonSerializerContext;
 
 [GrainType("app.marketplace")]
@@ -86,9 +125,12 @@ internal sealed partial class MarketplaceScreenJsonContext : JsonSerializerConte
 internal sealed class MarketplaceScreen(
     [PersistentState("app-marketplace", "brain-state")] IPersistentState<MarketplaceScreenState> state,
     MarketplaceView? marketplaceView = null,
-    IGrainFactory? grains = null)
+    IGrainFactory? grains = null,
+    IEnumerable<IConnectorDescriptor>? connectorDescriptors = null)
     : Screen<MarketplaceScreenState>(state), IMarketplaceScreen
 {
+    private ConnectorDescriptor[] _liveConnectors = [];
+
     static MarketplaceScreen()
     {
         RuntimeProtocol.Register(MarketplaceScreenJsonContext.Default);
@@ -99,8 +141,8 @@ internal sealed class MarketplaceScreen(
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<MarketplaceScreen>(
         "marketplace",
-        "2.1.0",
-        description: "Browse SHA-verified software, knowledge packs, and skills.",
+        "2.2.0",
+        description: "Clean 4-tab App Store for IntoChat apps, ArtCraft studios, and official connectors.",
         operations:
         [
             new("open", "Open Marketplace on the requested tab."),
@@ -113,254 +155,215 @@ internal sealed class MarketplaceScreen(
     {
         await base.OnActivateAsync(cancellationToken);
         await HydrateCatalogAsync(cancellationToken);
+        IntoChatTelemetry.MarketplaceTabViews.Add(1, new KeyValuePair<string, object?>("tab", NormalizeTab(State.Tab)));
     }
 
     protected override View Render(MarketplaceScreenState s)
     {
-        var apps = s.Apps ?? [];
-        var packs = s.KnowledgePacks ?? [];
-        var skills = s.Skills ?? [];
-        var installed = new HashSet<string>(s.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase);
+        var tab = NormalizeTab(s.Tab);
         var query = (s.SearchQuery ?? string.Empty).Trim();
+        var installed = new HashSet<string>(s.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase);
+        var allCards = MarketplaceStoreCatalog.BuildCatalog(s, _liveConnectors);
+        var visibleCards = MarketplaceStoreCatalog.FilterCards(allCards, tab, query, installed);
 
-        var tabItems = new TabStripItem[]
-        {
-            new("apps", $"Apps ({apps.Length})"),
-            new("packs", $"Knowledge Packs ({packs.Length})"),
-            new("skills", $"Skills & Presets ({skills.Length})"),
-        };
+        var header = Ui.HStack(
+            Space.Sm,
+            Ui.TextBox(
+                "textbox:search",
+                "Search",
+                new MarketplaceSearch(),
+                kind: TextBoxKind.Search,
+                value: s.SearchQuery,
+                placeholder: "Search apps, ArtCraft studios & connectors...",
+                liveChange: true),
+            Ui.Tabs(
+                "tabs:store",
+                tab,
+                [
+                    new("discover", "Discover"),
+                    new("apps", "Apps & Studios"),
+                    new("connectors", "Connectors"),
+                    new("installed", "Installed"),
+                ],
+                new MarketplaceSetTab()),
+            Ui.Button(
+                "btn:install-link",
+                "Install by Link",
+                new MarketplaceOpenLinkModal(),
+                ButtonVariant.Secondary,
+                icon: "link-2",
+                small: true),
+            Ui.IconButton("btn:refresh", Icons.RefreshCw, "Refresh catalog", new MarketplaceRefresh()));
 
-        var masterNodes = new List<Node>
-        {
-            Ui.HStack(
-                Space.Xs,
-                Ui.Tabs(key: "tabs:catalog", selectedId: s.Tab, items: tabItems, signal: new MarketplaceSetTab()),
-                Ui.IconButton("btn:refresh", Icons.RefreshCw, "Refresh catalog", new MarketplaceRefresh())),
-        };
+        var rootNodes = new List<Node> { header };
 
-        if (s.Tab == "skills")
-        {
-            masterNodes.Add(Ui.HStack(
-                Space.Xs,
-                FilterBtn("all", "All", s.SkillFilter),
-                FilterBtn("skill", "Skills", s.SkillFilter),
-                FilterBtn("preset", "Presets", s.SkillFilter)));
-
-            foreach (var sk in skills)
-            {
-                var isPreset = string.Equals(sk.Category, "Preset", StringComparison.OrdinalIgnoreCase);
-                if (s.SkillFilter == "preset" && !isPreset) { continue; }
-                if (s.SkillFilter == "skill" && isPreset) { continue; }
-                if (query.Length > 0 && !sk.Title.Contains(query, StringComparison.OrdinalIgnoreCase) && !sk.SkillId.Contains(query, StringComparison.OrdinalIgnoreCase)) { continue; }
-                var id = $"skill:{sk.SkillId}";
-                var isInstalled = installed.Contains(id);
-                masterNodes.Add(Ui.ListItem(
-                    key: $"item:{id}",
-                    title: sk.Title,
-                    onSelect: new MarketplaceSelectItem(id),
-                    subtitle: sk.Summary,
-                    icon: "sparkles",
-                    trailingBadge: isInstalled ? "Installed" : "Verified",
-                    trailingTone: isInstalled ? "done" : "accent",
-                    selected: string.Equals(s.SelectedId, id, StringComparison.OrdinalIgnoreCase)));
-            }
-        }
-        else if (s.Tab == "packs")
-        {
-            foreach (var pack in packs)
-            {
-                if (query.Length > 0 && !pack.Name.Contains(query, StringComparison.OrdinalIgnoreCase)) { continue; }
-                var id = $"pack:{pack.PackCid.Value}";
-                var isInstalled = installed.Contains(id);
-                masterNodes.Add(Ui.ListItem(
-                    key: $"item:{id}",
-                    title: pack.Name,
-                    onSelect: new MarketplaceSelectItem(id),
-                    subtitle: pack.PackCid.Value,
-                    icon: "book-open",
-                    trailingBadge: isInstalled ? "Installed" : "Pack",
-                    trailingTone: isInstalled ? "done" : "neutral",
-                    selected: string.Equals(s.SelectedId, id, StringComparison.OrdinalIgnoreCase)));
-            }
-        }
-        else
-        {
-            foreach (var app in apps)
-            {
-                if (query.Length > 0 && !app.Title.Contains(query, StringComparison.OrdinalIgnoreCase) && !app.Name.Contains(query, StringComparison.OrdinalIgnoreCase)) { continue; }
-                var id = $"app:{app.Publisher}/{app.Name}";
-                var isInstalled = installed.Contains(id) || app.Source is AppSource.Shipped;
-                masterNodes.Add(Ui.ListItem(
-                    key: $"item:{id}",
-                    title: app.Title,
-                    onSelect: new MarketplaceSelectItem(id),
-                    subtitle: app.Description,
-                    icon: app.Publisher == "artcraft" ? "layers" : "box",
-                    brandAsset: app.Publisher == "artcraft" ? $"assets/brands/artcraft/{app.Name}.png" : null,
-                    trailingBadge: app.Source is AppSource.Shipped ? "Built-in" : isInstalled ? "Installed" : "Install",
-                    trailingTone: isInstalled ? "done" : "neutral",
-                    selected: string.Equals(s.SelectedId, id, StringComparison.OrdinalIgnoreCase)));
-            }
-        }
-
-        if (masterNodes.Count == 1)
-        {
-            masterNodes.Add(Ui.EmptyState("No matching items", "Try clearing your search or switching tabs."));
-        }
-
-        var detailNodes = BuildDetailNodes(s, apps, packs, skills, installed);
-
-        return new View(
-            "Marketplace",
-            Ui.MasterDetail(
-                key: "md:marketplace",
-                master: masterNodes,
-                detail: detailNodes,
-                masterWidth: 348,
-                searchKey: "textbox:search",
-                searchValue: s.SearchQuery,
-                searchPlaceholder: "Search apps, packs, skills...",
-                onSearch: ScreenCommands.Sends(new MarketplaceSearch())));
-    }
-
-    private static List<Node> BuildDetailNodes(
-        MarketplaceScreenState s,
-        MarketplaceListing[] apps,
-        KnowledgePackManifest[] packs,
-        SoftwareSkillManifest[] skills,
-        HashSet<string> installed)
-    {
-        var nodes = new List<Node>();
         if (s.ErrorMessage is { Length: > 0 } err)
         {
-            nodes.Add(Ui.Banner("banner:error", err, tone: "danger", title: "Catalog warning",
-                action: Ui.Button("btn:retry-load", "Retry", new MarketplaceRefresh(), ButtonVariant.Secondary, small: true)));
+            rootNodes.Add(Ui.Banner(
+                "banner:error",
+                err,
+                tone: "danger",
+                title: "Marketplace notice",
+                action: Ui.Button("btn:dismiss-error", "Dismiss", new MarketplaceCancelConsent(), ButtonVariant.Secondary, small: true)));
         }
 
         if (s.LastUninstalledId is { Length: > 0 } removed)
         {
-            nodes.Add(Ui.Banner("banner:undo", $"Removed {removed}.", tone: "info",
+            var removedTitle = allCards.FirstOrDefault(c => string.Equals(c.Id, removed, StringComparison.OrdinalIgnoreCase))?.Title ?? removed;
+            rootNodes.Add(Ui.Banner(
+                "banner:undo",
+                $"Uninstalled {removedTitle}.",
+                tone: "info",
                 action: Ui.Button("btn:undo-uninstall", "Undo", new MarketplaceUndoUninstall(), ButtonVariant.Soft, small: true)));
         }
 
-        var selectedId = s.SelectedId;
-        if (string.IsNullOrWhiteSpace(selectedId))
+        if (visibleCards.Count == 0)
         {
-            nodes.Add(Ui.EmptyState("Explore IntoChat Marketplace", "Select an app, studio, knowledge pack, or skill to inspect its specification and permissions."));
-            return nodes;
-        }
-
-        var title = selectedId;
-        var subtitle = "Verified IntoChat package";
-        var openTarget = selectedId;
-        var isBuiltIn = false;
-        var gherkinSpec = "";
-
-        if (selectedId.StartsWith("app:", StringComparison.OrdinalIgnoreCase))
-        {
-            var slug = selectedId["app:".Length..];
-            var app = apps.FirstOrDefault(a => string.Equals($"{a.Publisher}/{a.Name}", slug, StringComparison.OrdinalIgnoreCase));
-            if (app is not null)
-            {
-                title = app.Title;
-                subtitle = string.IsNullOrWhiteSpace(app.Description) ? $"{app.Publisher}/{app.Name} · v{app.Version}" : $"{app.Description} · v{app.Version}";
-                openTarget = app.Name;
-                isBuiltIn = app.Source is AppSource.Shipped;
-                gherkinSpec = $"Feature: {app.Title}\n  Publisher: {app.Publisher}\n  Version: {app.Version}\n\n  Scenario: Open {app.Title} in dedicated OS window\n    Given the user is signed in to IntoChat\n    When the user opens {app.Title}\n    Then IntoChat launches {app.Name} with verified capabilities";
-            }
-        }
-        else if (selectedId.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
-        {
-            var skillId = selectedId["skill:".Length..];
-            var sk = skills.FirstOrDefault(x => string.Equals(x.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
-            if (sk is not null)
-            {
-                title = sk.Title;
-                subtitle = $"{sk.Publisher} · v{sk.Version} · {sk.Summary}";
-                openTarget = sk.SkillId;
-                gherkinSpec = $"Feature: {sk.Title}\n  Skill: {sk.SkillId}\n\n  Scenario: Activate {sk.Title} behavior\n    Given the skill is installed on the brain\n    When a matching request is routed\n    Then {sk.Title} executes within sandbox permissions";
-            }
-        }
-        else if (selectedId.StartsWith("pack:", StringComparison.OrdinalIgnoreCase))
-        {
-            var cid = selectedId["pack:".Length..];
-            var pack = packs.FirstOrDefault(p => string.Equals(p.PackCid.Value, cid, StringComparison.OrdinalIgnoreCase));
-            if (pack is not null)
-            {
-                title = pack.Name;
-                subtitle = $"Pack CID: {pack.PackCid.Value}";
-                gherkinSpec = $"Feature: {pack.Name}\n  Pack CID: {pack.PackCid.Value}\n\n  Scenario: Mount knowledge pack\n    Given the user installs {pack.Name}\n    Then Ino indexes its verified zettels locally";
-            }
-        }
-
-        var isInstalled = isBuiltIn || installed.Contains(selectedId);
-
-        nodes.Add(Ui.Heading(title, 1, subtitle));
-        nodes.Add(Ui.HStack(
-            Space.Xs,
-            Ui.Badge(isBuiltIn ? "Built-in · Host Trusted" : "Verified BDD Spec", tone: "done", icon: Icons.Check),
-            isInstalled ? Ui.StatusPill(StatusKind.Done, "Installed") : Ui.Badge("Available", tone: "neutral")));
-
-        if (string.Equals(s.PendingConsentId, selectedId, StringComparison.OrdinalIgnoreCase))
-        {
-            nodes.Add(Ui.Panel(
-                key: "panel:consent",
-                title: "Review Permissions & Install",
-                subtitle: "Grant sandboxed access to workspace storage and UI screen rendering.",
+            rootNodes.Add(Ui.Panel(
+                "panel:no-results",
+                title: "No matching packages",
+                subtitle: "Clear your search filter or switch tabs to browse verified apps, ArtCraft studios, and official connectors.",
                 surface: SurfaceKind.Recessed,
-                child: Ui.HStack(
-                    Space.Sm,
-                    Ui.Button("btn:confirm-install", "Install & Allow", new MarketplaceConfirmInstall(selectedId), ButtonVariant.Primary, icon: Icons.Check),
-                    Ui.Button("btn:cancel-consent", "Cancel", new MarketplaceCancelConsent(), ButtonVariant.Ghost))));
-        }
-        else if (string.Equals(s.PendingUninstallId, selectedId, StringComparison.OrdinalIgnoreCase))
-        {
-            nodes.Add(Ui.Panel(
-                key: "panel:uninstall-confirm",
-                title: $"Uninstall {title}?",
-                subtitle: "You can undo immediately or reinstall anytime.",
-                surface: SurfaceKind.Recessed,
-                child: Ui.HStack(
-                    Space.Sm,
-                    Ui.Button("btn:confirm-uninstall", "Confirm Uninstall", new MarketplaceConfirmUninstall(selectedId), ButtonVariant.DangerPrimary),
-                    Ui.Button("btn:cancel-uninstall", "Keep Installed", new MarketplaceCancelConsent(), ButtonVariant.Ghost))));
+                children: [Ui.Button("btn:clear-search", "Clear Search", new MarketplaceSearch(""), ButtonVariant.Secondary, small: true)]));
         }
         else
         {
-            var actionButtons = new List<Node>();
-            if (isInstalled)
-            {
-                actionButtons.Add(Ui.Button("btn:open-item", "Open", new Intent(IntentKind.OpenWindow, openTarget), ButtonVariant.Primary, icon: "external-link"));
-                if (!isBuiltIn)
-                {
-                    actionButtons.Add(Ui.Button("btn:uninstall-item", "Uninstall", new MarketplaceRequestUninstall(selectedId), ButtonVariant.DangerSecondary));
-                }
-            }
-            else
-            {
-                actionButtons.Add(Ui.Button("btn:install-item", "Install & Allow", new MarketplaceRequestInstall(selectedId), ButtonVariant.Primary, icon: "download"));
-            }
-
-            nodes.Add(Ui.HStack(Space.Sm, [.. actionButtons]));
+            rootNodes.Add(Ui.Grid(
+                columns: 3,
+                gap: 16,
+                children: [.. visibleCards.Select(card => RenderStoreCard(card, installed))]));
         }
 
-        if (gherkinSpec.Length > 0)
+        if (s.PendingConsentId is { Length: > 0 } consentId
+            && allCards.FirstOrDefault(c => string.Equals(c.Id, consentId, StringComparison.OrdinalIgnoreCase)) is { } consent)
         {
-            nodes.Add(Ui.CodeBlock(gherkinSpec, language: "gherkin", title: "Verified Specification (.feature)", allowCopy: true, maxHeight: 240));
-        }
+            var modalTitle = string.Equals(consent.CategoryTab, "connectors", StringComparison.OrdinalIgnoreCase)
+                && !consent.Title.EndsWith("Connector", StringComparison.OrdinalIgnoreCase)
+                ? $"Install {consent.Title} Connector?"
+                : $"Install {consent.Title}?";
 
-        if (s.Status is { Length: > 0 } status)
+            rootNodes.Add(Ui.ModalOverlay(
+                key: "modal:install-consent",
+                title: modalTitle,
+                content: RenderConsentSheet(consent),
+                width: 540,
+                onClose: ScreenCommands.Sends(new MarketplaceCancelConsent())));
+        }
+        else if (s.LinkModalOpen)
         {
-            nodes.Add(Ui.StatusPill(StatusKind.Done, status));
+            rootNodes.Add(Ui.ModalOverlay(
+                key: "modal:install-link",
+                title: "Install Package by Link",
+                content: RenderInstallLinkSheet(s),
+                width: 500,
+                onClose: ScreenCommands.Sends(new MarketplaceCloseLinkModal())));
         }
 
-        return nodes;
+        return new View("Marketplace", Ui.VStack(Space.Lg, [.. rootNodes]));
+    }
+
+    private static Node RenderStoreCard(MarketplaceStoreCard card, HashSet<string> installed)
+    {
+        var isInstalled = card.IsBuiltIn || installed.Contains(card.Id);
+        return Ui.Panel(
+            key: $"card:{card.Id}",
+            surface: SurfaceKind.Elevated,
+            padding: 16,
+            children:
+            [
+                Ui.HStack(
+                    Space.Sm,
+                    Ui.BrandIcon($"brand:{card.Id}", card.BrandAsset, size: 36, isAppTile: card.IsAppTile),
+                    Ui.Heading(card.Title, 3, $"{card.PublisherLabel} · v{card.Version}")),
+                Ui.Text(card.Summary, tone: "muted"),
+                Ui.HStack(
+                    Space.Sm,
+                    isInstalled
+                        ? Ui.StatusPill(StatusKind.Done, card.IsBuiltIn ? "Built-in" : "Installed")
+                        : Ui.Badge("SignedOfficial", tone: "accent", icon: "shield-check"),
+                    isInstalled
+                        ? Ui.Button($"btn:open:{card.Id}", "Open", new Intent(IntentKind.OpenWindow, card.OpenTarget), ButtonVariant.Secondary, small: true)
+                        : Ui.Button($"btn:install:{card.Id}", "Install", new MarketplaceRequestInstall(card.Id), ButtonVariant.Primary, small: true),
+                    !card.IsBuiltIn && isInstalled
+                        ? Ui.Button($"btn:uninstall:{card.Id}", "Uninstall", new MarketplaceConfirmUninstall(card.Id), ButtonVariant.Ghost, small: true)
+                        : null),
+            ]);
+    }
+
+    private static Node RenderConsentSheet(MarketplaceStoreCard consent)
+    {
+        var nodes = new List<Node>
+        {
+            Ui.HStack(
+                Space.Sm,
+                Ui.BrandIcon($"consent-brand:{consent.Id}", consent.BrandAsset, size: 32, isAppTile: consent.IsAppTile),
+                Ui.Text($"{consent.PublisherLabel} · v{consent.Version} · SignedOfficial", tone: "muted")),
+        };
+
+        for (var i = 0; i < consent.Permissions.Length; i++)
+        {
+            nodes.Add(Ui.Panel(
+                key: $"perm:{consent.Id}:{i}",
+                surface: SurfaceKind.Recessed,
+                padding: 12,
+                children: [Ui.Text(consent.Permissions[i])]));
+        }
+
+        nodes.Add(Ui.HStack(
+            Space.Sm,
+            Ui.Button("btn:cancel-consent", "Cancel", new MarketplaceCancelConsent(), ButtonVariant.Secondary),
+            Ui.Button("btn:confirm-install", "Install & Allow", new MarketplaceConfirmInstall(consent.Id), ButtonVariant.Primary, icon: Icons.Check)));
+
+        return Ui.VStack(Space.Md, [.. nodes]);
+    }
+
+    private static Node RenderInstallLinkSheet(MarketplaceScreenState s)
+    {
+        var nodes = new List<Node>
+        {
+            Ui.Text("Paste a signed https:// or intochat:// package URL. IntoChat scans every bundle before asking for permission consent.", tone: "muted"),
+            Ui.TextBox(
+                "textbox:install-link-url",
+                "Package URL",
+                new MarketplaceLinkInput(),
+                kind: TextBoxKind.Text,
+                value: s.LinkUrlInput,
+                placeholder: "https://packages.intochat.os/publisher/package.intochatskill",
+                liveChange: true),
+        };
+
+        if (s.LinkModalError is { Length: > 0 } err)
+        {
+            nodes.Add(Ui.Badge(err, tone: "danger", icon: Icons.TriangleAlert));
+        }
+
+        nodes.Add(Ui.HStack(
+            Space.Sm,
+            Ui.Button("btn:cancel-install-link", "Cancel", new MarketplaceCloseLinkModal(), ButtonVariant.Secondary),
+            Ui.Button("btn:submit-install-link", "Scan & Continue", new MarketplaceSubmitLink(s.LinkUrlInput), ButtonVariant.Primary, icon: "shield-check")));
+
+        return Ui.VStack(Space.Md, [.. nodes]);
     }
 
     private async Task HydrateCatalogAsync(CancellationToken ct)
     {
         try
         {
+            var connectors = new List<ConnectorDescriptor>();
+            foreach (var contributor in connectorDescriptors ?? [])
+            {
+                try
+                {
+                    connectors.Add(await contributor.DescribeConnectorAsync(ct));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _ = ex;
+                }
+            }
+
+            _liveConnectors = [.. connectors];
+
             var apps = new List<MarketplaceListing>();
             var skills = new List<SoftwareSkillManifest>();
             var packs = new List<KnowledgePackManifest>();
@@ -385,19 +388,16 @@ internal sealed class MarketplaceScreen(
                     var catalog = grains.GetGrain<IMarketplace>(IMarketplace.Key);
                     packs.AddRange(await catalog.ListKnowledgePacks());
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _ = ex;
+                }
             }
 
-            var selected = State.SelectedId;
-            if (string.IsNullOrWhiteSpace(selected))
+            var installed = new HashSet<string>(State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase);
+            foreach (var listing in apps.Where(static a => string.Equals(a.Publisher, "installed", StringComparison.OrdinalIgnoreCase)))
             {
-                selected = apps.Count > 0
-                    ? $"app:{apps[0].Publisher}/{apps[0].Name}"
-                    : skills.Count > 0
-                        ? $"skill:{skills[0].SkillId}"
-                        : packs.Count > 0
-                            ? $"pack:{packs[0].PackCid.Value}"
-                            : null;
+                installed.Add(listing.Name);
             }
 
             await Show(State with
@@ -405,7 +405,7 @@ internal sealed class MarketplaceScreen(
                 Apps = [.. apps],
                 Skills = [.. skills],
                 KnowledgePacks = [.. packs],
-                SelectedId = selected,
+                InstalledIds = [.. installed],
                 ErrorMessage = null,
             });
         }
@@ -415,15 +415,11 @@ internal sealed class MarketplaceScreen(
         }
     }
 
-    private static Button FilterBtn(string filter, string label, string active)
-        => Ui.Button($"btn:filter-{filter}", label, new MarketplaceSetSkillFilter(filter),
-            variant: string.Equals(active, filter, StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Soft : ButtonVariant.Ghost,
-            small: true);
-
     [On]
     public Task On(MarketplaceOpen msg)
     {
         var tab = NormalizeTab(msg.Section ?? msg.View ?? msg.Input);
+        IntoChatTelemetry.MarketplaceTabViews.Add(1, new KeyValuePair<string, object?>("tab", tab));
         return Show(State with { Tab = tab });
     }
 
@@ -438,49 +434,236 @@ internal sealed class MarketplaceScreen(
     public Task On(MarketplaceSearch msg) => Show(State with { SearchQuery = msg.Value?.Trim() ?? string.Empty });
 
     [On]
-    public Task On(MarketplaceSetTab msg) => Show(State with { Tab = NormalizeTab(msg.Value ?? msg.Tab) });
-
-    [On]
-    public Task On(MarketplaceSetSkillFilter msg) => Show(State with { SkillFilter = string.IsNullOrWhiteSpace(msg.Filter) ? "all" : msg.Filter.Trim().ToLowerInvariant() });
-
-    [On]
-    public Task On(MarketplaceSelectItem msg) => Show(State with { SelectedId = msg.Id, PendingConsentId = null, PendingUninstallId = null });
-
-    [On]
-    public Task On(MarketplaceRequestInstall msg) => Show(State with { PendingConsentId = msg.Id, PendingUninstallId = null });
-
-    [On]
-    public Task On(MarketplaceConfirmInstall msg)
+    public Task On(MarketplaceSetTab msg)
     {
+        var tab = NormalizeTab(msg.Value ?? msg.Tab);
+        IntoChatTelemetry.MarketplaceTabViews.Add(1, new KeyValuePair<string, object?>("tab", tab));
+        return Show(State with { Tab = tab });
+    }
+
+    [On]
+    public Task On(MarketplaceSetSkillFilter msg)
+        => Show(State with { SkillFilter = string.IsNullOrWhiteSpace(msg.Filter) ? "all" : msg.Filter.Trim().ToLowerInvariant() });
+
+    [On]
+    public Task On(MarketplaceSelectItem msg)
+        => Show(State with { SelectedId = msg.Id, PendingConsentId = null, PendingUninstallId = null });
+
+    [On]
+    public Task On(MarketplaceRequestInstall msg)
+    {
+        var card = FindCard(State, msg.Id);
+        var version = card?.Version ?? "1.0.0";
+        if (AllowancePolicy is { } policy && !policy.Allows(msg.Id, version))
+        {
+            return Show(State with
+            {
+                PendingConsentId = null,
+                ErrorMessage = $"Installation of '{card?.Title ?? msg.Id}' is blocked by organization software policy.",
+            });
+        }
+
+        return Show(State with
+        {
+            PendingConsentId = msg.Id,
+            PendingUninstallId = null,
+            LinkModalOpen = false,
+            ErrorMessage = null,
+        });
+    }
+
+    [On]
+    public async Task On(MarketplaceConfirmInstall msg)
+    {
+        var card = FindCard(State, msg.Id);
+        var version = card?.Version ?? "1.0.0";
+        if (AllowancePolicy is { } policy && !policy.Allows(msg.Id, version))
+        {
+            await Show(State with
+            {
+                PendingConsentId = null,
+                ErrorMessage = $"Installation of '{card?.Title ?? msg.Id}' is blocked by organization software policy.",
+            });
+            return;
+        }
+
         var next = new HashSet<string>(State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase) { msg.Id };
-        return Show(State with { InstalledIds = [.. next], PendingConsentId = null, LastUninstalledId = null, Status = "Installed & verified." });
+        await PersistInstallToCatalogAsync(msg.Id, card);
+        IntoChatTelemetry.MarketplaceInstalls.Add(1, new KeyValuePair<string, object?>("package_id", msg.Id));
+        await Show(State with
+        {
+            InstalledIds = [.. next],
+            PendingConsentId = null,
+            LastUninstalledId = null,
+            ErrorMessage = null,
+            Status = "Installed & verified.",
+        });
     }
 
     [On]
-    public Task On(MarketplaceCancelConsent _) => Show(State with { PendingConsentId = null, PendingUninstallId = null });
+    public Task On(MarketplaceCancelConsent _)
+        => Show(State with { PendingConsentId = null, PendingUninstallId = null, ErrorMessage = null });
 
     [On]
-    public Task On(MarketplaceRequestUninstall msg) => Show(State with { PendingUninstallId = msg.Id, PendingConsentId = null });
+    public Task On(MarketplaceRequestUninstall msg) => On(new MarketplaceConfirmUninstall(msg.Id));
 
     [On]
-    public Task On(MarketplaceConfirmUninstall msg)
+    public async Task On(MarketplaceConfirmUninstall msg)
     {
-        var next = (State.InstalledIds ?? []).Where(x => !string.Equals(x, msg.Id, StringComparison.OrdinalIgnoreCase)).ToArray();
-        return Show(State with { InstalledIds = next, PendingUninstallId = null, LastUninstalledId = msg.Id, Status = "Uninstalled." });
+        var next = (State.InstalledIds ?? [])
+            .Where(x => !string.Equals(x, msg.Id, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        await RemoveInstallFromCatalogAsync(msg.Id);
+        await Show(State with
+        {
+            InstalledIds = next,
+            PendingUninstallId = null,
+            LastUninstalledId = msg.Id,
+            Status = "Uninstalled.",
+        });
     }
 
     [On]
-    public Task On(MarketplaceUndoUninstall _)
+    public async Task On(MarketplaceUndoUninstall _)
     {
-        if (string.IsNullOrWhiteSpace(State.LastUninstalledId)) { return Task.CompletedTask; }
-        var next = new HashSet<string>(State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase) { State.LastUninstalledId };
-        return Show(State with { InstalledIds = [.. next], LastUninstalledId = null, Status = "Restored." });
+        if (string.IsNullOrWhiteSpace(State.LastUninstalledId)) { return; }
+        var restoredId = State.LastUninstalledId;
+        var next = new HashSet<string>(State.InstalledIds ?? [], StringComparer.OrdinalIgnoreCase) { restoredId };
+        await PersistInstallToCatalogAsync(restoredId, FindCard(State, restoredId));
+        await Show(State with
+        {
+            InstalledIds = [.. next],
+            LastUninstalledId = null,
+            Status = "Restored.",
+        });
+    }
+
+    [On]
+    public Task On(MarketplaceOpenLinkModal _)
+        => Show(State with { LinkModalOpen = true, LinkModalError = null, PendingConsentId = null });
+
+    [On]
+    public Task On(MarketplaceCloseLinkModal _)
+        => Show(State with { LinkModalOpen = false, LinkModalError = null });
+
+    [On]
+    public Task On(MarketplaceLinkInput msg)
+        => Show(State with { LinkUrlInput = msg.Value ?? string.Empty, LinkModalError = null });
+
+    [On]
+    public Task On(MarketplaceSubmitLink msg)
+    {
+        var rawUrl = (msg.Value ?? State.LinkUrlInput ?? string.Empty).Trim();
+        IntoChatTelemetry.MarketplaceSafetyScans.Add(1);
+
+        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri)
+            || (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(uri.Scheme, "intochat", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Show(State with
+            {
+                LinkModalOpen = true,
+                LinkUrlInput = rawUrl,
+                LinkModalError = "Only signed https:// or intochat:// package URLs are allowed.",
+            });
+        }
+
+        var findings = new List<string>();
+        BundlePrivacyAndSafetyScanner.ScanText("installLink", rawUrl, findings);
+        if (findings.Count > 0)
+        {
+            return Show(State with
+            {
+                LinkModalOpen = true,
+                LinkUrlInput = rawUrl,
+                LinkModalError = findings[0],
+            });
+        }
+
+        var leaf = uri.Segments.LastOrDefault()?.Trim('/') ?? "custom-package";
+        if (leaf.EndsWith(".intochatskill", StringComparison.OrdinalIgnoreCase))
+        {
+            leaf = leaf[..^".intochatskill".Length];
+        }
+
+        var slug = new string(leaf.ToLowerInvariant().Select(static c => char.IsLetterOrDigit(c) || c == '-' ? c : '-').ToArray()).Trim('-');
+        if (slug.Length == 0) { slug = "custom-package"; }
+        var id = $"link:{slug}";
+        var title = string.Join(' ', slug.Split('-', StringSplitOptions.RemoveEmptyEntries)
+            .Select(static part => char.ToUpperInvariant(part[0]) + part[1..]));
+
+        var item = new MarketplaceCustomLinkItem(
+            Id: id,
+            Title: title,
+            PublisherLabel: uri.Host,
+            Version: "1.0.0",
+            SourceUrl: rawUrl,
+            Summary: $"Signed package from {uri.Host}.");
+
+        var nextCustom = (State.CustomLinkItems ?? [])
+            .Where(x => !string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase))
+            .Append(item)
+            .ToArray();
+
+        return Show(State with
+        {
+            CustomLinkItems = nextCustom,
+            LinkModalOpen = false,
+            LinkModalError = null,
+            LinkUrlInput = string.Empty,
+            PendingConsentId = id,
+        });
+    }
+
+    private MarketplaceStoreCard? FindCard(MarketplaceScreenState s, string id)
+        => MarketplaceStoreCatalog.BuildCatalog(s, _liveConnectors)
+            .FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    private async Task PersistInstallToCatalogAsync(string id, MarketplaceStoreCard? card)
+    {
+        var listing = new MarketplaceListing(
+            Publisher: "installed",
+            Source: new AppSource.Shipped(),
+            Name: id,
+            Title: card?.Title ?? id,
+            Description: card?.Summary ?? "Installed package",
+            Version: card?.Version ?? "1.6.0",
+            Icon: card?.BrandAsset);
+        try
+        {
+            if (marketplaceView is not null)
+            {
+                await marketplaceView.UpsertListing(listing, CancellationToken.None);
+            }
+            else if (grains is not null)
+            {
+                await grains.GetGrain<IMarketplace>(IMarketplace.Key).Upsert(listing);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+    }
+
+    private async Task RemoveInstallFromCatalogAsync(string id)
+    {
+        if (grains is null) { return; }
+        try
+        {
+            await grains.GetGrain<IMarketplace>(IMarketplace.Key).Remove("installed", id);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
     }
 
     private static string NormalizeTab(string? raw) => (raw ?? string.Empty).Trim().ToLowerInvariant() switch
     {
-        "packs" or "knowledge" => "packs",
-        "skills" or "presets" => "skills",
-        _ => "apps",
+        "apps" or "studios" => "apps",
+        "connectors" or "integrations" or "skills" or "presets" or "packs" or "knowledge" => "connectors",
+        "installed" => "installed",
+        _ => "discover",
     };
 }

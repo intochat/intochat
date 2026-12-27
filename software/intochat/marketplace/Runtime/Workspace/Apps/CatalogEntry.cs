@@ -138,12 +138,77 @@ internal sealed class CatalogEntry
             installed, isInstalled, installed?.Version, installed?.Name, isEdited, isInstalled && installed!.Origin is not null && isEdited, hasUpdate, consented);
     }
 
-    public CatalogGroup Group(string? currentAccountId) => CatalogEntryProjections.Group(this, currentAccountId);
-    public string GroupName(string? currentAccountId) => CatalogEntryProjections.GroupName(this, currentAccountId);
-    public string DetermineStatus(bool releaseAvailable = true) => CatalogEntryProjections.DetermineStatus(this, releaseAvailable);
+    public CatalogGroup Group(string? currentAccountId)
+    {
+        if (Source is AppSource.Shipped) { return CatalogGroup.Builtin; }
+        if (Source is AppSource.Brain brain && string.Equals(brain.AccountId, currentAccountId, StringComparison.Ordinal)) { return CatalogGroup.Mine; }
+        if (IsForked) { return CatalogGroup.Mine; }
+        if (InstalledSnapshot is not null && (InstalledSnapshot.Origin is null || InstalledSnapshot.Edited)) { return CatalogGroup.Mine; }
+        return CatalogGroup.Others;
+    }
+
+    public string GroupName(string? currentAccountId) => Group(currentAccountId) switch
+    {
+        CatalogGroup.Builtin => "builtin",
+        CatalogGroup.Mine => "mine",
+        _ => "others",
+    };
+
+    public string DetermineStatus(bool releaseAvailable = true)
+    {
+        if (!releaseAvailable && !IsInstalled) { return "unavailable"; }
+        if (!IsInstalled) { return "available"; }
+        return HasUpdate ? "update" : "installed";
+    }
+
     public MarketplaceListing ToMarketplaceListing() => new(Publisher, Source, Name, Title, Description, Version, Icon, Requires);
-    public GalleryEntry ToGalleryEntry(string? currentAccountId) => CatalogEntryProjections.ToGalleryEntry(this, currentAccountId);
-    public AppDetail ToAppDetail(bool releaseAvailable = true, string? reason = null) => CatalogEntryProjections.ToAppDetail(this, releaseAvailable, reason);
-    public static bool IsUpdateAvailable(AppSnapshot snapshot, IReadOnlyList<MarketplaceListing> listings) => CatalogEntryProjections.IsUpdateAvailable(snapshot, listings);
-    public static string? ResolveOwnerKey(MarketplaceListing listing) => CatalogEntryProjections.ResolveOwnerKey(listing);
+
+    public GalleryEntry ToGalleryEntry(string? currentAccountId)
+        => new(
+            GroupName(currentAccountId),
+            Publisher,
+            Name,
+            DisplayTitle,
+            Description,
+            Icon,
+            IsInstalled,
+            HasUpdate,
+            IsInstalled ? (InstalledName ?? Name) : null);
+
+    public AppDetail ToAppDetail(bool releaseAvailable = true, string? reason = null)
+        => new(
+            Publisher,
+            Name,
+            Title,
+            Description,
+            Icon,
+            Version,
+            InstalledName,
+            InstalledVersion,
+            IsEdited,
+            Requires ?? new AppRequirements(),
+            Consented,
+            [.. Slots],
+            DetermineStatus(releaseAvailable),
+            reason ?? (!releaseAvailable ? "This release is no longer available." : null));
+
+    public static bool IsUpdateAvailable(AppSnapshot snapshot, IReadOnlyList<MarketplaceListing> listings)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(listings);
+        return snapshot.Origin is { } source && !snapshot.Edited
+            && listings.FirstOrDefault(l => string.Equals(l.Publisher, source.Publisher, StringComparison.Ordinal)
+                && string.Equals(l.Name, source.Name, StringComparison.Ordinal)) is { } listed
+            && AppVersions.Compare(listed.Version, source.Version) > 0;
+    }
+
+    public static string? ResolveOwnerKey(MarketplaceListing listing)
+    {
+        ArgumentNullException.ThrowIfNull(listing);
+        if (listing.Source is AppSource.Brain brain && string.IsNullOrWhiteSpace(brain.AccountId))
+        {
+            return string.IsNullOrWhiteSpace(brain.BrainId) ? null : IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain.BrainId), listing.Name).Key;
+        }
+        return listing.Source.Scope() is { } scope ? IntoChat.Sdk.Sandbox.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), listing.Name).Key : null;
+    }
 }
