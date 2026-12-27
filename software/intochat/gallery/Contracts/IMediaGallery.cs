@@ -27,3 +27,6 @@ public interface IMediaGallery : INeuron
 
     Task OnStorageItemChangedAsync(StorageItemChanged change, CancellationToken ct = default);
 }
+
+[NeuronAlias("app.gallery"), DefaultNeuronType("app.gallery")]
+public interface IGalleryScreen : IntoChat.Sdk.UI.Screens.IScreen;

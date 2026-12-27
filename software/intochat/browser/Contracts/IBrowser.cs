@@ -104,3 +104,6 @@ public interface ISkyDiveSession : INeuron
     [ReadOnly]
     Task<SkyDiveState> ReadStateAsync(CancellationToken ct = default);
 }
+
+[NeuronAlias("app.browser"), DefaultNeuronType("app.browser")]
+public interface IBrowserScreen : IntoChat.Sdk.UI.Screens.IScreen;

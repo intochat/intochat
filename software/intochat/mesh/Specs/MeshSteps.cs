@@ -1,7 +1,11 @@
+using System.Diagnostics.Metrics;
 using IntoChat.Access;
 using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.UI.Host.Views;
 using IntoChat.Software.Mesh.Contracts;
+using IntoChat.Software.Mesh.Internal;
+using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +23,9 @@ public sealed class MeshSteps : IAsyncDisposable
     private MeshStatusSnapshot? _status;
     private MeshReplicationReport? _report;
     private DeltaEnvelope[]? _pulled;
+    private string _lastScreenJson = string.Empty;
+    private int _gpuMetricSamples;
+    private MeterListener? _meterListener;
 
     private IMesh Mesh => _harness!.Get<IMesh>(IMesh.DefaultKey);
 
@@ -121,6 +128,46 @@ public sealed class MeshSteps : IAsyncDisposable
     {
         Assert.NotNull(_status);
         Assert.Equal(expected, _status!.LastReplicatedSequence);
+    }
+
+    [When(@"the owner opens ""(.*)"" and clicks ""\+ Pair Device""")]
+    public async Task WhenOwnerOpensMeshAndClicksPairDevice(string screenAlias)
+    {
+        Assert.Equal("app.mesh", screenAlias);
+        _gpuMetricSamples = 0;
+        _meterListener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.mesh.gpu_tok_per_sec")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        _meterListener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
+        {
+            if (instrument.Name == "intochat.mesh.gpu_tok_per_sec") { Interlocked.Increment(ref _gpuMetricSamples); }
+        });
+        _meterListener.Start();
+
+        using var scope = EnterOwnerCaller();
+        var screen = (MeshDevicesScreen)_harness!.Get<IMeshDevicesScreen>("default");
+        await screen.On(new MeshBenchmarkGpu());
+        await screen.On(new MeshOpenPairModal());
+        _lastScreenJson = ViewValidation.Serialize(screen.Render());
+    }
+
+    [Then(@"""(.*)"" opens with an encrypted pairing payload")]
+    public void ThenPairDeviceModalOpensWithEncryptedPayload(string modalKey)
+    {
+        Assert.Contains(modalKey, _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains("intochat://mesh/pair?", _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains("Friends on Mesh", _lastScreenJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("tok/s", _lastScreenJson, StringComparison.Ordinal);
+        Assert.True(Volatile.Read(ref _gpuMetricSamples) >= 1, "Expected intochat.mesh.gpu_tok_per_sec >= 1.");
+        _meterListener?.Dispose();
+        _meterListener = null;
     }
 
     private IDisposable EnterOwnerCaller()

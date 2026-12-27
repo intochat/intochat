@@ -1,6 +1,9 @@
+using IntoChat.Sdk.Connectors;
+using IntoChat.Sdk.Settings;
 using Zaneris.Software.Passenger.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Zaneris.Software.Passenger.Internal;
 
 namespace Zaneris.Software.Passenger;
@@ -30,5 +33,7 @@ public sealed class PassengerSoftware : ISoftware<PassengerOptions, PassengerOpt
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton(Descriptor);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDevStackServiceContributor, PassengerDevStackContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, PassengerSettingsContributor>());
     }
 }

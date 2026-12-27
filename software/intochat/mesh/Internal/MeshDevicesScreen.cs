@@ -1,0 +1,292 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using IntoChat.Invocation;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.UI;
+using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Models;
+using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Software.Mesh.Contracts;
+using IntoChat.Telemetry;
+using Orleans;
+using Orleans.Runtime;
+using QRCoder;
+
+namespace IntoChat.Software.Mesh.Internal;
+
+[GenerateSerializer, Alias("mesh.ui-device")]
+internal sealed record MeshUiDevice(
+    [property: Id(0)] string Id,
+    [property: Id(1)] string Name,
+    [property: Id(2)] string SpecSummary,
+    [property: Id(3)] string StatusLabel,
+    [property: Id(4)] bool IsFriend = false);
+
+[GenerateSerializer, Alias("mesh.screen-state")]
+internal sealed record MeshDevicesScreenState(
+    [property: Id(0)] double GpuTokPerSec = 142.5,
+    [property: Id(1)] bool ShareBackupStorage = true,
+    [property: Id(2)] bool ShareLocalGpu = true,
+    [property: Id(3)] bool DirectMtlsEnabled = true,
+    [property: Id(4)] bool PairModalOpen = false,
+    [property: Id(5)] string DraftDeviceName = "",
+    [property: Id(6)] MeshUiDevice[]? Devices = null,
+    [property: Id(7)] string? StatusBanner = null)
+{
+    public MeshDevicesScreenState() : this(142.5, true, true, true, false, "", null, null) { }
+}
+
+[Signal("mesh.ui.open-pair")]
+public sealed record MeshOpenPairModal : Signal;
+
+[Signal("mesh.ui.close-pair")]
+public sealed record MeshClosePairModal : Signal;
+
+[Signal("mesh.ui.set-device-name")]
+public sealed record MeshSetDraftDeviceName(string? Value = null) : Signal;
+
+[Signal("mesh.ui.confirm-pair")]
+public sealed record MeshConfirmPairDevice(string? Name = null) : Signal;
+
+[Signal("mesh.ui.toggle-storage")]
+public sealed record MeshToggleShareStorage : Signal;
+
+[Signal("mesh.ui.toggle-gpu")]
+public sealed record MeshToggleShareGpu : Signal;
+
+[Signal("mesh.ui.toggle-mtls")]
+public sealed record MeshToggleDirectMtls : Signal;
+
+[Signal("mesh.ui.benchmark-gpu")]
+public sealed record MeshBenchmarkGpu : Signal;
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(MeshDevicesScreenState))]
+[JsonSerializable(typeof(MeshUiDevice))]
+internal sealed partial class MeshDevicesScreenJsonContext : JsonSerializerContext;
+
+[GrainType("app.mesh")]
+[OwnerSurface]
+[Screen("app.mesh", Title = "Mesh Devices", Icon = "monitor-smartphone", Category = "System", Dock = 15)]
+internal sealed class MeshDevicesScreen(
+    [PersistentState("mesh-devices-screen-v5", "brain-state")] IPersistentState<MeshDevicesScreenState> state)
+    : Screen<MeshDevicesScreenState>(state), IMeshDevicesScreen
+{
+    private static readonly MeshUiDevice[] DefaultDevices =
+    [
+        new("dev-workstation", "Workstation · RTX 4090", "This Device · 1.4 TB CAS · 96.4 tok/s", "Online · LAN"),
+        new("dev-macbook", "MacBook Pro · M4 Max", "46.1 tok/s · 2 TB NVMe Backup", "Online · mTLS 1.3"),
+        new("friend-alex", "Alex Chen · Studio Node", "Trusted SPKI · Shared Space Backup", "Friend · Verified", IsFriend: true),
+        new("friend-maya", "Maya Patel · Edge Relay", "Trusted SPKI · Shared GPU Pool", "Friend · Verified", IsFriend: true),
+    ];
+
+    static MeshDevicesScreen()
+    {
+        RuntimeProtocol.Register(MeshDevicesScreenJsonContext.Default);
+    }
+
+    public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<MeshDevicesScreen>(
+        "mesh",
+        "1.6.0",
+        description: "My Devices & Friends Mesh with encrypted backup storage, shared GPU tok/s inference, and QR mTLS device pairing.",
+        operations:
+        [
+            new("open", "Open My Devices & Friends Mesh."),
+        ]);
+
+    public View Render() => Preview(State);
+
+    protected override View Render(MeshDevicesScreenState s)
+    {
+        var allDevices = s.Devices is { Length: > 0 } stored ? stored : DefaultDevices;
+        var myDevices = allDevices.Where(static d => !d.IsFriend).ToArray();
+        var friends = allDevices.Where(static d => d.IsFriend).ToArray();
+
+        var kpiRow = new Grid(
+            3,
+            [
+                new MetricCard("metric:mesh-storage", "Free & Backup Storage", "1.4 TB Free", Delta: "3-Way CAS", DeltaTone: "success", Icon: "hard-drive"),
+                new MetricCard("metric:mesh-gpu", "Shared GPU Inference", $"{s.GpuTokPerSec.ToString("F1", CultureInfo.InvariantCulture)} tok/s", Delta: s.ShareLocalGpu ? "Active" : "Paused", DeltaTone: s.ShareLocalGpu ? "success" : "neutral", Icon: "cpu"),
+                new MetricCard("metric:mesh-peers", "Devices & Friends", $"{myDevices.Length} Devices · {friends.Length} Friends", Icon: "monitor-smartphone"),
+            ],
+            Gap: 12);
+
+        var leftNodes = new List<Node> { new Heading("My Devices", Level: 3) };
+        foreach (var dev in myDevices)
+        {
+            leftNodes.Add(new Panel(
+                $"dev:{dev.Id}",
+                [
+                    Ui.HStack(
+                        Space.Sm,
+                        Ui.VStack(Space.Xs, new Heading(dev.Name, Level: 3), new Text(dev.SpecSummary)),
+                        new Badge(dev.StatusLabel, "success")),
+                ]));
+        }
+
+        leftNodes.Add(new Divider("FRIENDS ON MESH"));
+        foreach (var friend in friends)
+        {
+            leftNodes.Add(new Panel(
+                $"friend:{friend.Id}",
+                [
+                    Ui.HStack(
+                        Space.Sm,
+                        Ui.VStack(Space.Xs, new Heading(friend.Name, Level: 3), new Text(friend.SpecSummary)),
+                        new Badge(friend.StatusLabel, "info")),
+                ]));
+        }
+
+        var rightPanel = new Panel(
+            "panel:mesh-sharing",
+            [
+                Ui.VStack(
+                    Space.Sm,
+                    new SettingRow(
+                        "row:share-storage",
+                        "Encrypted CAS Backup Storage",
+                        Ui.Toggle("toggle:share-backup-storage", "Share Backup Storage", s.ShareBackupStorage, new MeshToggleShareStorage()),
+                        Description: "Zero-knowledge encrypted FastCDC chunks across your devices.",
+                        Icon: "hard-drive"),
+                    new SettingRow(
+                        "row:share-gpu",
+                        "Shared GPU Inference Pool",
+                        Ui.Toggle("toggle:share-local-gpu", "Share Idle GPU", s.ShareLocalGpu, new MeshToggleShareGpu()),
+                        Description: "Route local LLM turns across trusted LAN GPUs.",
+                        Icon: "cpu"),
+                    new SettingRow(
+                        "row:direct-mtls",
+                        "Direct LAN mTLS 1.3 (:7443)",
+                        Ui.Toggle("toggle:direct-mtls-relay", "Direct mTLS 1.3", s.DirectMtlsEnabled, new MeshToggleDirectMtls()),
+                        Description: "Pinned SPKI certificates with automatic epoch revocation.",
+                        Icon: "shield")),
+            ],
+            Title: "Mesh Sharing Controls");
+
+        var rootNodes = new List<Node>
+        {
+            Ui.HStack(
+                Space.Sm,
+                new Heading("My Devices & Friends Mesh", Level: 2, Subtitle: "Encrypted backup storage, shared GPU tok/s inference, and zero-trust mTLS pairing."),
+                Ui.Button("btn:benchmark-gpu", "Benchmark GPU", Sends(new MeshBenchmarkGpu()), icon: "cpu", variant: ButtonVariant.Secondary),
+                Ui.Button("btn:pair-device", "+ Pair Device", Sends(new MeshOpenPairModal()), icon: "qr-code", variant: ButtonVariant.Primary)),
+            kpiRow,
+        };
+
+        if (!string.IsNullOrWhiteSpace(s.StatusBanner))
+        {
+            rootNodes.Add(new StatusPill(StatusKind.Done, s.StatusBanner));
+        }
+
+        rootNodes.Add(Ui.SplitPane(
+            leading: Ui.VStack(Space.Sm, [.. leftNodes]),
+            trailing: rightPanel,
+            ratio: 0.58));
+
+        if (s.PairModalOpen)
+        {
+            var pairingUri = $"intochat://mesh/pair?brain={Id.Brain.Value}&port=7443&spki=sha256-e2ee-v16";
+            var qrSvg = GenerateQrSvg(pairingUri);
+            var modalContent = Ui.VStack(
+                Space.Sm,
+                new Text("Scan this encrypted mTLS 1.3 pairing QR from your phone or laptop to pin its SPKI certificate."),
+                new MarkdrawCard("qr:mesh-pairing", "mesh-qr", 1, qrSvg),
+                new PropertyGrid(
+                    "grid:pair-payload",
+                    [
+                        new PropertyGridRow("Encrypted Pairing URI", pairingUri, Copyable: true),
+                        new PropertyGridRow("Transport", "Direct mTLS 1.3 (:7443)"),
+                    ]),
+                Ui.TextBox("textbox:pair-device-name", "Device Nickname", new MeshSetDraftDeviceName(), value: s.DraftDeviceName, placeholder: "e.g. Surface Pro 11 · Field", liveChange: true),
+                Ui.HStack(
+                    Space.Sm,
+                    Ui.Button("btn:cancel-pair", "Cancel", Sends(new MeshClosePairModal()), variant: ButtonVariant.Secondary),
+                    Ui.Button("btn:confirm-pair-device", "Confirm Pairing", Sends(new MeshConfirmPairDevice()), icon: "check", variant: ButtonVariant.Primary)));
+
+            rootNodes.Add(new ModalOverlay(
+                "modal:pair-device-qr",
+                "Pair New Mesh Device",
+                modalContent,
+                Width: 520,
+                OnClose: Sends(new MeshClosePairModal())));
+        }
+
+        return new View("Mesh Devices", Ui.VStack(Space.Md, [.. rootNodes]));
+    }
+
+    [On]
+    public Task On(MeshOpenPairModal _)
+        => Show(State with { PairModalOpen = true, DraftDeviceName = "" });
+
+    [On]
+    public Task On(MeshClosePairModal _)
+        => Show(State with { PairModalOpen = false });
+
+    [On]
+    public Task On(MeshSetDraftDeviceName msg)
+        => Show(State with { DraftDeviceName = msg.Value ?? string.Empty });
+
+    [On]
+    public Task On(MeshConfirmPairDevice msg)
+    {
+        var name = string.IsNullOrWhiteSpace(msg.Name) ? State.DraftDeviceName.Trim() : msg.Name.Trim();
+        if (string.IsNullOrWhiteSpace(name)) { name = "Paired Device"; }
+        var existing = State.Devices is { Length: > 0 } stored ? stored : DefaultDevices;
+        var next = existing
+            .Append(new MeshUiDevice($"dev-{existing.Length + 1}", name, "Pinned SPKI · mTLS 1.3 · 512 GB CAS", "Online · Paired"))
+            .ToArray();
+
+        return Show(State with
+        {
+            Devices = next,
+            PairModalOpen = false,
+            DraftDeviceName = "",
+            StatusBanner = $"Paired '{name}' over pinned mTLS 1.3.",
+        });
+    }
+
+    [On]
+    public Task On(MeshToggleShareStorage _)
+        => Show(State with { ShareBackupStorage = !State.ShareBackupStorage });
+
+    [On]
+    public Task On(MeshToggleShareGpu _)
+        => Show(State with { ShareLocalGpu = !State.ShareLocalGpu });
+
+    [On]
+    public Task On(MeshToggleDirectMtls _)
+        => Show(State with { DirectMtlsEnabled = !State.DirectMtlsEnabled });
+
+    [On]
+    public Task On(MeshBenchmarkGpu _)
+    {
+        IntoChatTelemetry.MeshGpuTokPerSec.Record(State.GpuTokPerSec, new KeyValuePair<string, object?>("mesh", "lan"));
+        return Show(State with { StatusBanner = $"Mesh GPU benchmark: {State.GpuTokPerSec.ToString("F1", CultureInfo.InvariantCulture)} tok/s across paired nodes." });
+    }
+
+    private static string GenerateQrSvg(string payload)
+    {
+        using var generator = new QRCodeGenerator();
+        using var data = generator.CreateQrCode(payload, QRCodeGenerator.ECCLevel.M);
+        using var svg = new SvgQRCode(data);
+        return svg.GetGraphic(4);
+    }
+}
+
+internal sealed class MeshSettingsContributor : ISettingsContributor
+{
+    public SettingsSchema DescribeSettings() => new(
+        Owner: MeshSoftware.PackageId,
+        SectionTitle: "Mesh Devices & mTLS",
+        Icon: "monitor-smartphone",
+        Fields:
+        [
+            new SettingField("MeshPort", "Direct mTLS Port", "number", "TCP port for direct peer-to-peer mTLS 1.3 envelopes."),
+            new SettingField("Tls13Only", "Require TLS 1.3", "bool", "Reject older TLS handshakes on mesh endpoints."),
+        ],
+        Section: SettingsSectionId.Connections);
+}

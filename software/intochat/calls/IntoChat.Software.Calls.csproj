@@ -3,7 +3,7 @@
     <IntoChatOSSoftware>true</IntoChatOSSoftware>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
-    <NoWarn>$(NoWarn);MEAI001;OPENAI002</NoWarn>
+    <NoWarn>$(NoWarn);MEAI001;OPENAI002;IDE0065</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,7 +28,10 @@
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" />
   </ItemGroup>
 
   <ItemGroup>

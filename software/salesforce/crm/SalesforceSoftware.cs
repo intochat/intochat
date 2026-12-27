@@ -1,9 +1,13 @@
 using Salesforce.Software.Crm.Contracts;
+using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools;
 using Salesforce.Software.Crm.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Salesforce.Software.Crm;
 
@@ -46,5 +50,8 @@ public sealed class SalesforceSoftware : ISoftware<SalesforceOptions, Salesforce
             auth: SecretHeaderBinding.Bearer("connector.salesforce.access_token"),
             resilience: HttpResilienceProfile.Standard,
             configure: static c => c.BaseAddress = new Uri("https://login.salesforce.com/"));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IConnectorDescriptor, SalesforceConnectorDescriptor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, SalesforceSettingsContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, SalesforceToolContributor>());
     }
 }

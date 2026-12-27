@@ -1,7 +1,14 @@
+using IntoChat.Invocation;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Agents.Tools;
+using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Gallery.Contracts;
+using IntoChat.Software.Gallery.Internal;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software.Gallery;
@@ -23,6 +30,7 @@ public sealed class GallerySoftware : ISoftware<GalleryOptions, GalleryOptionsVa
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(GallerySoftware),
+        NeuronTypes = [typeof(MediaGallery), typeof(GalleryScreen)],
         ContractsAssembly = typeof(IMediaGallery).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "Gallery",
@@ -40,5 +48,10 @@ public sealed class GallerySoftware : ISoftware<GalleryOptions, GalleryOptionsVa
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        RuntimeProtocol.Register(GalleryScreenJsonContext.Default);
+        ScreenPackageRegistry.Register(typeof(GalleryScreen), static () => GalleryScreen.Bundle);
+        ScreenOperationsCatalog.RegisterScreenType(typeof(GalleryScreen));
+        services.AddScreen<GalleryScreen>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, GallerySettingsContributor>());
     }
 }

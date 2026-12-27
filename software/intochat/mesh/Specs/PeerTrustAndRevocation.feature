@@ -13,3 +13,8 @@ Feature: Mesh peer trust and revocation epochs
     And the owner bumps the revocation epoch
     When a delta envelope with sequence 1 and epoch 0 is replicated
     Then the replication report records 1 stale-epoch rejection
+
+  Scenario: Mesh Devices displays storage, GPU tok/s, Friends on Mesh, and Pair Device QR modal
+    Given a MeshDirectory neuron for brain "brain-mesh"
+    When the owner opens "app.mesh" and clicks "+ Pair Device"
+    Then "modal:pair-device-qr" opens with an encrypted pairing payload

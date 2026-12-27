@@ -269,4 +269,28 @@ public sealed class ZeroTrashArchitectureFacts
 
         Assert.True(violations.Count == 0, "Flutter sovereign UI purity violations:\n" + string.Join('\n', violations));
     }
+
+    [Fact]
+    public void CallsSoftwareStaysConsolidatedAndFlutterHasZeroCallsBypass()
+    {
+        var root = FindRepoRoot();
+        var callsDir = Path.Combine(root, "software", "intochat", "calls");
+        var callsFiles = Directory.EnumerateFiles(callsDir, "*", SearchOption.AllDirectories)
+            .Where(static p => !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                && !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        Assert.True(callsFiles.Length <= 20, $"IntoChat.Software.Calls must stay <= 20 files, found {callsFiles.Length}.");
+
+        foreach (var legacyDir in new[] { "Application", "Domain", "Infrastructure", "Presentation" })
+        {
+            Assert.False(Directory.Exists(Path.Combine(callsDir, legacyDir)), $"Legacy Calls folder must not exist: {legacyDir}");
+        }
+
+        var uiLib = Path.Combine(root, "ui", "lib");
+        var bypassHits = Directory.EnumerateFiles(uiLib, "*.dart", SearchOption.AllDirectories)
+            .Where(static f => File.ReadAllText(f).Contains("CallsStageScreen", StringComparison.Ordinal))
+            .Select(f => Path.GetRelativePath(root, f))
+            .ToArray();
+        Assert.Empty(bypassHits);
+    }
 }

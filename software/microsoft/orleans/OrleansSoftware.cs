@@ -13,6 +13,7 @@ using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using Microsoft.Software.Orleans;
 using Microsoft.Software.Orleans.Contracts;
+using Microsoft.Software.Orleans.Internal;
 using Microsoft.Software.Orleans.Kernel;
 using Microsoft.Software.Orleans.Time;
 using IntoChat.Sdk.Orleans;
@@ -88,6 +89,8 @@ public sealed class OrleansSoftware : ISoftware<OrleansOptions, OrleansOptionsVa
         services.TryAddSingleton<IGrainBrainResolver, OrleansGrainBrainResolver>();
         services.Replace(ServiceDescriptor.Singleton<IIntoChatOSBrains, OrleansBrainProvider>());
         services.AddIntoChatOSValueTypeOrleansAotCodecs();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Sdk.Connectors.IDevStackServiceContributor, OrleansDevStackContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Sdk.Settings.ISettingsContributor, OrleansSettingsContributor>());
     }
 
     public static void ConfigureSilo(ISiloBuilder silo, IConfiguration configuration)

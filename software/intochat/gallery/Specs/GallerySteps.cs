@@ -1,6 +1,10 @@
-using IntoChat.Software.Gallery.Contracts;
+using System.Diagnostics.Metrics;
+using System.Text.Json;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Operations;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Software.Gallery.Contracts;
+using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -13,6 +17,9 @@ public sealed class GallerySteps : IAsyncDisposable
 {
     private SoftwareTestHarness<GallerySoftware>? _harness;
     private GalleryMediaItem[] _filtered = [];
+    private string _lastScreenJson = string.Empty;
+    private long _smartSearchCount;
+    private MeterListener? _meterListener;
 
     private IMediaGallery Gallery => _harness!.Get<IMediaGallery>(IMediaGallery.DefaultKey);
 
@@ -58,6 +65,46 @@ public sealed class GallerySteps : IAsyncDisposable
     {
         var items = await Gallery.ListAsync(category);
         Assert.Contains(items, i => string.Equals(i.FileName, fileName, StringComparison.Ordinal));
+    }
+
+    [When(@"the owner opens ""(.*)"", searches ""(.*)"", and opens the lightbox")]
+    public async Task WhenOwnerOpensGallerySearchesAndOpensLightbox(string screenAlias, string query)
+    {
+        Assert.Equal("app.gallery", screenAlias);
+        _smartSearchCount = 0;
+        _meterListener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.gallery.smart_searches")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "intochat.gallery.smart_searches") { Interlocked.Add(ref _smartSearchCount, measurement); }
+        });
+        _meterListener.Start();
+
+        var screen = _harness!.Get<IGalleryScreen>("default");
+        await screen.Open();
+        await screen.Dispatch(new Command(".", "gallery.ui.search", JsonDocument.Parse($"{{\"value\":\"{query}\"}}").RootElement));
+        await screen.Dispatch(new Command(".", "gallery.ui.open-lightbox", JsonDocument.Parse("{\"assetId\":\"asset-hero-psd\"}").RootElement));
+        var view = await screen.Read();
+        Assert.NotNull(view);
+        _lastScreenJson = view!.View.GetRawText();
+    }
+
+    [Then(@"""(.*)"" displays OCR metadata and records smart search telemetry")]
+    public void ThenLightboxDisplaysOcrAndTelemetry(string modalKey)
+    {
+        Assert.Contains(modalKey, _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains("OCR: IntoChat OS v1.6 Launch Keyframe", _lastScreenJson, StringComparison.Ordinal);
+        Assert.True(Interlocked.Read(ref _smartSearchCount) >= 1, "Expected intochat.gallery.smart_searches >= 1.");
+        _meterListener?.Dispose();
+        _meterListener = null;
     }
 
     public async ValueTask DisposeAsync()

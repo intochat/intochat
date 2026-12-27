@@ -1,6 +1,10 @@
-using IntoChat.Software.Browser.Contracts;
-using IntoChat.Sdk.Storage.Cas;
+using System.Diagnostics.Metrics;
+using System.Text.Json;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Storage.Cas;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Software.Browser.Contracts;
+using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -16,6 +20,9 @@ public sealed class BrowserSteps : IAsyncDisposable
     private Exception? _lastSearchException;
     private Exception? _lastReaderException;
     private SkyDiveState? _lastSkyDiveState;
+    private string _lastScreenJson = string.Empty;
+    private long _tabsOpenedCount;
+    private MeterListener? _meterListener;
 
     [Given(@"""(.*)"" boots BrowserSoftware with all external search providers failing")]
     public async Task GivenBootsBrowser(string user)
@@ -107,6 +114,48 @@ public sealed class BrowserSteps : IAsyncDisposable
         var afterMove = await session.MoveCursorAsync(250, 400);
         Assert.Equal(0, afterMove.CursorX);
         Assert.Equal(0, afterMove.CursorY);
+    }
+
+    [When(@"""(.*)"" opens ""(.*)"", adds a tab, and enables Split View")]
+    public async Task WhenOpensBrowserAddsTabAndSplits(string _, string screenAlias)
+    {
+        Assert.Equal("app.browser", screenAlias);
+        _tabsOpenedCount = 0;
+        _meterListener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.browser.tabs_opened")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "intochat.browser.tabs_opened") { Interlocked.Add(ref _tabsOpenedCount, measurement); }
+        });
+        _meterListener.Start();
+
+        var screen = _harness!.Get<IBrowserScreen>("default");
+        await screen.Open();
+        await screen.Dispatch(new Command(".", "browser.ui.open-tab", JsonDocument.Parse("{\"url\":\"https://intochat.ai/release\"}").RootElement));
+        await screen.Dispatch(new Command(".", "browser.ui.set-layout", JsonDocument.Parse("{\"value\":\"split\"}").RootElement));
+        await screen.Dispatch(new Command(".", "browser.ui.companion-summarize"));
+        var view = await screen.Read();
+        Assert.NotNull(view);
+        _lastScreenJson = view!.View.GetRawText();
+    }
+
+    [Then(@"BrowserScreen renders both primary and split viewports and records browser tabs telemetry")]
+    public void ThenBrowserRendersSplitAndTelemetry()
+    {
+        Assert.Contains("viewport:browser-primary", _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains("viewport:browser-secondary", _lastScreenJson, StringComparison.Ordinal);
+        Assert.Contains("Grounded summary", _lastScreenJson, StringComparison.Ordinal);
+        Assert.True(Interlocked.Read(ref _tabsOpenedCount) >= 1, "Expected intochat.browser.tabs_opened >= 1.");
+        _meterListener?.Dispose();
+        _meterListener = null;
     }
 
     public async ValueTask DisposeAsync()

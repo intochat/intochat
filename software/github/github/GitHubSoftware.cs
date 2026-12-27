@@ -1,9 +1,13 @@
 using GitHub.Software.GitHub.Contracts;
+using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools;
 using GitHub.Software.GitHub.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GitHub.Software.GitHub;
 
@@ -50,5 +54,8 @@ public sealed class GitHubSoftware : ISoftware<GitHubOptions, GitHubOptionsValid
                 c.BaseAddress = new Uri("https://api.github.com/");
                 c.DefaultRequestHeaders.UserAgent.ParseAdd("IntoChatOS-GitHub/1.0");
             });
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IConnectorDescriptor, GitHubConnectorDescriptor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, GitHubSettingsContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, GitHubToolContributor>());
     }
 }
