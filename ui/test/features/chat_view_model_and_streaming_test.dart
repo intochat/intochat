@@ -65,9 +65,15 @@ final class _FakeChatRepo implements ChatRepository {
     String threadId,
     String text, {
     String? clientMessageId,
+    List<String> attachmentPaths = const [],
   }) async {
     posted.add(text);
   }
+
+  @override
+  Future<({String text, String? error})> transcribeWavBase64(
+    String wavBase64,
+  ) async => (text: '', error: null);
 
   @override
   Future<void> stopActiveTurn(String threadId) async {}

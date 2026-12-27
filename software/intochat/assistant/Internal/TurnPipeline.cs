@@ -7,6 +7,7 @@ using IntoChat.Telemetry;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Storage;
 using IntoChat.Software.Assistant.Internal.Providers;
 using IntoChat.Software.Assistant.Internal.Tools;
 using IntoChat.Invocation;
@@ -148,7 +149,7 @@ internal sealed class TurnPipeline(
             var contextProviders = new List<AIContextProvider>
             {
                 new BrainMemoryContextProvider(getMemory, req, options.Value.MaxWokenZettels),
-                new OsCapabilityContextProvider(brain, req.Authority, signalSink, toolContributors ?? []),
+                new OsCapabilityContextProvider(brain, req.Authority, signalSink, toolContributors ?? [], req.ReplySink),
             };
 
             var agent = new HarnessAgent(rawClient, new HarnessAgentOptions
@@ -181,7 +182,13 @@ internal sealed class TurnPipeline(
 
             if (messages.Count == 0 || !string.Equals(messages[^1].Text, req.Prompt, StringComparison.Ordinal))
             {
-                messages.Add(new ChatMessage(ChatRole.User, req.Prompt));
+                var userContents = await BuildUserContentsAsync(req.Prompt, req.AttachmentPaths, ct);
+                messages.Add(new ChatMessage(ChatRole.User, userContents));
+            }
+            else if (req.AttachmentPaths is { Length: > 0 })
+            {
+                var userContents = await BuildUserContentsAsync(req.Prompt, req.AttachmentPaths, ct);
+                messages[^1] = new ChatMessage(ChatRole.User, userContents);
             }
 
             var buffer = new StringBuilder();
@@ -350,6 +357,108 @@ internal sealed class TurnPipeline(
         return ExecuteTurnAsync(brain, getDecisionGate, getMemory, req, [], sink: null, ct: ct);
     }
 
+    public async Task<string?> GenerateTitleAsync(
+        BrainId brain,
+        string userPrompt,
+        string assistantReply,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(userPrompt))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+            var (client, _) = await clientFactory.CreateAsync(brain, ModelRole.Fast, explicitModel: null, timeoutCts.Token);
+            var snippet = assistantReply.Length > 240 ? assistantReply[..240] : assistantReply;
+            var msgs = new List<ChatMessage>
+            {
+                new(ChatRole.System, "Generate a concise 3-to-5 word title for this conversation. Return ONLY the title, no quotes or trailing punctuation."),
+                new(ChatRole.User, $"User: {userPrompt}\nAssistant: {snippet}"),
+            };
+            var response = await client.GetResponseAsync(msgs, new ChatOptions { MaxOutputTokens = 24 }, timeoutCts.Token);
+            var raw = (response.Text ?? string.Empty).Trim().Trim('"', '\'', '.', '!', '?');
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return null;
+            }
+
+            return raw.Length <= 52 ? raw : raw[..52].TrimEnd();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task<List<AIContent>> BuildUserContentsAsync(
+        string prompt,
+        string[]? attachmentPaths,
+        CancellationToken ct)
+    {
+        var contents = new List<AIContent> { new TextContent(prompt) };
+        if (attachmentPaths is null || attachmentPaths.Length == 0)
+        {
+            return contents;
+        }
+
+        const long maxBinaryBytes = 8 * 1024 * 1024;
+        const long maxInlineTextBytes = 32 * 1024;
+
+        foreach (var rawPath in attachmentPaths)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath))
+            {
+                continue;
+            }
+
+            var path = rawPath.Trim();
+            var fileName = Path.GetFileName(path);
+            var assoc = FileAssociationCatalog.Resolve(fileName);
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+
+            if (!File.Exists(path))
+            {
+                contents.Add(new TextContent($"[Attached file reference: {fileName} at {path} (associated app: {assoc.AppId})]"));
+                continue;
+            }
+
+            var info = new FileInfo(path);
+            var binaryMime = ext switch
+            {
+                ".png" => "image/png",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".webp" => "image/webp",
+                ".gif" => "image/gif",
+                ".pdf" => "application/pdf",
+                _ => null,
+            };
+
+            if (binaryMime is not null && info.Length <= maxBinaryBytes)
+            {
+                var bytes = await File.ReadAllBytesAsync(path, ct);
+                contents.Add(new DataContent(bytes, binaryMime));
+                continue;
+            }
+
+            var isText = ext is ".txt" or ".md" or ".csv" or ".json" or ".xml" or ".yaml" or ".yml" or ".cs" or ".dart" or ".ts" or ".js" or ".py" or ".sql";
+            if (isText && info.Length <= maxInlineTextBytes)
+            {
+                var text = await File.ReadAllTextAsync(path, Encoding.UTF8, ct);
+                contents.Add(new TextContent($"[Attached file: {fileName} ({path})]\n{text}"));
+                continue;
+            }
+
+            contents.Add(new TextContent(
+                $"[Attached file: {fileName} at {path} ({info.Length} bytes) — associated IntoChat app: {assoc.AppId}. Use window_open or gridcraft_open_and_recalculate_xlsx to open or inspect it.]"));
+        }
+
+        return contents;
+    }
+
     private static void TryAppendWorkbookCard(string preview, List<UiCardPayload> cards)
     {
         if (string.IsNullOrWhiteSpace(preview) || !preview.TrimStart().StartsWith('{'))
@@ -363,10 +472,17 @@ internal sealed class TurnPipeline(
             var root = doc.RootElement;
             if (root.ValueKind == JsonValueKind.Object
                 && root.TryGetProperty("kind", out var kindProp)
-                && string.Equals(kindProp.GetString(), "gridcraft_workbook", StringComparison.OrdinalIgnoreCase))
+                && (string.Equals(kindProp.GetString(), "gridcraft_workbook", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(kindProp.GetString(), "window_open", StringComparison.OrdinalIgnoreCase)))
             {
-                var fileName = root.TryGetProperty("fileName", out var fn) ? fn.GetString() ?? "Book1.xlsx" : "Book1.xlsx";
-                cards.Add(new UiCardPayload("hyperlink", $"@{fileName}", preview));
+                var fileName = root.TryGetProperty("fileName", out var fn) ? fn.GetString() : null;
+                var appId = root.TryGetProperty("appId", out var ap) ? ap.GetString() : null;
+                var title = !string.IsNullOrWhiteSpace(fileName)
+                    ? $"@{fileName}"
+                    : !string.IsNullOrWhiteSpace(appId)
+                        ? $"Open {appId}"
+                        : "@Book1.xlsx";
+                cards.Add(new UiCardPayload("hyperlink", title, preview));
             }
         }
         catch (JsonException)

@@ -2522,6 +2522,58 @@ internal static class TalkWebSocketEndpoint
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapGet(Route, HandleAsync);
+        endpoints.MapPost("/ai/transcribe", HandleTranscribeAsync);
+    }
+
+    internal static async Task<IResult> HandleTranscribeAsync(
+        HttpContext http,
+        CancellationToken ct)
+    {
+        byte[] wavBytes;
+        var contentType = http.Request.ContentType ?? string.Empty;
+        if (contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase))
+        {
+            using var doc = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: ct).ConfigureAwait(false);
+            if (!doc.RootElement.TryGetProperty("wavBase64", out var b64Prop)
+                || string.IsNullOrWhiteSpace(b64Prop.GetString()))
+            {
+                return Results.Text("""{"text":"","error":"Missing wavBase64 audio payload."}""", "application/json");
+            }
+
+            wavBytes = Convert.FromBase64String(b64Prop.GetString()!);
+        }
+        else
+        {
+            using var ms = new MemoryStream();
+            await http.Request.Body.CopyToAsync(ms, ct).ConfigureAwait(false);
+            wavBytes = ms.ToArray();
+        }
+
+        if (wavBytes.Length < 44)
+        {
+            return Results.Text("""{"text":"","error":"Audio clip too short."}""", "application/json");
+        }
+
+        if (http.RequestServices.GetService(typeof(Microsoft.Extensions.AI.ISpeechToTextClient))
+            is not Microsoft.Extensions.AI.ISpeechToTextClient stt)
+        {
+            return Results.Text(
+                """{"text":"","error":"No speech-to-text model (Hear) configured. Enable a voice provider in Settings -> Voice & Calls."}""",
+                "application/json");
+        }
+
+        using var audioStream = new MemoryStream(wavBytes);
+        var response = await stt.GetTextAsync(audioStream, cancellationToken: ct).ConfigureAwait(false);
+        var text = (response.Text ?? string.Empty).Trim();
+        using var outMs = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(outMs))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("text", text);
+            writer.WriteString("status", "ok");
+            writer.WriteEndObject();
+        }
+        return Results.Text(Encoding.UTF8.GetString(outMs.ToArray()), "application/json");
     }
 
     internal static async Task<IResult> HandleAsync(
@@ -2530,7 +2582,12 @@ internal static class TalkWebSocketEndpoint
         CancellationToken ct)
     {
         var rawConversation = http.Request.Query["conversation"].FirstOrDefault();
-        if (!ConversationId.TryParse(rawConversation, out var conversation))
+        ConversationId conversation;
+        if (string.Equals(rawConversation, "main", StringComparison.OrdinalIgnoreCase))
+        {
+            conversation = ConversationId.New();
+        }
+        else if (!ConversationId.TryParse(rawConversation, out conversation))
         {
             return CallsEndpoints.BadError("Valid conversation query parameter is required.");
         }

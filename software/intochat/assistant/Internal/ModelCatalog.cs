@@ -144,7 +144,8 @@ internal sealed class ModelCatalog(
 
         if (string.Equals(tpl.Id, "intochat", StringComparison.OrdinalIgnoreCase))
         {
-            if (options?.Value.IntoChatEndpoint is not null)
+            if (options?.Value.IntoChatEndpoint is not null
+                || options?.Value.OllamaEndpoint is not null)
             {
                 return true;
             }
@@ -154,7 +155,10 @@ internal sealed class ModelCatalog(
                 try
                 {
                     if (await secretStatus.IsConfiguredAsync(Id.Brain, "provider.intochat.api_key", ct)
-                        || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.google.api_key", ct))
+                        || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.google.api_key", ct)
+                        || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.openrouter.api_key", ct)
+                        || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.openai.api_key", ct)
+                        || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.anthropic.api_key", ct))
                     {
                         return true;
                     }

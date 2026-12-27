@@ -591,6 +591,25 @@ internal sealed partial class Conversation(
         await SaveAndPublishAsync(next, [new ConversationChanged(Id.Key, next.Revision)], ct);
     }
 
+    public async Task RenameAsync(string title, CancellationToken ct = default)
+    {
+        RequireAuthorizedCaller(null, null);
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return;
+        }
+
+        var clean = title.Trim();
+        var next = State with
+        {
+            Meta = State.Meta with { Title = clean },
+            Revision = State.Revision + 1,
+        };
+        await SaveAndPublishAsync(next, [new ConversationChanged(Id.Key, next.Revision)], ct);
+        var historyGrain = Get<IChatHistory>(ChatDefaults.HistoryDefaultKey);
+        await historyGrain.RenameThreadAsync(Id.Key, clean, ct);
+    }
+
     private static ChatHyperlinkDto[]? ExtractHyperlinks(ChatCardStateDto[]? cards, string[]? attachments)
     {
         var list = new List<ChatHyperlinkDto>();

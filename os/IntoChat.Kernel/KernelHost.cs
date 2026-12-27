@@ -1,5 +1,6 @@
 using System.Reflection;
 using IntoChat.Host.Configuration;
+using IntoChat.Kernel.Hosting;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Configuration;
 using IntoChat.Runtime.Hosting;
@@ -43,6 +44,7 @@ public static class KernelHost
         _ = app.MapIntoChatRuntime(beforeAccountSession);
         app.MapIntoChatOSMcp();
         app.MapArtCraftWebHost();
+        app.MapAgentDevUiEndpoints();
         configureApp?.Invoke(app);
         return app;
     }

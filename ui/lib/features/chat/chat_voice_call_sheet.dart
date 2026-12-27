@@ -40,7 +40,8 @@ final class _ChatVoiceCallSheetState extends State<ChatVoiceCallSheet> {
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _sub;
   bool _muted = false;
-  String _stateLabel = 'Listening';
+  String _stateLabel = 'Connecting';
+  bool _connected = false;
 
   @override
   void initState() {
@@ -60,15 +61,28 @@ final class _ChatVoiceCallSheetState extends State<ChatVoiceCallSheet> {
           try {
             final map = jsonDecode(raw);
             if (map is Map && map['type'] == 'state') {
-              setState(() => _stateLabel = '${map['state'] ?? 'listening'}');
+              setState(() {
+                _connected = true;
+                _stateLabel = '${map['state'] ?? 'Listening'}';
+              });
             }
           } catch (_) {}
         },
         onError: (_) {
-          if (mounted) setState(() => _stateLabel = 'Ready');
+          if (mounted) {
+            setState(() {
+              _connected = false;
+              _stateLabel = 'Disconnected';
+            });
+          }
         },
         onDone: () {
-          if (mounted) setState(() => _stateLabel = 'Ended');
+          if (mounted) {
+            setState(() {
+              _connected = false;
+              _stateLabel = 'Ended';
+            });
+          }
         },
       );
     } catch (_) {
@@ -141,8 +155,16 @@ final class _ChatVoiceCallSheetState extends State<ChatVoiceCallSheet> {
                 ),
               ),
               IcStatusPill(
-                label: _muted ? 'Muted' : 'Live',
-                tone: _muted ? IcStatusTone.neutral : IcStatusTone.done,
+                label: !_connected
+                    ? _stateLabel
+                    : _muted
+                    ? 'Muted'
+                    : 'Live',
+                tone: !_connected
+                    ? IcStatusTone.neutral
+                    : _muted
+                    ? IcStatusTone.neutral
+                    : IcStatusTone.done,
               ),
             ],
           ),

@@ -16,9 +16,15 @@ import 'package:intochat_os_flutter_shell/features/chat/chat_inline_cards.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
 
 final class ChatMessageBubble extends StatefulWidget {
-  const ChatMessageBubble({super.key, required this.message, this.onOpenApp});
+  const ChatMessageBubble({
+    super.key,
+    required this.message,
+    this.onOpenApp,
+    this.onInspectTrace,
+  });
   final ChatMessageItem message;
   final ValueChanged<String>? onOpenApp;
+  final VoidCallback? onInspectTrace;
 
   @override
   State<ChatMessageBubble> createState() => _ChatMessageBubbleState();
@@ -75,6 +81,7 @@ final class _ChatMessageBubbleState extends State<ChatMessageBubble> {
             toolName: tool.toolName,
             status: tool.status,
             outputPreview: tool.outputPreview,
+            onInspect: widget.onInspectTrace,
           ),
         if (message.cards.isNotEmpty || message.hyperlinks.isNotEmpty)
           ChatInlineCardsList(

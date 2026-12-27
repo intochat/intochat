@@ -11,6 +11,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "mic_capture.h"
 #include "win32_window.h"
 
 // A window that hosts a Flutter view, the intochat.os/host_shell MethodChannel,
@@ -119,6 +120,7 @@ class FlutterWindow : public Win32Window {
   std::unordered_map<std::string, PROCESS_INFORMATION> spawned_windows_;
   PROCESS_INFORMATION orb_process_{};
   PROCESS_INFORMATION console_process_{};
+  MicCapture mic_capture_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

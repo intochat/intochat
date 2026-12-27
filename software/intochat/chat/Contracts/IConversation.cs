@@ -42,4 +42,7 @@ public interface IConversation : INeuron, IAgentTurnSink
 
     [Shared]
     Task SetExplicitModelAsync(ModelId? explicitModel, CancellationToken ct = default);
+
+    [Shared]
+    Task RenameAsync(string title, CancellationToken ct = default);
 }

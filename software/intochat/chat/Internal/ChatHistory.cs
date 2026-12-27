@@ -149,16 +149,21 @@ internal sealed class ChatHistory(
 
     public async Task TouchThreadAsync(string threadId, string? preview, DateTimeOffset updatedAt, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(threadId) || !State.Threads.TryGetValue(threadId, out var current))
+        if (string.IsNullOrWhiteSpace(threadId))
         {
             return;
         }
 
         var trimmedPreview = string.IsNullOrWhiteSpace(preview)
-            ? current.LastPreview
+            ? null
             : preview.Length <= 80 ? preview : preview[..80];
 
-        State.Threads[threadId] = current with { LastPreview = trimmedPreview, UpdatedAt = updatedAt };
+        if (!State.Threads.TryGetValue(threadId, out var current))
+        {
+            current = CreateImplicitSummary(threadId, "New chat", updatedAt);
+        }
+
+        State.Threads[threadId] = current with { LastPreview = trimmedPreview ?? current.LastPreview, UpdatedAt = updatedAt };
         var next = State with { Revision = State.Revision + 1 };
         await Save(next, new ChatHistoryChanged(next.Revision));
     }
@@ -166,7 +171,7 @@ internal sealed class ChatHistory(
     public Task RenameThreadAsync(string threadId, string title, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        return UpdateThreadAsync(threadId, t => t with { Title = title.Trim() });
+        return UpsertThreadAsync(threadId, title.Trim(), t => t with { Title = title.Trim() });
     }
 
     public Task SetPinnedAsync(string threadId, bool pinned, CancellationToken ct = default)
@@ -244,6 +249,36 @@ internal sealed class ChatHistory(
         await Save(next, new ChatHistoryChanged(next.Revision));
         return summary;
     }
+
+    private async Task UpsertThreadAsync(string threadId, string fallbackTitle, Func<ChatThreadSummaryDto, ChatThreadSummaryDto> update)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(threadId);
+        var now = Clock.GetUtcNow();
+        var current = State.Threads.TryGetValue(threadId, out var existing)
+            ? existing
+            : CreateImplicitSummary(threadId, fallbackTitle, now);
+
+        State.Threads[threadId] = update(current) with { UpdatedAt = now };
+        var next = State with { Revision = State.Revision + 1 };
+        await Save(next, new ChatHistoryChanged(next.Revision));
+    }
+
+    private ChatThreadSummaryDto CreateImplicitSummary(string threadId, string title, DateTimeOffset now) => new(
+        Id: threadId,
+        Title: string.IsNullOrWhiteSpace(title) ? "New chat" : title.Trim(),
+        Kind: ThreadKind.DirectAssistant,
+        TrustPosture: ThreadTrustPosture.OwnerTrusted,
+        LeadAgentHandle: options.Value.DefaultAgentHandle,
+        SpecialistHandles: [],
+        Participants: [],
+        IncludeRoomOnlyIno: false,
+        Pinned: false,
+        Favourite: false,
+        Archived: false,
+        Folder: null,
+        LastPreview: null,
+        UpdatedAt: now,
+        ExplicitModel: null);
 
     private async Task UpdateThreadAsync(string threadId, Func<ChatThreadSummaryDto, ChatThreadSummaryDto> update)
     {

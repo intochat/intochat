@@ -86,7 +86,7 @@ final class ChatProviderRouterPopover extends StatelessWidget {
     ];
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 460, maxHeight: 440),
+      constraints: const BoxConstraints(maxWidth: 540, maxHeight: 460),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -110,7 +110,7 @@ final class ChatProviderRouterPopover extends StatelessWidget {
                       child: Text('IntoChat AI', style: t.type.captionStrong),
                     ),
                     IcBadge(
-                      label: intoChat.isConfigured ? 'Default' : 'Setup',
+                      label: intoChat.isConfigured ? 'Active' : 'Setup',
                       tone: intoChat.isConfigured
                           ? IcStatusTone.done
                           : IcStatusTone.thinking,

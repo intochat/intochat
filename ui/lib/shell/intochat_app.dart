@@ -231,11 +231,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       return;
     }
 
-    final shouldPopOut =
-        forcePopOut ??
-        (spec.role == WindowRole.studio ||
-            spec.role == WindowRole.inspector ||
-            spec.role == WindowRole.utility);
+    final shouldPopOut = forcePopOut ?? true;
 
     if (!kIsWeb && shouldPopOut) {
       final opened = await _windows.openWindow(

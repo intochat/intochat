@@ -275,6 +275,35 @@ final class KernelClient {
     }
   }
 
+  Future<({String text, String? error})> transcribeWavBase64(
+    String wavBase64,
+  ) async {
+    try {
+      await ensureAuthenticated();
+      final res = await _http
+          .post(
+            baseUri.resolve('/ai/transcribe'),
+            headers: {'content-type': 'application/json', ..._authHeaders()},
+            body: jsonEncode({'wavBase64': wavBase64}),
+          )
+          .timeout(const Duration(seconds: 25));
+      _captureCookies(res);
+      if (res.body.isEmpty) {
+        return (text: '', error: 'Empty transcription response (HTTP ${res.statusCode}).');
+      }
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map) {
+        return (
+          text: (decoded['text'] ?? '').toString().trim(),
+          error: decoded['error']?.toString(),
+        );
+      }
+      return (text: '', error: 'Unexpected transcription payload.');
+    } catch (e) {
+      return (text: '', error: e.toString());
+    }
+  }
+
   Future<void> dispose() async {
     await _link?.shutdown();
     if (_ownsHttp) _http.close();

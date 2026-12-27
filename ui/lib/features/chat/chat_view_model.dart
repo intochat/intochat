@@ -32,7 +32,10 @@ final class ChatViewModel extends ChangeNotifier {
   ChatTaskProgress? _streamProgress;
   ChatProviderRouterSnapshot _router = const ChatProviderRouterSnapshot();
   bool _streaming = false;
+  bool _dictating = false;
   String? _errorMessage;
+  List<String> _pendingAttachments = const [];
+  void Function(String target)? onWindowOpenRequested;
   StreamSubscription<NeuronSignal>? _watchSub;
   Timer? _pollTimer;
   bool _refreshInFlight = false;
@@ -49,6 +52,8 @@ final class ChatViewModel extends ChangeNotifier {
   ChatProviderRouterSnapshot get router => _router;
   String get selectedModelId => _router.selectedModelId;
   bool get isStreaming => _streaming || _page?.activeRunId != null;
+  bool get isDictating => _dictating;
+  List<String> get pendingAttachments => _pendingAttachments;
   String? get errorMessage => _errorMessage;
   Uri? get talkWebSocketUri => _repository.talkWebSocketUri(_activeThreadId);
 
@@ -101,6 +106,37 @@ final class ChatViewModel extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
   }
+
+  void addAttachments(List<String> paths) {
+    if (paths.isEmpty) return;
+    final next = <String>[..._pendingAttachments];
+    for (final p in paths) {
+      final clean = p.trim();
+      if (clean.isNotEmpty && !next.contains(clean)) {
+        next.add(clean);
+      }
+    }
+    _pendingAttachments = next;
+    notifyListeners();
+  }
+
+  void removeAttachment(String path) {
+    _pendingAttachments = [
+      for (final p in _pendingAttachments)
+        if (p != path) p,
+    ];
+    notifyListeners();
+  }
+
+  void setDictating(bool value) {
+    if (_dictating == value) return;
+    _dictating = value;
+    notifyListeners();
+  }
+
+  Future<({String text, String? error})> transcribeWavBase64(
+    String wavBase64,
+  ) => _repository.transcribeWavBase64(wavBase64);
 
   void _ensurePollTimer() {
     _pollTimer ??= Timer.periodic(
@@ -193,6 +229,15 @@ final class ChatViewModel extends ChangeNotifier {
       notifyListeners();
     } else if (signal.type == 'chat.conversation.changed') {
       unawaited(_refreshActivePage());
+    } else if (signal.type == 'ui.window.open-requested') {
+      final appId = (signal.payload['appId'] ?? '').toString().trim();
+      final docPath = (signal.payload['documentPath'] ?? '').toString().trim();
+      if (appId.isNotEmpty) {
+        final target = docPath.isNotEmpty
+            ? '$appId?doc=${Uri.encodeComponent(docPath)}'
+            : appId;
+        onWindowOpenRequested?.call(target);
+      }
     }
   }
 
@@ -231,13 +276,18 @@ final class ChatViewModel extends ChangeNotifier {
 
   Future<Result<void>> _sendMessage(String rawText) async {
     final text = rawText.trim();
-    if (text.isEmpty) return const Result.ok(null);
+    if (text.isEmpty && _pendingAttachments.isEmpty) return const Result.ok(null);
+    final attachments = List<String>.from(_pendingAttachments);
+    _pendingAttachments = const [];
+    final promptText = text.isNotEmpty
+        ? text
+        : 'Please inspect the attached file(s).';
     final clientId = _uuid.v4();
     final optimistic = ChatMessageItem(
       entryId: 'local-$clientId',
       role: 'user',
       authorName: 'You',
-      text: text,
+      text: promptText,
     );
     _page = ChatThreadPage(
       threadId: _activeThreadId,
@@ -252,8 +302,9 @@ final class ChatViewModel extends ChangeNotifier {
     try {
       await _repository.postMessage(
         _activeThreadId,
-        text,
+        promptText,
         clientMessageId: clientId,
+        attachmentPaths: attachments,
       );
       await _refreshActivePage();
       return const Result.ok(null);

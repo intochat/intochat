@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <commdlg.h>
 #include <flutter/standard_method_codec.h>
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "utils.h"
 #include "window_geometry_persistence.h"
 
 namespace {
@@ -376,6 +378,60 @@ void FlutterWindow::HandleHostShellCall(
 
   if (method == "getHotkeyLabel") {
     result->Success(flutter::EncodableValue(active_hotkey_label_));
+    return;
+  }
+
+  if (method == "pickFiles") {
+    std::vector<wchar_t> file_buf(32768, L'\0');
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = GetHandle();
+    ofn.lpstrFilter = L"All Files\0*.*\0Spreadsheets & Docs\0*.xlsx;*.csv;*.pdf;*.md;*.txt;*.png;*.jpg\0";
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFile = file_buf.data();
+    ofn.nMaxFile = static_cast<DWORD>(file_buf.size());
+    ofn.Flags = OFN_EXPLORER | OFN_ALLOWMULTISELECT | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    flutter::EncodableList paths;
+    if (GetOpenFileNameW(&ofn)) {
+      const wchar_t* p = file_buf.data();
+      std::wstring first(p);
+      p += first.size() + 1;
+      if (*p == L'\0') {
+        paths.push_back(flutter::EncodableValue(Utf8FromUtf16(first.c_str())));
+      } else {
+        while (*p != L'\0') {
+          std::wstring name(p);
+          std::wstring full = first + L"\\" + name;
+          paths.push_back(flutter::EncodableValue(Utf8FromUtf16(full.c_str())));
+          p += name.size() + 1;
+        }
+      }
+    }
+    result->Success(flutter::EncodableValue(paths));
+    return;
+  }
+
+  if (method == "startMicCapture") {
+    result->Success(flutter::EncodableValue(mic_capture_.Start()));
+    return;
+  }
+
+  if (method == "stopMicCapture") {
+    result->Success(flutter::EncodableValue(mic_capture_.StopAsWavBase64()));
+    return;
+  }
+
+  if (method == "openExternalUrl") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    const auto url = args ? GetStringArg(*args, "url") : std::nullopt;
+    if (!url || url->empty()) {
+      result->Success(flutter::EncodableValue(false));
+      return;
+    }
+    const auto wide_url = Utf16FromUtf8(*url);
+    auto rc = reinterpret_cast<intptr_t>(
+        ShellExecuteW(nullptr, L"open", wide_url.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+    result->Success(flutter::EncodableValue(rc > 32));
     return;
   }
 
