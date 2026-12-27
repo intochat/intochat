@@ -1,9 +1,13 @@
 using Linear.Software.Linear.Contracts;
+using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools;
 using Linear.Software.Linear.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Linear.Software.Linear;
 
@@ -46,5 +50,8 @@ public sealed class LinearSoftware : ISoftware<LinearOptions, LinearOptionsValid
             auth: SecretHeaderBinding.Header("Authorization", "connector.linear.api_key"),
             resilience: HttpResilienceProfile.Standard,
             configure: static c => c.BaseAddress = new Uri("https://api.linear.app/"));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IConnectorDescriptor, LinearConnectorDescriptor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, LinearSettingsContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, LinearToolContributor>());
     }
 }

@@ -14,3 +14,8 @@ Feature: Browser, Private Search, SSRF-Safe Reader & Durable SkyDive Co-Browsing
     Then the pending proposal remains paused until owner calls ApproveProposalAsync
     When owner triggers BargeInAsync
     Then BargeInActive becomes true and MoveCursor is ignored
+
+  Scenario: Arc BrowserScreen opens tabs, toggles Split View, and summarizes with Page Companion
+    Given "alice" boots BrowserSoftware with all external search providers failing
+    When "alice" opens "app.browser", adds a tab, and enables Split View
+    Then BrowserScreen renders both primary and split viewports and records browser tabs telemetry

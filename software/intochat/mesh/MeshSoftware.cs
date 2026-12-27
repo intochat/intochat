@@ -1,11 +1,17 @@
+using IntoChat.Invocation;
 using IntoChat.Software.Mesh.Contracts;
+using IntoChat.Software.Mesh.Internal;
 using IntoChat.Sdk.Cloud.Mesh;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Agents.Tools;
 using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Sdk.Secrets;
+using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 using IntoChat.Software.Mesh.Runtime.Mesh.Neurons;
 using IntoChat.Software;
@@ -28,11 +34,13 @@ public sealed partial class MeshSoftware : ISoftware
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         Title = "Direct Peer Transport",
-        Description = "Optional direct mTLS (:7443) peer-to-peer envelope transport and device pairing.",
+        Description = "Optional direct mTLS (:7443) peer-to-peer envelope transport, My Devices & Friends Mesh UI, and QR device pairing.",
+        Category = SoftwareCategory.App,
+        Delivery = SoftwareDeliveryKind.BuiltIn,
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(MeshSoftware),
-        NeuronTypes = [typeof(MeshDirectory)],
+        NeuronTypes = [typeof(MeshDirectory), typeof(MeshDevicesScreen)],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IMesh).Assembly,
         Provides = [new CapabilityId("mesh", 1)],
@@ -93,5 +101,10 @@ public sealed partial class MeshSoftware : ISoftware
         services.TryAddSingleton<MeshDirectEnvelopeTransport>();
         services.TryAddSingleton<IntoChat.Sdk.Identity.Relay.IDirectBrainEnvelopeTransport>(static sp => sp.GetRequiredService<MeshDirectEnvelopeTransport>());
         services.TryAddSingleton<IntoChat.Sdk.Cloud.Mesh.IMeshSettingsPort, IntoChat.Software.Mesh.Runtime.Mesh.MeshSettingsPort>();
+        RuntimeProtocol.Register(MeshDevicesScreenJsonContext.Default);
+        ScreenPackageRegistry.Register(typeof(MeshDevicesScreen), static () => MeshDevicesScreen.Bundle);
+        ScreenOperationsCatalog.RegisterScreenType(typeof(MeshDevicesScreen));
+        services.AddScreen<MeshDevicesScreen>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, MeshSettingsContributor>());
     }
 }

@@ -1,7 +1,12 @@
+using IntoChat.Invocation;
+using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Agents.Tools;
+using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Browser.Contracts;
 using System.ComponentModel.DataAnnotations;
 using IntoChat.Software.Browser.Internal;
-using IntoChat.Sdk.Connectors.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -33,6 +38,7 @@ public sealed class BrowserSoftware : ISoftware<BrowserOptions, BrowserOptionsVa
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(BrowserSoftware),
+        NeuronTypes = [typeof(WebSearch), typeof(WebReader), typeof(SkyDiveSession), typeof(BrowserScreen)],
         ContractsAssembly = typeof(ISkyDiveSession).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "Browser",
@@ -58,5 +64,10 @@ public sealed class BrowserSoftware : ISoftware<BrowserOptions, BrowserOptionsVa
         ArgumentNullException.ThrowIfNull(configuration);
         services.TryAddSingleton<IBrowserAutomationDriver, NoOpBrowserAutomationDriver>();
         services.AddEgressClient("browser.public", EgressPolicy.Public);
+        RuntimeProtocol.Register(BrowserScreenJsonContext.Default);
+        ScreenPackageRegistry.Register(typeof(BrowserScreen), static () => BrowserScreen.Bundle);
+        ScreenOperationsCatalog.RegisterScreenType(typeof(BrowserScreen));
+        services.AddScreen<BrowserScreen>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, BrowserSettingsContributor>());
     }
 }

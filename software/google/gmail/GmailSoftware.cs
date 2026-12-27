@@ -1,9 +1,13 @@
 using Google.Software.Gmail.Contracts;
+using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools;
 using Google.Software.Gmail.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Google.Software.Gmail;
 
@@ -46,5 +50,8 @@ public sealed class GmailSoftware : ISoftware<GmailOptions, GmailOptionsValidato
             auth: SecretHeaderBinding.Bearer("connector.google.gmail_token"),
             resilience: HttpResilienceProfile.Standard,
             configure: static c => c.BaseAddress = new Uri("https://gmail.googleapis.com/"));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IConnectorDescriptor, GmailConnectorDescriptor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, GmailSettingsContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, GmailToolContributor>());
     }
 }

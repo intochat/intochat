@@ -72,4 +72,16 @@ public static class IntoChatTelemetry
     public static readonly Counter<long> MemoryRecalls = Meter.CreateCounter<long>("intochat.memory.recalls");
 
     public static readonly Counter<long> MemoryForgets = Meter.CreateCounter<long>("intochat.memory.forgets");
+
+    public static readonly Counter<long> CallsActiveRooms = Meter.CreateCounter<long>("intochat.calls.active_rooms");
+
+    public static readonly Counter<long> CallsTranscriptSegments = Meter.CreateCounter<long>("intochat.calls.transcript_segments");
+
+    public static readonly Counter<long> BrowserTabsOpened = Meter.CreateCounter<long>("intochat.browser.tabs_opened");
+
+    public static readonly Counter<long> GallerySmartSearches = Meter.CreateCounter<long>("intochat.gallery.smart_searches");
+
+    public static readonly Counter<long> DevToolsHealthChecks = Meter.CreateCounter<long>("intochat.devtools.health_checks");
+
+    public static readonly Histogram<double> MeshGpuTokPerSec = Meter.CreateHistogram<double>("intochat.mesh.gpu_tok_per_sec");
 }

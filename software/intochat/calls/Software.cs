@@ -1,3 +1,8 @@
+using IntoChat.Invocation;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Agents.Tools;
+using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Calls.Contracts;
 using IntoChat.Software.Calls.Infrastructure.Voice;
 using IntoChat.Sdk.Connectors.Http;
@@ -5,6 +10,7 @@ using IntoChat.Software.Calls.Application;
 using IntoChat.Software.Calls.Infrastructure;
 using IntoChat.Software.Calls.Infrastructure.Media;
 using IntoChat.Software.Calls.Infrastructure.Wire;
+using IntoChat.Software.Calls.Internal;
 using IntoChat.Software.Calls.Presentation;
 using IntoChat.Sdk.AI.Voice;
 using Microsoft.AspNetCore.Routing;
@@ -68,6 +74,11 @@ public sealed class CallsSoftware : ISoftware
         services.TryAddSingleton<CallArchiveSync>();
         services.TryAddSingleton<StartCallHandler>();
         services.TryAddSingleton<JoinCallHandler>();
+        RuntimeProtocol.Register(CallsScreenJsonContext.Default);
+        ScreenPackageRegistry.Register(typeof(CallsScreen), static () => CallsScreen.Bundle);
+        ScreenOperationsCatalog.RegisterScreenType(typeof(CallsScreen));
+        services.AddScreen<CallsScreen>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, CallsSettingsContributor>());
     }
 
     public static void MapEndpoints(IEndpointRouteBuilder endpoints)
