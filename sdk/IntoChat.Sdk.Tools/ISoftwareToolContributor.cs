@@ -5,7 +5,8 @@ namespace IntoChat.Sdk.Tools;
 public sealed record SoftwareToolDescriptor(
     string Name,
     string Description,
-    bool RequiresApproval = false);
+    bool RequiresApproval = false,
+    string? ParametersSchemaJson = null);
 
 public interface ISoftwareToolContributor
 {

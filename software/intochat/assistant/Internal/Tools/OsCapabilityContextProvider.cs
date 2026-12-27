@@ -1,14 +1,9 @@
 using System.Text;
 using System.Text.Json;
 using IntoChat.Invocation;
-using IntoChat.Sdk.Identity.Keys;
-using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
-using IntoChat.Sdk.AI.Knowledge;
-using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Tools;
-using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
@@ -19,7 +14,8 @@ internal sealed class OsCapabilityContextProvider(
     BrainId brain,
     AgentTurnAuthority authority,
     IGrainSignalSink? signalSink,
-    IEnumerable<ISoftwareToolContributor> contributors) : AIContextProvider
+    IEnumerable<ISoftwareToolContributor> contributors,
+    NeuronId? conversationSink = null) : AIContextProvider
 {
     protected override ValueTask<AIContext> ProvideAIContextAsync(
         InvokingContext context,
@@ -32,7 +28,7 @@ internal sealed class OsCapabilityContextProvider(
 
         var tools = new List<AITool>
         {
-            new WindowOpenAIFunction(brain, signalSink),
+            new WindowOpenAIFunction(brain, signalSink, conversationSink),
         };
 
         foreach (var contributor in contributors)
@@ -46,32 +42,96 @@ internal sealed class OsCapabilityContextProvider(
         return ValueTask.FromResult(new AIContext { Tools = tools });
     }
 
-    private sealed class WindowOpenAIFunction(BrainId brain, IGrainSignalSink? signalSink) : AIFunction
+    private sealed class WindowOpenAIFunction(
+        BrainId brain,
+        IGrainSignalSink? signalSink,
+        NeuronId? conversationSink) : AIFunction
     {
+        private static readonly JsonElement Schema = JsonDocument.Parse(
+            """
+            {
+              "type": "object",
+              "properties": {
+                "appId": {
+                  "type": "string",
+                  "description": "IntoChat OS app ID (e.g. gridcraft, figcraft, settings, files, notes, tasks, devtools). Optional when documentPath is provided."
+                },
+                "documentPath": {
+                  "type": "string",
+                  "description": "Optional local or leased file path to open in the associated IntoChat app (e.g. C:\\Users\\...\\Book1.xlsx)."
+                }
+              }
+            }
+            """).RootElement.Clone();
+
         public override string Name => "window_open";
-        public override string Description => "Open a native IntoChat OS application window (e.g., gridcraft, settings, files).";
+        public override string Description => "Open a native IntoChat OS application window or open a local/leased file (such as .xlsx in GridCraft or .figcraft in FigCraft).";
+        public override JsonElement JsonSchema => Schema;
 
         protected override async ValueTask<object?> InvokeCoreAsync(
             AIFunctionArguments arguments,
             CancellationToken cancellationToken)
         {
-            var appId = arguments.TryGetValue("appId", out var a) ? a?.ToString() : null;
-            var docPath = arguments.TryGetValue("documentPath", out var d) ? d?.ToString() : null;
+            var appId = arguments.TryGetValue("appId", out var a) ? a?.ToString()?.Trim() : null;
+            var docPath = arguments.TryGetValue("documentPath", out var d) ? d?.ToString()?.Trim()
+                : arguments.TryGetValue("path", out var p) ? p?.ToString()?.Trim()
+                : null;
+
+            FileAssociation? assoc = null;
+            if (string.IsNullOrWhiteSpace(appId) && !string.IsNullOrWhiteSpace(docPath))
+            {
+                assoc = FileAssociationCatalog.Resolve(docPath);
+                appId = assoc.AppId;
+            }
+
             if (string.IsNullOrWhiteSpace(appId))
             {
-                return "Missing required parameter 'appId'.";
+                return "Missing required parameter 'appId' or 'documentPath'.";
             }
+
+            assoc ??= !string.IsNullOrWhiteSpace(docPath) ? FileAssociationCatalog.Resolve(docPath) : null;
+            var signal = new WindowOpenRequested(appId, docPath, PopOut: true);
 
             if (signalSink is not null)
             {
                 await signalSink.PublishAsync(
                     new NeuronId(brain, IAiAsk.TypeName, "ino"),
-                    new WindowOpenRequested(appId.Trim(), docPath, PopOut: true),
+                    signal,
                     ephemeral: true,
                     cancellationToken);
+
+                if (conversationSink is { } convTarget)
+                {
+                    await signalSink.PublishAsync(
+                        convTarget,
+                        signal,
+                        ephemeral: true,
+                        cancellationToken);
+                }
             }
 
-            return $"Opened window '{appId.Trim()}'.";
+            using var ms = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(ms))
+            {
+                writer.WriteStartObject();
+                writer.WriteString("kind", "window_open");
+                writer.WriteString("appId", appId);
+                if (!string.IsNullOrWhiteSpace(docPath))
+                {
+                    writer.WriteString("documentPath", docPath);
+                    writer.WriteString("path", docPath);
+                    writer.WriteString("fileName", Path.GetFileName(docPath));
+                }
+
+                if (assoc is not null)
+                {
+                    writer.WriteString("brandAsset", assoc.IconAsset);
+                }
+
+                writer.WriteEndObject();
+            }
+
+            return Encoding.UTF8.GetString(ms.ToArray());
         }
     }
 
@@ -80,8 +140,14 @@ internal sealed class OsCapabilityContextProvider(
         ISoftwareToolContributor contributor,
         SoftwareToolDescriptor descriptor) : AIFunction
     {
+        private static readonly JsonElement DefaultSchema =
+            JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement.Clone();
+
+        private readonly JsonElement _schema = ParseSchema(descriptor.ParametersSchemaJson);
+
         public override string Name => descriptor.Name;
         public override string Description => descriptor.Description;
+        public override JsonElement JsonSchema => _schema;
 
         protected override async ValueTask<object?> InvokeCoreAsync(
             AIFunctionArguments arguments,
@@ -109,6 +175,24 @@ internal sealed class OsCapabilityContextProvider(
 
             using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(ms.ToArray()));
             return await contributor.InvokeAsync(brain, descriptor.Name, doc.RootElement, cancellationToken);
+        }
+
+        private static JsonElement ParseSchema(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return DefaultSchema;
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                return doc.RootElement.Clone();
+            }
+            catch (JsonException)
+            {
+                return DefaultSchema;
+            }
         }
     }
 }

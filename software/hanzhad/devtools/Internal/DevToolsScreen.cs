@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Hanzhad.Software.DevTools.Contracts;
@@ -49,15 +50,15 @@ internal sealed class DevToolsScreen(
 {
     private static readonly DevStackServiceDescriptor[] CanonicalStack =
     [
-        new("orleans", "Microsoft Orleans", "assets/icons/brands/orleans.png", "Healthy · Silo Active (SQLite WAL)", "http://127.0.0.1:8080/orleans", true, "/orleans"),
-        new("aspire", ".NET Aspire Dashboard", "assets/icons/brands/aspire.png", "Healthy · OTLP Traces & Metrics", "http://127.0.0.1:18888", true, "/aspire"),
-        new("devui", "Agent DevUI", "assets/icons/brands/devui.png", "Healthy · DigitalBrain Inspector", "http://127.0.0.1:5000/devui", true, "/devui"),
-        new("passenger", "Zaneris Passenger IDE", "assets/icons/brands/dotnet.png", "Healthy · Roslyn Semantic Index", "mcp://passenger/workspace", true, "/devtools/passenger"),
-        new("postgres", "PostgreSQL 17", "assets/icons/brands/postgresql.png", "Ready · Optional Production Store", "postgresql://localhost:5432/intochat", true, "/devtools/postgres"),
-        new("qdrant", "Qdrant Vector", "assets/icons/brands/qdrant.png", "Healthy · 384-D Pointer Index", "http://127.0.0.1:6333/dashboard", true, "/devtools/qdrant"),
-        new("relatedb", "RelateDB Graph", "assets/icons/brands/relatedb.png", "Healthy · Cypher 25 Embedded", "relatedb://embedded/cypher25", true, "/devtools/relatedb"),
-        new("clickhouse", "ClickHouse OLAP", "assets/icons/brands/clickhouse.png", "Ready · Analytical Telemetry", "http://127.0.0.1:8123/play", true, "/devtools/clickhouse"),
-        new("docker", "Docker DevContainers", "assets/icons/brands/docker.png", "Healthy · Warm Confined Pool", "unix:///var/run/docker.sock", true, "/devtools/docker"),
+        new("orleans", "Microsoft Orleans", "assets/icons/brands/orleans.png", "Silo Active (127.0.0.1:11111)", "http://127.0.0.1:5310/health", true, "http://127.0.0.1:5310/health"),
+        new("aspire", ".NET Aspire Dashboard", "assets/icons/brands/aspire.png", "Offline · Run 'dotnet intochat.cs aspire'", "http://127.0.0.1:18888", true, "http://127.0.0.1:18888"),
+        new("devui", "Agent DevUI", "assets/icons/brands/devui.png", "Healthy · Live at :5310/devui", "http://127.0.0.1:5310/devui", true, "http://127.0.0.1:5310/devui"),
+        new("passenger", "Zaneris Passenger IDE", "assets/icons/brands/dotnet.png", "Healthy · Roslyn Semantic Index", "mcp://passenger/workspace", true, "http://127.0.0.1:5310/devui"),
+        new("postgres", "PostgreSQL 17", "assets/icons/brands/postgresql.png", "Optional · Local SQLite Active", "postgresql://localhost:5432/intochat", true, "http://127.0.0.1:5310/devui"),
+        new("qdrant", "Qdrant Vector", "assets/icons/brands/qdrant.png", "Optional · Embedded Pointer Index", "http://127.0.0.1:6333/dashboard", true, "http://127.0.0.1:6333/dashboard"),
+        new("relatedb", "RelateDB Graph", "assets/icons/brands/relatedb.png", "Healthy · Cypher 25 Embedded", "relatedb://embedded/cypher25", true, "http://127.0.0.1:5310/devui"),
+        new("clickhouse", "ClickHouse OLAP", "assets/icons/brands/clickhouse.png", "Optional · Analytical Telemetry", "http://127.0.0.1:8123/play", true, "http://127.0.0.1:8123/play"),
+        new("docker", "Docker DevContainers", "assets/icons/brands/docker.png", "Optional · Zero-Docker Local Mode", "unix:///var/run/docker.sock", true, "http://127.0.0.1:5310/devui"),
     ];
 
     private DevStackServiceDescriptor[] _services = CanonicalStack;
@@ -96,7 +97,43 @@ internal sealed class DevToolsScreen(
             }
         }
 
+        var aspireUp = await IsPortOpenAsync(18888, ct);
+        if (byId.TryGetValue("aspire", out var aspire))
+        {
+            byId["aspire"] = aspire with
+            {
+                StatusSummary = aspireUp
+                    ? "Healthy · OTLP Dashboard Live (:18888)"
+                    : "Offline · Run 'dotnet intochat.cs aspire'",
+            };
+        }
+
+        var postgresUp = await IsPortOpenAsync(5432, ct);
+        if (byId.TryGetValue("postgres", out var pg))
+        {
+            byId["postgres"] = pg with
+            {
+                StatusSummary = postgresUp ? "Healthy · PostgreSQL Live (:5432)" : "Optional · Local SQLite Active",
+            };
+        }
+
         _services = [.. byId.Values];
+    }
+
+    private static async Task<bool> IsPortOpenAsync(int port, CancellationToken ct)
+    {
+        try
+        {
+            using var client = new TcpClient();
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(200));
+            await client.ConnectAsync("127.0.0.1", port, timeoutCts.Token);
+            return true;
+        }
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+        {
+            return false;
+        }
     }
 
     protected override View Render(DevToolsScreenState s)

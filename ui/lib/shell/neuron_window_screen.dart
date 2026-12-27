@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
@@ -132,7 +131,7 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
         : '${_normApp[0].toUpperCase()}${_normApp.substring(1)}';
 
     final body = _buildBody(t);
-    final showInnerHeader = kIsWeb || widget.onClose != null;
+    final showInnerHeader = widget.showHeader;
 
     return ColoredBox(
       color: t.colors.canvas,

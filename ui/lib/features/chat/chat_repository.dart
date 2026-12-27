@@ -15,7 +15,9 @@ abstract interface class ChatRepository {
     String threadId,
     String text, {
     String? clientMessageId,
+    List<String> attachmentPaths = const [],
   });
+  Future<({String text, String? error})> transcribeWavBase64(String wavBase64);
   Future<void> stopActiveTurn(String threadId);
   Future<void> answerCard(
     String threadId,
@@ -146,6 +148,7 @@ final class BrainChatRepository implements ChatRepository {
     String threadId,
     String text, {
     String? clientMessageId,
+    List<String> attachmentPaths = const [],
   }) async {
     await _client.ensureAuthenticated();
     await _client.neurons.call(
@@ -157,11 +160,17 @@ final class BrainChatRepository implements ChatRepository {
         {
           'text': text,
           'clientMessageId': ?clientMessageId,
+          if (attachmentPaths.isNotEmpty) 'attachmentPaths': attachmentPaths,
           'triggerAssistant': true,
         },
       ],
     );
   }
+
+  @override
+  Future<({String text, String? error})> transcribeWavBase64(
+    String wavBase64,
+  ) => _client.transcribeWavBase64(wavBase64);
 
   @override
   Future<void> stopActiveTurn(String threadId) async {
@@ -235,6 +244,7 @@ final class BrainChatRepository implements ChatRepository {
         WatchSourceSpec(conversationContract, threadId, const [
           'chat.turn.streamed',
           'chat.conversation.changed',
+          'ui.window.open-requested',
         ]),
       ]);
 }

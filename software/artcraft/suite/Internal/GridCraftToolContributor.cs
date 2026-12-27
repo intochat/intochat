@@ -22,11 +22,13 @@ internal sealed class GridCraftToolContributor(
         new SoftwareToolDescriptor(
             Name: ToolName,
             Description: "Load a CSV file, apply spreadsheet formulas, save an OpenXML .xlsx workbook to disk, and open it in GridCraft.",
-            RequiresApproval: false),
+            RequiresApproval: false,
+            ParametersSchemaJson: """{"type":"object","properties":{"csvPath":{"type":"string","description":"Source CSV file path"},"xlsxPath":{"type":"string","description":"Destination .xlsx file path"},"cells":{"type":"object","description":"Map of cell address (e.g. B13) to value or formula (e.g. =SUM(B2:B12))"}},"required":["csvPath","xlsxPath"]}"""),
         new SoftwareToolDescriptor(
             Name: OpenAndRecalculateToolName,
             Description: "Open an existing .xlsx or .csv workbook from a leased folder or path in GridCraft, apply cell formulas (e.g., =SUM(B2:B12)), and save atomically back to disk.",
-            RequiresApproval: false),
+            RequiresApproval: false,
+            ParametersSchemaJson: """{"type":"object","properties":{"workbookPath":{"type":"string","description":"Full or leased path to the .xlsx or .csv workbook"},"cells":{"type":"object","description":"Optional map of cell address (e.g. B13) to value or formula"}},"required":["workbookPath"]}"""),
     ];
 
     public async Task<string> InvokeAsync(

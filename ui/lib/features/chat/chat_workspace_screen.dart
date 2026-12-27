@@ -1,17 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:naked_ui/naked_ui.dart';
 
 import 'package:intochat_os_flutter_shell/controls.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/features/chat/cards/prompt_dock.dart';
+import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_composer_bar.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_inspector_drawer.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_message_bubble.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_provider_router_popover.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_sidebar.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_view_model.dart';
-import 'package:intochat_os_flutter_shell/features/chat/chat_voice_call_sheet.dart';
 
 final class ChatWorkspaceScreen extends StatefulWidget {
   const ChatWorkspaceScreen({
@@ -22,6 +22,7 @@ final class ChatWorkspaceScreen extends StatefulWidget {
     required this.onToggleTheme,
     this.onToggleCompanion,
     this.onOpenConsole,
+    this.windowService,
     this.userName = 'Owner',
   });
 
@@ -31,6 +32,7 @@ final class ChatWorkspaceScreen extends StatefulWidget {
   final VoidCallback onToggleTheme;
   final VoidCallback? onToggleCompanion;
   final VoidCallback? onOpenConsole;
+  final DesktopWindowService? windowService;
   final String userName;
 
   @override
@@ -39,13 +41,45 @@ final class ChatWorkspaceScreen extends StatefulWidget {
 
 final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
   final TextEditingController _composer = TextEditingController();
+  late final DesktopWindowService _windows =
+      widget.windowService ?? DesktopWindowService();
   bool _routingMenuOpen = false;
   bool _voiceCallOpen = false;
+  bool _inspectorOpen = false;
 
   @override
   void initState() {
     super.initState();
+    widget.viewModel.onWindowOpenRequested = widget.onOpenApp;
     unawaited(widget.viewModel.loadHistory.execute());
+  }
+
+  Future<void> _pickAttachments() async {
+    final files = await _windows.pickFiles();
+    if (files.isNotEmpty) {
+      widget.viewModel.addAttachments(files);
+    }
+  }
+
+  Future<void> _toggleDictation() async {
+    final vm = widget.viewModel;
+    if (!vm.isDictating) {
+      final started = await _windows.startMicCapture();
+      if (started) {
+        vm.setDictating(true);
+      } else {
+        setState(() => _voiceCallOpen = !_voiceCallOpen);
+      }
+      return;
+    }
+    vm.setDictating(false);
+    final wav = await _windows.stopMicCapture();
+    if (wav.isEmpty) return;
+    final res = await vm.transcribeWavBase64(wav);
+    if (res.text.isNotEmpty && mounted) {
+      final prev = _composer.text.trim();
+      _composer.text = prev.isEmpty ? res.text : '$prev ${res.text}';
+    }
   }
 
   @override
@@ -56,7 +90,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
 
   void _submit() {
     final text = _composer.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty && widget.viewModel.pendingAttachments.isEmpty) return;
     _composer.clear();
     unawaited(widget.viewModel.sendMessage.execute(text));
   }
@@ -89,7 +123,18 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                     _buildHeader(t, vm),
                     if (vm.errorMessage != null) _buildErrorBanner(t, vm),
                     Expanded(child: _buildTimeline(t, vm)),
-                    _buildComposer(t, vm),
+                    ChatComposerBar(
+                      vm: vm,
+                      controller: _composer,
+                      voiceCallOpen: _voiceCallOpen,
+                      onToggleRoutingMenu: () =>
+                          setState(() => _routingMenuOpen = !_routingMenuOpen),
+                      onPickAttachments: () => unawaited(_pickAttachments()),
+                      onToggleDictation: () => unawaited(_toggleDictation()),
+                      onSubmit: _submit,
+                      onEndVoiceCall: () =>
+                          setState(() => _voiceCallOpen = false),
+                    ),
                   ],
                 ),
                 if (_routingMenuOpen)
@@ -166,6 +211,14 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                     onOpenConsole: widget.onOpenConsole,
                   ),
                   Expanded(child: chatSheet),
+                  if (_inspectorOpen && constraints.maxWidth >= 980)
+                    ChatInspectorDrawer(
+                      messages: vm.messages,
+                      streamTools: vm.streamTools,
+                      streamThinking: vm.streamThinking,
+                      onOpenApp: widget.onOpenApp,
+                      onClose: () => setState(() => _inspectorOpen = false),
+                    ),
                 ],
               ),
             );
@@ -197,6 +250,16 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
               overflow: TextOverflow.ellipsis,
               style: t.type.h3,
             ),
+          ),
+          IcButton(
+            semanticsId: 'chat/btn:trace-inspector',
+            label: 'Trace',
+            icon: 'terminal',
+            tone: _inspectorOpen
+                ? IcButtonTone.primary
+                : IcButtonTone.ghost,
+            size: IcControlSize.sm,
+            onPressed: () => setState(() => _inspectorOpen = !_inspectorOpen),
           ),
           IcButton(
             semanticsId: 'chat/btn:call-ino',
@@ -274,7 +337,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
               ),
               Text('What do you need?', style: t.type.display),
               Text(
-                'Powered by IntoChat Inference — ask anything, attach files, or call Ino.',
+                'Powered by IntoChat Inference â€” ask anything, attach files, or call Ino.',
                 textAlign: TextAlign.center,
                 style: t.type.bodyMuted,
               ),
@@ -283,201 +346,42 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
         ),
       );
     }
-    return ListView(
-      padding: EdgeInsets.symmetric(
-        horizontal: t.space.p24,
-        vertical: t.space.p20,
-      ),
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: t.space.p16,
-              children: [
-                for (final msg in vm.messages)
-                  ChatMessageBubble(message: msg, onOpenApp: widget.onOpenApp),
-                if (vm.isStreaming)
-                  ChatStreamingTurnView(
-                    thinking: vm.streamThinking,
-                    tools: vm.streamTools,
-                    text: vm.streamText,
-                    progress: vm.activeProgress,
-                  ),
-              ],
+    return SelectableRegion(
+      selectionControls: emptyTextSelectionControls,
+      child: ListView(
+        padding: EdgeInsets.symmetric(
+          horizontal: t.space.p24,
+          vertical: t.space.p20,
+        ),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: t.space.p16,
+                children: [
+                  for (final msg in vm.messages)
+                    ChatMessageBubble(
+                      message: msg,
+                      onOpenApp: widget.onOpenApp,
+                      onInspectTrace: () =>
+                          setState(() => _inspectorOpen = true),
+                    ),
+                  if (vm.isStreaming)
+                    ChatStreamingTurnView(
+                      thinking: vm.streamThinking,
+                      tools: vm.streamTools,
+                      text: vm.streamText,
+                      progress: vm.activeProgress,
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _buildComposer(IcThemeData t, ChatViewModel vm) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      t.space.p20,
-      t.space.p8,
-      t.space.p20,
-      t.space.p16,
-    ),
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          spacing: t.space.p8,
-          children: [
-            if (_voiceCallOpen)
-              ChatVoiceCallSheet(
-                talkUri: vm.talkWebSocketUri,
-                isAssistantSpeaking: vm.isStreaming,
-                lastReplyPreview: vm.streamText.isNotEmpty
-                    ? vm.streamText
-                    : vm.messages.reversed
-                              .where((m) => m.role == 'assistant')
-                              .firstOrNull
-                              ?.text ??
-                          '',
-                onSendUtterance: (utterance) =>
-                    unawaited(vm.sendMessage.execute(utterance)),
-                onInterrupt: () => unawaited(vm.stopTurn()),
-                onEndCall: () => setState(() => _voiceCallOpen = false),
-              ),
-            if (vm.pendingApprovalCard case final pending?)
-              IcPromptDock(
-                title: pending.title,
-                summary: 'Needs your approval · Press 1–2 or Esc',
-                options: const [
-                  DockPromptOption(
-                    id: 'approve',
-                    label: 'Allow once',
-                    isPrimary: true,
-                  ),
-                  DockPromptOption(id: 'deny', label: 'Deny'),
-                ],
-                onSelect: (opt) => unawaited(
-                  vm.answerApproval(pending.cardId, opt.id == 'approve'),
-                ),
-                onChatAboutThis: () =>
-                    unawaited(vm.answerApproval(pending.cardId, false)),
-              ),
-            Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: t.space.p12,
-                vertical: t.space.p8,
-              ),
-              decoration: BoxDecoration(
-                color: t.colors.vellumPill,
-                borderRadius: BorderRadius.circular(t.radii.cardV81),
-                border: Border.all(color: t.colors.borderStrong),
-                boxShadow: t.elevation.md,
-              ),
-              child: LayoutBuilder(
-                builder: (_, compBox) {
-                  final compactComposer =
-                      compBox.maxWidth.isFinite && compBox.maxWidth < 380;
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    spacing: t.space.p8,
-                    children: [
-                      if (compactComposer)
-                        NakedButton(
-                          semanticLabel: 'chat/btn:auto-routing',
-                          onPressed: () => setState(
-                            () => _routingMenuOpen = !_routingMenuOpen,
-                          ),
-                          builder: (_, _, _) => Container(
-                            width: 30,
-                            height: 30,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: t.colors.surfaceInk,
-                              borderRadius: BorderRadius.circular(
-                                t.radii.controlV81,
-                              ),
-                            ),
-                            child: IcBrandIcon(
-                              assetId: vm.activeProviderBrandAsset,
-                              size: 16,
-                            ),
-                          ),
-                        )
-                      else
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 6,
-                          children: [
-                            Container(
-                              width: 30,
-                              height: 30,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: t.colors.surfaceInk,
-                                borderRadius: BorderRadius.circular(
-                                  t.radii.controlV81,
-                                ),
-                              ),
-                              child: IcBrandIcon(
-                                assetId: vm.activeProviderBrandAsset,
-                                size: 16,
-                              ),
-                            ),
-                            IcButton(
-                              semanticsId: 'chat/btn:auto-routing',
-                              label: vm.activeModelLabel,
-                              tone: IcButtonTone.ghost,
-                              size: IcControlSize.sm,
-                              onPressed: () => setState(
-                                () => _routingMenuOpen = !_routingMenuOpen,
-                              ),
-                            ),
-                          ],
-                        ),
-                      Expanded(
-                        child: IcTextBox(
-                          semanticsId: 'chat/textbox:prompt',
-                          controller: _composer,
-                          placeholder: 'Ask IntoChat anything…',
-                          onSubmitted: (_) => _submit(),
-                        ),
-                      ),
-                      IcIconButton(
-                        semanticsId: 'chat/btn:voice-mode',
-                        icon: _voiceCallOpen ? 'phone-off' : 'mic',
-                        tooltip: _voiceCallOpen
-                            ? 'End voice call'
-                            : 'Talk to Ino (Voice Mode)',
-                        size: 32,
-                        onPressed: () =>
-                            setState(() => _voiceCallOpen = !_voiceCallOpen),
-                      ),
-                      if (vm.isStreaming)
-                        IcButton(
-                          semanticsId: 'chat/btn:stop',
-                          label: 'Stop',
-                          icon: 'square',
-                          tone: IcButtonTone.danger,
-                          size: IcControlSize.sm,
-                          onPressed: () => unawaited(vm.stopTurn()),
-                        )
-                      else
-                        IcButton(
-                          semanticsId: 'chat/btn:send',
-                          label: compactComposer ? '' : 'Send',
-                          icon: 'send',
-                          tone: IcButtonTone.primary,
-                          size: IcControlSize.sm,
-                          onPressed: _submit,
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }

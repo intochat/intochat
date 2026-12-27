@@ -242,4 +242,56 @@ final class DesktopWindowService {
       return;
     }
   }
+
+  Future<List<String>> pickFiles() async {
+    if (kIsWeb) return const [];
+    try {
+      final raw = await _channel.invokeMethod<List<Object?>>('pickFiles');
+      if (raw == null) return const [];
+      return [
+        for (final item in raw)
+          if (item is String && item.trim().isNotEmpty) item.trim(),
+      ];
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<bool> startMicCapture() async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('startMicCapture') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<String> stopMicCapture() async {
+    if (kIsWeb) return '';
+    try {
+      return await _channel.invokeMethod<String>('stopMicCapture') ?? '';
+    } on MissingPluginException {
+      return '';
+    } on PlatformException {
+      return '';
+    }
+  }
+
+  Future<bool> openExternalUrl(String url) async {
+    if (kIsWeb || url.trim().isEmpty) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openExternalUrl', {
+            'url': url.trim(),
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
 }
