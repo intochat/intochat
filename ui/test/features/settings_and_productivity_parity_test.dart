@@ -16,8 +16,8 @@ void main() {
         await tester.pumpWidget(
           IcRootApp(
             themeOverride: theme,
-            home: IcNavigationView(
-              items: const [
+            home: const IcNavigationView(
+              items: [
                 NavItemUiModel(id: 'ai', label: 'AI & Providers', icon: 'sparkles', selected: true),
                 NavItemUiModel(id: 'vault', label: 'API Keys & Vault', icon: 'key-round'),
                 NavItemUiModel(id: 'danger', label: 'Danger Zone', icon: 'triangle-alert', danger: true),
@@ -25,7 +25,7 @@ void main() {
               content: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 12,
-                children: const [
+                children: [
                   IcExpander(
                     title: 'Bring Your Own Providers (Optional)',
                     subtitle: 'OpenAI, Anthropic, Gemini, OpenRouter, Ollama',

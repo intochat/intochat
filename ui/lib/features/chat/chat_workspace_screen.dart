@@ -376,7 +376,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
               child: LayoutBuilder(
                 builder: (_, compBox) {
                   final compactComposer =
-                      compBox.maxWidth.isFinite && compBox.maxWidth < 460;
+                      compBox.maxWidth.isFinite && compBox.maxWidth < 380;
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     spacing: t.space.p8,
