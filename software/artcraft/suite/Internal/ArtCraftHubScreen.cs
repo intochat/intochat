@@ -70,13 +70,7 @@ internal sealed class ArtCraftHubScreen(
         "solidcraft", "sculta",
     ];
 
-    private static readonly ArtCraftRecentFileRecord[] DefaultRecentFiles =
-    [
-        new("recent:ui-kit", "IntoChat OS UI Kit.figcraft", @"E:\intochat\design\IntoChat OS UI Kit.figcraft", "figcraft", "FigCraft", "Saved via craft-web-host"),
-        new("recent:book1", "Book1.xlsx", @"C:\Users\Owner\Downloads\Book1.xlsx", "gridcraft", "GridCraft", "Synced · Formula live"),
-        new("recent:vision", "Product_Vision_2027.docx", @"E:\intochat\RND\Product_Vision_2027.docx", "wordcraft", "WordCraft", "Saved 1h ago"),
-        new("recent:deck", "Investor_Deck.deckcraft", @"E:\intochat\design\Investor_Deck.deckcraft", "deckcraft", "DeckCraft", "Synced · Mesh"),
-    ];
+    private static readonly ArtCraftRecentFileRecord[] DefaultRecentFiles = [];
 
     static ArtCraftHubScreen()
     {
@@ -97,10 +91,6 @@ internal sealed class ArtCraftHubScreen(
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
         await base.OnActivateAsync(cancellationToken);
-        if (State.RecentFiles is not { Length: > 0 })
-        {
-            await Show(State with { RecentFiles = DefaultRecentFiles });
-        }
     }
 
     protected override View Render(ArtCraftHubState s)

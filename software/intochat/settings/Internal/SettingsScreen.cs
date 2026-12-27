@@ -82,19 +82,14 @@ internal sealed class SettingsScreen(
     private static readonly (string Id, string Label, string Icon, bool Danger)[] Sections =
     [
         ("general", "General", "settings", false),
-        ("appearance", "Appearance", "palette", false),
-        ("desktop", "Desktop & Mascots", "sparkles", false),
-        ("ai", "AI Models", "cpu", false),
-        ("vault", "API Keys & Vault", "key-round", false),
-        ("apps", "Apps & Access", "layout-grid", false),
+        ("ai", "AI & Providers", "sparkles", false),
+        ("appearance", "Appearance & Desktop", "palette", false),
+        ("voice", "Voice & Calls", "mic", false),
+        ("files", "Storage & Studios", "folder", false),
         ("connections", "Connections & MCP", "link-2", false),
-        ("artcraft", "ArtCraft Studios", "pen-tool", false),
-        ("files", "Files & Custody", "folder", false),
-        ("voice", "Voice & Transcripts", "mic", false),
-        ("people", "People & Friends", "user-plus", false),
-        ("notifications", "Notifications", "bell", false),
-        ("keyboard", "Keyboard (Ctrl + /)", "keyboard", false),
-        ("danger", "Danger Zone", "triangle-alert", true),
+        ("vault", "API Keys & Vault", "key-round", false),
+        ("keyboard", "Shortcuts & Alerts", "keyboard", false),
+        ("danger", "Data & Danger Zone", "triangle-alert", true),
     ];
 
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<SettingsScreen>(
@@ -400,19 +395,14 @@ internal sealed class SettingsScreen(
 
     private static string NormalizePane(string? raw) => (raw ?? string.Empty).Trim().ToLowerInvariant() switch
     {
-        "appearance" or "theme" or "style" => "appearance",
-        "desktop" or "companion" or "mascot" or "orb" => "desktop",
+        "appearance" or "theme" or "style" or "desktop" or "companion" or "mascot" or "orb" => "appearance",
         "ai" or "models" or "routing" or "providers" => "ai",
-        "vault" or "secrets" or "keys" or "api-keys" => "vault",
-        "apps" or "access" or "permissions" => "apps",
-        "connections" or "connectors" or "mcp" => "connections",
-        "artcraft" or "studios" => "artcraft",
-        "files" or "custody" or "storage" => "files",
-        "voice" or "transcripts" or "audio" => "voice",
-        "people" or "friends" or "invites" => "people",
-        "notifications" or "alerts" => "notifications",
-        "keyboard" or "shortcuts" or "hotkeys" => "keyboard",
-        "danger" or "danger-zone" => "danger",
+        "vault" or "secrets" or "keys" or "api-keys" or "apps" or "access" or "permissions" => "vault",
+        "connections" or "connectors" or "mcp" or "people" or "friends" or "invites" => "connections",
+        "files" or "custody" or "storage" or "artcraft" or "studios" => "files",
+        "voice" or "transcripts" or "audio" or "calls" => "voice",
+        "keyboard" or "shortcuts" or "hotkeys" or "notifications" or "alerts" => "keyboard",
+        "danger" or "danger-zone" or "data" => "danger",
         _ => "general",
     };
 }

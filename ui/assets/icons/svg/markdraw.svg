@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+  <title>icon_markdraw</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M34 6 L94 6 C109.464 6 122 18.536 122 34 L122 94 C122 109.464 109.464 122 94 122 L34 122 C18.536 122 6 109.464 6 94 L6 34 C6 18.536 18.536 6 34 6 Z" fill="#f7f4ee" stroke="#dfd9cd" stroke-width="3" stroke-miterlimit="10"/>
+    <path d="M32 94 C44 40 84 40 96 94" fill="none" stroke="#17140f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="64" cy="52" r="10" fill="#1f5eff"/>
+    <path d="M28 86 L36 86 C38.209 86 40 87.791 40 90 L40 98 C40 100.209 38.209 102 36 102 L28 102 C25.791 102 24 100.209 24 98 L24 90 C24 87.791 25.791 86 28 86 Z" fill="#17140f"/>
+    <path d="M92 86 L100 86 C102.209 86 104 87.791 104 90 L104 98 C104 100.209 102.209 102 100 102 L92 102 C89.791 102 88 100.209 88 98 L88 90 C88 87.791 89.791 86 92 86 Z" fill="#17140f"/>
+  </g>
+</svg>

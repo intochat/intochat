@@ -4,55 +4,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../design/ic_app_tile.dart';
 import '../design/ic_icon.dart';
 import '../design/ic_palette.dart';
 import '../design/ic_theme.dart';
 import '../neuron_ui/ui_v5_app_nodes.dart';
+import 'ic_brand_icon.dart';
 import 'ic_button.dart';
 import 'ic_status.dart';
 
-final class IcBrandIcon extends StatelessWidget {
-  const IcBrandIcon({
-    super.key,
-    required this.assetId,
-    this.size = 24,
-    this.isAppTile = false,
-  });
-
-  final String assetId;
-  final double size;
-  final bool isAppTile;
-
-  static String resolveAssetPath(String raw, {required bool isAppTile}) {
-    final trimmed = raw.trim();
-    if (trimmed.startsWith('assets/')) return trimmed;
-    final slug = trimmed.toLowerCase();
-    return isAppTile
-        ? 'assets/icons/apps/$slug.png'
-        : 'assets/icons/brands/$slug.png';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
-    final path = resolveAssetPath(assetId, isAppTile: isAppTile);
-    if (isAppTile) {
-      return IcAppTile(brandAsset: path, icon: assetId, size: size);
-    }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(size * 0.2),
-      child: Image.asset(
-        path,
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-        errorBuilder: (_, _, _) =>
-            IcIcon(name: assetId, size: size * 0.75, color: t.colors.accent),
-      ),
-    );
-  }
-}
+export 'ic_brand_icon.dart';
 
 final class IcHyperlinkPill extends StatelessWidget {
   const IcHyperlinkPill({

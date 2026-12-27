@@ -109,11 +109,7 @@ internal sealed class CallsScreen(
     [PersistentState("calls-screen-v5", "brain-state")] IPersistentState<CallsScreenState> state)
     : Screen<CallsScreenState>(state), ICallsScreen
 {
-    private static readonly CallScreenTranscriptEntry[] DefaultTranscript =
-    [
-        new("Alex Chen", "UI v5 vector CallDock looks super crisp across Win32 and Web.", "09:41"),
-        new("Ino", "Indexed 2 action items into Brain Memory with verbatim citations.", "09:42"),
-    ];
+    private static readonly CallScreenTranscriptEntry[] DefaultTranscript = [];
 
     static CallsScreen()
     {
@@ -163,24 +159,6 @@ internal sealed class CallsScreen(
                             Ui.HStack(Space.Xs, new BrandIcon("brand:calls-ino", "assets/icons/mascots/ino.png", Size: 24), new Badge("Voice Companion", "info")),
                             new Heading("Ino", Level: 3),
                             new Text(s.LiveTranscriptionEnabled ? "Listening & grounding to Brain Memory" : "Standby")),
-                    ]),
-                new Panel(
-                    "tile:alex",
-                    [
-                        Ui.VStack(
-                            Space.Xs,
-                            new Badge("Design", "neutral"),
-                            new Heading("Alex Chen", Level: 3),
-                            new Text("Connected · Direct mTLS 18 ms")),
-                    ]),
-                new Panel(
-                    "tile:maya",
-                    [
-                        Ui.VStack(
-                            Space.Xs,
-                            new Badge("Kernel", "neutral"),
-                            new Heading("Maya Patel", Level: 3),
-                            new Text(s.ScreenSharing ? "Viewing your shared screen" : "Connected · Direct mTLS 22 ms")),
                     ]),
             ],
             Gap: 12);

@@ -57,6 +57,13 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
 
         services.TryAddSingleton(TimeProvider.System);
 
+        services.AddSoftwareHttpClient<IntoChatInferenceHttpClient>(
+            PackageId,
+            EgressPolicy.LoopbackAllowed,
+            SecretHeaderBinding.Bearer("provider.intochat.api_key"),
+            resilience: HttpResilienceProfile.Streaming,
+            configure: static c => c.BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/openai/"));
+
         services.AddSoftwareHttpClient<OpenRouterHttpClient>(
             PackageId,
             EgressPolicy.FixedHosts("openrouter.ai"),

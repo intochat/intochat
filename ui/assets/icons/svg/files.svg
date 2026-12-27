@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+  <title>icon_files</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M34 6 L94 6 C109.464 6 122 18.536 122 34 L122 94 C122 109.464 109.464 122 94 122 L34 122 C18.536 122 6 109.464 6 94 L6 34 C6 18.536 18.536 6 34 6 Z" fill="#f7f4ee" stroke="#dfd9cd" stroke-width="3" stroke-miterlimit="10"/>
+    <polygon points="26,38 54,38 64,48 102,48 102,92 26,92" fill="none" stroke="#17140f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M41 60 L71 60 C73.761 60 76 62.239 76 65 L76 65 C76 67.761 73.761 70 71 70 L41 70 C38.239 70 36 67.761 36 65 L36 65 C36 62.239 38.239 60 41 60 Z" fill="#1f5eff"/>
+  </g>
+</svg>

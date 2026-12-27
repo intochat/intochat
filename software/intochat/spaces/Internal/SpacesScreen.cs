@@ -80,10 +80,8 @@ internal sealed class SpacesScreen(
 
     private static readonly SpaceChatMessage[] DefaultMessages =
     [
-        new("msg-1", "#design-v5", "Maya · Design", "Uploaded the UI v5 56-node token parity checklist for Slice 08."),
-        new("msg-2", "#design-v5", SharedRoomAgentPolicy.DefaultRoomDisplayName, "Scoped to #design-v5 (SharedRoomOnly). Ready to summarize room threads without accessing private brains.", IsRoomAssistant: true),
-        new("msg-3", "#general", "Alex · Systems", "SQLite WAL durability tests are green across all software packages."),
-        new("msg-4", "#architecture", "Owner", "Zero peer-software ProjectReferences enforced by Architecture ratchets."),
+        new("msg-1", "#design-v5", SharedRoomAgentPolicy.DefaultRoomDisplayName, "Scoped to #design-v5 (SharedRoomOnly). Mention @Ino to summarize room threads without accessing private brains.", IsRoomAssistant: true),
+        new("msg-2", "#general", SharedRoomAgentPolicy.DefaultRoomDisplayName, "Welcome to IntoChat Core. Invite teammates with a signed 24-hour E2EE link.", IsRoomAssistant: true),
     ];
 
     static SpacesScreen()
@@ -191,11 +189,9 @@ internal sealed class SpacesScreen(
                 Ui.VStack(
                     UiSpace.Xs,
                     new Badge("Owner · Online", "success"),
-                    new Badge($"{SharedRoomAgentPolicy.DefaultRoomDisplayName} · SharedRoomOnly", "info"),
-                    new Badge("Maya · Design", "neutral"),
-                    new Badge("Alex · Systems", "neutral")),
+                    new Badge($"{SharedRoomAgentPolicy.DefaultRoomDisplayName} · SharedRoomOnly", "info")),
             ],
-            Title: "ONLINE — 4");
+            Title: "ONLINE — 2");
 
         var centerAndRoster = Ui.SplitPane(
             leading: Ui.VStack(UiSpace.Sm, [.. feedNodes]),

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+  <title>icon_chat</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M34 6 L94 6 C109.464 6 122 18.536 122 34 L122 94 C122 109.464 109.464 122 94 122 L34 122 C18.536 122 6 109.464 6 94 L6 34 C6 18.536 18.536 6 34 6 Z" fill="#17140f"/>
+    <path d="M42 34 L76 34 C83.732 34 90 40.268 90 48 L90 66 C90 73.732 83.732 80 76 80 L42 80 C34.268 80 28 73.732 28 66 L28 48 C28 40.268 34.268 34 42 34 Z" fill="none" stroke="#f7f4ee" stroke-width="7" stroke-miterlimit="10"/>
+    <polyline points="38,80 30,96 52,80" fill="#f7f4ee" stroke="#f7f4ee" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="90" cy="86" r="12" fill="#1f5eff"/>
+  </g>
+</svg>

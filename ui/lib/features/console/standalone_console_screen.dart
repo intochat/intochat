@@ -8,21 +8,9 @@ import '../../core/kit/ic_button.dart';
 import '../../core/kit/ic_setting_row.dart';
 import '../../core/kit/ic_status.dart';
 import '../../core/kit/ic_text_box.dart';
+import 'console_catalog.dart';
 
-@immutable
-final class ConsoleQuickAction {
-  const ConsoleQuickAction({
-    required this.id,
-    required this.label,
-    required this.group,
-    required this.icon,
-    required this.brandAsset,
-    required this.command,
-    this.shortcut = 'Enter',
-  });
-
-  final String id, label, group, icon, brandAsset, command, shortcut;
-}
+export 'console_catalog.dart';
 
 final class StandaloneConsoleScreen extends StatefulWidget {
   const StandaloneConsoleScreen({
@@ -41,106 +29,6 @@ final class StandaloneConsoleScreen extends StatefulWidget {
 
 final class _StandaloneConsoleScreenState
     extends State<StandaloneConsoleScreen> {
-  static const _quickActions = [
-    ConsoleQuickAction(
-      id: 'profile',
-      label: 'Owner Profile & 2FA',
-      group: 'Profile',
-      icon: 'user',
-      brandAsset: 'assets/icons/apps/profile.png',
-      command: '/open settings',
-    ),
-    ConsoleQuickAction(
-      id: 'settings',
-      label: 'Open Settings',
-      group: 'Setting',
-      icon: 'settings',
-      brandAsset: 'assets/icons/apps/settings.png',
-      command: '/open settings',
-      shortcut: 'Ctrl+,',
-    ),
-    ConsoleQuickAction(
-      id: 'gridcraft',
-      label: 'GridCraft — Book1.xlsx',
-      group: 'Recent File',
-      icon: 'table',
-      brandAsset: 'assets/brands/artcraft/gridcraft.png',
-      command: '/open gridcraft',
-    ),
-    ConsoleQuickAction(
-      id: 'devtools',
-      label: 'DevTools · Aspire & Orleans',
-      group: 'App',
-      icon: 'code-xml',
-      brandAsset: 'assets/icons/apps/devtools.png',
-      command: '/open devtools',
-    ),
-    ConsoleQuickAction(
-      id: 'new-chat',
-      label: 'New Chat',
-      group: 'Commands',
-      icon: 'messages-square',
-      brandAsset: 'assets/icons/apps/chat.png',
-      command: '/new',
-    ),
-    ConsoleQuickAction(
-      id: 'marketplace',
-      label: 'Open Marketplace',
-      group: 'App',
-      icon: 'store',
-      brandAsset: 'assets/icons/apps/marketplace.png',
-      command: '/open marketplace',
-    ),
-    ConsoleQuickAction(
-      id: 'files',
-      label: 'Open Files',
-      group: 'App',
-      icon: 'folder',
-      brandAsset: 'assets/icons/apps/files.png',
-      command: '/open files',
-    ),
-    ConsoleQuickAction(
-      id: 'figcraft',
-      label: 'Open FigCraft',
-      group: 'Studio',
-      icon: 'layers',
-      brandAsset: 'assets/brands/artcraft/figcraft.png',
-      command: '/open figcraft',
-    ),
-    ConsoleQuickAction(
-      id: 'effectcraft',
-      label: 'Open EffectCraft',
-      group: 'Studio',
-      icon: 'sparkles',
-      brandAsset: 'assets/brands/artcraft/effectcraft.png',
-      command: '/open effectcraft',
-    ),
-    ConsoleQuickAction(
-      id: 'calls',
-      label: 'Open Calls',
-      group: 'App',
-      icon: 'phone',
-      brandAsset: 'assets/icons/apps/calls.png',
-      command: '/open calls',
-    ),
-    ConsoleQuickAction(
-      id: 'toggle-theme',
-      label: 'Dark Mode',
-      group: 'Setting · Appearance',
-      icon: 'moon',
-      brandAsset: 'assets/icons/apps/settings.png',
-      command: '/toggle theme',
-    ),
-    ConsoleQuickAction(
-      id: 'toggle-orb',
-      label: 'Show / Hide Floating Companion',
-      group: 'Quick Toggles',
-      icon: 'sparkles',
-      brandAsset: 'assets/icons/apps/companion.png',
-      command: '/toggle companion',
-    ),
-  ];
-
   final TextEditingController _controller = TextEditingController();
   String _query = '';
   int _selectedIndex = 0;
@@ -153,13 +41,14 @@ final class _StandaloneConsoleScreenState
 
   List<ConsoleQuickAction> get _filtered {
     final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return _quickActions;
-    return _quickActions
+    if (q.isEmpty) return kConsoleQuickActions;
+    return kConsoleQuickActions
         .where(
           (a) =>
               a.label.toLowerCase().contains(q) ||
               a.command.toLowerCase().contains(q) ||
-              a.group.toLowerCase().contains(q),
+              a.group.toLowerCase().contains(q) ||
+              a.keywords.toLowerCase().contains(q),
         )
         .toList();
   }
@@ -223,7 +112,7 @@ final class _StandaloneConsoleScreenState
                   spacing: t.space.p10,
                   children: [
                     const IcAppTile(
-                      brandAsset: 'assets/icons/apps/command_center.png',
+                      brandAsset: 'assets/icons/svg/command_center.svg',
                       icon: 'terminal',
                       size: 24,
                     ),
@@ -243,7 +132,7 @@ final class _StandaloneConsoleScreenState
                   autofocus: true,
                   kind: IcTextBoxKind.search,
                   placeholder:
-                      'Search apps, files, settings, or ask Assistant…',
+                      'Search all apps, studios, settings, or ask Assistant…',
                   onChanged: (v) => setState(() {
                     _query = v;
                     _selectedIndex = 0;
@@ -311,7 +200,7 @@ final class _StandaloneConsoleScreenState
         spacing: t.space.p10,
         children: [
           const IcAppTile(
-            brandAsset: 'assets/icons/apps/chat.png',
+            brandAsset: 'assets/icons/svg/chat.svg',
             icon: 'messages-square',
             size: 28,
           ),

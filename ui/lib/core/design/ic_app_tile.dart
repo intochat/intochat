@@ -26,15 +26,19 @@ final class IcAppTile extends StatelessWidget {
     final bg = accentColor ?? t.colors.recessed;
 
     Widget content;
-    final asset = brandAsset?.trim();
+    final rawAsset = brandAsset?.trim();
+    final asset = rawAsset != null && rawAsset.isNotEmpty
+        ? _preferSvg(rawAsset)
+        : null;
     if (asset != null && asset.isNotEmpty) {
       if (asset.endsWith('.svg')) {
         content = Padding(
-          padding: EdgeInsets.all(size * 0.18),
+          padding: EdgeInsets.all(size * 0.16),
           child: SvgPicture.asset(
             asset,
-            width: size * 0.64,
-            height: size * 0.64,
+            width: size * 0.68,
+            height: size * 0.68,
+            fit: BoxFit.contain,
           ),
         );
       } else {
@@ -65,5 +69,22 @@ final class IcAppTile extends StatelessWidget {
       ),
       child: content,
     );
+  }
+
+  static String _preferSvg(String raw) {
+    if (raw.endsWith('.svg') ||
+        raw.contains('assets/brands/artcraft/') ||
+        raw.contains('assets/icons/mascots/')) {
+      return raw;
+    }
+    if (raw.startsWith('assets/icons/apps/') && raw.endsWith('.png')) {
+      final leaf = raw.substring('assets/icons/apps/'.length, raw.length - 4);
+      return 'assets/icons/svg/$leaf.svg';
+    }
+    if (raw.startsWith('assets/icons/brands/') && raw.endsWith('.png')) {
+      final leaf = raw.substring('assets/icons/brands/'.length, raw.length - 4);
+      return 'assets/icons/svg/$leaf.svg';
+    }
+    return raw;
   }
 }

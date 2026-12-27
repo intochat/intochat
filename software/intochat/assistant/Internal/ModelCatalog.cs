@@ -25,8 +25,7 @@ internal sealed class ModelCatalog(
     [PersistentState("model-catalog", "brain-state")] IPersistentState<ModelCatalogState> state,
     TimeProvider clock,
     ISecretStatus? secretStatus = null,
-    IOptions<AssistantOptions>? options = null,
-    LocalLlamaCppRuntime? localLlama = null)
+    IOptions<AssistantOptions>? options = null)
     : Neuron<ModelCatalogState>(state), IAiModels
 {
     private sealed record ProviderTemplate(
@@ -39,34 +38,36 @@ internal sealed class ModelCatalog(
 
     private static readonly ProviderTemplate[] Templates =
     [
-        new("openrouter", "OpenRouter", "assets/icons/brands/openrouter.png", false, "provider.openrouter.api_key",
+        new("intochat", "IntoChat", "assets/icons/svg/intochat.svg", false, "provider.intochat.api_key",
+        [
+            new("intochat/auto", "IntoChat Auto", "Automatic fast & deep routing"),
+            new("intochat/spark", "IntoChat Spark", "Fast everyday chat & voice"),
+            new("intochat/deep", "IntoChat Deep", "Deep reasoning, coding & tools"),
+        ]),
+        new("openrouter", "OpenRouter", "assets/icons/svg/openrouter.svg", false, "provider.openrouter.api_key",
         [
             new("openrouter/auto", "OpenRouter Auto", "Multi-provider smart failover"),
             new("anthropic/claude-sonnet-4.5", "Claude Sonnet 4.5 (OpenRouter)", "Balanced reasoning & code"),
         ]),
-        new("google", "Google Gemini", "assets/icons/brands/google.png", false, "provider.google.api_key",
+        new("openai", "OpenAI", "assets/icons/svg/openai.svg", false, "provider.openai.api_key",
         [
-            new("gemini-2.5-pro", "Gemini Pro · High Reasoning", "Fast · Multimodal · Active"),
-            new("gemini-2.5-flash", "Gemini Flash · Balanced", "Low latency · Everyday"),
+            new("gpt-4.1", "GPT-4.1", "General reasoning & tools"),
+            new("gpt-4.1-mini", "GPT-4.1 Mini", "Fast everyday replies"),
         ]),
-        new("openai", "OpenAI", "assets/icons/brands/openai.png", false, "provider.openai.api_key",
-        [
-            new("gpt-4.1", "GPT-4.1 · Flagship", "General reasoning & tools"),
-            new("gpt-4.1-mini", "GPT-4.1 Mini · Fast", "High speed · Everyday"),
-        ]),
-        new("anthropic", "Anthropic", "assets/icons/brands/anthropic.png", false, "provider.anthropic.api_key",
+        new("anthropic", "Anthropic", "assets/icons/svg/anthropic.svg", false, "provider.anthropic.api_key",
         [
             new("claude-sonnet-4-6", "Claude Sonnet 4.6", "Coding & synthesis"),
             new("claude-opus-4-6", "Claude Opus 4.6", "Deep architecture & planning"),
         ]),
-        new("ollama", "Ollama Local", "assets/icons/brands/ollama.png", true, "provider.ollama.endpoint",
+        new("google", "Google Gemini", "assets/icons/svg/google.svg", false, "provider.google.api_key",
         [
-            new("ollama/qwen2.5-coder", "Ollama Local · qwen2.5-coder", "Local RTX GPU · Private", IsLocal: true),
-            new("ollama/llama3.2", "Ollama Local · llama3.2", "Local · Fast", IsLocal: true),
+            new("gemini-2.5-pro", "Gemini 2.5 Pro", "High reasoning & multimodal"),
+            new("gemini-2.5-flash", "Gemini 2.5 Flash", "Low latency · Everyday"),
         ]),
-        new("foundry", "Local AI Foundry", "assets/icons/brands/foundry.png", true, "provider.foundry.endpoint",
+        new("ollama", "Ollama Local", "assets/icons/svg/ollama.svg", true, "provider.ollama.endpoint",
         [
-            new("llamacpp/local", "Windows AI Foundry · Phi-4 NPU", "Local NPU · Private", IsLocal: true),
+            new("ollama/qwen2.5-coder", "Ollama · qwen2.5-coder", "Local GPU · Private", IsLocal: true),
+            new("ollama/llama3.2", "Ollama · llama3.2", "Local · Fast", IsLocal: true),
         ]),
     ];
 
@@ -109,7 +110,8 @@ internal sealed class ModelCatalog(
         }
 
         var ordered = statuses
-            .OrderByDescending(static p => p.IsConfigured)
+            .OrderByDescending(static p => string.Equals(p.ProviderId, "intochat", StringComparison.OrdinalIgnoreCase) && p.IsConfigured)
+            .ThenByDescending(static p => p.IsConfigured)
             .ToArray();
 
         var selected = string.IsNullOrWhiteSpace(State.SelectedRouterModelId) ? "auto" : State.SelectedRouterModelId;
@@ -140,12 +142,33 @@ internal sealed class ModelCatalog(
             return overridden;
         }
 
-        if (string.Equals(tpl.Id, "ollama", StringComparison.OrdinalIgnoreCase) && options?.Value.OllamaEndpoint is not null)
+        if (string.Equals(tpl.Id, "intochat", StringComparison.OrdinalIgnoreCase))
         {
-            return true;
+            if (options?.Value.IntoChatEndpoint is not null)
+            {
+                return true;
+            }
+
+            if (secretStatus is not null)
+            {
+                try
+                {
+                    if (await secretStatus.IsConfiguredAsync(Id.Brain, "provider.intochat.api_key", ct)
+                        || await secretStatus.IsConfiguredAsync(Id.Brain, "provider.google.api_key", ct))
+                    {
+                        return true;
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+            }
+
+            return false;
         }
 
-        if (string.Equals(tpl.Id, "foundry", StringComparison.OrdinalIgnoreCase) && localLlama is { HasLocalAssets: true })
+        if (string.Equals(tpl.Id, "ollama", StringComparison.OrdinalIgnoreCase) && options?.Value.OllamaEndpoint is not null)
         {
             return true;
         }

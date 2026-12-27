@@ -20,6 +20,7 @@ final class IcSelect extends StatefulWidget {
     required this.onChanged,
     this.selectedId,
     this.enabled = true,
+    this.showLabel = true,
     this.semanticsId,
   });
 
@@ -28,6 +29,7 @@ final class IcSelect extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final String? selectedId;
   final bool enabled;
+  final bool showLabel;
   final String? semanticsId;
 
   @override
@@ -158,17 +160,10 @@ final class _IcSelectState extends State<IcSelect> {
       enabled: active,
       label: widget.label,
       value: selected?.label ?? widget.selectedId ?? '',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: t.space.p6,
-        children: [
-          if (widget.label.isNotEmpty)
-            Text(
-              widget.label,
-              style: t.type.caption.copyWith(color: t.colors.ink),
-            ),
-          CompositedTransformTarget(
+      child: LayoutBuilder(
+        builder: (_, constraints) {
+          final bounded = constraints.maxWidth.isFinite;
+          final field = CompositedTransformTarget(
             link: _link,
             child: NakedButton(
               enabled: active,
@@ -187,6 +182,7 @@ final class _IcSelectState extends State<IcSelect> {
                   ),
                 ),
                 child: Row(
+                  mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
                   children: [
                     Expanded(
                       child: Text(
@@ -205,8 +201,34 @@ final class _IcSelectState extends State<IcSelect> {
                 ),
               ),
             ),
-          ),
-        ],
+          );
+
+          final col = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: bounded
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.start,
+            spacing: t.space.p6,
+            children: [
+              if (widget.showLabel && widget.label.isNotEmpty)
+                Text(
+                  widget.label,
+                  style: t.type.caption.copyWith(color: t.colors.ink),
+                ),
+              bounded
+                  ? field
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: 180,
+                        maxWidth: 248,
+                      ),
+                      child: field,
+                    ),
+            ],
+          );
+
+          return col;
+        },
       ),
     );
   }

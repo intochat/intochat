@@ -76,13 +76,32 @@ internal sealed class MeshDevicesScreen(
     [PersistentState("mesh-devices-screen-v5", "brain-state")] IPersistentState<MeshDevicesScreenState> state)
     : Screen<MeshDevicesScreenState>(state), IMeshDevicesScreen
 {
-    private static readonly MeshUiDevice[] DefaultDevices =
-    [
-        new("dev-workstation", "Workstation · RTX 4090", "This Device · 1.4 TB CAS · 96.4 tok/s", "Online · LAN"),
-        new("dev-macbook", "MacBook Pro · M4 Max", "46.1 tok/s · 2 TB NVMe Backup", "Online · mTLS 1.3"),
-        new("friend-alex", "Alex Chen · Studio Node", "Trusted SPKI · Shared Space Backup", "Friend · Verified", IsFriend: true),
-        new("friend-maya", "Maya Patel · Edge Relay", "Trusted SPKI · Shared GPU Pool", "Friend · Verified", IsFriend: true),
-    ];
+    private static MeshUiDevice[] BuildLocalDevices()
+    {
+        var machine = Environment.MachineName;
+        var cores = Environment.ProcessorCount;
+        var os = System.Runtime.InteropServices.RuntimeInformation.OSDescription;
+        return
+        [
+            new("dev-this-machine", $"{machine} (This Device)", $"{os} · {cores} logical cores", "Online · Local"),
+        ];
+    }
+
+    private static string ReadFreeDiskSummary()
+    {
+        try
+        {
+            var root = Path.GetPathRoot(AppContext.BaseDirectory);
+            if (!string.IsNullOrWhiteSpace(root))
+            {
+                var drive = new DriveInfo(root);
+                var freeGb = drive.AvailableFreeSpace / (1024.0 * 1024.0 * 1024.0);
+                return $"{freeGb.ToString("F0", CultureInfo.InvariantCulture)} GB Free";
+            }
+        }
+        catch (IOException) { }
+        return "Local CAS Ready";
+    }
 
     static MeshDevicesScreen()
     {
@@ -102,16 +121,16 @@ internal sealed class MeshDevicesScreen(
 
     protected override View Render(MeshDevicesScreenState s)
     {
-        var allDevices = s.Devices is { Length: > 0 } stored ? stored : DefaultDevices;
+        var allDevices = s.Devices is { Length: > 0 } stored ? stored : BuildLocalDevices();
         var myDevices = allDevices.Where(static d => !d.IsFriend).ToArray();
         var friends = allDevices.Where(static d => d.IsFriend).ToArray();
 
         var kpiRow = new Grid(
             3,
             [
-                new MetricCard("metric:mesh-storage", "Free & Backup Storage", "1.4 TB Free", Delta: "3-Way CAS", DeltaTone: "success", Icon: "hard-drive"),
-                new MetricCard("metric:mesh-gpu", "Shared GPU Inference", $"{s.GpuTokPerSec.ToString("F1", CultureInfo.InvariantCulture)} tok/s", Delta: s.ShareLocalGpu ? "Active" : "Paused", DeltaTone: s.ShareLocalGpu ? "success" : "neutral", Icon: "cpu"),
-                new MetricCard("metric:mesh-peers", "Devices & Friends", $"{myDevices.Length} Devices · {friends.Length} Friends", Icon: "monitor-smartphone"),
+                new MetricCard("metric:mesh-storage", "Free Local Storage", ReadFreeDiskSummary(), Delta: "CAS Ready", DeltaTone: "success", Icon: "hard-drive"),
+                new MetricCard("metric:mesh-gpu", "Shared GPU Inference", s.ShareLocalGpu ? "Enabled" : "Paused", Delta: s.ShareLocalGpu ? "Active" : "Paused", DeltaTone: s.ShareLocalGpu ? "success" : "neutral", Icon: "cpu"),
+                new MetricCard("metric:mesh-peers", "Devices & Friends", $"{myDevices.Length} Device(s) · {friends.Length} Friend(s)", Icon: "monitor-smartphone"),
             ],
             Gap: 12);
 
@@ -235,7 +254,7 @@ internal sealed class MeshDevicesScreen(
     {
         var name = string.IsNullOrWhiteSpace(msg.Name) ? State.DraftDeviceName.Trim() : msg.Name.Trim();
         if (string.IsNullOrWhiteSpace(name)) { name = "Paired Device"; }
-        var existing = State.Devices is { Length: > 0 } stored ? stored : DefaultDevices;
+        var existing = State.Devices is { Length: > 0 } stored ? stored : BuildLocalDevices();
         var next = existing
             .Append(new MeshUiDevice($"dev-{existing.Length + 1}", name, "Pinned SPKI · mTLS 1.3 · 512 GB CAS", "Online · Paired"))
             .ToArray();

@@ -8,11 +8,13 @@ import '../../core/kit/ic_button.dart';
 import '../../core/kit/ic_lottie.dart';
 import '../../core/kit/ic_status.dart';
 import '../../core/kit/ic_text_box.dart';
+import '../../core/kit/ic_v5_cards.dart';
 import 'cards/prompt_dock.dart';
 import 'chat_message_bubble.dart';
 import 'chat_provider_router_popover.dart';
 import 'chat_sidebar.dart';
 import 'chat_view_model.dart';
+import 'chat_voice_call_sheet.dart';
 
 final class ChatWorkspaceScreen extends StatefulWidget {
   const ChatWorkspaceScreen({
@@ -41,6 +43,7 @@ final class ChatWorkspaceScreen extends StatefulWidget {
 final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
   final TextEditingController _composer = TextEditingController();
   bool _routingMenuOpen = false;
+  bool _voiceCallOpen = false;
 
   @override
   void initState() {
@@ -79,6 +82,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
               activeThreadId: vm.activeThreadId,
               userName: widget.userName,
               onSelectThread: (id) => unawaited(vm.selectThread(id)),
+              onDeleteThread: (id) => unawaited(vm.deleteThread(id)),
               onNewChat: () => unawaited(vm.createNewChat.execute()),
               onOpenApp: widget.onOpenApp,
               onOpenSettings: widget.onOpenSettings,
@@ -128,44 +132,43 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
     );
   }
 
-  Widget _buildHeader(IcThemeData t, ChatViewModel vm) => Container(
-    height: 52,
-    padding: EdgeInsets.symmetric(horizontal: t.space.p20),
-    decoration: BoxDecoration(
-      border: Border(bottom: BorderSide(color: t.colors.border)),
-    ),
-    child: Row(
-      spacing: t.space.p10,
-      children: [
-        Expanded(
-          child: Text(
-            vm.page?.title ?? 'Ino',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: t.type.h3,
+  Widget _buildHeader(IcThemeData t, ChatViewModel vm) {
+    final rawTitle = vm.page?.title.trim() ?? '';
+    final headerTitle =
+        vm.messages.isEmpty || rawTitle.isEmpty || rawTitle == 'New chat'
+        ? 'IntoChat'
+        : rawTitle;
+    return Container(
+      height: 52,
+      padding: EdgeInsets.symmetric(horizontal: t.space.p20),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: t.colors.border)),
+      ),
+      child: Row(
+        spacing: t.space.p10,
+        children: [
+          Expanded(
+            child: Text(
+              headerTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t.type.h3,
+            ),
           ),
-        ),
-        const IcBadge(
-          label: 'Private · Local',
-          tone: IcStatusTone.done,
-          icon: 'shield',
-        ),
-        if (widget.onOpenConsole != null)
-          IcIconButton(
-            icon: 'search',
-            tooltip: 'Open Console (Ctrl+K)',
-            size: 30,
-            onPressed: widget.onOpenConsole,
+          IcButton(
+            semanticsId: 'chat/btn:call-ino',
+            label: _voiceCallOpen ? 'In Voice Call' : 'Call Ino',
+            icon: _voiceCallOpen ? 'phone-off' : 'phone',
+            tone: _voiceCallOpen
+                ? IcButtonTone.primary
+                : IcButtonTone.secondary,
+            size: IcControlSize.sm,
+            onPressed: () => setState(() => _voiceCallOpen = !_voiceCallOpen),
           ),
-        IcIconButton(
-          icon: 'sliders',
-          tooltip: 'Settings (Ctrl+,)',
-          size: 30,
-          onPressed: () => widget.onOpenSettings(null),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
   Widget _buildErrorBanner(IcThemeData t, ChatViewModel vm) => Container(
     padding: EdgeInsets.symmetric(
@@ -228,7 +231,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
               ),
               Text('What do you need?', style: t.type.display),
               Text(
-                'Automatic smart routing is active across local & cloud models.',
+                'Powered by IntoChat Inference — ask anything, attach files, or call Ino.',
                 textAlign: TextAlign.center,
                 style: t.type.bodyMuted,
               ),
@@ -282,6 +285,22 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
           crossAxisAlignment: CrossAxisAlignment.end,
           spacing: t.space.p8,
           children: [
+            if (_voiceCallOpen)
+              ChatVoiceCallSheet(
+                talkUri: vm.talkWebSocketUri,
+                isAssistantSpeaking: vm.isStreaming,
+                lastReplyPreview: vm.streamText.isNotEmpty
+                    ? vm.streamText
+                    : vm.messages.reversed
+                              .where((m) => m.role == 'assistant')
+                              .firstOrNull
+                              ?.text ??
+                          '',
+                onSendUtterance: (utterance) =>
+                    unawaited(vm.sendMessage.execute(utterance)),
+                onInterrupt: () => unawaited(vm.stopTurn()),
+                onEndCall: () => setState(() => _voiceCallOpen = false),
+              ),
             if (vm.pendingApprovalCard case final pending?)
               IcPromptDock(
                 title: pending.title,
@@ -322,16 +341,34 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                       onSubmitted: (_) => _submit(),
                     ),
                   ),
-                  IcButton(
-                    semanticsId: 'chat/btn:auto-routing',
-                    label: vm.selectedModelId.toLowerCase() == 'auto'
-                        ? 'Auto · IntoChat'
-                        : vm.selectedModelId,
-                    icon: 'sparkles',
-                    tone: IcButtonTone.ghost,
-                    size: IcControlSize.sm,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      IcBrandIcon(
+                        assetId: vm.activeProviderBrandAsset,
+                        size: 16,
+                      ),
+                      IcButton(
+                        semanticsId: 'chat/btn:auto-routing',
+                        label: vm.activeModelLabel,
+                        tone: IcButtonTone.ghost,
+                        size: IcControlSize.sm,
+                        onPressed: () => setState(
+                          () => _routingMenuOpen = !_routingMenuOpen,
+                        ),
+                      ),
+                    ],
+                  ),
+                  IcIconButton(
+                    semanticsId: 'chat/btn:voice-mode',
+                    icon: _voiceCallOpen ? 'phone-off' : 'mic',
+                    tooltip: _voiceCallOpen
+                        ? 'End voice call'
+                        : 'Talk to Ino (Voice Mode)',
+                    size: 32,
                     onPressed: () =>
-                        setState(() => _routingMenuOpen = !_routingMenuOpen),
+                        setState(() => _voiceCallOpen = !_voiceCallOpen),
                   ),
                   if (vm.isStreaming)
                     IcButton(
