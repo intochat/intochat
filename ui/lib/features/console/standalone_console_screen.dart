@@ -2,11 +2,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../core/design/ic_icon.dart';
+import '../../core/design/ic_app_tile.dart';
 import '../../core/design/ic_theme.dart';
 import '../../core/kit/ic_button.dart';
-import '../../core/kit/ic_lottie.dart';
 import '../../core/kit/ic_setting_row.dart';
+import '../../core/kit/ic_status.dart';
 import '../../core/kit/ic_text_box.dart';
 
 @immutable
@@ -16,14 +16,12 @@ final class ConsoleQuickAction {
     required this.label,
     required this.group,
     required this.icon,
+    required this.brandAsset,
     required this.command,
+    this.shortcut = 'Enter',
   });
 
-  final String id;
-  final String label;
-  final String group;
-  final String icon;
-  final String command;
+  final String id, label, group, icon, brandAsset, command, shortcut;
 }
 
 final class StandaloneConsoleScreen extends StatefulWidget {
@@ -45,59 +43,92 @@ final class _StandaloneConsoleScreenState
     extends State<StandaloneConsoleScreen> {
   static const _quickActions = [
     ConsoleQuickAction(
+      id: 'profile',
+      label: 'Owner Profile & 2FA',
+      group: 'Profile',
+      icon: 'user',
+      brandAsset: 'assets/icons/apps/profile.png',
+      command: '/open settings',
+    ),
+    ConsoleQuickAction(
+      id: 'settings',
+      label: 'Open Settings',
+      group: 'Setting',
+      icon: 'settings',
+      brandAsset: 'assets/icons/apps/settings.png',
+      command: '/open settings',
+      shortcut: 'Ctrl+,',
+    ),
+    ConsoleQuickAction(
+      id: 'gridcraft',
+      label: 'GridCraft — Book1.xlsx',
+      group: 'Recent File',
+      icon: 'table',
+      brandAsset: 'assets/brands/artcraft/gridcraft.png',
+      command: '/open gridcraft',
+    ),
+    ConsoleQuickAction(
+      id: 'devtools',
+      label: 'DevTools · Aspire & Orleans',
+      group: 'App',
+      icon: 'code-xml',
+      brandAsset: 'assets/icons/apps/devtools.png',
+      command: '/open devtools',
+    ),
+    ConsoleQuickAction(
       id: 'new-chat',
-      label: 'New Chat with Ino',
+      label: 'New Chat',
       group: 'Commands',
       icon: 'messages-square',
+      brandAsset: 'assets/icons/apps/chat.png',
       command: '/new',
     ),
     ConsoleQuickAction(
       id: 'marketplace',
       label: 'Open Marketplace',
-      group: 'Apps & Studios',
+      group: 'App',
       icon: 'store',
+      brandAsset: 'assets/icons/apps/marketplace.png',
       command: '/open marketplace',
     ),
     ConsoleQuickAction(
-      id: 'gridcraft',
-      label: 'Open GridCraft (WASM)',
-      group: 'Apps & Studios',
-      icon: 'table',
-      command: '/open gridcraft',
+      id: 'files',
+      label: 'Open Files',
+      group: 'App',
+      icon: 'folder',
+      brandAsset: 'assets/icons/apps/files.png',
+      command: '/open files',
     ),
     ConsoleQuickAction(
       id: 'figcraft',
-      label: 'Open FigCraft (WASM)',
-      group: 'Apps & Studios',
+      label: 'Open FigCraft',
+      group: 'Studio',
       icon: 'layers',
+      brandAsset: 'assets/brands/artcraft/figcraft.png',
       command: '/open figcraft',
     ),
     ConsoleQuickAction(
       id: 'effectcraft',
-      label: 'Open EffectCraft (WASM)',
-      group: 'Apps & Studios',
+      label: 'Open EffectCraft',
+      group: 'Studio',
       icon: 'sparkles',
+      brandAsset: 'assets/brands/artcraft/effectcraft.png',
       command: '/open effectcraft',
-    ),
-    ConsoleQuickAction(
-      id: 'settings',
-      label: 'Open Settings',
-      group: 'Apps & Studios',
-      icon: 'sliders',
-      command: '/open settings',
     ),
     ConsoleQuickAction(
       id: 'calls',
       label: 'Open Calls',
-      group: 'Apps & Studios',
+      group: 'App',
       icon: 'phone',
+      brandAsset: 'assets/icons/apps/calls.png',
       command: '/open calls',
     ),
     ConsoleQuickAction(
       id: 'toggle-theme',
-      label: 'Toggle Light / Dark Theme',
-      group: 'Quick Toggles',
-      icon: 'sun',
+      label: 'Dark Mode',
+      group: 'Setting · Appearance',
+      icon: 'moon',
+      brandAsset: 'assets/icons/apps/settings.png',
       command: '/toggle theme',
     ),
     ConsoleQuickAction(
@@ -105,6 +136,7 @@ final class _StandaloneConsoleScreenState
       label: 'Show / Hide Floating Companion',
       group: 'Quick Toggles',
       icon: 'sparkles',
+      brandAsset: 'assets/icons/apps/companion.png',
       command: '/toggle companion',
     ),
   ];
@@ -147,6 +179,7 @@ final class _StandaloneConsoleScreenState
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     final items = _filtered;
+    final trimmedQuery = _query.trim();
     final clampedIndex = items.isEmpty
         ? 0
         : _selectedIndex.clamp(0, items.length - 1);
@@ -189,12 +222,13 @@ final class _StandaloneConsoleScreenState
                 Row(
                   spacing: t.space.p10,
                   children: [
-                    const IcLottie(
-                      asset: 'assets/lottie/mascots/ino/ino_idle.json',
-                      width: 24,
-                      height: 24,
+                    const IcAppTile(
+                      brandAsset: 'assets/icons/apps/command_center.png',
+                      icon: 'terminal',
+                      size: 24,
                     ),
-                    Expanded(child: Text('IntoChat Console', style: t.type.h3)),
+                    Expanded(child: Text('Command Center', style: t.type.h3)),
+                    const IcKeyCap(label: 'Ctrl + /'),
                     IcIconButton(
                       icon: 'x',
                       tooltip: 'Close (Esc)',
@@ -204,12 +238,12 @@ final class _StandaloneConsoleScreenState
                   ],
                 ),
                 IcTextBox(
-                  semanticsId: 'console/textbox:command',
+                  semanticsId: 'console/textbox:query',
                   controller: _controller,
                   autofocus: true,
                   kind: IcTextBoxKind.search,
                   placeholder:
-                      'Ask Ino, launch GridCraft/FigCraft, or toggle settings…',
+                      'Search apps, files, settings, or ask Assistant…',
                   onChanged: (v) => setState(() {
                     _query = v;
                     _selectedIndex = 0;
@@ -227,42 +261,11 @@ final class _StandaloneConsoleScreenState
                 Expanded(
                   child: ListView(
                     children: [
-                      for (var i = 0; i < items.length; i++)
-                        NakedButton(
-                          onPressed: () => _submit(items[i].command),
-                          builder: (_, state, _) => Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: t.space.p10,
-                              vertical: t.space.p8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: i == clampedIndex || state.isHovered
-                                  ? t.colors.recessed
-                                  : const Color(0x00000000),
-                              borderRadius: BorderRadius.circular(
-                                t.radii.button,
-                              ),
-                            ),
-                            child: Row(
-                              spacing: t.space.p10,
-                              children: [
-                                IcIcon(
-                                  name: items[i].icon,
-                                  size: 15,
-                                  color: t.colors.accent,
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    items[i].label,
-                                    style: t.type.controlLabel,
-                                  ),
-                                ),
-                                Text(items[i].group, style: t.type.caption),
-                                Text(items[i].command, style: t.type.codeSmall),
-                              ],
-                            ),
-                          ),
-                        ),
+                      if (items.isEmpty && trimmedQuery.isNotEmpty)
+                        _buildAskAssistantRow(t, trimmedQuery)
+                      else
+                        for (var i = 0; i < items.length; i++)
+                          _buildActionRow(t, items[i], i == clampedIndex),
                     ],
                   ),
                 ),
@@ -290,4 +293,78 @@ final class _StandaloneConsoleScreenState
       ),
     );
   }
+
+  Widget _buildAskAssistantRow(IcThemeData t, String query) => NakedButton(
+    semanticLabel: 'console/row:ask-assistant',
+    onPressed: () => _submit(query),
+    builder: (_, _, _) => Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: t.space.p10,
+        vertical: t.space.p10,
+      ),
+      decoration: BoxDecoration(
+        color: t.colors.recessed,
+        borderRadius: BorderRadius.circular(t.radii.button),
+        border: Border.all(color: t.colors.accent),
+      ),
+      child: Row(
+        spacing: t.space.p10,
+        children: [
+          const IcAppTile(
+            brandAsset: 'assets/icons/apps/chat.png',
+            icon: 'messages-square',
+            size: 28,
+          ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Ask Assistant: "$query"', style: t.type.controlLabel),
+                Text('Default Assistant Action', style: t.type.caption),
+              ],
+            ),
+          ),
+          const IcBadge(label: 'Enter'),
+        ],
+      ),
+    ),
+  );
+
+  Widget _buildActionRow(
+    IcThemeData t,
+    ConsoleQuickAction item,
+    bool selected,
+  ) => NakedButton(
+    onPressed: () => _submit(item.command),
+    builder: (_, state, _) => Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: t.space.p10,
+        vertical: t.space.p8,
+      ),
+      decoration: BoxDecoration(
+        color: selected || state.isHovered
+            ? t.colors.recessed
+            : const Color(0x00000000),
+        borderRadius: BorderRadius.circular(t.radii.button),
+      ),
+      child: Row(
+        spacing: t.space.p10,
+        children: [
+          IcAppTile(brandAsset: item.brandAsset, icon: item.icon, size: 28),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.label, style: t.type.controlLabel),
+                Text(item.group, style: t.type.caption),
+              ],
+            ),
+          ),
+          IcBadge(label: item.shortcut),
+        ],
+      ),
+    ),
+  );
 }

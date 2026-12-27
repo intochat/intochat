@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../../core/design/ic_icon.dart';
@@ -10,7 +11,6 @@ import '../../core/neuron_ui/ic_view_host.dart';
 import '../../core/neuron_ui/screen_view_model.dart';
 import '../../core/neuron_ui/ui_node.dart';
 import '../../core/transport/host_env.dart';
-import '../calls/calls_stage_screen.dart';
 import '../studios/artcraft_viewport_screen.dart';
 
 final class NeuronWindowScreen extends StatefulWidget {
@@ -45,7 +45,7 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
   void initState() {
     super.initState();
     _vm = ScreenViewModel(appId: _normApp, repository: widget.repository);
-    if (_normApp != 'gridcraft' && _normApp != 'calls') {
+    if (!ArtCraftViewportScreen.isStudioApp(_normApp)) {
       unawaited(_loadInitial());
     }
   }
@@ -73,7 +73,7 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
     if (old.appId != widget.appId) {
       _vm.dispose();
       _vm = ScreenViewModel(appId: _normApp, repository: widget.repository);
-      if (_normApp != 'gridcraft' && _normApp != 'calls') {
+      if (!ArtCraftViewportScreen.isStudioApp(_normApp)) {
         unawaited(_vm.load());
       }
     }
@@ -85,6 +85,36 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
     super.dispose();
   }
 
+  Widget _buildWebHeader(IcThemeData t, String displayTitle) => Container(
+    height: 46,
+    padding: EdgeInsets.symmetric(horizontal: t.space.p16),
+    decoration: BoxDecoration(
+      color: t.colors.rail,
+      border: Border(bottom: BorderSide(color: t.colors.border)),
+    ),
+    child: Row(
+      spacing: t.space.p8,
+      children: [
+        IcIcon(name: _normApp, size: 16, color: t.colors.accent),
+        Expanded(child: Text(displayTitle, style: t.type.h3)),
+        if (!ArtCraftViewportScreen.isStudioApp(_normApp))
+          IcIconButton(
+            icon: 'refresh-cw',
+            tooltip: 'Refresh',
+            size: 28,
+            onPressed: () => unawaited(_vm.load()),
+          ),
+        if (widget.onClose != null)
+          IcIconButton(
+            icon: 'x',
+            tooltip: 'Close',
+            size: 28,
+            onPressed: widget.onClose,
+          ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
@@ -94,43 +124,20 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
         ? 'IntoChat'
         : '${_normApp[0].toUpperCase()}${_normApp.substring(1)}';
 
+    final body = _buildBody(t);
+    final showInnerHeader = kIsWeb || widget.onClose != null;
+
     return ColoredBox(
       color: t.colors.canvas,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: 46,
-            padding: EdgeInsets.symmetric(horizontal: t.space.p16),
-            decoration: BoxDecoration(
-              color: t.colors.rail,
-              border: Border(bottom: BorderSide(color: t.colors.border)),
-            ),
-            child: Row(
-              spacing: t.space.p8,
+      child: showInnerHeader
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                IcIcon(name: _normApp, size: 16, color: t.colors.accent),
-                Expanded(child: Text(displayTitle, style: t.type.h3)),
-                if (_normApp != 'gridcraft' && _normApp != 'calls')
-                  IcIconButton(
-                    icon: 'refresh-cw',
-                    tooltip: 'Refresh',
-                    size: 28,
-                    onPressed: () => unawaited(_vm.load()),
-                  ),
-                if (widget.onClose != null)
-                  IcIconButton(
-                    icon: 'x',
-                    tooltip: 'Close',
-                    size: 28,
-                    onPressed: widget.onClose,
-                  ),
+                _buildWebHeader(t, displayTitle),
+                Expanded(child: body),
               ],
-            ),
-          ),
-          Expanded(child: _buildBody(t)),
-        ],
-      ),
+            )
+          : body,
     );
   }
 
@@ -141,7 +148,6 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
         onClose: widget.onClose,
       );
     }
-    if (_normApp == 'calls') return const CallsStageScreen();
 
     return ListenableBuilder(
       listenable: _vm,
@@ -162,17 +168,28 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
         if (view == null) {
           return const Center(child: IcStatusPill(label: 'Loading…'));
         }
-        return SingleChildScrollView(
-          padding: EdgeInsets.all(t.space.p20),
-          child: IcViewHost(
-            node: view.root,
-            parentAppId: _normApp,
-            repository: widget.repository,
-            refreshEpoch: _vm.refreshEpoch,
-            onIntent: widget.onIntent,
-            onDispatch: (cmd) => unawaited(_vm.dispatch(cmd)),
-          ),
+        final host = IcViewHost(
+          node: view.root,
+          parentAppId: _normApp,
+          repository: widget.repository,
+          refreshEpoch: _vm.refreshEpoch,
+          onIntent: widget.onIntent,
+          onDispatch: (cmd) => unawaited(_vm.dispatch(cmd)),
         );
+        final bool isFullViewportRoot =
+            view.root is NavigationViewUiNode ||
+            view.root is MasterDetailUiNode ||
+            view.root is SplitPaneUiNode ||
+            view.root is DockPanelUiNode ||
+            view.root is ScrollViewerUiNode ||
+            view.root is ViewportUiNode;
+
+        return isFullViewportRoot
+            ? SizedBox.expand(child: host)
+            : SingleChildScrollView(
+                padding: EdgeInsets.all(t.space.p20),
+                child: host,
+              );
       },
     );
   }

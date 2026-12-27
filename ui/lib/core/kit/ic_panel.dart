@@ -83,8 +83,30 @@ final class IcSplitPane extends StatelessWidget {
         final maxW = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 960.0;
+        final boundedH = constraints.maxHeight.isFinite;
+        final leadPane = boundedH
+            ? SingleChildScrollView(child: leading)
+            : leading;
+        final trailPane = boundedH
+            ? SingleChildScrollView(child: trailing)
+            : trailing;
         if (maxW < 560) {
+          if (boundedH) {
+            final topH = math.min(
+              260.0,
+              math.max(120.0, (constraints.maxHeight - gap) * 0.4),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: gap,
+              children: [
+                SizedBox(height: topH, child: leadPane),
+                Expanded(child: trailPane),
+              ],
+            );
+          }
           return Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: gap,
             children: [leading, trailing],
@@ -94,11 +116,13 @@ final class IcSplitPane extends StatelessWidget {
             ? (maxW * ratio).clamp(180.0, 360.0)
             : leadingExtent.clamp(180.0, 360.0);
         return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: boundedH
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.start,
           spacing: gap,
           children: [
-            SizedBox(width: computed, child: leading),
-            Expanded(child: trailing),
+            SizedBox(width: computed, child: leadPane),
+            Expanded(child: trailPane),
           ],
         );
       },

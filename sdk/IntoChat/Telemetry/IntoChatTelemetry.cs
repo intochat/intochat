@@ -24,4 +24,10 @@ public static class IntoChatTelemetry
     public static readonly Counter<long> StorageIoBytes = Meter.CreateCounter<long>("intochat.storage.io_bytes");
 
     public static readonly Histogram<double> ArtCraftSaveLatencyMs = Meter.CreateHistogram<double>("intochat.artcraft.save_latency_ms");
+
+    public static readonly Counter<long> UiWindowOpened = Meter.CreateCounter<long>("intochat.ui.window.opened");
+
+    public static readonly Counter<long> UiCommandCenterQueries = Meter.CreateCounter<long>("intochat.ui.command_center.queries");
+
+    public static readonly Counter<long> UiCompanionStateChanges = Meter.CreateCounter<long>("intochat.ui.companion.state_changes");
 }

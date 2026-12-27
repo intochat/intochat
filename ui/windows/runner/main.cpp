@@ -40,7 +40,10 @@ FlutterWindow::LaunchConfig ParseLaunchConfig(
       config.title = "Ino";
     } else if (arg == "--into-window-kind=console") {
       config.is_console = true;
-      config.title = "IntoChat Console";
+      config.title = "Command Center";
+    } else if (arg == "--into-window-kind=secure") {
+      config.is_secure = true;
+      config.is_secondary = true;
     } else if (StartsWith(arg, "--into-window-app=")) {
       config.is_secondary = true;
       config.app_id = arg.substr(std::char_traits<char>::length("--into-window-app="));

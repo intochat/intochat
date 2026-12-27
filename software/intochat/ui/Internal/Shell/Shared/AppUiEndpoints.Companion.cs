@@ -23,6 +23,7 @@ internal static partial class AppUiEndpoints
             .SelectMascot(input.MascotId).WaitAsync(ct);
         await brain.Get<IUserSettings>(new NeuronId(brainId, "os.settings", IUserSettings.DefaultKey))
             .SetVariable("companion.persona", next.MascotId).WaitAsync(ct);
+        IntoChat.Telemetry.IntoChatTelemetry.UiCompanionStateChanges.Add(1, new KeyValuePair<string, object?>("mascot", next.MascotId));
         return OkJson(next, UiShellJsonContext.Default.CompanionConfig);
     }
 
@@ -38,6 +39,7 @@ internal static partial class AppUiEndpoints
             .SetEnabled(input.Enabled).WaitAsync(ct);
         await brain.Get<IUserSettings>(new NeuronId(brainId, "os.settings", IUserSettings.DefaultKey))
             .SetVariable("companion.floating-orb", next.Enabled ? "true" : "false").WaitAsync(ct);
+        IntoChat.Telemetry.IntoChatTelemetry.UiCompanionStateChanges.Add(1, new KeyValuePair<string, object?>("mascot", next.MascotId));
         return OkJson(next, UiShellJsonContext.Default.CompanionConfig);
     }
 

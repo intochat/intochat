@@ -28,7 +28,7 @@ public sealed class UiHostPackage : ISoftware
     public static SoftwareDescriptor Descriptor { get; } = new(SoftwareId, "1.0.0")
     {
         SoftwareType = typeof(UiHostPackage),
-        NeuronTypes = [typeof(ScreenView), typeof(ScreenViewport), typeof(UsageApp), typeof(ScreenDirectory), typeof(WorkspaceShell)],
+        NeuronTypes = [typeof(ScreenView), typeof(ScreenViewport), typeof(UsageApp), typeof(CommandCenterScreen), typeof(ScreenDirectory), typeof(WorkspaceShell)],
         ConfigureServicesAction = ConfigureServices,
         Title = "IntoChat UI",
         Description = "Primary native desktop, bare-metal DRM, mobile, and WebBundle client UI for IntoChat.OS.",
@@ -62,6 +62,7 @@ public sealed class UiHostPackage : ISoftware
     private static void RegisterBuiltInScreens()
     {
         RegisterScreen(typeof(UsageApp), static () => UsageApp.Bundle);
+        RegisterScreen(typeof(CommandCenterScreen), static () => CommandCenterScreen.Bundle);
     }
 
     private static void RegisterScreen(Type screenType, Func<SoftwareAppPackage> bundleFactory)
