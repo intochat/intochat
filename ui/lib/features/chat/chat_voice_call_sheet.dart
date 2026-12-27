@@ -4,12 +4,12 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-import '../../core/design/ic_palette.dart';
-import '../../core/design/ic_theme.dart';
-import '../../core/kit/ic_button.dart';
-import '../../core/kit/ic_lottie.dart';
-import '../../core/kit/ic_status.dart';
-import '../../core/kit/ic_text_box.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
 
 /// ChatGPT-style inline Voice-to-Voice ("Call Ino") overlay connected to
 /// Kernel's `/ai/talk` WebSocket + active Chat conversation turn pipeline.

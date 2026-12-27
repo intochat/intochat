@@ -4,16 +4,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../core/design/ic_icon.dart';
-import '../../core/design/ic_palette.dart';
-import '../../core/design/ic_theme.dart';
-import '../../core/kit/ic_content.dart';
-import '../../core/kit/ic_status.dart';
-import '../../core/kit/ic_v5_cards.dart';
-import '../../core/neuron_ui/ui_v5_app_nodes.dart';
-import 'chat_inline_cards.dart';
-import 'chat_models.dart';
-import 'chat_telemetry_cards.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_content.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
+import 'package:intochat_os_flutter_shell/wire/nodes/data_nodes.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_inline_cards.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_telemetry_cards.dart';
 
 final class ChatMessageBubble extends StatefulWidget {
   const ChatMessageBubble({super.key, required this.message, this.onOpenApp});

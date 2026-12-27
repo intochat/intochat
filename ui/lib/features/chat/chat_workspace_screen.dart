@@ -2,19 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../../core/design/ic_palette.dart';
-import '../../core/design/ic_theme.dart';
-import '../../core/kit/ic_button.dart';
-import '../../core/kit/ic_lottie.dart';
-import '../../core/kit/ic_status.dart';
-import '../../core/kit/ic_text_box.dart';
-import '../../core/kit/ic_v5_cards.dart';
-import 'cards/prompt_dock.dart';
-import 'chat_message_bubble.dart';
-import 'chat_provider_router_popover.dart';
-import 'chat_sidebar.dart';
-import 'chat_view_model.dart';
-import 'chat_voice_call_sheet.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
+import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
+import 'package:intochat_os_flutter_shell/features/chat/cards/prompt_dock.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_message_bubble.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_provider_router_popover.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_sidebar.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_view_model.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_voice_call_sheet.dart';
 
 final class ChatWorkspaceScreen extends StatefulWidget {
   const ChatWorkspaceScreen({

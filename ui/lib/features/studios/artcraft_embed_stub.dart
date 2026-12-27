@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../../core/transport/kernel_client.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 
 Widget buildArtCraftEmbed({
   required String studioId,

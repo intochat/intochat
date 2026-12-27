@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 
-import '../../core/design/ic_theme.dart';
-import '../../core/kit/ic_content.dart';
-import '../../core/kit/ic_v5_cards.dart';
-import '../../core/neuron_ui/ui_v5_app_nodes.dart';
-import 'chat_models.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_content.dart';
+import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
+import 'package:intochat_os_flutter_shell/wire/nodes/data_nodes.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
 
 final class ChatInlineCardsList extends StatelessWidget {
   const ChatInlineCardsList({

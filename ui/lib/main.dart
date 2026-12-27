@@ -1,9 +1,9 @@
-﻿import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
-import 'app/intochat_app.dart';
-import 'core/transport/host_env.dart';
+import 'package:intochat_os_flutter_shell/shell/intochat_app.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 
 final List<SemanticsHandle> _retainedSemantics = [];
 
