@@ -35,7 +35,59 @@ public static class ViewValidation
     }
 
     private static bool IsActionProp(string name)
-        => name is "command" or "close" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "onSave" or "onSearch" or "select";
+        => name is "command" or "close" or "onClose" or "onDismiss" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "onSave" or "onSearch" or "onPlay" or "onRename" or "onClearAll" or "select";
+
+    public static bool TryFindEmojiTofu(string? text, out Rune offending)
+    {
+        if (!string.IsNullOrEmpty(text))
+        {
+            foreach (var rune in text.EnumerateRunes())
+            {
+                if ((rune.Value >= 0x2600 && rune.Value <= 0x27BF)
+                    || rune.Value == 0xFE0F
+                    || (rune.Value >= 0x1F000 && rune.Value <= 0x1FAFF))
+                {
+                    offending = rune;
+                    return true;
+                }
+            }
+        }
+
+        offending = default;
+        return false;
+    }
+
+    public static void ValidateNoEmojiTofu(JsonElement element)
+    {
+        var pending = new Stack<JsonElement>([element]);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            switch (current.ValueKind)
+            {
+                case JsonValueKind.String:
+                    if (TryFindEmojiTofu(current.GetString(), out var offending))
+                    {
+                        throw new ArgumentException(
+                            $"View contains raw Unicode emoji U+{offending.Value:X4} ('{offending}'). Use a Lucide vector icon name or BrandIcon instead of emoji.");
+                    }
+                    break;
+                case JsonValueKind.Object:
+                    foreach (var property in current.EnumerateObject())
+                    {
+                        if (property.Name is "args" or "svgMarkup") { continue; }
+                        pending.Push(property.Value);
+                    }
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var item in current.EnumerateArray())
+                    {
+                        pending.Push(item);
+                    }
+                    break;
+            }
+        }
+    }
 
     public static bool HasChildren(JsonElement root)
     {
@@ -78,6 +130,7 @@ public static class ViewValidation
         using var document = JsonDocument.Parse(json, Document);
         var count = 0;
         Walk(document.RootElement, 0, ref count);
+        ValidateNoEmojiTofu(document.RootElement);
         return json;
     }
 
@@ -151,11 +204,17 @@ public static class ViewValidation
     private static bool IsMatchedKeyNode(JsonElement element, string key)
         => (element.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == key
             && (Has(element, "kind", JsonValueKind.String) || Has(element, "command", JsonValueKind.Object)
-                || Has(element, "close", JsonValueKind.Object) || Has(element, "intent", JsonValueKind.Object)
+                || Has(element, "close", JsonValueKind.Object) || Has(element, "onClose", JsonValueKind.Object)
+                || Has(element, "onDismiss", JsonValueKind.Object) || Has(element, "intent", JsonValueKind.Object)
                 || Has(element, "resolve", JsonValueKind.Object) || Has(element, "onSubmit", JsonValueKind.Object)
                 || Has(element, "onToggle", JsonValueKind.Object) || Has(element, "onSelect", JsonValueKind.Object)
                 || Has(element, "onChange", JsonValueKind.Object) || Has(element, "onSave", JsonValueKind.Object)
-                || Has(element, "onSearch", JsonValueKind.Object) || Has(element, "select", JsonValueKind.Object)))
+                || Has(element, "onSearch", JsonValueKind.Object) || Has(element, "onPlay", JsonValueKind.Object)
+                || Has(element, "onRename", JsonValueKind.Object) || Has(element, "onClearAll", JsonValueKind.Object)
+                || Has(element, "select", JsonValueKind.Object)))
+            || (element.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
+                && (id.GetString() == key || $"nav:{id.GetString()}" == key)
+                && (Has(element, "onSelect", JsonValueKind.Object) || Has(element, "command", JsonValueKind.Object)))
             || (element.TryGetProperty("searchKey", out var sk) && sk.ValueKind == JsonValueKind.String && sk.GetString() == key
                 && Has(element, "onSearch", JsonValueKind.Object));
 

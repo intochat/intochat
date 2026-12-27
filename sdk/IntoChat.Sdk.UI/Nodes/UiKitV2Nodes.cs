@@ -1,3 +1,4 @@
+using IntoChat.Sdk.UI.Models;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 
 namespace IntoChat.Sdk.UI.Nodes;
@@ -10,7 +11,21 @@ public sealed record MasterDetail(
     string? SearchKey = null,
     string? SearchValue = null,
     string? SearchPlaceholder = null,
-    Command? OnSearch = null) : Node;
+    Command? OnSearch = null) : Node
+{
+    public bool Equals(MasterDetail? other) =>
+        other is not null
+        && Key == other.Key
+        && SequenceHash.Equal(Master, other.Master)
+        && SequenceHash.Equal(Detail, other.Detail)
+        && MasterWidth.Equals(other.MasterWidth)
+        && SearchKey == other.SearchKey
+        && SearchValue == other.SearchValue
+        && SearchPlaceholder == other.SearchPlaceholder
+        && Equals(OnSearch, other.OnSearch);
+
+    public override int GetHashCode() => HashCode.Combine(Key, SequenceHash.Of(Master), SequenceHash.Of(Detail), MasterWidth, SearchKey);
+}
 
 public sealed record ListItem(
     string Key,

@@ -52,7 +52,12 @@ final class IcSlider extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text(label, style: t.type.caption.copyWith(color: t.colors.ink))),
+              Expanded(
+                child: Text(
+                  label,
+                  style: t.type.caption.copyWith(color: t.colors.ink),
+                ),
+              ),
               Text(
                 value.toStringAsFixed(step < 1 ? 2 : 0),
                 style: t.type.monoSmall,
@@ -101,7 +106,10 @@ final class IcSlider extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: t.colors.surface,
                             shape: BoxShape.circle,
-                            border: Border.all(color: t.colors.accent, width: 2),
+                            border: Border.all(
+                              color: t.colors.accent,
+                              width: 2,
+                            ),
                           ),
                         ),
                       ),

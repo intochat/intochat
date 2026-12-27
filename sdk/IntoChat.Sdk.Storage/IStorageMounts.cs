@@ -5,7 +5,11 @@ public interface IStorageMounts
     Task<IReadOnlyList<StorageMount>> ListAsync(BrainId brain, CancellationToken ct = default);
 }
 
-public sealed record StorageMount(string ConnectionKey, string Label, IStorage Storage);
+public sealed record StorageMount(
+    string ConnectionKey,
+    string Label,
+    IStorage Storage,
+    StorageSourceKind SourceKind = StorageSourceKind.Workspace);
 
 public static class StorageMountsExtensions
 {

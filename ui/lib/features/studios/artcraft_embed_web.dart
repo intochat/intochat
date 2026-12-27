@@ -13,10 +13,7 @@ Widget buildArtCraftEmbed({
 }) => _ArtCraftIframeEmbed(studioId: studioId, embedUrl: embedUrl);
 
 final class _ArtCraftIframeEmbed extends StatefulWidget {
-  const _ArtCraftIframeEmbed({
-    required this.studioId,
-    required this.embedUrl,
-  });
+  const _ArtCraftIframeEmbed({required this.studioId, required this.embedUrl});
 
   final String studioId;
   final String embedUrl;

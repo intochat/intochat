@@ -58,7 +58,8 @@ final class ArtCraftViewportScreen extends StatefulWidget {
 final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   int _reloadNonce = 0;
 
-  String get _studio => ArtCraftViewportScreen.normalizeStudioId(widget.studioId);
+  String get _studio =>
+      ArtCraftViewportScreen.normalizeStudioId(widget.studioId);
 
   String get _title => _studio[0].toUpperCase() + _studio.substring(1);
 

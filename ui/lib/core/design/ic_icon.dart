@@ -4,12 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'ic_theme.dart';
 
 final class IcIcon extends StatelessWidget {
-  const IcIcon({
-    super.key,
-    required this.name,
-    this.size = 16,
-    this.color,
-  });
+  const IcIcon({super.key, required this.name, this.size = 16, this.color});
 
   final String name;
   final double size;

@@ -16,7 +16,7 @@ public static class PublishedViews
         ArgumentNullException.ThrowIfNull(view);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         var node = ViewNodes.Find(view.View, key) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownNode);
-        var command = ViewNodes.CommandOf(node) ?? throw new ActivationRefusedException(ActivationRefusedException.NoEmit);
+        var command = ViewNodes.CommandOf(node, value, key) ?? throw new ActivationRefusedException(ActivationRefusedException.NoEmit);
         if (value is null) { return command; }
         if (command.Args is { ValueKind: not (JsonValueKind.Object or JsonValueKind.Null or JsonValueKind.Undefined) })
         {

@@ -8,7 +8,11 @@ abstract interface class ChatRepository {
   Future<List<ChatThreadSummary>> listHistory({bool includeArchived = false});
   Future<ChatThreadSummary> createThread({String title = 'New chat'});
   Future<ChatThreadPage> readThread(String threadId, {int sinceRevision = 0});
-  Future<void> postMessage(String threadId, String text, {String? clientMessageId});
+  Future<void> postMessage(
+    String threadId,
+    String text, {
+    String? clientMessageId,
+  });
   Future<void> stopActiveTurn(String threadId);
   Stream<NeuronSignal> watchThread(String threadId);
 }
@@ -31,7 +35,9 @@ final class BrainChatRepository implements ChatRepository {
   }
 
   @override
-  Future<List<ChatThreadSummary>> listHistory({bool includeArchived = false}) async {
+  Future<List<ChatThreadSummary>> listHistory({
+    bool includeArchived = false,
+  }) async {
     await _client.ensureAuthenticated();
     final raw = await _client.neurons.call(
       _client.brainId,
@@ -77,7 +83,11 @@ final class BrainChatRepository implements ChatRepository {
       [sinceRevision],
     );
     if (raw == null) {
-      return ChatThreadPage(threadId: threadId, title: 'Ino', messages: const []);
+      return ChatThreadPage(
+        threadId: threadId,
+        title: 'Ino',
+        messages: const [],
+      );
     }
     return ChatThreadPage.fromJson(_unwrap(raw, 'page'));
   }
@@ -117,13 +127,11 @@ final class BrainChatRepository implements ChatRepository {
   }
 
   @override
-  Stream<NeuronSignal> watchThread(String threadId) => _client.neurons.watch(
-    _client.brainId,
-    [
-      WatchSourceSpec(conversationContract, threadId, const [
-        'chat.turn.streamed',
-        'chat.conversation.changed',
-      ]),
-    ],
-  );
+  Stream<NeuronSignal> watchThread(String threadId) =>
+      _client.neurons.watch(_client.brainId, [
+        WatchSourceSpec(conversationContract, threadId, const [
+          'chat.turn.streamed',
+          'chat.conversation.changed',
+        ]),
+      ]);
 }

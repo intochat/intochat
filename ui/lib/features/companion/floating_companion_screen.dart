@@ -73,8 +73,7 @@ final class _FloatingCompanionScreenState
     return _validMoods.contains(norm) ? norm : 'idle';
   }
 
-  String get _displayName =>
-      _mascot[0].toUpperCase() + _mascot.substring(1);
+  String get _displayName => _mascot[0].toUpperCase() + _mascot.substring(1);
 
   String get _moodLabel => switch (_mood) {
     'thinking' => 'Thinking…',
@@ -97,8 +96,7 @@ final class _FloatingCompanionScreenState
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
-    final assetPath =
-        'assets/lottie/mascots/$_mascot/${_mascot}_$_mood.json';
+    final assetPath = 'assets/lottie/mascots/$_mascot/${_mascot}_$_mood.json';
 
     return ColoredBox(
       color: const Color(0x00000000),
@@ -115,11 +113,10 @@ final class _FloatingCompanionScreenState
               children: [
                 NakedButton(
                   onPressed:
-                      widget.onTap ?? () => unawaited(_service.focusMainWindow()),
+                      widget.onTap ??
+                      () => unawaited(_service.focusMainWindow()),
                   builder: (_, state, _) => AnimatedScale(
-                    scale: state.isPressed
-                        ? 0.94
-                        : (_hovered ? 1.06 : 1.0),
+                    scale: state.isPressed ? 0.94 : (_hovered ? 1.06 : 1.0),
                     duration: t.motion.micro,
                     child: IcLottie(
                       asset: assetPath,

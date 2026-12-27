@@ -57,7 +57,11 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
       final pane = uri.substring('settings/'.length).trim();
       if (pane.isNotEmpty) {
         await _vm.dispatch(
-          UiCommand(target: '.', signal: 'settings.select-pane', args: {'pane': pane}),
+          UiCommand(
+            target: '.',
+            signal: 'settings.select-pane',
+            args: {'pane': pane},
+          ),
         );
       }
     }
@@ -132,7 +136,10 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
 
   Widget _buildBody(IcThemeData t) {
     if (ArtCraftViewportScreen.isStudioApp(_normApp)) {
-      return ArtCraftViewportScreen(studioId: _normApp, onClose: widget.onClose);
+      return ArtCraftViewportScreen(
+        studioId: _normApp,
+        onClose: widget.onClose,
+      );
     }
     if (_normApp == 'calls') return const CallsStageScreen();
 
@@ -144,7 +151,10 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
             title: 'Could not load $_normApp',
             body: _vm.error.toString(),
             actions: [
-              IcButton(label: 'Try again', onPressed: () => unawaited(_vm.load())),
+              IcButton(
+                label: 'Try again',
+                onPressed: () => unawaited(_vm.load()),
+              ),
             ],
           );
         }

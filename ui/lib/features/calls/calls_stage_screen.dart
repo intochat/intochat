@@ -36,7 +36,9 @@ final class _CallsStageScreenState extends State<CallsStageScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: IcStatusPill(
-                    label: _inCall ? 'Connected · Room active' : 'Ready to start a call',
+                    label: _inCall
+                        ? 'Connected · Room active'
+                        : 'Ready to start a call',
                     tone: _inCall ? IcStatusTone.done : IcStatusTone.neutral,
                   ),
                 ),
@@ -47,7 +49,9 @@ final class _CallsStageScreenState extends State<CallsStageScreen> {
                     IcButton(
                       label: _inCall ? 'Leave Call' : 'Start Audio Call',
                       icon: 'phone',
-                      tone: _inCall ? IcButtonTone.danger : IcButtonTone.primary,
+                      tone: _inCall
+                          ? IcButtonTone.danger
+                          : IcButtonTone.primary,
                       onPressed: () => setState(() => _inCall = !_inCall),
                     ),
                     if (_inCall)

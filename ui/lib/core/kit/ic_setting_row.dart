@@ -189,7 +189,10 @@ final class IcBanner extends StatelessWidget {
               children: [
                 if (title != null && title!.isNotEmpty)
                   Text(title!, style: t.type.controlLabel.copyWith(color: fg)),
-                Text(message, style: t.type.bodyMuted.copyWith(color: t.colors.ink)),
+                Text(
+                  message,
+                  style: t.type.bodyMuted.copyWith(color: t.colors.ink),
+                ),
               ],
             ),
           ),

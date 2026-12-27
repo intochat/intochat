@@ -225,6 +225,167 @@ public static class Ui
         bool allowPopOut = true)
         => new(key, studioId, embedUrl, documentPath, allowPopOut);
 
+    public static NavigationView NavigationView(
+        string key,
+        IReadOnlyList<NavItemNode> items,
+        Node content,
+        double sidebarWidth = 248,
+        string? searchKey = null,
+        string? searchValue = null,
+        string? searchPlaceholder = "Search...",
+        Command? onSearch = null,
+        Command? onSelect = null)
+        => new(key, items, content, sidebarWidth, searchKey, searchValue, searchPlaceholder, onSearch, onSelect);
+
+    public static DockPanel DockPanel(
+        string key,
+        Node center,
+        Node? top = null,
+        Node? bottom = null,
+        Node? left = null,
+        Node? right = null,
+        double gap = 0)
+        => new(key, center, top, bottom, left, right, gap);
+
+    public static ModalOverlay ModalOverlay(
+        string key,
+        string title,
+        Node content,
+        double width = 520,
+        bool secureCaptureGuard = false,
+        Command? onClose = null)
+        => new(key, title, content, width, secureCaptureGuard, onClose);
+
+    public static Drawer Drawer(
+        string key,
+        string title,
+        Node content,
+        double width = 380,
+        Command? onClose = null)
+        => new(key, title, content, width, onClose);
+
+    public static Popover Popover(
+        string key,
+        Node anchor,
+        Node content,
+        bool open = false,
+        Command? onDismiss = null)
+        => new(key, anchor, content, open, onDismiss);
+
+    public static ScrollViewer ScrollViewer(string key, Node child, double? maxContentWidth = null, double padding = 0)
+        => new(key, child, maxContentWidth, padding);
+
+    public static Expander Expander(
+        string key,
+        string title,
+        Node content,
+        bool expanded = false,
+        string? subtitle = null,
+        string? icon = null,
+        Command? onToggle = null)
+        => new(key, title, content, expanded, subtitle, icon, onToggle);
+
+    public static CommandBar CommandBar(string key, IReadOnlyList<Node> primary, IReadOnlyList<Node>? secondary = null)
+        => new(key, primary, secondary);
+
+    public static BreadcrumbBar BreadcrumbBar(string key, IReadOnlyList<BreadcrumbItem> segments, Command? onSelect = null)
+        => new(key, segments, onSelect);
+
+    public static StatusBar StatusBar(string key, IReadOnlyList<Node> leading, IReadOnlyList<Node> trailing)
+        => new(key, leading, trailing);
+
+    public static BrandIcon BrandIcon(string key, string assetId, double size = 24, bool isAppTile = false)
+        => new(key, assetId, size, isAppTile);
+
+    public static KeyCap KeyCap(string label, bool flat = false)
+        => new(label, flat);
+
+    public static HyperlinkPill HyperlinkPill(
+        string key,
+        string label,
+        string? appIcon,
+        string? brandAsset,
+        Intent? intent = null,
+        Command? command = null)
+        => new(key, label, appIcon, brandAsset, intent, command);
+
+    public static TaskProgressCard TaskProgressCard(
+        string key,
+        string title,
+        IReadOnlyList<TaskProgressStep> steps,
+        bool collapsible = true)
+        => new(key, title, steps, collapsible);
+
+    public static ChartCard ChartCard(
+        string key,
+        string title,
+        string kind,
+        IReadOnlyList<ChartSeries> series,
+        Button? action = null)
+        => new(key, title, kind, series, action);
+
+    public static MarkdrawCard MarkdrawCard(
+        string key,
+        string diagramId,
+        long revision,
+        string svgMarkup,
+        Button? openAction = null)
+        => new(key, diagramId, revision, svgMarkup, openAction);
+
+    public static VoiceClipCard VoiceClipCard(
+        string key,
+        string clipId,
+        string durationLabel,
+        string? transcriptExcerpt = null,
+        Command? onPlay = null)
+        => new(key, clipId, durationLabel, transcriptExcerpt, onPlay);
+
+    public static ColoredTabStrip ColoredTabStrip(
+        string key,
+        IReadOnlyList<ColoredTab> tabs,
+        Command onSelect,
+        Command? onRename = null)
+        => new(key, tabs, onSelect, onRename);
+
+    public static MediaGrid MediaGrid(string key, IReadOnlyList<MediaGridItem> items, int columns = 3)
+        => new(key, items, columns);
+
+    public static CallDock CallDock(string key, IReadOnlyList<CallDockAction> actions)
+        => new(key, actions);
+
+    public static GraphCanvas GraphCanvas(
+        string key,
+        string queryText,
+        IReadOnlyList<GraphNodeItem> nodes,
+        IReadOnlyList<GraphEdgeItem> edges)
+        => new(key, queryText, nodes, edges);
+
+    public static FilterChipBar FilterChipBar(
+        string key,
+        IReadOnlyList<FilterChipItem> chips,
+        Command onToggle,
+        Command? onClearAll = null)
+        => new(key, chips, onToggle, onClearAll);
+
+    public static TreeView TreeView(
+        string key,
+        IReadOnlyList<TreeItemNode> items,
+        string? selectedId = null,
+        Command? onSelect = null)
+        => new(key, items, selectedId, onSelect);
+
+    public static PropertyGrid PropertyGrid(string key, IReadOnlyList<PropertyGridRow> entries, string? title = null)
+        => new(key, entries, title);
+
+    public static MetricCard MetricCard(
+        string key,
+        string label,
+        string value,
+        string? delta = null,
+        string deltaTone = "neutral",
+        string? icon = null)
+        => new(key, label, value, delta, deltaTone, icon);
+
     private static Node[] Compact(ReadOnlySpan<Node?> items)
     {
         var result = new List<Node>(items.Length);

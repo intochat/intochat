@@ -80,7 +80,9 @@ final class IcSplitPane extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (ctx, constraints) {
-        final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 960.0;
+        final maxW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 960.0;
         if (maxW < 560) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -121,7 +123,9 @@ final class IcGrid extends StatelessWidget {
     final cols = math.max(1, columns);
     return LayoutBuilder(
       builder: (ctx, constraints) {
-        final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 800.0;
+        final maxW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 800.0;
         final effectiveCols = maxW < 520 ? 1 : cols;
         final itemWidth = (maxW - gap * (effectiveCols - 1)) / effectiveCols;
         return Wrap(

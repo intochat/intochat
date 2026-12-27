@@ -58,9 +58,8 @@ final class IcCodeBlock extends StatelessWidget {
                     icon: 'copy',
                     tooltip: 'Copy code',
                     size: 26,
-                    onPressed: () => unawaited(
-                      Clipboard.setData(ClipboardData(text: code)),
-                    ),
+                    onPressed: () =>
+                        unawaited(Clipboard.setData(ClipboardData(text: code))),
                   ),
               ],
             ),
@@ -101,7 +100,12 @@ final class IcMarkdown extends StatelessWidget {
           codeBuf.clear();
         } else {
           inCode = false;
-          widgets.add(IcCodeBlock(code: codeBuf.toString().trimRight(), language: codeLang));
+          widgets.add(
+            IcCodeBlock(
+              code: codeBuf.toString().trimRight(),
+              language: codeLang,
+            ),
+          );
         }
         continue;
       }
@@ -134,7 +138,9 @@ final class IcMarkdown extends StatelessWidget {
       }
     }
     if (inCode && codeBuf.isNotEmpty) {
-      widgets.add(IcCodeBlock(code: codeBuf.toString().trimRight(), language: codeLang));
+      widgets.add(
+        IcCodeBlock(code: codeBuf.toString().trimRight(), language: codeLang),
+      );
     }
 
     return Column(

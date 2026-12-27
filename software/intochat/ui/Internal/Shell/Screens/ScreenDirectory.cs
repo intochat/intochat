@@ -155,10 +155,9 @@ internal sealed partial class ScreenDirectory : UiNeuron<ScreenDirectoryState>, 
         }
         if (!ScreenTreeHelpers.IsIntent(node))
         {
-            var command = view.CommandAt(nodeKey);
-            var args = value is null ? command.Args : ViewArgs.WithValue(command.Args, value);
+            var command = view.CommandAt(nodeKey, value);
             var through = ScreenTreeHelpers.Through(path, command);
-            await ResolveNeuron<IScreen>(screen.Id).Dispatch(command with { Target = through, Args = args });
+            await ResolveNeuron<IScreen>(screen.Id).Dispatch(command with { Target = through });
             if (string.Equals(screen.Id.Type, UIVocabulary.ViewType, StringComparison.Ordinal)
                 && (string.IsNullOrEmpty(through) || string.Equals(through, ".", StringComparison.Ordinal))
                 && screen.Id.Key.Split('/') is ["apps", var appSlug, ..]

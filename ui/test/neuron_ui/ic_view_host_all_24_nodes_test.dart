@@ -49,7 +49,11 @@ final class _FakeScreenRepo implements ScreenRepository {
           {'kind': 'heading', 'value': 'AI & Routing', 'level': 2},
           {'kind': 'text', 'value': 'Active profile: $profile'},
           {'kind': 'markdown', 'value': '**Smart routing** is `enabled`'},
-          {'kind': 'codeBlock', 'code': 'profile = "$profile"', 'language': 'toml'},
+          {
+            'kind': 'codeBlock',
+            'code': 'profile = "$profile"',
+            'language': 'toml',
+          },
           {'kind': 'divider', 'label': 'Controls'},
           {
             'kind': 'grid',
@@ -153,25 +157,28 @@ final class _FakeScreenRepo implements ScreenRepository {
 }
 
 void main() {
-  testWidgets('IcViewHost renders all 24 canonical nodes and routes child NeuronRef commands', (tester) async {
-    final repo = _FakeScreenRepo();
-    await tester.pumpWidget(
-      IcRootApp(
-        themeOverride: IcThemeData.warmPaper(),
-        home: NeuronWindowScreen(appId: 'settings', repository: repo),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'IcViewHost renders all 24 canonical nodes and routes child NeuronRef commands',
+    (tester) async {
+      final repo = _FakeScreenRepo();
+      await tester.pumpWidget(
+        IcRootApp(
+          themeOverride: IcThemeData.warmPaper(),
+          home: NeuronWindowScreen(appId: 'settings', repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('AI & Routing'), findsWidgets);
-    expect(find.text('Auto route'), findsOneWidget);
-    expect(find.text('Ollama'), findsOneWidget);
+      expect(find.text('AI & Routing'), findsWidgets);
+      expect(find.text('Auto route'), findsOneWidget);
+      expect(find.text('Ollama'), findsOneWidget);
 
-    await tester.tap(find.text('Auto route'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Auto route'));
+      await tester.pumpAndSettle();
 
-    expect(repo.dispatched, isNotEmpty);
-    expect(repo.dispatched.first.target, 'ai');
-    expect(repo.dispatched.first.signal, 'settings.ai.toggle');
-  });
+      expect(repo.dispatched, isNotEmpty);
+      expect(repo.dispatched.first.target, 'ai');
+      expect(repo.dispatched.first.signal, 'settings.ai.toggle');
+    },
+  );
 }

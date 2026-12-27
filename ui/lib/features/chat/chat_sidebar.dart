@@ -51,8 +51,8 @@ final class _ChatSidebarState extends State<ChatSidebar> {
     final filtered = query.isEmpty
         ? widget.threads
         : widget.threads
-            .where((th) => th.title.toLowerCase().contains(query))
-            .toList();
+              .where((th) => th.title.toLowerCase().contains(query))
+              .toList();
 
     return Container(
       width: 264,

@@ -131,7 +131,11 @@ final class NeuronChannel implements NeuronLink {
       brainId: brainId,
       sources: [
         for (final s in sources)
-          pb.WatchSource(contract: s.contract, key: s.key, signalTypes: s.types),
+          pb.WatchSource(
+            contract: s.contract,
+            key: s.key,
+            signalTypes: s.types,
+          ),
       ],
     );
     return _client

@@ -101,10 +101,9 @@ final class ChatViewModel extends ChangeNotifier {
 
   void _subscribe(String threadId) {
     unawaited(_watchSub?.cancel());
-    _watchSub = _repository.watchThread(threadId).listen(
-      _onSignal,
-      onError: (_) {},
-    );
+    _watchSub = _repository
+        .watchThread(threadId)
+        .listen(_onSignal, onError: (_) {});
   }
 
   void _onSignal(NeuronSignal signal) {
@@ -195,7 +194,11 @@ final class ChatViewModel extends ChangeNotifier {
     _ensurePollTimer();
     notifyListeners();
     try {
-      await _repository.postMessage(_activeThreadId, text, clientMessageId: clientId);
+      await _repository.postMessage(
+        _activeThreadId,
+        text,
+        clientMessageId: clientId,
+      );
       await _refreshActivePage();
       return const Result.ok(null);
     } catch (error, st) {
