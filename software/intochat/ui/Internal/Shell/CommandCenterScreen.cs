@@ -161,6 +161,7 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
                 Space.Sm,
                 new BrandIcon("icon:command-center", "assets/icons/apps/command_center.png", Size: 22, IsAppTile: true),
                 new Heading("Command Center", 3),
+                new Badge("AutoFocus [0]", "accent"),
                 new KeyCap("Ctrl + /")),
             new TextBox(
                 "textbox:query",

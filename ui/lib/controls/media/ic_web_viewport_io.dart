@@ -6,7 +6,7 @@ import 'package:webview_windows/webview_windows.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
 
 Widget buildPlatformWebViewport({
   required String title,

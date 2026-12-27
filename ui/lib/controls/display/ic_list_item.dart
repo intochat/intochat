@@ -4,7 +4,7 @@ import 'package:naked_ui/naked_ui.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_app_tile.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
 
 final class IcListItem extends StatelessWidget {
   const IcListItem({

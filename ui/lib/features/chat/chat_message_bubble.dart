@@ -8,7 +8,7 @@ import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/display/ic_content.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/data_nodes.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_inline_cards.dart';

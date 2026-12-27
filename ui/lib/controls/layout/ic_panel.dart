@@ -37,7 +37,7 @@ final class IcPanel extends StatelessWidget {
       padding: EdgeInsets.all(padding),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(t.radii.card),
+        borderRadius: BorderRadius.circular(t.radii.cardV81),
         border: Border.all(color: borderColor),
       ),
       child: Column(

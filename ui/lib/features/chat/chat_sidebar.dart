@@ -58,13 +58,16 @@ final class _ChatSidebarState extends State<ChatSidebar> {
               .where((th) => th.title.toLowerCase().contains(query))
               .toList();
 
-    return Container(
-      width: 264,
-      decoration: BoxDecoration(
-        color: t.colors.rail,
-        border: Border(right: BorderSide(color: t.colors.border)),
-      ),
-      child: Column(
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(t.radii.shellPane),
+      child: Container(
+        width: 264,
+        decoration: BoxDecoration(
+          color: t.colors.vellumSidebar,
+          borderRadius: BorderRadius.circular(t.radii.shellPane),
+          border: Border.all(color: t.colors.borderSpecular),
+        ),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
@@ -232,6 +235,7 @@ final class _ChatSidebarState extends State<ChatSidebar> {
           ),
         ],
       ),
+      ),
     );
   }
 }
@@ -257,21 +261,29 @@ final class _SidebarRow extends StatelessWidget {
       onPressed: onPressed,
       builder: (_, state, _) => Container(
         padding: EdgeInsets.symmetric(
-          horizontal: t.space.p10,
+          horizontal: t.space.p8,
           vertical: t.space.p8,
         ),
         decoration: BoxDecoration(
           color: selected
-              ? t.colors.surface
+              ? t.colors.accentSoft
               : state.isHovered
-              ? t.colors.surface.withValues(alpha: 0.6)
+              ? t.colors.overlayHover
               : const Color(0x00000000),
-          borderRadius: BorderRadius.circular(t.radii.button),
-          border: selected ? Border.all(color: t.colors.border) : null,
+          borderRadius: BorderRadius.circular(t.radii.controlV81),
         ),
         child: Row(
           spacing: t.space.p8,
           children: [
+            AnimatedContainer(
+              duration: t.motion.micro,
+              width: 3,
+              height: 18,
+              decoration: BoxDecoration(
+                color: selected ? t.colors.accent : const Color(0x00000000),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
             IcIcon(
               name: icon,
               size: 15,
@@ -283,7 +295,8 @@ final class _SidebarRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: t.type.controlLabel.copyWith(
-                  color: selected ? t.colors.ink : t.colors.inkMuted,
+                  color: selected ? t.colors.accent : t.colors.inkMuted,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
             ),

@@ -5,7 +5,7 @@ import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
 
@@ -67,13 +67,14 @@ final class ChatProviderRouterPopover extends StatelessWidget {
     final selected = router.selectedModelId.trim().toLowerCase();
 
     return Container(
-      width: 344,
-      constraints: const BoxConstraints(maxHeight: 420),
+      width: 396,
+      constraints: const BoxConstraints(maxHeight: 440),
       padding: EdgeInsets.all(t.space.p12),
       decoration: BoxDecoration(
-        color: t.colors.surface,
-        borderRadius: BorderRadius.circular(t.radii.card),
+        color: t.colors.surfaceElevated,
+        borderRadius: BorderRadius.circular(t.radii.cardV81),
         border: Border.all(color: t.colors.borderStrong),
+        boxShadow: t.elevation.xl,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -207,7 +208,17 @@ final class _ModelRow extends StatelessWidget {
         child: Row(
           spacing: t.space.p8,
           children: [
-            IcBrandIcon(assetId: brandAsset, size: 18),
+            Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: t.colors.contrastWell,
+                borderRadius: BorderRadius.circular(t.radii.md),
+                border: Border.all(color: t.colors.border),
+              ),
+              child: IcBrandIcon(assetId: brandAsset, size: 18),
+            ),
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

@@ -230,13 +230,17 @@ internal sealed class NotesScreen(
 
         var editorNodes = new List<Node>
         {
-            new BreadcrumbBar(
-                "breadcrumb:notes",
-                [
-                    new BreadcrumbItem(activeNotebook.Id, activeNotebook.Label),
-                    new BreadcrumbItem("group", activePage.GroupName),
-                    new BreadcrumbItem(activePage.Id, activePage.Title),
-                ]),
+            Layout.HStack(
+                Space.Sm,
+                new BreadcrumbBar(
+                    "breadcrumb:notes",
+                    [
+                        new BreadcrumbItem(activeNotebook.Id, activeNotebook.Label),
+                        new BreadcrumbItem("group", activePage.GroupName),
+                        new BreadcrumbItem(activePage.Id, activePage.Title),
+                    ]),
+                new Badge("Editorial · WarmPaper", "neutral"),
+                new Badge("Ask Ino", "accent")),
             new InlineSave("inline:note-title", "Page Title", activePage.Title, "Page title...", Sends(new NotesUpdateTitle())),
             Layout.HStack(
                 Space.Sm,

@@ -8,7 +8,7 @@ import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
 
 /// ChatGPT-style inline Voice-to-Voice ("Call Ino") overlay connected to

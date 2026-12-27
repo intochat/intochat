@@ -6,7 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ic_empty_state.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/ic_view_host.dart';
 import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
@@ -93,8 +94,8 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
     height: 46,
     padding: EdgeInsets.symmetric(horizontal: t.space.p16),
     decoration: BoxDecoration(
-      color: t.colors.rail,
-      border: Border(bottom: BorderSide(color: t.colors.border)),
+      color: t.colors.vellumSidebar,
+      border: Border(bottom: BorderSide(color: t.colors.borderSpecular)),
     ),
     child: Row(
       spacing: t.space.p8,

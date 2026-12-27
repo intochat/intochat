@@ -147,7 +147,7 @@ internal static class SettingsWorkspaceAndSystemPanes
                     Key: "row:danger-delete-workspace",
                     Title: "Delete Workspace & Account",
                     Description: "Permanently erases local vault keys and revokes all mesh device pairings.",
-                    Control: new Button("btn:danger-delete-workspace", "Delete Account", Variant: ButtonVariant.Ghost, Icon: "triangle-alert").Sends(new TriggerDangerActionSignal("delete-workspace")).WithSize(ControlSize.Sm)))),
+                    Control: new Button("btn:danger-delete-workspace", "Delete Account", Variant: ButtonVariant.DangerPrimary, Icon: "triangle-alert").Sends(new TriggerDangerActionSignal("delete-workspace")).WithSize(ControlSize.Sm)))),
         !string.IsNullOrWhiteSpace(s.StatusMessage)
             ? new StatusPill(s.LastActionOk ? StatusKind.Done : StatusKind.Error, s.StatusMessage)
             : null);

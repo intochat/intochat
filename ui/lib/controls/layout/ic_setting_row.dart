@@ -3,8 +3,54 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
-import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+
+/// Apple/Fluent inset-grouped settings section (UI Kit V8 Page 06a).
+final class IcSettingSection extends StatelessWidget {
+  const IcSettingSection({
+    super.key,
+    required this.children,
+    this.eyebrow,
+    this.footer,
+  });
+
+  final List<Widget> children;
+  final String? eyebrow;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IcTheme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: t.space.p8,
+      children: [
+        if (eyebrow != null && eyebrow!.isNotEmpty)
+          Text(eyebrow!.toUpperCase(), style: t.type.overline),
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: t.space.p16),
+          decoration: BoxDecoration(
+            color: t.colors.surface,
+            borderRadius: BorderRadius.circular(t.radii.cardV81),
+            border: Border.all(color: t.colors.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) Container(height: 1, color: t.colors.border),
+                children[i],
+              ],
+            ],
+          ),
+        ),
+        ?footer,
+      ],
+    );
+  }
+}
 
 final class IcSettingRow extends StatelessWidget {
   const IcSettingRow({
@@ -13,12 +59,16 @@ final class IcSettingRow extends StatelessWidget {
     required this.control,
     this.description,
     this.icon,
+    this.leading,
+    this.showDivider = true,
   });
 
   final String title;
   final Widget control;
   final String? description;
   final String? icon;
+  final Widget? leading;
+  final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
@@ -29,22 +79,44 @@ final class IcSettingRow extends StatelessWidget {
             ? constraints.maxWidth
             : 720.0;
         final controlMaxW = math.max(120.0, math.min(300.0, maxW * 0.45));
+        final leadingWidget =
+            leading ??
+            (icon != null && icon!.isNotEmpty
+                ? Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: t.colors.recessed,
+                      borderRadius: BorderRadius.circular(t.radii.md),
+                      border: Border.all(color: t.colors.border),
+                    ),
+                    child: IcIcon(
+                      name: icon!,
+                      size: 16,
+                      color: t.colors.inkMuted,
+                    ),
+                  )
+                : null);
+
         final textBlock = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 2,
           children: [
-            Text(title, style: t.type.controlLabel),
+            Text(title, style: t.type.bodyStrong),
             if (description != null && description!.isNotEmpty)
               Text(description!, style: t.type.caption),
           ],
         );
 
         return Container(
-          padding: EdgeInsets.symmetric(vertical: t.space.p10),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: t.colors.border)),
-          ),
+          padding: EdgeInsets.symmetric(vertical: t.space.p12),
+          decoration: showDivider
+              ? BoxDecoration(
+                  border: Border(bottom: BorderSide(color: t.colors.border)),
+                )
+              : null,
           child: maxW < 420
               ? Column(
                   mainAxisSize: MainAxisSize.min,
@@ -52,14 +124,9 @@ final class IcSettingRow extends StatelessWidget {
                   spacing: t.space.p8,
                   children: [
                     Row(
-                      spacing: t.space.p8,
+                      spacing: t.space.p10,
                       children: [
-                        if (icon != null && icon!.isNotEmpty)
-                          IcIcon(
-                            name: icon!,
-                            size: 16,
-                            color: t.colors.inkMuted,
-                          ),
+                        ?leadingWidget,
                         Expanded(child: textBlock),
                       ],
                     ),
@@ -71,10 +138,9 @@ final class IcSettingRow extends StatelessWidget {
                 )
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
-                  spacing: t.space.p14,
+                  spacing: t.space.p12,
                   children: [
-                    if (icon != null && icon!.isNotEmpty)
-                      IcIcon(name: icon!, size: 16, color: t.colors.inkMuted),
+                    ?leadingWidget,
                     Expanded(child: textBlock),
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: controlMaxW),
@@ -84,63 +150,6 @@ final class IcSettingRow extends StatelessWidget {
                 ),
         );
       },
-    );
-  }
-}
-
-final class IcBanner extends StatelessWidget {
-  const IcBanner({
-    super.key,
-    required this.message,
-    this.title,
-    this.tone = IcStatusTone.accent,
-    this.action,
-  });
-
-  final String message;
-  final String? title;
-  final IcStatusTone tone;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
-    final (bg, fg, border) = t.colors.toneColors(tone);
-    final iconName = switch (tone) {
-      IcStatusTone.fault => 'triangle-alert',
-      IcStatusTone.thinking => 'hand',
-      IcStatusTone.done => 'check',
-      _ => 'info',
-    };
-    return Container(
-      padding: EdgeInsets.all(t.space.p12),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(t.radii.card),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        spacing: t.space.p10,
-        children: [
-          IcIcon(name: iconName, size: 16, color: fg),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                if (title != null && title!.isNotEmpty)
-                  Text(title!, style: t.type.controlLabel.copyWith(color: fg)),
-                Text(
-                  message,
-                  style: t.type.bodyMuted.copyWith(color: t.colors.ink),
-                ),
-              ],
-            ),
-          ),
-          ?action,
-        ],
-      ),
     );
   }
 }

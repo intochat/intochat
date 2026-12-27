@@ -26,82 +26,97 @@ final class IcMasterDetail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
+    final paneRadius = BorderRadius.circular(t.radii.shellPane);
     return LayoutBuilder(
       builder: (ctx, constraints) {
         final compact = constraints.maxWidth < 720;
-        final masterPane = Container(
-          width: compact ? null : masterWidth,
-          decoration: BoxDecoration(
-            color: t.colors.rail,
-            border: compact
-                ? Border(bottom: BorderSide(color: t.colors.border))
-                : Border(right: BorderSide(color: t.colors.border)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (onSearch != null)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    t.space.p12,
-                    t.space.p12,
-                    t.space.p12,
-                    t.space.p8,
+        final masterPane = ClipRRect(
+          borderRadius: paneRadius,
+          child: Container(
+            width: compact ? null : masterWidth,
+            decoration: BoxDecoration(
+              color: t.colors.vellumSidebar,
+              borderRadius: paneRadius,
+              border: Border.all(color: t.colors.borderSpecular),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (onSearch != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      t.space.p12,
+                      t.space.p12,
+                      t.space.p12,
+                      t.space.p8,
+                    ),
+                    child: IcTextBox(
+                      semanticsId: searchKey,
+                      kind: IcTextBoxKind.search,
+                      value: searchValue,
+                      placeholder: searchPlaceholder ?? 'Search…',
+                      onChanged: onSearch,
+                      onSubmitted: onSearch,
+                    ),
                   ),
-                  child: IcTextBox(
-                    semanticsId: searchKey,
-                    kind: IcTextBoxKind.search,
-                    value: searchValue,
-                    placeholder: searchPlaceholder ?? 'Search…',
-                    onChanged: onSearch,
-                    onSubmitted: onSearch,
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.all(t.space.p10),
+                    children: [
+                      for (final item in master)
+                        Padding(
+                          padding: EdgeInsets.only(bottom: t.space.p6),
+                          child: item,
+                        ),
+                    ],
                   ),
                 ),
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.all(t.space.p10),
+              ],
+            ),
+          ),
+        );
+
+        final detailPane = ClipRRect(
+          borderRadius: paneRadius,
+          child: Container(
+            decoration: BoxDecoration(
+              color: t.colors.canvas,
+              borderRadius: paneRadius,
+              border: Border.all(color: t.colors.border),
+            ),
+            child: ListView(
+              padding: EdgeInsets.all(t.space.p24),
+              children: [
+                for (final item in detail)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: t.space.p14),
+                    child: item,
+                  ),
+              ],
+            ),
+          ),
+        );
+
+        return Container(
+          color: t.colors.vellum,
+          padding: EdgeInsets.all(t.space.p10),
+          child: compact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: t.space.p10,
                   children: [
-                    for (final item in master)
-                      Padding(
-                        padding: EdgeInsets.only(bottom: t.space.p6),
-                        child: item,
-                      ),
+                    SizedBox(height: 260, child: masterPane),
+                    Expanded(child: detailPane),
+                  ],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: t.space.p10,
+                  children: [
+                    masterPane,
+                    Expanded(child: detailPane),
                   ],
                 ),
-              ),
-            ],
-          ),
-        );
-
-        final detailPane = ColoredBox(
-          color: t.colors.canvas,
-          child: ListView(
-            padding: EdgeInsets.all(t.space.p24),
-            children: [
-              for (final item in detail)
-                Padding(
-                  padding: EdgeInsets.only(bottom: t.space.p14),
-                  child: item,
-                ),
-            ],
-          ),
-        );
-
-        if (compact) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(height: 260, child: masterPane),
-              Expanded(child: detailPane),
-            ],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            masterPane,
-            Expanded(child: detailPane),
-          ],
         );
       },
     );

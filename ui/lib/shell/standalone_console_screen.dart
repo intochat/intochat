@@ -6,7 +6,7 @@ import 'package:naked_ui/naked_ui.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_app_tile.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
 import 'package:intochat_os_flutter_shell/shell/console_catalog.dart';
 
@@ -97,9 +97,10 @@ final class _StandaloneConsoleScreenState
       },
       child: Container(
         decoration: BoxDecoration(
-          color: t.colors.surface.withValues(alpha: 0.96),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: t.colors.borderStrong),
+          color: t.colors.vellum,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: t.colors.borderSpecular),
+          boxShadow: t.elevation.xl,
         ),
         child: SafeArea(
           child: Padding(
@@ -117,6 +118,7 @@ final class _StandaloneConsoleScreenState
                       size: 24,
                     ),
                     Expanded(child: Text('Command Center', style: t.type.h3)),
+                    const IcBadge(label: 'AutoFocus [0]'),
                     const IcKeyCap(label: 'Ctrl + /'),
                     IcIconButton(
                       icon: 'x',
@@ -147,6 +149,7 @@ final class _StandaloneConsoleScreenState
                     }
                   },
                 ),
+                if (trimmedQuery.isEmpty) _buildOsAppGrid(t),
                 Expanded(
                   child: ListView(
                     children: [
@@ -220,6 +223,66 @@ final class _StandaloneConsoleScreenState
     ),
   );
 
+  Widget _buildOsAppGrid(IcThemeData t) {
+    final apps = kConsoleQuickActions
+        .where((a) => a.group == 'App')
+        .take(8)
+        .toList();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: t.space.p6,
+      children: [
+        Text('OS APPS', style: t.type.overline),
+        Wrap(
+          spacing: t.space.p8,
+          runSpacing: t.space.p8,
+          children: [
+            for (final app in apps)
+              NakedButton(
+                onPressed: () => _submit(app.command),
+                builder: (_, state, _) => Container(
+                  width: 78,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: t.space.p6,
+                    vertical: t.space.p8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: state.isHovered
+                        ? t.colors.accentSoft
+                        : t.colors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: state.isHovered
+                          ? t.colors.accent
+                          : t.colors.border,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      IcAppTile(
+                        brandAsset: app.brandAsset,
+                        icon: app.icon,
+                        size: 26,
+                      ),
+                      Text(
+                        app.label.split(' ').first,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.type.caption,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _buildActionRow(
     IcThemeData t,
     ConsoleQuickAction item,
@@ -228,25 +291,41 @@ final class _StandaloneConsoleScreenState
     onPressed: () => _submit(item.command),
     builder: (_, state, _) => Container(
       padding: EdgeInsets.symmetric(
-        horizontal: t.space.p10,
+        horizontal: t.space.p8,
         vertical: t.space.p8,
       ),
       decoration: BoxDecoration(
-        color: selected || state.isHovered
+        color: selected
+            ? t.colors.accentSoft
+            : state.isHovered
             ? t.colors.recessed
             : const Color(0x00000000),
-        borderRadius: BorderRadius.circular(t.radii.button),
+        borderRadius: BorderRadius.circular(t.radii.controlV81),
       ),
       child: Row(
         spacing: t.space.p10,
         children: [
+          Container(
+            width: 3,
+            height: 18,
+            decoration: BoxDecoration(
+              color: selected ? t.colors.accent : const Color(0x00000000),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
           IcAppTile(brandAsset: item.brandAsset, icon: item.icon, size: 28),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.label, style: t.type.controlLabel),
+                Text(
+                  item.label,
+                  style: t.type.controlLabel.copyWith(
+                    color: selected ? t.colors.accent : t.colors.ink,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
                 Text(item.group, style: t.type.caption),
               ],
             ),

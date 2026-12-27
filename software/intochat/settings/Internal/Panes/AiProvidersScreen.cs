@@ -127,90 +127,104 @@ internal sealed class AiProvidersScreen(
         }
     }
 
-    protected override View Render(AiProvidersState s) => new("AI & Providers",
-        Layout.VStack(
-            Space.Lg,
-            new Heading("AI & Providers", 2, "IntoChat Inference is your default AI provider. Optionally connect external or local providers below."),
-            Layout.Panel(
-                key: "panel:intochat-inference",
-                title: "IntoChat Inference (Default)",
-                subtitle: "First-party IntoChat inference for everyday chat, voice calls, and agent tools.",
-                child: Layout.VStack(
-                    Space.Md,
-                    Layout.HStack(
-                        Space.Sm,
-                        new BrandIcon("brand:ai-intochat", "assets/icons/svg/intochat.svg", Size: 28),
-                        new StatusPill(s.HasIntoChatKey ? StatusKind.Done : StatusKind.Idle, s.HasIntoChatKey ? "Active · Default Provider" : "API Key Needed"),
-                        new Button("btn:verify-router", "Test Connection", Variant: ButtonVariant.Secondary, Icon: Icons.Check).Sends(new VerifyProviderConnection("intochat")).WithSize(ControlSize.Sm)),
-                    new SettingRow(
-                        Key: "row:intochat-model",
-                        Title: "Default IntoChat Model",
-                        Description: "Used automatically in new chats and voice calls.",
-                        Control: new Select("select:intochat-model", "Default Model", s.DefaultIntoChatModel, IntoChatModels, Sends(new SetDefaultIntoChatModel()))),
-                    new TextBox(
-                        Key: "textbox:key:intochat",
-                        Label: "IntoChat API Key (Sealed in PIN-Vault)",
-                        Kind: TextBoxKind.Secret,
-                        Value: "",
-                        Placeholder: s.HasIntoChatKey ? "Key configured in PIN-Vault — paste to update & press Enter" : "Paste your IntoChat / Gemini API key & press Enter",
-                        OnSubmit: Sends(new SaveProviderKey("intochat"))),
-                    new Expander(
-                        Key: "exp:dgx-spark",
-                        Title: "Self-Hosted / DGX Spark Endpoint (Advanced)",
-                        Subtitle: "Point IntoChat Inference to your own DGX Spark or OpenAI-compatible server.",
-                        Icon: "cpu",
-                        Expanded: false,
-                        Content: Layout.VStack(
+    protected override View Render(AiProvidersState s)
+    {
+        var byokCount = (s.HasOpenAiKey ? 1 : 0)
+            + (s.HasAnthropicKey ? 1 : 0)
+            + (s.HasGoogleKey ? 1 : 0)
+            + (s.HasOpenRouterKey ? 1 : 0)
+            + (s.HasOllamaEndpoint ? 1 : 0);
+
+        return new("AI & Providers",
+            Layout.VStack(
+                Space.Lg,
+                new Heading("AI & Providers", 2, "IntoChat automatically manages routing, context, and model selection."),
+                Layout.Panel(
+                    key: "panel:intochat-inference",
+                    title: "IntoChat Automatic",
+                    subtitle: "Default engine · Automatic routing, context, and model selection.",
+                    child: Layout.VStack(
+                        Space.Md,
+                        Layout.HStack(
                             Space.Sm,
-                            new TextBox(
-                                Key: "textbox:intochat-endpoint",
-                                Label: "Inference Endpoint URL",
-                                Value: s.IntoChatEndpointUrl,
-                                Placeholder: "https://spark.intochat.ai/v1/ (leave blank for managed default)",
-                                OnSubmit: Sends(new SetIntoChatEndpoint())))))),
-            Layout.Panel(
-                key: "panel:byok-providers",
-                title: "Additional Providers (Optional)",
-                subtitle: "Bring your own API keys. Only configured providers appear in the Chat model switcher.",
-                child: Layout.VStack(
-                    Space.Sm,
-                    BuildProviderRow("openai", "OpenAI", "GPT-4.1 & GPT-4.1 Mini", "assets/icons/svg/openai.svg", s.HasOpenAiKey),
-                    BuildProviderRow("anthropic", "Anthropic", "Claude Sonnet 4.6 & Opus 4.6", "assets/icons/svg/anthropic.svg", s.HasAnthropicKey),
-                    BuildProviderRow("google", "Google Gemini", "Gemini 2.5 Pro & Flash", "assets/icons/svg/google.svg", s.HasGoogleKey),
-                    BuildProviderRow("openrouter", "OpenRouter", "Multi-provider smart failover", "assets/icons/svg/openrouter.svg", s.HasOpenRouterKey),
-                    new SettingRow(
-                        Key: "row:provider:ollama",
-                        Title: "Ollama (Local GPU)",
-                        Description: s.HasOllamaEndpoint ? $"Connected · {s.OllamaEndpointUrl}" : "Optional local models on your GPU",
-                        Control: new TextBox(
-                            Key: "textbox:ollama-endpoint",
-                            Label: "Ollama URL",
-                            Value: s.OllamaEndpointUrl,
-                            Placeholder: "http://localhost:11434",
-                            OnSubmit: Sends(new SetOllamaEndpoint()))))),
-            Layout.Panel(
-                key: "panel:routing",
-                title: "Routing & Transparency",
-                child: Layout.VStack(
-                    Space.Sm,
-                    new SettingRow(
-                        Key: "row:auto-route",
-                        Title: "IntoChat Auto-Router",
-                        Description: "Automatically picks the best fast or deep model per turn.",
-                        Control: new Toggle("toggle:auto-route", "Auto-Route", s.AutoRouteEnabled, Sends(new SetAutoRoute(!s.AutoRouteEnabled)))),
-                    new SettingRow(
-                        Key: "row:routing-profile",
-                        Title: "Routing Priority",
-                        Description: "Balance latency, privacy, and reasoning quality.",
-                        Control: new Select("select:routing-profile", "Routing Priority", s.Profile, Profiles, Sends(new SetRoutingProfile()))),
-                    new SettingRow(
-                        Key: "row:live-thinking",
-                        Title: "Show Live Thinking & Tool Activity",
-                        Description: "Streams reasoning steps and tool calls inside Chat.",
-                        Control: new Toggle("toggle:live-thinking", "Show Telemetry", s.LiveThinkingTelemetry, Sends(new SetLiveThinkingTelemetry(!s.LiveThinkingTelemetry)))))),
-            s.LastProbeText is { Length: > 0 } text
-                ? new StatusPill(s.LastProbeOk ? StatusKind.Done : StatusKind.Error, text)
-                : null));
+                            new BrandIcon("brand:ai-intochat", "assets/icons/svg/intochat.svg", Size: 28),
+                            new StatusPill(s.HasIntoChatKey ? StatusKind.Done : StatusKind.Idle, s.HasIntoChatKey ? "Active · Default Provider" : "Setup Needed"),
+                            new Button("btn:verify-router", "Test Connection", Variant: ButtonVariant.Secondary, Icon: Icons.Check).Sends(new VerifyProviderConnection("intochat")).WithSize(ControlSize.Sm)),
+                        new SettingRow(
+                            Key: "row:intochat-model",
+                            Title: "Default IntoChat Model",
+                            Description: "Used automatically in new chats and voice calls.",
+                            Control: new Select("select:intochat-model", "Default Model", s.DefaultIntoChatModel, IntoChatModels, Sends(new SetDefaultIntoChatModel()))),
+                        new SettingRow(
+                            Key: "row:routing-profile",
+                            Title: "Intelligence Mode",
+                            Description: "Balance latency, privacy, and deep reasoning per turn.",
+                            Control: new Select("select:routing-profile", "Routing Priority", s.Profile, Profiles, Sends(new SetRoutingProfile()))),
+                        new SettingRow(
+                            Key: "row:auto-route",
+                            Title: "IntoChat Auto-Router",
+                            Description: "Automatically picks the best fast or deep model per turn.",
+                            Control: new Toggle("toggle:auto-route", "Auto-Route", s.AutoRouteEnabled, Sends(new SetAutoRoute(!s.AutoRouteEnabled)))),
+                        new SettingRow(
+                            Key: "row:live-thinking",
+                            Title: "Show Live Thinking & Tool Activity",
+                            Description: "Streams reasoning steps and tool calls inside Chat.",
+                            Control: new Toggle("toggle:live-thinking", "Show Telemetry", s.LiveThinkingTelemetry, Sends(new SetLiveThinkingTelemetry(!s.LiveThinkingTelemetry)))),
+                        new Expander(
+                            Key: "exp:dgx-spark",
+                            Title: "Self-Hosted / DGX Spark Endpoint (Advanced)",
+                            Subtitle: "Point IntoChat Inference to your own DGX Spark or OpenAI-compatible server.",
+                            Icon: "cpu",
+                            Expanded: false,
+                            Content: Layout.VStack(
+                                Space.Sm,
+                                new TextBox(
+                                    Key: "textbox:key:intochat",
+                                    Label: "IntoChat API Key (Sealed in PIN-Vault)",
+                                    Kind: TextBoxKind.Secret,
+                                    Value: "",
+                                    Placeholder: s.HasIntoChatKey ? "Key configured in PIN-Vault — paste to update & press Enter" : "Paste your IntoChat / Gemini API key & press Enter",
+                                    OnSubmit: Sends(new SaveProviderKey("intochat"))),
+                                new TextBox(
+                                    Key: "textbox:intochat-endpoint",
+                                    Label: "Inference Endpoint URL",
+                                    Value: s.IntoChatEndpointUrl,
+                                    Placeholder: "https://spark.intochat.ai/v1/ (leave blank for managed default)",
+                                    OnSubmit: Sends(new SetIntoChatEndpoint())))))),
+                new Expander(
+                    Key: "expander:byok-providers",
+                    Title: "Bring Your Own Providers (Optional)",
+                    Subtitle: "Use OpenAI, Anthropic, Gemini, OpenRouter, or local Ollama instead of IntoChat Auto.",
+                    Icon: "sliders-horizontal",
+                    Expanded: false,
+                    Content: Layout.VStack(
+                        Space.Sm,
+                        new Badge(byokCount > 0 ? $"{byokCount} connected" : "Optional · Sealed in PIN-Vault", byokCount > 0 ? "done" : "neutral"),
+                        BuildProviderRow("openai", "OpenAI", "GPT-5 & GPT-4.1", "assets/icons/svg/openai.svg", s.HasOpenAiKey),
+                        BuildProviderRow("anthropic", "Anthropic", "Claude Sonnet 4.6 & Opus 4.6", "assets/icons/svg/anthropic.svg", s.HasAnthropicKey),
+                        BuildProviderRow("google", "Google Gemini", "Gemini 2.5 Pro & Flash", "assets/icons/svg/google.svg", s.HasGoogleKey),
+                        BuildProviderRow("openrouter", "OpenRouter", "Multi-provider smart failover", "assets/icons/svg/openrouter.svg", s.HasOpenRouterKey),
+                        new SettingRow(
+                            Key: "row:provider:ollama",
+                            Title: "Ollama (Local GPU)",
+                            Description: s.HasOllamaEndpoint ? $"Connected · {s.OllamaEndpointUrl}" : "On-device GPU inference · Zero cloud traffic",
+                            Control: new TextBox(
+                                Key: "textbox:ollama-endpoint",
+                                Label: "Ollama URL",
+                                Value: s.OllamaEndpointUrl,
+                                Placeholder: "http://localhost:11434",
+                                OnSubmit: Sends(new SetOllamaEndpoint()))),
+                        new Button(
+                            "btn:open-vault-from-ai",
+                            "All API keys are sealed in API Keys & Vault →",
+                            Intent: new Intent(IntentKind.OpenWindow, "vault-prompt"),
+                            Variant: ButtonVariant.Link,
+                            Icon: "shield-check")
+                            .WithSize(ControlSize.Sm))),
+                s.LastProbeText is { Length: > 0 } text
+                    ? new StatusPill(s.LastProbeOk ? StatusKind.Done : StatusKind.Error, text)
+                    : null));
+    }
 
     private static Node BuildProviderRow(string id, string name, string models, string svgAsset, bool connected)
         => Layout.Panel(
