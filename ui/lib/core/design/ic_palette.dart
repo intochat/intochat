@@ -2,7 +2,15 @@ import 'package:flutter/widgets.dart';
 
 import 'figcraft_tokens.g.dart';
 
-enum IcButtonTone { primary, secondary, soft, ghost, danger, dangerPrimary, link }
+enum IcButtonTone {
+  primary,
+  secondary,
+  soft,
+  ghost,
+  danger,
+  dangerPrimary,
+  link,
+}
 
 enum IcStatusTone { neutral, accent, thinking, done, fault }
 
@@ -178,59 +186,60 @@ final class IcPalette {
         focusRing: IcSemanticCyberSynapticDark.accentRing,
         scrim: Color(0x99000000),
       ),
-      'nordic-tactical' => dark
-          ? const IcPalette(
-              canvas: IcSemanticNordicTacticalDark.surfacePage,
-              rail: IcSemanticNordicTacticalDark.surfaceSunk,
-              surface: IcSemanticNordicTacticalDark.surfaceCard,
-              recessed: IcSemanticNordicTacticalDark.surfaceSunk,
-              border: IcSemanticNordicTacticalDark.borderHairline,
-              borderStrong: IcSemanticNordicTacticalDark.borderInput,
-              ink: IcSemanticNordicTacticalDark.inkStrong,
-              inkMuted: IcSemanticNordicTacticalDark.inkMuted,
-              inkSubtle: IcSemanticNordicTacticalDark.inkSubtle,
-              accent: IcSemanticNordicTacticalDark.accentPrimary,
-              accentHover: IcSemanticNordicTacticalDark.accentHover,
-              accentSoft: IcSemanticNordicTacticalDark.accentTint,
-              onAccent: IcSemanticNordicTacticalDark.inkOnAccent,
-              bubbleMine: IcSemanticNordicTacticalDark.surfaceBubbleMine,
-              onBubbleMine: IcSemanticNordicTacticalDark.inkOnBubbleMine,
-              thinking: IcSemanticNordicTacticalDark.statusWorking,
-              thinkingSoft: IcSemanticNordicTacticalDark.statusWorkingBg,
-              signalActive: IcSemanticNordicTacticalDark.accentPrimary,
-              done: IcSemanticNordicTacticalDark.statusDone,
-              doneSoft: IcSemanticNordicTacticalDark.statusDoneBg,
-              fault: IcSemanticNordicTacticalDark.statusError,
-              faultSoft: IcSemanticNordicTacticalDark.statusErrorBg,
-              focusRing: IcSemanticNordicTacticalDark.accentRing,
-              scrim: Color(0x99000000),
-            )
-          : const IcPalette(
-              canvas: IcSemanticNordicTacticalLight.surfacePage,
-              rail: IcSemanticNordicTacticalLight.surfaceSunk,
-              surface: IcSemanticNordicTacticalLight.surfaceCard,
-              recessed: IcSemanticNordicTacticalLight.surfaceSunk,
-              border: IcSemanticNordicTacticalLight.borderHairline,
-              borderStrong: IcSemanticNordicTacticalLight.borderInput,
-              ink: IcSemanticNordicTacticalLight.inkStrong,
-              inkMuted: IcSemanticNordicTacticalLight.inkMuted,
-              inkSubtle: IcSemanticNordicTacticalLight.inkSubtle,
-              accent: IcSemanticNordicTacticalLight.accentPrimary,
-              accentHover: IcSemanticNordicTacticalLight.accentHover,
-              accentSoft: IcSemanticNordicTacticalLight.accentTint,
-              onAccent: IcSemanticNordicTacticalLight.inkOnAccent,
-              bubbleMine: IcSemanticNordicTacticalLight.surfaceBubbleMine,
-              onBubbleMine: IcSemanticNordicTacticalLight.inkOnBubbleMine,
-              thinking: IcSemanticNordicTacticalLight.statusWorking,
-              thinkingSoft: IcSemanticNordicTacticalLight.statusWorkingBg,
-              signalActive: IcSemanticNordicTacticalLight.accentPrimary,
-              done: IcSemanticNordicTacticalLight.statusDone,
-              doneSoft: IcSemanticNordicTacticalLight.statusDoneBg,
-              fault: IcSemanticNordicTacticalLight.statusError,
-              faultSoft: IcSemanticNordicTacticalLight.statusErrorBg,
-              focusRing: IcSemanticNordicTacticalLight.accentRing,
-              scrim: Color(0x660F172A),
-            ),
+      'nordic-tactical' =>
+        dark
+            ? const IcPalette(
+                canvas: IcSemanticNordicTacticalDark.surfacePage,
+                rail: IcSemanticNordicTacticalDark.surfaceSunk,
+                surface: IcSemanticNordicTacticalDark.surfaceCard,
+                recessed: IcSemanticNordicTacticalDark.surfaceSunk,
+                border: IcSemanticNordicTacticalDark.borderHairline,
+                borderStrong: IcSemanticNordicTacticalDark.borderInput,
+                ink: IcSemanticNordicTacticalDark.inkStrong,
+                inkMuted: IcSemanticNordicTacticalDark.inkMuted,
+                inkSubtle: IcSemanticNordicTacticalDark.inkSubtle,
+                accent: IcSemanticNordicTacticalDark.accentPrimary,
+                accentHover: IcSemanticNordicTacticalDark.accentHover,
+                accentSoft: IcSemanticNordicTacticalDark.accentTint,
+                onAccent: IcSemanticNordicTacticalDark.inkOnAccent,
+                bubbleMine: IcSemanticNordicTacticalDark.surfaceBubbleMine,
+                onBubbleMine: IcSemanticNordicTacticalDark.inkOnBubbleMine,
+                thinking: IcSemanticNordicTacticalDark.statusWorking,
+                thinkingSoft: IcSemanticNordicTacticalDark.statusWorkingBg,
+                signalActive: IcSemanticNordicTacticalDark.accentPrimary,
+                done: IcSemanticNordicTacticalDark.statusDone,
+                doneSoft: IcSemanticNordicTacticalDark.statusDoneBg,
+                fault: IcSemanticNordicTacticalDark.statusError,
+                faultSoft: IcSemanticNordicTacticalDark.statusErrorBg,
+                focusRing: IcSemanticNordicTacticalDark.accentRing,
+                scrim: Color(0x99000000),
+              )
+            : const IcPalette(
+                canvas: IcSemanticNordicTacticalLight.surfacePage,
+                rail: IcSemanticNordicTacticalLight.surfaceSunk,
+                surface: IcSemanticNordicTacticalLight.surfaceCard,
+                recessed: IcSemanticNordicTacticalLight.surfaceSunk,
+                border: IcSemanticNordicTacticalLight.borderHairline,
+                borderStrong: IcSemanticNordicTacticalLight.borderInput,
+                ink: IcSemanticNordicTacticalLight.inkStrong,
+                inkMuted: IcSemanticNordicTacticalLight.inkMuted,
+                inkSubtle: IcSemanticNordicTacticalLight.inkSubtle,
+                accent: IcSemanticNordicTacticalLight.accentPrimary,
+                accentHover: IcSemanticNordicTacticalLight.accentHover,
+                accentSoft: IcSemanticNordicTacticalLight.accentTint,
+                onAccent: IcSemanticNordicTacticalLight.inkOnAccent,
+                bubbleMine: IcSemanticNordicTacticalLight.surfaceBubbleMine,
+                onBubbleMine: IcSemanticNordicTacticalLight.inkOnBubbleMine,
+                thinking: IcSemanticNordicTacticalLight.statusWorking,
+                thinkingSoft: IcSemanticNordicTacticalLight.statusWorkingBg,
+                signalActive: IcSemanticNordicTacticalLight.accentPrimary,
+                done: IcSemanticNordicTacticalLight.statusDone,
+                doneSoft: IcSemanticNordicTacticalLight.statusDoneBg,
+                fault: IcSemanticNordicTacticalLight.statusError,
+                faultSoft: IcSemanticNordicTacticalLight.statusErrorBg,
+                focusRing: IcSemanticNordicTacticalLight.accentRing,
+                scrim: Color(0x660F172A),
+              ),
       _ => dark ? obsidianInk : warmPaper,
     };
   }
@@ -265,10 +274,7 @@ final class IcPalette {
         ink: fault,
         border: fault.withValues(alpha: 0.35),
       ),
-      IcButtonTone.dangerPrimary => IcButtonSurface(
-        fill: fault,
-        ink: onAccent,
-      ),
+      IcButtonTone.dangerPrimary => IcButtonSurface(fill: fault, ink: onAccent),
       IcButtonTone.link => IcButtonSurface(
         fill: const Color(0x00000000),
         ink: hovered ? accentHover : accent,
@@ -292,7 +298,11 @@ final class IcPalette {
 
   (Color bg, Color fg, Color border) toneColors(IcStatusTone tone) =>
       switch (tone) {
-        IcStatusTone.accent => (accentSoft, accent, accent.withValues(alpha: 0.28)),
+        IcStatusTone.accent => (
+          accentSoft,
+          accent,
+          accent.withValues(alpha: 0.28),
+        ),
         IcStatusTone.thinking => (
           thinkingSoft,
           thinking,

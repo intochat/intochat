@@ -31,7 +31,11 @@ final class IcAppTile extends StatelessWidget {
       if (asset.endsWith('.svg')) {
         content = Padding(
           padding: EdgeInsets.all(size * 0.18),
-          child: SvgPicture.asset(asset, width: size * 0.64, height: size * 0.64),
+          child: SvgPicture.asset(
+            asset,
+            width: size * 0.64,
+            height: size * 0.64,
+          ),
         );
       } else {
         content = ClipRRect(

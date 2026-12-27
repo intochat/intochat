@@ -56,11 +56,7 @@ final class IcListItem extends StatelessWidget {
           spacing: t.space.p10,
           children: [
             if (brandAsset != null || icon != null)
-              IcAppTile(
-                brandAsset: brandAsset,
-                icon: icon ?? 'box',
-                size: 32,
-              ),
+              IcAppTile(brandAsset: brandAsset, icon: icon ?? 'box', size: 32),
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

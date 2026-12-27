@@ -164,7 +164,10 @@ final class _IcSelectState extends State<IcSelect> {
         spacing: t.space.p6,
         children: [
           if (widget.label.isNotEmpty)
-            Text(widget.label, style: t.type.caption.copyWith(color: t.colors.ink)),
+            Text(
+              widget.label,
+              style: t.type.caption.copyWith(color: t.colors.ink),
+            ),
           CompositedTransformTarget(
             link: _link,
             child: NakedButton(
@@ -178,7 +181,9 @@ final class _IcSelectState extends State<IcSelect> {
                   color: t.colors.surface,
                   borderRadius: BorderRadius.circular(t.radii.input),
                   border: Border.all(
-                    color: state.isHovered ? t.colors.borderStrong : t.colors.border,
+                    color: state.isHovered
+                        ? t.colors.borderStrong
+                        : t.colors.border,
                   ),
                 ),
                 child: Row(
@@ -191,7 +196,11 @@ final class _IcSelectState extends State<IcSelect> {
                         style: t.type.controlLabel,
                       ),
                     ),
-                    IcIcon(name: 'chevron-down', size: 15, color: t.colors.inkMuted),
+                    IcIcon(
+                      name: 'chevron-down',
+                      size: 15,
+                      color: t.colors.inkMuted,
+                    ),
                   ],
                 ),
               ),

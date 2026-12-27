@@ -193,7 +193,11 @@ final class IcViewHost extends StatelessWidget {
             : null,
       ),
       BadgeUiNode n => IcBadge(label: n.label, tone: n.tone, icon: n.icon),
-      StatusPillUiNode n => IcStatusPill(label: n.label, tone: n.tone, icon: n.icon),
+      StatusPillUiNode n => IcStatusPill(
+        label: n.label,
+        tone: n.tone,
+        icon: n.icon,
+      ),
       HeadingUiNode n => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

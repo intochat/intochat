@@ -1,0 +1,27 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+
+namespace IntoChat.Telemetry;
+
+/// <summary>
+/// Standardized OpenTelemetry <see cref="Meter"/> and <see cref="ActivitySource"/> for IntoChat OS
+/// software packages and <c>Screen&lt;TState&gt;</c> telemetry.
+/// </summary>
+public static class IntoChatTelemetry
+{
+    public const string ServiceName = "IntoChat.OS";
+
+    public static readonly ActivitySource Activity = new(ServiceName);
+
+    public static readonly Meter Meter = new(ServiceName);
+
+    public static readonly Counter<long> ScreenRenders = Meter.CreateCounter<long>("intochat.screen.renders");
+
+    public static readonly Counter<long> ScreenActions = Meter.CreateCounter<long>("intochat.screen.actions");
+
+    public static readonly Histogram<double> AiTurnDurationMs = Meter.CreateHistogram<double>("intochat.ai.turn.duration_ms");
+
+    public static readonly Counter<long> StorageIoBytes = Meter.CreateCounter<long>("intochat.storage.io_bytes");
+
+    public static readonly Histogram<double> ArtCraftSaveLatencyMs = Meter.CreateHistogram<double>("intochat.artcraft.save_latency_ms");
+}

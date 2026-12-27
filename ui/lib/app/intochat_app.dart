@@ -59,7 +59,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   @override
   void initState() {
     super.initState();
-    _client = widget.kernelClient ??
+    _client =
+        widget.kernelClient ??
         KernelClient(
           baseUri: IntoChatOSHostEnv.resolveBaseUri(),
           presenceToken: IntoChatOSHostEnv.resolvePresenceToken(),
@@ -143,8 +144,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
   Future<void> _openApp(String appId) async {
     if (!kIsWeb) {
-      final title =
-          'IntoChat · ${appId[0].toUpperCase()}${appId.substring(1)}';
+      final title = 'IntoChat · ${appId[0].toUpperCase()}${appId.substring(1)}';
       final opened = await _windows.openWindow(appId: appId, title: title);
       if (opened) return;
     }

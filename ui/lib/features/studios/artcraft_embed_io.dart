@@ -82,8 +82,15 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
             mainAxisSize: MainAxisSize.min,
             spacing: t.space.p12,
             children: [
-              Text('Could not initialize ${widget.studioId} WebView2', style: t.type.h2),
-              Text(_error!, style: t.type.bodyMuted, textAlign: TextAlign.center),
+              Text(
+                'Could not initialize ${widget.studioId} WebView2',
+                style: t.type.h2,
+              ),
+              Text(
+                _error!,
+                style: t.type.bodyMuted,
+                textAlign: TextAlign.center,
+              ),
               IcButton(label: 'Reload Studio', onPressed: widget.onReload),
             ],
           ),

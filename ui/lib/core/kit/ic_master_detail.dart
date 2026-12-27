@@ -98,7 +98,10 @@ final class IcMasterDetail extends StatelessWidget {
         }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [masterPane, Expanded(child: detailPane)],
+          children: [
+            masterPane,
+            Expanded(child: detailPane),
+          ],
         );
       },
     );

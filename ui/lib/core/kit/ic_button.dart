@@ -63,7 +63,9 @@ final class IcButton extends StatelessWidget {
               curve: t.motion.easeOut,
               height: height,
               padding: EdgeInsets.symmetric(
-                horizontal: size == IcControlSize.sm ? t.space.p10 : t.space.p14,
+                horizontal: size == IcControlSize.sm
+                    ? t.space.p10
+                    : t.space.p14,
               ),
               decoration: BoxDecoration(
                 color: surface.fill,

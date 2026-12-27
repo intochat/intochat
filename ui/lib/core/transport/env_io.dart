@@ -11,7 +11,9 @@ String? readLocalPresenceTokenFile({Map<String, String>? processEnv}) {
   }
   final homeOverride = env['IntoChatOS__Home']?.trim();
   if (homeOverride != null && homeOverride.isNotEmpty) {
-    candidates.add('$homeOverride${Platform.pathSeparator}run${Platform.pathSeparator}presence');
+    candidates.add(
+      '$homeOverride${Platform.pathSeparator}run${Platform.pathSeparator}presence',
+    );
   }
   final userProfile = (env['USERPROFILE'] ?? env['HOME'])?.trim();
   if (userProfile != null && userProfile.isNotEmpty) {

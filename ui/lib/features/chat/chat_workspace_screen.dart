@@ -120,7 +120,11 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
             style: t.type.h3,
           ),
         ),
-        const IcBadge(label: 'Private · Local', tone: IcStatusTone.done, icon: 'shield'),
+        const IcBadge(
+          label: 'Private · Local',
+          tone: IcStatusTone.done,
+          icon: 'shield',
+        ),
         if (widget.onOpenConsole != null)
           IcIconButton(
             icon: 'search',
@@ -139,7 +143,10 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
   );
 
   Widget _buildErrorBanner(IcThemeData t, ChatViewModel vm) => Container(
-    padding: EdgeInsets.symmetric(horizontal: t.space.p20, vertical: t.space.p8),
+    padding: EdgeInsets.symmetric(
+      horizontal: t.space.p20,
+      vertical: t.space.p8,
+    ),
     decoration: BoxDecoration(
       color: t.colors.faultSoft,
       border: Border(bottom: BorderSide(color: t.colors.fault)),
@@ -206,7 +213,10 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
       );
     }
     return ListView(
-      padding: EdgeInsets.symmetric(horizontal: t.space.p24, vertical: t.space.p20),
+      padding: EdgeInsets.symmetric(
+        horizontal: t.space.p24,
+        vertical: t.space.p20,
+      ),
       children: [
         Center(
           child: ConstrainedBox(
@@ -231,7 +241,12 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
   }
 
   Widget _buildComposer(IcThemeData t, ChatViewModel vm) => Padding(
-    padding: EdgeInsets.fromLTRB(t.space.p20, t.space.p8, t.space.p20, t.space.p16),
+    padding: EdgeInsets.fromLTRB(
+      t.space.p20,
+      t.space.p8,
+      t.space.p20,
+      t.space.p16,
+    ),
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),

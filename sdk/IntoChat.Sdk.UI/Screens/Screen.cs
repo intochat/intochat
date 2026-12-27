@@ -1,4 +1,5 @@
 using IntoChat.Sdk.Orleans;
+using IntoChat.Telemetry;
 using IntoChat.Sdk.UI.Rules;
 using IntoChat.Sdk.UI.Signals;
 using IntoChat.Sdk.UI.WebView;
@@ -25,6 +26,7 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
     private Dictionary<string, ScreenChildEntry> _children = new(StringComparer.Ordinal);
     private Dictionary<string, ScreenChildEntry>? _rendering;
     private string _cause = "reaction";
+    private bool _inHandle;
 
     protected Screen(IPersistentState<TState> state)
         : base(state)
@@ -99,7 +101,11 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
     {
         var outer = _rendering;
         _rendering = new Dictionary<string, ScreenChildEntry>(StringComparer.Ordinal);
-        try { return Render(state); }
+        try
+        {
+            IntoChatTelemetry.ScreenRenders.Add(1, new KeyValuePair<string, object?>("screen", IsAttached ? Alias : GetType().Name));
+            return Render(state);
+        }
         finally { _rendering = outer; }
     }
 
@@ -254,15 +260,27 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
     private async Task InvokeHandler(string alias, Func<object, Signal, CancellationToken, Task> dispatch, Signal signal)
     {
         _cause = alias;
+        _inHandle = true;
+        IntoChatTelemetry.ScreenActions.Add(1, new KeyValuePair<string, object?>("screen", Alias), new KeyValuePair<string, object?>("signal", alias));
         try { await dispatch(this, signal, CancellationToken.None); }
-        finally { _cause = "reaction"; }
+        finally
+        {
+            _inHandle = false;
+            _cause = "reaction";
+        }
     }
 
     private async Task InvokeFallback(string alias, Signal signal)
     {
         _cause = alias;
+        _inHandle = true;
+        IntoChatTelemetry.ScreenActions.Add(1, new KeyValuePair<string, object?>("screen", Alias), new KeyValuePair<string, object?>("signal", alias));
         try { _ = await ReactionTable.React(this, signal, CancellationToken.None); }
-        finally { _cause = "reaction"; }
+        finally
+        {
+            _inHandle = false;
+            _cause = "reaction";
+        }
     }
 
     protected override Task Store(TState next) => SaveAndRenderAsync(next, []);
@@ -272,6 +290,10 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
     private async Task SaveAndRenderAsync(TState next, IReadOnlyList<Signal> signals)
     {
         ArgumentNullException.ThrowIfNull(next);
+        if (!_inHandle && !string.Equals(_cause, "activate", StringComparison.Ordinal))
+        {
+            IntoChatTelemetry.ScreenActions.Add(1, new KeyValuePair<string, object?>("screen", Alias), new KeyValuePair<string, object?>("signal", _cause));
+        }
         var wire = RenderValidated(next, out var children);
         var shown = _view is { } current && current.View.GetRawText() == wire.GetRawText()
             ? current
@@ -306,7 +328,11 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         children = new Dictionary<string, ScreenChildEntry>(StringComparer.Ordinal);
         _rendering = children;
         View view;
-        try { view = Render(state); }
+        try
+        {
+            IntoChatTelemetry.ScreenRenders.Add(1, new KeyValuePair<string, object?>("screen", Alias));
+            view = Render(state);
+        }
         finally { _rendering = null; }
         return ScreenViewCodec.EncodeValidatedView(Alias, view);
     }

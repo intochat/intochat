@@ -50,7 +50,8 @@ final class _IcTextBoxState extends State<IcTextBox> {
   bool _focused = false;
 
   TextEditingController get _controller =>
-      widget.controller ?? (_ownedController ??= TextEditingController(text: widget.value ?? ''));
+      widget.controller ??
+      (_ownedController ??= TextEditingController(text: widget.value ?? ''));
 
   FocusNode get _focusNode =>
       widget.focusNode ?? (_ownedFocusNode ??= FocusNode());
@@ -107,7 +108,10 @@ final class _IcTextBoxState extends State<IcTextBox> {
         spacing: t.space.p6,
         children: [
           if (widget.label != null && widget.label!.isNotEmpty)
-            Text(widget.label!, style: t.type.caption.copyWith(color: t.colors.ink)),
+            Text(
+              widget.label!,
+              style: t.type.caption.copyWith(color: t.colors.ink),
+            ),
           GestureDetector(
             onTap: widget.enabled ? _focusNode.requestFocus : null,
             child: AnimatedContainer(
@@ -119,7 +123,10 @@ final class _IcTextBoxState extends State<IcTextBox> {
               decoration: BoxDecoration(
                 color: widget.enabled ? t.colors.surface : t.colors.recessed,
                 borderRadius: BorderRadius.circular(t.radii.input),
-                border: Border.all(color: borderColor, width: _focused ? 1.5 : 1),
+                border: Border.all(
+                  color: borderColor,
+                  width: _focused ? 1.5 : 1,
+                ),
                 boxShadow: _focused
                     ? [BoxShadow(color: t.colors.focusRing, spreadRadius: 2)]
                     : const [],
@@ -138,7 +145,8 @@ final class _IcTextBoxState extends State<IcTextBox> {
                       children: [
                         ValueListenableBuilder<TextEditingValue>(
                           valueListenable: _controller,
-                          builder: (_, val, _) => val.text.isEmpty &&
+                          builder: (_, val, _) =>
+                              val.text.isEmpty &&
                                   widget.placeholder != null &&
                                   widget.placeholder!.isNotEmpty
                               ? IgnorePointer(
@@ -184,7 +192,10 @@ final class _IcTextBoxState extends State<IcTextBox> {
             ),
           ),
           if (widget.error != null && widget.error!.isNotEmpty)
-            Text(widget.error!, style: t.type.caption.copyWith(color: t.colors.fault))
+            Text(
+              widget.error!,
+              style: t.type.caption.copyWith(color: t.colors.fault),
+            )
           else if (widget.helper != null && widget.helper!.isNotEmpty)
             Text(widget.helper!, style: t.type.caption),
         ],

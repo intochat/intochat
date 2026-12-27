@@ -78,6 +78,7 @@ internal static class ScreenViewCodec
         {
             throw new InvalidOperationException($"The view of '{alias}' declares the host-reserved 'by' in a command's args.");
         }
+        IntoChat.Sdk.UI.Host.Views.ViewValidation.ValidateNoEmojiTofu(wire);
         return wire;
     }
 

@@ -118,7 +118,11 @@ final class IcEmptyState extends StatelessWidget {
             children: [
               Text(title, textAlign: TextAlign.center, style: t.type.h2),
               if (body != null && body!.isNotEmpty)
-                Text(body!, textAlign: TextAlign.center, style: t.type.bodyMuted),
+                Text(
+                  body!,
+                  textAlign: TextAlign.center,
+                  style: t.type.bodyMuted,
+                ),
               if (actions.isNotEmpty)
                 Padding(
                   padding: EdgeInsets.only(top: t.space.p6),

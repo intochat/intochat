@@ -99,7 +99,9 @@ final class _IcLottieState extends State<IcLottie>
     if (widget.asset.endsWith('.lottie')) return;
     try {
       final data = await rootBundle.load(widget.asset);
-      final normalized = IcLottie.normalizeLottieBytes(data.buffer.asUint8List());
+      final normalized = IcLottie.normalizeLottieBytes(
+        data.buffer.asUint8List(),
+      );
       if (!mounted) return;
       setState(() {
         _normalizedBytes = normalized;
@@ -113,8 +115,10 @@ final class _IcLottieState extends State<IcLottie>
 
   void _onLoaded(LottieComposition comp) {
     final t = IcTheme.maybeOf(context);
-    final reduced = _isTestBinding || (t != null && t.motion.micro == Duration.zero);
-    final scaledMs = (comp.duration.inMilliseconds / widget.speed.clamp(0.1, 4.0)).round();
+    final reduced =
+        _isTestBinding || (t != null && t.motion.micro == Duration.zero);
+    final scaledMs =
+        (comp.duration.inMilliseconds / widget.speed.clamp(0.1, 4.0)).round();
     _controller.duration = Duration(milliseconds: scaledMs.clamp(16, 60000));
     if (reduced || !widget.autoplay) {
       _controller.value = 0;

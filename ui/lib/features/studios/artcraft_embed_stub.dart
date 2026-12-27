@@ -5,6 +5,4 @@ Widget buildArtCraftEmbed({
   required String embedUrl,
   String? documentPath,
   required VoidCallback onReload,
-}) => Center(
-  child: Text('ArtCraft $studioId viewport ($embedUrl)'),
-);
+}) => Center(child: Text('ArtCraft $studioId viewport ($embedUrl)'));

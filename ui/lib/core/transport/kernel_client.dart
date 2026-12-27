@@ -26,8 +26,9 @@ final class KernelClient {
   NeuronLink? _link;
   Future<bool>? _authFuture;
 
-  Future<bool> ensureAuthenticated() =>
-      !autoAuthenticate ? Future.value(false) : (_authFuture ??= authenticateLocalPresence());
+  Future<bool> ensureAuthenticated() => !autoAuthenticate
+      ? Future.value(false)
+      : (_authFuture ??= authenticateLocalPresence());
 
   String brainId = 'local';
   String? principalId;
@@ -53,7 +54,9 @@ final class KernelClient {
       final first = part.split(';').first.trim();
       final eq = first.indexOf('=');
       if (eq > 0) {
-        _cookies[first.substring(0, eq).trim()] = first.substring(eq + 1).trim();
+        _cookies[first.substring(0, eq).trim()] = first
+            .substring(eq + 1)
+            .trim();
       }
     }
   }
@@ -82,7 +85,9 @@ final class KernelClient {
       if (session.statusCode == 200 && session.body.isNotEmpty) {
         final map = jsonDecode(session.body);
         if (map is Map) {
-          final b = (map['brainId'] ?? map['defaultBrainId'])?.toString().trim();
+          final b = (map['brainId'] ?? map['defaultBrainId'])
+              ?.toString()
+              .trim();
           if (b != null && b.isNotEmpty) brainId = b;
           principalId = map['principalId']?.toString();
           displayName = map['displayName']?.toString();
@@ -120,13 +125,17 @@ final class KernelClient {
     final encodedApp = Uri.encodeComponent(parentAppId);
     final res = await _http
         .get(
-          baseUri.resolve('/brains/$encodedBrain/apps/$encodedApp/children/$childPath'),
+          baseUri.resolve(
+            '/brains/$encodedBrain/apps/$encodedApp/children/$childPath',
+          ),
           headers: _authHeaders(),
         )
         .timeout(const Duration(seconds: 25));
     _captureCookies(res);
     if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
-      throw StateError('Child screen $parentAppId/$childPath returned HTTP ${res.statusCode}');
+      throw StateError(
+        'Child screen $parentAppId/$childPath returned HTTP ${res.statusCode}',
+      );
     }
     final decoded = jsonDecode(res.body);
     return decoded is Map ? Map<String, dynamic>.from(decoded) : null;

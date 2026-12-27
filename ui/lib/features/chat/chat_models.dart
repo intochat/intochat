@@ -48,19 +48,21 @@ final class ChatMessageItem {
 
   bool get isUser => role.toLowerCase() == 'user';
 
-  factory ChatMessageItem.fromJson(Map<String, dynamic> json) => ChatMessageItem(
-    entryId: (json['entryId'] ?? '').toString(),
-    role: (json['role'] ?? 'assistant').toString(),
-    authorName: (json['authorName'] ?? 'Ino').toString(),
-    text: (json['text'] ?? '').toString(),
-    thinkingText: json['thinkingText']?.toString(),
-    modelId: json['modelId']?.toString(),
-    toolCalls: [
-      if (json['toolCalls'] is List)
-        for (final t in json['toolCalls'] as List<Object?>)
-          if (t is Map) ChatToolCallItem.fromJson(Map<String, dynamic>.from(t)),
-    ],
-  );
+  factory ChatMessageItem.fromJson(Map<String, dynamic> json) =>
+      ChatMessageItem(
+        entryId: (json['entryId'] ?? '').toString(),
+        role: (json['role'] ?? 'assistant').toString(),
+        authorName: (json['authorName'] ?? 'Ino').toString(),
+        text: (json['text'] ?? '').toString(),
+        thinkingText: json['thinkingText']?.toString(),
+        modelId: json['modelId']?.toString(),
+        toolCalls: [
+          if (json['toolCalls'] is List)
+            for (final t in json['toolCalls'] as List<Object?>)
+              if (t is Map)
+                ChatToolCallItem.fromJson(Map<String, dynamic>.from(t)),
+        ],
+      );
 }
 
 @immutable

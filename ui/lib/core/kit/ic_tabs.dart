@@ -61,7 +61,9 @@ final class IcTabs extends StatelessWidget {
                           ? t.colors.surface.withValues(alpha: 0.5)
                           : const Color(0x00000000),
                       borderRadius: BorderRadius.circular(t.radii.button),
-                      border: active ? Border.all(color: t.colors.border) : null,
+                      border: active
+                          ? Border.all(color: t.colors.border)
+                          : null,
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,

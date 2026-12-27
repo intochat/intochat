@@ -44,15 +44,69 @@ final class StandaloneConsoleScreen extends StatefulWidget {
 final class _StandaloneConsoleScreenState
     extends State<StandaloneConsoleScreen> {
   static const _quickActions = [
-    ConsoleQuickAction(id: 'new-chat', label: 'New Chat with Ino', group: 'Commands', icon: 'messages-square', command: '/new'),
-    ConsoleQuickAction(id: 'marketplace', label: 'Open Marketplace', group: 'Apps & Studios', icon: 'store', command: '/open marketplace'),
-    ConsoleQuickAction(id: 'gridcraft', label: 'Open GridCraft (WASM)', group: 'Apps & Studios', icon: 'table', command: '/open gridcraft'),
-    ConsoleQuickAction(id: 'figcraft', label: 'Open FigCraft (WASM)', group: 'Apps & Studios', icon: 'layers', command: '/open figcraft'),
-    ConsoleQuickAction(id: 'effectcraft', label: 'Open EffectCraft (WASM)', group: 'Apps & Studios', icon: 'sparkles', command: '/open effectcraft'),
-    ConsoleQuickAction(id: 'settings', label: 'Open Settings', group: 'Apps & Studios', icon: 'sliders', command: '/open settings'),
-    ConsoleQuickAction(id: 'calls', label: 'Open Calls', group: 'Apps & Studios', icon: 'phone', command: '/open calls'),
-    ConsoleQuickAction(id: 'toggle-theme', label: 'Toggle Light / Dark Theme', group: 'Quick Toggles', icon: 'sun', command: '/toggle theme'),
-    ConsoleQuickAction(id: 'toggle-orb', label: 'Show / Hide Floating Companion', group: 'Quick Toggles', icon: 'sparkles', command: '/toggle companion'),
+    ConsoleQuickAction(
+      id: 'new-chat',
+      label: 'New Chat with Ino',
+      group: 'Commands',
+      icon: 'messages-square',
+      command: '/new',
+    ),
+    ConsoleQuickAction(
+      id: 'marketplace',
+      label: 'Open Marketplace',
+      group: 'Apps & Studios',
+      icon: 'store',
+      command: '/open marketplace',
+    ),
+    ConsoleQuickAction(
+      id: 'gridcraft',
+      label: 'Open GridCraft (WASM)',
+      group: 'Apps & Studios',
+      icon: 'table',
+      command: '/open gridcraft',
+    ),
+    ConsoleQuickAction(
+      id: 'figcraft',
+      label: 'Open FigCraft (WASM)',
+      group: 'Apps & Studios',
+      icon: 'layers',
+      command: '/open figcraft',
+    ),
+    ConsoleQuickAction(
+      id: 'effectcraft',
+      label: 'Open EffectCraft (WASM)',
+      group: 'Apps & Studios',
+      icon: 'sparkles',
+      command: '/open effectcraft',
+    ),
+    ConsoleQuickAction(
+      id: 'settings',
+      label: 'Open Settings',
+      group: 'Apps & Studios',
+      icon: 'sliders',
+      command: '/open settings',
+    ),
+    ConsoleQuickAction(
+      id: 'calls',
+      label: 'Open Calls',
+      group: 'Apps & Studios',
+      icon: 'phone',
+      command: '/open calls',
+    ),
+    ConsoleQuickAction(
+      id: 'toggle-theme',
+      label: 'Toggle Light / Dark Theme',
+      group: 'Quick Toggles',
+      icon: 'sun',
+      command: '/toggle theme',
+    ),
+    ConsoleQuickAction(
+      id: 'toggle-orb',
+      label: 'Show / Hide Floating Companion',
+      group: 'Quick Toggles',
+      icon: 'sparkles',
+      command: '/toggle companion',
+    ),
   ];
 
   final TextEditingController _controller = TextEditingController();
@@ -93,8 +147,9 @@ final class _StandaloneConsoleScreenState
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     final items = _filtered;
-    final clampedIndex =
-        items.isEmpty ? 0 : _selectedIndex.clamp(0, items.length - 1);
+    final clampedIndex = items.isEmpty
+        ? 0
+        : _selectedIndex.clamp(0, items.length - 1);
 
     return Focus(
       onKeyEvent: (_, event) {
@@ -153,13 +208,16 @@ final class _StandaloneConsoleScreenState
                   controller: _controller,
                   autofocus: true,
                   kind: IcTextBoxKind.search,
-                  placeholder: 'Ask Ino, launch GridCraft/FigCraft, or toggle settings…',
+                  placeholder:
+                      'Ask Ino, launch GridCraft/FigCraft, or toggle settings…',
                   onChanged: (v) => setState(() {
                     _query = v;
                     _selectedIndex = 0;
                   }),
                   onSubmitted: (raw) {
-                    if (items.isNotEmpty && _query.trim().isNotEmpty && !raw.startsWith('/')) {
+                    if (items.isNotEmpty &&
+                        _query.trim().isNotEmpty &&
+                        !raw.startsWith('/')) {
                       _submit(items[clampedIndex].command);
                     } else {
                       _submit(raw);
@@ -181,7 +239,9 @@ final class _StandaloneConsoleScreenState
                               color: i == clampedIndex || state.isHovered
                                   ? t.colors.recessed
                                   : const Color(0x00000000),
-                              borderRadius: BorderRadius.circular(t.radii.button),
+                              borderRadius: BorderRadius.circular(
+                                t.radii.button,
+                              ),
                             ),
                             child: Row(
                               spacing: t.space.p10,

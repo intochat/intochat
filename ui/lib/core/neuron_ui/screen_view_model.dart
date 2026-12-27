@@ -7,7 +7,10 @@ import 'ui_node.dart';
 
 abstract interface class ScreenRepository {
   Future<PublishedScreenView> readScreen(String appId);
-  Future<PublishedScreenView> readChildScreen(String parentAppId, String childPath);
+  Future<PublishedScreenView> readChildScreen(
+    String parentAppId,
+    String childPath,
+  );
   Future<void> dispatch(String appId, UiCommand command);
 }
 
@@ -32,7 +35,9 @@ final class PublishedScreenView {
         : viewMap;
     return PublishedScreenView(
       title: viewMap['title']?.toString() ?? '',
-      generation: raw['generation'] is num ? (raw['generation'] as num).toInt() : 0,
+      generation: raw['generation'] is num
+          ? (raw['generation'] as num).toInt()
+          : 0,
       root: UiNode.parse(rootMap),
     );
   }
@@ -56,7 +61,9 @@ final class KernelScreenRepository implements ScreenRepository {
     String childPath,
   ) async {
     final raw = await _client.readChildScreenView(parentAppId, childPath);
-    if (raw == null) throw StateError('No child view published for $parentAppId/$childPath.');
+    if (raw == null) {
+      throw StateError('No child view published for $parentAppId/$childPath.');
+    }
     return PublishedScreenView.fromPublishedJson(raw);
   }
 

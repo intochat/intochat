@@ -92,7 +92,7 @@ public sealed class Wave8MarketplaceAndPresetsFacts
 
         Assert.Contains("Skills & Presets", rendered, StringComparison.Ordinal);
         Assert.Contains("Presets", rendered, StringComparison.Ordinal);
-        Assert.Contains("\"kind\":\"splitPane\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("\"kind\":\"masterDetail\"", rendered, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -4,7 +4,13 @@ import 'package:flutter/widgets.dart';
 
 import 'ic_theme.dart';
 
-enum IcGlyphKind { brainMark, neuronPulse, inoCompanion, splitStage, vaultShield }
+enum IcGlyphKind {
+  brainMark,
+  neuronPulse,
+  inoCompanion,
+  splitStage,
+  vaultShield,
+}
 
 final class IcGlyph extends StatelessWidget {
   const IcGlyph({
@@ -70,18 +76,27 @@ final class _IcGlyphPainter extends CustomPainter {
           ..color = accent.withValues(alpha: 0.14)
           ..style = PaintingStyle.fill;
         canvas.drawCircle(center, r * 1.1, halo);
-        canvas.drawCircle(
-          center,
-          r * 0.84,
-          Paint()..color = accent,
-        );
+        canvas.drawCircle(center, r * 0.84, Paint()..color = accent);
         final eyeOffset = r * 0.26;
         final eyePaint = Paint()..color = canvasColor;
-        canvas.drawCircle(Offset(center.dx - eyeOffset, center.dy - r * 0.08), r * 0.12, eyePaint);
-        canvas.drawCircle(Offset(center.dx + eyeOffset, center.dy - r * 0.08), r * 0.12, eyePaint);
+        canvas.drawCircle(
+          Offset(center.dx - eyeOffset, center.dy - r * 0.08),
+          r * 0.12,
+          eyePaint,
+        );
+        canvas.drawCircle(
+          Offset(center.dx + eyeOffset, center.dy - r * 0.08),
+          r * 0.12,
+          eyePaint,
+        );
         final smile = Path()
           ..moveTo(center.dx - eyeOffset * 0.8, center.dy + r * 0.18)
-          ..quadraticBezierTo(center.dx, center.dy + r * 0.36, center.dx + eyeOffset * 0.8, center.dy + r * 0.18);
+          ..quadraticBezierTo(
+            center.dx,
+            center.dy + r * 0.36,
+            center.dx + eyeOffset * 0.8,
+            center.dy + r * 0.18,
+          );
         canvas.drawPath(
           smile,
           Paint()
@@ -118,7 +133,12 @@ final class _IcGlyphPainter extends CustomPainter {
         canvas.drawPath(path, stroke..color = accent);
       case IcGlyphKind.splitStage:
         final outer = RRect.fromRectAndRadius(
-          Rect.fromLTWH(size.width * 0.12, size.height * 0.16, size.width * 0.76, size.height * 0.68),
+          Rect.fromLTWH(
+            size.width * 0.12,
+            size.height * 0.16,
+            size.width * 0.76,
+            size.height * 0.68,
+          ),
           Radius.circular(size.width * 0.12),
         );
         canvas.drawRRect(outer, stroke);
@@ -132,8 +152,18 @@ final class _IcGlyphPainter extends CustomPainter {
           ..moveTo(center.dx, size.height * 0.12)
           ..lineTo(size.width * 0.84, size.height * 0.26)
           ..lineTo(size.width * 0.84, size.height * 0.54)
-          ..quadraticBezierTo(size.width * 0.84, size.height * 0.78, center.dx, size.height * 0.88)
-          ..quadraticBezierTo(size.width * 0.16, size.height * 0.78, size.width * 0.16, size.height * 0.54)
+          ..quadraticBezierTo(
+            size.width * 0.84,
+            size.height * 0.78,
+            center.dx,
+            size.height * 0.88,
+          )
+          ..quadraticBezierTo(
+            size.width * 0.16,
+            size.height * 0.78,
+            size.width * 0.16,
+            size.height * 0.54,
+          )
           ..lineTo(size.width * 0.16, size.height * 0.26)
           ..close();
         canvas.drawPath(shield, stroke);

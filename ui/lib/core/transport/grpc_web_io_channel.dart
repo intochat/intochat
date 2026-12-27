@@ -102,7 +102,8 @@ class _HttpGrpcWebTransportStream implements GrpcTransportStream {
   final Duration? timeout;
   final ErrorHandler onRequestFailure;
 
-  final StreamController<GrpcMessage> _incoming = StreamController<GrpcMessage>();
+  final StreamController<GrpcMessage> _incoming =
+      StreamController<GrpcMessage>();
   final StreamController<List<int>> _outgoing = StreamController<List<int>>();
   final BytesBuilder _requestBody = BytesBuilder(copy: false);
   bool _closed = false;
@@ -160,7 +161,10 @@ class _HttpGrpcWebTransportStream implements GrpcTransportStream {
       }
     } on TimeoutException catch (e, st) {
       if (!_closed) {
-        onRequestFailure(GrpcError.deadlineExceeded(e.message ?? 'Deadline exceeded'), st);
+        onRequestFailure(
+          GrpcError.deadlineExceeded(e.message ?? 'Deadline exceeded'),
+          st,
+        );
         if (!_incoming.isClosed) await _incoming.close();
       }
     } catch (e, st) {

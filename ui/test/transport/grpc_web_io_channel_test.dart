@@ -25,7 +25,9 @@ void main() {
       Uri.parse('http://127.0.0.1:5050'),
       httpClient: mockHttp,
     );
-    await channel.call('owner', 'chat.history', 'default', 'ReadHistoryAsync', [false]);
+    await channel.call('owner', 'chat.history', 'default', 'ReadHistoryAsync', [
+      false,
+    ]);
     expect(capturedContentType, 'application/grpc-web+proto');
     await channel.shutdown();
   });
