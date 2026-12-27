@@ -294,6 +294,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   RemovePropW(GetHandle(), L"IntoChatMainRoot");
+  RemovePropW(GetHandle(), L"IntoChatWindowDirty");
   PersistWindowGeometry();
   UnregisterConsoleHotkey();
   RemoveTrayIcon();
@@ -491,6 +492,18 @@ void FlutterWindow::HandleHostShellCall(
       return;
     }
     SetTitle(Utf16FromUtf8(*title));
+    result->Success(flutter::EncodableValue(true));
+    return;
+  }
+
+  if (method == "setWindowDirty") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    const bool dirty = args ? GetBoolArg(*args, "dirty").value_or(false) : false;
+    is_dirty_ = dirty;
+    if (HWND hwnd = GetHandle()) {
+      SetPropW(hwnd, L"IntoChatWindowDirty",
+               reinterpret_cast<HANDLE>(static_cast<uintptr_t>(dirty ? 1 : 0)));
+    }
     result->Success(flutter::EncodableValue(true));
     return;
   }

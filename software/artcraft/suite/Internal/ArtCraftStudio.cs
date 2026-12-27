@@ -1,8 +1,11 @@
+using System.Diagnostics;
 using ArtCraft.Software.Suite.Contracts;
 using IntoChat.Sdk.Tools;
 using ArtCraft.Software.Suite.Internal.Codecs;
 using IntoChat.Sdk.Storage.Cas;
+using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.Storage;
+using IntoChat.Telemetry;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
@@ -37,10 +40,102 @@ internal sealed class ArtCraftStudio(
     public async Task<StudioSnapshot> OpenDocumentAsync(StorageRef documentRef, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(documentRef);
+        var studioId = ExtractStudioId(Id.Key);
         State.ActiveDocument = documentRef;
         State.UpdatedAtUtc = clock.GetUtcNow();
         await Store(State);
+        IntoChatTelemetry.ArtCraftOpens.Add(1, new KeyValuePair<string, object?>("studio", studioId));
         return ToSnapshot();
+    }
+
+    public async Task<StudioSaveResult> SaveLeasedDocumentAsync(
+        string filePath,
+        byte[] bytes,
+        string? saveId = null,
+        bool saveAs = false,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(bytes);
+
+        var startTick = Stopwatch.GetTimestamp();
+        var trimmed = filePath.Trim();
+        if (trimmed.Contains("..", StringComparison.Ordinal))
+        {
+            throw new ConfinementDenied(ConfinementReason.Outside);
+        }
+
+        var fullPath = Path.GetFullPath(trimmed);
+        foreach (var seg in fullPath.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (string.Equals(seg, ".ssh", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(seg, ".intochat", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ConfinementDenied(ConfinementReason.Outside);
+            }
+        }
+
+        var studioId = ExtractStudioId(Id.Key);
+        var brainId = ExtractBrainId(Id.Key);
+        string? rollbackCid = null;
+        if (File.Exists(fullPath))
+        {
+            var existingBytes = await File.ReadAllBytesAsync(fullPath, ct);
+            var rollback = await casStore.PutAsync(existingBytes, "application/octet-stream", ct);
+            rollbackCid = rollback.Manifest.RootCid.Value;
+            State.RollbackShardCids.Add(rollbackCid);
+        }
+
+        var dir = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        var tmpPath = $"{fullPath}.tmp.{Guid.NewGuid():N}";
+        await File.WriteAllBytesAsync(tmpPath, bytes, ct);
+        File.Move(tmpPath, fullPath, overwrite: true);
+
+        var putResult = await casStore.PutAsync(bytes, "application/octet-stream", ct);
+        var docRef = new StorageRef(new StorageUri($"storage://local/{fullPath.Replace('\\', '/')}"), ContentCid: putResult.Manifest.RootCid);
+
+        State.Revision++;
+        State.ActiveDocument = docRef;
+        State.UpdatedAtUtc = clock.GetUtcNow();
+        await Store(State);
+
+        var elapsedMs = Stopwatch.GetElapsedTime(startTick).TotalMilliseconds;
+        IntoChatTelemetry.StorageIoBytes.Add(bytes.Length, new KeyValuePair<string, object?>("source", "artcraft"));
+        IntoChatTelemetry.ArtCraftSaveLatencyMs.Record(elapsedMs, new KeyValuePair<string, object?>("studio", studioId));
+
+        await GrainFactory.GetGrain<IWebViewBridge>(IWebViewBridge.DefaultKey).NotifyDocumentUpdatedAsync(studioId, docRef, ct);
+        var signal = new StudioDocumentUpdated(studioId, docRef, docRef, State.Revision);
+        await Emit(signal, ct);
+        if (Services.GetService<IGrainSignalSink>() is { } sink)
+        {
+            await sink.PublishAsync(Id, signal, ephemeral: false, ct);
+        }
+
+        _ = saveAs;
+        await TryRecordRecentInHubAsync(brainId, studioId, fullPath, "Saved via craft-web-host");
+        return new StudioSaveResult(true, studioId, fullPath, bytes.LongLength, rollbackCid, State.Revision, saveId);
+    }
+
+    private async Task TryRecordRecentInHubAsync(BrainId brainId, string studioId, string fullPath, string statusLabel)
+    {
+        try
+        {
+            var resolvedBrain = !Id.Brain.IsEmpty ? Id.Brain : brainId;
+            var hubId = new NeuronId(resolvedBrain, "app.artcraft", "default");
+            var hub = Services.GetService<INeuronProxies>() is { } proxies
+                ? proxies.Get<IArtCraftHubScreen>(hubId)
+                : GrainFactory.GetGrain<IArtCraftHubScreen>(hubId.ToString());
+            await hub.RecordRecentFileAsync(studioId, fullPath, statusLabel);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
     }
 
     public async Task<StudioToolResult> InvokeToolAsync(
@@ -54,6 +149,10 @@ internal sealed class ArtCraftStudio(
 
         var studioId = ExtractStudioId(Id.Key);
         var brainId = ExtractBrainId(Id.Key);
+        IntoChatTelemetry.ArtCraftToolInvocations.Add(
+            1,
+            new KeyValuePair<string, object?>("studio", studioId),
+            new KeyValuePair<string, object?>("tool", tool));
         var bridge = GrainFactory.GetGrain<IWebViewBridge>(IWebViewBridge.DefaultKey);
         var workspace = await storageMounts.TryGetWorkspaceAsync(brainId, ct);
 
@@ -99,10 +198,17 @@ internal sealed class ArtCraftStudio(
             }
         }
 
-        var mcp = await mcpTools.InvokeToolAsync(new SoftwareId("artcraft", studioId), tool, paramsJson, ct: ct);
-        if (mcp.Succeeded)
+        try
         {
-            return await CommitResultAsync(studioId, tool, documentRef, documentRef, mcp.Content, ct);
+            var mcp = await mcpTools.InvokeToolAsync(new SoftwareId("artcraft", studioId), tool, paramsJson, ct: ct);
+            if (mcp.Succeeded)
+            {
+                return await CommitResultAsync(studioId, tool, documentRef, documentRef, mcp.Content, ct);
+            }
+        }
+        catch (KeyNotFoundException)
+        {
+            // No standalone artcraft/<studioId> MCP package registered; fall through to Tier 3 embedded codec.
         }
 
         // Tier 3: Real embedded artifact codec writing verifiable bytes to IStorageMounts

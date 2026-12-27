@@ -1,4 +1,5 @@
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.UI.Screens;
 using Orleans.Concurrency;
 
 namespace ArtCraft.Software.Suite.Contracts;
@@ -39,12 +40,35 @@ public sealed record StudioDocumentUpdated(
     [property: Id(2)] StorageRef OutputDocument,
     [property: Id(3)] long Revision) : Signal;
 
+[GenerateSerializer, Immutable, Alias("artcraft.studio.save-result")]
+public sealed record StudioSaveResult(
+    [property: Id(0)] bool Succeeded,
+    [property: Id(1)] string StudioId,
+    [property: Id(2)] string FilePath,
+    [property: Id(3)] long BytesWritten,
+    [property: Id(4)] string? RollbackCid,
+    [property: Id(5)] long Revision,
+    [property: Id(6)] string? SaveId = null);
+
+[NeuronAlias("app.artcraft"), DefaultNeuronType("app.artcraft")]
+public interface IArtCraftHubScreen : IScreen
+{
+    Task RecordRecentFileAsync(string studioId, string filePath, string statusLabel = "Saved via craft-web-host");
+}
+
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
 public interface IArtCraftStudio : INeuron
 {
     const string TypeName = "artcraft.studio";
 
     Task<StudioSnapshot> OpenDocumentAsync(StorageRef documentRef, CancellationToken ct = default);
+
+    Task<StudioSaveResult> SaveLeasedDocumentAsync(
+        string filePath,
+        byte[] bytes,
+        string? saveId = null,
+        bool saveAs = false,
+        CancellationToken ct = default);
 
     Task<StudioToolResult> InvokeToolAsync(
         string tool,

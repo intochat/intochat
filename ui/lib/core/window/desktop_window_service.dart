@@ -151,6 +151,20 @@ final class DesktopWindowService {
     }
   }
 
+  Future<bool> setWindowDirty(bool dirty) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('setWindowDirty', {
+            'dirty': dirty,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<bool> setWindowSecure(bool enabled) async {
     if (kIsWeb) return false;
     try {

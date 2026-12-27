@@ -1,7 +1,11 @@
 using ArtCraft.Software.Suite.Contracts;
 using ArtCraft.Software.Suite.Internal;
 using ArtCraft.Software.Suite.Internal.Codecs;
+using IntoChat.Invocation;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.Tools.Agents.Tools;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -89,7 +93,7 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(ArtCraftSuiteSoftware),
-        NeuronTypes = [typeof(ArtCraftStudio)],
+        NeuronTypes = [typeof(ArtCraftStudio), typeof(ArtCraftHubScreen)],
         ContractsAssembly = typeof(IArtCraftStudio).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "ArtCraft Suite",
@@ -111,6 +115,10 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
             .Bind(configuration.GetSection("IntoChatOS:Software:artcraft:suite"));
         services.TryAddSingleton<IArtCraftCodecRegistry, ArtCraftCodecRegistry>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, GridCraftToolContributor>());
+        RuntimeProtocol.Register(ArtCraftHubJsonContext.Default);
+        ScreenPackageRegistry.Register(typeof(ArtCraftHubScreen), static () => ArtCraftHubScreen.Bundle);
+        ScreenOperationsCatalog.RegisterScreenType(typeof(ArtCraftHubScreen));
+        services.AddSingleton<ISettingsContributor, ArtCraftSettingsContributor>();
         foreach (var descriptor in ArtCraftCatalog.All)
         {
             if (!descriptor.HasUpstreamMcp)
