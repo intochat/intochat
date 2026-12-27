@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
 import 'package:intochat_os_flutter_shell/controls/dataviz/ic_collections.dart';
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_filter_chip_bar.dart';
 import 'package:intochat_os_flutter_shell/controls/navigation/ic_navigation_layout.dart';
 import 'package:intochat_os_flutter_shell/controls/overlays/ic_overlays.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';

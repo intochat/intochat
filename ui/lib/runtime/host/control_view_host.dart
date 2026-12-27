@@ -262,12 +262,12 @@ abstract final class IcV8ViewHost {
             swatches:
                 n.swatches ??
                 const [
-                  '#C85A32',
-                  '#2E6F40',
-                  '#2563EB',
-                  '#7C3AED',
-                  '#D97706',
+                  '#1F5EFF',
+                  '#12A150',
+                  '#E8A317',
                   '#DC2626',
+                  '#A78BFA',
+                  '#C2410C',
                 ],
             opacityPercent: n.opacityPercent,
             onSelected: n.enabled && n.onSelect != null

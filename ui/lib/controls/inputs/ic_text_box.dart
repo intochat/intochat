@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:naked_ui/naked_ui.dart';
 
 import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
@@ -100,11 +101,103 @@ final class _IcTextBoxState extends State<IcTextBox> {
     final t = IcTheme.of(context);
     final isMultiline = widget.kind == IcTextBoxKind.multiline;
     final isSecret = widget.kind == IcTextBoxKind.secret;
-    final borderColor = widget.error != null && widget.error!.isNotEmpty
+    final isSearch = widget.kind == IcTextBoxKind.search;
+    final hasError = widget.error != null && widget.error!.isNotEmpty;
+    final fillColor = !widget.enabled
+        ? t.colors.recessed
+        : (isSearch && !_focused)
+        ? t.colors.recessed
+        : t.colors.surface;
+    final borderColor = hasError
         ? t.colors.fault
         : _focused
         ? t.colors.accent
-        : t.colors.border;
+        : isSearch
+        ? t.colors.border
+        : t.colors.borderStrong;
+    final borderWidth = _focused
+        ? 2.0
+        : hasError
+        ? 1.5
+        : 1.0;
+
+    final editorRow = Row(
+      crossAxisAlignment: isMultiline
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      spacing: t.space.p8,
+      children: [
+        if (isSearch)
+          IcIcon(name: 'search', size: 14, color: t.colors.inkMuted),
+        Expanded(
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _controller,
+                builder: (_, val, _) =>
+                    val.text.isEmpty &&
+                        widget.placeholder != null &&
+                        widget.placeholder!.isNotEmpty
+                    ? IgnorePointer(
+                        child: Text(
+                          widget.placeholder!,
+                          maxLines: isMultiline ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.type.body.copyWith(
+                            color: t.colors.inkSubtle,
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              EditableText(
+                controller: _controller,
+                focusNode: _focusNode,
+                autofocus: widget.autofocus,
+                readOnly: !widget.enabled,
+                obscureText: isSecret && !_revealed,
+                maxLines: isMultiline ? (widget.maxLines ?? 5) : 1,
+                minLines: 1,
+                inputFormatters: widget.maxLength != null
+                    ? [LengthLimitingTextInputFormatter(widget.maxLength)]
+                    : null,
+                keyboardType: switch (widget.kind) {
+                  IcTextBoxKind.number => TextInputType.number,
+                  IcTextBoxKind.multiline => TextInputType.multiline,
+                  _ => TextInputType.text,
+                },
+                style: isSecret ? t.type.codeInline : t.type.body,
+                cursorColor: t.colors.accent,
+                backgroundCursorColor: t.colors.border,
+                selectionColor: t.colors.accentSoft,
+                onChanged: widget.onChanged,
+                onSubmitted: widget.onSubmitted,
+                textInputAction: isMultiline
+                    ? TextInputAction.newline
+                    : TextInputAction.done,
+              ),
+            ],
+          ),
+        ),
+        if (widget.sealed)
+          Text('SEALED', style: t.type.keyCap.copyWith(color: t.colors.done)),
+        if (isSecret && widget.revealable)
+          NakedButton(
+            onPressed: () => setState(() => _revealed = !_revealed),
+            builder: (_, state, _) => IcIcon(
+              name: _revealed ? 'eye-slash' : 'eye',
+              size: 14,
+              color: state.isHovered ? t.colors.ink : t.colors.inkMuted,
+            ),
+          ),
+        if (widget.shortcutHint != null && widget.shortcutHint!.isNotEmpty)
+          Text(
+            widget.shortcutHint!,
+            style: t.type.keyCap.copyWith(color: t.colors.inkMuted),
+          ),
+      ],
+    );
 
     return Semantics(
       identifier: widget.semanticsId,
@@ -126,153 +219,51 @@ final class _IcTextBoxState extends State<IcTextBox> {
             child: AnimatedContainer(
               duration: t.motion.micro,
               constraints: isMultiline
-                  ? null
+                  ? const BoxConstraints(minHeight: 52)
                   : const BoxConstraints(minHeight: 32),
               padding: EdgeInsets.symmetric(
                 horizontal: t.space.p12,
-                vertical: isMultiline ? t.space.p10 : t.space.p6,
+                vertical: isMultiline ? t.space.p8 : t.space.p6,
               ),
               decoration: BoxDecoration(
-                color: widget.enabled ? t.colors.surface : t.colors.recessed,
+                color: fillColor,
                 borderRadius: BorderRadius.circular(t.radii.input),
-                border: Border.all(
-                  color: borderColor,
-                  width: _focused ? 1.5 : 1,
-                ),
+                border: Border.all(color: borderColor, width: borderWidth),
                 boxShadow: _focused ? t.focusRing : const [],
               ),
-              child: Row(
-                crossAxisAlignment: isMultiline
-                    ? CrossAxisAlignment.start
-                    : CrossAxisAlignment.center,
-                spacing: t.space.p8,
-                children: [
-                  if (widget.kind == IcTextBoxKind.search)
-                    IcIcon(name: 'search', size: 15, color: t.colors.inkMuted),
-                  Expanded(
-                    child: Stack(
-                      alignment: Alignment.centerLeft,
+              child: isMultiline
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: t.space.p4,
                       children: [
-                        ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: _controller,
-                          builder: (_, val, _) =>
-                              val.text.isEmpty &&
-                                  widget.placeholder != null &&
-                                  widget.placeholder!.isNotEmpty
-                              ? IgnorePointer(
-                                  child: Text(
-                                    widget.placeholder!,
-                                    maxLines: isMultiline ? 2 : 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: t.type.body.copyWith(
-                                      color: t.colors.inkSubtle,
-                                    ),
-                                  ),
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                        EditableText(
-                          controller: _controller,
-                          focusNode: _focusNode,
-                          autofocus: widget.autofocus,
-                          readOnly: !widget.enabled,
-                          obscureText: isSecret && !_revealed,
-                          maxLines: isMultiline ? (widget.maxLines ?? 5) : 1,
-                          minLines: 1,
-                          inputFormatters: widget.maxLength != null
-                              ? [
-                                  LengthLimitingTextInputFormatter(
-                                    widget.maxLength,
-                                  ),
-                                ]
-                              : null,
-                          keyboardType: switch (widget.kind) {
-                            IcTextBoxKind.number => TextInputType.number,
-                            IcTextBoxKind.multiline => TextInputType.multiline,
-                            _ => TextInputType.text,
-                          },
-                          style: isSecret ? t.type.mono : t.type.body,
-                          cursorColor: t.colors.accent,
-                          backgroundCursorColor: t.colors.border,
-                          selectionColor: t.colors.accentSoft,
-                          onChanged: widget.onChanged,
-                          onSubmitted: widget.onSubmitted,
-                          textInputAction: isMultiline
-                              ? TextInputAction.newline
-                              : TextInputAction.done,
-                        ),
+                        editorRow,
+                        if (widget.maxLength != null)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: ValueListenableBuilder<TextEditingValue>(
+                              valueListenable: _controller,
+                              builder: (_, val, _) => Text(
+                                '${val.text.length} / ${widget.maxLength} chars',
+                                style: t.type.keyCap.copyWith(
+                                  fontWeight: FontWeight.w400,
+                                  color: t.colors.inkMuted,
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
-                    ),
-                  ),
-                  if (widget.sealed)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: t.colors.doneSoft,
-                        borderRadius: BorderRadius.circular(t.radii.sm),
-                      ),
-                      child: Text(
-                        'SEALED',
-                        style: t.type.keyCap.copyWith(color: t.colors.done),
-                      ),
-                    ),
-                  if (isSecret && widget.revealable)
-                    GestureDetector(
-                      onTap: () => setState(() => _revealed = !_revealed),
-                      child: IcIcon(
-                        name: _revealed ? 'eye-slash' : 'eye',
-                        size: 15,
-                        color: t.colors.inkMuted,
-                      ),
-                    ),
-                  if (widget.shortcutHint != null &&
-                      widget.shortcutHint!.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: t.colors.recessed,
-                        borderRadius: BorderRadius.circular(t.radii.keyCap),
-                        border: Border.all(color: t.colors.borderStrong),
-                      ),
-                      child: Text(widget.shortcutHint!, style: t.type.keyCap),
-                    ),
-                ],
-              ),
+                    )
+                  : editorRow,
             ),
           ),
-          if ((widget.error != null && widget.error!.isNotEmpty) ||
-              (widget.helper != null && widget.helper!.isNotEmpty) ||
-              (isMultiline && widget.maxLength != null))
-            Row(
-              children: [
-                Expanded(
-                  child: widget.error != null && widget.error!.isNotEmpty
-                      ? Text(
-                          widget.error!,
-                          style: t.type.caption.copyWith(color: t.colors.fault),
-                        )
-                      : widget.helper != null && widget.helper!.isNotEmpty
-                      ? Text(widget.helper!, style: t.type.caption)
-                      : const SizedBox.shrink(),
-                ),
-                if (isMultiline && widget.maxLength != null)
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _controller,
-                    builder: (_, val, _) => Text(
-                      '${val.text.length} / ${widget.maxLength} chars',
-                      style: t.type.codeInline.copyWith(
-                        color: t.colors.inkMuted,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          if (hasError || (widget.helper != null && widget.helper!.isNotEmpty))
+            hasError
+                ? Text(
+                    widget.error!,
+                    style: t.type.caption.copyWith(color: t.colors.fault),
+                  )
+                : Text(widget.helper!, style: t.type.caption),
         ],
       ),
     );

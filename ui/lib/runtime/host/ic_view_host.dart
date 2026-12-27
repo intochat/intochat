@@ -11,6 +11,8 @@ import 'package:intochat_os_flutter_shell/controls/display/ic_list_item.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
 import 'package:intochat_os_flutter_shell/controls/layout/ic_master_detail.dart';
 import 'package:intochat_os_flutter_shell/controls/layout/ic_panel.dart';
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_check_box.dart';
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_inline_save.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_select.dart';
 import 'package:intochat_os_flutter_shell/controls/layout/ic_setting_row.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_slider.dart';

@@ -97,7 +97,7 @@ final class _IcSliderState extends State<IcSlider> {
                         Container(
                           height: 4,
                           decoration: BoxDecoration(
-                            color: t.colors.borderStrong,
+                            color: t.colors.border,
                             borderRadius: BorderRadius.circular(t.radii.pill),
                           ),
                         ),
@@ -112,11 +112,11 @@ final class _IcSliderState extends State<IcSlider> {
                           ),
                         ),
                         Positioned(
-                          left: (width - 16) * fraction,
+                          left: (width - 14) * fraction,
                           child: AnimatedContainer(
                             duration: t.motion.micro,
-                            width: 16,
-                            height: 16,
+                            width: 14,
+                            height: 14,
                             decoration: BoxDecoration(
                               color: t.colors.surface,
                               shape: BoxShape.circle,

@@ -81,22 +81,28 @@ final class _IcChatComposerState extends State<IcChatComposer> {
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
-    final isFocused = _focused || widget.mode == IcChatComposerMode.focused;
     final isStreaming = widget.mode == IcChatComposerMode.streaming;
+    final isFocused =
+        !isStreaming && (_focused || widget.mode == IcChatComposerMode.focused);
 
     return GestureDetector(
       onTap: _focus.requestFocus,
       child: AnimatedContainer(
         duration: t.motion.micro,
-        padding: EdgeInsets.all(t.space.p10),
+        padding: EdgeInsets.fromLTRB(
+          t.space.p14,
+          t.space.p10,
+          t.space.p12,
+          t.space.p10,
+        ),
         decoration: BoxDecoration(
-          color: t.colors.surface,
+          color: isFocused ? t.colors.surface : t.colors.recessed,
           borderRadius: BorderRadius.circular(t.radii.card),
           border: Border.all(
-            color: isFocused ? t.colors.accent : t.colors.borderStrong,
-            width: isFocused ? 1.5 : 1,
+            color: isFocused ? t.colors.accent : t.colors.border,
+            width: isFocused ? 2.0 : 1.0,
           ),
-          boxShadow: isFocused ? t.focusRing : t.elevation.md,
+          boxShadow: isFocused ? t.focusRing : const [],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -116,7 +122,7 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                       ),
                       decoration: BoxDecoration(
                         color: t.colors.recessed,
-                        borderRadius: BorderRadius.circular(t.radii.pill),
+                        borderRadius: BorderRadius.circular(t.radii.sm),
                         border: Border.all(color: t.colors.border),
                       ),
                       child: Row(
@@ -148,7 +154,10 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                   ),
                   Text(
                     widget.voiceStatus!,
-                    style: t.type.caption.copyWith(color: t.colors.accent),
+                    style: t.type.codeInline.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: t.colors.accent,
+                    ),
                   ),
                 ],
               ),
@@ -201,16 +210,18 @@ final class _IcChatComposerState extends State<IcChatComposer> {
                       ),
                       decoration: BoxDecoration(
                         color: state.isHovered
-                            ? t.colors.recessed
+                            ? t.colors.overlayHover
                             : const Color(0x00000000),
-                        borderRadius: BorderRadius.circular(t.radii.pill),
-                        border: Border.all(color: t.colors.border),
+                        borderRadius: BorderRadius.circular(t.radii.sm),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         spacing: 4,
                         children: [
-                          Text(widget.modelLabel!, style: t.type.caption),
+                          Text(
+                            widget.modelLabel!,
+                            style: t.type.keyCap.copyWith(color: t.colors.ink),
+                          ),
                           IcIcon(
                             name: 'caret-down',
                             size: 11,
