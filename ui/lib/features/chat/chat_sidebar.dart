@@ -1,17 +1,18 @@
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import '../../core/design/ic_app_tile.dart';
 import '../../core/design/ic_glyph.dart';
 import '../../core/design/ic_icon.dart';
 import '../../core/design/ic_palette.dart';
 import '../../core/design/ic_theme.dart';
 import '../../core/kit/ic_button.dart';
+import '../../core/kit/ic_setting_row.dart';
 import '../../core/kit/ic_text_box.dart';
 import 'chat_models.dart';
 
-/// Clean 264px WarmPaper sidebar (DESIGN.md §13).
-/// Zero tacked-on app buttons above Owner; apps & settings launch from
-/// the Owner profile popover or Ctrl+K Console.
+/// Clean 264px UI v5 sidebar (FigCraft Page 10, Comment #1).
+/// Footer contains ONLY Command Center (Ctrl + /) and Owner Profile & Settings.
 final class ChatSidebar extends StatefulWidget {
   const ChatSidebar({
     super.key,
@@ -23,6 +24,7 @@ final class ChatSidebar extends StatefulWidget {
     required this.onOpenSettings,
     required this.onToggleTheme,
     this.onToggleCompanion,
+    this.onOpenConsole,
     this.userName = 'Owner',
   });
 
@@ -34,6 +36,7 @@ final class ChatSidebar extends StatefulWidget {
   final ValueChanged<String?> onOpenSettings;
   final VoidCallback onToggleTheme;
   final VoidCallback? onToggleCompanion;
+  final VoidCallback? onOpenConsole;
   final String userName;
 
   @override
@@ -41,7 +44,6 @@ final class ChatSidebar extends StatefulWidget {
 }
 
 final class _ChatSidebarState extends State<ChatSidebar> {
-  bool _profileMenuOpen = false;
   String _search = '';
 
   @override
@@ -144,98 +146,86 @@ final class _ChatSidebarState extends State<ChatSidebar> {
               ],
             ),
           ),
-          if (_profileMenuOpen)
-            Container(
-              margin: EdgeInsets.fromLTRB(
-                t.space.p8,
-                0,
-                t.space.p8,
-                t.space.p6,
-              ),
-              padding: EdgeInsets.all(t.space.p6),
-              decoration: BoxDecoration(
-                color: t.colors.surface,
-                borderRadius: BorderRadius.circular(t.radii.card),
-                border: Border.all(color: t.colors.borderStrong),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 2,
-                children: [
-                  _SidebarRow(
-                    icon: 'store',
-                    label: 'Apps & Marketplace',
-                    onPressed: () {
-                      setState(() => _profileMenuOpen = false);
-                      widget.onOpenApp('marketplace');
-                    },
-                  ),
-                  _SidebarRow(
-                    icon: 'table',
-                    label: 'GridCraft Studio',
-                    onPressed: () {
-                      setState(() => _profileMenuOpen = false);
-                      widget.onOpenApp('gridcraft');
-                    },
-                  ),
-                  _SidebarRow(
-                    icon: 'layers',
-                    label: 'FigCraft Studio',
-                    onPressed: () {
-                      setState(() => _profileMenuOpen = false);
-                      widget.onOpenApp('figcraft');
-                    },
-                  ),
-                  _SidebarRow(
-                    icon: 'phone',
-                    label: 'Calls',
-                    onPressed: () {
-                      setState(() => _profileMenuOpen = false);
-                      widget.onOpenApp('calls');
-                    },
-                  ),
-                  _SidebarRow(
-                    icon: 'sliders',
-                    label: 'Settings',
-                    onPressed: () {
-                      setState(() => _profileMenuOpen = false);
-                      widget.onOpenSettings(null);
-                    },
-                  ),
-                  _SidebarRow(
-                    icon: t.brightness == Brightness.dark ? 'sun' : 'moon',
-                    label: t.brightness == Brightness.dark
-                        ? 'WarmPaper Light'
-                        : 'WarmPaper Dark',
-                    onPressed: () {
-                      setState(() => _profileMenuOpen = false);
-                      widget.onToggleTheme();
-                    },
-                  ),
-                  if (widget.onToggleCompanion != null)
-                    _SidebarRow(
-                      icon: 'sparkles',
-                      label: 'Floating Companion',
-                      onPressed: () {
-                        setState(() => _profileMenuOpen = false);
-                        widget.onToggleCompanion!();
-                      },
-                    ),
-                ],
-              ),
-            ),
           Container(
             padding: EdgeInsets.all(t.space.p8),
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: t.colors.border)),
             ),
-            child: _SidebarRow(
-              icon: 'user',
-              label: widget.userName,
-              selected: _profileMenuOpen,
-              onPressed: () =>
-                  setState(() => _profileMenuOpen = !_profileMenuOpen),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
+              children: [
+                NakedButton(
+                  semanticLabel: 'sidebar/btn:command-center',
+                  onPressed: widget.onOpenConsole,
+                  builder: (_, state, _) => Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: t.space.p10,
+                      vertical: t.space.p8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: state.isHovered
+                          ? t.colors.surface
+                          : const Color(0x00000000),
+                      borderRadius: BorderRadius.circular(t.radii.button),
+                    ),
+                    child: Row(
+                      spacing: t.space.p8,
+                      children: [
+                        const IcAppTile(
+                          brandAsset: 'assets/icons/apps/command_center.png',
+                          icon: 'terminal',
+                          size: 22,
+                        ),
+                        Expanded(
+                          child: Text(
+                            'Command Center',
+                            style: t.type.controlLabel,
+                          ),
+                        ),
+                        const IcKeyCap(label: 'Ctrl + /'),
+                      ],
+                    ),
+                  ),
+                ),
+                NakedButton(
+                  semanticLabel: 'sidebar/btn:owner-profile',
+                  onPressed: () => widget.onOpenSettings(null),
+                  builder: (_, state, _) => Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: t.space.p10,
+                      vertical: t.space.p8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: state.isHovered
+                          ? t.colors.surface
+                          : const Color(0x00000000),
+                      borderRadius: BorderRadius.circular(t.radii.button),
+                    ),
+                    child: Row(
+                      spacing: t.space.p8,
+                      children: [
+                        const IcAppTile(
+                          brandAsset: 'assets/icons/apps/profile.png',
+                          icon: 'user',
+                          size: 24,
+                        ),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(widget.userName, style: t.type.controlLabel),
+                              Text('Profile & Settings', style: t.type.caption),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -252,8 +242,7 @@ final class _SidebarRow extends StatelessWidget {
     this.selected = false,
   });
 
-  final String icon;
-  final String label;
+  final String icon, label;
   final VoidCallback onPressed;
   final bool selected;
 

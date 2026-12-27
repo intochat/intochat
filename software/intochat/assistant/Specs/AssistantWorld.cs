@@ -98,5 +98,7 @@ public sealed class AssistantWorld : IAsyncDisposable
 
     public IOrchestrator Orchestrator => _host!.Brain.Get<IOrchestrator>("index");
 
+    public IAiModels Models => _host!.Brain.Get<IAiModels>(IAiModels.DefaultKey);
+
     public ValueTask DisposeAsync() => _host?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

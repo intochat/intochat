@@ -30,4 +30,10 @@ public static class IntoChatTelemetry
     public static readonly Counter<long> UiCommandCenterQueries = Meter.CreateCounter<long>("intochat.ui.command_center.queries");
 
     public static readonly Counter<long> UiCompanionStateChanges = Meter.CreateCounter<long>("intochat.ui.companion.state_changes");
+
+    public static readonly Counter<long> AiRouterSelectedProvider = Meter.CreateCounter<long>("intochat.ai.router.selected_provider");
+
+    public static readonly Counter<long> ChatMessagesSent = Meter.CreateCounter<long>("intochat.chat.messages.sent");
+
+    public static readonly Counter<long> ChatCardsRendered = Meter.CreateCounter<long>("intochat.chat.cards.rendered");
 }

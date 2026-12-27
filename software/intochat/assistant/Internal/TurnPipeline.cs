@@ -1,7 +1,9 @@
 using IntoChat.Software.Assistant.Contracts;
 using ModelRole = IntoChat.Sdk.AI.ModelRole;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using IntoChat.Telemetry;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
@@ -74,8 +76,10 @@ internal sealed class TurnPipeline(
         ChatTurnMessage[] history,
         IAgentTurnSink? sink,
         Action<string>? onReplyStarted = null,
+        Func<IAiModels>? getModels = null,
         CancellationToken ct = default)
     {
+        var startTs = Stopwatch.GetTimestamp();
         string? replyId = null;
         if (sink is not null)
         {
@@ -121,7 +125,25 @@ internal sealed class TurnPipeline(
             }
 
             // 2. Resolve provider client & build HarnessAgent with BrainMemoryContextProvider
-            var (rawClient, modelId) = await clientFactory.CreateAsync(brain, req.Role, req.ExplicitModel, ct);
+            var requestedModel = req.ExplicitModel;
+            if (requestedModel is null && getModels is not null)
+            {
+                try
+                {
+                    var router = await getModels().ReadRouterAsync(ct);
+                    if (!string.IsNullOrWhiteSpace(router.SelectedModelId)
+                        && !string.Equals(router.SelectedModelId, "auto", StringComparison.OrdinalIgnoreCase))
+                    {
+                        requestedModel = new ModelId(router.SelectedModelId);
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
+
+            var (rawClient, modelId) = await clientFactory.CreateAsync(brain, req.Role, requestedModel, ct);
+            IntoChatTelemetry.AiRouterSelectedProvider.Add(1, new KeyValuePair<string, object?>("model", modelId));
             var tools = belt.SelectForTurn(req.Authority, maxLocalSlots: 12);
             var contextProviders = new List<AIContextProvider>
             {
@@ -164,6 +186,8 @@ internal sealed class TurnPipeline(
 
             var buffer = new StringBuilder();
             var cards = new List<UiCardPayload>();
+            var progressSteps = new List<AgentTaskProgressStepDto>();
+            var callNames = new Dictionary<string, string>(StringComparer.Ordinal);
 
             await foreach (var update in agent.RunStreamingAsync(messages, cancellationToken: ct))
             {
@@ -182,6 +206,8 @@ internal sealed class TurnPipeline(
                             break;
 
                         case FunctionCallContent call:
+                            callNames[call.CallId] = call.Name;
+                            progressSteps.Add(new AgentTaskProgressStepDto($"Running {call.Name}", "working"));
                             if (sink is not null && replyId is not null)
                             {
                                 var argsJson = call.Arguments is { Count: > 0 }
@@ -196,22 +222,53 @@ internal sealed class TurnPipeline(
                                         ArgumentsJson: argsJson,
                                         ModelId: modelId),
                                     ct);
+                                await sink.StreamEventAsync(
+                                    new AgentTurnStreamEvent(
+                                        replyId,
+                                        AgentTurnEventKind.TaskProgressUpdated,
+                                        ModelId: modelId,
+                                        Progress: new AgentTaskProgressDto($"Live Task Progress · Step {progressSteps.Count}", [.. progressSteps])),
+                                    ct);
                             }
 
                             break;
 
                         case FunctionResultContent result:
+                            var preview = result.Exception?.Message ?? result.Result?.ToString() ?? string.Empty;
+                            var toolName = callNames.TryGetValue(result.CallId, out var tn) ? tn : "tool";
+                            var stepStatus = result.Exception is null ? "done" : "error";
+                            var existingIdx = progressSteps.FindLastIndex(s => s.Status == "working");
+                            if (existingIdx >= 0)
+                            {
+                                progressSteps[existingIdx] = new AgentTaskProgressStepDto(
+                                    result.Exception is null ? $"Completed {toolName}" : $"Failed {toolName}",
+                                    stepStatus);
+                            }
+                            else
+                            {
+                                progressSteps.Add(new AgentTaskProgressStepDto($"Completed {toolName}", stepStatus));
+                            }
+
+                            TryAppendWorkbookCard(preview, cards);
+
                             if (sink is not null && replyId is not null)
                             {
-                                var preview = result.Exception?.Message ?? result.Result?.ToString() ?? string.Empty;
                                 await sink.StreamEventAsync(
                                     new AgentTurnStreamEvent(
                                         replyId,
                                         AgentTurnEventKind.ToolCallCompleted,
                                         Text: preview,
                                         CallId: result.CallId,
+                                        ToolName: toolName,
                                         Succeeded: result.Exception is null,
                                         ModelId: modelId),
+                                    ct);
+                                await sink.StreamEventAsync(
+                                    new AgentTurnStreamEvent(
+                                        replyId,
+                                        AgentTurnEventKind.TaskProgressUpdated,
+                                        ModelId: modelId,
+                                        Progress: new AgentTaskProgressDto($"Live Task Progress · Step {progressSteps.Count}", [.. progressSteps])),
                                     ct);
                             }
 
@@ -241,6 +298,8 @@ internal sealed class TurnPipeline(
                     ct: ct);
             }
 
+            var elapsedMs = Stopwatch.GetElapsedTime(startTs).TotalMilliseconds;
+            IntoChatTelemetry.AiTurnDurationMs.Record(elapsedMs, new KeyValuePair<string, object?>("model", modelId));
             _ = clock.GetUtcNow();
             return new AiAskResult(fullText, ModelId: modelId, Cards: cards.Count > 0 ? [.. cards] : null);
         }
@@ -289,6 +348,30 @@ internal sealed class TurnPipeline(
             ExplicitModel: explicitModel);
 
         return ExecuteTurnAsync(brain, getDecisionGate, getMemory, req, [], sink: null, ct: ct);
+    }
+
+    private static void TryAppendWorkbookCard(string preview, List<UiCardPayload> cards)
+    {
+        if (string.IsNullOrWhiteSpace(preview) || !preview.TrimStart().StartsWith('{'))
+        {
+            return;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(preview);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("kind", out var kindProp)
+                && string.Equals(kindProp.GetString(), "gridcraft_workbook", StringComparison.OrdinalIgnoreCase))
+            {
+                var fileName = root.TryGetProperty("fileName", out var fn) ? fn.GetString() ?? "Book1.xlsx" : "Book1.xlsx";
+                cards.Add(new UiCardPayload("hyperlink", $"@{fileName}", preview));
+            }
+        }
+        catch (JsonException)
+        {
+        }
     }
 
     private static string SerializeArgs(IDictionary<string, object?> args)

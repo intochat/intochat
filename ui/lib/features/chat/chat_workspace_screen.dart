@@ -8,7 +8,9 @@ import '../../core/kit/ic_button.dart';
 import '../../core/kit/ic_lottie.dart';
 import '../../core/kit/ic_status.dart';
 import '../../core/kit/ic_text_box.dart';
+import 'cards/prompt_dock.dart';
 import 'chat_message_bubble.dart';
+import 'chat_provider_router_popover.dart';
 import 'chat_sidebar.dart';
 import 'chat_view_model.dart';
 
@@ -82,17 +84,40 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
               onOpenSettings: widget.onOpenSettings,
               onToggleTheme: widget.onToggleTheme,
               onToggleCompanion: widget.onToggleCompanion,
+              onOpenConsole: widget.onOpenConsole,
             ),
             Expanded(
               child: ColoredBox(
                 color: t.colors.canvas,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Stack(
                   children: [
-                    _buildHeader(t, vm),
-                    if (vm.errorMessage != null) _buildErrorBanner(t, vm),
-                    Expanded(child: _buildTimeline(t, vm)),
-                    _buildComposer(t, vm),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildHeader(t, vm),
+                        if (vm.errorMessage != null) _buildErrorBanner(t, vm),
+                        Expanded(child: _buildTimeline(t, vm)),
+                        _buildComposer(t, vm),
+                      ],
+                    ),
+                    if (_routingMenuOpen)
+                      Positioned(
+                        right: t.space.p20,
+                        bottom: 76,
+                        child: ChatProviderRouterPopover(
+                          router: vm.router,
+                          onSelectModel: (modelId) {
+                            setState(() => _routingMenuOpen = false);
+                            unawaited(vm.selectModel(modelId));
+                          },
+                          onConfigureProviders: () {
+                            setState(() => _routingMenuOpen = false);
+                            widget.onOpenSettings('ai');
+                          },
+                          onClose: () =>
+                              setState(() => _routingMenuOpen = false),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -225,12 +250,14 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: t.space.p16,
               children: [
-                for (final msg in vm.messages) ChatMessageBubble(message: msg),
+                for (final msg in vm.messages)
+                  ChatMessageBubble(message: msg, onOpenApp: widget.onOpenApp),
                 if (vm.isStreaming)
                   ChatStreamingTurnView(
                     thinking: vm.streamThinking,
                     tools: vm.streamTools,
                     text: vm.streamText,
+                    progress: vm.activeProgress,
                   ),
               ],
             ),
@@ -255,37 +282,23 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
           crossAxisAlignment: CrossAxisAlignment.end,
           spacing: t.space.p8,
           children: [
-            if (_routingMenuOpen)
-              Container(
-                width: 260,
-                padding: EdgeInsets.all(t.space.p10),
-                decoration: BoxDecoration(
-                  color: t.colors.surface,
-                  borderRadius: BorderRadius.circular(t.radii.card),
-                  border: Border.all(color: t.colors.borderStrong),
+            if (vm.pendingApprovalCard case final pending?)
+              IcPromptDock(
+                title: pending.title,
+                summary: 'Needs your approval · Press 1–2 or Esc',
+                options: const [
+                  DockPromptOption(
+                    id: 'approve',
+                    label: 'Allow once',
+                    isPrimary: true,
+                  ),
+                  DockPromptOption(id: 'deny', label: 'Deny'),
+                ],
+                onSelect: (opt) => unawaited(
+                  vm.answerApproval(pending.cardId, opt.id == 'approve'),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: t.space.p6,
-                  children: [
-                    Text('Smart Model Routing', style: t.type.h3),
-                    Text(
-                      'Automatically picks the best local or cloud model per task.',
-                      style: t.type.caption,
-                    ),
-                    IcButton(
-                      label: 'Configure Providers…',
-                      icon: 'sliders',
-                      size: IcControlSize.sm,
-                      tone: IcButtonTone.secondary,
-                      onPressed: () {
-                        setState(() => _routingMenuOpen = false);
-                        widget.onOpenSettings('ai');
-                      },
-                    ),
-                  ],
-                ),
+                onChatAboutThis: () =>
+                    unawaited(vm.answerApproval(pending.cardId, false)),
               ),
             Container(
               padding: EdgeInsets.symmetric(
@@ -311,7 +324,9 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                   ),
                   IcButton(
                     semanticsId: 'chat/btn:auto-routing',
-                    label: 'Auto',
+                    label: vm.selectedModelId.toLowerCase() == 'auto'
+                        ? 'Auto · IntoChat'
+                        : vm.selectedModelId,
                     icon: 'sparkles',
                     tone: IcButtonTone.ghost,
                     size: IcControlSize.sm,

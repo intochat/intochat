@@ -29,6 +29,8 @@ final class ChatViewModel extends ChangeNotifier {
   String _streamText = '';
   String _streamThinking = '';
   List<ChatToolCallItem> _streamTools = const [];
+  ChatTaskProgress? _streamProgress;
+  ChatProviderRouterSnapshot _router = const ChatProviderRouterSnapshot();
   bool _streaming = false;
   String? _errorMessage;
   StreamSubscription<NeuronSignal>? _watchSub;
@@ -42,8 +44,24 @@ final class ChatViewModel extends ChangeNotifier {
   String get streamText => _streamText;
   String get streamThinking => _streamThinking;
   List<ChatToolCallItem> get streamTools => _streamTools;
+  ChatTaskProgress? get activeProgress =>
+      _streamProgress ?? _page?.activeProgress;
+  ChatProviderRouterSnapshot get router => _router;
+  String get selectedModelId => _router.selectedModelId;
   bool get isStreaming => _streaming || _page?.activeRunId != null;
   String? get errorMessage => _errorMessage;
+
+  ChatCardItem? get pendingApprovalCard {
+    for (final msg in messages.reversed) {
+      for (final card in msg.cards) {
+        if (card.kind.toLowerCase() == 'approval' &&
+            card.status.toLowerCase() == 'pending') {
+          return card;
+        }
+      }
+    }
+    return null;
+  }
 
   void clearError() {
     if (_errorMessage == null) return;
@@ -65,6 +83,7 @@ final class ChatViewModel extends ChangeNotifier {
 
   Future<Result<void>> _loadHistory() async {
     try {
+      _router = await _repository.readProviderRouter();
       _threads = await _repository.listHistory();
       if (_threads.isNotEmpty) {
         _activeThreadId = _threads.first.id;
@@ -118,6 +137,10 @@ final class ChatViewModel extends ChangeNotifier {
         _streamThinking += text;
       } else if (kind.contains('text') && text.isNotEmpty) {
         _streamText += text;
+      } else if (kind.contains('progress') && ev['progress'] is Map) {
+        _streamProgress = ChatTaskProgress.fromJson(
+          Map<String, dynamic>.from(ev['progress'] as Map),
+        );
       } else if (kind.contains('tool')) {
         final callId = (ev['callId'] ?? ev['toolName'] ?? 'tool').toString();
         final toolName = (ev['toolName'] ?? 'tool').toString();
@@ -218,6 +241,21 @@ final class ChatViewModel extends ChangeNotifier {
       return const Result.ok(null);
     } catch (error, st) {
       return Result.err(error, st);
+    }
+  }
+
+  Future<void> selectModel(String modelId) async {
+    _router = await _repository.selectRouterModel(modelId);
+    notifyListeners();
+  }
+
+  Future<void> answerApproval(String cardId, bool approved) async {
+    try {
+      await _repository.answerCard(_activeThreadId, cardId, approved: approved);
+      await _refreshActivePage();
+    } catch (error) {
+      _errorMessage = error.toString();
+      notifyListeners();
     }
   }
 

@@ -14,6 +14,7 @@ using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Storage;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Software.Chat.Options;
+using IntoChat.Telemetry;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
 
@@ -104,6 +105,7 @@ internal sealed partial class Conversation(
     private readonly StringBuilder _activeBuffer = new();
     private readonly StringBuilder _activeThinking = new();
     private readonly List<ChatToolCallDto> _activeTools = [];
+    private AgentTaskProgressDto? _activeProgress;
     private IGrainTimer? _turnWatchdog;
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
@@ -153,6 +155,7 @@ internal sealed partial class Conversation(
         _activeBuffer.Clear();
         _activeThinking.Clear();
         _activeTools.Clear();
+        _activeProgress = null;
     }
 
     [GeneratedRegex(@"(?:^|[\s(\[""',:;])@([a-zA-Z0-9][a-zA-Z0-9._-]{0,63})(?=$|[\s,.:;!?)\]\""'])", RegexOptions.CultureInvariant)]
@@ -189,7 +192,8 @@ internal sealed partial class Conversation(
             ActiveRunId: State.ActiveRunId,
             ActiveStreamBuffer: State.ActiveRunId is not null ? _activeBuffer.ToString() : null,
             ActiveThinkingBuffer: State.ActiveRunId is not null && _activeThinking.Length > 0 ? _activeThinking.ToString() : null,
-            ActiveToolCalls: State.ActiveRunId is not null && _activeTools.Count > 0 ? [.. _activeTools] : null));
+            ActiveToolCalls: State.ActiveRunId is not null && _activeTools.Count > 0 ? [.. _activeTools] : null,
+            ActiveProgress: State.ActiveRunId is not null ? _activeProgress : null));
     }
 
     public async Task<ChatMessageDto> PostUserMessageAsync(PostMessageCommand command, CancellationToken ct = default)
@@ -254,6 +258,7 @@ internal sealed partial class Conversation(
         }
 
         await SaveAndPublishAsync(next, signals, ct);
+        IntoChatTelemetry.ChatMessagesSent.Add(1);
 
         await Get<IChatHistory>(ChatDefaults.HistoryDefaultKey)
             .TouchThreadAsync(Id.Key, msg.Text, msg.At, ct);
@@ -377,6 +382,10 @@ internal sealed partial class Conversation(
 
                 break;
             }
+
+            case AgentTurnEventKind.TaskProgressUpdated when ev.Progress is not null:
+                _activeProgress = ev.Progress;
+                break;
         }
 
         if (signalSink is not null)
@@ -400,10 +409,17 @@ internal sealed partial class Conversation(
         var replyText = _activeBuffer.ToString();
         var thinkingText = _activeThinking.Length > 0 ? _activeThinking.ToString() : null;
         var toolCalls = _activeTools.Count > 0 ? _activeTools.ToArray() : null;
+        var finalProgress = _activeProgress;
         ClearActiveBuffers();
 
         var agentHandle = State.ActiveAgentHandle ?? State.Meta.LeadAgentHandle;
         var mappedCards = MapCards(cards);
+        if (mappedCards is { Length: > 0 })
+        {
+            IntoChatTelemetry.ChatCardsRendered.Add(mappedCards.Length);
+        }
+
+        var hyperlinks = ExtractHyperlinks(mappedCards, State.Messages.LastOrDefault(m => m.Role == "user")?.AttachmentPaths);
         var assistantMsg = new ChatMessageDto(
             EntryId: replyId,
             Role: "assistant",
@@ -414,7 +430,9 @@ internal sealed partial class Conversation(
             Cards: mappedCards,
             ModelId: modelId,
             ThinkingText: thinkingText,
-            ToolCalls: toolCalls);
+            ToolCalls: toolCalls,
+            Progress: finalProgress,
+            Hyperlinks: hyperlinks);
 
         var updatedMessages = new List<ChatMessageDto>(State.Messages) { assistantMsg };
         var max = Math.Max(1, options.Value.MaxRecentMessages);
@@ -541,6 +559,61 @@ internal sealed partial class Conversation(
         {
             await turnDispatcher.CancelAsync(Id.Brain, cancelSignal, ct);
         }
+    }
+
+    public async Task SetExplicitModelAsync(ModelId? explicitModel, CancellationToken ct = default)
+    {
+        RequireAuthorizedCaller(null, null);
+        var next = State with
+        {
+            Meta = State.Meta with { ExplicitModel = explicitModel },
+            Revision = State.Revision + 1,
+        };
+        await SaveAndPublishAsync(next, [new ConversationChanged(Id.Key, next.Revision)], ct);
+    }
+
+    private static ChatHyperlinkDto[]? ExtractHyperlinks(ChatCardStateDto[]? cards, string[]? attachments)
+    {
+        var list = new List<ChatHyperlinkDto>();
+        if (cards is not null)
+        {
+            foreach (var c in cards)
+            {
+                if (string.Equals(c.Kind, "hyperlink", StringComparison.OrdinalIgnoreCase))
+                {
+                    c.Fields.TryGetValue("brandAsset", out var brandAsset);
+                    c.Fields.TryGetValue("path", out var path);
+                    list.Add(new ChatHyperlinkDto(
+                        Key: $"pill:link:{c.CardId}",
+                        Label: c.Title,
+                        BrandAsset: brandAsset ?? "assets/brands/artcraft/gridcraft.png",
+                        AppIcon: "file-spreadsheet",
+                        TargetUri: path));
+                }
+            }
+        }
+
+        if (attachments is not null)
+        {
+            foreach (var att in attachments)
+            {
+                if (string.IsNullOrWhiteSpace(att))
+                {
+                    continue;
+                }
+
+                var fileName = Path.GetFileName(att);
+                var assoc = FileAssociationCatalog.Resolve(fileName);
+                list.Add(new ChatHyperlinkDto(
+                    Key: $"pill:att:{fileName}",
+                    Label: $"@{fileName}",
+                    BrandAsset: assoc.IconAsset,
+                    AppIcon: assoc.AppId,
+                    TargetUri: att));
+            }
+        }
+
+        return list.Count > 0 ? [.. list] : null;
     }
 
     internal async Task SaveAndPublishAsync(ConversationState next, IReadOnlyList<Signal> signals, CancellationToken ct)

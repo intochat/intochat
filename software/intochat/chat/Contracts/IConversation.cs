@@ -2,6 +2,7 @@ using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
+using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
@@ -38,4 +39,7 @@ public interface IConversation : INeuron, IAgentTurnSink
 
     [Shared]
     Task DeleteMessageAsync(string entryId, CancellationToken ct = default);
+
+    [Shared]
+    Task SetExplicitModelAsync(ModelId? explicitModel, CancellationToken ct = default);
 }
