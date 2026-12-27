@@ -25,6 +25,27 @@ public sealed record ModelCatalogSnapshot(
     [property: Id(0)] ModelCard[] Models,
     [property: Id(1)] DateTimeOffset CapturedUtc);
 
+[GenerateSerializer, Immutable, Alias("ai.model-descriptor")]
+public sealed record ModelDescriptorDto(
+    [property: Id(0)] string ModelId,
+    [property: Id(1)] string DisplayName,
+    [property: Id(2)] string Subtitle,
+    [property: Id(3)] bool IsLocal = false);
+
+[GenerateSerializer, Immutable, Alias("ai.provider-status")]
+public sealed record ModelProviderStatusDto(
+    [property: Id(0)] string ProviderId,
+    [property: Id(1)] string DisplayName,
+    [property: Id(2)] string BrandAsset,
+    [property: Id(3)] bool IsConfigured,
+    [property: Id(4)] bool IsLocal,
+    [property: Id(5)] ModelDescriptorDto[] Models);
+
+[GenerateSerializer, Immutable, Alias("ai.provider-router-snapshot")]
+public sealed record ProviderRouterSnapshotDto(
+    [property: Id(0)] string SelectedModelId,
+    [property: Id(1)] ModelProviderStatusDto[] Providers);
+
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IAiModels : INeuron
 {
@@ -36,4 +57,11 @@ public interface IAiModels : INeuron
 
     [ReadOnly]
     Task<ModelCard?> ResolveRoleAsync(ModelRole role, CancellationToken ct = default);
+
+    [ReadOnly]
+    Task<ProviderRouterSnapshotDto> ReadRouterAsync(CancellationToken ct = default);
+
+    Task<ProviderRouterSnapshotDto> SelectRouterModelAsync(string modelId, CancellationToken ct = default);
+
+    Task SetProviderConfiguredAsync(string providerId, bool configured, CancellationToken ct = default);
 }

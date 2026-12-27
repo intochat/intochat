@@ -1,6 +1,253 @@
 import 'package:flutter/foundation.dart';
 
 @immutable
+final class ChatModelOption {
+  const ChatModelOption({
+    required this.modelId,
+    required this.displayName,
+    required this.subtitle,
+    this.isLocal = false,
+  });
+
+  final String modelId, displayName, subtitle;
+  final bool isLocal;
+
+  factory ChatModelOption.fromJson(Map<String, dynamic> json) =>
+      ChatModelOption(
+        modelId: (json['modelId'] ?? '').toString(),
+        displayName: (json['displayName'] ?? '').toString(),
+        subtitle: (json['subtitle'] ?? '').toString(),
+        isLocal: json['isLocal'] == true,
+      );
+}
+
+@immutable
+final class ChatProviderStatus {
+  const ChatProviderStatus({
+    required this.providerId,
+    required this.displayName,
+    required this.brandAsset,
+    required this.isConfigured,
+    this.isLocal = false,
+    this.models = const [],
+  });
+
+  final String providerId, displayName, brandAsset;
+  final bool isConfigured, isLocal;
+  final List<ChatModelOption> models;
+
+  factory ChatProviderStatus.fromJson(Map<String, dynamic> json) =>
+      ChatProviderStatus(
+        providerId: (json['providerId'] ?? '').toString(),
+        displayName: (json['displayName'] ?? '').toString(),
+        brandAsset: (json['brandAsset'] ?? '').toString(),
+        isConfigured: json['isConfigured'] == true,
+        isLocal: json['isLocal'] == true,
+        models: [
+          if (json['models'] is List)
+            for (final m in json['models'] as List<Object?>)
+              if (m is Map)
+                ChatModelOption.fromJson(Map<String, dynamic>.from(m)),
+        ],
+      );
+}
+
+@immutable
+final class ChatProviderRouterSnapshot {
+  const ChatProviderRouterSnapshot({
+    this.selectedModelId = 'auto',
+    this.providers = defaultProviders,
+  });
+
+  final String selectedModelId;
+  final List<ChatProviderStatus> providers;
+
+  static const List<ChatProviderStatus> defaultProviders = [
+    ChatProviderStatus(
+      providerId: 'ollama',
+      displayName: 'Ollama Local',
+      brandAsset: 'assets/icons/brands/ollama.png',
+      isConfigured: true,
+      isLocal: true,
+      models: [
+        ChatModelOption(
+          modelId: 'ollama/qwen2.5-coder',
+          displayName: 'Ollama Local · qwen2.5-coder',
+          subtitle: '68 tok/s · Local RTX GPU',
+          isLocal: true,
+        ),
+      ],
+    ),
+    ChatProviderStatus(
+      providerId: 'openrouter',
+      displayName: 'OpenRouter',
+      brandAsset: 'assets/icons/brands/openrouter.png',
+      isConfigured: false,
+      models: [
+        ChatModelOption(
+          modelId: 'openrouter/auto',
+          displayName: 'OpenRouter Auto',
+          subtitle: 'Multi-provider smart failover',
+        ),
+      ],
+    ),
+    ChatProviderStatus(
+      providerId: 'google',
+      displayName: 'Google Gemini',
+      brandAsset: 'assets/icons/brands/google.png',
+      isConfigured: false,
+      models: [
+        ChatModelOption(
+          modelId: 'gemini-2.5-pro',
+          displayName: 'Gemini Pro · High Reasoning',
+          subtitle: 'Fast · Multimodal',
+        ),
+      ],
+    ),
+    ChatProviderStatus(
+      providerId: 'openai',
+      displayName: 'OpenAI',
+      brandAsset: 'assets/icons/brands/openai.png',
+      isConfigured: false,
+      models: [
+        ChatModelOption(
+          modelId: 'gpt-4.1',
+          displayName: 'GPT-4.1 · Flagship',
+          subtitle: 'General reasoning & tools',
+        ),
+      ],
+    ),
+    ChatProviderStatus(
+      providerId: 'anthropic',
+      displayName: 'Anthropic',
+      brandAsset: 'assets/icons/brands/anthropic.png',
+      isConfigured: false,
+      models: [
+        ChatModelOption(
+          modelId: 'claude-sonnet-4-6',
+          displayName: 'Claude Sonnet 4.6',
+          subtitle: 'Coding & synthesis',
+        ),
+      ],
+    ),
+    ChatProviderStatus(
+      providerId: 'foundry',
+      displayName: 'Local AI Foundry',
+      brandAsset: 'assets/icons/brands/foundry.png',
+      isConfigured: false,
+      isLocal: true,
+      models: [
+        ChatModelOption(
+          modelId: 'llamacpp/local',
+          displayName: 'Windows AI Foundry · Phi-4 NPU',
+          subtitle: 'Local NPU · Private',
+          isLocal: true,
+        ),
+      ],
+    ),
+  ];
+
+  factory ChatProviderRouterSnapshot.fromJson(Map<String, dynamic> json) {
+    final rawProviders = json['providers'];
+    final parsed = rawProviders is List
+        ? [
+            for (final p in rawProviders)
+              if (p is Map)
+                ChatProviderStatus.fromJson(Map<String, dynamic>.from(p)),
+          ]
+        : defaultProviders;
+    return ChatProviderRouterSnapshot(
+      selectedModelId: (json['selectedModelId'] ?? 'auto').toString(),
+      providers: parsed.isEmpty ? defaultProviders : parsed,
+    );
+  }
+}
+
+@immutable
+final class ChatTaskProgressStep {
+  const ChatTaskProgressStep({required this.label, required this.status});
+  final String label, status;
+
+  factory ChatTaskProgressStep.fromJson(Map<String, dynamic> json) =>
+      ChatTaskProgressStep(
+        label: (json['label'] ?? '').toString(),
+        status: (json['status'] ?? 'pending').toString(),
+      );
+}
+
+@immutable
+final class ChatTaskProgress {
+  const ChatTaskProgress({required this.title, required this.steps});
+  final String title;
+  final List<ChatTaskProgressStep> steps;
+
+  factory ChatTaskProgress.fromJson(Map<String, dynamic> json) =>
+      ChatTaskProgress(
+        title: (json['title'] ?? 'Live Task Progress').toString(),
+        steps: [
+          if (json['steps'] is List)
+            for (final s in json['steps'] as List<Object?>)
+              if (s is Map)
+                ChatTaskProgressStep.fromJson(Map<String, dynamic>.from(s)),
+        ],
+      );
+}
+
+@immutable
+final class ChatHyperlinkItem {
+  const ChatHyperlinkItem({
+    required this.key,
+    required this.label,
+    this.brandAsset,
+    this.appIcon,
+    this.targetUri,
+  });
+
+  final String key, label;
+  final String? brandAsset, appIcon, targetUri;
+
+  factory ChatHyperlinkItem.fromJson(Map<String, dynamic> json) =>
+      ChatHyperlinkItem(
+        key: (json['key'] ?? '').toString(),
+        label: (json['label'] ?? '').toString(),
+        brandAsset: json['brandAsset']?.toString(),
+        appIcon: json['appIcon']?.toString(),
+        targetUri: json['targetUri']?.toString(),
+      );
+}
+
+@immutable
+final class ChatCardItem {
+  const ChatCardItem({
+    required this.cardId,
+    required this.kind,
+    required this.title,
+    this.status = 'Pending',
+    this.fields = const {},
+  });
+
+  final String cardId, kind, title, status;
+  final Map<String, String> fields;
+
+  factory ChatCardItem.fromJson(Map<String, dynamic> json) {
+    final rawFields = json['fields'];
+    final map = <String, String>{};
+    if (rawFields is Map) {
+      for (final e in rawFields.entries) {
+        map['${e.key}'] = '${e.value}';
+      }
+    }
+    return ChatCardItem(
+      cardId: (json['cardId'] ?? '').toString(),
+      kind: (json['kind'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      status: (json['status'] ?? 'Pending').toString(),
+      fields: map,
+    );
+  }
+}
+
+@immutable
 final class ChatToolCallItem {
   const ChatToolCallItem({
     required this.callId,
@@ -10,10 +257,7 @@ final class ChatToolCallItem {
     this.outputPreview,
   });
 
-  final String callId;
-  final String toolName;
-  final String status;
-  final String argumentsJson;
+  final String callId, toolName, status, argumentsJson;
   final String? outputPreview;
 
   factory ChatToolCallItem.fromJson(Map<String, dynamic> json) =>
@@ -35,16 +279,18 @@ final class ChatMessageItem {
     required this.text,
     this.thinkingText,
     this.toolCalls = const [],
+    this.cards = const [],
+    this.hyperlinks = const [],
+    this.progress,
     this.modelId,
   });
 
-  final String entryId;
-  final String role;
-  final String authorName;
-  final String text;
-  final String? thinkingText;
+  final String entryId, role, authorName, text;
+  final String? thinkingText, modelId;
   final List<ChatToolCallItem> toolCalls;
-  final String? modelId;
+  final List<ChatCardItem> cards;
+  final List<ChatHyperlinkItem> hyperlinks;
+  final ChatTaskProgress? progress;
 
   bool get isUser => role.toLowerCase() == 'user';
 
@@ -52,7 +298,7 @@ final class ChatMessageItem {
       ChatMessageItem(
         entryId: (json['entryId'] ?? '').toString(),
         role: (json['role'] ?? 'assistant').toString(),
-        authorName: (json['authorName'] ?? 'Ino').toString(),
+        authorName: (json['authorName'] ?? 'Assistant').toString(),
         text: (json['text'] ?? '').toString(),
         thinkingText: json['thinkingText']?.toString(),
         modelId: json['modelId']?.toString(),
@@ -62,6 +308,22 @@ final class ChatMessageItem {
               if (t is Map)
                 ChatToolCallItem.fromJson(Map<String, dynamic>.from(t)),
         ],
+        cards: [
+          if (json['cards'] is List)
+            for (final c in json['cards'] as List<Object?>)
+              if (c is Map) ChatCardItem.fromJson(Map<String, dynamic>.from(c)),
+        ],
+        hyperlinks: [
+          if (json['hyperlinks'] is List)
+            for (final h in json['hyperlinks'] as List<Object?>)
+              if (h is Map)
+                ChatHyperlinkItem.fromJson(Map<String, dynamic>.from(h)),
+        ],
+        progress: json['progress'] is Map
+            ? ChatTaskProgress.fromJson(
+                Map<String, dynamic>.from(json['progress'] as Map),
+              )
+            : null,
       );
 }
 
@@ -75,11 +337,9 @@ final class ChatThreadSummary {
     this.archived = false,
   });
 
-  final String id;
-  final String title;
+  final String id, title;
   final String? lastPreview;
-  final bool pinned;
-  final bool archived;
+  final bool pinned, archived;
 
   factory ChatThreadSummary.fromJson(Map<String, dynamic> json) =>
       ChatThreadSummary(
@@ -102,16 +362,15 @@ final class ChatThreadPage {
     this.activeStreamBuffer,
     this.activeThinkingBuffer,
     this.activeToolCalls = const [],
+    this.activeProgress,
   });
 
-  final String threadId;
-  final String title;
+  final String threadId, title;
   final List<ChatMessageItem> messages;
   final int revision;
-  final String? activeRunId;
-  final String? activeStreamBuffer;
-  final String? activeThinkingBuffer;
+  final String? activeRunId, activeStreamBuffer, activeThinkingBuffer;
   final List<ChatToolCallItem> activeToolCalls;
+  final ChatTaskProgress? activeProgress;
 
   factory ChatThreadPage.fromJson(Map<String, dynamic> json) => ChatThreadPage(
     threadId: (json['threadId'] ?? 'main').toString(),
@@ -130,5 +389,10 @@ final class ChatThreadPage {
         for (final t in json['activeToolCalls'] as List<Object?>)
           if (t is Map) ChatToolCallItem.fromJson(Map<String, dynamic>.from(t)),
     ],
+    activeProgress: json['activeProgress'] is Map
+        ? ChatTaskProgress.fromJson(
+            Map<String, dynamic>.from(json['activeProgress'] as Map),
+          )
+        : null,
   );
 }

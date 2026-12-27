@@ -35,7 +35,18 @@ public enum AgentTurnEventKind
     ToolCallCompleted = 2,
     TextDelta = 3,
     ToolApprovalRequested = 4,
+    TaskProgressUpdated = 5,
 }
+
+[GenerateSerializer, Immutable, Alias("os.ai.task-progress-step")]
+public sealed record AgentTaskProgressStepDto(
+    [property: Id(0)] string Label,
+    [property: Id(1)] string Status);
+
+[GenerateSerializer, Immutable, Alias("os.ai.task-progress")]
+public sealed record AgentTaskProgressDto(
+    [property: Id(0)] string Title,
+    [property: Id(1)] AgentTaskProgressStepDto[] Steps);
 
 [GenerateSerializer, Immutable, Alias("os.ai.turn-stream-event")]
 public sealed record AgentTurnStreamEvent(
@@ -46,7 +57,8 @@ public sealed record AgentTurnStreamEvent(
     [property: Id(4)] string? ToolName = null,
     [property: Id(5)] string? ArgumentsJson = null,
     [property: Id(6)] bool? Succeeded = null,
-    [property: Id(7)] string? ModelId = null);
+    [property: Id(7)] string? ModelId = null,
+    [property: Id(8)] AgentTaskProgressDto? Progress = null);
 
 [GenerateSerializer, Immutable, Alias("os.ai.turn-history-msg")]
 public sealed record ChatTurnMessage(

@@ -53,6 +53,7 @@ internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
                 history ?? [],
                 sink,
                 onReplyStarted: runId => _activeRunId = runId,
+                getModels: () => Get<IAiModels>(IAiModels.DefaultKey),
                 ct: linked.Token);
         }
         finally

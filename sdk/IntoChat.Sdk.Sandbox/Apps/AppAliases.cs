@@ -25,6 +25,7 @@ public static class AppAliases
         new("orleans", "devui", "app.devui", Retired: true),
         new("calculator", "calculator", "app.calculator", Retired: true),
         new("apps", "marketplace", "app.marketplace"),
+        new("chat", "ino", "app.ino"),
     ];
 
     private static readonly FrozenDictionary<string, AppAlias> ByName = Build();

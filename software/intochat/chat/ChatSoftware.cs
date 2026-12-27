@@ -1,4 +1,6 @@
 using IntoChat.Software.Chat.Contracts;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Settings;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
@@ -45,5 +47,6 @@ public sealed class ChatSoftware : ISoftware<ChatOptions, ChatOptionsValidator>
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, ChatSettingsContributor>());
+        ScreenPackageRegistry.Register(typeof(ChatScreen), static () => ChatScreen.Bundle);
     }
 }

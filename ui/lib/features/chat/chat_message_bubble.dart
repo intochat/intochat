@@ -9,12 +9,16 @@ import '../../core/design/ic_palette.dart';
 import '../../core/design/ic_theme.dart';
 import '../../core/kit/ic_content.dart';
 import '../../core/kit/ic_status.dart';
+import '../../core/kit/ic_v5_cards.dart';
+import '../../core/neuron_ui/ui_v5_app_nodes.dart';
+import 'chat_inline_cards.dart';
 import 'chat_models.dart';
 import 'chat_telemetry_cards.dart';
 
 final class ChatMessageBubble extends StatefulWidget {
-  const ChatMessageBubble({super.key, required this.message});
+  const ChatMessageBubble({super.key, required this.message, this.onOpenApp});
   final ChatMessageItem message;
+  final ValueChanged<String>? onOpenApp;
 
   @override
   State<ChatMessageBubble> createState() => _ChatMessageBubbleState();
@@ -56,6 +60,14 @@ final class _ChatMessageBubbleState extends State<ChatMessageBubble> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: t.space.p8,
       children: [
+        if (message.progress != null && message.progress!.steps.isNotEmpty)
+          IcTaskProgressCard(
+            title: message.progress!.title,
+            steps: [
+              for (final s in message.progress!.steps)
+                TaskProgressStepUiModel(label: s.label, status: s.status),
+            ],
+          ),
         if (message.thinkingText != null && message.thinkingText!.isNotEmpty)
           IcThinkingTraceCard(text: message.thinkingText!),
         for (final tool in message.toolCalls)
@@ -63,6 +75,12 @@ final class _ChatMessageBubbleState extends State<ChatMessageBubble> {
             toolName: tool.toolName,
             status: tool.status,
             outputPreview: tool.outputPreview,
+          ),
+        if (message.cards.isNotEmpty || message.hyperlinks.isNotEmpty)
+          ChatInlineCardsList(
+            cards: message.cards,
+            hyperlinks: message.hyperlinks,
+            onOpenApp: widget.onOpenApp,
           ),
         if (message.text.isNotEmpty) ...[
           IcMarkdown(text: message.text),
@@ -108,11 +126,13 @@ final class ChatStreamingTurnView extends StatelessWidget {
     required this.thinking,
     required this.tools,
     required this.text,
+    this.progress,
   });
 
   final String thinking;
   final List<ChatToolCallItem> tools;
   final String text;
+  final ChatTaskProgress? progress;
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +141,14 @@ final class ChatStreamingTurnView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: t.space.p8,
       children: [
+        if (progress != null && progress!.steps.isNotEmpty)
+          IcTaskProgressCard(
+            title: progress!.title,
+            steps: [
+              for (final s in progress!.steps)
+                TaskProgressStepUiModel(label: s.label, status: s.status),
+            ],
+          ),
         if (thinking.isNotEmpty)
           IcThinkingTraceCard(text: thinking, isStreaming: true),
         for (final tool in tools)

@@ -12,6 +12,79 @@ internal sealed class GridCraftWorkbook
     public int RowCount { get; private set; }
     public int ColumnCount { get; private set; }
 
+    public static GridCraftWorkbook LoadXlsx(byte[] xlsxBytes)
+    {
+        ArgumentNullException.ThrowIfNull(xlsxBytes);
+        var wb = new GridCraftWorkbook();
+        using var ms = new MemoryStream(xlsxBytes);
+        using var zip = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: false);
+
+        var sharedStrings = new List<string>();
+        var ssEntry = zip.GetEntry("xl/sharedStrings.xml");
+        if (ssEntry is not null)
+        {
+            using var ssStream = ssEntry.Open();
+            var ssDoc = XDocument.Load(ssStream);
+            foreach (var si in ssDoc.Descendants().Where(static e => e.Name.LocalName == "si"))
+            {
+                sharedStrings.Add(string.Concat(si.Descendants().Where(static e => e.Name.LocalName == "t").Select(static t => t.Value)));
+            }
+        }
+
+        var sheetEntry = zip.GetEntry("xl/worksheets/sheet1.xml")
+            ?? zip.Entries.FirstOrDefault(static e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase));
+        if (sheetEntry is null)
+        {
+            return wb;
+        }
+
+        using var sheetStream = sheetEntry.Open();
+        var sheetDoc = XDocument.Load(sheetStream);
+        foreach (var c in sheetDoc.Descendants().Where(static e => e.Name.LocalName == "c"))
+        {
+            var addr = c.Attribute("r")?.Value;
+            if (string.IsNullOrWhiteSpace(addr))
+            {
+                continue;
+            }
+
+            var fEl = c.Elements().FirstOrDefault(static e => e.Name.LocalName == "f");
+            if (fEl is not null && !string.IsNullOrWhiteSpace(fEl.Value))
+            {
+                var formula = fEl.Value.Trim();
+                wb.SetCell(addr, formula.StartsWith('=') ? formula : "=" + formula);
+                continue;
+            }
+
+            var cellType = c.Attribute("t")?.Value;
+            if (string.Equals(cellType, "inlineStr", StringComparison.Ordinal))
+            {
+                var tVal = string.Concat(c.Descendants().Where(static e => e.Name.LocalName == "t").Select(static t => t.Value));
+                wb.SetCell(addr, tVal);
+                continue;
+            }
+
+            var vEl = c.Elements().FirstOrDefault(static e => e.Name.LocalName == "v");
+            if (vEl is null)
+            {
+                continue;
+            }
+
+            if (string.Equals(cellType, "s", StringComparison.Ordinal)
+                && int.TryParse(vEl.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var idx)
+                && idx >= 0 && idx < sharedStrings.Count)
+            {
+                wb.SetCell(addr, sharedStrings[idx]);
+            }
+            else
+            {
+                wb.SetCell(addr, vEl.Value);
+            }
+        }
+
+        return wb;
+    }
+
     public static GridCraftWorkbook LoadCsv(string csvText)
     {
         var wb = new GridCraftWorkbook();

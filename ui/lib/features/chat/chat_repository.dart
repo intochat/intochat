@@ -14,6 +14,13 @@ abstract interface class ChatRepository {
     String? clientMessageId,
   });
   Future<void> stopActiveTurn(String threadId);
+  Future<void> answerCard(
+    String threadId,
+    String cardId, {
+    required bool approved,
+  });
+  Future<ChatProviderRouterSnapshot> readProviderRouter();
+  Future<ChatProviderRouterSnapshot> selectRouterModel(String modelId);
   Stream<NeuronSignal> watchThread(String threadId);
 }
 
@@ -23,6 +30,7 @@ final class BrainChatRepository implements ChatRepository {
   static const historyContract = 'chat.history';
   static const historyKey = 'default';
   static const conversationContract = 'chat.conversation';
+  static const modelsContract = 'os.ai.models';
 
   final KernelClient _client;
 
@@ -124,6 +132,60 @@ final class BrainChatRepository implements ChatRepository {
       'StopActiveTurnAsync',
       const [],
     );
+  }
+
+  @override
+  Future<void> answerCard(
+    String threadId,
+    String cardId, {
+    required bool approved,
+  }) async {
+    await _client.ensureAuthenticated();
+    await _client.neurons.call(
+      _client.brainId,
+      conversationContract,
+      threadId,
+      'AnswerCardAsync',
+      [cardId, approved, null],
+    );
+  }
+
+  @override
+  Future<ChatProviderRouterSnapshot> readProviderRouter() async {
+    try {
+      await _client.ensureAuthenticated();
+      final raw = await _client.neurons.call(
+        _client.brainId,
+        modelsContract,
+        'default',
+        'ReadRouterAsync',
+        const [],
+      );
+      if (raw == null) return const ChatProviderRouterSnapshot();
+      return ChatProviderRouterSnapshot.fromJson(raw);
+    } catch (_) {
+      return const ChatProviderRouterSnapshot();
+    }
+  }
+
+  @override
+  Future<ChatProviderRouterSnapshot> selectRouterModel(String modelId) async {
+    try {
+      await _client.ensureAuthenticated();
+      final raw = await _client.neurons.call(
+        _client.brainId,
+        modelsContract,
+        'default',
+        'SelectRouterModelAsync',
+        [modelId],
+      );
+      if (raw == null) {
+        return ChatProviderRouterSnapshot(selectedModelId: modelId);
+      }
+      return ChatProviderRouterSnapshot.fromJson(raw);
+    } catch (_) {
+      return ChatProviderRouterSnapshot(selectedModelId: modelId);
+    }
   }
 
   @override

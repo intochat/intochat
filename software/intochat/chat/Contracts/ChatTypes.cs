@@ -28,6 +28,14 @@ public sealed record ChatCardStateDto(
     [property: Id(4)] string Status = "Pending",
     [property: Id(5)] DateTimeOffset? AnsweredAt = null);
 
+[GenerateSerializer, Alias("chat.hyperlink-pill")]
+public sealed record ChatHyperlinkDto(
+    [property: Id(0)] string Key,
+    [property: Id(1)] string Label,
+    [property: Id(2)] string? BrandAsset = null,
+    [property: Id(3)] string? AppIcon = null,
+    [property: Id(4)] string? TargetUri = null);
+
 [GenerateSerializer, Alias("chat.tool-call")]
 public sealed record ChatToolCallDto(
     [property: Id(0)] string CallId,
@@ -52,7 +60,9 @@ public sealed record ChatMessageDto(
     [property: Id(11)] bool Edited = false,
     [property: Id(12)] bool Deleted = false,
     [property: Id(13)] string? ThinkingText = null,
-    [property: Id(14)] ChatToolCallDto[]? ToolCalls = null);
+    [property: Id(14)] ChatToolCallDto[]? ToolCalls = null,
+    [property: Id(15)] AgentTaskProgressDto? Progress = null,
+    [property: Id(16)] ChatHyperlinkDto[]? Hyperlinks = null);
 
 [GenerateSerializer, Alias("chat.thread-summary")]
 public sealed record ChatThreadSummaryDto(
@@ -88,7 +98,8 @@ public sealed record ChatThreadPageDto(
     [property: Id(6)] string? ActiveRunId = null,
     [property: Id(7)] string? ActiveStreamBuffer = null,
     [property: Id(8)] string? ActiveThinkingBuffer = null,
-    [property: Id(9)] ChatToolCallDto[]? ActiveToolCalls = null);
+    [property: Id(9)] ChatToolCallDto[]? ActiveToolCalls = null,
+    [property: Id(10)] AgentTaskProgressDto? ActiveProgress = null);
 
 [GenerateSerializer, Alias("chat.post-message-command")]
 public sealed record PostMessageCommand(
