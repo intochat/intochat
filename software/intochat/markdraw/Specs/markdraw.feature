@@ -6,3 +6,8 @@ Feature: Persistent Vector Diagram Canvas (intochat/markdraw)
     And removes node "db" and deactivates/reactivates board "arch-v1"
     Then board "arch-v1" contains 1 node ("api") and 0 dangling edges
     And "storage://cloud/diagrams/arch-v1.svg" exists in Storage
+
+  Scenario: Markdraw rejects stale revision writes and increments monotonic Revision #N
+    Given "app.markdraw" is at Revision 42
+    When a stale update with baseRevision 40 is submitted
+    Then it is rejected without corrupting Revision 42

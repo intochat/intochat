@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.UI.Screens;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software.Notes.Contracts;
@@ -61,3 +62,6 @@ public interface INotesRecorder : INeuron
     Task<NoteSummary> UpsertNoteAsync(string noteId, string title, string markdown, CancellationToken ct = default);
     Task<NoteSummary[]> ListNotesAsync(CancellationToken ct = default);
 }
+
+[NeuronAlias("app.notes"), DefaultNeuronType("app.notes")]
+public interface INotesScreen : IScreen;

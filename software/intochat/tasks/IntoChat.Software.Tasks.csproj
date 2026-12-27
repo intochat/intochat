@@ -6,7 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="scripts/**/*.cs" />
     <Using Include="DigitalBrain" />
     <Using Include="IntoChat" />
     <Using Include="IntoChat.Contracts" />
@@ -18,6 +17,7 @@
     <ProjectReference Include="../../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Sandbox/IntoChat.Sdk.Sandbox.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" />

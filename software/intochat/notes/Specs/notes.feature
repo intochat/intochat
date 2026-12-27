@@ -9,3 +9,8 @@ Feature: Notes & Meeting Recorder (intochat/notes)
     When "alice" records a 6-second dictation clip and stops recording
     Then a "notes.dictation.completed" signal is emitted with the transcribed text
     And 0 "os.memory.episode-captured" signals are emitted
+
+  Scenario: Notes colored tab rename and slash-menu insertion
+    Given the owner opens "app.notes"
+    When the owner renames tab "Architecture" to "OS Architecture" and opens the "/" slash menu
+    Then the tab displays "OS Architecture" with color "#1F5EFF" and the slash menu offers "Ask Assistant to Draft"

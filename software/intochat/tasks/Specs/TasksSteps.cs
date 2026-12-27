@@ -5,7 +5,14 @@ using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.Tools.Work;
+using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Software.Tasks.Internal;
+using IntoChat.Telemetry;
 using IntoChat.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using Orleans.Runtime;
 using Reqnroll;
 using Xunit;
@@ -19,6 +26,9 @@ public sealed class TasksSteps : IAsyncDisposable
     private string _brain = "alice";
     private string? _taskId;
     private UnauthorizedAccessException? _lastException;
+    private FakeOrchestrator? _orchestrator;
+    private long _tasksCreatedCount;
+    private MeterListener? _meterListener;
 
     private ITasks Board => _harness!.Get<ITasks>(ITasks.DefaultKey);
 
@@ -93,6 +103,81 @@ public sealed class TasksSteps : IAsyncDisposable
         Assert.NotNull(loaded.LastAnswer);
         Assert.Equal(expectedAnswer, loaded.LastAnswer!.SelectedOption);
         Assert.Contains(loaded.Artifacts, a => a.Uri.Value == "storage://local/logs/build.txt");
+    }
+
+    [When(@"the owner adds task ""(.*)"" with tag ""(.*)"", switches to ""(.*)"", opens its drawer, and clicks ""Delegate to Assistant""")]
+    public async Task WhenOwnerAddsTaskSwitchesToKanbanAndDelegates(string title, string tag, string viewMode)
+    {
+        _tasksCreatedCount = 0;
+        _meterListener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName && instrument.Name == "intochat.tasks.created")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "intochat.tasks.created")
+            {
+                Interlocked.Add(ref _tasksCreatedCount, measurement);
+            }
+        });
+        _meterListener.Start();
+
+        _orchestrator = new FakeOrchestrator();
+        _harness = await SoftwareTestHarness<TasksSoftware>.StartAsync(
+            SoftwareRuntimeMode.InMemory,
+            defaultBrain: "owner",
+            configureFakes: services => services.AddSingleton<IOrchestrator>(_orchestrator));
+
+        var screen = (TasksScreen)_harness.Get<ITasksScreen>("default");
+        await screen.Open();
+        await screen.On(new TasksAddTask(title, tag));
+        await screen.On(new TasksSetViewMode(viewMode));
+        var json = ViewValidation.Serialize(screen.Render());
+        Assert.Contains("drawer:task-detail", json, StringComparison.Ordinal);
+        Assert.Contains("Kanban Board", json, StringComparison.Ordinal);
+        await screen.On(new TasksDelegateToAssistant());
+    }
+
+    [Then(@"IOrchestrator receives a work item for ""(.*)""")]
+    public void ThenOrchestratorReceivesWorkItem(string expectedGoal)
+    {
+        Assert.NotNull(_orchestrator);
+        Assert.Contains(_orchestrator!.SpawnedGoals, g => g.Contains(expectedGoal, StringComparison.Ordinal));
+        Assert.True(Interlocked.Read(ref _tasksCreatedCount) >= 1, "Expected intochat.tasks.created >= 1.");
+        _meterListener?.Dispose();
+        _meterListener = null;
+    }
+
+    private sealed class FakeOrchestrator : IOrchestrator
+    {
+        public ConcurrentQueue<string> SpawnedGoals { get; } = new();
+
+        public Task<OrchestrationRunDto> Spawn(OrchestrationSpawnRequest request, CancellationToken ct = default)
+        {
+            SpawnedGoals.Enqueue(request.Goal);
+            var now = TimeProvider.System.GetUtcNow();
+            return Task.FromResult(new OrchestrationRunDto(
+                $"run-{SpawnedGoals.Count}",
+                request.Goal,
+                "Running",
+                request.DelegationTier,
+                request.ParentRunId,
+                null,
+                now,
+                now,
+                []));
+        }
+
+        public Task<OrchestrationRunDto?> Get(string runId, CancellationToken ct = default) => Task.FromResult<OrchestrationRunDto?>(null);
+        public Task<OrchestrationRunDto[]> Active(CancellationToken ct = default) => Task.FromResult<OrchestrationRunDto[]>([]);
+        public Task<OrchestrationRunDto?> Steer(string runId, OrchestrationSteerRequest request, CancellationToken ct = default) => Task.FromResult<OrchestrationRunDto?>(null);
+        public Task ReportState(OrchestrationRunDto snapshot, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private IDisposable EnterPersonCaller(string handle)

@@ -1,5 +1,6 @@
 using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Storage.Mesh;
+using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Software.Spaces.Contracts;
 
@@ -94,3 +95,6 @@ public interface ISpace : INeuron
         string title,
         CancellationToken ct = default);
 }
+
+[NeuronAlias("app.spaces"), DefaultNeuronType("app.spaces")]
+public interface ISpacesScreen : IScreen;

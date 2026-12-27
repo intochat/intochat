@@ -56,4 +56,14 @@ public static class IntoChatTelemetry
     public static readonly Counter<long> ArtCraftOpens = Meter.CreateCounter<long>("intochat.artcraft.opens");
 
     public static readonly Counter<long> ArtCraftToolInvocations = Meter.CreateCounter<long>("intochat.artcraft.tool_invocations");
+
+    public static readonly Counter<long> NotesSaved = Meter.CreateCounter<long>("intochat.notes.saved");
+
+    public static readonly Counter<long> TasksCreated = Meter.CreateCounter<long>("intochat.tasks.created");
+
+    public static readonly Counter<long> SpacesMessages = Meter.CreateCounter<long>("intochat.spaces.messages");
+
+    public static readonly Counter<long> MarkdrawRevisions = Meter.CreateCounter<long>("intochat.markdraw.revisions");
+
+    public static readonly Counter<long> CalculatorEvaluations = Meter.CreateCounter<long>("intochat.calculator.evaluations");
 }

@@ -3,6 +3,7 @@ using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Software.Tasks.Contracts;
 
@@ -102,3 +103,6 @@ public interface ITasks : INeuron
 
     Task<int> ClearCompletedAsync(CancellationToken ct = default);
 }
+
+[NeuronAlias("app.tasks"), DefaultNeuronType("app.tasks")]
+public interface ITasksScreen : IScreen;
