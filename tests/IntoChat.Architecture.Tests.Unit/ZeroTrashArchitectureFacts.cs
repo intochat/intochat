@@ -293,4 +293,67 @@ public sealed class ZeroTrashArchitectureFacts
             .ToArray();
         Assert.Empty(bypassHits);
     }
+
+    [Fact]
+    public void ZeroHardcodedDeveloperPathsOrSliceTestTrashExist()
+    {
+        var root = FindRepoRoot();
+        string[] forbiddenSubstrings =
+        [
+            "\\.gemini\\",
+            "/.gemini/",
+            "antigravity\\brain",
+            "antigravity/brain",
+            "C:\\Users\\vhorb",
+            "C:/Users/vhorb",
+            "ScreenshotDir = @\"",
+        ];
+        string[] extensions = [".cs", ".dart", ".json", ".yaml", ".csproj"];
+        var violations = new List<string>();
+
+        foreach (var top in new[] { "sdk", "os", "software", "tools", "tests", Path.Combine("ui", "lib"), Path.Combine("ui", "test") })
+        {
+            var topPath = Path.Combine(root, top);
+            if (!Directory.Exists(topPath))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(topPath, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/.dart_tool/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/build/", StringComparison.OrdinalIgnoreCase)
+                    || rel.EndsWith("/ZeroTrashArchitectureFacts.cs", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var fileName = Path.GetFileName(file);
+                if (rel.StartsWith("tests/IntoChat.Tests.E2E/", StringComparison.OrdinalIgnoreCase)
+                    && fileName.StartsWith("V16Slice", StringComparison.OrdinalIgnoreCase))
+                {
+                    violations.Add($"{rel}: forbidden slice-numbered E2E test file");
+                }
+
+                if (!extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var text = File.ReadAllText(file);
+                foreach (var forbidden in forbiddenSubstrings)
+                {
+                    if (text.Contains(forbidden, StringComparison.OrdinalIgnoreCase))
+                    {
+                        violations.Add($"{rel}: forbidden hardcoded path '{forbidden}'");
+                    }
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, "Hardcoded developer paths or slice test trash found:\n" + string.Join('\n', violations));
+    }
 }

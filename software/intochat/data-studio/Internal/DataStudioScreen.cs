@@ -442,18 +442,18 @@ internal sealed class DataStudioScreen(
         try
         {
             SqlReadOnlyGuard.EnsureReadOnly(State.SqlQuery);
-            await using var conn = new SqliteConnection("Data Source=:memory:");
-            await conn.OpenAsync();
-            await using (var seed = conn.CreateCommand())
+            var dbPath = ResolveRealSqliteDatabasePath();
+            var csb = new SqliteConnectionStringBuilder
             {
-                seed.CommandText = """
-                    CREATE TABLE software_packages (id TEXT, category TEXT, verified INTEGER);
-                    INSERT INTO software_packages VALUES ('intochat/data-studio', 'Data', 1), ('intochat/memory', 'Intelligence', 1), ('sqlite/sqlite', 'Storage', 1);
-                    CREATE TABLE memory_zettels (id TEXT, title TEXT, scope TEXT);
-                    INSERT INTO memory_zettels VALUES ('mem-1', 'Prefers Ctrl + / hotkey', 'owner');
-                    PRAGMA query_only=ON;
-                    """;
-                await seed.ExecuteNonQueryAsync();
+                DataSource = dbPath,
+                Mode = File.Exists(dbPath) ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate,
+            };
+            await using var conn = new SqliteConnection(csb.ToString());
+            await conn.OpenAsync();
+            await using (var pragma = conn.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA query_only=ON;";
+                await pragma.ExecuteNonQueryAsync();
             }
 
             await using var cmd = conn.CreateCommand();
@@ -482,13 +482,27 @@ internal sealed class DataStudioScreen(
                 SqlRows = [.. rows],
                 LastElapsedMs = Math.Max(0.1, elapsed),
                 QueryError = null,
-                StatusBanner = $"Returned {rows.Count} row(s) in {elapsed.ToString("F1", CultureInfo.InvariantCulture)} ms.",
+                StatusBanner = $"Returned {rows.Count} row(s) from {Path.GetFileName(dbPath)} in {elapsed.ToString("F1", CultureInfo.InvariantCulture)} ms.",
             });
         }
         catch (Exception ex) when (ex is InvalidOperationException or SqliteException)
         {
             await Show(State with { QueryError = ex.Message });
         }
+    }
+
+    private static string ResolveRealSqliteDatabasePath()
+    {
+        var home = Environment.GetEnvironmentVariable("INTOCHAT_HOME");
+        if (string.IsNullOrWhiteSpace(home))
+        {
+            home = Path.Combine(Path.GetTempPath(), "intochat-data-studio");
+        }
+
+        var stateDir = Path.Combine(home, "state");
+        Directory.CreateDirectory(stateDir);
+        var orleansDb = Path.Combine(stateDir, "orleans.db");
+        return File.Exists(orleansDb) ? orleansDb : Path.Combine(stateDir, "workspace.db");
     }
 
     [On]

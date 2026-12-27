@@ -2,17 +2,17 @@ import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import '../../core/design/ic_app_tile.dart';
-import '../../core/design/ic_glyph.dart';
 import '../../core/design/ic_icon.dart';
 import '../../core/design/ic_palette.dart';
 import '../../core/design/ic_theme.dart';
 import '../../core/kit/ic_button.dart';
 import '../../core/kit/ic_setting_row.dart';
 import '../../core/kit/ic_text_box.dart';
+import '../../core/kit/ic_v5_cards.dart';
 import 'chat_models.dart';
 
-/// Clean 264px UI v5 sidebar (FigCraft Page 10, Comment #1).
-/// Footer contains ONLY Command Center (Ctrl + /) and Owner Profile & Settings.
+/// Clean 264px sidebar with official IntoChat SVG mark, single New Chat CTA,
+/// deletable history rows, and 2-item footer (Command Center + Owner Profile).
 final class ChatSidebar extends StatefulWidget {
   const ChatSidebar({
     super.key,
@@ -23,6 +23,7 @@ final class ChatSidebar extends StatefulWidget {
     required this.onOpenApp,
     required this.onOpenSettings,
     required this.onToggleTheme,
+    this.onDeleteThread,
     this.onToggleCompanion,
     this.onOpenConsole,
     this.userName = 'Owner',
@@ -31,6 +32,7 @@ final class ChatSidebar extends StatefulWidget {
   final List<ChatThreadSummary> threads;
   final String activeThreadId;
   final ValueChanged<String> onSelectThread;
+  final ValueChanged<String>? onDeleteThread;
   final VoidCallback onNewChat;
   final ValueChanged<String> onOpenApp;
   final ValueChanged<String?> onOpenSettings;
@@ -75,14 +77,11 @@ final class _ChatSidebarState extends State<ChatSidebar> {
             child: Row(
               spacing: t.space.p8,
               children: [
-                const IcGlyph(kind: IcGlyphKind.brainMark, size: 22),
-                Expanded(child: Text('IntoChat', style: t.type.h3)),
-                IcIconButton(
-                  icon: 'plus',
-                  tooltip: 'New chat (Ctrl+N)',
-                  size: 28,
-                  onPressed: widget.onNewChat,
+                const IcBrandIcon(
+                  assetId: 'assets/icons/svg/intochat.svg',
+                  size: 24,
                 ),
+                Expanded(child: Text('IntoChat', style: t.type.h3)),
               ],
             ),
           ),
@@ -142,6 +141,9 @@ final class _ChatSidebarState extends State<ChatSidebar> {
                       label: thread.title,
                       selected: thread.id == widget.activeThreadId,
                       onPressed: () => widget.onSelectThread(thread.id),
+                      onDelete: widget.onDeleteThread != null
+                          ? () => widget.onDeleteThread!(thread.id)
+                          : null,
                     ),
               ],
             ),
@@ -174,7 +176,7 @@ final class _ChatSidebarState extends State<ChatSidebar> {
                       spacing: t.space.p8,
                       children: [
                         const IcAppTile(
-                          brandAsset: 'assets/icons/apps/command_center.png',
+                          brandAsset: 'assets/icons/svg/command_center.svg',
                           icon: 'terminal',
                           size: 22,
                         ),
@@ -207,7 +209,7 @@ final class _ChatSidebarState extends State<ChatSidebar> {
                       spacing: t.space.p8,
                       children: [
                         const IcAppTile(
-                          brandAsset: 'assets/icons/apps/profile.png',
+                          brandAsset: 'assets/icons/svg/profile.svg',
                           icon: 'user',
                           size: 24,
                         ),
@@ -239,11 +241,13 @@ final class _SidebarRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.onDelete,
     this.selected = false,
   });
 
   final String icon, label;
   final VoidCallback onPressed;
+  final VoidCallback? onDelete;
   final bool selected;
 
   @override
@@ -283,6 +287,13 @@ final class _SidebarRow extends StatelessWidget {
                 ),
               ),
             ),
+            if (onDelete != null && (state.isHovered || selected))
+              IcIconButton(
+                icon: 'trash-2',
+                tooltip: 'Delete chat',
+                size: 22,
+                onPressed: onDelete,
+              ),
           ],
         ),
       ),

@@ -12,6 +12,7 @@ final class IcToggle extends StatelessWidget {
     required this.onChanged,
     this.help,
     this.enabled = true,
+    this.showLabel = true,
     this.semanticsId,
   });
 
@@ -20,12 +21,38 @@ final class IcToggle extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
   final String? help;
   final bool enabled;
+  final bool showLabel;
   final String? semanticsId;
 
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     final active = enabled && onChanged != null;
+    final pill = AnimatedContainer(
+      duration: t.motion.micro,
+      curve: t.motion.easeOut,
+      width: 38,
+      height: 22,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: value ? t.colors.accent : t.colors.borderStrong,
+        borderRadius: BorderRadius.circular(t.radii.pill),
+      ),
+      child: AnimatedAlign(
+        duration: t.motion.micro,
+        curve: t.motion.easeOut,
+        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          width: 18,
+          height: 18,
+          decoration: BoxDecoration(
+            color: t.colors.surface,
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+    );
+
     return Semantics(
       identifier: semanticsId,
       toggled: value,
@@ -34,51 +61,38 @@ final class IcToggle extends StatelessWidget {
       child: NakedButton(
         enabled: active,
         onPressed: active ? () => onChanged!(!value) : null,
-        builder: (context, state, _) => Padding(
-          padding: EdgeInsets.symmetric(vertical: t.space.p4),
-          child: Row(
-            spacing: t.space.p12,
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
-                  children: [
-                    Text(label, style: t.type.controlLabel),
-                    if (help != null && help!.isNotEmpty)
-                      Text(help!, style: t.type.caption),
-                  ],
-                ),
-              ),
-              AnimatedContainer(
-                duration: t.motion.micro,
-                curve: t.motion.easeOut,
-                width: 38,
-                height: 22,
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: value ? t.colors.accent : t.colors.borderStrong,
-                  borderRadius: BorderRadius.circular(t.radii.pill),
-                ),
-                child: AnimatedAlign(
-                  duration: t.motion.micro,
-                  curve: t.motion.easeOut,
-                  alignment: value
-                      ? Alignment.centerRight
-                      : Alignment.centerLeft,
-                  child: Container(
-                    width: 18,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: t.colors.surface,
-                      shape: BoxShape.circle,
+        builder: (context, state, _) => LayoutBuilder(
+          builder: (_, constraints) {
+            final compact =
+                !showLabel || label.isEmpty || !constraints.maxWidth.isFinite;
+            if (compact) {
+              return Padding(
+                padding: EdgeInsets.symmetric(vertical: t.space.p4),
+                child: pill,
+              );
+            }
+            return Padding(
+              padding: EdgeInsets.symmetric(vertical: t.space.p4),
+              child: Row(
+                spacing: t.space.p12,
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        Text(label, style: t.type.controlLabel),
+                        if (help != null && help!.isNotEmpty)
+                          Text(help!, style: t.type.caption),
+                      ],
                     ),
                   ),
-                ),
+                  pill,
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

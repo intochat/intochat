@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../design/ic_icon.dart';
@@ -23,32 +25,67 @@ final class IcSettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
-    return Container(
-      padding: EdgeInsets.symmetric(vertical: t.space.p10),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.colors.border)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        spacing: t.space.p14,
-        children: [
-          if (icon != null && icon!.isNotEmpty)
-            IcIcon(name: icon!, size: 16, color: t.colors.inkMuted),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Text(title, style: t.type.controlLabel),
-                if (description != null && description!.isNotEmpty)
-                  Text(description!, style: t.type.caption),
-              ],
-            ),
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final maxW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 720.0;
+        final controlMaxW = math.max(120.0, math.min(300.0, maxW * 0.45));
+        final textBlock = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 2,
+          children: [
+            Text(title, style: t.type.controlLabel),
+            if (description != null && description!.isNotEmpty)
+              Text(description!, style: t.type.caption),
+          ],
+        );
+
+        return Container(
+          padding: EdgeInsets.symmetric(vertical: t.space.p10),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: t.colors.border)),
           ),
-          control,
-        ],
-      ),
+          child: maxW < 420
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: t.space.p8,
+                  children: [
+                    Row(
+                      spacing: t.space.p8,
+                      children: [
+                        if (icon != null && icon!.isNotEmpty)
+                          IcIcon(
+                            name: icon!,
+                            size: 16,
+                            color: t.colors.inkMuted,
+                          ),
+                        Expanded(child: textBlock),
+                      ],
+                    ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxW),
+                      child: control,
+                    ),
+                  ],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  spacing: t.space.p14,
+                  children: [
+                    if (icon != null && icon!.isNotEmpty)
+                      IcIcon(name: icon!, size: 16, color: t.colors.inkMuted),
+                    Expanded(child: textBlock),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: controlMaxW),
+                      child: control,
+                    ),
+                  ],
+                ),
+        );
+      },
     );
   }
 }

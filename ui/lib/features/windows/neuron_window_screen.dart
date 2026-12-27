@@ -19,6 +19,7 @@ final class NeuronWindowScreen extends StatefulWidget {
     required this.appId,
     required this.repository,
     this.title,
+    this.initialPane,
     this.onClose,
     this.onIntent,
   });
@@ -26,6 +27,7 @@ final class NeuronWindowScreen extends StatefulWidget {
   final String appId;
   final ScreenRepository repository;
   final String? title;
+  final String? initialPane;
   final VoidCallback? onClose;
   final UiIntentHandler? onIntent;
 
@@ -53,17 +55,19 @@ final class _NeuronWindowScreenState extends State<NeuronWindowScreen> {
   Future<void> _loadInitial() async {
     await _vm.load();
     final uri = IntoChatOSHostEnv.cliWindowUri?.trim().toLowerCase() ?? '';
-    if (_normApp == 'settings' && uri.startsWith('settings/')) {
-      final pane = uri.substring('settings/'.length).trim();
-      if (pane.isNotEmpty) {
-        await _vm.dispatch(
-          UiCommand(
-            target: '.',
-            signal: 'settings.select-pane',
-            args: {'pane': pane},
-          ),
-        );
-      }
+    final pane = widget.initialPane?.trim().isNotEmpty == true
+        ? widget.initialPane!.trim().toLowerCase()
+        : (uri.startsWith('settings/')
+              ? uri.substring('settings/'.length).trim()
+              : '');
+    if (_normApp == 'settings' && pane.isNotEmpty) {
+      await _vm.dispatch(
+        UiCommand(
+          target: '.',
+          signal: 'settings.select-pane',
+          args: {'pane': pane},
+        ),
+      );
     }
   }
 

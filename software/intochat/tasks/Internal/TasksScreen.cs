@@ -104,29 +104,11 @@ internal sealed class TasksScreen(
     [
         new(
             "task-0001",
-            "Ship UI v5 Productivity Suite",
-            "UI v5",
-            TaskStatus.InProgress,
-            [
-                new("sub-1", "Colored Notebook Tabs", true),
-                new("sub-2", "Kanban Board + Detail Drawer", true),
-                new("sub-3", "7-Step Dual-Platform Screenshots", false),
-            ]),
-        new(
-            "task-0002",
-            "Audit SQLite WAL Restart Durability",
-            "Kernel",
+            "Welcome to IntoChat Tasks",
+            "General",
             TaskStatus.Queued,
             [
-                new("sub-4", "Verify kill/restart persistence", false),
-            ]),
-        new(
-            "task-0003",
-            "Verify ArtCraft Direct Ctrl+S Bridge",
-            "Security",
-            TaskStatus.Completed,
-            [
-                new("sub-5", "FastCDC rollback CID check", true),
+                new("sub-1", "Add your first task above or switch to Kanban Board", false),
             ]),
     ];
 

@@ -99,7 +99,13 @@ final class IcNavigationView extends StatelessWidget {
               ? content
               : SingleChildScrollView(
                   padding: EdgeInsets.all(t.space.p24),
-                  child: content,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 780),
+                      child: content,
+                    ),
+                  ),
                 ),
         );
 

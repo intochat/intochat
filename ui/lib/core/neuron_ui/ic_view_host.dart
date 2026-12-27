@@ -18,6 +18,7 @@ import '../kit/ic_status.dart';
 import '../kit/ic_tabs.dart';
 import '../kit/ic_text_box.dart';
 import '../kit/ic_toggle.dart';
+import '../kit/ic_web_viewport.dart';
 import 'ic_v5_view_host.dart';
 import 'screen_view_model.dart';
 import 'ui_node.dart';
@@ -61,6 +62,30 @@ final class IcViewHost extends StatelessWidget {
     onIntent: onIntent,
     refreshEpoch: refreshEpoch,
   );
+
+  Widget _buildSettingControl(UiNode ctrl) => switch (ctrl) {
+    ToggleUiNode t => IcToggle(
+      semanticsId: t.key,
+      label: t.label,
+      value: t.isOn,
+      help: t.help,
+      enabled: t.enabled,
+      showLabel: false,
+      onChanged: t.onToggle != null ? (_) => onDispatch(t.onToggle!) : null,
+    ),
+    SelectUiNode s => IcSelect(
+      semanticsId: s.key,
+      label: s.label,
+      selectedId: s.selectedId,
+      options: s.options,
+      enabled: s.enabled,
+      showLabel: false,
+      onChanged: s.onSelect != null
+          ? (id) => onDispatch(s.onSelect!.withValue(id))
+          : null,
+    ),
+    _ => _child(ctrl),
+  };
 
   Widget _buildColumn(ColumnUiNode n) {
     final overlays = [
@@ -328,7 +353,7 @@ final class IcViewHost extends StatelessWidget {
         title: n.title,
         description: n.description,
         icon: n.icon,
-        control: _child(n.control),
+        control: _buildSettingControl(n.control),
       ),
       InlineSaveUiNode n => IcInlineSave(
         semanticsId: n.key,
@@ -357,15 +382,12 @@ final class IcViewHost extends StatelessWidget {
         fallbackIcon: n.fallbackIcon ?? 'sparkles',
         semanticsLabel: n.semanticsLabel,
       ),
-      ViewportUiNode n => IcPanel(
+      ViewportUiNode n => IcWebViewport(
+        key: n.key.isNotEmpty ? ValueKey(n.key) : null,
         title: n.studioId,
-        subtitle: n.documentPath ?? n.embedUrl,
-        child: IcButton(
-          label: 'Open ${n.studioId}',
-          icon: 'external-link',
-          onPressed: () =>
-              onIntent?.call(UiIntent(kind: 'openWindow', arg: n.studioId)),
-        ),
+        url: n.embedUrl.isNotEmpty ? n.embedUrl : n.documentPath,
+        onPopOut: () =>
+            onIntent?.call(UiIntent(kind: 'openWindow', arg: n.studioId)),
       ),
     };
   }

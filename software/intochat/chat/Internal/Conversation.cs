@@ -231,7 +231,20 @@ internal sealed partial class Conversation(
             updatedMessages.RemoveRange(0, updatedMessages.Count - max);
         }
 
-        var next = State with { Messages = updatedMessages, Revision = State.Revision + 1 };
+        string? autoTitle = null;
+        var nextMeta = State.Meta;
+        if (State.Messages.Count == 0
+            && (string.IsNullOrWhiteSpace(State.Meta.Title)
+                || string.Equals(State.Meta.Title, "New chat", StringComparison.OrdinalIgnoreCase)))
+        {
+            autoTitle = DeriveAutoTitle(command.Text);
+            if (!string.IsNullOrWhiteSpace(autoTitle))
+            {
+                nextMeta = State.Meta with { Title = autoTitle };
+            }
+        }
+
+        var next = State with { Meta = nextMeta, Messages = updatedMessages, Revision = State.Revision + 1 };
         var signals = new List<Signal> { new ChatMessagePosted(Id.Key, msg) };
         var dispatchedTurns = new List<AgentTurnRequested>();
 
@@ -260,8 +273,14 @@ internal sealed partial class Conversation(
         await SaveAndPublishAsync(next, signals, ct);
         IntoChatTelemetry.ChatMessagesSent.Add(1);
 
-        await Get<IChatHistory>(ChatDefaults.HistoryDefaultKey)
-            .TouchThreadAsync(Id.Key, msg.Text, msg.At, ct);
+        var historyGrain = Get<IChatHistory>(ChatDefaults.HistoryDefaultKey);
+        if (!string.IsNullOrWhiteSpace(autoTitle))
+        {
+            try { await historyGrain.RenameThreadAsync(Id.Key, autoTitle, ct); }
+            catch (KeyNotFoundException) { }
+        }
+
+        await historyGrain.TouchThreadAsync(Id.Key, msg.Text, msg.At, ct);
 
         if (turnDispatcher is not null && dispatchedTurns.Count > 0)
         {
@@ -654,6 +673,25 @@ internal sealed partial class Conversation(
         }
 
         return callerAccount;
+    }
+
+    private static string DeriveAutoTitle(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return "New chat";
+        }
+
+        var collapsed = string.Join(' ', text.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        collapsed = collapsed.TrimStart('#', '*', '-', '>', '`', ' ');
+        if (collapsed.Length <= 44)
+        {
+            return collapsed.Length > 0 ? collapsed : "New chat";
+        }
+
+        var cut = collapsed.LastIndexOf(' ', 44);
+        var slice = cut >= 16 ? collapsed[..cut] : collapsed[..44];
+        return slice.TrimEnd() + "…";
     }
 
     private static string[] ExtractMentions(string? text)

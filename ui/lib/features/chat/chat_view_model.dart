@@ -50,6 +50,39 @@ final class ChatViewModel extends ChangeNotifier {
   String get selectedModelId => _router.selectedModelId;
   bool get isStreaming => _streaming || _page?.activeRunId != null;
   String? get errorMessage => _errorMessage;
+  Uri? get talkWebSocketUri => _repository.talkWebSocketUri(_activeThreadId);
+
+  String get activeModelLabel {
+    final id = selectedModelId.trim();
+    if (id.isEmpty ||
+        id.toLowerCase() == 'auto' ||
+        id.toLowerCase() == 'intochat/auto') {
+      return 'IntoChat Auto';
+    }
+    for (final p in _router.providers) {
+      for (final m in p.models) {
+        if (m.modelId.toLowerCase() == id.toLowerCase()) {
+          return m.displayName;
+        }
+      }
+    }
+    return id;
+  }
+
+  String get activeProviderBrandAsset {
+    final id = selectedModelId.trim().toLowerCase();
+    if (id.isEmpty || id == 'auto' || id.startsWith('intochat/')) {
+      return 'assets/icons/svg/intochat.svg';
+    }
+    for (final p in _router.providers) {
+      for (final m in p.models) {
+        if (m.modelId.toLowerCase() == id) {
+          return p.brandAsset;
+        }
+      }
+    }
+    return 'assets/icons/svg/intochat.svg';
+  }
 
   ChatCardItem? get pendingApprovalCard {
     for (final msg in messages.reversed) {
@@ -235,6 +268,22 @@ final class ChatViewModel extends ChangeNotifier {
 
   Future<Result<void>> _createNewChat() async {
     try {
+      if (messages.isEmpty && _activeThreadId.isNotEmpty) {
+        _errorMessage = null;
+        notifyListeners();
+        return const Result.ok(null);
+      }
+      final existingEmpty = _threads
+          .where(
+            (t) =>
+                t.title.trim().toLowerCase() == 'new chat' &&
+                (t.lastPreview == null || t.lastPreview!.trim().isEmpty),
+          )
+          .firstOrNull;
+      if (existingEmpty != null) {
+        await selectThread(existingEmpty.id);
+        return const Result.ok(null);
+      }
       final created = await _repository.createThread();
       _threads = [created, ..._threads.where((t) => t.id != created.id)];
       await selectThread(created.id);
@@ -244,8 +293,36 @@ final class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> deleteThread(String threadId) async {
+    try {
+      await _repository.deleteThread(threadId);
+      _threads = _threads.where((t) => t.id != threadId).toList();
+      if (_activeThreadId == threadId) {
+        if (_threads.isNotEmpty) {
+          await selectThread(_threads.first.id);
+        } else {
+          _activeThreadId = 'main';
+          _page = const ChatThreadPage(
+            threadId: 'main',
+            title: 'IntoChat',
+            messages: [],
+          );
+          notifyListeners();
+        }
+      } else {
+        notifyListeners();
+      }
+    } catch (error) {
+      _errorMessage = error.toString();
+      notifyListeners();
+    }
+  }
+
   Future<void> selectModel(String modelId) async {
     _router = await _repository.selectRouterModel(modelId);
+    try {
+      await _repository.setThreadModel(_activeThreadId, modelId);
+    } catch (_) {}
     notifyListeners();
   }
 

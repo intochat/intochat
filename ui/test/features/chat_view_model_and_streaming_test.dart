@@ -20,6 +20,15 @@ final class _FakeChatRepo implements ChatRepository {
       ChatThreadSummary(id: 't-new', title: title);
 
   @override
+  Future<void> deleteThread(String threadId) async {}
+
+  @override
+  Future<void> setThreadModel(String threadId, String? modelId) async {}
+
+  @override
+  Uri? talkWebSocketUri(String threadId) => null;
+
+  @override
   Future<ChatThreadPage> readThread(
     String threadId, {
     int sinceRevision = 0,
@@ -122,15 +131,12 @@ void main() {
       );
 
       // Provider & Model Router Popover (Comment #2)
-      await tester.tap(find.text('Auto · IntoChat'));
+      await tester.tap(find.text('IntoChat Auto'));
       await tester.pumpAndSettle();
-      expect(find.text('MODEL & PROVIDER ROUTER'), findsOneWidget);
-      expect(
-        find.text('IntoChat Auto (Smart Router) · Best local/cloud per turn'),
-        findsOneWidget,
-      );
+      expect(find.text('IntoChat AI'), findsOneWidget);
+      expect(find.text('IntoChat Spark'), findsOneWidget);
 
-      await tester.tap(find.text('Configure Providers…'));
+      await tester.tap(find.text('Manage AI Providers…'));
       await tester.pump();
       expect(openedSettingsPane, 'ai');
 

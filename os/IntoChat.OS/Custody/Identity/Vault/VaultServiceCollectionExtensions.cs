@@ -127,6 +127,11 @@ internal static class RingZeroSecretLookup
 
             switch (providerName.ToLowerInvariant())
             {
+                case "intochat":
+                    configCandidates.Add(config["INTOCHAT_API_KEY"]);
+                    configCandidates.Add(config["GEMINI_API_KEY"]);
+                    configCandidates.Add(config["GOOGLE_API_KEY"]);
+                    break;
                 case "openrouter":
                     configCandidates.Add(config["OPENROUTER_API_KEY"]);
                     break;

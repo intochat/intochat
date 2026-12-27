@@ -12,13 +12,13 @@ Feature: Settings software notifications and modular neuron screens
     Given the settings package runtime is running
     When I open the SettingsScreen and select pane "ai"
     Then the SettingsScreen renders a valid view with title "Settings"
-    And the active child pane "ai" renders "AI & Routing"
+    And the active child pane "ai" renders "AI & Providers"
     When I dispatch routing priority "local-first" to child pane "ai"
     Then the active child pane "ai" shows routing priority "local-first"
 
-  Scenario: Navigating all 14 Settings sections preserves the 248px searchable sidebar
+  Scenario: Navigating all 9 Settings sections preserves the 248px searchable sidebar
     Given the settings package runtime is running
-    When the owner navigates all 14 Settings sections from "general" to "danger"
+    When the owner navigates all 9 Settings sections from "general" to "danger"
     Then "nav:settings" remains mounted with sidebar width 248 on every section
     And searching settings for "Vault" filters the sidebar to "API Keys & Vault"
 

@@ -21,10 +21,9 @@ namespace IntoChat.Software.Settings.Specs;
 [Binding]
 public sealed class SettingsSteps : IAsyncDisposable
 {
-    private static readonly string[] All14Sections =
+    private static readonly string[] All9Sections =
     [
-        "general", "appearance", "desktop", "ai", "vault", "apps", "connections",
-        "artcraft", "files", "voice", "people", "notifications", "keyboard", "danger",
+        "general", "ai", "appearance", "voice", "files", "connections", "vault", "keyboard", "danger",
     ];
 
     private SoftwareTestHarness<SettingsPackage>? _host;
@@ -134,11 +133,11 @@ public sealed class SettingsSteps : IAsyncDisposable
         Assert.Contains(expectedPriority, _lastChildView.View.GetRawText(), StringComparison.OrdinalIgnoreCase);
     }
 
-    [When("the owner navigates all 14 Settings sections from {string} to {string}")]
-    public async Task WhenOwnerNavigatesAll14Sections(string first, string last)
+    [When("the owner navigates all 9 Settings sections from {string} to {string}")]
+    public async Task WhenOwnerNavigatesAll9Sections(string first, string last)
     {
-        Assert.Equal(All14Sections[0], first);
-        Assert.Equal(All14Sections[^1], last);
+        Assert.Equal(All9Sections[0], first);
+        Assert.Equal(All9Sections[^1], last);
         var screen = _host!.Brain.Get<ISettingsScreen>("default");
         _navigatedRawViews.Clear();
         long viewedCount = 0;
@@ -154,7 +153,7 @@ public sealed class SettingsSteps : IAsyncDisposable
         listener.SetMeasurementEventCallback<long>((_, measurement, _, _) => Interlocked.Add(ref viewedCount, measurement));
         listener.Start();
 
-        foreach (var section in All14Sections)
+        foreach (var section in All9Sections)
         {
             await screen.Dispatch(ScreenCommands.Sends(new SelectSettingsPane(section)));
             var view = await screen.Open();
@@ -162,13 +161,13 @@ public sealed class SettingsSteps : IAsyncDisposable
             _navigatedRawViews.Add(view.View.GetRawText());
         }
 
-        Assert.True(Volatile.Read(ref viewedCount) >= 14, $"Expected >= 14 section_viewed metrics, got {viewedCount}.");
+        Assert.True(Volatile.Read(ref viewedCount) >= 9, $"Expected >= 9 section_viewed metrics, got {viewedCount}.");
     }
 
     [Then("{string} remains mounted with sidebar width {int} on every section")]
     public void ThenNavRemainsMounted(string navKey, int sidebarWidth)
     {
-        Assert.Equal(14, _navigatedRawViews.Count);
+        Assert.Equal(9, _navigatedRawViews.Count);
         foreach (var raw in _navigatedRawViews)
         {
             Assert.Contains(navKey, raw, StringComparison.Ordinal);

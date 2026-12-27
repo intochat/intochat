@@ -45,6 +45,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   late final KernelScreenRepository _screenRepo;
   late final ChatViewModel _chatVm;
   String? _webActiveApp;
+  String? _webSettingsPane;
   String? _webActiveDocPath;
   bool _webConsoleOpen = false;
   bool _webVaultPromptOpen = false;
@@ -112,7 +113,11 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       }
     } else if (cmd.startsWith('openApp:')) {
       final app = cmd.substring('openApp:'.length).trim();
-      if (app.isNotEmpty) unawaited(_openApp(app));
+      if (app.toLowerCase().startsWith('settings/')) {
+        unawaited(_openSettings(app.substring('settings/'.length).trim()));
+      } else if (app.isNotEmpty) {
+        unawaited(_openApp(app));
+      }
     } else if (cmd.startsWith('ask:')) {
       final prompt = cmd.substring('ask:'.length).trim();
       if (prompt.isNotEmpty) {
@@ -149,7 +154,12 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       final opened = await _windows.openSettingsWindow(pane: pane);
       if (opened) return;
     }
-    if (mounted) setState(() => _webActiveApp = 'settings');
+    if (mounted) {
+      setState(() {
+        _webActiveApp = 'settings';
+        _webSettingsPane = pane;
+      });
+    }
   }
 
   Future<void> _openApp(String rawTarget) async {
@@ -211,11 +221,21 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         unawaited(_windows.setCompanionOrbVisible(_orbVisible));
       }
     } else if (text.startsWith('/open ')) {
-      final app = text.substring(6).trim().split('/').first;
-      if (_isConsole && !kIsWeb) {
-        unawaited(_windows.sendHostCommand('openApp:$app'));
+      final raw = text.substring(6).trim();
+      if (raw.toLowerCase().startsWith('settings/')) {
+        final pane = raw.substring('settings/'.length).trim();
+        if (_isConsole && !kIsWeb) {
+          unawaited(_windows.sendHostCommand('openApp:settings/$pane'));
+        } else {
+          unawaited(_openSettings(pane));
+        }
       } else {
-        unawaited(_openApp(app));
+        final app = raw.split('/').first;
+        if (_isConsole && !kIsWeb) {
+          unawaited(_windows.sendHostCommand('openApp:$app'));
+        } else {
+          unawaited(_openApp(app));
+        }
       }
     } else {
       if (_isConsole && !kIsWeb) {
@@ -245,6 +265,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     return NeuronWindowScreen(
       appId: appId,
       title: IntoChatOSHostEnv.cliWindowTitle,
+      initialPane: appId == 'settings' ? _webSettingsPane : null,
       repository: _screenRepo,
       onClose: onClose,
       onIntent: (intent) {

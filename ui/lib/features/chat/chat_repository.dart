@@ -7,6 +7,9 @@ import 'chat_models.dart';
 abstract interface class ChatRepository {
   Future<List<ChatThreadSummary>> listHistory({bool includeArchived = false});
   Future<ChatThreadSummary> createThread({String title = 'New chat'});
+  Future<void> deleteThread(String threadId);
+  Future<void> setThreadModel(String threadId, String? modelId);
+  Uri? talkWebSocketUri(String threadId);
   Future<ChatThreadPage> readThread(String threadId, {int sinceRevision = 0});
   Future<void> postMessage(
     String threadId,
@@ -75,6 +78,44 @@ final class BrainChatRepository implements ChatRepository {
       [title, 'ino', null],
     );
     return ChatThreadSummary.fromJson(_unwrap(raw, 'thread'));
+  }
+
+  @override
+  Future<void> deleteThread(String threadId) async {
+    await _client.ensureAuthenticated();
+    await _client.neurons.call(
+      _client.brainId,
+      historyContract,
+      historyKey,
+      'DeleteThreadAsync',
+      [threadId],
+    );
+  }
+
+  @override
+  Future<void> setThreadModel(String threadId, String? modelId) async {
+    await _client.ensureAuthenticated();
+    final arg = modelId == null || modelId.isEmpty || modelId == 'auto'
+        ? null
+        : {'value': modelId};
+    await _client.neurons.call(
+      _client.brainId,
+      conversationContract,
+      threadId,
+      'SetExplicitModelAsync',
+      [arg],
+    );
+  }
+
+  @override
+  Uri? talkWebSocketUri(String threadId) {
+    final base = _client.baseUri;
+    final scheme = base.scheme == 'https' ? 'wss' : 'ws';
+    return base.replace(
+      scheme: scheme,
+      path: '/ai/talk',
+      queryParameters: {'conversation': threadId},
+    );
   }
 
   @override

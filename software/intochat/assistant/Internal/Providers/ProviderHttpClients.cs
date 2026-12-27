@@ -18,6 +18,11 @@ using OpenAI;
 
 namespace IntoChat.Software.Assistant.Internal.Providers;
 
+internal sealed class IntoChatInferenceHttpClient(HttpClient http)
+{
+    public HttpClient Http { get; } = http;
+}
+
 internal sealed class OpenRouterHttpClient(HttpClient http)
 {
     public HttpClient Http { get; } = http;
@@ -66,7 +71,8 @@ internal sealed class SmartRoutingChatClientFactory(
     ISecretStatus? secretStatus = null,
     IOptions<AssistantOptions>? options = null,
     LocalLlamaCppRuntime? localLlama = null,
-    LocalLlamaCppHttpClient? localLlamaHttp = null) : IProviderChatClientFactory
+    LocalLlamaCppHttpClient? localLlamaHttp = null,
+    IntoChatInferenceHttpClient? intoChat = null) : IProviderChatClientFactory
 {
     public async Task<(IChatClient Client, string ModelId)> CreateAsync(
         BrainId brain,
@@ -76,10 +82,17 @@ internal sealed class SmartRoutingChatClientFactory(
     {
         var candidates = new List<(IChatClient Client, string ModelId)>();
 
-        if (explicitModel is { Value.Length: > 0 } explicitId)
+        if (explicitModel is { Value.Length: > 0 } explicitId
+            && !string.Equals(explicitId.Value, "auto", StringComparison.OrdinalIgnoreCase))
         {
             var (client, id) = BuildExplicit(explicitId.Value);
             return (client, id);
+        }
+
+        if (await HasIntoChatInferenceAsync(brain, ct))
+        {
+            var upstreamModel = ResolveIntoChatUpstreamModel(role);
+            candidates.Add((CreateIntoChatClient(upstreamModel), "intochat/auto"));
         }
 
         if (await HasSecretAsync(brain, "provider.openrouter.api_key", ct))
@@ -144,6 +157,14 @@ internal sealed class SmartRoutingChatClientFactory(
 
     private (IChatClient Client, string ModelId) BuildExplicit(string modelId)
     {
+        if (modelId.StartsWith("intochat/", StringComparison.OrdinalIgnoreCase))
+        {
+            var role = string.Equals(modelId, "intochat/deep", StringComparison.OrdinalIgnoreCase)
+                ? ModelRole.Deep
+                : ModelRole.Chat;
+            return (CreateIntoChatClient(ResolveIntoChatUpstreamModel(role)), modelId);
+        }
+
         if (modelId.StartsWith("llamacpp/", StringComparison.OrdinalIgnoreCase)
             && localLlama is not null
             && localLlamaHttp is not null)
@@ -182,6 +203,43 @@ internal sealed class SmartRoutingChatClientFactory(
         }
 
         return (CreateOpenAiCompatible(cloudPro.Http, modelId), modelId);
+    }
+
+    private async Task<bool> HasIntoChatInferenceAsync(BrainId brain, CancellationToken ct)
+    {
+        if (options?.Value.IntoChatEndpoint is not null)
+        {
+            return true;
+        }
+
+        return await HasSecretAsync(brain, "provider.intochat.api_key", ct)
+            || await HasSecretAsync(brain, "provider.google.api_key", ct);
+    }
+
+    private string ResolveIntoChatUpstreamModel(ModelRole role)
+    {
+        var fast = string.IsNullOrWhiteSpace(options?.Value.IntoChatFastModel)
+            ? "gemini-2.5-flash"
+            : options.Value.IntoChatFastModel.Trim();
+        var deep = string.IsNullOrWhiteSpace(options?.Value.IntoChatDeepModel)
+            ? "gemini-2.5-pro"
+            : options.Value.IntoChatDeepModel.Trim();
+        return role is ModelRole.Deep or ModelRole.Code ? deep : fast;
+    }
+
+    private IChatClient CreateIntoChatClient(string upstreamModel)
+    {
+        var http = intoChat?.Http ?? google.Http;
+        var endpoint = options?.Value.IntoChatEndpoint
+            ?? http.BaseAddress
+            ?? new Uri("https://generativelanguage.googleapis.com/v1beta/openai/");
+        var clientOptions = new OpenAIClientOptions
+        {
+            Endpoint = endpoint,
+            Transport = new HttpClientPipelineTransport(http),
+        };
+        var sdkClient = new OpenAIClient(new ApiKeyCredential("egress-bound"), clientOptions);
+        return sdkClient.GetChatClient(upstreamModel).AsIChatClient();
     }
 
     private async Task<bool> HasSecretAsync(BrainId brain, string key, CancellationToken ct)

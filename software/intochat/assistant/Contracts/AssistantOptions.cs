@@ -5,6 +5,9 @@ namespace IntoChat.Software.Assistant.Contracts;
 
 public sealed class AssistantOptions
 {
+    public Uri? IntoChatEndpoint { get; set; }
+    public string IntoChatFastModel { get; set; } = "gemini-2.5-flash";
+    public string IntoChatDeepModel { get; set; } = "gemini-2.5-pro";
     public Uri? CloudComputeEndpoint { get; set; }
     public Uri? OllamaEndpoint { get; set; }
 

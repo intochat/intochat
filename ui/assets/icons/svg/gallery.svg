@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+  <title>icon_gallery</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M34 6 L94 6 C109.464 6 122 18.536 122 34 L122 94 C122 109.464 109.464 122 94 122 L34 122 C18.536 122 6 109.464 6 94 L6 34 C6 18.536 18.536 6 34 6 Z" fill="#f7f4ee" stroke="#dfd9cd" stroke-width="3" stroke-miterlimit="10"/>
+    <path d="M38 30 L90 30 C96.627 30 102 35.373 102 42 L102 86 C102 92.627 96.627 98 90 98 L38 98 C31.373 98 26 92.627 26 86 L26 42 C26 35.373 31.373 30 38 30 Z" fill="none" stroke="#17140f" stroke-width="7" stroke-miterlimit="10"/>
+    <polyline points="32,88 56,60 72,76 84,64 98,88" fill="none" stroke="#17140f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="80" cy="50" r="8" fill="#1f5eff"/>
+  </g>
+</svg>
