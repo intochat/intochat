@@ -17,3 +17,6 @@ public interface IConnectionsScreen : IScreen;
 
 [NeuronAlias("settings.appearance"), DefaultNeuronType("settings.appearance")]
 public interface IAppearanceScreen : IScreen;
+
+[NeuronAlias("settings.companion"), DefaultNeuronType("settings.companion")]
+public interface ICompanionSettingsScreen : IScreen;

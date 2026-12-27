@@ -20,9 +20,12 @@ internal sealed record AiProvidersState(
     [property: Id(4)] bool HasAnthropicKey = false,
     [property: Id(5)] bool HasGoogleKey = false,
     [property: Id(6)] bool LastProbeOk = true,
-    [property: Id(7)] string? LastProbeText = null)
+    [property: Id(7)] string? LastProbeText = null,
+    [property: Id(8)] bool HasXaiKey = false,
+    [property: Id(9)] bool HasFoundryKey = false,
+    [property: Id(10)] bool HasOllamaEndpoint = false)
 {
-    public AiProvidersState() : this(true, "balanced", false, false, false, false, true, null) { }
+    public AiProvidersState() : this(true, "balanced", false, false, false, false, true, null, false, false, false) { }
 }
 
 [Signal("settings.ai.set-auto-route")]
@@ -139,6 +142,27 @@ internal sealed class AiProvidersScreen(
                         kind: TextBoxKind.Secret,
                         value: s.HasGoogleKey ? "••••••••••••" : "",
                         placeholder: "AIza..."),
+                    Ui.TextBox(
+                        key: "textbox:xai-key",
+                        label: "xAI (Grok) API Key",
+                        onSubmit: new SaveProviderKey("xai"),
+                        kind: TextBoxKind.Secret,
+                        value: s.HasXaiKey ? "••••••••••••" : "",
+                        placeholder: "xai-..."),
+                    Ui.TextBox(
+                        key: "textbox:foundry-key",
+                        label: "Azure AI Foundry Key",
+                        onSubmit: new SaveProviderKey("foundry"),
+                        kind: TextBoxKind.Secret,
+                        value: s.HasFoundryKey ? "••••••••••••" : "",
+                        placeholder: "Foundry API key"),
+                    Ui.TextBox(
+                        key: "textbox:ollama-endpoint",
+                        label: "Ollama Local Endpoint",
+                        onSubmit: new SaveProviderKey("ollama"),
+                        kind: TextBoxKind.Text,
+                        value: s.HasOllamaEndpoint ? "http://localhost:11434" : "",
+                        placeholder: "http://localhost:11434"),
                     Ui.HStack(
                         Space.Sm,
                         Ui.Button(
@@ -189,6 +213,9 @@ internal sealed class AiProvidersScreen(
             "openai" => State with { HasOpenAiKey = true },
             "anthropic" => State with { HasAnthropicKey = true },
             "google" => State with { HasGoogleKey = true },
+            "xai" => State with { HasXaiKey = true },
+            "foundry" => State with { HasFoundryKey = true },
+            "ollama" => State with { HasOllamaEndpoint = true },
             _ => State,
         };
         await Show(next with { LastProbeOk = true, LastProbeText = $"Saved {provider} credential." });

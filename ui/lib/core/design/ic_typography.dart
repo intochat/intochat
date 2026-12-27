@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import 'ic_palette.dart';
 
+/// Authoritative IntoChat OS Typography (DESIGN.md §3 & §18).
+/// Strictly Inter + InterDisplay with tabular figures (tnum) — zero monospace fonts.
 @immutable
 final class IcTypography {
   const IcTypography({
@@ -13,13 +15,12 @@ final class IcTypography {
     required this.bodyMuted,
     required this.controlLabel,
     required this.caption,
-    required this.mono,
-    required this.monoSmall,
+    required this.code,
+    required this.codeSmall,
   });
 
   static const String displayFamily = 'InterDisplay';
   static const String uiFamily = 'Inter';
-  static const String monoFamily = 'JetBrains Mono';
 
   final TextStyle display;
   final TextStyle h1;
@@ -29,8 +30,12 @@ final class IcTypography {
   final TextStyle bodyMuted;
   final TextStyle controlLabel;
   final TextStyle caption;
-  final TextStyle mono;
-  final TextStyle monoSmall;
+  final TextStyle code;
+  final TextStyle codeSmall;
+
+  /// Legacy aliases routed to tabular Inter (zero monospace).
+  TextStyle get mono => code;
+  TextStyle get monoSmall => codeSmall;
 
   factory IcTypography.forPalette(IcPalette colors) => IcTypography(
     display: TextStyle(
@@ -67,8 +72,8 @@ final class IcTypography {
     ),
     body: TextStyle(
       fontFamily: uiFamily,
-      fontSize: 13.5,
-      height: 1.5,
+      fontSize: 14,
+      height: 1.6,
       fontWeight: FontWeight.w400,
       color: colors.ink,
     ),
@@ -93,18 +98,20 @@ final class IcTypography {
       fontWeight: FontWeight.w500,
       color: colors.inkMuted,
     ),
-    mono: TextStyle(
-      fontFamily: monoFamily,
+    code: TextStyle(
+      fontFamily: uiFamily,
       fontSize: 12.5,
-      height: 1.5,
+      height: 1.55,
       fontWeight: FontWeight.w400,
+      fontFeatures: const [FontFeature.tabularFigures()],
       color: colors.ink,
     ),
-    monoSmall: TextStyle(
-      fontFamily: monoFamily,
+    codeSmall: TextStyle(
+      fontFamily: uiFamily,
       fontSize: 11.5,
       height: 1.4,
-      fontWeight: FontWeight.w400,
+      fontWeight: FontWeight.w500,
+      fontFeatures: const [FontFeature.tabularFigures()],
       color: colors.inkMuted,
     ),
   );

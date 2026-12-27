@@ -76,6 +76,7 @@ public static class McpHosting
             .WithTools<Tools.NeuronTools>(mcpSerializerOptions)
             .WithTools<Tools.SignalTools>(mcpSerializerOptions)
             .WithTools<Tools.ScreenTools>(mcpSerializerOptions)
+            .WithTools<Tools.ArtCraftMcpTools>(mcpSerializerOptions)
             .WithTools<McpCaller>(mcpSerializerOptions);
     }
 

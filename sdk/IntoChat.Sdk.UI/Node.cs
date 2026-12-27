@@ -28,4 +28,11 @@ namespace IntoChat.Sdk.UI;
 [JsonDerivedType(typeof(ApprovalCard), "approvalCard")]
 [JsonDerivedType(typeof(EmptyState), "emptyState")]
 [JsonDerivedType(typeof(NeuronRef), "neuronRef")]
+[JsonDerivedType(typeof(MasterDetail), "masterDetail")]
+[JsonDerivedType(typeof(ListItem), "listItem")]
+[JsonDerivedType(typeof(SettingRow), "settingRow")]
+[JsonDerivedType(typeof(InlineSave), "inlineSave")]
+[JsonDerivedType(typeof(Banner), "banner")]
+[JsonDerivedType(typeof(Lottie), "lottie")]
+[JsonDerivedType(typeof(Viewport), "viewport")]
 public abstract record Node;

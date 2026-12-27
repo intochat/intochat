@@ -11,15 +11,74 @@ namespace ArtCraft.Software.Suite;
 
 public sealed class ArtCraftOptions
 {
+    public const string DefaultWorkspaceMountRoot = "/workspaces";
+
+    public bool Host { get; set; } = true;
+    public bool UseContainer { get; set; } = true;
+    public bool ExplicitStartAll { get; set; }
+    public string? BaseUrl { get; set; }
+    public string WorkspaceMountRoot { get; set; } = DefaultWorkspaceMountRoot;
+    public string? HostWorkspaceRoot { get; set; }
+    public string? ImageRegistry { get; set; }
+    public string ImageTag { get; set; } = "v1.0.0";
+    public Dictionary<string, string?> McpEndpoints { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public TimeSpan DomToolTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    public string? ResolveMcpUrl(string? studioId)
+    {
+        if (string.IsNullOrWhiteSpace(studioId))
+        {
+            return null;
+        }
+
+        var normalized = studioId.Trim().ToLowerInvariant() switch
+        {
+            "videocraft" => "filmcraft",
+            var id => id,
+        };
+
+        if (McpEndpoints.TryGetValue(normalized, out var explicitUrl) && !string.IsNullOrWhiteSpace(explicitUrl))
+        {
+            return explicitUrl.Trim();
+        }
+
+        if (Host && !string.IsNullOrWhiteSpace(BaseUrl) && ArtCraftCatalog.Find(normalized) is { HasUpstreamMcp: true })
+        {
+            return $"{BaseUrl.Trim().TrimEnd('/')}/servers/{normalized}/mcp";
+        }
+
+        return null;
+    }
 }
 
 internal sealed class ArtCraftOptionsValidator : IValidateOptions<ArtCraftOptions>
 {
     public ValidateOptionsResult Validate(string? name, ArtCraftOptions options)
-        => options.DomToolTimeout > TimeSpan.Zero
-            ? ValidateOptionsResult.Success
-            : ValidateOptionsResult.Fail("DomToolTimeout must be positive.");
+    {
+        if (options.DomToolTimeout <= TimeSpan.Zero)
+        {
+            return ValidateOptionsResult.Fail("DomToolTimeout must be positive.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.BaseUrl)
+            && (!Uri.TryCreate(options.BaseUrl.Trim(), UriKind.Absolute, out var baseUri)
+                || baseUri.Scheme is not ("http" or "https")))
+        {
+            return ValidateOptionsResult.Fail($"ArtCraft BaseUrl '{options.BaseUrl}' must be an absolute http(s) URL.");
+        }
+
+        foreach (var (key, url) in options.McpEndpoints)
+        {
+            if (!string.IsNullOrWhiteSpace(url)
+                && (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
+                    || uri.Scheme is not ("http" or "https")))
+            {
+                return ValidateOptionsResult.Fail($"ArtCraft McpEndpoints['{key}']='{url}' must be an absolute http(s) URL.");
+            }
+        }
+
+        return ValidateOptionsResult.Success;
+    }
 }
 
 [SoftwarePackage("artcraft", "suite", "1.0.0")]
@@ -30,7 +89,7 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(ArtCraftSuiteSoftware),
-        NeuronTypes = [typeof(ArtCraftStudio), typeof(GridCraftScreen)],
+        NeuronTypes = [typeof(ArtCraftStudio)],
         ContractsAssembly = typeof(IArtCraftStudio).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "ArtCraft Suite",
@@ -48,7 +107,21 @@ public sealed class ArtCraftSuiteSoftware : ISoftware<ArtCraftOptions, ArtCraftO
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        services.AddOptions<ArtCraftOptions>()
+            .Bind(configuration.GetSection("IntoChatOS:Software:artcraft:suite"));
         services.TryAddSingleton<IArtCraftCodecRegistry, ArtCraftCodecRegistry>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, GridCraftToolContributor>());
+        foreach (var descriptor in ArtCraftCatalog.All)
+        {
+            if (!descriptor.HasUpstreamMcp)
+            {
+                continue;
+            }
+
+            var studioId = descriptor.Id;
+            var title = descriptor.Title;
+            services.AddSingleton<IMcpConnectionSeedProvider>(
+                sp => new ArtCraftMcpSeedProvider(studioId, title, sp.GetRequiredService<IOptions<ArtCraftOptions>>()));
+        }
     }
 }

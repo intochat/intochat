@@ -56,10 +56,9 @@ flutter:
     - assets/illustrations/
     - assets/lottie/
     - assets/lottie/mascots/ino/
+    - assets/lottie/mascots/sizzy/
+    - assets/lottie/mascots/yasya/
   fonts:
-    - family: JetBrains Mono
-      fonts:
-        - asset: assets/fonts/JetBrainsMono-Variable.ttf
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter-Regular.ttf

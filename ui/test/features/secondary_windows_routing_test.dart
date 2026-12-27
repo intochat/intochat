@@ -15,8 +15,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Ino'), findsOneWidget);
-    expect(find.text('Ready'), findsOneWidget);
+    expect(find.text('Ino · Ready'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

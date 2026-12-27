@@ -2,16 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../../core/design/ic_glyph.dart';
 import '../../core/design/ic_palette.dart';
 import '../../core/design/ic_theme.dart';
 import '../../core/kit/ic_button.dart';
-import '../../core/kit/ic_content.dart';
+import '../../core/kit/ic_lottie.dart';
 import '../../core/kit/ic_status.dart';
 import '../../core/kit/ic_text_box.dart';
-import 'chat_models.dart';
+import 'chat_message_bubble.dart';
 import 'chat_sidebar.dart';
-import 'chat_telemetry_cards.dart';
 import 'chat_view_model.dart';
 
 final class ChatWorkspaceScreen extends StatefulWidget {
@@ -21,6 +19,8 @@ final class ChatWorkspaceScreen extends StatefulWidget {
     required this.onOpenSettings,
     required this.onOpenApp,
     required this.onToggleTheme,
+    this.onToggleCompanion,
+    this.onOpenConsole,
     this.userName = 'Owner',
   });
 
@@ -28,6 +28,8 @@ final class ChatWorkspaceScreen extends StatefulWidget {
   final ValueChanged<String?> onOpenSettings;
   final ValueChanged<String> onOpenApp;
   final VoidCallback onToggleTheme;
+  final VoidCallback? onToggleCompanion;
+  final VoidCallback? onOpenConsole;
   final String userName;
 
   @override
@@ -36,6 +38,7 @@ final class ChatWorkspaceScreen extends StatefulWidget {
 
 final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
   final TextEditingController _composer = TextEditingController();
+  bool _routingMenuOpen = false;
 
   @override
   void initState() {
@@ -78,6 +81,7 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
               onOpenApp: widget.onOpenApp,
               onOpenSettings: widget.onOpenSettings,
               onToggleTheme: widget.onToggleTheme,
+              onToggleCompanion: widget.onToggleCompanion,
             ),
             Expanded(
               child: ColoredBox(
@@ -100,12 +104,13 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
   }
 
   Widget _buildHeader(IcThemeData t, ChatViewModel vm) => Container(
-    height: 48,
+    height: 52,
     padding: EdgeInsets.symmetric(horizontal: t.space.p20),
     decoration: BoxDecoration(
       border: Border(bottom: BorderSide(color: t.colors.border)),
     ),
     child: Row(
+      spacing: t.space.p10,
       children: [
         Expanded(
           child: Text(
@@ -115,13 +120,19 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
             style: t.type.h3,
           ),
         ),
-        IcButton(
-          semanticsId: 'chat/btn:auto-routing',
-          label: 'Auto Routing',
-          icon: 'sparkles',
-          tone: IcButtonTone.soft,
-          size: IcControlSize.sm,
-          onPressed: () => widget.onOpenSettings('ai'),
+        const IcBadge(label: 'Private · Local', tone: IcStatusTone.done, icon: 'shield'),
+        if (widget.onOpenConsole != null)
+          IcIconButton(
+            icon: 'search',
+            tooltip: 'Open Console (Ctrl+K)',
+            size: 30,
+            onPressed: widget.onOpenConsole,
+          ),
+        IcIconButton(
+          icon: 'sliders',
+          tooltip: 'Settings (Ctrl+,)',
+          size: 30,
+          onPressed: () => widget.onOpenSettings(null),
         ),
       ],
     ),
@@ -177,10 +188,15 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
             mainAxisSize: MainAxisSize.min,
             spacing: t.space.p14,
             children: [
-              const IcGlyph(kind: IcGlyphKind.inoCompanion, size: 48),
-              Text('How can I help?', style: t.type.display),
+              const IcLottie(
+                asset: 'assets/lottie/mascots/ino/ino_idle.json',
+                width: 72,
+                height: 72,
+                semanticsLabel: 'Ino idle',
+              ),
+              Text('What do you need?', style: t.type.display),
               Text(
-                'Smart model routing is active. Ask anything or open any OS tool.',
+                'Automatic smart routing is active across local & cloud models.',
                 textAlign: TextAlign.center,
                 style: t.type.bodyMuted,
               ),
@@ -194,14 +210,14 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 740),
+            constraints: const BoxConstraints(maxWidth: 720),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: t.space.p16,
               children: [
-                for (final msg in vm.messages) _MessageBubble(message: msg),
+                for (final msg in vm.messages) ChatMessageBubble(message: msg),
                 if (vm.isStreaming)
-                  _StreamingTurnView(
+                  ChatStreamingTurnView(
                     thinking: vm.streamThinking,
                     tools: vm.streamTools,
                     text: vm.streamText,
@@ -214,126 +230,103 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
     );
   }
 
-  Widget _buildComposer(IcThemeData t, ChatViewModel vm) => Container(
-    padding: EdgeInsets.fromLTRB(t.space.p20, t.space.p10, t.space.p20, t.space.p16),
-    decoration: BoxDecoration(
-      border: Border(top: BorderSide(color: t.colors.border)),
-    ),
+  Widget _buildComposer(IcThemeData t, ChatViewModel vm) => Padding(
+    padding: EdgeInsets.fromLTRB(t.space.p20, t.space.p8, t.space.p20, t.space.p16),
     child: Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 740),
-        child: Row(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
-          spacing: t.space.p10,
+          spacing: t.space.p8,
           children: [
-            Expanded(
-              child: IcTextBox(
-                semanticsId: 'chat/textbox:prompt',
-                controller: _composer,
-                placeholder: 'Message Ino…',
-                onSubmitted: (_) => _submit(),
+            if (_routingMenuOpen)
+              Container(
+                width: 260,
+                padding: EdgeInsets.all(t.space.p10),
+                decoration: BoxDecoration(
+                  color: t.colors.surface,
+                  borderRadius: BorderRadius.circular(t.radii.card),
+                  border: Border.all(color: t.colors.borderStrong),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: t.space.p6,
+                  children: [
+                    Text('Smart Model Routing', style: t.type.h3),
+                    Text(
+                      'Automatically picks the best local or cloud model per task.',
+                      style: t.type.caption,
+                    ),
+                    IcButton(
+                      label: 'Configure Providers…',
+                      icon: 'sliders',
+                      size: IcControlSize.sm,
+                      tone: IcButtonTone.secondary,
+                      onPressed: () {
+                        setState(() => _routingMenuOpen = false);
+                        widget.onOpenSettings('ai');
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: t.space.p12,
+                vertical: t.space.p8,
+              ),
+              decoration: BoxDecoration(
+                color: t.colors.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: t.colors.borderStrong),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: t.space.p8,
+                children: [
+                  Expanded(
+                    child: IcTextBox(
+                      semanticsId: 'chat/textbox:prompt',
+                      controller: _composer,
+                      placeholder: 'Ask anything…',
+                      onSubmitted: (_) => _submit(),
+                    ),
+                  ),
+                  IcButton(
+                    semanticsId: 'chat/btn:auto-routing',
+                    label: 'Auto',
+                    icon: 'sparkles',
+                    tone: IcButtonTone.ghost,
+                    size: IcControlSize.sm,
+                    onPressed: () =>
+                        setState(() => _routingMenuOpen = !_routingMenuOpen),
+                  ),
+                  if (vm.isStreaming)
+                    IcButton(
+                      semanticsId: 'chat/btn:stop',
+                      label: 'Stop',
+                      icon: 'square',
+                      tone: IcButtonTone.danger,
+                      size: IcControlSize.sm,
+                      onPressed: () => unawaited(vm.stopTurn()),
+                    )
+                  else
+                    IcButton(
+                      semanticsId: 'chat/btn:send',
+                      label: 'Send',
+                      icon: 'send',
+                      tone: IcButtonTone.primary,
+                      size: IcControlSize.sm,
+                      onPressed: _submit,
+                    ),
+                ],
               ),
             ),
-            if (vm.isStreaming)
-              IcButton(
-                semanticsId: 'chat/btn:stop',
-                label: 'Stop',
-                icon: 'square',
-                tone: IcButtonTone.danger,
-                onPressed: () => unawaited(vm.stopTurn()),
-              )
-            else
-              IcButton(
-                semanticsId: 'chat/btn:send',
-                label: 'Send',
-                icon: 'send',
-                tone: IcButtonTone.primary,
-                onPressed: _submit,
-              ),
           ],
         ),
       ),
     ),
   );
-}
-
-final class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message});
-  final ChatMessageItem message;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
-    if (message.isUser) {
-      return Align(
-        alignment: Alignment.centerRight,
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 540),
-          padding: EdgeInsets.symmetric(
-            horizontal: t.space.p14,
-            vertical: t.space.p10,
-          ),
-          decoration: BoxDecoration(
-            color: t.colors.accentSoft,
-            borderRadius: BorderRadius.circular(t.radii.card),
-            border: Border.all(color: t.colors.accent.withValues(alpha: 0.25)),
-          ),
-          child: Text(message.text, style: t.type.body),
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: t.space.p8,
-      children: [
-        if (message.thinkingText != null && message.thinkingText!.isNotEmpty)
-          IcThinkingTraceCard(text: message.thinkingText!),
-        for (final tool in message.toolCalls)
-          IcToolCallCard(
-            toolName: tool.toolName,
-            status: tool.status,
-            outputPreview: tool.outputPreview,
-          ),
-        if (message.text.isNotEmpty) IcMarkdown(text: message.text),
-      ],
-    );
-  }
-}
-
-final class _StreamingTurnView extends StatelessWidget {
-  const _StreamingTurnView({
-    required this.thinking,
-    required this.tools,
-    required this.text,
-  });
-
-  final String thinking;
-  final List<ChatToolCallItem> tools;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: t.space.p8,
-      children: [
-        if (thinking.isNotEmpty)
-          IcThinkingTraceCard(text: thinking, isStreaming: true),
-        for (final tool in tools)
-          IcToolCallCard(
-            toolName: tool.toolName,
-            status: tool.status,
-            outputPreview: tool.outputPreview,
-          ),
-        if (text.isNotEmpty)
-          IcMarkdown(text: text)
-        else
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: IcStatusPill(label: 'Ino is thinking…', tone: IcStatusTone.thinking),
-          ),
-      ],
-    );
-  }
 }

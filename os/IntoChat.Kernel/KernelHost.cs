@@ -42,6 +42,7 @@ public static class KernelHost
         ArgumentNullException.ThrowIfNull(app);
         _ = app.MapIntoChatRuntime(beforeAccountSession);
         app.MapIntoChatOSMcp();
+        app.MapArtCraftWebHost();
         configureApp?.Invoke(app);
         return app;
     }

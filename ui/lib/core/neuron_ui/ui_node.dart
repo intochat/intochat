@@ -233,6 +233,72 @@ sealed class UiNode {
         refKind: _str(json['refKind'], 'child'),
         neuronUri: _str(json['neuronUri']),
       ),
+      'masterDetail' => MasterDetailUiNode(
+        key: _str(json['key']),
+        master: _nodes(json['master']),
+        detail: _nodes(json['detail']),
+        masterWidth: _num(json['masterWidth'], 340),
+        searchKey: _strOrNull(json['searchKey']),
+        searchValue: _strOrNull(json['searchValue']),
+        searchPlaceholder: _strOrNull(json['searchPlaceholder']),
+        onSearch: UiCommand.fromJson(json['onSearch']),
+      ),
+      'listItem' => ListItemUiNode(
+        key: _str(json['key']),
+        title: _str(json['title']),
+        subtitle: _strOrNull(json['subtitle']),
+        icon: _strOrNull(json['icon']),
+        brandAsset: _strOrNull(json['brandAsset']),
+        trailingBadge: _strOrNull(json['trailingBadge']),
+        trailingTone: _parseStatusTone(json['trailingTone']),
+        selected: json['selected'] == true,
+        onSelect: UiCommand.fromJson(json['onSelect']),
+      ),
+      'settingRow' => SettingRowUiNode(
+        key: _str(json['key']),
+        title: _str(json['title']),
+        description: _strOrNull(json['description']),
+        icon: _strOrNull(json['icon']),
+        control: json['control'] is Map
+            ? UiNode.parse(Map<String, dynamic>.from(json['control'] as Map))
+            : const EmptyStateUiNode(title: ''),
+      ),
+      'inlineSave' => InlineSaveUiNode(
+        key: _str(json['key']),
+        label: _str(json['label']),
+        value: _str(json['value']),
+        placeholder: _strOrNull(json['placeholder']),
+        enabled: json['enabled'] != false,
+        onSave: UiCommand.fromJson(json['onSave']),
+      ),
+      'banner' => BannerUiNode(
+        key: _str(json['key']),
+        message: _str(json['message']),
+        tone: _parseStatusTone(json['tone']),
+        title: _strOrNull(json['title']),
+        action: json['action'] is Map
+            ? UiNode.parse(Map<String, dynamic>.from(json['action'] as Map))
+            : null,
+      ),
+      'lottie' => LottieUiNode(
+        key: _str(json['key']),
+        source: _str(json['source']),
+        stateMarker: _strOrNull(json['stateMarker']),
+        width: _num(json['width'], 48),
+        height: _num(json['height'], 48),
+        loop: json['loop'] != false,
+        autoplay: json['autoplay'] != false,
+        speed: _num(json['speed'], 1.0),
+        fallbackIcon: _strOrNull(json['fallbackIcon']),
+        semanticsLabel: _strOrNull(json['semanticsLabel']),
+      ),
+      'viewport' => ViewportUiNode(
+        key: _str(json['key']),
+        studioId: _str(json['studioId']),
+        embedUrl: _str(json['embedUrl']),
+        documentPath: _strOrNull(json['documentPath']),
+        allowPopOut: json['allowPopOut'] != false,
+      ),
       _ => TextUiNode(value: _str(json['value'], kind)),
     };
   }
@@ -331,6 +397,34 @@ final class EmptyStateUiNode extends UiNode {
 final class NeuronRefUiNode extends UiNode {
   const NeuronRefUiNode({required this.refKind, required this.neuronUri});
   final String refKind, neuronUri;
+}
+final class MasterDetailUiNode extends UiNode {
+  const MasterDetailUiNode({required this.key, required this.master, required this.detail, required this.masterWidth, this.searchKey, this.searchValue, this.searchPlaceholder, this.onSearch});
+  final String key; final List<UiNode> master, detail; final double masterWidth; final String? searchKey, searchValue, searchPlaceholder; final UiCommand? onSearch;
+}
+final class ListItemUiNode extends UiNode {
+  const ListItemUiNode({required this.key, required this.title, this.subtitle, this.icon, this.brandAsset, this.trailingBadge, required this.trailingTone, required this.selected, this.onSelect});
+  final String key, title; final String? subtitle, icon, brandAsset, trailingBadge; final IcStatusTone trailingTone; final bool selected; final UiCommand? onSelect;
+}
+final class SettingRowUiNode extends UiNode {
+  const SettingRowUiNode({required this.key, required this.title, this.description, this.icon, required this.control});
+  final String key, title; final String? description, icon; final UiNode control;
+}
+final class InlineSaveUiNode extends UiNode {
+  const InlineSaveUiNode({required this.key, required this.label, required this.value, this.placeholder, required this.enabled, this.onSave});
+  final String key, label, value; final String? placeholder; final bool enabled; final UiCommand? onSave;
+}
+final class BannerUiNode extends UiNode {
+  const BannerUiNode({required this.key, required this.message, required this.tone, this.title, this.action});
+  final String key, message; final IcStatusTone tone; final String? title; final UiNode? action;
+}
+final class LottieUiNode extends UiNode {
+  const LottieUiNode({required this.key, required this.source, this.stateMarker, required this.width, required this.height, required this.loop, required this.autoplay, required this.speed, this.fallbackIcon, this.semanticsLabel});
+  final String key, source; final String? stateMarker, fallbackIcon, semanticsLabel; final double width, height, speed; final bool loop, autoplay;
+}
+final class ViewportUiNode extends UiNode {
+  const ViewportUiNode({required this.key, required this.studioId, required this.embedUrl, this.documentPath, required this.allowPopOut});
+  final String key, studioId, embedUrl; final String? documentPath; final bool allowPopOut;
 }
 
 List<Object?> _list(Object? v) => v is List ? v : const [];

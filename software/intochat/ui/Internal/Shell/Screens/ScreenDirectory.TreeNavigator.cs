@@ -76,7 +76,7 @@ internal sealed partial class ScreenDirectory
 
         foreach (var (name, value) in obj.ToArray())
         {
-            if (value is not null && name is not ("command" or "args" or "intent" or "resolve" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "select" or "props"))
+            if (value is not null && name is not ("command" or "args" or "intent" or "resolve" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "onSave" or "onSearch" or "select" or "props"))
             {
                 delta += await InlineAsync(value, prefix, depth);
             }
@@ -117,7 +117,7 @@ internal sealed partial class ScreenDirectory
         if (obj["key"] is JsonValue keyValue && keyValue.TryGetValue<string>(out var key)) { obj["key"] = path + key; }
         foreach (var (name, value) in obj.ToArray())
         {
-            if (value is not null && name is not ("command" or "args" or "intent" or "resolve" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "select" or "props")) { PrefixKeys(value, path); }
+            if (value is not null && name is not ("command" or "args" or "intent" or "resolve" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "onSave" or "onSearch" or "select" or "props")) { PrefixKeys(value, path); }
         }
     }
 

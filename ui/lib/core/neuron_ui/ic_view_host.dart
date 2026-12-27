@@ -7,8 +7,12 @@ import '../design/ic_theme.dart';
 import '../kit/ic_button.dart';
 import '../kit/ic_content.dart';
 import '../kit/ic_data_table.dart';
+import '../kit/ic_list_item.dart';
+import '../kit/ic_lottie.dart';
+import '../kit/ic_master_detail.dart';
 import '../kit/ic_panel.dart';
 import '../kit/ic_select.dart';
+import '../kit/ic_setting_row.dart';
 import '../kit/ic_slider.dart';
 import '../kit/ic_status.dart';
 import '../kit/ic_tabs.dart';
@@ -237,6 +241,71 @@ final class IcViewHost extends StatelessWidget {
         parentDispatch: onDispatch,
         onIntent: onIntent,
         refreshEpoch: refreshEpoch,
+      ),
+      MasterDetailUiNode n => IcMasterDetail(
+        masterWidth: n.masterWidth,
+        searchKey: n.searchKey,
+        searchValue: n.searchValue,
+        searchPlaceholder: n.searchPlaceholder,
+        onSearch: n.onSearch != null
+            ? (v) => onDispatch(n.onSearch!.withValue(v))
+            : null,
+        master: [for (final c in n.master) _child(c)],
+        detail: [for (final c in n.detail) _child(c)],
+      ),
+      ListItemUiNode n => IcListItem(
+        semanticsId: n.key,
+        title: n.title,
+        subtitle: n.subtitle,
+        icon: n.icon,
+        brandAsset: n.brandAsset,
+        trailingBadge: n.trailingBadge,
+        trailingTone: n.trailingTone,
+        selected: n.selected,
+        onPressed: n.onSelect != null ? () => onDispatch(n.onSelect!) : null,
+      ),
+      SettingRowUiNode n => IcSettingRow(
+        title: n.title,
+        description: n.description,
+        icon: n.icon,
+        control: _child(n.control),
+      ),
+      InlineSaveUiNode n => IcInlineSave(
+        semanticsId: n.key,
+        label: n.label,
+        value: n.value,
+        placeholder: n.placeholder,
+        enabled: n.enabled,
+        onSave: n.onSave != null
+            ? (v) => onDispatch(n.onSave!.withValue(v))
+            : null,
+      ),
+      BannerUiNode n => IcBanner(
+        title: n.title,
+        message: n.message,
+        tone: n.tone,
+        action: n.action != null ? _child(n.action!) : null,
+      ),
+      LottieUiNode n => IcLottie(
+        asset: n.source,
+        width: n.width,
+        height: n.height,
+        loop: n.loop,
+        autoplay: n.autoplay,
+        speed: n.speed,
+        markerName: n.stateMarker,
+        fallbackIcon: n.fallbackIcon ?? 'sparkles',
+        semanticsLabel: n.semanticsLabel,
+      ),
+      ViewportUiNode n => IcPanel(
+        title: n.studioId,
+        subtitle: n.documentPath ?? n.embedUrl,
+        child: IcButton(
+          label: 'Open ${n.studioId}',
+          icon: 'external-link',
+          onPressed: () =>
+              onIntent?.call(UiIntent(kind: 'openWindow', arg: n.studioId)),
+        ),
       ),
     };
   }

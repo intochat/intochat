@@ -3,24 +3,110 @@ import 'package:flutter/services.dart';
 
 const MethodChannel kHostShellChannel = MethodChannel('intochat.os/host_shell');
 
+typedef CompanionStateHandler = void Function(
+  String persona,
+  String state,
+  String activeToolLabel,
+);
+
 final class DesktopWindowService {
   DesktopWindowService([this._channel = kHostShellChannel]);
 
   final MethodChannel _channel;
   void Function(String command)? _onHostCommand;
+  CompanionStateHandler? _onCompanionState;
+  bool _handlerBound = false;
 
-  void listenHostCommands(void Function(String command) handler) {
-    _onHostCommand = handler;
-    if (kIsWeb) return;
+  void _ensureHandlerBound() {
+    if (_handlerBound || kIsWeb) return;
+    _handlerBound = true;
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'onHostCommand') {
-        final args = call.arguments;
-        if (args is Map && args['command'] is String) {
-          _onHostCommand?.call(args['command'] as String);
-        }
+      final args = call.arguments;
+      if (call.method == 'onHostCommand' &&
+          args is Map &&
+          args['command'] is String) {
+        _onHostCommand?.call(args['command'] as String);
+      } else if (call.method == 'onCompanionState' && args is Map) {
+        _onCompanionState?.call(
+          args['persona']?.toString() ?? 'ino',
+          args['state']?.toString() ?? 'idle',
+          args['activeToolLabel']?.toString() ?? '',
+        );
       }
       return null;
     });
+  }
+
+  void listenHostCommands(void Function(String command) handler) {
+    _onHostCommand = handler;
+    _ensureHandlerBound();
+  }
+
+  void listenCompanionState(CompanionStateHandler handler) {
+    _onCompanionState = handler;
+    _ensureHandlerBound();
+  }
+
+  Future<bool> sendHostCommand(String command) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('sendHostCommand', {
+            'command': command,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> pushCompanionState({
+    required String persona,
+    required String state,
+    String activeToolLabel = '',
+  }) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('pushCompanionState', {
+            'persona': persona,
+            'state': state,
+            'activeToolLabel': activeToolLabel,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> setCompanionOrbVisible(bool visible) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('setCompanionOrbVisible', {
+            'visible': visible,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> setMascot(String mascot) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('setMascot', {
+            'mascot': mascot,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
   }
 
   Future<bool> openWindow({

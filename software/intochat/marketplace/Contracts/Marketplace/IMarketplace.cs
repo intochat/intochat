@@ -1,3 +1,5 @@
+using IntoChat.Contracts;
+using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
@@ -8,6 +10,9 @@ using Orleans.Concurrency;
 using Orleans.Metadata;
 
 namespace IntoChat.Software.Marketplace.Contracts.Marketplace;
+
+[NeuronAlias("app.marketplace"), DefaultNeuronType("app.marketplace")]
+public interface IMarketplaceScreen : IScreen;
 
 [Alias("apps.marketplace")]
 [DefaultGrainType("apps.marketplace")]

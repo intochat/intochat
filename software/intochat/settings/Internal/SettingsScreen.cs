@@ -51,14 +51,16 @@ internal sealed class SettingsScreen(
                 child: Ui.VStack(
                     Space.Xs,
                     NavButton("general", "General", Icons.Sliders, s.ActivePane),
-                    NavButton("ai", "AI & Routing", Icons.Sparkles, s.ActivePane),
-                    NavButton("connections", "Connections", "plug", s.ActivePane),
-                    NavButton("appearance", "Appearance", "palette", s.ActivePane))),
+                    NavButton("appearance", "Appearance & Themes", "palette", s.ActivePane),
+                    NavButton("companion", "Desktop & Companion", Icons.Sparkles, s.ActivePane),
+                    NavButton("ai", "AI & Vault Keys", "key", s.ActivePane),
+                    NavButton("connections", "Connections & MCP", "plug", s.ActivePane))),
             trailing: s.ActivePane switch
             {
                 "ai" => Child<IAiProvidersScreen>("ai"),
                 "connections" => Child<IConnectionsScreen>("connections"),
                 "appearance" => Child<IAppearanceScreen>("appearance"),
+                "companion" => Child<ICompanionSettingsScreen>("companion"),
                 _ => Child<IGeneralSettingsScreen>("general"),
             }));
 
@@ -83,6 +85,7 @@ internal sealed class SettingsScreen(
         "ai" or "models" or "routing" or "providers" => "ai",
         "connections" or "connectors" or "mcp" or "vault" or "data" => "connections",
         "appearance" or "theme" or "style" => "appearance",
+        "companion" or "desktop" or "mascot" or "orb" => "companion",
         _ => "general",
     };
 }

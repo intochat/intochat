@@ -8,11 +8,13 @@ import '../core/neuron_ui/screen_view_model.dart';
 import '../core/transport/host_env.dart';
 import '../core/transport/kernel_client.dart';
 import '../core/window/desktop_window_service.dart';
+import '../features/calls/calls_stage_screen.dart';
 import '../features/chat/chat_repository.dart';
 import '../features/chat/chat_view_model.dart';
 import '../features/chat/chat_workspace_screen.dart';
 import '../features/companion/floating_companion_screen.dart';
 import '../features/console/standalone_console_screen.dart';
+import '../features/studios/artcraft_viewport_screen.dart';
 import '../features/windows/neuron_window_screen.dart';
 
 final class IntoChatApp extends StatefulWidget {
@@ -44,6 +46,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   late final KernelScreenRepository _screenRepo;
   late final ChatViewModel _chatVm;
   String? _webActiveApp;
+  bool _webConsoleOpen = false;
+  bool _orbVisible = false;
 
   bool get _isOrb =>
       widget.isCompanionOrbOverride ?? IntoChatOSHostEnv.isCompanionOrbWindow;
@@ -64,19 +68,65 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     _themeController = widget.themeController ?? IcThemeController();
     _screenRepo = KernelScreenRepository(_client);
     _chatVm = ChatViewModel(BrainChatRepository(_client));
+    _chatVm.addListener(_syncCompanionMood);
 
-    _windows.listenHostCommands((cmd) {
-      if (cmd == 'openSettings') {
-        unawaited(_openSettings(null));
-      }
-    });
-    if (!_isOrb && !_isConsole) {
+    _windows.listenHostCommands(_handleHostCommand);
+    if (!_isOrb) {
       unawaited(_client.authenticateLocalPresence());
     }
   }
 
+  void _syncCompanionMood() {
+    if (_isOrb || _isConsole || kIsWeb) return;
+    final mood = _chatVm.errorMessage != null
+        ? 'error'
+        : _chatVm.isStreaming
+        ? (_chatVm.streamText.isNotEmpty ? 'speaking' : 'thinking')
+        : 'idle';
+    unawaited(_windows.pushCompanionState(persona: 'ino', state: mood));
+  }
+
+  void _handleHostCommand(String cmd) {
+    if (cmd == 'openSettings') {
+      unawaited(_openSettings(null));
+    } else if (cmd == 'toggleTheme') {
+      _toggleTheme();
+    } else if (cmd == 'toggleCompanionOrb') {
+      _orbVisible = !_orbVisible;
+      unawaited(_windows.setCompanionOrbVisible(_orbVisible));
+    } else if (cmd.startsWith('switchMascot:')) {
+      final mascot = cmd.substring('switchMascot:'.length).trim();
+      if (mascot.isNotEmpty) {
+        unawaited(_windows.setMascot(mascot));
+      }
+    } else if (cmd.startsWith('openApp:')) {
+      final app = cmd.substring('openApp:'.length).trim();
+      if (app.isNotEmpty) unawaited(_openApp(app));
+    } else if (cmd.startsWith('ask:')) {
+      final prompt = cmd.substring('ask:'.length).trim();
+      if (prompt.isNotEmpty) {
+        unawaited(_chatVm.sendMessage.execute(prompt));
+      }
+    } else if (cmd == 'newChat') {
+      unawaited(_chatVm.createNewChat.execute());
+    }
+  }
+
+  void _toggleTheme() {
+    final current =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    _themeController.toggleBrightness(
+      _themeController.mode == IcThemeMode.dark
+          ? Brightness.dark
+          : _themeController.mode == IcThemeMode.light
+          ? Brightness.light
+          : current,
+    );
+  }
+
   @override
   void dispose() {
+    _chatVm.removeListener(_syncCompanionMood);
     _chatVm.dispose();
     if (widget.kernelClient == null) unawaited(_client.dispose());
     if (widget.themeController == null) _themeController.dispose();
@@ -101,6 +151,82 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (mounted) setState(() => _webActiveApp = appId);
   }
 
+  void _handleConsoleSubmit(String text) {
+    if (text == '/new') {
+      if (_isConsole && !kIsWeb) {
+        unawaited(_windows.sendHostCommand('newChat'));
+        unawaited(_windows.focusMainWindow());
+      } else {
+        unawaited(_chatVm.createNewChat.execute());
+      }
+    } else if (text == '/toggle theme') {
+      if (_isConsole && !kIsWeb) {
+        unawaited(_windows.sendHostCommand('toggleTheme'));
+      } else {
+        _toggleTheme();
+      }
+    } else if (text == '/toggle companion') {
+      if (_isConsole && !kIsWeb) {
+        unawaited(_windows.sendHostCommand('toggleCompanionOrb'));
+      } else {
+        _orbVisible = !_orbVisible;
+        unawaited(_windows.setCompanionOrbVisible(_orbVisible));
+      }
+    } else if (text.startsWith('/open ')) {
+      final app = text.substring(6).trim().split('/').first;
+      if (_isConsole && !kIsWeb) {
+        unawaited(_windows.sendHostCommand('openApp:$app'));
+      } else {
+        unawaited(_openApp(app));
+      }
+    } else {
+      if (_isConsole && !kIsWeb) {
+        unawaited(_windows.sendHostCommand('ask:$text'));
+        unawaited(_windows.focusMainWindow());
+      } else {
+        unawaited(_chatVm.sendMessage.execute(text));
+      }
+    }
+    if (_isConsole) {
+      unawaited(_windows.hideConsoleWindow());
+    } else if (mounted) {
+      setState(() => _webConsoleOpen = false);
+    }
+  }
+
+  Widget _buildAppSurface(String appId, {VoidCallback? onClose}) {
+    if (ArtCraftViewportScreen.isStudioApp(appId)) {
+      return ArtCraftViewportScreen(
+        studioId: appId,
+        documentPath: IntoChatOSHostEnv.cliWindowUri,
+        onClose: onClose,
+      );
+    }
+    if (appId.toLowerCase() == 'calls') {
+      return const CallsStageScreen();
+    }
+    return NeuronWindowScreen(
+      appId: appId,
+      title: IntoChatOSHostEnv.cliWindowTitle,
+      repository: _screenRepo,
+      onClose: onClose,
+      onIntent: (intent) {
+        final k = intent.kind.toLowerCase();
+        if ((k == 'openwindow' || k == 'navigate') &&
+            intent.arg != null &&
+            intent.arg!.isNotEmpty) {
+          if (_windowApp != null && !kIsWeb) {
+            unawaited(_windows.sendHostCommand('openApp:${intent.arg!}'));
+          } else {
+            unawaited(_openApp(intent.arg!));
+          }
+        } else if (k == 'opensettings') {
+          unawaited(_openSettings(intent.arg));
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     Widget home;
@@ -108,53 +234,53 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       home = FloatingCompanionScreen(windowService: _windows);
     } else if (_isConsole) {
       home = StandaloneConsoleScreen(
-        onSubmit: (text) {
-          if (text.startsWith('/open ')) {
-            final app = text.substring(6).trim().split('/').first;
-            unawaited(_openApp(app));
-          } else {
-            unawaited(_chatVm.sendMessage.execute(text));
-            unawaited(_windows.focusMainWindow());
-          }
-          unawaited(_windows.hideConsoleWindow());
-        },
+        onSubmit: _handleConsoleSubmit,
         onDismiss: () => unawaited(_windows.hideConsoleWindow()),
       );
     } else if (_windowApp != null && _windowApp!.isNotEmpty) {
-      home = NeuronWindowScreen(
-        appId: _windowApp!,
-        title: IntoChatOSHostEnv.cliWindowTitle,
-        repository: _screenRepo,
-      );
+      home = _buildAppSurface(_windowApp!);
     } else if (_webActiveApp != null) {
-      home = NeuronWindowScreen(
-        appId: _webActiveApp!,
-        repository: _screenRepo,
+      home = _buildAppSurface(
+        _webActiveApp!,
         onClose: () => setState(() => _webActiveApp = null),
       );
     } else {
-      home = ChatWorkspaceScreen(
-        viewModel: _chatVm,
-        userName: _client.displayName ?? 'Owner',
-        onOpenSettings: (pane) => unawaited(_openSettings(pane)),
-        onOpenApp: (app) => unawaited(_openApp(app)),
-        onToggleTheme: () {
-          final current =
-              WidgetsBinding.instance.platformDispatcher.platformBrightness;
-          _themeController.toggleBrightness(
-            _themeController.mode == IcThemeMode.dark
-                ? Brightness.dark
-                : _themeController.mode == IcThemeMode.light
-                ? Brightness.light
-                : current,
-          );
-        },
+      home = Stack(
+        children: [
+          ChatWorkspaceScreen(
+            viewModel: _chatVm,
+            userName: _client.displayName ?? 'Owner',
+            onOpenSettings: (pane) => unawaited(_openSettings(pane)),
+            onOpenApp: (app) => unawaited(_openApp(app)),
+            onToggleTheme: _toggleTheme,
+            onToggleCompanion: () {
+              _orbVisible = !_orbVisible;
+              unawaited(_windows.setCompanionOrbVisible(_orbVisible));
+            },
+            onOpenConsole: () => setState(() => _webConsoleOpen = true),
+          ),
+          if (_webConsoleOpen)
+            ColoredBox(
+              color: const Color(0x66000000),
+              child: Center(
+                child: SizedBox(
+                  width: 640,
+                  height: 420,
+                  child: StandaloneConsoleScreen(
+                    onSubmit: _handleConsoleSubmit,
+                    onDismiss: () => setState(() => _webConsoleOpen = false),
+                  ),
+                ),
+              ),
+            ),
+        ],
       );
     }
 
     return IcRootApp(
       title: IntoChatOSHostEnv.cliWindowTitle ?? 'IntoChat',
       themeController: _themeController,
+      transparentCanvas: _isOrb || _isConsole,
       home: home,
     );
   }

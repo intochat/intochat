@@ -47,14 +47,20 @@ internal sealed class AppearanceScreen(
 
     private static readonly ComboBoxOption[] Presets =
     [
-        new("warm-paper", "WarmPaper"),
-        new("obsidian-ink", "ObsidianInk"),
+        new("warm-paper", "WarmPaper (Default)"),
+        new("fluent-acrylic", "Fluent Acrylic"),
+        new("fluent-warm-mica", "Fluent Warm Mica"),
+        new("spatial-glass", "Spatial Glass"),
+        new("linear-carbon", "Linear Carbon"),
+        new("cyber-synaptic", "Cyber Synaptic"),
+        new("nordic-tactical", "Nordic Tactical"),
     ];
 
     private static readonly ComboBoxOption[] Densities =
     [
         new("comfortable", "Comfortable"),
         new("compact", "Compact"),
+        new("spacious", "Spacious"),
     ];
 
     protected override View Render(AppearanceScreenState s) => new("Appearance",

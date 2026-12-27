@@ -6,8 +6,12 @@ import '../../core/design/ic_icon.dart';
 import '../../core/design/ic_palette.dart';
 import '../../core/design/ic_theme.dart';
 import '../../core/kit/ic_button.dart';
+import '../../core/kit/ic_text_box.dart';
 import 'chat_models.dart';
 
+/// Clean 264px WarmPaper sidebar (DESIGN.md §13).
+/// Zero tacked-on app buttons above Owner; apps & settings launch from
+/// the Owner profile popover or Ctrl+K Console.
 final class ChatSidebar extends StatefulWidget {
   const ChatSidebar({
     super.key,
@@ -18,6 +22,7 @@ final class ChatSidebar extends StatefulWidget {
     required this.onOpenApp,
     required this.onOpenSettings,
     required this.onToggleTheme,
+    this.onToggleCompanion,
     this.userName = 'Owner',
   });
 
@@ -28,6 +33,7 @@ final class ChatSidebar extends StatefulWidget {
   final ValueChanged<String> onOpenApp;
   final ValueChanged<String?> onOpenSettings;
   final VoidCallback onToggleTheme;
+  final VoidCallback? onToggleCompanion;
   final String userName;
 
   @override
@@ -36,12 +42,20 @@ final class ChatSidebar extends StatefulWidget {
 
 final class _ChatSidebarState extends State<ChatSidebar> {
   bool _profileMenuOpen = false;
+  String _search = '';
 
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
+    final query = _search.trim().toLowerCase();
+    final filtered = query.isEmpty
+        ? widget.threads
+        : widget.threads
+            .where((th) => th.title.toLowerCase().contains(query))
+            .toList();
+
     return Container(
-      width: 248,
+      width: 264,
       decoration: BoxDecoration(
         color: t.colors.rail,
         border: Border(right: BorderSide(color: t.colors.border)),
@@ -50,7 +64,12 @@ final class _ChatSidebarState extends State<ChatSidebar> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(t.space.p14, t.space.p14, t.space.p12, t.space.p10),
+            padding: EdgeInsets.fromLTRB(
+              t.space.p14,
+              t.space.p14,
+              t.space.p12,
+              t.space.p10,
+            ),
             child: Row(
               spacing: t.space.p8,
               children: [
@@ -58,7 +77,7 @@ final class _ChatSidebarState extends State<ChatSidebar> {
                 Expanded(child: Text('IntoChat', style: t.type.h3)),
                 IcIconButton(
                   icon: 'plus',
-                  tooltip: 'New chat',
+                  tooltip: 'New chat (Ctrl+N)',
                   size: 28,
                   onPressed: widget.onNewChat,
                 ),
@@ -68,6 +87,7 @@ final class _ChatSidebarState extends State<ChatSidebar> {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: t.space.p10),
             child: IcButton(
+              semanticsId: 'sidebar/btn:new-chat',
               label: 'New chat',
               icon: 'plus',
               tone: IcButtonTone.secondary,
@@ -77,20 +97,44 @@ final class _ChatSidebarState extends State<ChatSidebar> {
             ),
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(t.space.p14, t.space.p16, t.space.p14, t.space.p6),
-            child: Text('History', style: t.type.caption),
+            padding: EdgeInsets.fromLTRB(
+              t.space.p10,
+              t.space.p10,
+              t.space.p10,
+              t.space.p4,
+            ),
+            child: IcTextBox(
+              semanticsId: 'sidebar/textbox:search',
+              kind: IcTextBoxKind.search,
+              placeholder: 'Search chats…',
+              onChanged: (v) => setState(() => _search = v),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              t.space.p14,
+              t.space.p10,
+              t.space.p14,
+              t.space.p6,
+            ),
+            child: Text('HISTORY', style: t.type.caption),
           ),
           Expanded(
             child: ListView(
               padding: EdgeInsets.symmetric(horizontal: t.space.p8),
               children: [
-                if (widget.threads.isEmpty)
+                if (filtered.isEmpty)
                   Padding(
                     padding: EdgeInsets.all(t.space.p10),
-                    child: Text('No conversations yet', style: t.type.caption),
+                    child: Text(
+                      query.isEmpty
+                          ? 'No conversations yet'
+                          : 'No matching chats',
+                      style: t.type.caption,
+                    ),
                   )
                 else
-                  for (final thread in widget.threads)
+                  for (final thread in filtered)
                     _SidebarRow(
                       icon: 'messages-square',
                       label: thread.title,
@@ -100,37 +144,14 @@ final class _ChatSidebarState extends State<ChatSidebar> {
               ],
             ),
           ),
-          Container(
-            padding: EdgeInsets.all(t.space.p8),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: t.colors.border)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 2,
-              children: [
-                _SidebarRow(
-                  icon: 'store',
-                  label: 'Marketplace',
-                  onPressed: () => widget.onOpenApp('marketplace'),
-                ),
-                _SidebarRow(
-                  icon: 'table',
-                  label: 'GridCraft',
-                  onPressed: () => widget.onOpenApp('gridcraft'),
-                ),
-                _SidebarRow(
-                  icon: 'phone',
-                  label: 'Calls',
-                  onPressed: () => widget.onOpenApp('calls'),
-                ),
-              ],
-            ),
-          ),
           if (_profileMenuOpen)
             Container(
-              margin: EdgeInsets.fromLTRB(t.space.p8, 0, t.space.p8, t.space.p6),
+              margin: EdgeInsets.fromLTRB(
+                t.space.p8,
+                0,
+                t.space.p8,
+                t.space.p6,
+              ),
               padding: EdgeInsets.all(t.space.p6),
               decoration: BoxDecoration(
                 color: t.colors.surface,
@@ -143,6 +164,38 @@ final class _ChatSidebarState extends State<ChatSidebar> {
                 spacing: 2,
                 children: [
                   _SidebarRow(
+                    icon: 'store',
+                    label: 'Apps & Marketplace',
+                    onPressed: () {
+                      setState(() => _profileMenuOpen = false);
+                      widget.onOpenApp('marketplace');
+                    },
+                  ),
+                  _SidebarRow(
+                    icon: 'table',
+                    label: 'GridCraft Studio',
+                    onPressed: () {
+                      setState(() => _profileMenuOpen = false);
+                      widget.onOpenApp('gridcraft');
+                    },
+                  ),
+                  _SidebarRow(
+                    icon: 'layers',
+                    label: 'FigCraft Studio',
+                    onPressed: () {
+                      setState(() => _profileMenuOpen = false);
+                      widget.onOpenApp('figcraft');
+                    },
+                  ),
+                  _SidebarRow(
+                    icon: 'phone',
+                    label: 'Calls',
+                    onPressed: () {
+                      setState(() => _profileMenuOpen = false);
+                      widget.onOpenApp('calls');
+                    },
+                  ),
+                  _SidebarRow(
                     icon: 'sliders',
                     label: 'Settings',
                     onPressed: () {
@@ -151,23 +204,24 @@ final class _ChatSidebarState extends State<ChatSidebar> {
                     },
                   ),
                   _SidebarRow(
-                    icon: 'sparkles',
-                    label: 'AI & Smart Routing',
-                    onPressed: () {
-                      setState(() => _profileMenuOpen = false);
-                      widget.onOpenSettings('ai');
-                    },
-                  ),
-                  _SidebarRow(
                     icon: t.brightness == Brightness.dark ? 'sun' : 'moon',
                     label: t.brightness == Brightness.dark
                         ? 'WarmPaper Light'
-                        : 'ObsidianInk Dark',
+                        : 'WarmPaper Dark',
                     onPressed: () {
                       setState(() => _profileMenuOpen = false);
                       widget.onToggleTheme();
                     },
                   ),
+                  if (widget.onToggleCompanion != null)
+                    _SidebarRow(
+                      icon: 'sparkles',
+                      label: 'Floating Companion',
+                      onPressed: () {
+                        setState(() => _profileMenuOpen = false);
+                        widget.onToggleCompanion!();
+                      },
+                    ),
                 ],
               ),
             ),
@@ -180,7 +234,8 @@ final class _ChatSidebarState extends State<ChatSidebar> {
               icon: 'user',
               label: widget.userName,
               selected: _profileMenuOpen,
-              onPressed: () => setState(() => _profileMenuOpen = !_profileMenuOpen),
+              onPressed: () =>
+                  setState(() => _profileMenuOpen = !_profileMenuOpen),
             ),
           ),
         ],
@@ -216,7 +271,7 @@ final class _SidebarRow extends StatelessWidget {
           color: selected
               ? t.colors.surface
               : state.isHovered
-              ? t.colors.recessed
+              ? t.colors.surface.withValues(alpha: 0.6)
               : const Color(0x00000000),
           borderRadius: BorderRadius.circular(t.radii.button),
           border: selected ? Border.all(color: t.colors.border) : null,

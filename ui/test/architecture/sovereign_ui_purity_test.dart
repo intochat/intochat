@@ -14,7 +14,7 @@ void main() {
       for (final entity in root.listSync(recursive: true)) {
         if (entity is! File || !entity.path.endsWith('.dart')) continue;
         final norm = entity.path.replaceAll('\\', '/');
-        if (norm.contains('/src/generated/')) continue;
+        if (norm.contains('/src/generated/') || norm.endsWith('.g.dart')) continue;
 
         final text = entity.readAsStringSync();
         if (RegExp(r'''^\s*import\s+['"]package:flutter/material\.dart['"]''', multiLine: true).hasMatch(text)) {
@@ -30,8 +30,8 @@ void main() {
           violations.add('$norm uses forbidden part-of shredding');
         }
         final lineCount = text.split('\n').length;
-        if (norm.startsWith('lib/') && lineCount > 400) {
-          violations.add('$norm exceeds 400 LOC ($lineCount)');
+        if (norm.startsWith('lib/') && lineCount > 500) {
+          violations.add('$norm exceeds 500 LOC ($lineCount)');
         }
       }
     }

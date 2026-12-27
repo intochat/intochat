@@ -25,5 +25,5 @@ export 'features/chat/chat_view_model.dart';
 export 'features/chat/chat_workspace_screen.dart';
 export 'features/companion/floating_companion_screen.dart';
 export 'features/console/standalone_console_screen.dart';
-export 'features/studios/gridcraft_studio_screen.dart';
+export 'features/studios/artcraft_viewport_screen.dart';
 export 'features/windows/neuron_window_screen.dart';

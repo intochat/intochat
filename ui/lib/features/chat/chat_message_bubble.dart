@@ -1,0 +1,145 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:naked_ui/naked_ui.dart';
+
+import '../../core/design/ic_icon.dart';
+import '../../core/design/ic_palette.dart';
+import '../../core/design/ic_theme.dart';
+import '../../core/kit/ic_content.dart';
+import '../../core/kit/ic_status.dart';
+import 'chat_models.dart';
+import 'chat_telemetry_cards.dart';
+
+final class ChatMessageBubble extends StatefulWidget {
+  const ChatMessageBubble({super.key, required this.message});
+  final ChatMessageItem message;
+
+  @override
+  State<ChatMessageBubble> createState() => _ChatMessageBubbleState();
+}
+
+final class _ChatMessageBubbleState extends State<ChatMessageBubble> {
+  bool _copied = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IcTheme.of(context);
+    final message = widget.message;
+    if (message.isUser) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 540),
+          padding: EdgeInsets.symmetric(
+            horizontal: t.space.p14,
+            vertical: t.space.p10,
+          ),
+          decoration: BoxDecoration(
+            color: t.colors.bubbleMine,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(18),
+              topRight: Radius.circular(18),
+              bottomLeft: Radius.circular(18),
+              bottomRight: Radius.circular(6),
+            ),
+          ),
+          child: Text(
+            message.text,
+            style: t.type.body.copyWith(color: t.colors.onBubbleMine),
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: t.space.p8,
+      children: [
+        if (message.thinkingText != null && message.thinkingText!.isNotEmpty)
+          IcThinkingTraceCard(text: message.thinkingText!),
+        for (final tool in message.toolCalls)
+          IcToolCallCard(
+            toolName: tool.toolName,
+            status: tool.status,
+            outputPreview: tool.outputPreview,
+          ),
+        if (message.text.isNotEmpty) ...[
+          IcMarkdown(text: message.text),
+          Row(
+            spacing: t.space.p8,
+            children: [
+              NakedButton(
+                onPressed: () {
+                  unawaited(
+                    Clipboard.setData(ClipboardData(text: message.text)),
+                  );
+                  setState(() => _copied = true);
+                },
+                builder: (_, state, _) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    IcIcon(
+                      name: _copied ? 'check' : 'copy',
+                      size: 13,
+                      color: _copied ? t.colors.done : t.colors.inkMuted,
+                    ),
+                    Text(
+                      _copied ? 'Copied' : 'Copy',
+                      style: t.type.caption.copyWith(
+                        color: _copied ? t.colors.done : t.colors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+final class ChatStreamingTurnView extends StatelessWidget {
+  const ChatStreamingTurnView({
+    super.key,
+    required this.thinking,
+    required this.tools,
+    required this.text,
+  });
+
+  final String thinking;
+  final List<ChatToolCallItem> tools;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IcTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: t.space.p8,
+      children: [
+        if (thinking.isNotEmpty)
+          IcThinkingTraceCard(text: thinking, isStreaming: true),
+        for (final tool in tools)
+          IcToolCallCard(
+            toolName: tool.toolName,
+            status: tool.status,
+            outputPreview: tool.outputPreview,
+          ),
+        if (text.isNotEmpty)
+          IcMarkdown(text: text)
+        else
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: IcStatusPill(
+              label: 'Ino is thinking…',
+              tone: IcStatusTone.thinking,
+            ),
+          ),
+      ],
+    );
+  }
+}
