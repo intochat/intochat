@@ -1,5 +1,6 @@
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Storage;
+using IntoChat.Sdk.UI.Screens;
 using Orleans.Concurrency;
 
 namespace IntoChat.Software.DataStudio.Contracts;
@@ -32,3 +33,6 @@ public interface IDataStudio : INeuron
     [ReadOnly]
     Task<SavedChartDefinition[]> ListChartsAsync(CancellationToken ct = default);
 }
+
+[NeuronAlias("app.data-studio"), DefaultNeuronType("app.data-studio")]
+public interface IDataStudioScreen : IScreen;

@@ -1,7 +1,15 @@
+using IntoChat.Invocation;
+using IntoChat.Sdk.Data;
+using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Settings;
+using IntoChat.Sdk.Tools.Agents.Tools;
+using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.DataStudio.Contracts;
+using IntoChat.Software.DataStudio.Internal;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software.DataStudio;
@@ -23,6 +31,7 @@ public sealed class DataStudioSoftware : ISoftware<DataStudioOptions, DataStudio
     public static SoftwareDescriptor Descriptor { get; } = new(PackageId, "1.0.0")
     {
         SoftwareType = typeof(DataStudioSoftware),
+        NeuronTypes = [typeof(Internal.DataStudio), typeof(DataStudioScreen)],
         ContractsAssembly = typeof(IDataStudio).Assembly,
         ConfigureServicesAction = ConfigureServices,
         Title = "Data Studio",
@@ -40,5 +49,11 @@ public sealed class DataStudioSoftware : ISoftware<DataStudioOptions, DataStudio
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        services.TryAddSingleton<IDataSourceRegistry, DataSourceRegistry>();
+        RuntimeProtocol.Register(DataStudioScreenJsonContext.Default);
+        ScreenPackageRegistry.Register(typeof(DataStudioScreen), static () => DataStudioScreen.Bundle);
+        ScreenOperationsCatalog.RegisterScreenType(typeof(DataStudioScreen));
+        services.AddScreen<DataStudioScreen>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, DataStudioSettingsContributor>());
     }
 }

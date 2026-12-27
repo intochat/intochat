@@ -3,8 +3,10 @@ using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
 using RelateDb.Software.Relate.Internal;
 using IntoChat.Sdk.Data;
+using IntoChat.Sdk.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace RelateDb.Software.Relate;
@@ -49,5 +51,7 @@ public sealed class RelateSoftware : ISoftware<RelateOptions, RelateOptionsValid
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceContributor, RelateDataSourceContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, RelateSettingsContributor>());
     }
 }

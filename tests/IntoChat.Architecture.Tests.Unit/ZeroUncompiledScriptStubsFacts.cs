@@ -6,7 +6,7 @@ namespace IntoChat.Architecture.Tests.Unit;
 /// </summary>
 public sealed class ZeroUncompiledScriptStubsFacts
 {
-    public const int UncompiledSoftwareScriptStubsCeiling = 1;
+    public const int UncompiledSoftwareScriptStubsCeiling = 0;
 
     [Fact]
     public void UncompiledSoftwareScriptStubsDoNotExceedRatchetCeiling()

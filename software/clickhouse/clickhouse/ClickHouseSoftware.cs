@@ -1,9 +1,12 @@
 using ClickHouse.Software.ClickHouse.Contracts;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Data;
+using IntoChat.Sdk.Settings;
 using ClickHouse.Software.ClickHouse.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ClickHouse.Software.ClickHouse;
 
@@ -40,6 +43,8 @@ public sealed class ClickHouseSoftware : ISoftware<ClickHouseOptions, ClickHouse
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton(Descriptor);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceContributor, ClickHouseDataSourceContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, ClickHouseSettingsContributor>());
         services.AddSoftwareHttpClient<ClickHouseHttpClient>(
             PackageId,
             EgressPolicy.Public,

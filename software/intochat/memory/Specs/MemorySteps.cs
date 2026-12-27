@@ -1,10 +1,15 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Text;
+using System.Text.Json;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage;
-using IntoChat.Software.Memory.Internal;
 using IntoChat.Sdk.Storage.Operations;
+using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Software.Memory.Contracts;
+using IntoChat.Software.Memory.Internal;
+using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -23,6 +28,10 @@ public sealed class MemorySteps : IAsyncDisposable
     private string? _lastMemoryId;
     private MemoryHit[]? _lastHits;
     private Exception? _lastException;
+    private string? _inspectorMemoryId;
+    private long _memoryForgetsCount;
+    private long _memoryRecallsCount;
+    private MeterListener? _meterListener;
 
     private IMemory Memory => _harness!.Get<IMemory>();
 
@@ -113,6 +122,67 @@ public sealed class MemorySteps : IAsyncDisposable
     {
         Assert.NotNull(_lastMemoryId);
         Assert.True(_graph!.SupersedesEdges.ContainsKey(_lastMemoryId!));
+    }
+
+    [Given(@"an episodic memory ""(.*)"" exists with a valid StorageRef")]
+    public async Task GivenEpisodicMemoryExists(string title)
+    {
+        _memoryForgetsCount = 0;
+        _memoryRecallsCount = 0;
+        _meterListener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == IntoChatTelemetry.ServiceName
+                    && (instrument.Name == "intochat.memory.forgets" || instrument.Name == "intochat.memory.recalls"))
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        _meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "intochat.memory.forgets")
+            {
+                Interlocked.Add(ref _memoryForgetsCount, measurement);
+            }
+            else if (instrument.Name == "intochat.memory.recalls")
+            {
+                Interlocked.Add(ref _memoryRecallsCount, measurement);
+            }
+        });
+        _meterListener.Start();
+
+        var uri = "storage://gdrive/Preferences/hotkeys.md";
+        _mount!.Put(uri, title);
+        _inspectorMemoryId = await Memory.RememberAsync(new MemoryDraft(
+            MemoryScope.Brain,
+            "preference",
+            title,
+            title,
+            [new StorageRef(new StorageUri(uri), MediaType: "text/markdown")]));
+    }
+
+    [When(@"the owner opens ""(.*)"" and clicks ""Forget Selected"" on that memory")]
+    public async Task WhenOwnerOpensMemoryAndForgets(string screenAlias)
+    {
+        Assert.Equal("app.memory", screenAlias);
+        var screen = _harness!.Get<IBrainMemoryScreen>("default");
+        await screen.Open();
+        await screen.Dispatch(new Command(".", "memory.ui.export"));
+        await screen.Dispatch(new Command(".", "memory.ui.search", JsonDocument.Parse("{\"value\":\"hotkey\"}").RootElement));
+        await screen.Dispatch(new Command(".", "memory.ui.forget-selected", JsonDocument.Parse($"{{\"memoryId\":\"{_inspectorMemoryId}\"}}").RootElement));
+    }
+
+    [Then(@"the memory is tombstoned and no longer returned in recall queries")]
+    public async Task ThenMemoryIsTombstoned()
+    {
+        var hits = await Memory.SearchAsync(new MemoryQuery("Prefers Ctrl + / hotkey", MemoryScope.Brain));
+        Assert.DoesNotContain(hits, h => string.Equals(h.MemoryId, _inspectorMemoryId, StringComparison.OrdinalIgnoreCase));
+        Assert.True(Interlocked.Read(ref _memoryForgetsCount) >= 1, "Expected intochat.memory.forgets >= 1.");
+        Assert.True(Interlocked.Read(ref _memoryRecallsCount) >= 1, "Expected intochat.memory.recalls >= 1.");
+        _meterListener?.Dispose();
+        _meterListener = null;
     }
 
     [Given(@"""(.*)"" remembers secret fact ""(.*)"" in scope ""(.*)""")]

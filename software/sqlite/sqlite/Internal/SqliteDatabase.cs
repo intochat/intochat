@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Storage;
+using IntoChat.Telemetry;
 using Microsoft.Data.Sqlite;
 using Orleans.Runtime;
 
@@ -19,16 +20,57 @@ internal sealed class SqliteDatabase(
     [PersistentState("synapses", BrainStorage.Store)] IPersistentState<SynapseTable> synapses)
     : Neuron<SqliteDatabaseState>(state, synapses), ISqlDatabase
 {
-    public Task<SqlQueryResult> QueryReadOnlyAsync(
+    public async Task<SqlQueryResult> QueryReadOnlyAsync(
         string sql,
         IReadOnlyDictionary<string, string?>? parameters = null,
         int maxRows = 200,
         CancellationToken ct = default)
     {
         SqlReadOnlyGuard.EnsureReadOnly(sql);
-        _ = parameters;
-        _ = maxRows;
-        return Task.FromResult(new SqlQueryResult([], [], 0, false, 0));
+        var start = Stopwatch.GetTimestamp();
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync(ct);
+        await using var pragma = conn.CreateCommand();
+        pragma.CommandText = "PRAGMA query_only=ON;";
+        await pragma.ExecuteNonQueryAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = sql;
+        if (parameters is not null)
+        {
+            foreach (var (key, val) in parameters)
+            {
+                cmd.Parameters.AddWithValue(key.StartsWith('@') ? key : "@" + key, (object?)val ?? DBNull.Value);
+            }
+        }
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var columns = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToArray();
+        var rows = new List<string[]>();
+        var limit = Math.Clamp(maxRows, 1, 1000);
+        var truncated = false;
+        while (await reader.ReadAsync(ct))
+        {
+            if (rows.Count >= limit)
+            {
+                truncated = true;
+                break;
+            }
+
+            var row = new string[reader.FieldCount];
+            for (var i = 0; i < reader.FieldCount; i++)
+            {
+                row[i] = reader.IsDBNull(i)
+                    ? string.Empty
+                    : Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture) ?? string.Empty;
+            }
+
+            rows.Add(row);
+        }
+
+        var elapsedMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        IntoChatTelemetry.DataQueryDurationMs.Record(elapsedMs, new KeyValuePair<string, object?>("engine", "sqlite"));
+        return new SqlQueryResult(columns, [.. rows], rows.Count, truncated, elapsedMs);
     }
 
     public Task<long> ExecuteAsync(
@@ -95,6 +137,8 @@ internal sealed class SqliteDatabase(
             rows.Add(row);
         }
 
-        return new SqlQueryResult(columns, [.. rows], rows.Count, truncated, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        var elapsedMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        IntoChatTelemetry.DataQueryDurationMs.Record(elapsedMs, new KeyValuePair<string, object?>("engine", "sqlite"));
+        return new SqlQueryResult(columns, [.. rows], rows.Count, truncated, elapsedMs);
     }
 }

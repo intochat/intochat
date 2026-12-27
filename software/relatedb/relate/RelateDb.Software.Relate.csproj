@@ -20,6 +20,7 @@
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Identity/IntoChat.Sdk.Identity.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" />
+    <ProjectReference Include="../../../sdk/IntoChat.Sdk.Settings/IntoChat.Sdk.Settings.csproj" />
     <ProjectReference Include="../../../sdk/IntoChat.Sdk.Storage/IntoChat.Sdk.Storage.csproj" />
   </ItemGroup>
 

@@ -6,8 +6,10 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
+using IntoChat.Sdk.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Software.Knowledge;
@@ -62,5 +64,6 @@ public sealed class KnowledgeSoftware : ISoftware<KnowledgeOptions, KnowledgeOpt
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, KnowledgeSettingsContributor>());
     }
 }

@@ -24,3 +24,8 @@ Feature: Scoped AI Cognitive Memory Referencing IntoChat.Sdk.Storage (intochat/m
     Then VerbatimGroundingGate rejects the write
     When "alice" remembers a grounded rule "Always inject TimeProvider" and the BrainMemory neuron deactivates and reactivates
     Then AssembleTurnPackAsync for scope "owner" includes standing rule "Always inject TimeProvider"
+
+  Scenario: Brain Memory Inspector exports and forgets an episodic memory with verbatim grounding
+    Given an episodic memory "Prefers Ctrl + / hotkey" exists with a valid StorageRef
+    When the owner opens "app.memory" and clicks "Forget Selected" on that memory
+    Then the memory is tombstoned and no longer returned in recall queries

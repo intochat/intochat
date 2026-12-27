@@ -4,8 +4,10 @@ using IntoChat.Sdk.Identity.Access;
 using Postgres.Software.Postgres.Internal;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Postgres.Software.Postgres;
@@ -49,5 +51,7 @@ public sealed class PostgresSoftware : ISoftware<PostgresModuleOptions, Postgres
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton<IOrleansStorageProvider>(new PostgresOrleansStorageProvider());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceContributor, PostgresDataSourceContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, PostgresSettingsContributor>());
     }
 }

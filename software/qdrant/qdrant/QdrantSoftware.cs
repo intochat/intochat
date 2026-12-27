@@ -2,9 +2,12 @@ using Qdrant.Software.Qdrant.Contracts;
 using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
 using Qdrant.Software.Qdrant.Internal;
+using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Memory;
+using IntoChat.Sdk.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Qdrant.Software.Qdrant;
@@ -49,5 +52,7 @@ public sealed class QdrantSoftware : ISoftware<QdrantOptions, QdrantOptionsValid
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceContributor, QdrantDataSourceContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, QdrantSettingsContributor>());
     }
 }
