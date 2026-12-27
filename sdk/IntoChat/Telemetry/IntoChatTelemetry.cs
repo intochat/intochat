@@ -48,4 +48,8 @@ public static class IntoChatTelemetry
     public static readonly Counter<long> MarketplaceInstalls = Meter.CreateCounter<long>("intochat.marketplace.installs");
 
     public static readonly Counter<long> MarketplaceSafetyScans = Meter.CreateCounter<long>("intochat.marketplace.safety_scans");
+
+    public static readonly Counter<long> FilesSearches = Meter.CreateCounter<long>("intochat.files.searches");
+
+    public static readonly Counter<long> FilesOpens = Meter.CreateCounter<long>("intochat.files.opens");
 }

@@ -15,3 +15,6 @@ Feature: Google Drive as a Native IntoChat IStorage Mount (google/drive)
     Given "alice" revokes secret slot "oauth_token"
     When "alice" lists roots of "storage://gdrive/"
     Then the call fails with SecretNotConfiguredException for slot "oauth_token"
+
+  Scenario: Google Drive contributes Files & Custody settings and official ConnectorDescriptor
+    Then GoogleDriveSoftware exposes Files settings contributor and brand asset "assets/icons/brands/gdrive.png"

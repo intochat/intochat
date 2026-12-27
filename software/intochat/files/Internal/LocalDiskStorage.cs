@@ -2,6 +2,8 @@ using IntoChat.Software.Files.Contracts;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.Storage.Operations;
+using IntoChat.Telemetry;
+using Microsoft.Extensions.Options;
 using Orleans.Runtime;
 
 namespace IntoChat.Software.Files.Internal;
@@ -16,9 +18,19 @@ internal sealed class LocalDiskMountState
 [GrainType(ILocalDiskStorage.TypeName)]
 internal sealed class LocalDiskStorage(
     [PersistentState("local-disk", "brain-state")] IPersistentState<LocalDiskMountState> state,
+    IOptions<FilesOptions>? options = null,
     TimeProvider? timeProvider = null) : Neuron<LocalDiskMountState>(state), ILocalDiskStorage
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
+    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    {
+        await base.OnActivateAsync(cancellationToken);
+        if (State.ConsentedRoots.Count == 0 && options?.Value.DefaultConsentedRoots is { Length: > 0 } defaults)
+        {
+            await ConfigureRootsAsync(defaults, cancellationToken);
+        }
+    }
 
     public async Task ConfigureRootsAsync(string[] consentedRoots, CancellationToken ct = default)
     {
@@ -115,6 +127,11 @@ internal sealed class LocalDiskStorage(
             bytes = bytes.AsSpan(start, len).ToArray();
         }
 
+        if (bytes.Length > 0)
+        {
+            IntoChatTelemetry.StorageIoBytes.Add(bytes.Length, new KeyValuePair<string, object?>("source", "local"));
+        }
+
         return new Content(bytes, GuessMediaType(full), bytes.LongLength);
     }
 
@@ -150,6 +167,10 @@ internal sealed class LocalDiskStorage(
                 var payload = plan.Inline ?? ReadOnlyMemory<byte>.Empty;
                 var existed = File.Exists(target);
                 await File.WriteAllBytesAsync(target, payload.ToArray(), ct);
+                if (payload.Length > 0)
+                {
+                    IntoChatTelemetry.StorageIoBytes.Add(payload.Length, new KeyValuePair<string, object?>("source", "local"));
+                }
                 changedUri = StorageUri.For("local", ToRelative(target));
                 changedKind = ItemKind.File;
                 changeKind = existed ? StorageChangeKind.Modified : StorageChangeKind.Created;

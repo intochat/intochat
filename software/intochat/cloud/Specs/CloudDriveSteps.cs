@@ -1,5 +1,7 @@
 using IntoChat.Software.Cloud.Contracts;
+using IntoChat.Software.Cloud.Internal;
 using System.Text;
+using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Storage;
 using IntoChat.Testing;
 using Reqnroll;
@@ -46,6 +48,19 @@ public sealed class CloudDriveSteps : IAsyncDisposable
         Assert.Contains(p3, providers);
         Assert.Contains(p4, providers);
         Assert.Contains(p5, providers);
+    }
+
+    [Then(@"CloudSoftware exposes Files settings contributor and connector id ""(.*)""")]
+    public async Task ThenExposesCloudSettingsAndConnector(string expectedConnectorId)
+    {
+        var contributor = new CloudDriveSettingsContributor();
+        var schema = contributor.DescribeSettings();
+        Assert.Equal(SettingsSectionId.Files, schema.Section);
+        Assert.NotNull(schema.SecretSlots);
+        Assert.Contains(schema.SecretSlots!, static s => s.SecretName == "cloud.device_token");
+
+        var descriptor = await contributor.DescribeConnectorAsync();
+        Assert.Equal(expectedConnectorId, descriptor.Id);
     }
 
     public async ValueTask DisposeAsync()
