@@ -96,10 +96,10 @@ internal sealed class NotesScreen(
 {
     private static readonly NotesNotebookTab[] DefaultNotebooks =
     [
-        new("arch", "Architecture", "#1F5EFF"),
-        new("product", "Product Specs", "#16A34A"),
-        new("meetings", "Meeting Notes", "#D97706"),
-        new("research", "Research", "#9333EA"),
+        new("arch", "Architecture", AccentToken.Primary),
+        new("product", "Product Specs", AccentToken.Green),
+        new("meetings", "Meeting Notes", AccentToken.Amber),
+        new("research", "Research", AccentToken.Purple),
     ];
 
     private static readonly NotesPageEntry[] DefaultPages =

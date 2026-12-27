@@ -298,8 +298,10 @@ final class IcViewHost extends StatelessWidget {
       ),
       TextUiNode n => Text(
         n.value,
-        style: n.mono
-            ? t.type.mono
+        style: n.role != null
+            ? t.type.forRole(n.role)
+            : n.mono
+            ? t.type.codeBlock
             : n.tone == 'muted'
             ? t.type.bodyMuted
             : t.type.body,

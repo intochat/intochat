@@ -42,19 +42,11 @@ internal sealed class AppearanceScreen(
     [
         new("auto", "Follow System Light / Dark"),
         new("light", "WarmPaper Light"),
-        new("dark", "ObsidianInk Dark"),
+        new("dark", "WarmInk Dark"),
     ];
 
     private static readonly ComboBoxOption[] Presets =
-    [
-        new("warm-paper", "WarmPaper Editorial (Default)"),
-        new("fluent-acrylic", "Fluent Acrylic"),
-        new("fluent-warm-mica", "Fluent Warm Mica"),
-        new("spatial-glass", "Spatial Glass"),
-        new("linear-carbon", "Linear Carbon"),
-        new("cyber-synaptic", "Cyber Synaptic"),
-        new("nordic-tactical", "Nordic Tactical"),
-    ];
+        [.. SettingChoices.StylePresets.Select(static c => new ComboBoxOption(c.Id, c.Label))];
 
     private static readonly ComboBoxOption[] Densities =
     [
@@ -117,7 +109,8 @@ internal sealed class AppearanceScreen(
     [On]
     public async Task On(SetDensitySignal msg)
     {
-        var density = msg.Value.Trim().ToLowerInvariant() == "compact" ? "compact" : "comfortable";
+        var raw = msg.Value.Trim().ToLowerInvariant();
+        var density = raw is "compact" or "spacious" ? raw : "comfortable";
         await TryPatchAsync(new PreferencesPatch(Appearance: new AppearancePatch(Density: density)));
         await Show(State with { Density = density, Status = $"Density set to {density}." });
     }

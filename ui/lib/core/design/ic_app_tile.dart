@@ -1,10 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'ic_asset_resolver.dart';
 import 'ic_icon.dart';
 import 'ic_theme.dart';
 
-/// 22%-radius squircle brand/studio/app icon tile (DESIGN.md §4).
+/// 22%-radius squircle brand/studio/app icon tile (UI Kit V8 Page 04).
 final class IcAppTile extends StatelessWidget {
   const IcAppTile({
     super.key,
@@ -23,19 +24,26 @@ final class IcAppTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     final radius = BorderRadius.circular(size * 0.22);
-    final bg = accentColor ?? t.colors.recessed;
+
+    final rawAsset = brandAsset?.trim();
+    final resolved = rawAsset != null && rawAsset.isNotEmpty
+        ? IcAssetResolver.resolve(rawAsset, isAppTile: true)
+        : null;
+
+    final useLightWell =
+        resolved != null &&
+        resolved.needsContrastWell &&
+        t.brightness == Brightness.dark;
+    final bg = accentColor ??
+        (useLightWell ? const Color(0xFFFFFFFF) : t.colors.recessed);
 
     Widget content;
-    final rawAsset = brandAsset?.trim();
-    final asset = rawAsset != null && rawAsset.isNotEmpty
-        ? _preferSvg(rawAsset)
-        : null;
-    if (asset != null && asset.isNotEmpty) {
-      if (asset.endsWith('.svg')) {
+    if (resolved != null) {
+      if (resolved.isSvg) {
         content = Padding(
           padding: EdgeInsets.all(size * 0.16),
           child: SvgPicture.asset(
-            asset,
+            resolved.path,
             width: size * 0.68,
             height: size * 0.68,
             fit: BoxFit.contain,
@@ -45,7 +53,7 @@ final class IcAppTile extends StatelessWidget {
         content = ClipRRect(
           borderRadius: radius,
           child: Image.asset(
-            asset,
+            resolved.path,
             width: size,
             height: size,
             fit: BoxFit.cover,
@@ -69,22 +77,5 @@ final class IcAppTile extends StatelessWidget {
       ),
       child: content,
     );
-  }
-
-  static String _preferSvg(String raw) {
-    if (raw.endsWith('.svg') ||
-        raw.contains('assets/brands/artcraft/') ||
-        raw.contains('assets/icons/mascots/')) {
-      return raw;
-    }
-    if (raw.startsWith('assets/icons/apps/') && raw.endsWith('.png')) {
-      final leaf = raw.substring('assets/icons/apps/'.length, raw.length - 4);
-      return 'assets/icons/svg/$leaf.svg';
-    }
-    if (raw.startsWith('assets/icons/brands/') && raw.endsWith('.png')) {
-      final leaf = raw.substring('assets/icons/brands/'.length, raw.length - 4);
-      return 'assets/icons/svg/$leaf.svg';
-    }
-    return raw;
   }
 }

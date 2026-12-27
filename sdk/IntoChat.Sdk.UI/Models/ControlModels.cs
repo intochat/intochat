@@ -20,8 +20,6 @@ public sealed record FormInput(
     int? MaxLength = null,
     bool IsReadOnly = false);
 
-public sealed record FormValue(string Key, string Value);
-
 public sealed record TabStripItem(string Id, string Label, string? Icon = null, string? Badge = null);
 
 public sealed record ComboBoxOption(string Id, string Label, string? Icon = null, string? Subtitle = null);

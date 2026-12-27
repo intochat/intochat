@@ -41,4 +41,6 @@ public sealed record DesktopShellProjection(
     [property: Id(7)] string LayoutMode = "smart-desktop",
     [property: Id(8)] bool IsNarrow = false,
     [property: Id(10)] string CompanionMascotId = "ino",
-    [property: Id(11)] bool CompanionOrbEnabled = true);
+    [property: Id(11)] bool CompanionOrbEnabled = true,
+    [property: Id(12)] string Density = "comfortable",
+    [property: Id(13)] bool ReducedMotion = false);

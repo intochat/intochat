@@ -33,7 +33,6 @@ public sealed record ListItem(
     string? Subtitle = null,
     string? Icon = null,
     string? BrandAsset = null,
-    string? AccentHex = null,
     string? TrailingBadge = null,
     string TrailingTone = "neutral",
     bool Selected = false,

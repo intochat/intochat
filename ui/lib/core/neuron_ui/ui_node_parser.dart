@@ -154,6 +154,7 @@ abstract final class UiNodeParser {
         value: _str(json['value']),
         tone: _str(json['tone'], 'neutral'),
         mono: json['mono'] == true,
+        role: _strOrNull(json['role']),
       ),
       'markdown' => MarkdownUiNode(value: _str(json['value'])),
       'codeBlock' => CodeBlockUiNode(

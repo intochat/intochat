@@ -16,6 +16,9 @@ final class IcThemeData {
     required this.space,
     required this.radii,
     required this.motion,
+    this.density = IcDensityMode.comfortable,
+    this.densityTokens = IcDensityTokens.comfortable,
+    this.elevation = IcElevation.standard,
   });
 
   final Brightness brightness;
@@ -24,31 +27,50 @@ final class IcThemeData {
   final IcSpacing space;
   final IcRadii radii;
   final IcMotion motion;
+  final IcDensityMode density;
+  final IcDensityTokens densityTokens;
+  final IcElevation elevation;
 
-  factory IcThemeData.warmPaper({bool reducedMotion = false}) => IcThemeData(
-    brightness: Brightness.light,
-    colors: IcPalette.warmPaper,
-    type: IcTypography.forPalette(IcPalette.warmPaper),
-    space: IcSpacing.standard,
-    radii: IcRadii.standard,
-    motion: reducedMotion ? IcMotion.reduced : IcMotion.standard,
+  List<BoxShadow> get focusRing => IcFocusRing.forColors(
+    inner: colors.focusRingInner,
+    outer: colors.focusRingOuter,
   );
 
-  factory IcThemeData.obsidianInk({bool reducedMotion = false}) => IcThemeData(
-    brightness: Brightness.dark,
-    colors: IcPalette.obsidianInk,
-    type: IcTypography.forPalette(IcPalette.obsidianInk),
-    space: IcSpacing.standard,
+  factory IcThemeData.warmPaper({
+    bool reducedMotion = false,
+    IcDensityMode density = IcDensityMode.comfortable,
+  }) => IcThemeData(
+    brightness: Brightness.light,
+    colors: IcPalette.warmPaper,
+    type: IcTypography.forPalette(IcPalette.warmPaper, density: density),
+    space: IcSpacing.forDensity(density),
     radii: IcRadii.standard,
     motion: reducedMotion ? IcMotion.reduced : IcMotion.standard,
+    density: density,
+    densityTokens: IcDensityTokens.forMode(density),
+  );
+
+  factory IcThemeData.obsidianInk({
+    bool reducedMotion = false,
+    IcDensityMode density = IcDensityMode.comfortable,
+  }) => IcThemeData(
+    brightness: Brightness.dark,
+    colors: IcPalette.obsidianInk,
+    type: IcTypography.forPalette(IcPalette.obsidianInk, density: density),
+    space: IcSpacing.forDensity(density),
+    radii: IcRadii.standard,
+    motion: reducedMotion ? IcMotion.reduced : IcMotion.standard,
+    density: density,
+    densityTokens: IcDensityTokens.forMode(density),
   );
 
   factory IcThemeData.fromBrightness(
     Brightness brightness, {
     bool reducedMotion = false,
+    IcDensityMode density = IcDensityMode.comfortable,
   }) => brightness == Brightness.dark
-      ? IcThemeData.obsidianInk(reducedMotion: reducedMotion)
-      : IcThemeData.warmPaper(reducedMotion: reducedMotion);
+      ? IcThemeData.obsidianInk(reducedMotion: reducedMotion, density: density)
+      : IcThemeData.warmPaper(reducedMotion: reducedMotion, density: density);
 }
 
 final class IcTheme extends InheritedWidget {
@@ -69,6 +91,7 @@ final class IcTheme extends InheritedWidget {
   bool updateShouldNotify(IcTheme old) =>
       old.data.brightness != data.brightness ||
       old.data.colors != data.colors ||
+      old.data.density != data.density ||
       old.data.motion != data.motion;
 }
 
@@ -76,15 +99,19 @@ final class IcThemeController extends ChangeNotifier {
   IcThemeController({
     IcThemeMode initialMode = IcThemeMode.auto,
     String initialPreset = 'warm-paper',
+    IcDensityMode initialDensity = IcDensityMode.comfortable,
   }) : _mode = initialMode,
-       _preset = initialPreset;
+       _preset = initialPreset,
+       _density = initialDensity;
 
   IcThemeMode _mode;
   String _preset;
+  IcDensityMode _density;
   bool _reducedMotion = false;
 
   IcThemeMode get mode => _mode;
   String get preset => _preset;
+  IcDensityMode get density => _density;
   bool get reducedMotion => _reducedMotion;
 
   void setMode(IcThemeMode next) {
@@ -97,6 +124,14 @@ final class IcThemeController extends ChangeNotifier {
     final norm = next.trim().toLowerCase();
     if (_preset == norm || norm.isEmpty) return;
     _preset = norm;
+    notifyListeners();
+  }
+
+  void setDensity(String next) => setDensityMode(IcDensityMode.parse(next));
+
+  void setDensityMode(IcDensityMode next) {
+    if (_density == next) return;
+    _density = next;
     notifyListeners();
   }
 
@@ -120,10 +155,12 @@ final class IcThemeController extends ChangeNotifier {
     return IcThemeData(
       brightness: brightness,
       colors: palette,
-      type: IcTypography.forPalette(palette),
-      space: IcSpacing.standard,
+      type: IcTypography.forPalette(palette, density: _density),
+      space: IcSpacing.forDensity(_density),
       radii: IcRadii.standard,
       motion: _reducedMotion ? IcMotion.reduced : IcMotion.standard,
+      density: _density,
+      densityTokens: IcDensityTokens.forMode(_density),
     );
   }
 }
