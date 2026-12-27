@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -9,9 +9,8 @@ using IntoChat.Host.Http;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host.Protocol;
-using IntoChat.Sdk.UI.Host.Protocol.Shared;
-using IntoChat.Sdk.UI.Protocol;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Internal;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Kernel;

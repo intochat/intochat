@@ -1,11 +1,9 @@
-using IntoChat.Sdk.Sandbox.Software;
+﻿using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.Synapses;
-using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Signals;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -32,9 +30,6 @@ internal interface IBrainSoftwareGrain : IBrainSoftware, IGrainWithStringKey;
 
 [GrainType("brain.software")]
 [OwnerSurface]
-[Publishes(typeof(SoftwareInstalled))]
-[Publishes(typeof(SoftwareUninstalled))]
-[Publishes(typeof(SoftwareOverrideChanged))]
 internal sealed class BrainSoftwareDirectory(
     [PersistentState("brain-software", "brain-state")] IPersistentState<BrainSoftwareState> state,
     ISoftwareRegistry registry,

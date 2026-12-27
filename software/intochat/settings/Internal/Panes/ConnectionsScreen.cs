@@ -1,8 +1,8 @@
-using IntoChat.Sdk.Connectors;
+﻿using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,39 +34,39 @@ internal sealed class ConnectionsScreen(
     : Screen<ConnectionsScreenState>(state), IConnectionsScreen
 {
     protected override View Render(ConnectionsScreenState s) => new("Connections & MCP",
-        Ui.VStack(
+        Layout.VStack(
             Space.Lg,
-            Ui.HStack(
+            Layout.HStack(
                 Space.Sm,
-                Ui.Heading("Connections & MCP", 2, "OAuth accounts, local MCP, and 15 ArtCraft studio proxies."),
-                Ui.Button(key: "btn:refresh-connections", label: "Refresh", signal: new RefreshConnectionsSignal(), variant: ButtonVariant.Secondary, icon: Icons.RefreshCw, small: true)),
-            Ui.Panel(
+                new Heading("Connections & MCP", 2, "OAuth accounts, local MCP, and 15 ArtCraft studio proxies."),
+                new Button("btn:refresh-connections", "Refresh", Variant: ButtonVariant.Secondary, Icon: Icons.RefreshCw).Sends(new RefreshConnectionsSignal()).WithSize(ControlSize.Sm)),
+            Layout.Panel(
                 key: "panel:mcp-options",
                 title: "Local MCP & OAuth Custody",
-                child: Ui.VStack(
+                child: Layout.VStack(
                     Space.Sm,
-                    Ui.SettingRow(
-                        key: "row:proxy-artcraft",
-                        title: "Proxy ArtCraft MCP Studios (15 Local Tools)",
-                        description: "Exposes FigCraft, GridCraft, and VectorCraft to Assistant & IDE.",
-                        control: Ui.Toggle("toggle:proxy-artcraft", "Proxy ArtCraft", s.ProxyArtCraftMcp, new ToggleConnectionOptionSignal("artcraft", !s.ProxyArtCraftMcp))),
-                    Ui.SettingRow(
-                        key: "row:oauth-sync",
-                        title: "GitHub & Linear OAuth Sync",
-                        description: "Uses PIN-Vault tokens; never exposes raw credentials to prompts.",
-                        control: Ui.Toggle("toggle:oauth-sync", "OAuth Sync", s.OAuthSyncEnabled, new ToggleConnectionOptionSignal("oauth", !s.OAuthSyncEnabled))),
-                    Ui.SettingRow(
-                        key: "row:loopback-mcp",
-                        title: "Allow Loopback MCP Clients (localhost)",
-                        description: "Lets external coding agents connect to IntoChat OS safely.",
-                        control: Ui.Toggle("toggle:loopback-mcp", "Allow Loopback", s.AllowLoopbackMcp, new ToggleConnectionOptionSignal("loopback", !s.AllowLoopbackMcp))))),
+                    new SettingRow(
+                        Key: "row:proxy-artcraft",
+                        Title: "Proxy ArtCraft MCP Studios (15 Local Tools)",
+                        Description: "Exposes FigCraft, GridCraft, and VectorCraft to Assistant & IDE.",
+                        Control: new Toggle("toggle:proxy-artcraft", "Proxy ArtCraft", s.ProxyArtCraftMcp, Sends(new ToggleConnectionOptionSignal("artcraft", !s.ProxyArtCraftMcp)))),
+                    new SettingRow(
+                        Key: "row:oauth-sync",
+                        Title: "GitHub & Linear OAuth Sync",
+                        Description: "Uses PIN-Vault tokens; never exposes raw credentials to prompts.",
+                        Control: new Toggle("toggle:oauth-sync", "OAuth Sync", s.OAuthSyncEnabled, Sends(new ToggleConnectionOptionSignal("oauth", !s.OAuthSyncEnabled)))),
+                    new SettingRow(
+                        Key: "row:loopback-mcp",
+                        Title: "Allow Loopback MCP Clients (localhost)",
+                        Description: "Lets external coding agents connect to IntoChat OS safely.",
+                        Control: new Toggle("toggle:loopback-mcp", "Allow Loopback", s.AllowLoopbackMcp, Sends(new ToggleConnectionOptionSignal("loopback", !s.AllowLoopbackMcp)))))),
             s.Rows.Length > 0
-                ? Ui.DataTable("Registered Connectors & Integrations", ["Connector", "Status"], s.Rows)
-                : Ui.Panel(
+                ? new DataTable("Registered Connectors & Integrations", ["Connector", "Status"], s.Rows)
+                : Layout.Panel(
                     key: "panel:connectors-ready",
                     title: "Installed Connectors",
-                    child: Ui.Text("Click Refresh to probe live OAuth connections and registered SDK connectors.", tone: "muted")),
-            s.Status is { Length: > 0 } status ? Ui.StatusPill(StatusKind.Done, status) : null));
+                    child: new Text("Click Refresh to probe live OAuth connections and registered SDK connectors.") { Tone = "muted" }),
+            s.Status is { Length: > 0 } status ? new StatusPill(StatusKind.Done, status) : null));
 
     [On]
     public async Task On(RefreshConnectionsSignal signal)

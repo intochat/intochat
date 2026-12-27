@@ -8,11 +8,9 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.DataStudio.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Data.Sqlite;
@@ -176,7 +174,7 @@ internal sealed class DataStudioScreen(
     {
         var sidebarNodes = new List<Node>
         {
-            Ui.Button("btn:connect-datasource", "+ Connect Datasource", Sends(new DataStudioOpenConnectModal()), icon: "plus", variant: ButtonVariant.Primary),
+            new Button("btn:connect-datasource", "+ Connect Datasource", Command: Sends(new DataStudioOpenConnectModal()), Icon: "plus", Variant: ButtonVariant.Primary),
             new Divider("DATA ENGINES"),
         };
 
@@ -186,14 +184,14 @@ internal sealed class DataStudioScreen(
             sidebarNodes.Add(new Panel(
                 $"ds-card:{ds.Id}",
                 [
-                    Ui.HStack(
+                    Layout.HStack(
                         Space.Xs,
                         new BrandIcon($"brand:{ds.Id}", ds.BrandAsset, Size: 20),
-                        Ui.Button(
+                        new Button(
                             $"btn:ds:{ds.Id}",
                             ds.DisplayName,
-                            Sends(new DataStudioSelectSource(ds.Id)),
-                            variant: isSelected ? ButtonVariant.Primary : ButtonVariant.Ghost)),
+                            Command: Sends(new DataStudioSelectSource(ds.Id)),
+                            Variant: isSelected ? ButtonVariant.Primary : ButtonVariant.Ghost)),
                 ]));
         }
 
@@ -205,7 +203,7 @@ internal sealed class DataStudioScreen(
                 sidebarNodes.Add(new Panel(
                     $"custom-ds:{custom.Alias}",
                     [
-                        Ui.HStack(
+                        Layout.HStack(
                             Space.Xs,
                             new BrandIcon($"brand:custom:{custom.Alias}", custom.BrandAsset, Size: 18),
                             new Badge(custom.Alias, "info"),
@@ -234,9 +232,9 @@ internal sealed class DataStudioScreen(
                 ]),
             ]));
 
-        var toolbar = Ui.HStack(
+        var toolbar = Layout.HStack(
             Space.Sm,
-            Ui.Tabs(
+            new Tabs(
                 "tabs:data-mode",
                 s.ActiveTab,
                 [
@@ -244,8 +242,8 @@ internal sealed class DataStudioScreen(
                     new TabStripItem("vector", "Qdrant Vector"),
                     new TabStripItem("graph", "RelateDB Graph"),
                 ],
-                new DataStudioSetTab()),
-            Ui.Button("btn:run-query", "Run Query", Sends(new DataStudioRunQuery()), icon: "play", variant: ButtonVariant.Primary),
+                Sends(new DataStudioSetTab())),
+            new Button("btn:run-query", "Run Query", Command: Sends(new DataStudioRunQuery()), Icon: "play", Variant: ButtonVariant.Primary),
             new StatusPill(StatusKind.Done, $"{s.LastElapsedMs.ToString("F1", CultureInfo.InvariantCulture)} ms · {s.ActiveSourceId}"));
 
         var workspaceNodes = new List<Node> { toolbar };
@@ -265,19 +263,19 @@ internal sealed class DataStudioScreen(
             _ => RenderSqlTab(s),
         });
 
-        var split = Ui.SplitPane(
-            leading: Ui.VStack(Space.Sm, [.. sidebarNodes]),
-            trailing: Ui.VStack(Space.Sm, [.. workspaceNodes]),
-            ratio: 0.25,
-            leadingExtent: 268);
+        var split = new SplitPane(
+            Leading: Layout.VStack(Space.Sm, [.. sidebarNodes]),
+            Trailing: Layout.VStack(Space.Sm, [.. workspaceNodes]),
+            Ratio: 0.25,
+            LeadingExtent: 268);
 
         var rootNodes = new List<Node> { split };
         if (s.ConnectModalOpen)
         {
-            var modalContent = Ui.VStack(
+            var modalContent = Layout.VStack(
                 Space.Sm,
                 new Text("Credentials are sealed directly into Ring-0 PIN-Vault (WDA_EXCLUDEFROMCAPTURE) and never written to grain state."),
-                Ui.Select(
+                new Select(
                     "select:ds-engine",
                     "Engine",
                     s.DraftEngine,
@@ -288,14 +286,14 @@ internal sealed class DataStudioScreen(
                         new ComboBoxOption("relatedb", "RelateDB Graph"),
                         new ComboBoxOption("sqlite", "SQLite WAL"),
                     ],
-                    new DataStudioSetDraftEngine()),
-                Ui.TextBox("textbox:ds-alias", "Connection Alias", new DataStudioSetDraftAlias(), value: s.DraftAlias, placeholder: "e.g. analytics-warehouse", liveChange: true),
-                Ui.TextBox("textbox:ds-endpoint", "Host / Endpoint", new DataStudioSetDraftEndpoint(), value: s.DraftEndpoint, placeholder: "postgresql://db.internal:5432/prod", liveChange: true),
-                Ui.TextBox("textbox:ds-secret", "Password / API Key (PIN-Vault)", new DataStudioStageSecret(), kind: TextBoxKind.Secret, value: "", placeholder: "Stored strictly in IVault...", liveChange: true),
-                Ui.HStack(
+                    Sends(new DataStudioSetDraftEngine())),
+                new TextBox("textbox:ds-alias", "Connection Alias", Value: s.DraftAlias, Placeholder: "e.g. analytics-warehouse", LiveChange: true).Sends(new DataStudioSetDraftAlias()),
+                new TextBox("textbox:ds-endpoint", "Host / Endpoint", Value: s.DraftEndpoint, Placeholder: "postgresql://db.internal:5432/prod", LiveChange: true).Sends(new DataStudioSetDraftEndpoint()),
+                new TextBox("textbox:ds-secret", "Password / API Key (PIN-Vault)", Kind: TextBoxKind.Secret, Value: "", Placeholder: "Stored strictly in IVault...", LiveChange: true).Sends(new DataStudioStageSecret()),
+                Layout.HStack(
                     Space.Sm,
-                    Ui.Button("btn:cancel-connect", "Cancel", Sends(new DataStudioCloseConnectModal()), variant: ButtonVariant.Secondary),
-                    Ui.Button("btn:save-connect", "Save to PIN-Vault", Sends(new DataStudioSaveDatasource()), icon: "shield", variant: ButtonVariant.Primary)));
+                    new Button("btn:cancel-connect", "Cancel", Command: Sends(new DataStudioCloseConnectModal()), Variant: ButtonVariant.Secondary),
+                    new Button("btn:save-connect", "Save to PIN-Vault", Command: Sends(new DataStudioSaveDatasource()), Icon: "shield", Variant: ButtonVariant.Primary)));
 
             rootNodes.Add(new ModalOverlay(
                 "modal:connect-datasource",
@@ -306,7 +304,7 @@ internal sealed class DataStudioScreen(
                 OnClose: Sends(new DataStudioCloseConnectModal())));
         }
 
-        return new View("Data Studio", Ui.VStack(Space.Md, [.. rootNodes]));
+        return new View("Data Studio", Layout.VStack(Space.Md, [.. rootNodes]));
     }
 
     private Node RenderSqlTab(DataStudioScreenState s)
@@ -314,30 +312,28 @@ internal sealed class DataStudioScreen(
         var cols = s.SqlColumns is { Length: > 0 } c ? c : ["ok", "engine"];
         var rows = s.SqlRows ?? [["1", "sqlite-wal"]];
 
-        return Ui.VStack(
+        return Layout.VStack(
             Space.Sm,
-            Ui.TextBox(
+            new TextBox(
                 "textbox:sql-query",
                 "Read-Only SQL",
-                new DataStudioSetSql(),
-                kind: TextBoxKind.Multiline,
-                value: s.SqlQuery,
-                placeholder: "SELECT 1 AS ok;",
-                liveChange: true),
+                Kind: TextBoxKind.Multiline,
+                Value: s.SqlQuery,
+                Placeholder: "SELECT 1 AS ok;",
+                LiveChange: true).Sends(new DataStudioSetSql()),
             new DataTable("Query Results", cols, rows, Key: "table:sql-results"));
     }
 
     private Node RenderVectorTab(DataStudioScreenState s)
-        => Ui.VStack(
+        => Layout.VStack(
             Space.Sm,
-            Ui.TextBox(
+            new TextBox(
                 "textbox:vector-query",
                 "Semantic Vector Query (384-D)",
-                new DataStudioSetVector(),
-                kind: TextBoxKind.Search,
-                value: s.VectorQuery,
-                placeholder: "Search Qdrant pointer-only 384-D embeddings...",
-                liveChange: true),
+                Kind: TextBoxKind.Search,
+                Value: s.VectorQuery,
+                Placeholder: "Search Qdrant pointer-only 384-D embeddings...",
+                LiveChange: true).Sends(new DataStudioSetVector()),
             new Panel(
                 "panel:vector-hits",
                 [
@@ -352,15 +348,14 @@ internal sealed class DataStudioScreen(
                 Title: "Qdrant Top-K Hits (Zero Raw Text Payload)"));
 
     private Node RenderGraphTab(DataStudioScreenState s)
-        => Ui.VStack(
+        => Layout.VStack(
             Space.Sm,
-            Ui.TextBox(
+            new TextBox(
                 "textbox:cypher-query",
                 "Cypher 25 Read Query",
-                new DataStudioSetCypher(),
-                value: s.CypherQuery,
-                placeholder: "MATCH (z:ZettelKnot)-[r:GROUNDED_IN]->(s:StorageRef) RETURN z, r, s",
-                liveChange: true),
+                Value: s.CypherQuery,
+                Placeholder: "MATCH (z:ZettelKnot)-[r:GROUNDED_IN]->(s:StorageRef) RETURN z, r, s",
+                LiveChange: true).Sends(new DataStudioSetCypher()),
             new GraphCanvas(
                 "graph:relatedb",
                 s.CypherQuery,

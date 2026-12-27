@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using Microsoft.Software.Orleans.Kernel;
 using IntoChat.Sdk.Storage.Cas;
@@ -41,7 +41,6 @@ using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host;
 using IntoChat.Configuration;
 using IntoChat.Devices;
 using IntoChat.Sdk.AI.Devices;

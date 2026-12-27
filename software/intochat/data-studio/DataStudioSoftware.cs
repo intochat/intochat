@@ -1,4 +1,4 @@
-using IntoChat.Invocation;
+﻿using IntoChat.Invocation;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
@@ -53,7 +53,6 @@ public sealed class DataStudioSoftware : ISoftware<DataStudioOptions, DataStudio
         RuntimeProtocol.Register(DataStudioScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(DataStudioScreen), static () => DataStudioScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(DataStudioScreen));
-        services.AddScreen<DataStudioScreen>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, DataStudioSettingsContributor>());
     }
 }

@@ -6,9 +6,8 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Mesh.Contracts;
 using IntoChat.Telemetry;
@@ -140,9 +139,9 @@ internal sealed class MeshDevicesScreen(
             leftNodes.Add(new Panel(
                 $"dev:{dev.Id}",
                 [
-                    Ui.HStack(
+                    Layout.HStack(
                         Space.Sm,
-                        Ui.VStack(Space.Xs, new Heading(dev.Name, Level: 3), new Text(dev.SpecSummary)),
+                        Layout.VStack(Space.Xs, new Heading(dev.Name, Level: 3), new Text(dev.SpecSummary)),
                         new Badge(dev.StatusLabel, "success")),
                 ]));
         }
@@ -153,9 +152,9 @@ internal sealed class MeshDevicesScreen(
             leftNodes.Add(new Panel(
                 $"friend:{friend.Id}",
                 [
-                    Ui.HStack(
+                    Layout.HStack(
                         Space.Sm,
-                        Ui.VStack(Space.Xs, new Heading(friend.Name, Level: 3), new Text(friend.SpecSummary)),
+                        Layout.VStack(Space.Xs, new Heading(friend.Name, Level: 3), new Text(friend.SpecSummary)),
                         new Badge(friend.StatusLabel, "info")),
                 ]));
         }
@@ -163,24 +162,24 @@ internal sealed class MeshDevicesScreen(
         var rightPanel = new Panel(
             "panel:mesh-sharing",
             [
-                Ui.VStack(
+                Layout.VStack(
                     Space.Sm,
                     new SettingRow(
                         "row:share-storage",
                         "Encrypted CAS Backup Storage",
-                        Ui.Toggle("toggle:share-backup-storage", "Share Backup Storage", s.ShareBackupStorage, new MeshToggleShareStorage()),
+                        new Toggle("toggle:share-backup-storage", "Share Backup Storage", s.ShareBackupStorage, Sends(new MeshToggleShareStorage())),
                         Description: "Zero-knowledge encrypted FastCDC chunks across your devices.",
                         Icon: "hard-drive"),
                     new SettingRow(
                         "row:share-gpu",
                         "Shared GPU Inference Pool",
-                        Ui.Toggle("toggle:share-local-gpu", "Share Idle GPU", s.ShareLocalGpu, new MeshToggleShareGpu()),
+                        new Toggle("toggle:share-local-gpu", "Share Idle GPU", s.ShareLocalGpu, Sends(new MeshToggleShareGpu())),
                         Description: "Route local LLM turns across trusted LAN GPUs.",
                         Icon: "cpu"),
                     new SettingRow(
                         "row:direct-mtls",
                         "Direct LAN mTLS 1.3 (:7443)",
-                        Ui.Toggle("toggle:direct-mtls-relay", "Direct mTLS 1.3", s.DirectMtlsEnabled, new MeshToggleDirectMtls()),
+                        new Toggle("toggle:direct-mtls-relay", "Direct mTLS 1.3", s.DirectMtlsEnabled, Sends(new MeshToggleDirectMtls())),
                         Description: "Pinned SPKI certificates with automatic epoch revocation.",
                         Icon: "shield")),
             ],
@@ -188,11 +187,11 @@ internal sealed class MeshDevicesScreen(
 
         var rootNodes = new List<Node>
         {
-            Ui.HStack(
+            Layout.HStack(
                 Space.Sm,
                 new Heading("My Devices & Friends Mesh", Level: 2, Subtitle: "Encrypted backup storage, shared GPU tok/s inference, and zero-trust mTLS pairing."),
-                Ui.Button("btn:benchmark-gpu", "Benchmark GPU", Sends(new MeshBenchmarkGpu()), icon: "cpu", variant: ButtonVariant.Secondary),
-                Ui.Button("btn:pair-device", "+ Pair Device", Sends(new MeshOpenPairModal()), icon: "qr-code", variant: ButtonVariant.Primary)),
+                new Button("btn:benchmark-gpu", "Benchmark GPU", Command: Sends(new MeshBenchmarkGpu()), Icon: "cpu", Variant: ButtonVariant.Secondary),
+                new Button("btn:pair-device", "+ Pair Device", Command: Sends(new MeshOpenPairModal()), Icon: "qr-code", Variant: ButtonVariant.Primary)),
             kpiRow,
         };
 
@@ -201,16 +200,16 @@ internal sealed class MeshDevicesScreen(
             rootNodes.Add(new StatusPill(StatusKind.Done, s.StatusBanner));
         }
 
-        rootNodes.Add(Ui.SplitPane(
-            leading: Ui.VStack(Space.Sm, [.. leftNodes]),
-            trailing: rightPanel,
-            ratio: 0.58));
+        rootNodes.Add(new SplitPane(
+            Leading: Layout.VStack(Space.Sm, [.. leftNodes]),
+            Trailing: rightPanel,
+            Ratio: 0.58));
 
         if (s.PairModalOpen)
         {
             var pairingUri = $"intochat://mesh/pair?brain={Id.Brain.Value}&port=7443&spki=sha256-e2ee-v16";
             var qrSvg = GenerateQrSvg(pairingUri);
-            var modalContent = Ui.VStack(
+            var modalContent = Layout.VStack(
                 Space.Sm,
                 new Text("Scan this encrypted mTLS 1.3 pairing QR from your phone or laptop to pin its SPKI certificate."),
                 new MarkdrawCard("qr:mesh-pairing", "mesh-qr", 1, qrSvg),
@@ -220,11 +219,11 @@ internal sealed class MeshDevicesScreen(
                         new PropertyGridRow("Encrypted Pairing URI", pairingUri, Copyable: true),
                         new PropertyGridRow("Transport", "Direct mTLS 1.3 (:7443)"),
                     ]),
-                Ui.TextBox("textbox:pair-device-name", "Device Nickname", new MeshSetDraftDeviceName(), value: s.DraftDeviceName, placeholder: "e.g. Surface Pro 11 · Field", liveChange: true),
-                Ui.HStack(
+                new TextBox("textbox:pair-device-name", "Device Nickname", Value: s.DraftDeviceName, Placeholder: "e.g. Surface Pro 11 · Field", LiveChange: true).Sends(new MeshSetDraftDeviceName()),
+                Layout.HStack(
                     Space.Sm,
-                    Ui.Button("btn:cancel-pair", "Cancel", Sends(new MeshClosePairModal()), variant: ButtonVariant.Secondary),
-                    Ui.Button("btn:confirm-pair-device", "Confirm Pairing", Sends(new MeshConfirmPairDevice()), icon: "check", variant: ButtonVariant.Primary)));
+                    new Button("btn:cancel-pair", "Cancel", Command: Sends(new MeshClosePairModal()), Variant: ButtonVariant.Secondary),
+                    new Button("btn:confirm-pair-device", "Confirm Pairing", Command: Sends(new MeshConfirmPairDevice()), Icon: "check", Variant: ButtonVariant.Primary)));
 
             rootNodes.Add(new ModalOverlay(
                 "modal:pair-device-qr",
@@ -234,7 +233,7 @@ internal sealed class MeshDevicesScreen(
                 OnClose: Sends(new MeshClosePairModal())));
         }
 
-        return new View("Mesh Devices", Ui.VStack(Space.Md, [.. rootNodes]));
+        return new View("Mesh Devices", Layout.VStack(Space.Md, [.. rootNodes]));
     }
 
     [On]

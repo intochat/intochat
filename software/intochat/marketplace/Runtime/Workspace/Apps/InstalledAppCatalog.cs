@@ -1,7 +1,7 @@
-using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
+﻿using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Features;
 using IntoChat.Sdk.Sandbox.Apps;
-using IntoChat.Sdk.UI.Host;
+using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;

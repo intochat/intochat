@@ -4,8 +4,8 @@ using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
 using IntoChat.Software.Settings.Internal.Panes;
@@ -126,16 +126,16 @@ internal sealed class SettingsScreen(
             .ToArray();
 
         return new View("Settings",
-            Ui.NavigationView(
-                key: "nav:settings",
-                items: navItems,
-                content: RenderActiveSection(s),
-                sidebarWidth: 248,
-                searchKey: "textbox:settings-search",
-                searchValue: s.SearchQuery,
-                searchPlaceholder: "Search settings",
-                onSearch: Sends(new SearchSettings()),
-                onSelect: Sends(new SelectSettingsPane())));
+            new NavigationView(
+                Key: "nav:settings",
+                Items: navItems,
+                Content: RenderActiveSection(s),
+                SidebarWidth: 248,
+                SearchKey: "textbox:settings-search",
+                SearchValue: s.SearchQuery,
+                SearchPlaceholder: "Search settings",
+                OnSearch: Sends(new SearchSettings()),
+                OnSelect: Sends(new SelectSettingsPane())));
     }
 
     private Node RenderActiveSection(SettingsShellState s)

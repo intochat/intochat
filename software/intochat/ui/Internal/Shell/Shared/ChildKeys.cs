@@ -1,7 +1,8 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using IntoChat.Sdk.Sandbox.Host;
 using IntoChat.Sdk.Sandbox.Install;
-using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 
 namespace IntoChat.Software.UI.Internal.Shell.Shared;
 

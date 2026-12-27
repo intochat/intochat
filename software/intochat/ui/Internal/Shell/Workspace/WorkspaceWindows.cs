@@ -1,4 +1,4 @@
-using IntoChat.Sdk.UI.Host.Protocol.Workspace;
+using IntoChat.Software.UI.Contracts;
 namespace IntoChat.Software.UI.Internal.Shell.Workspace;
 
 internal static class WorkspaceWindows

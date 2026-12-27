@@ -1,8 +1,9 @@
 using System.Globalization;
 using IntoChat.Rules;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
+using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Aspire.Screens;
 
@@ -18,31 +19,31 @@ internal static class AspireAppView
             ? string.Create(CultureInfo.InvariantCulture, $"{obs.PinVaultStatus} ({obs.PinVaultUnlockedCount}/{obs.PinVaultTotalCount})")
             : obs.PinVaultStatus;
 
-        return Ui.VStack(
+        return Layout.VStack(
             Space.Md,
-            Ui.HStack(
+            Layout.HStack(
                 Space.Sm,
-                Ui.Heading("Aspire Observatory", 2, state.Status),
+                new Heading("Aspire Observatory", 2, state.Status),
                 lastRejection is not null
-                    ? Ui.StatusPill(StatusKind.Error, string.Join(", ", lastRejection.Rules))
-                    : Ui.StatusPill(state.IsConfiguredEndpoint ? StatusKind.Done : StatusKind.Idle, state.EndpointBadge),
-                Ui.Button("aspire:reload", "Reload", new AspireReload(), ButtonVariant.Secondary, Icons.RefreshCw, small: true),
-                Ui.Button("aspire:refresh-observatory", "Refresh Stats", new AspireRefreshObservatory(), ButtonVariant.Ghost, Icons.Sparkles, small: true)),
-            Ui.Grid(
+                    ? new StatusPill(StatusKind.Error, string.Join(", ", lastRejection.Rules))
+                    : new StatusPill(state.IsConfiguredEndpoint ? StatusKind.Done : StatusKind.Idle, state.EndpointBadge),
+                new Button("aspire:reload", "Reload", Variant: ButtonVariant.Secondary, Icon: Icons.RefreshCw).Sends(new AspireReload()).WithSize(ControlSize.Sm),
+                new Button("aspire:refresh-observatory", "Refresh Stats", Variant: ButtonVariant.Ghost, Icon: Icons.Sparkles).Sends(new AspireRefreshObservatory()).WithSize(ControlSize.Sm)),
+            Layout.Grid(
                 4,
                 Space.Sm,
-                Ui.Panel("aspire-s1", Ui.Heading(string.Create(CultureInfo.InvariantCulture, $"{obs.System1OffloadPercent:0.#}%"), 3, $"D_B {obs.FractalDimension:0.##}"), title: "System 1 Offload"),
-                Ui.Panel("aspire-replicas", Ui.Heading($"{osAState} / {osBState}", 3, obs.ActiveReplica), title: "Kernel Replicas"),
-                Ui.Panel("aspire-pinvault", Ui.Heading(pinSummary, 3, obs.PinVaultStatus), title: "Pin Vault"),
-                Ui.Panel("aspire-pool", Ui.Heading(obs.PoolConnected ? $"{obs.ActiveCompartments} active" : "Offline", 3, $"{obs.ParkedCompartments} parked"), title: "Operator Pool")),
-            Ui.Panel(
+                Layout.Panel("aspire-s1", new Heading(string.Create(CultureInfo.InvariantCulture, $"{obs.System1OffloadPercent:0.#}%"), 3, $"D_B {obs.FractalDimension:0.##}"), title: "System 1 Offload"),
+                Layout.Panel("aspire-replicas", new Heading($"{osAState} / {osBState}", 3, obs.ActiveReplica), title: "Kernel Replicas"),
+                Layout.Panel("aspire-pinvault", new Heading(pinSummary, 3, obs.PinVaultStatus), title: "Pin Vault"),
+                Layout.Panel("aspire-pool", new Heading(obs.PoolConnected ? $"{obs.ActiveCompartments} active" : "Offline", 3, $"{obs.ParkedCompartments} parked"), title: "Operator Pool")),
+            Layout.Panel(
                 "aspire:connect",
                 title: "Connect .NET Aspire Dashboard",
-                child: Ui.HStack(
+                child: Layout.HStack(
                     Space.Sm,
-                    Ui.TextBox("aspire:url-input", "Aspire Dashboard URL", new AspireConnect(), value: state.BaseUrl, placeholder: AspireAppState.DefaultBaseUrl),
-                    Ui.Button("aspire:connect-submit", "Connect Aspire", new AspireConnect(state.BaseUrl), ButtonVariant.Primary, "plug", small: true))),
-            Ui.DataTable(
+                    new TextBox("aspire:url-input", "Aspire Dashboard URL", Value: state.BaseUrl, Placeholder: AspireAppState.DefaultBaseUrl, OnSubmit: ScreenCommands.Sends(new AspireConnect())),
+                    new Button("aspire:connect-submit", "Connect Aspire", Variant: ButtonVariant.Primary, Icon: "plug").Sends(new AspireConnect(state.BaseUrl)).WithSize(ControlSize.Sm))),
+            new DataTable(
                 "Sovereign Kernel Observatory",
                 ["Metric", "Value"],
                 [

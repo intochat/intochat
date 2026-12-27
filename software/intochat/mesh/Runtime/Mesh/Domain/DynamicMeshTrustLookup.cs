@@ -1,4 +1,4 @@
-using IntoChat.Sdk.Cloud.Mesh;
+﻿using IntoChat.Sdk.Cloud.Mesh;
 using System.Security.Cryptography;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
@@ -8,7 +8,7 @@ using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host;
+using IntoChat.Sdk.Sandbox.Catalog;
 
 namespace IntoChat.Software.Mesh.Runtime.Mesh.Domain;
 

@@ -5,11 +5,9 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Telemetry;
 using Orleans;
 using Orleans.Runtime;
@@ -96,36 +94,35 @@ internal sealed class ArtCraftHubScreen(
     protected override View Render(ArtCraftHubState s)
     {
         var tab = NormalizeTab(s.Tab);
-        var header = Ui.HStack(
+        var header = Layout.HStack(
             Space.Sm,
-            Ui.TextBox(
+            new TextBox(
                 "textbox:artcraft-search",
                 "Search",
-                new ArtCraftSearch(),
-                kind: TextBoxKind.Search,
-                value: s.SearchQuery,
-                placeholder: "Search 17 ArtCraft studios or recent files...",
-                liveChange: true),
-            Ui.Tabs(
+                Kind: TextBoxKind.Search,
+                Value: s.SearchQuery,
+                Placeholder: "Search 17 ArtCraft studios or recent files...",
+                LiveChange: true).Sends(new ArtCraftSearch()),
+            new Tabs(
                 "tabs:artcraft",
                 tab,
                 [new("all", "All Apps (17)"), new("recent", "Recent Files")],
-                new ArtCraftSetTab()),
-            Ui.StatusPill(StatusKind.Done, "craft-web-host · Direct Ctrl+S"));
+                Sends(new ArtCraftSetTab())),
+            new StatusPill(StatusKind.Done, "craft-web-host · Direct Ctrl+S"));
 
         var rootNodes = new List<Node>
         {
-            Ui.Heading("ArtCraft Creative Suite", 2, "17 WASM studios with craft-web-host Direct Ctrl+S disk save & FastCDC rollback."),
+            new Heading("ArtCraft Creative Suite", 2, "17 WASM studios with craft-web-host Direct Ctrl+S disk save & FastCDC rollback."),
             header,
         };
 
         if (s.StatusBanner is { Length: > 0 } banner)
         {
-            rootNodes.Add(Ui.Banner("banner:artcraft-status", banner, tone: "info"));
+            rootNodes.Add(new Banner("banner:artcraft-status", banner, Tone: "info"));
         }
 
         rootNodes.Add(tab == "recent" ? RenderRecentFiles(s) : RenderStudioGrid(s));
-        return new View("ArtCraft", Ui.VStack(Space.Md, [.. rootNodes]));
+        return new View("ArtCraft", Layout.VStack(Space.Md, [.. rootNodes]));
     }
 
     private static Node RenderStudioGrid(ArtCraftHubState s)
@@ -143,35 +140,35 @@ internal sealed class ArtCraftHubScreen(
 
         if (ordered.Length == 0)
         {
-            return Ui.Panel(
+            return Layout.Panel(
                 "panel:artcraft-no-matches",
                 title: "No matching ArtCraft studios",
                 subtitle: "Clear your search filter to browse all 17 WASM studios.",
                 surface: SurfaceKind.Recessed,
-                children: [Ui.Button("btn:clear-artcraft-search", "Clear Search", new ArtCraftSearch(""), ButtonVariant.Secondary, small: true)]);
+                children: [new Button("btn:clear-artcraft-search", "Clear Search", Variant: ButtonVariant.Secondary).Sends(new ArtCraftSearch("")).WithSize(ControlSize.Sm)]);
         }
 
         var cards = new List<Node>(ordered.Length);
         foreach (var d in ordered)
         {
-            cards.Add(Ui.Panel(
+            cards.Add(Layout.Panel(
                 key: $"studio:{d.Id}",
                 surface: SurfaceKind.Elevated,
                 padding: 14,
                 children:
                 [
-                    Ui.HStack(
+                    Layout.HStack(
                         Space.Sm,
-                        Ui.BrandIcon($"brand:{d.Id}", ResolveBrandAsset(d.Id), size: 36, isAppTile: false),
-                        Ui.Heading(d.Title, 3, d.Subtitle)),
-                    Ui.HStack(
+                        new BrandIcon($"brand:{d.Id}", ResolveBrandAsset(d.Id), Size: 36, IsAppTile: false),
+                        new Heading(d.Title, 3, d.Subtitle)),
+                    Layout.HStack(
                         Space.Xs,
-                        Ui.Badge(string.Join(" ", d.SupportedExtensions.Take(2)), tone: "neutral"),
-                        Ui.Button($"btn:launch:{d.Id}", "Launch", new Intent(IntentKind.OpenWindow, d.Id), ButtonVariant.Secondary, icon: "external-link", small: true)),
+                        new Badge(string.Join(" ", d.SupportedExtensions.Take(2)), Tone: "neutral"),
+                        new Button($"btn:launch:{d.Id}", "Launch", Intent: new Intent(IntentKind.OpenWindow, d.Id), Variant: ButtonVariant.Secondary, Icon: "external-link").WithSize(ControlSize.Sm)),
                 ]));
         }
 
-        return Ui.Grid(columns: 4, gap: 14, children: [.. cards]);
+        return Layout.Grid(columns: 4, gap: 14, children: [.. cards]);
     }
 
     private static Node RenderRecentFiles(ArtCraftHubState s)
@@ -187,35 +184,35 @@ internal sealed class ArtCraftHubScreen(
 
         if (files.Length == 0)
         {
-            return Ui.Panel(
+            return Layout.Panel(
                 "panel:recent-no-matches",
                 title: "No matching recent files",
                 subtitle: "Clear your search filter or open a file from Files Explorer.",
                 surface: SurfaceKind.Recessed,
-                children: [Ui.Button("btn:clear-recent-search", "Clear Search", new ArtCraftSearch(""), ButtonVariant.Secondary, small: true)]);
+                children: [new Button("btn:clear-recent-search", "Clear Search", Variant: ButtonVariant.Secondary).Sends(new ArtCraftSearch("")).WithSize(ControlSize.Sm)]);
         }
 
         var rows = new List<Node>(files.Length);
         foreach (var r in files)
         {
             var target = $"{r.StudioId}?doc={Uri.EscapeDataString(r.FilePath)}";
-            rows.Add(Ui.Panel(
+            rows.Add(Layout.Panel(
                 key: $"recent:{r.Id}",
                 surface: SurfaceKind.Elevated,
                 padding: 12,
                 children:
                 [
-                    Ui.HStack(
+                    Layout.HStack(
                         Space.Sm,
-                        Ui.BrandIcon($"recent-icon:{r.Id}", ResolveBrandAsset(r.StudioId), size: 30, isAppTile: false),
-                        Ui.Heading(r.FileName, 3, r.FilePath),
-                        Ui.Badge(r.StudioTitle, tone: "accent"),
-                        Ui.StatusPill(StatusKind.Done, r.StatusLabel),
-                        Ui.Button($"btn:reopen:{r.Id}", $"Open in {r.StudioTitle}", new Intent(IntentKind.OpenWindow, target), ButtonVariant.Primary, icon: "external-link", small: true)),
+                        new BrandIcon($"recent-icon:{r.Id}", ResolveBrandAsset(r.StudioId), Size: 30, IsAppTile: false),
+                        new Heading(r.FileName, 3, r.FilePath),
+                        new Badge(r.StudioTitle, Tone: "accent"),
+                        new StatusPill(StatusKind.Done, r.StatusLabel),
+                        new Button($"btn:reopen:{r.Id}", $"Open in {r.StudioTitle}", Intent: new Intent(IntentKind.OpenWindow, target), Variant: ButtonVariant.Primary, Icon: "external-link").WithSize(ControlSize.Sm)),
                 ]));
         }
 
-        return Ui.VStack(Space.Sm, [.. rows]);
+        return Layout.VStack(Space.Sm, [.. rows]);
     }
 
     [On]

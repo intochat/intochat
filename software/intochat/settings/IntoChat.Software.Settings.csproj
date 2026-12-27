@@ -11,7 +11,7 @@
     <Using Include="IntoChat.Neurons" />
     <Using Include="IntoChat.Software" />
     <Using Include="IntoChat.Sdk.Cloud" />
-    <Using Include="IntoChat.Sdk.UI.Views" />
+    <Using Include="IntoChat.Sdk.UI.Screens" />
     <Using Include="System.Text.Json" />
   </ItemGroup>
 

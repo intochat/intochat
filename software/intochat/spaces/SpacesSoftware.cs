@@ -1,4 +1,4 @@
-using IntoChat.Invocation;
+﻿using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Orleans;
@@ -60,7 +60,6 @@ public sealed class SpacesSoftware : ISoftware<SpacesOptions, SpacesOptionsValid
         RuntimeProtocol.Register(SpacesScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(SpacesScreen), static () => SpacesScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(SpacesScreen));
-        services.AddScreen<SpacesScreen>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, SpacesSettingsContributor>());
         services.TryAddSingleton<SpaceInviteSigner>();
         services.TryAddSingleton(TimeProvider.System);

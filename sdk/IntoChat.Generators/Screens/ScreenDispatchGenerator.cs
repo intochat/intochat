@@ -24,7 +24,7 @@ public sealed class ScreenDispatchGenerator : IIncrementalGenerator
 
         var env = context.CompilationProvider.Select(static (comp, _) =>
             (AssemblyName: comp.AssemblyName ?? "Assembly",
-             Enabled: comp.GetTypeByMetadataName("IntoChat.Sdk.UI.Screens.ScreenSignals") is not null
+             Enabled: comp.GetTypeByMetadataName("IntoChat.Sdk.UI.Runtime.ScreenSignals") is not null
                 || comp.GetTypeByMetadataName("IntoChat.UI.ScreenSignals") is not null));
 
         context.RegisterSourceOutput(
@@ -142,7 +142,7 @@ public sealed class ScreenDispatchGenerator : IIncrementalGenerator
         sb.AppendLine("using System.Collections.Generic;");
         sb.AppendLine("using System.Runtime.CompilerServices;");
         sb.AppendLine("using System.Threading.Tasks;");
-        sb.AppendLine("using IntoChat.Sdk.UI.Screens;");
+        sb.AppendLine("using IntoChat.Sdk.UI.Runtime;");
         sb.AppendLine();
         sb.AppendLine("namespace IntoChat.Generated;");
         sb.AppendLine();

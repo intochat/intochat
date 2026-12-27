@@ -1,4 +1,4 @@
-using IntoChat.Invocation;
+﻿using IntoChat.Invocation;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
@@ -67,7 +67,6 @@ public sealed class BrowserSoftware : ISoftware<BrowserOptions, BrowserOptionsVa
         RuntimeProtocol.Register(BrowserScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(BrowserScreen), static () => BrowserScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(BrowserScreen));
-        services.AddScreen<BrowserScreen>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, BrowserSettingsContributor>());
     }
 }

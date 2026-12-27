@@ -1,9 +1,8 @@
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
 using Orleans;
@@ -64,38 +63,38 @@ internal sealed class GeneralSettingsScreen(
     ];
 
     protected override View Render(GeneralSettingsState s) => new("General",
-        Ui.VStack(
+        Layout.VStack(
             Space.Lg,
-            Ui.Heading("General", 2, "Language, startup preferences, and owner profile."),
-            Ui.Panel(
+            new Heading("General", 2, "Language, startup preferences, and owner profile."),
+            Layout.Panel(
                 key: "panel:startup",
                 title: "System & Startup",
-                child: Ui.VStack(
+                child: Layout.VStack(
                     Space.Sm,
-                    Ui.SettingRow(
-                        key: "row:launch-startup",
-                        title: "Launch IntoChat OS on Startup",
-                        description: "Starts background Kernel and system tray companion automatically.",
-                        control: Ui.Toggle("toggle:launch-startup", "Launch on Startup", s.LaunchOnStartup, new SetLaunchOnStartupSignal(!s.LaunchOnStartup))),
-                    Ui.SettingRow(
-                        key: "row:display-language",
-                        title: "Display Language (English — US)",
-                        description: "Applies to Chat, Settings, and all built-in software.",
-                        control: Ui.Select("select:language", "Language", s.Language, Languages, new SetDisplayLanguageSignal())),
-                    Ui.SettingRow(
-                        key: "row:auto-updates",
-                        title: "Automatic Updates (Stable Channel)",
-                        description: "Downloads signed IntoChat OS updates in the background.",
-                        control: Ui.Toggle("toggle:auto-updates", "Auto Updates", s.AutoUpdates, new SetAutoUpdatesSignal(!s.AutoUpdates))))),
-            Ui.Panel(
+                    new SettingRow(
+                        Key: "row:launch-startup",
+                        Title: "Launch IntoChat OS on Startup",
+                        Description: "Starts background Kernel and system tray companion automatically.",
+                        Control: new Toggle("toggle:launch-startup", "Launch on Startup", s.LaunchOnStartup, Sends(new SetLaunchOnStartupSignal(!s.LaunchOnStartup)))),
+                    new SettingRow(
+                        Key: "row:display-language",
+                        Title: "Display Language (English — US)",
+                        Description: "Applies to Chat, Settings, and all built-in software.",
+                        Control: new Select("select:language", "Language", s.Language, Languages, Sends(new SetDisplayLanguageSignal()))),
+                    new SettingRow(
+                        Key: "row:auto-updates",
+                        Title: "Automatic Updates (Stable Channel)",
+                        Description: "Downloads signed IntoChat OS updates in the background.",
+                        Control: new Toggle("toggle:auto-updates", "Auto Updates", s.AutoUpdates, Sends(new SetAutoUpdatesSignal(!s.AutoUpdates)))))),
+            Layout.Panel(
                 key: "panel:profile",
                 title: "Owner Profile",
-                child: Ui.VStack(
+                child: Layout.VStack(
                     Space.Md,
-                    Ui.TextBox(key: "textbox:display-name", label: "Display Name", onSubmit: new SetGeneralDisplayName(), value: s.DisplayName, placeholder: "Your name"),
-                    Ui.TextBox(key: "textbox:handle", label: "Handle", onSubmit: new SetGeneralHandle(), value: s.Handle, placeholder: "owner"),
-                    Ui.TextBox(key: "textbox:bio", label: "Bio", onSubmit: new SetGeneralBio(), kind: TextBoxKind.Multiline, value: s.Bio, placeholder: "Short bio"))),
-            s.Status is { Length: > 0 } status ? Ui.StatusPill(StatusKind.Done, status) : null));
+                    new TextBox(Key: "textbox:display-name", Label: "Display Name", Value: s.DisplayName, Placeholder: "Your name", OnSubmit: Sends(new SetGeneralDisplayName())),
+                    new TextBox(Key: "textbox:handle", Label: "Handle", Value: s.Handle, Placeholder: "owner", OnSubmit: Sends(new SetGeneralHandle())),
+                    new TextBox(Key: "textbox:bio", Label: "Bio", Kind: TextBoxKind.Multiline, Value: s.Bio, Placeholder: "Short bio", OnSubmit: Sends(new SetGeneralBio())))),
+            s.Status is { Length: > 0 } status ? new StatusPill(StatusKind.Done, status) : null));
 
     [On]
     public async Task On(SetGeneralDisplayName msg)

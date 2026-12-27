@@ -1,11 +1,13 @@
-using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.UI.WebView;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
-using IntoChat.Sdk.UI.Synapses;
-using IntoChat.Sdk.UI.UIWirePrimitives;
+using System.Text.Json.Serialization;
+
 namespace IntoChat.Sdk.UI.Screens;
+
+[JsonConverter(typeof(JsonStringEnumConverter<AppLaunch>))]
+public enum AppLaunch
+{
+    Windowed,
+    Maximized,
+}
 
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class ScreenAttribute(string? alias = null) : Attribute

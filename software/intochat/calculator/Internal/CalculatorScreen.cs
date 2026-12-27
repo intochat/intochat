@@ -4,11 +4,9 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.Calculator.Contracts;
 using Orleans;
 using Orleans.Runtime;
@@ -167,21 +165,20 @@ internal sealed class CalculatorScreen(
             new Panel(
                 "panel:calc-display",
                 [
-                    Ui.VStack(
+                    Layout.VStack(
                         Space.Xs,
                         new Heading(state.Display, Level: 1, Subtitle: string.IsNullOrWhiteSpace(state.ExpressionBuffer) ? "Deterministic Scientific Engine" : state.ExpressionBuffer)),
                 ],
                 Title: "Display"),
-            Ui.HStack(
+            Layout.HStack(
                 Space.Sm,
-                Ui.TextBox(
+                new TextBox(
                     "textbox:calc-expression",
                     "Expression",
-                    new CalculatorSetExpression(),
-                    value: state.ExpressionBuffer,
-                    placeholder: "Type expression, e.g. (128 * 4) + 32",
-                    liveChange: true),
-                Ui.Button("btn:calc-eval", "Evaluate", Sends(new CalculatorEvaluateCurrent()), icon: "equal", variant: ButtonVariant.Primary)),
+                    Value: state.ExpressionBuffer,
+                    Placeholder: "Type expression, e.g. (128 * 4) + 32",
+                    LiveChange: true).Sends(new CalculatorSetExpression()),
+                new Button("btn:calc-eval", "Evaluate", Command: Sends(new CalculatorEvaluateCurrent()), Icon: "equal", Variant: ButtonVariant.Primary)),
         };
 
         if (!string.IsNullOrWhiteSpace(state.Status))
@@ -192,11 +189,11 @@ internal sealed class CalculatorScreen(
         displayNodes.Add(new Grid(
             4,
             [
-                .. KeypadButtons.Select(b => Ui.Button(
+                .. KeypadButtons.Select(b => new Button(
                     $"btn:key:{b.Key}",
                     b.Label,
-                    Sends(new CalculatorPressKey(b.Key)),
-                    variant: b.Variant)),
+                    Command: Sends(new CalculatorPressKey(b.Key)),
+                    Variant: b.Variant)),
             ],
             Gap: 8));
 
@@ -207,18 +204,18 @@ internal sealed class CalculatorScreen(
         var tapePanel = new Panel(
             "panel:calc-tape",
             [
-                Ui.VStack(
+                Layout.VStack(
                     Space.Sm,
                     new PropertyGrid("grid:calc-tape", tapeRows),
-                    Ui.Button("btn:calc-clear", "Clear Tape", Sends(new ClearCalculatorCommand()), icon: "trash-2", variant: ButtonVariant.Secondary)),
+                    new Button("btn:calc-clear", "Clear Tape", Command: Sends(new ClearCalculatorCommand()), Icon: "trash-2", Variant: ButtonVariant.Secondary)),
             ],
             Title: "HISTORY TAPE");
 
         return new View(
             "Calculator",
-            Ui.SplitPane(
-                leading: Ui.VStack(Space.Sm, [.. displayNodes]),
-                trailing: tapePanel,
-                ratio: 0.58));
+            new SplitPane(
+                Leading: Layout.VStack(Space.Sm, [.. displayNodes]),
+                Trailing: tapePanel,
+                Ratio: 0.58));
     }
 }

@@ -4,10 +4,7 @@ using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.UI.WebView;
-using IntoChat.Sdk.UI.Host.Protocol;
-using IntoChat.Sdk.UI.Host.Protocol.Shared;
-using IntoChat.Sdk.UI.Protocol;
+using IntoChat.Sdk.UI;
 
 namespace IntoChat.Sdk.Sandbox.Apps;
 

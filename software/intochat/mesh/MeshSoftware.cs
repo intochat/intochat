@@ -1,4 +1,4 @@
-using IntoChat.Invocation;
+﻿using IntoChat.Invocation;
 using IntoChat.Software.Mesh.Contracts;
 using IntoChat.Software.Mesh.Internal;
 using IntoChat.Sdk.Cloud.Mesh;
@@ -104,7 +104,6 @@ public sealed partial class MeshSoftware : ISoftware
         RuntimeProtocol.Register(MeshDevicesScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(MeshDevicesScreen), static () => MeshDevicesScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(MeshDevicesScreen));
-        services.AddScreen<MeshDevicesScreen>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, MeshSettingsContributor>());
     }
 }

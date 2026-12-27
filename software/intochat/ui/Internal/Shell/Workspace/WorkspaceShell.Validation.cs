@@ -1,4 +1,4 @@
-using IntoChat.Sdk.UI.Host.Protocol.Workspace;
+using IntoChat.Software.UI.Contracts;
 using System.Text.RegularExpressions;
 using IntoChat.Sdk.Sandbox.Primitives;
 using IntoChat.Sdk.Storage;

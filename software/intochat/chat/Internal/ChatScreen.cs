@@ -3,11 +3,9 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.Chat.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
@@ -263,11 +261,11 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
 
         return new View(
             "IntoChat",
-            Ui.SplitPane(
-                ratio: 0.22,
-                leadingExtent: 264,
-                leading: sidebar,
-                trailing: new DockPanel(
+            new SplitPane(
+                Ratio: 0.22,
+                LeadingExtent: 264,
+                Leading: sidebar,
+                Trailing: new DockPanel(
                     "dock:chat",
                     Center: new ScrollViewer("sv:timeline", timeline, MaxContentWidth: 760, Padding: 16),
                     Bottom: composer)));
@@ -283,34 +281,34 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
 
         var items = new List<Node>
         {
-            Ui.Button("btn:new-chat", "New chat", new ChatScreenNewThread(), ButtonVariant.Secondary, "plus"),
-            Ui.TextBox("textbox:search-chats", "Search chats", new ChatScreenSearchThreads(), kind: TextBoxKind.Search, value: s.SearchQuery, placeholder: "Search chats...", liveChange: true),
+            new Button("btn:new-chat", "New chat", Variant: ButtonVariant.Secondary, Icon: "plus").Sends(new ChatScreenNewThread()),
+            new TextBox("textbox:search-chats", "Search chats", Kind: TextBoxKind.Search, Value: s.SearchQuery, Placeholder: "Search chats...", LiveChange: true).Sends(new ChatScreenSearchThreads()),
         };
 
         foreach (var th in filtered)
         {
-            items.Add(Ui.ListItem(
-                key: $"thread:{th.Id}",
-                title: th.Title,
-                icon: "messages-square",
-                selected: string.Equals(th.Id, s.ActiveThreadId, StringComparison.Ordinal),
-                onSelect: new ChatScreenSelectThread(th.Id)));
+            items.Add(new ListItem(
+                Key: $"thread:{th.Id}",
+                Title: th.Title,
+                Icon: "messages-square",
+                Selected: string.Equals(th.Id, s.ActiveThreadId, StringComparison.Ordinal),
+                OnSelect: ScreenCommands.Sends(new ChatScreenSelectThread(th.Id))));
         }
 
-        items.Add(Ui.Divider());
-        items.Add(Ui.ListItem(
-            key: "btn:command-center",
-            title: "Command Center",
-            subtitle: "Ctrl + /",
-            brandAsset: "assets/icons/apps/command_center.png",
-            trailingBadge: "Ctrl + /"));
-        items.Add(Ui.ListItem(
-            key: "btn:owner-profile",
-            title: "Owner",
-            subtitle: "Profile & Settings",
-            brandAsset: "assets/icons/apps/profile.png"));
+        items.Add(new Divider());
+        items.Add(new ListItem(
+            Key: "btn:command-center",
+            Title: "Command Center",
+            Subtitle: "Ctrl + /",
+            BrandAsset: "assets/icons/apps/command_center.png",
+            TrailingBadge: "Ctrl + /"));
+        items.Add(new ListItem(
+            Key: "btn:owner-profile",
+            Title: "Owner",
+            Subtitle: "Profile & Settings",
+            BrandAsset: "assets/icons/apps/profile.png"));
 
-        return Ui.VStack(Space.Sm, [.. items]);
+        return Layout.VStack(Space.Sm, [.. items]);
     }
 
     private static Node RenderTimeline(ChatScreenState s)
@@ -327,16 +325,16 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
         var messages = s.CachedMessages ?? [];
         if (messages.Length == 0)
         {
-            nodes.Add(Ui.Heading("What do you need?", 1, "Automatic smart routing is active across local & cloud models."));
+            nodes.Add(new Heading("What do you need?", 1, "Automatic smart routing is active across local & cloud models."));
         }
         else
         {
             foreach (var msg in messages)
             {
-                nodes.Add(Ui.Text($"{msg.AuthorName}: {msg.Text}"));
+                nodes.Add(new Text($"{msg.AuthorName}: {msg.Text}"));
                 if (msg.Hyperlinks is { Length: > 0 } links)
                 {
-                    nodes.Add(Ui.HStack(Space.Sm, [.. links.Select(static l => new HyperlinkPill(l.Key, l.Label, l.AppIcon, l.BrandAsset))]));
+                    nodes.Add(Layout.HStack(Space.Sm, [.. links.Select(static l => new HyperlinkPill(l.Key, l.Label, l.AppIcon, l.BrandAsset))]));
                 }
 
                 if (msg.Cards is { Length: > 0 } cards)
@@ -349,7 +347,7 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
             }
         }
 
-        return Ui.VStack(Space.Md, [.. nodes]);
+        return Layout.VStack(Space.Md, [.. nodes]);
     }
 
     private static Node RenderCardNode(ChatCardStateDto card)
@@ -379,59 +377,57 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
         {
             var children = new List<Node>
             {
-                Ui.ApprovalCard(
-                    key: $"approval:{card.CardId}",
-                    id: card.CardId,
-                    title: card.Title,
-                    summary: card.Status,
-                    rows: [.. card.Fields.Select(static kv => new ApprovalRowNode(kv.Key, "", kv.Value))],
-                    status: card.Status),
+                new ApprovalCard(
+                    Key: $"approval:{card.CardId}",
+                    Id: card.CardId,
+                    Title: card.Title,
+                    Summary: card.Status,
+                    Rows: [.. card.Fields.Select(static kv => new ApprovalRowNode(kv.Key, "", kv.Value))],
+                    Status: card.Status),
             };
             if (string.Equals(card.Status, "Pending", StringComparison.OrdinalIgnoreCase))
             {
-                children.Add(Ui.HStack(
+                children.Add(Layout.HStack(
                     Space.Sm,
-                    Ui.Button($"btn:approve:{card.CardId}", "Allow once", new ChatScreenApproveCard(card.CardId), ButtonVariant.Primary, "check"),
-                    Ui.Button($"btn:deny:{card.CardId}", "Deny", new ChatScreenDenyCard(card.CardId), ButtonVariant.DangerSecondary, "x")));
+                    new Button($"btn:approve:{card.CardId}", "Allow once", Variant: ButtonVariant.Primary, Icon: "check").Sends(new ChatScreenApproveCard(card.CardId)),
+                    new Button($"btn:deny:{card.CardId}", "Deny", Variant: ButtonVariant.DangerSecondary, Icon: "x").Sends(new ChatScreenDenyCard(card.CardId))));
             }
 
-            return Ui.VStack(Space.Sm, [.. children]);
+            return Layout.VStack(Space.Sm, [.. children]);
         }
 
-        return Ui.Panel($"card:{card.CardId}", Ui.Text(card.Status), title: card.Title);
+        return Layout.Panel($"card:{card.CardId}", new Text(card.Status), title: card.Title);
     }
 
     private static Node RenderComposerWithRouter(ChatScreenState s, ModelProviderStatusDto[] providers)
     {
         var routerItems = new List<Node>
         {
-            Ui.Button(
+            new Button(
                 "btn:model:auto",
                 "IntoChat Auto (Smart Router)",
-                new ChatScreenSelectModel("auto"),
-                string.Equals(s.SelectedModelId, "auto", StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Secondary,
-                "sparkles"),
+                Variant: string.Equals(s.SelectedModelId, "auto", StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Secondary,
+                Icon: "sparkles").Sends(new ChatScreenSelectModel("auto")),
         };
 
         foreach (var provider in providers)
         {
-            routerItems.Add(Ui.ListItem(
-                key: $"provider:{provider.ProviderId}",
-                title: provider.DisplayName,
-                subtitle: provider.IsConfigured ? (provider.IsLocal ? "Local · Connected" : "Cloud · Connected") : "Unconfigured",
-                brandAsset: provider.BrandAsset,
-                trailingBadge: provider.IsConfigured ? "Ready" : "Off",
-                selected: provider.IsConfigured));
+            routerItems.Add(new ListItem(
+                Key: $"provider:{provider.ProviderId}",
+                Title: provider.DisplayName,
+                Subtitle: provider.IsConfigured ? (provider.IsLocal ? "Local · Connected" : "Cloud · Connected") : "Unconfigured",
+                BrandAsset: provider.BrandAsset,
+                TrailingBadge: provider.IsConfigured ? "Ready" : "Off",
+                Selected: provider.IsConfigured));
 
             if (provider.IsConfigured)
             {
                 foreach (var model in provider.Models)
                 {
-                    routerItems.Add(Ui.Button(
+                    routerItems.Add(new Button(
                         $"btn:model:{model.ModelId}",
                         model.DisplayName,
-                        new ChatScreenSelectModel(model.ModelId),
-                        string.Equals(s.SelectedModelId, model.ModelId, StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Ghost));
+                        Variant: string.Equals(s.SelectedModelId, model.ModelId, StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Ghost).Sends(new ChatScreenSelectModel(model.ModelId)));
                 }
             }
         }
@@ -442,14 +438,14 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
 
         var routerPopover = new Popover(
             "popover:router",
-            Anchor: Ui.Button("btn:router-toggle", routerLabel, new ChatScreenToggleRouter(), ButtonVariant.Ghost, "sparkles"),
-            Content: Ui.VStack(Space.Sm, [.. routerItems]),
+            Anchor: new Button("btn:router-toggle", routerLabel, Variant: ButtonVariant.Ghost, Icon: "sparkles").Sends(new ChatScreenToggleRouter()),
+            Content: Layout.VStack(Space.Sm, [.. routerItems]),
             Open: s.RouterPopoverOpen,
             OnDismiss: new Command(".", "chat.screen.toggle-router"));
 
-        return Ui.VStack(
+        return Layout.VStack(
             Space.Sm,
             routerPopover,
-            Ui.TextBox("textbox:prompt", "Message Assistant", new ChatScreenSendPrompt(), placeholder: "Ask anything, drop files, or type @ to attach..."));
+            new TextBox("textbox:prompt", "Message Assistant", Placeholder: "Ask anything, drop files, or type @ to attach...").Sends(new ChatScreenSendPrompt()));
     }
 }

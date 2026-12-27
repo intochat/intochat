@@ -1,4 +1,4 @@
-using IntoChat.Invocation;
+﻿using IntoChat.Invocation;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools;
@@ -52,7 +52,6 @@ public sealed class MarkdrawSoftware : ISoftware<MarkdrawOptions, MarkdrawOption
         RuntimeProtocol.Register(MarkdrawScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(MarkdrawScreen), static () => MarkdrawScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(MarkdrawScreen));
-        services.AddScreen<MarkdrawScreen>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISoftwareToolContributor, MarkdrawToolContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, MarkdrawSettingsContributor>());
     }

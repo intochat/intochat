@@ -1,4 +1,4 @@
-using IntoChat.Software.Marketplace.Contracts.Marketplace;
+﻿using IntoChat.Software.Marketplace.Contracts.Marketplace;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
@@ -23,7 +23,8 @@ using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Sdk.Sandbox.Signals;
 using IntoChat.Sdk.Sandbox.Host;
 using IntoChat.Sdk.Sandbox.Install;
-using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orleans;

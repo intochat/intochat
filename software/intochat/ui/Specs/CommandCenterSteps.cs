@@ -1,9 +1,7 @@
-using System.Diagnostics.Metrics;
+﻿using System.Diagnostics.Metrics;
 using System.Text.Json;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host.Views;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.UI.Internal.Shell;
 using IntoChat.Telemetry;
 using IntoChat.Testing;

@@ -1,6 +1,6 @@
-using IntoChat.Rules;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Nodes;
+﻿using IntoChat.Rules;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 
 namespace IntoChat.Tests.Unit.UI;
 
@@ -11,14 +11,14 @@ public sealed class KitPurificationFacts
     [Fact]
     public void TextBoxStoresPresentationMetadataDirectlyEvenWithoutCommand()
     {
-        var box = Ui.TextBox(
-            key: "textbox:budget",
-            label: "Budget",
-            kind: TextBoxKind.Number,
-            value: "50",
-            placeholder: "Enter USD",
-            helper: "Max monthly spend",
-            error: "Must be positive");
+        var box = new TextBox(
+            Key: "textbox:budget",
+            Label: "Budget",
+            Kind: TextBoxKind.Number,
+            Value: "50",
+            Placeholder: "Enter USD",
+            Helper: "Max monthly spend",
+            Error: "Must be positive");
 
         Assert.Equal("Budget", box.Label);
         Assert.Equal("50", box.Value);
@@ -37,7 +37,9 @@ public sealed class KitPurificationFacts
     public void ButtonStoresGuardReasonWithoutMutatingSignalCommandArgs()
     {
         var brokenRule = new FailingRule("budget", "Budget exceeds limit");
-        var button = Ui.Button("save-budget", "Save", new SaveSignal("cap-1"), ButtonVariant.Primary, Icons.Check, small: true)
+        var button = new Button("save-budget", "Save", Variant: ButtonVariant.Primary, Icon: Icons.Check)
+            .Sends(new SaveSignal("cap-1"))
+            .WithSize(ControlSize.Sm)
             .Guard(brokenRule);
 
         Assert.False(button.Enabled);
@@ -52,7 +54,7 @@ public sealed class KitPurificationFacts
     [Fact]
     public void LayoutHelpersCompactNullChildren()
     {
-        var row = Ui.HStack(Space.Xs, Ui.Text("A"), null, Ui.Text("B"));
+        var row = Layout.HStack(Space.Xs, new Text("A"), null, new Text("B"));
 
         Assert.Equal(Space.Xs, row.Gap);
         Assert.Equal(2, row.Children.Count);

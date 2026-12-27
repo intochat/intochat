@@ -1,6 +1,6 @@
-using IntoChat.Sdk.UI.Host;
+﻿using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Settings;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;

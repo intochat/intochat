@@ -1,12 +1,12 @@
-using IntoChat.Sdk.Sandbox.Apps;
-using IntoChat.Sdk.UI.Host.Protocol.Screens;
+﻿using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Software.UI.Internal;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Sandbox;
 using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
-using IntoChat.Sdk.UI.Views;
+using IntoChat.Sdk.UI.Screens;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
 using HostUnitAlias = IntoChat.Sdk.Sandbox.Primitives.UnitAlias;
 

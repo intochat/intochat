@@ -21,7 +21,7 @@ abstract final class UiV8NodeParser {
         'splitButton' => SplitButtonUiNode(
           key: _str(json['key']),
           label: _str(json['label']),
-          tone: parseButtonKind(json['buttonKind']),
+          tone: parseButtonKind(json['variant'] ?? json['buttonKind']),
           icon: _strOrNull(json['icon']),
           items: _menuItems(json['items']),
           command: UiCommand.fromJson(json['command']),
@@ -35,7 +35,7 @@ abstract final class UiV8NodeParser {
         'dropDownButton' => DropDownButtonUiNode(
           key: _str(json['key']),
           label: _str(json['label']),
-          tone: parseButtonKind(json['buttonKind']),
+          tone: parseButtonKind(json['variant'] ?? json['buttonKind']),
           icon: _strOrNull(json['icon']),
           items: _menuItems(json['items']),
           onSelectItem: UiCommand.fromJson(json['onSelectItem']),

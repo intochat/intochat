@@ -1,13 +1,4 @@
-using SenderIdentity = IntoChat.Sdk.AI.Agents.SenderIdentity;
-using System.Text.Json.Serialization;
-using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.UI.WebView;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
-using IntoChat.Sdk.UI.Synapses;
-using IntoChat.Sdk.UI.UIWirePrimitives;
+﻿using System.Text.Json.Serialization;
 using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;

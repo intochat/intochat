@@ -3,9 +3,8 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
 using IntoChat.Telemetry;
@@ -69,42 +68,42 @@ internal sealed class SecureVaultWindowScreen(
 
     protected override View Render(SecureVaultWindowState s) => new(
         s.IsRotation ? "Rotate Secret in PIN-Vault" : "Add Secret to PIN-Vault",
-        Ui.ModalOverlay(
-            key: "modal:vault-prompt",
-            title: s.IsRotation && !string.IsNullOrWhiteSpace(s.SecretName)
+        new ModalOverlay(
+            Key: "modal:vault-prompt",
+            Title: s.IsRotation && !string.IsNullOrWhiteSpace(s.SecretName)
                 ? $"Rotate Secret · {s.SecretName}"
                 : "Add Secret to PIN-Vault",
-            width: 520,
-            secureCaptureGuard: true,
-            onClose: Sends(new CancelVaultPromptSignal()),
-            content: Ui.VStack(
+            Width: 520,
+            SecureCaptureGuard: true,
+            OnClose: Sends(new CancelVaultPromptSignal()),
+            Content: Layout.VStack(
                 Space.Md,
-                Ui.Banner(
-                    key: "banner:capture-guard",
-                    title: "Isolated PIN-Vault Window",
-                    message: "Only you see this window. Assistant never sees what you type.",
-                    tone: "success"),
-                Ui.TextBox(
-                    key: "textbox:secret-name",
-                    label: "Secret Name",
-                    onSubmit: new SetVaultPromptNameSignal(),
-                    value: s.SecretName,
-                    placeholder: "OPENROUTER_API_KEY",
-                    liveChange: true),
-                Ui.TextBox(
-                    key: "textbox:secret-value",
-                    label: "Secret Value",
-                    onSubmit: new StageVaultPromptSecretSignal(),
-                    kind: TextBoxKind.Secret,
-                    value: "",
-                    placeholder: s.HasDraftValue ? "Secret staged in memory — click Save to Vault" : "Paste API key or token...",
-                    liveChange: true),
-                Ui.HStack(
+                new Banner(
+                    Key: "banner:capture-guard",
+                    Title: "Isolated PIN-Vault Window",
+                    Message: "Only you see this window. Assistant never sees what you type.",
+                    Tone: "success"),
+                new TextBox(
+                    Key: "textbox:secret-name",
+                    Label: "Secret Name",
+                    Value: s.SecretName,
+                    Placeholder: "OPENROUTER_API_KEY",
+                    OnSubmit: Sends(new SetVaultPromptNameSignal()),
+                    LiveChange: true),
+                new TextBox(
+                    Key: "textbox:secret-value",
+                    Label: "Secret Value",
+                    Kind: TextBoxKind.Secret,
+                    Value: "",
+                    Placeholder: s.HasDraftValue ? "Secret staged in memory — click Save to Vault" : "Paste API key or token...",
+                    OnSubmit: Sends(new StageVaultPromptSecretSignal()),
+                    LiveChange: true),
+                Layout.HStack(
                     Space.Sm,
-                    Ui.Button("btn:cancel-secret", "Cancel", new CancelVaultPromptSignal(), ButtonVariant.Secondary),
-                    Ui.Button("btn:save-secret", "Save to Vault", new CommitVaultPromptSecretSignal(), ButtonVariant.Primary, icon: "shield-check")),
+                    new Button("btn:cancel-secret", "Cancel", Variant: ButtonVariant.Secondary).Sends(new CancelVaultPromptSignal()),
+                    new Button("btn:save-secret", "Save to Vault", Variant: ButtonVariant.Primary, Icon: "shield-check").Sends(new CommitVaultPromptSecretSignal())),
                 !string.IsNullOrWhiteSpace(s.StatusMessage)
-                    ? Ui.StatusPill(s.LastWriteSucceeded ? StatusKind.Done : StatusKind.Error, s.StatusMessage)
+                    ? new StatusPill(s.LastWriteSucceeded ? StatusKind.Done : StatusKind.Error, s.StatusMessage)
                     : null)));
 
     [On]

@@ -2,9 +2,8 @@ using IntoChat.Sdk.AI;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
 using Orleans;
@@ -129,112 +128,112 @@ internal sealed class AiProvidersScreen(
     }
 
     protected override View Render(AiProvidersState s) => new("AI & Providers",
-        Ui.VStack(
+        Layout.VStack(
             Space.Lg,
-            Ui.Heading("AI & Providers", 2, "IntoChat Inference is your default AI provider. Optionally connect external or local providers below."),
-            Ui.Panel(
+            new Heading("AI & Providers", 2, "IntoChat Inference is your default AI provider. Optionally connect external or local providers below."),
+            Layout.Panel(
                 key: "panel:intochat-inference",
                 title: "IntoChat Inference (Default)",
                 subtitle: "First-party IntoChat inference for everyday chat, voice calls, and agent tools.",
-                child: Ui.VStack(
+                child: Layout.VStack(
                     Space.Md,
-                    Ui.HStack(
+                    Layout.HStack(
                         Space.Sm,
-                        Ui.BrandIcon("brand:ai-intochat", "assets/icons/svg/intochat.svg", size: 28),
-                        Ui.StatusPill(s.HasIntoChatKey ? StatusKind.Done : StatusKind.Idle, s.HasIntoChatKey ? "Active · Default Provider" : "API Key Needed"),
-                        Ui.Button("btn:verify-router", "Test Connection", new VerifyProviderConnection("intochat"), ButtonVariant.Secondary, icon: Icons.Check, small: true)),
-                    Ui.SettingRow(
-                        key: "row:intochat-model",
-                        title: "Default IntoChat Model",
-                        description: "Used automatically in new chats and voice calls.",
-                        control: Ui.Select("select:intochat-model", "Default Model", s.DefaultIntoChatModel, IntoChatModels, new SetDefaultIntoChatModel())),
-                    Ui.TextBox(
-                        key: "textbox:key:intochat",
-                        label: "IntoChat API Key (Sealed in PIN-Vault)",
-                        onSubmit: new SaveProviderKey("intochat"),
-                        kind: TextBoxKind.Secret,
-                        value: "",
-                        placeholder: s.HasIntoChatKey ? "Key configured in PIN-Vault — paste to update & press Enter" : "Paste your IntoChat / Gemini API key & press Enter"),
-                    Ui.Expander(
-                        key: "exp:dgx-spark",
-                        title: "Self-Hosted / DGX Spark Endpoint (Advanced)",
-                        subtitle: "Point IntoChat Inference to your own DGX Spark or OpenAI-compatible server.",
-                        icon: "cpu",
-                        expanded: false,
-                        content: Ui.VStack(
+                        new BrandIcon("brand:ai-intochat", "assets/icons/svg/intochat.svg", Size: 28),
+                        new StatusPill(s.HasIntoChatKey ? StatusKind.Done : StatusKind.Idle, s.HasIntoChatKey ? "Active · Default Provider" : "API Key Needed"),
+                        new Button("btn:verify-router", "Test Connection", Variant: ButtonVariant.Secondary, Icon: Icons.Check).Sends(new VerifyProviderConnection("intochat")).WithSize(ControlSize.Sm)),
+                    new SettingRow(
+                        Key: "row:intochat-model",
+                        Title: "Default IntoChat Model",
+                        Description: "Used automatically in new chats and voice calls.",
+                        Control: new Select("select:intochat-model", "Default Model", s.DefaultIntoChatModel, IntoChatModels, Sends(new SetDefaultIntoChatModel()))),
+                    new TextBox(
+                        Key: "textbox:key:intochat",
+                        Label: "IntoChat API Key (Sealed in PIN-Vault)",
+                        Kind: TextBoxKind.Secret,
+                        Value: "",
+                        Placeholder: s.HasIntoChatKey ? "Key configured in PIN-Vault — paste to update & press Enter" : "Paste your IntoChat / Gemini API key & press Enter",
+                        OnSubmit: Sends(new SaveProviderKey("intochat"))),
+                    new Expander(
+                        Key: "exp:dgx-spark",
+                        Title: "Self-Hosted / DGX Spark Endpoint (Advanced)",
+                        Subtitle: "Point IntoChat Inference to your own DGX Spark or OpenAI-compatible server.",
+                        Icon: "cpu",
+                        Expanded: false,
+                        Content: Layout.VStack(
                             Space.Sm,
-                            Ui.TextBox(
-                                key: "textbox:intochat-endpoint",
-                                label: "Inference Endpoint URL",
-                                onSubmit: new SetIntoChatEndpoint(),
-                                value: s.IntoChatEndpointUrl,
-                                placeholder: "https://spark.intochat.ai/v1/ (leave blank for managed default)"))))),
-            Ui.Panel(
+                            new TextBox(
+                                Key: "textbox:intochat-endpoint",
+                                Label: "Inference Endpoint URL",
+                                Value: s.IntoChatEndpointUrl,
+                                Placeholder: "https://spark.intochat.ai/v1/ (leave blank for managed default)",
+                                OnSubmit: Sends(new SetIntoChatEndpoint())))))),
+            Layout.Panel(
                 key: "panel:byok-providers",
                 title: "Additional Providers (Optional)",
                 subtitle: "Bring your own API keys. Only configured providers appear in the Chat model switcher.",
-                child: Ui.VStack(
+                child: Layout.VStack(
                     Space.Sm,
                     BuildProviderRow("openai", "OpenAI", "GPT-4.1 & GPT-4.1 Mini", "assets/icons/svg/openai.svg", s.HasOpenAiKey),
                     BuildProviderRow("anthropic", "Anthropic", "Claude Sonnet 4.6 & Opus 4.6", "assets/icons/svg/anthropic.svg", s.HasAnthropicKey),
                     BuildProviderRow("google", "Google Gemini", "Gemini 2.5 Pro & Flash", "assets/icons/svg/google.svg", s.HasGoogleKey),
                     BuildProviderRow("openrouter", "OpenRouter", "Multi-provider smart failover", "assets/icons/svg/openrouter.svg", s.HasOpenRouterKey),
-                    Ui.SettingRow(
-                        key: "row:provider:ollama",
-                        title: "Ollama (Local GPU)",
-                        description: s.HasOllamaEndpoint ? $"Connected · {s.OllamaEndpointUrl}" : "Optional local models on your GPU",
-                        control: Ui.TextBox(
-                            key: "textbox:ollama-endpoint",
-                            label: "Ollama URL",
-                            onSubmit: new SetOllamaEndpoint(),
-                            value: s.OllamaEndpointUrl,
-                            placeholder: "http://localhost:11434")))),
-            Ui.Panel(
+                    new SettingRow(
+                        Key: "row:provider:ollama",
+                        Title: "Ollama (Local GPU)",
+                        Description: s.HasOllamaEndpoint ? $"Connected · {s.OllamaEndpointUrl}" : "Optional local models on your GPU",
+                        Control: new TextBox(
+                            Key: "textbox:ollama-endpoint",
+                            Label: "Ollama URL",
+                            Value: s.OllamaEndpointUrl,
+                            Placeholder: "http://localhost:11434",
+                            OnSubmit: Sends(new SetOllamaEndpoint()))))),
+            Layout.Panel(
                 key: "panel:routing",
                 title: "Routing & Transparency",
-                child: Ui.VStack(
+                child: Layout.VStack(
                     Space.Sm,
-                    Ui.SettingRow(
-                        key: "row:auto-route",
-                        title: "IntoChat Auto-Router",
-                        description: "Automatically picks the best fast or deep model per turn.",
-                        control: Ui.Toggle("toggle:auto-route", "Auto-Route", s.AutoRouteEnabled, new SetAutoRoute(!s.AutoRouteEnabled))),
-                    Ui.SettingRow(
-                        key: "row:routing-profile",
-                        title: "Routing Priority",
-                        description: "Balance latency, privacy, and reasoning quality.",
-                        control: Ui.Select("select:routing-profile", "Routing Priority", s.Profile, Profiles, new SetRoutingProfile())),
-                    Ui.SettingRow(
-                        key: "row:live-thinking",
-                        title: "Show Live Thinking & Tool Activity",
-                        description: "Streams reasoning steps and tool calls inside Chat.",
-                        control: Ui.Toggle("toggle:live-thinking", "Show Telemetry", s.LiveThinkingTelemetry, new SetLiveThinkingTelemetry(!s.LiveThinkingTelemetry))))),
+                    new SettingRow(
+                        Key: "row:auto-route",
+                        Title: "IntoChat Auto-Router",
+                        Description: "Automatically picks the best fast or deep model per turn.",
+                        Control: new Toggle("toggle:auto-route", "Auto-Route", s.AutoRouteEnabled, Sends(new SetAutoRoute(!s.AutoRouteEnabled)))),
+                    new SettingRow(
+                        Key: "row:routing-profile",
+                        Title: "Routing Priority",
+                        Description: "Balance latency, privacy, and reasoning quality.",
+                        Control: new Select("select:routing-profile", "Routing Priority", s.Profile, Profiles, Sends(new SetRoutingProfile()))),
+                    new SettingRow(
+                        Key: "row:live-thinking",
+                        Title: "Show Live Thinking & Tool Activity",
+                        Description: "Streams reasoning steps and tool calls inside Chat.",
+                        Control: new Toggle("toggle:live-thinking", "Show Telemetry", s.LiveThinkingTelemetry, Sends(new SetLiveThinkingTelemetry(!s.LiveThinkingTelemetry)))))),
             s.LastProbeText is { Length: > 0 } text
-                ? Ui.StatusPill(s.LastProbeOk ? StatusKind.Done : StatusKind.Error, text)
+                ? new StatusPill(s.LastProbeOk ? StatusKind.Done : StatusKind.Error, text)
                 : null));
 
     private static Node BuildProviderRow(string id, string name, string models, string svgAsset, bool connected)
-        => Ui.Panel(
+        => Layout.Panel(
             key: $"card:provider:{id}",
             surface: SurfaceKind.Recessed,
             padding: 12,
-            child: Ui.VStack(
+            child: Layout.VStack(
                 Space.Xs,
-                Ui.HStack(
+                Layout.HStack(
                     Space.Sm,
-                    Ui.BrandIcon($"brand:provider:{id}", svgAsset, size: 22),
-                    Ui.Heading(name, 3, models),
-                    Ui.Badge(connected ? "Connected" : "Optional", connected ? "done" : "neutral"),
+                    new BrandIcon($"brand:provider:{id}", svgAsset, Size: 22),
+                    new Heading(name, 3, models),
+                    new Badge(connected ? "Connected" : "Optional", connected ? "done" : "neutral"),
                     connected
-                        ? Ui.Button($"btn:remove:{id}", "Disconnect", new RemoveProviderKey(id), ButtonVariant.Ghost, icon: "trash-2", small: true)
+                        ? new Button($"btn:remove:{id}", "Disconnect", Variant: ButtonVariant.Ghost, Icon: "trash-2").Sends(new RemoveProviderKey(id)).WithSize(ControlSize.Sm)
                         : null),
-                Ui.TextBox(
-                    key: $"textbox:key:{id}",
-                    label: $"{name} API Key",
-                    onSubmit: new SaveProviderKey(id),
-                    kind: TextBoxKind.Secret,
-                    value: "",
-                    placeholder: connected ? "Stored in PIN-Vault — paste new key & press Enter to rotate" : $"Paste {name} API key & press Enter")));
+                new TextBox(
+                    Key: $"textbox:key:{id}",
+                    Label: $"{name} API Key",
+                    Kind: TextBoxKind.Secret,
+                    Value: "",
+                    Placeholder: connected ? "Stored in PIN-Vault — paste new key & press Enter to rotate" : $"Paste {name} API key & press Enter",
+                    OnSubmit: ScreenCommands.Sends(new SaveProviderKey(id)))));
 
     [On]
     public async Task On(SetDefaultIntoChatModel msg)

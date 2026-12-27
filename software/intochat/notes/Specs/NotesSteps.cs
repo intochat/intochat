@@ -1,4 +1,4 @@
-using IntoChat.Software.Notes.Contracts;
+﻿using IntoChat.Software.Notes.Contracts;
 using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
@@ -11,7 +11,7 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
-using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.UI;
 using IntoChat.Software.Notes.Internal;
 using IntoChat.Telemetry;
 using IntoChat.Testing;

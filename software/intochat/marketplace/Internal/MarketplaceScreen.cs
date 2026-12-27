@@ -7,11 +7,9 @@ using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.Marketplace.Contracts.Marketplace;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 using IntoChat.Telemetry;
@@ -166,17 +164,16 @@ internal sealed class MarketplaceScreen(
         var allCards = MarketplaceStoreCatalog.BuildCatalog(s, _liveConnectors);
         var visibleCards = MarketplaceStoreCatalog.FilterCards(allCards, tab, query, installed);
 
-        var header = Ui.HStack(
+        var header = Layout.HStack(
             Space.Sm,
-            Ui.TextBox(
+            new TextBox(
                 "textbox:search",
                 "Search",
-                new MarketplaceSearch(),
-                kind: TextBoxKind.Search,
-                value: s.SearchQuery,
-                placeholder: "Search apps, ArtCraft studios & connectors...",
-                liveChange: true),
-            Ui.Tabs(
+                Kind: TextBoxKind.Search,
+                Value: s.SearchQuery,
+                Placeholder: "Search apps, ArtCraft studios & connectors...",
+                LiveChange: true).Sends(new MarketplaceSearch()),
+            new Tabs(
                 "tabs:store",
                 tab,
                 [
@@ -185,50 +182,48 @@ internal sealed class MarketplaceScreen(
                     new("connectors", "Connectors"),
                     new("installed", "Installed"),
                 ],
-                new MarketplaceSetTab()),
-            Ui.Button(
+                Sends(new MarketplaceSetTab())),
+            new Button(
                 "btn:install-link",
                 "Install by Link",
-                new MarketplaceOpenLinkModal(),
-                ButtonVariant.Secondary,
-                icon: "link-2",
-                small: true),
-            Ui.IconButton("btn:refresh", Icons.RefreshCw, "Refresh catalog", new MarketplaceRefresh()));
+                Variant: ButtonVariant.Secondary,
+                Icon: "link-2").Sends(new MarketplaceOpenLinkModal()).WithSize(ControlSize.Sm),
+            new IconButton("btn:refresh", Icons.RefreshCw, "Refresh catalog").Sends(new MarketplaceRefresh()));
 
         var rootNodes = new List<Node> { header };
 
         if (s.ErrorMessage is { Length: > 0 } err)
         {
-            rootNodes.Add(Ui.Banner(
+            rootNodes.Add(new Banner(
                 "banner:error",
                 err,
-                tone: "danger",
-                title: "Marketplace notice",
-                action: Ui.Button("btn:dismiss-error", "Dismiss", new MarketplaceCancelConsent(), ButtonVariant.Secondary, small: true)));
+                Tone: "danger",
+                Title: "Marketplace notice",
+                Action: new Button("btn:dismiss-error", "Dismiss", Variant: ButtonVariant.Secondary).Sends(new MarketplaceCancelConsent()).WithSize(ControlSize.Sm)));
         }
 
         if (s.LastUninstalledId is { Length: > 0 } removed)
         {
             var removedTitle = allCards.FirstOrDefault(c => string.Equals(c.Id, removed, StringComparison.OrdinalIgnoreCase))?.Title ?? removed;
-            rootNodes.Add(Ui.Banner(
+            rootNodes.Add(new Banner(
                 "banner:undo",
                 $"Uninstalled {removedTitle}.",
-                tone: "info",
-                action: Ui.Button("btn:undo-uninstall", "Undo", new MarketplaceUndoUninstall(), ButtonVariant.Soft, small: true)));
+                Tone: "info",
+                Action: new Button("btn:undo-uninstall", "Undo", Variant: ButtonVariant.Soft).Sends(new MarketplaceUndoUninstall()).WithSize(ControlSize.Sm)));
         }
 
         if (visibleCards.Count == 0)
         {
-            rootNodes.Add(Ui.Panel(
+            rootNodes.Add(Layout.Panel(
                 "panel:no-results",
                 title: "No matching packages",
                 subtitle: "Clear your search filter or switch tabs to browse verified apps, ArtCraft studios, and official connectors.",
                 surface: SurfaceKind.Recessed,
-                children: [Ui.Button("btn:clear-search", "Clear Search", new MarketplaceSearch(""), ButtonVariant.Secondary, small: true)]));
+                children: [new Button("btn:clear-search", "Clear Search", Variant: ButtonVariant.Secondary).Sends(new MarketplaceSearch("")).WithSize(ControlSize.Sm)]));
         }
         else
         {
-            rootNodes.Add(Ui.Grid(
+            rootNodes.Add(Layout.Grid(
                 columns: 3,
                 gap: 16,
                 children: [.. visibleCards.Select(card => RenderStoreCard(card, installed))]));
@@ -242,50 +237,50 @@ internal sealed class MarketplaceScreen(
                 ? $"Install {consent.Title} Connector?"
                 : $"Install {consent.Title}?";
 
-            rootNodes.Add(Ui.ModalOverlay(
-                key: "modal:install-consent",
-                title: modalTitle,
-                content: RenderConsentSheet(consent),
-                width: 540,
-                onClose: ScreenCommands.Sends(new MarketplaceCancelConsent())));
+            rootNodes.Add(new ModalOverlay(
+                Key: "modal:install-consent",
+                Title: modalTitle,
+                Content: RenderConsentSheet(consent),
+                Width: 540,
+                OnClose: ScreenCommands.Sends(new MarketplaceCancelConsent())));
         }
         else if (s.LinkModalOpen)
         {
-            rootNodes.Add(Ui.ModalOverlay(
-                key: "modal:install-link",
-                title: "Install Package by Link",
-                content: RenderInstallLinkSheet(s),
-                width: 500,
-                onClose: ScreenCommands.Sends(new MarketplaceCloseLinkModal())));
+            rootNodes.Add(new ModalOverlay(
+                Key: "modal:install-link",
+                Title: "Install Package by Link",
+                Content: RenderInstallLinkSheet(s),
+                Width: 500,
+                OnClose: ScreenCommands.Sends(new MarketplaceCloseLinkModal())));
         }
 
-        return new View("Marketplace", Ui.VStack(Space.Lg, [.. rootNodes]));
+        return new View("Marketplace", Layout.VStack(Space.Lg, [.. rootNodes]));
     }
 
     private static Node RenderStoreCard(MarketplaceStoreCard card, HashSet<string> installed)
     {
         var isInstalled = card.IsBuiltIn || installed.Contains(card.Id);
-        return Ui.Panel(
+        return Layout.Panel(
             key: $"card:{card.Id}",
             surface: SurfaceKind.Elevated,
             padding: 16,
             children:
             [
-                Ui.HStack(
+                Layout.HStack(
                     Space.Sm,
-                    Ui.BrandIcon($"brand:{card.Id}", card.BrandAsset, size: 36, isAppTile: card.IsAppTile),
-                    Ui.Heading(card.Title, 3, $"{card.PublisherLabel} · v{card.Version}")),
-                Ui.Text(card.Summary, tone: "muted"),
-                Ui.HStack(
+                    new BrandIcon($"brand:{card.Id}", card.BrandAsset, Size: 36, IsAppTile: card.IsAppTile),
+                    new Heading(card.Title, 3, $"{card.PublisherLabel} · v{card.Version}")),
+                new Text(card.Summary) { Tone = "muted" },
+                Layout.HStack(
                     Space.Sm,
                     isInstalled
-                        ? Ui.StatusPill(StatusKind.Done, card.IsBuiltIn ? "Built-in" : "Installed")
-                        : Ui.Badge("SignedOfficial", tone: "accent", icon: "shield-check"),
+                        ? new StatusPill(StatusKind.Done, card.IsBuiltIn ? "Built-in" : "Installed")
+                        : new Badge("SignedOfficial", Tone: "accent", Icon: "shield-check"),
                     isInstalled
-                        ? Ui.Button($"btn:open:{card.Id}", "Open", new Intent(IntentKind.OpenWindow, card.OpenTarget), ButtonVariant.Secondary, small: true)
-                        : Ui.Button($"btn:install:{card.Id}", "Install", new MarketplaceRequestInstall(card.Id), ButtonVariant.Primary, small: true),
+                        ? new Button($"btn:open:{card.Id}", "Open", Intent: new Intent(IntentKind.OpenWindow, card.OpenTarget), Variant: ButtonVariant.Secondary).WithSize(ControlSize.Sm)
+                        : new Button($"btn:install:{card.Id}", "Install", Variant: ButtonVariant.Primary).Sends(new MarketplaceRequestInstall(card.Id)).WithSize(ControlSize.Sm),
                     !card.IsBuiltIn && isInstalled
-                        ? Ui.Button($"btn:uninstall:{card.Id}", "Uninstall", new MarketplaceConfirmUninstall(card.Id), ButtonVariant.Ghost, small: true)
+                        ? new Button($"btn:uninstall:{card.Id}", "Uninstall", Variant: ButtonVariant.Ghost).Sends(new MarketplaceConfirmUninstall(card.Id)).WithSize(ControlSize.Sm)
                         : null),
             ]);
     }
@@ -294,55 +289,54 @@ internal sealed class MarketplaceScreen(
     {
         var nodes = new List<Node>
         {
-            Ui.HStack(
+            Layout.HStack(
                 Space.Sm,
-                Ui.BrandIcon($"consent-brand:{consent.Id}", consent.BrandAsset, size: 32, isAppTile: consent.IsAppTile),
-                Ui.Text($"{consent.PublisherLabel} · v{consent.Version} · SignedOfficial", tone: "muted")),
+                new BrandIcon($"consent-brand:{consent.Id}", consent.BrandAsset, Size: 32, IsAppTile: consent.IsAppTile),
+                new Text($"{consent.PublisherLabel} · v{consent.Version} · SignedOfficial") { Tone = "muted" }),
         };
 
         for (var i = 0; i < consent.Permissions.Length; i++)
         {
-            nodes.Add(Ui.Panel(
+            nodes.Add(Layout.Panel(
                 key: $"perm:{consent.Id}:{i}",
                 surface: SurfaceKind.Recessed,
                 padding: 12,
-                children: [Ui.Text(consent.Permissions[i])]));
+                children: [new Text(consent.Permissions[i])]));
         }
 
-        nodes.Add(Ui.HStack(
+        nodes.Add(Layout.HStack(
             Space.Sm,
-            Ui.Button("btn:cancel-consent", "Cancel", new MarketplaceCancelConsent(), ButtonVariant.Secondary),
-            Ui.Button("btn:confirm-install", "Install & Allow", new MarketplaceConfirmInstall(consent.Id), ButtonVariant.Primary, icon: Icons.Check)));
+            new Button("btn:cancel-consent", "Cancel", Variant: ButtonVariant.Secondary).Sends(new MarketplaceCancelConsent()),
+            new Button("btn:confirm-install", "Install & Allow", Variant: ButtonVariant.Primary, Icon: Icons.Check).Sends(new MarketplaceConfirmInstall(consent.Id))));
 
-        return Ui.VStack(Space.Md, [.. nodes]);
+        return Layout.VStack(Space.Md, [.. nodes]);
     }
 
     private static Node RenderInstallLinkSheet(MarketplaceScreenState s)
     {
         var nodes = new List<Node>
         {
-            Ui.Text("Paste a signed https:// or intochat:// package URL. IntoChat scans every bundle before asking for permission consent.", tone: "muted"),
-            Ui.TextBox(
+            new Text("Paste a signed https:// or intochat:// package URL. IntoChat scans every bundle before asking for permission consent.") { Tone = "muted" },
+            new TextBox(
                 "textbox:install-link-url",
                 "Package URL",
-                new MarketplaceLinkInput(),
-                kind: TextBoxKind.Text,
-                value: s.LinkUrlInput,
-                placeholder: "https://packages.intochat.os/publisher/package.intochatskill",
-                liveChange: true),
+                Kind: TextBoxKind.Text,
+                Value: s.LinkUrlInput,
+                Placeholder: "https://packages.intochat.os/publisher/package.intochatskill",
+                LiveChange: true).Sends(new MarketplaceLinkInput()),
         };
 
         if (s.LinkModalError is { Length: > 0 } err)
         {
-            nodes.Add(Ui.Badge(err, tone: "danger", icon: Icons.TriangleAlert));
+            nodes.Add(new Badge(err, Tone: "danger", Icon: Icons.TriangleAlert));
         }
 
-        nodes.Add(Ui.HStack(
+        nodes.Add(Layout.HStack(
             Space.Sm,
-            Ui.Button("btn:cancel-install-link", "Cancel", new MarketplaceCloseLinkModal(), ButtonVariant.Secondary),
-            Ui.Button("btn:submit-install-link", "Scan & Continue", new MarketplaceSubmitLink(s.LinkUrlInput), ButtonVariant.Primary, icon: "shield-check")));
+            new Button("btn:cancel-install-link", "Cancel", Variant: ButtonVariant.Secondary).Sends(new MarketplaceCloseLinkModal()),
+            new Button("btn:submit-install-link", "Scan & Continue", Variant: ButtonVariant.Primary, Icon: "shield-check").Sends(new MarketplaceSubmitLink(s.LinkUrlInput))));
 
-        return Ui.VStack(Space.Md, [.. nodes]);
+        return Layout.VStack(Space.Md, [.. nodes]);
     }
 
     private async Task HydrateCatalogAsync(CancellationToken ct)

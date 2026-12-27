@@ -3,8 +3,8 @@ using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Testing;
-using IntoChat.Sdk.UI.Host.Protocol.Viewport;
-using IntoChat.Sdk.UI.Host.Protocol.Workspace;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Contracts;
 using Reqnroll;
 using Xunit;
 

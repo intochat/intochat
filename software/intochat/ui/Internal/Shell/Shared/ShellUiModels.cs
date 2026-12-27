@@ -1,7 +1,7 @@
-using IntoChat.Sdk.UI.Protocol;
+using IntoChat.Sdk.UI;
+using IntoChat.Software.UI.Contracts;
 using System.Text.Json.Serialization;
-using IntoChat.Sdk.UI.Host.Protocol.Compute;
-using IntoChat.Sdk.UI.Host.Protocol.Workspace;
+using IntoChat.Software.UI.Contracts;
 
 namespace IntoChat.Software.UI.Internal.Shell.Shared;
 

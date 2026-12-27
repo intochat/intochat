@@ -1,4 +1,4 @@
-using IntoChat.Invocation;
+﻿using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Sandbox.Apps;
@@ -55,7 +55,6 @@ public sealed class MemorySoftware : ISoftware<MemoryOptions, MemoryOptionsValid
         RuntimeProtocol.Register(BrainMemoryScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(BrainMemoryScreen), static () => BrainMemoryScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(BrainMemoryScreen));
-        services.AddScreen<BrainMemoryScreen>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, MemorySettingsContributor>());
     }
 }

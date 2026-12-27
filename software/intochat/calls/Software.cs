@@ -1,4 +1,4 @@
-using IntoChat.Invocation;
+﻿using IntoChat.Invocation;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Agents.Tools;
@@ -77,7 +77,6 @@ public sealed class CallsSoftware : ISoftware
         RuntimeProtocol.Register(CallsScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(CallsScreen), static () => CallsScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(CallsScreen));
-        services.AddScreen<CallsScreen>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, CallsSettingsContributor>());
     }
 

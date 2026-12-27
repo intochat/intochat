@@ -1,4 +1,4 @@
-using IntoChat.Software.Notes.Contracts;
+﻿using IntoChat.Software.Notes.Contracts;
 using IntoChat.Capabilities;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
@@ -50,7 +50,6 @@ public sealed class NotesSoftware : ISoftware<NotesOptions, NotesOptionsValidato
         RuntimeProtocol.Register(NotesScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(NotesScreen), static () => NotesScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(NotesScreen));
-        services.AddScreen<NotesScreen>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, NotesSettingsContributor>());
     }
 }

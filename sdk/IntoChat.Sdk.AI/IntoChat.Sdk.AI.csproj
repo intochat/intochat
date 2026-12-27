@@ -18,6 +18,7 @@
     <ProjectReference Include="../IntoChat.Sdk.Tools/IntoChat.Sdk.Tools.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat.Sdk.Memory/IntoChat.Sdk.Memory.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat.Sdk.Connectors/IntoChat.Sdk.Connectors.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../IntoChat.Sdk.Orleans/IntoChat.Sdk.Orleans.csproj" PrivateAssets="none" />
     <ProjectReference Include="../IntoChat.Sdk.UI/IntoChat.Sdk.UI.csproj" PrivateAssets="none" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />

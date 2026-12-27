@@ -1,4 +1,4 @@
-using IntoChat.Invocation;
+﻿using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Software.UI.Internal.Shell;
@@ -13,8 +13,8 @@ using IntoChat.Software;
 using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Tools;
-using IntoChat.Sdk.UI.Host.Protocol.Viewport;
-using IntoChat.Sdk.UI.Views;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Sdk.UI.Screens;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

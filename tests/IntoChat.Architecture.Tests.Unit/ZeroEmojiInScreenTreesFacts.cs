@@ -1,8 +1,7 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host.Views;
 
 namespace IntoChat.Architecture.Tests.Unit;
 

@@ -1,4 +1,4 @@
-using IntoChat.Invocation;
+﻿using IntoChat.Invocation;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Agents.Tools;
@@ -51,7 +51,6 @@ public sealed class GallerySoftware : ISoftware<GalleryOptions, GalleryOptionsVa
         RuntimeProtocol.Register(GalleryScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(GalleryScreen), static () => GalleryScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(GalleryScreen));
-        services.AddScreen<GalleryScreen>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, GallerySettingsContributor>());
     }
 }
