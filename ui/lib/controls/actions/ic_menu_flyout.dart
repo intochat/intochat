@@ -61,7 +61,9 @@ final class _IcMenuFlyoutState extends State<IcMenuFlyout> {
       child: Container(
         padding: EdgeInsets.all(t.space.p4),
         decoration: BoxDecoration(
-          color: t.colors.surface,
+          color: t.brightness == Brightness.dark
+              ? t.colors.surfaceElevated
+              : t.colors.surface,
           borderRadius: BorderRadius.circular(t.radii.card),
           border: Border.all(color: t.colors.border),
           boxShadow: t.elevation.xl,
@@ -175,8 +177,9 @@ final class _IcMenuRow extends StatelessWidget {
         enabled: enabled,
         onPressed: enabled ? onTap : null,
         builder: (_, state, _) {
-          final bg = (state.isHovered || submenuOpen) && enabled
-              ? t.colors.recessed
+          final active = (state.isHovered || submenuOpen) && enabled;
+          final bg = active
+              ? t.colors.overlayHover
               : const Color(0x00000000);
           return AnimatedContainer(
             duration: t.motion.micro,
@@ -198,14 +201,21 @@ final class _IcMenuRow extends StatelessWidget {
                     item.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: t.type.controlLabel.copyWith(color: fg),
+                    style: t.type.controlLabel.copyWith(
+                      color: fg,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                    ),
                   ),
                 ),
                 if (item.shortcut != null && item.shortcut!.isNotEmpty)
                   Text(
                     item.shortcut!,
                     style: t.type.keyCap.copyWith(
-                      color: enabled ? t.colors.inkMuted : t.colors.inkSubtle,
+                      color: !enabled
+                          ? t.colors.inkSubtle
+                          : item.danger
+                          ? t.colors.fault
+                          : t.colors.inkMuted,
                     ),
                   ),
                 if (item.submenu.isNotEmpty)

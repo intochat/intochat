@@ -55,6 +55,16 @@ final class IcPalette {
     required this.focusRingInner,
     required this.focusRingOuter,
     required this.scrim,
+    this.vellum = IcSemantic.surfaceVellum,
+    this.vellumSidebar = IcSemantic.surfaceVellumSidebar,
+    this.vellumPill = IcSemantic.surfaceVellumPill,
+    this.borderSpecular = IcSemantic.borderSpecular,
+    this.borderSpecular2 = IcSemantic.borderSpecular2,
+    this.overlayHover = IcSemantic.overlayHover,
+    this.overlaySelected = IcSemantic.overlaySelected,
+    this.destructiveBtn = IcSemantic.statusDestructiveBtn,
+    this.windowFocusHalo = IcSemantic.windowFocusHalo,
+    this.contrastWell = IcFoundation.contrastWellLight,
   });
 
   final Color canvas;
@@ -85,6 +95,16 @@ final class IcPalette {
   final Color focusRingInner;
   final Color focusRingOuter;
   final Color scrim;
+  final Color vellum;
+  final Color vellumSidebar;
+  final Color vellumPill;
+  final Color borderSpecular;
+  final Color borderSpecular2;
+  final Color overlayHover;
+  final Color overlaySelected;
+  final Color destructiveBtn;
+  final Color windowFocusHalo;
+  final Color contrastWell;
 
   Color get surfaceSubtle => recessed;
 
@@ -117,6 +137,15 @@ final class IcPalette {
     focusRingInner: IcSemantic.focusRingInner,
     focusRingOuter: IcSemantic.focusRingOuter,
     scrim: IcSemantic.scrim,
+    vellum: IcSemantic.surfaceVellum,
+    vellumSidebar: IcSemantic.surfaceVellumSidebar,
+    vellumPill: IcSemantic.surfaceVellumPill,
+    borderSpecular: IcSemantic.borderSpecular,
+    borderSpecular2: IcSemantic.borderSpecular2,
+    overlayHover: IcSemantic.overlayHover,
+    overlaySelected: IcSemantic.overlaySelected,
+    destructiveBtn: IcSemantic.statusDestructiveBtn,
+    windowFocusHalo: IcSemantic.windowFocusHalo,
   );
 
   static const obsidianInk = IcPalette(
@@ -148,6 +177,15 @@ final class IcPalette {
     focusRingInner: IcSemanticWarmInkDark.focusRingInner,
     focusRingOuter: IcSemanticWarmInkDark.focusRingOuter,
     scrim: IcSemanticWarmInkDark.scrim,
+    vellum: IcSemanticWarmInkDark.surfaceVellum,
+    vellumSidebar: IcSemanticWarmInkDark.surfaceVellumSidebar,
+    vellumPill: IcSemanticWarmInkDark.surfaceVellumPill,
+    borderSpecular: IcSemanticWarmInkDark.borderSpecular,
+    borderSpecular2: IcSemanticWarmInkDark.borderSpecular2,
+    overlayHover: IcSemanticWarmInkDark.overlayHover,
+    overlaySelected: IcSemanticWarmInkDark.overlaySelected,
+    destructiveBtn: IcSemanticWarmInkDark.statusDestructiveBtn,
+    windowFocusHalo: IcSemanticWarmInkDark.windowFocusHalo,
   );
 
   static IcPalette forPreset(String preset, Brightness brightness) {
@@ -190,7 +228,7 @@ final class IcPalette {
       'red' || 'danger' || 'rose' => fault,
       'purple' || 'amethyst' || 'indigo' => IcSemanticAmethystLight.accentPrimary,
       'cyan' || 'teal' => IcSemanticNordicSlateDark.accentPrimary,
-      'pink' => const Color(0xFFEC4899),
+      'pink' => IcFoundation.accentPink,
       'neutral' || 'muted' => inkMuted,
       _ => accent,
     };
@@ -204,48 +242,65 @@ final class IcPalette {
   }) {
     final base = switch (tone) {
       IcButtonTone.primary => IcButtonSurface(
-        fill: hovered ? accentHover : accent,
+        fill: pressed
+            ? Color.lerp(accentHover, const Color(0xFF000000), 0.16)!
+            : hovered
+            ? accentHover
+            : accent,
         ink: onAccent,
       ),
       IcButtonTone.secondary => IcButtonSurface(
-        fill: hovered ? recessed : surface,
+        fill: pressed
+            ? overlaySelected
+            : hovered
+            ? recessed
+            : surface,
         ink: ink,
-        border: hovered ? borderStrong : border,
+        border: hovered || pressed ? borderStrong : border,
       ),
       IcButtonTone.soft => IcButtonSurface(
-        fill: accentSoft,
+        fill: pressed ? accent.withValues(alpha: 0.22) : accentSoft,
         ink: accent,
         border: hovered ? accent.withValues(alpha: 0.35) : null,
       ),
       IcButtonTone.ghost => IcButtonSurface(
-        fill: hovered ? recessed : const Color(0x00000000),
-        ink: hovered ? ink : inkMuted,
+        fill: pressed
+            ? overlaySelected
+            : hovered
+            ? overlayHover
+            : const Color(0x00000000),
+        ink: hovered || pressed ? ink : inkMuted,
       ),
       IcButtonTone.danger => IcButtonSurface(
-        fill: hovered ? faultSoft : surface,
+        fill: pressed
+            ? fault.withValues(alpha: 0.18)
+            : hovered
+            ? faultSoft
+            : surface,
         ink: fault,
         border: fault.withValues(alpha: 0.35),
       ),
-      IcButtonTone.dangerPrimary => IcButtonSurface(fill: fault, ink: onAccent),
+      IcButtonTone.dangerPrimary => IcButtonSurface(
+        fill: pressed
+            ? Color.lerp(destructiveBtn, const Color(0xFF000000), 0.22)!
+            : hovered
+            ? Color.lerp(destructiveBtn, const Color(0xFF000000), 0.10)!
+            : destructiveBtn,
+        ink: onAccent,
+      ),
       IcButtonTone.link => IcButtonSurface(
         fill: const Color(0x00000000),
-        ink: hovered ? accentHover : accent,
+        ink: hovered || pressed ? accentHover : accent,
       ),
     };
     if (!enabled) {
       return IcButtonSurface(
-        fill: base.fill.withValues(alpha: 0.5),
+        fill: base.fill.withValues(alpha: 0.42),
         ink: inkSubtle,
         border: base.border?.withValues(alpha: 0.45),
       );
     }
-    return pressed
-        ? IcButtonSurface(
-            fill: base.fill.withValues(alpha: 0.9),
-            ink: base.ink,
-            border: base.border,
-          )
-        : base;
+    return base;
   }
 
   (Color bg, Color fg, Color border) toneColors(IcStatusTone tone) =>

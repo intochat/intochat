@@ -1,3 +1,4 @@
+import 'package:intochat_os_flutter_shell/controls/display/ic_key_cap.dart';
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
@@ -6,7 +7,6 @@ import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/layout/ic_setting_row.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';

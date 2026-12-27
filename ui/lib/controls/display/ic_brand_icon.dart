@@ -56,7 +56,7 @@ final class IcBrandIcon extends StatelessWidget {
         height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: const Color(0xFFFFFFFF),
+          color: t.colors.contrastWell,
           borderRadius: BorderRadius.circular(size * 0.22),
         ),
         child: inner,

@@ -18,6 +18,7 @@ final class IcThemeData {
     this.density = IcDensityMode.comfortable,
     this.densityTokens = IcDensityTokens.comfortable,
     this.elevation = IcElevation.standard,
+    this.blur = IcBlur.standard,
   });
 
   final Brightness brightness;
@@ -29,6 +30,7 @@ final class IcThemeData {
   final IcDensityMode density;
   final IcDensityTokens densityTokens;
   final IcElevation elevation;
+  final IcBlur blur;
 
   List<BoxShadow> get focusRing => IcFocusRing.forColors(
     inner: colors.focusRingInner,
@@ -160,6 +162,8 @@ final class IcThemeController extends ChangeNotifier {
       motion: _reducedMotion ? IcMotion.reduced : IcMotion.standard,
       density: _density,
       densityTokens: IcDensityTokens.forMode(_density),
+      elevation: IcElevation.forBrightness(brightness),
+      blur: IcBlur.standard,
     );
   }
 }

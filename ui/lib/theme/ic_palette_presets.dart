@@ -32,6 +32,15 @@ abstract final class IcPalettePresets {
     focusRingInner: IcSemanticNordicSlateDark.focusRingInner,
     focusRingOuter: IcSemanticNordicSlateDark.focusRingOuter,
     scrim: IcSemanticNordicSlateDark.scrim,
+    vellum: IcSemanticNordicSlateDark.surfaceVellum,
+    vellumSidebar: IcSemanticNordicSlateDark.surfaceVellumSidebar,
+    vellumPill: IcSemanticNordicSlateDark.surfaceVellumPill,
+    borderSpecular: IcSemanticNordicSlateDark.borderSpecular,
+    borderSpecular2: IcSemanticNordicSlateDark.borderSpecular2,
+    overlayHover: IcSemanticNordicSlateDark.overlayHover,
+    overlaySelected: IcSemanticNordicSlateDark.overlaySelected,
+    destructiveBtn: IcSemanticNordicSlateDark.statusDestructiveBtn,
+    windowFocusHalo: IcSemanticNordicSlateDark.windowFocusHalo,
   );
 
   static const nordicSlateLight = IcPalette(
@@ -63,6 +72,15 @@ abstract final class IcPalettePresets {
     focusRingInner: IcSemanticNordicSlateLight.focusRingInner,
     focusRingOuter: IcSemanticNordicSlateLight.focusRingOuter,
     scrim: IcSemanticNordicSlateLight.scrim,
+    vellum: IcSemanticNordicSlateLight.surfaceVellum,
+    vellumSidebar: IcSemanticNordicSlateLight.surfaceVellumSidebar,
+    vellumPill: IcSemanticNordicSlateLight.surfaceVellumPill,
+    borderSpecular: IcSemanticNordicSlateLight.borderSpecular,
+    borderSpecular2: IcSemanticNordicSlateLight.borderSpecular2,
+    overlayHover: IcSemanticNordicSlateLight.overlayHover,
+    overlaySelected: IcSemanticNordicSlateLight.overlaySelected,
+    destructiveBtn: IcSemanticNordicSlateLight.statusDestructiveBtn,
+    windowFocusHalo: IcSemanticNordicSlateLight.windowFocusHalo,
   );
 
   static const forestMossDark = IcPalette(
@@ -94,6 +112,15 @@ abstract final class IcPalettePresets {
     focusRingInner: IcSemanticForestMossDark.focusRingInner,
     focusRingOuter: IcSemanticForestMossDark.focusRingOuter,
     scrim: IcSemanticForestMossDark.scrim,
+    vellum: IcSemanticForestMossDark.surfaceVellum,
+    vellumSidebar: IcSemanticForestMossDark.surfaceVellumSidebar,
+    vellumPill: IcSemanticForestMossDark.surfaceVellumPill,
+    borderSpecular: IcSemanticForestMossDark.borderSpecular,
+    borderSpecular2: IcSemanticForestMossDark.borderSpecular2,
+    overlayHover: IcSemanticForestMossDark.overlayHover,
+    overlaySelected: IcSemanticForestMossDark.overlaySelected,
+    destructiveBtn: IcSemanticForestMossDark.statusDestructiveBtn,
+    windowFocusHalo: IcSemanticForestMossDark.windowFocusHalo,
   );
 
   static const forestMossLight = IcPalette(
@@ -125,6 +152,15 @@ abstract final class IcPalettePresets {
     focusRingInner: IcSemanticForestMossLight.focusRingInner,
     focusRingOuter: IcSemanticForestMossLight.focusRingOuter,
     scrim: IcSemanticForestMossLight.scrim,
+    vellum: IcSemanticForestMossLight.surfaceVellum,
+    vellumSidebar: IcSemanticForestMossLight.surfaceVellumSidebar,
+    vellumPill: IcSemanticForestMossLight.surfaceVellumPill,
+    borderSpecular: IcSemanticForestMossLight.borderSpecular,
+    borderSpecular2: IcSemanticForestMossLight.borderSpecular2,
+    overlayHover: IcSemanticForestMossLight.overlayHover,
+    overlaySelected: IcSemanticForestMossLight.overlaySelected,
+    destructiveBtn: IcSemanticForestMossLight.statusDestructiveBtn,
+    windowFocusHalo: IcSemanticForestMossLight.windowFocusHalo,
   );
 
   static const terracottaLight = IcPalette(
@@ -156,6 +192,15 @@ abstract final class IcPalettePresets {
     focusRingInner: IcSemanticTerracottaLight.focusRingInner,
     focusRingOuter: IcSemanticTerracottaLight.focusRingOuter,
     scrim: IcSemanticTerracottaLight.scrim,
+    vellum: IcSemanticTerracottaLight.surfaceVellum,
+    vellumSidebar: IcSemanticTerracottaLight.surfaceVellumSidebar,
+    vellumPill: IcSemanticTerracottaLight.surfaceVellumPill,
+    borderSpecular: IcSemanticTerracottaLight.borderSpecular,
+    borderSpecular2: IcSemanticTerracottaLight.borderSpecular2,
+    overlayHover: IcSemanticTerracottaLight.overlayHover,
+    overlaySelected: IcSemanticTerracottaLight.overlaySelected,
+    destructiveBtn: IcSemanticTerracottaLight.statusDestructiveBtn,
+    windowFocusHalo: IcSemanticTerracottaLight.windowFocusHalo,
   );
 
   static const terracottaDark = IcPalette(
@@ -187,6 +232,15 @@ abstract final class IcPalettePresets {
     focusRingInner: IcSemanticTerracottaDark.focusRingInner,
     focusRingOuter: IcSemanticTerracottaDark.focusRingOuter,
     scrim: IcSemanticTerracottaDark.scrim,
+    vellum: IcSemanticTerracottaDark.surfaceVellum,
+    vellumSidebar: IcSemanticTerracottaDark.surfaceVellumSidebar,
+    vellumPill: IcSemanticTerracottaDark.surfaceVellumPill,
+    borderSpecular: IcSemanticTerracottaDark.borderSpecular,
+    borderSpecular2: IcSemanticTerracottaDark.borderSpecular2,
+    overlayHover: IcSemanticTerracottaDark.overlayHover,
+    overlaySelected: IcSemanticTerracottaDark.overlaySelected,
+    destructiveBtn: IcSemanticTerracottaDark.statusDestructiveBtn,
+    windowFocusHalo: IcSemanticTerracottaDark.windowFocusHalo,
   );
 
   static const amethystDark = IcPalette(
@@ -218,6 +272,15 @@ abstract final class IcPalettePresets {
     focusRingInner: IcSemanticAmethystDark.focusRingInner,
     focusRingOuter: IcSemanticAmethystDark.focusRingOuter,
     scrim: IcSemanticAmethystDark.scrim,
+    vellum: IcSemanticAmethystDark.surfaceVellum,
+    vellumSidebar: IcSemanticAmethystDark.surfaceVellumSidebar,
+    vellumPill: IcSemanticAmethystDark.surfaceVellumPill,
+    borderSpecular: IcSemanticAmethystDark.borderSpecular,
+    borderSpecular2: IcSemanticAmethystDark.borderSpecular2,
+    overlayHover: IcSemanticAmethystDark.overlayHover,
+    overlaySelected: IcSemanticAmethystDark.overlaySelected,
+    destructiveBtn: IcSemanticAmethystDark.statusDestructiveBtn,
+    windowFocusHalo: IcSemanticAmethystDark.windowFocusHalo,
   );
 
   static const amethystLight = IcPalette(
@@ -249,6 +312,15 @@ abstract final class IcPalettePresets {
     focusRingInner: IcSemanticAmethystLight.focusRingInner,
     focusRingOuter: IcSemanticAmethystLight.focusRingOuter,
     scrim: IcSemanticAmethystLight.scrim,
+    vellum: IcSemanticAmethystLight.surfaceVellum,
+    vellumSidebar: IcSemanticAmethystLight.surfaceVellumSidebar,
+    vellumPill: IcSemanticAmethystLight.surfaceVellumPill,
+    borderSpecular: IcSemanticAmethystLight.borderSpecular,
+    borderSpecular2: IcSemanticAmethystLight.borderSpecular2,
+    overlayHover: IcSemanticAmethystLight.overlayHover,
+    overlaySelected: IcSemanticAmethystLight.overlaySelected,
+    destructiveBtn: IcSemanticAmethystLight.statusDestructiveBtn,
+    windowFocusHalo: IcSemanticAmethystLight.windowFocusHalo,
   );
 
   static const monochromeLight = IcPalette(
@@ -280,6 +352,15 @@ abstract final class IcPalettePresets {
     focusRingInner: IcSemanticMonochromeLight.focusRingInner,
     focusRingOuter: IcSemanticMonochromeLight.focusRingOuter,
     scrim: IcSemanticMonochromeLight.scrim,
+    vellum: IcSemanticMonochromeLight.surfaceVellum,
+    vellumSidebar: IcSemanticMonochromeLight.surfaceVellumSidebar,
+    vellumPill: IcSemanticMonochromeLight.surfaceVellumPill,
+    borderSpecular: IcSemanticMonochromeLight.borderSpecular,
+    borderSpecular2: IcSemanticMonochromeLight.borderSpecular2,
+    overlayHover: IcSemanticMonochromeLight.overlayHover,
+    overlaySelected: IcSemanticMonochromeLight.overlaySelected,
+    destructiveBtn: IcSemanticMonochromeLight.statusDestructiveBtn,
+    windowFocusHalo: IcSemanticMonochromeLight.windowFocusHalo,
   );
 
   static const monochromeDark = IcPalette(
@@ -311,5 +392,14 @@ abstract final class IcPalettePresets {
     focusRingInner: IcSemanticMonochromeDark.focusRingInner,
     focusRingOuter: IcSemanticMonochromeDark.focusRingOuter,
     scrim: IcSemanticMonochromeDark.scrim,
+    vellum: IcSemanticMonochromeDark.surfaceVellum,
+    vellumSidebar: IcSemanticMonochromeDark.surfaceVellumSidebar,
+    vellumPill: IcSemanticMonochromeDark.surfaceVellumPill,
+    borderSpecular: IcSemanticMonochromeDark.borderSpecular,
+    borderSpecular2: IcSemanticMonochromeDark.borderSpecular2,
+    overlayHover: IcSemanticMonochromeDark.overlayHover,
+    overlaySelected: IcSemanticMonochromeDark.overlaySelected,
+    destructiveBtn: IcSemanticMonochromeDark.statusDestructiveBtn,
+    windowFocusHalo: IcSemanticMonochromeDark.windowFocusHalo,
   );
 }

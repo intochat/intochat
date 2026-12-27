@@ -370,15 +370,13 @@ final class IcCommandBar extends StatelessWidget {
     final t = IcTheme.of(context);
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: t.space.p12,
-        vertical: t.space.p6,
+        horizontal: t.space.p10,
+        vertical: t.space.p4,
       ),
       decoration: BoxDecoration(
         color: t.colors.recessed,
-        border: Border(
-          top: BorderSide(color: t.colors.border),
-          bottom: BorderSide(color: t.colors.border),
-        ),
+        borderRadius: BorderRadius.circular(t.radii.button),
+        border: Border.all(color: t.colors.border),
       ),
       child: Row(
         spacing: t.space.p8,

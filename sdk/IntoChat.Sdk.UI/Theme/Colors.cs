@@ -6,6 +6,7 @@ public static class SurfaceKind
     public const string Elevated = "elevated";
     public const string Recessed = "recessed";
     public const string Subtle = "subtle";
+    public const string Vellum = "vellum";
 }
 
 public enum StatusKind
