@@ -1,10 +1,16 @@
+using IntoChat.Sdk.AI;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
+using IntoChat.Sdk.Secrets;
+using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Kit;
 using IntoChat.Sdk.UI.Nodes;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
+using IntoChat.Software.Settings.Internal.Panes;
+using IntoChat.Telemetry;
+using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Runtime;
 
@@ -12,80 +18,401 @@ namespace IntoChat.Software.Settings.Internal;
 
 [GenerateSerializer, Alias("settings.shell-state")]
 internal sealed record SettingsShellState(
-    [property: Id(0)] string ActivePane = "general")
+    [property: Id(0)] string ActivePane = "general",
+    [property: Id(1)] string SearchQuery = "",
+    [property: Id(2)] VaultSecretSummary[]? VaultSecrets = null,
+    [property: Id(3)] string? StatusMessage = null,
+    [property: Id(4)] bool LastActionOk = true,
+    [property: Id(5)] bool NarrowedPerAppPermissions = true,
+    [property: Id(6)] bool SharedAssistantMemory = true,
+    [property: Id(7)] bool AskBeforeDestructive = true,
+    [property: Id(8)] bool ArtCraftDirectDiskSave = true,
+    [property: Id(9)] bool ArtCraftSyncTheme = true,
+    [property: Id(10)] bool ArtCraftMeshCollab = true,
+    [property: Id(11)] bool ArtCraftFileAssociations = true,
+    [property: Id(12)] bool LeaseDownloadsFolder = true,
+    [property: Id(13)] bool MountGoogleDrive = false,
+    [property: Id(14)] bool AutoTranscribeCalls = true,
+    [property: Id(15)] bool NoiseSuppression = true,
+    [property: Id(16)] bool NaturalTtsReplies = false,
+    [property: Id(17)] bool AllowRoomSafeAi = true,
+    [property: Id(18)] bool Require2FaForMesh = true,
+    [property: Id(19)] bool DesktopBanners = true,
+    [property: Id(20)] bool QuietHours = false,
+    [property: Id(21)] bool SoundEffects = false,
+    [property: Id(22)] bool HotkeyCommandCenter = true,
+    [property: Id(23)] bool HotkeyNewChat = true,
+    [property: Id(24)] bool HotkeySettings = true)
 {
-    public SettingsShellState() : this("general") { }
+    public SettingsShellState() : this("general", "", [], null, true) { }
 }
 
 [Signal("settings.select-pane")]
-public sealed record SelectSettingsPane(string Pane) : Signal;
+public sealed record SelectSettingsPane(string Pane = "general", string? Value = null) : Signal;
 
 [Signal("settings.open")]
 public sealed record SettingsOpen(string? Section = null, string? Input = null) : Signal;
+
+[Signal("settings.search")]
+public sealed record SearchSettings(string Value = "") : Signal;
+
+[Signal("settings.vault.sync")]
+public sealed record SyncVaultSecretSummarySignal(string Name, string Label, string MaskedTail, bool IsRotation = false) : Signal;
+
+[Signal("settings.vault.rotate")]
+public sealed record RotateVaultSecretSignal(string Name, string? Value = null) : Signal;
+
+[Signal("settings.vault.remove")]
+public sealed record RemoveVaultSecretSignal(string Name) : Signal;
+
+[Signal("settings.toggle-flag")]
+public sealed record ToggleSettingFlagSignal(string Flag, bool Enabled) : Signal;
+
+[Signal("settings.danger.trigger")]
+public sealed record TriggerDangerActionSignal(string Action) : Signal;
 
 [GrainType("app.settings")]
 [OwnerSurface]
 [Screen("app.settings", Title = "Settings", Icon = "sliders", Category = "System", Dock = 5)]
 internal sealed class SettingsScreen(
-    [PersistentState("settings-shell", "brain-state")] IPersistentState<SettingsShellState> state)
+    [PersistentState("settings-shell", "brain-state")] IPersistentState<SettingsShellState> state,
+    ISecretVaultPort? vault = null)
     : Screen<SettingsShellState>(state), ISettingsScreen
 {
+    private static readonly (string Id, string Label, string Icon, bool Danger)[] Sections =
+    [
+        ("general", "General", "settings", false),
+        ("appearance", "Appearance", "palette", false),
+        ("desktop", "Desktop & Mascots", "sparkles", false),
+        ("ai", "AI Models", "cpu", false),
+        ("vault", "API Keys & Vault", "key-round", false),
+        ("apps", "Apps & Access", "layout-grid", false),
+        ("connections", "Connections & MCP", "link-2", false),
+        ("artcraft", "ArtCraft Studios", "pen-tool", false),
+        ("files", "Files & Custody", "folder", false),
+        ("voice", "Voice & Transcripts", "mic", false),
+        ("people", "People & Friends", "user-plus", false),
+        ("notifications", "Notifications", "bell", false),
+        ("keyboard", "Keyboard (Ctrl + /)", "keyboard", false),
+        ("danger", "Danger Zone", "triangle-alert", true),
+    ];
+
     public static SoftwareAppPackage Bundle => SoftwareAppPackage.FromScreen<SettingsScreen>(
         "settings",
-        "2.2.0",
-        description: "System settings for General profile, AI smart routing, Connections, and Appearance.",
+        "2.4.0",
+        description: "System settings across all 14 UI v5 sections, persistent 248px searchable sidebar, and isolated PIN-Vault.",
         operations:
         [
-            new("open", "Open Settings on the requested pane (general, ai, connections, or appearance)."),
-            new("select-pane", "Switch the active Settings pane."),
+            new("open", "Open Settings on any of the 14 sections."),
+            new("select-pane", "Switch the active Settings section."),
+            new("search", "Filter Settings sidebar sections."),
         ]);
 
-    protected override View Render(SettingsShellState s) => new("Settings",
-        Ui.SplitPane(
-            ratio: 0.24,
-            leading: Ui.Panel(
-                key: "panel:nav",
-                title: "Settings",
-                surface: SurfaceKind.Recessed,
-                padding: Space.Sm,
-                child: Ui.VStack(
-                    Space.Xs,
-                    NavButton("general", "General", Icons.Sliders, s.ActivePane),
-                    NavButton("appearance", "Appearance & Themes", "palette", s.ActivePane),
-                    NavButton("companion", "Desktop & Companion", Icons.Sparkles, s.ActivePane),
-                    NavButton("ai", "AI & Vault Keys", "key", s.ActivePane),
-                    NavButton("connections", "Connections & MCP", "plug", s.ActivePane))),
-            trailing: s.ActivePane switch
-            {
-                "ai" => Child<IAiProvidersScreen>("ai"),
-                "connections" => Child<IConnectionsScreen>("connections"),
-                "appearance" => Child<IAppearanceScreen>("appearance"),
-                "companion" => Child<ICompanionSettingsScreen>("companion"),
-                _ => Child<IGeneralSettingsScreen>("general"),
-            }));
+    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    {
+        await base.OnActivateAsync(cancellationToken);
+        IntoChatTelemetry.SettingsSectionViewed.Add(1, new KeyValuePair<string, object?>("section", State.ActivePane));
+        await TryHydrateVaultSummariesAsync(cancellationToken);
+    }
 
-    private static Button NavButton(string pane, string label, string icon, string active)
-        => Ui.Button(
-            key: $"btn:nav-{pane}",
-            label: label,
-            signal: new SelectSettingsPane(pane),
-            variant: string.Equals(active, pane, StringComparison.Ordinal) ? ButtonVariant.Soft : ButtonVariant.Ghost,
-            icon: icon);
+    protected override View Render(SettingsShellState s)
+    {
+        var q = (s.SearchQuery ?? string.Empty).Trim();
+        var navItems = Sections
+            .Where(sec => q.Length == 0 || sec.Label.Contains(q, StringComparison.OrdinalIgnoreCase) || sec.Id.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .Select(sec => new NavItemNode(
+                Id: sec.Id,
+                Label: sec.Label,
+                Icon: sec.Icon,
+                Selected: string.Equals(s.ActivePane, sec.Id, StringComparison.OrdinalIgnoreCase),
+                Danger: sec.Danger,
+                DividerBefore: sec.Danger,
+                OnSelect: Sends(new SelectSettingsPane(sec.Id))))
+            .ToArray();
+
+        return new View("Settings",
+            Ui.NavigationView(
+                key: "nav:settings",
+                items: navItems,
+                content: RenderActiveSection(s),
+                sidebarWidth: 248,
+                searchKey: "textbox:settings-search",
+                searchValue: s.SearchQuery,
+                searchPlaceholder: "Search settings",
+                onSearch: Sends(new SearchSettings()),
+                onSelect: Sends(new SelectSettingsPane())));
+    }
+
+    private Node RenderActiveSection(SettingsShellState s)
+    {
+        var contributors = ResolveContributors();
+        return NormalizePane(s.ActivePane) switch
+        {
+            "appearance" => Child<IAppearanceScreen>("appearance"),
+            "desktop" => Child<ICompanionSettingsScreen>("desktop"),
+            "ai" => Child<IAiProvidersScreen>("ai"),
+            "vault" => SettingsVaultAndAccessPanes.RenderVault(s, contributors),
+            "apps" => SettingsVaultAndAccessPanes.RenderApps(s, contributors),
+            "connections" => Child<IConnectionsScreen>("connections"),
+            "artcraft" => SettingsVaultAndAccessPanes.RenderArtCraft(s, contributors),
+            "files" => SettingsVaultAndAccessPanes.RenderFiles(s, contributors),
+            "voice" => SettingsWorkspaceAndSystemPanes.RenderVoice(s, contributors),
+            "people" => SettingsWorkspaceAndSystemPanes.RenderPeople(s, contributors),
+            "notifications" => SettingsWorkspaceAndSystemPanes.RenderNotifications(s),
+            "keyboard" => SettingsWorkspaceAndSystemPanes.RenderKeyboard(s),
+            "danger" => SettingsWorkspaceAndSystemPanes.RenderDanger(s),
+            _ => Child<IGeneralSettingsScreen>("general"),
+        };
+    }
 
     [On]
-    public Task On(SelectSettingsPane msg)
-        => Show(State with { ActivePane = NormalizePane(msg.Pane) });
+    public async Task On(SelectSettingsPane msg)
+    {
+        var raw = !string.IsNullOrWhiteSpace(msg.Value) ? msg.Value : msg.Pane;
+        var nextPane = NormalizePane(raw);
+        IntoChatTelemetry.SettingsSectionViewed.Add(1, new KeyValuePair<string, object?>("section", nextPane));
+        await Show(State with { ActivePane = nextPane, StatusMessage = null });
+        if (nextPane == "vault")
+        {
+            await TryHydrateVaultSummariesAsync(CancellationToken.None);
+        }
+    }
 
     [On]
     public Task On(SettingsOpen msg)
-        => Show(State with { ActivePane = NormalizePane(msg.Section ?? msg.Input) });
+    {
+        var nextPane = NormalizePane(msg.Section ?? msg.Input);
+        IntoChatTelemetry.SettingsSectionViewed.Add(1, new KeyValuePair<string, object?>("section", nextPane));
+        return Show(State with { ActivePane = nextPane, StatusMessage = null });
+    }
+
+    [On]
+    public Task On(SearchSettings msg)
+        => Show(State with { SearchQuery = msg.Value ?? string.Empty });
+
+    [On]
+    public Task On(SyncVaultSecretSummarySignal msg)
+    {
+        var list = (State.VaultSecrets ?? []).ToList();
+        var idx = list.FindIndex(e => string.Equals(e.Name, msg.Name, StringComparison.OrdinalIgnoreCase));
+        if (idx >= 0)
+        {
+            var prev = list[idx];
+            list[idx] = prev with
+            {
+                Label = string.IsNullOrWhiteSpace(msg.Label) ? prev.Label : msg.Label,
+                MaskedTail = msg.MaskedTail,
+                Revision = prev.Revision + 1,
+            };
+        }
+        else
+        {
+            list.Add(new VaultSecretSummary(msg.Name, msg.Label, msg.MaskedTail, 1));
+        }
+
+        return Show(State with
+        {
+            VaultSecrets = [.. list],
+            LastActionOk = true,
+            StatusMessage = msg.IsRotation
+                ? $"Rotated {msg.Name} ({msg.MaskedTail})."
+                : $"Stored {msg.Name} ({msg.MaskedTail}) in PIN-Vault.",
+        });
+    }
+
+    [On]
+    public async Task On(RotateVaultSecretSignal msg)
+    {
+        var name = (msg.Name ?? string.Empty).Trim();
+        if (name.Length == 0) { return; }
+
+        if (string.IsNullOrWhiteSpace(msg.Value))
+        {
+            if (IsAttached)
+            {
+                var existing = (State.VaultSecrets ?? []).FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
+                try
+                {
+                    await Get<ISecureVaultWindowScreen>("default").Dispatch(
+                        Sends(new PrepareVaultPromptSignal(name, existing?.Label ?? name, IsRotation: true)));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
+            }
+
+            await Show(State with
+            {
+                LastActionOk = true,
+                StatusMessage = $"Ready to rotate {name} in isolated PIN-Vault window.",
+            });
+            return;
+        }
+
+        var secret = msg.Value.Trim();
+        var label = SecureVaultWindowScreen.FormatSecretLabel(name);
+        if (vault is not null && IsAttached)
+        {
+            var res = await vault.Set(name, label, secret, CancellationToken.None);
+            if (res.Status != SecretVaultStatus.Ok)
+            {
+                await Show(State with
+                {
+                    LastActionOk = false,
+                    StatusMessage = "PIN-Vault requires direct owner presence. Assistant cannot rotate secrets.",
+                });
+                return;
+            }
+        }
+
+        var masked = SecureVaultWindowScreen.MaskSecretTail(secret);
+        IntoChatTelemetry.VaultSecretWrites.Add(1);
+        IntoChatTelemetry.VaultSecretRotations.Add(1);
+        await On(new SyncVaultSecretSummarySignal(name, label, masked, IsRotation: true));
+    }
+
+    [On]
+    public async Task On(RemoveVaultSecretSignal msg)
+    {
+        var name = (msg.Name ?? string.Empty).Trim();
+        if (name.Length == 0) { return; }
+
+        if (vault is not null && IsAttached)
+        {
+            var status = await vault.Remove(name, CancellationToken.None);
+            if (status == SecretVaultStatus.Denied)
+            {
+                await Show(State with
+                {
+                    LastActionOk = false,
+                    StatusMessage = "PIN-Vault requires direct owner presence. Assistant cannot remove secrets.",
+                });
+                return;
+            }
+
+            if (SecureVaultWindowScreen.TryMapProviderId(name, out var providerId))
+            {
+                _ = await vault.Remove($"provider.{providerId}.api_key", CancellationToken.None);
+                try
+                {
+                    await ResolveContract<IAiModels>(new NeuronId(Id.Brain, "ai.models", IAiModels.DefaultKey))
+                        .SetProviderConfiguredAsync(providerId, false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
+            }
+        }
+
+        var remaining = (State.VaultSecrets ?? [])
+            .Where(e => !string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        await Show(State with
+        {
+            VaultSecrets = remaining,
+            LastActionOk = true,
+            StatusMessage = $"Revoked {name} from PIN-Vault.",
+        });
+    }
+
+    [On]
+    public Task On(ToggleSettingFlagSignal msg)
+    {
+        var next = msg.Flag switch
+        {
+            "apps.narrowed" => State with { NarrowedPerAppPermissions = msg.Enabled },
+            "apps.shared-memory" => State with { SharedAssistantMemory = msg.Enabled },
+            "apps.ask-destructive" => State with { AskBeforeDestructive = msg.Enabled },
+            "artcraft.direct-save" => State with { ArtCraftDirectDiskSave = msg.Enabled },
+            "artcraft.sync-theme" => State with { ArtCraftSyncTheme = msg.Enabled },
+            "artcraft.mesh-collab" => State with { ArtCraftMeshCollab = msg.Enabled },
+            "artcraft.file-assoc" => State with { ArtCraftFileAssociations = msg.Enabled },
+            "files.lease-downloads" => State with { LeaseDownloadsFolder = msg.Enabled },
+            "files.mount-gdrive" => State with { MountGoogleDrive = msg.Enabled },
+            "voice.auto-transcribe" => State with { AutoTranscribeCalls = msg.Enabled },
+            "voice.noise-suppression" => State with { NoiseSuppression = msg.Enabled },
+            "voice.natural-tts" => State with { NaturalTtsReplies = msg.Enabled },
+            "people.room-safe-ai" => State with { AllowRoomSafeAi = msg.Enabled },
+            "people.require-2fa" => State with { Require2FaForMesh = msg.Enabled },
+            "notifications.banners" => State with { DesktopBanners = msg.Enabled },
+            "notifications.quiet-hours" => State with { QuietHours = msg.Enabled },
+            "notifications.sounds" => State with { SoundEffects = msg.Enabled },
+            "keyboard.command-center" => State with { HotkeyCommandCenter = msg.Enabled },
+            "keyboard.new-chat" => State with { HotkeyNewChat = msg.Enabled },
+            "keyboard.settings" => State with { HotkeySettings = msg.Enabled },
+            _ => State,
+        };
+        return Show(next with { LastActionOk = true, StatusMessage = $"Updated {msg.Flag}." });
+    }
+
+    [On]
+    public Task On(TriggerDangerActionSignal msg) => msg.Action switch
+    {
+        "export" => Show(State with { LastActionOk = true, StatusMessage = "Sovereign data archive queued for encrypted export." }),
+        "reset-cache" => Show(State with { LastActionOk = true, StatusMessage = "Local brain vector cache reset scheduled." }),
+        "delete-workspace" => Show(State with { LastActionOk = false, StatusMessage = "Workspace deletion requires owner confirmation in Danger Zone." }),
+        _ => Task.CompletedTask,
+    };
+
+    private async Task TryHydrateVaultSummariesAsync(CancellationToken ct)
+    {
+        if (vault is null || !IsAttached) { return; }
+        try
+        {
+            var items = await vault.List(ct);
+            if (items.Length == 0) { return; }
+            var merged = (State.VaultSecrets ?? []).ToDictionary(e => e.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var item in items)
+            {
+                var tail = string.IsNullOrEmpty(item.Tail) ? "••••••••" : "••••" + item.Tail;
+                if (!merged.TryGetValue(item.Name, out var existing))
+                {
+                    merged[item.Name] = new VaultSecretSummary(item.Name, string.IsNullOrWhiteSpace(item.Label) ? item.Name : item.Label, tail, 1);
+                }
+                else if (!string.Equals(existing.MaskedTail, tail, StringComparison.Ordinal))
+                {
+                    merged[item.Name] = existing with { MaskedTail = tail };
+                }
+            }
+
+            if (merged.Count != (State.VaultSecrets?.Length ?? 0)
+                || merged.Values.Any(v => (State.VaultSecrets ?? []).All(e => e.Name != v.Name || e.MaskedTail != v.MaskedTail)))
+            {
+                await Show(State with { VaultSecrets = [.. merged.Values] });
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+        }
+    }
+
+    private IReadOnlyList<SettingsSchema> ResolveContributors()
+    {
+        if (!IsAttached) { return []; }
+        try
+        {
+            return [.. Services.GetServices<ISettingsContributor>().Select(static c => c.DescribeSettings())];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = ex;
+            return [];
+        }
+    }
 
     private static string NormalizePane(string? raw) => (raw ?? string.Empty).Trim().ToLowerInvariant() switch
     {
-        "ai" or "models" or "routing" or "providers" => "ai",
-        "connections" or "connectors" or "mcp" or "vault" or "data" => "connections",
         "appearance" or "theme" or "style" => "appearance",
-        "companion" or "desktop" or "mascot" or "orb" => "companion",
+        "desktop" or "companion" or "mascot" or "orb" => "desktop",
+        "ai" or "models" or "routing" or "providers" => "ai",
+        "vault" or "secrets" or "keys" or "api-keys" => "vault",
+        "apps" or "access" or "permissions" => "apps",
+        "connections" or "connectors" or "mcp" => "connections",
+        "artcraft" or "studios" => "artcraft",
+        "files" or "custody" or "storage" => "files",
+        "voice" or "transcripts" or "audio" => "voice",
+        "people" or "friends" or "invites" => "people",
+        "notifications" or "alerts" => "notifications",
+        "keyboard" or "shortcuts" or "hotkeys" => "keyboard",
+        "danger" or "danger-zone" => "danger",
         _ => "general",
     };
 }

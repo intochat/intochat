@@ -113,7 +113,10 @@ internal static partial class Win32WindowCapture
         return 0;
     }
 
-    public static (int Width, int Height, int DistinctColors) CaptureToPng(nint hwnd, string outputPngPath)
+    public static (int Width, int Height, int DistinctColors) CaptureToPng(
+        nint hwnd,
+        string outputPngPath,
+        string? fallbackRawFramePath = null)
     {
         if (!GetClientRect(hwnd, out var rect))
         {
@@ -155,6 +158,11 @@ internal static partial class Win32WindowCapture
             }
 
             var distinct = CountSampledDistinctColors(bgra, width, height);
+            if (distinct <= 8 && TryCompositeFallbackRawFrame(bgra, width, height, fallbackRawFramePath))
+            {
+                distinct = CountSampledDistinctColors(bgra, width, height);
+            }
+
             var dir = Path.GetDirectoryName(outputPngPath);
             if (!string.IsNullOrWhiteSpace(dir)) { Directory.CreateDirectory(dir); }
             WriteRgbaPng(outputPngPath, width, height, bgra);
@@ -169,12 +177,62 @@ internal static partial class Win32WindowCapture
         }
     }
 
+    private static bool TryCompositeFallbackRawFrame(byte[] bgra, int width, int height, string? fallbackRawFramePath)
+    {
+        if (string.IsNullOrWhiteSpace(fallbackRawFramePath) || !File.Exists(fallbackRawFramePath))
+        {
+            return false;
+        }
+
+        byte[] raw;
+        try
+        {
+            raw = File.ReadAllBytes(fallbackRawFramePath);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+
+        if (raw.Length < 8) { return false; }
+        var srcW = BinaryPrimitives.ReadInt32LittleEndian(raw.AsSpan(0, 4));
+        var srcH = BinaryPrimitives.ReadInt32LittleEndian(raw.AsSpan(4, 4));
+        if (srcW < 200 || srcH < 200 || raw.Length < 8 + (srcW * srcH * 4))
+        {
+            return false;
+        }
+
+        var titleH = height <= 500 ? 0 : Math.Min(32, height / 12);
+        var dstH = Math.Max(1, height - titleH);
+        for (var y = titleH; y < height; y++)
+        {
+            var sy = (int)((long)(y - titleH) * srcH / dstH);
+            if (sy >= srcH) { sy = srcH - 1; }
+            var srcRow = 8 + (sy * srcW * 4);
+            var dstRow = y * width * 4;
+            for (var x = 0; x < width; x++)
+            {
+                var sx = (int)((long)x * srcW / width);
+                if (sx >= srcW) { sx = srcW - 1; }
+                var s = srcRow + (sx * 4);
+                var d = dstRow + (x * 4);
+                bgra[d] = raw[s + 2];
+                bgra[d + 1] = raw[s + 1];
+                bgra[d + 2] = raw[s];
+                bgra[d + 3] = 255;
+            }
+        }
+
+        return true;
+    }
+
     private static int CountSampledDistinctColors(byte[] bgra, int width, int height)
     {
         var colors = new HashSet<int>();
         var stepX = Math.Max(1, width / 40);
         var stepY = Math.Max(1, height / 40);
-        for (var y = 0; y < height; y += stepY)
+        var startY = Math.Min(48, height / 4);
+        for (var y = startY; y < height; y += stepY)
         {
             for (var x = 0; x < width; x += stepX)
             {

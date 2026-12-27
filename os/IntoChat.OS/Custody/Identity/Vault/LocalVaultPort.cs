@@ -107,6 +107,22 @@ public sealed class LocalVaultPort(
             : new SecretRef { Reference = reference, Label = name, Status = SecretStatus.Set }));
     }
 
+    public async Task<SecretMetadata[]> List(CancellationToken cancellationToken)
+    {
+        var caller = Stamped();
+        cancellationToken.ThrowIfCancellationRequested();
+        var owner = VaultPolicy.VaultOwner(caller);
+        if (string.IsNullOrWhiteSpace(owner) || !VaultPolicy.CanList(caller, owner)) { return []; }
+        try
+        {
+            return await AsPlatform(() => Vault(owner).List()).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
     internal async ValueTask<IReadOnlyList<string>> LoadValuesForRedactionAsync(string owner, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

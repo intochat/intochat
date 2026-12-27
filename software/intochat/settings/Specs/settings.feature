@@ -15,3 +15,18 @@ Feature: Settings software notifications and modular neuron screens
     And the active child pane "ai" renders "AI & Routing"
     When I dispatch routing priority "local-first" to child pane "ai"
     Then the active child pane "ai" shows routing priority "local-first"
+
+  Scenario: Navigating all 14 Settings sections preserves the 248px searchable sidebar
+    Given the settings package runtime is running
+    When the owner navigates all 14 Settings sections from "general" to "danger"
+    Then "nav:settings" remains mounted with sidebar width 248 on every section
+    And searching settings for "Vault" filters the sidebar to "API Keys & Vault"
+
+  Scenario: Adding, rotating, and removing an API key through isolated SecureWindow
+    Given the settings package runtime is running with a vault port
+    When the owner submits secret "OPENROUTER_API_KEY" with value "sk-or-v1-secret-9c4e" in "app.vault-prompt"
+    Then "OPENROUTER_API_KEY" appears masked as "••••9c4e" in Settings section "vault" with zero plaintext "sk-or-v1-secret-9c4e"
+    When the owner rotates "OPENROUTER_API_KEY" to "sk-or-v1-rotated-8f2a"
+    Then "OPENROUTER_API_KEY" appears masked as "••••8f2a" in Settings section "vault" with zero plaintext "sk-or-v1-rotated-8f2a"
+    When the owner removes "OPENROUTER_API_KEY" from Settings section "vault"
+    Then "OPENROUTER_API_KEY" is revoked from the vault port immediately

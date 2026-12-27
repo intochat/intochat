@@ -1,5 +1,7 @@
 using Vaultwarden.Software.Server.Contracts;
+using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Settings;
 using IntoChat.Secrets;
 using Vaultwarden.Software.Server.Internal;
 using Microsoft.Extensions.Configuration;
@@ -40,6 +42,9 @@ public sealed class VaultwardenSoftware : ISoftware<VaultwardenOptions, Vaultwar
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton(Descriptor);
+        services.AddSingleton<VaultwardenSettingsContributor>();
+        services.AddSingleton<ISettingsContributor>(static sp => sp.GetRequiredService<VaultwardenSettingsContributor>());
+        services.AddSingleton<IConnectorDescriptor>(static sp => sp.GetRequiredService<VaultwardenSettingsContributor>());
         services.AddSoftwareHttpClient<VaultwardenApiClient>(
             PackageId,
             EgressPolicy.Public,

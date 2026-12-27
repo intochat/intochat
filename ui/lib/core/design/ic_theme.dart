@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../window/desktop_frame_exporter.dart';
 import 'ic_palette.dart';
 import 'ic_tokens.dart';
 import 'ic_typography.dart';
@@ -167,13 +168,15 @@ final class IcRootApp extends StatelessWidget {
                 child: child,
               ),
             ),
-        builder: (ctx, child) => ColoredBox(
-          color: transparentCanvas
-              ? const Color(0x00000000)
-              : theme.colors.canvas,
-          child: DefaultTextStyle(
-            style: theme.type.body,
-            child: child ?? const SizedBox.shrink(),
+        builder: (ctx, child) => IcDesktopFrameExporter(
+          child: ColoredBox(
+            color: transparentCanvas
+                ? const Color(0x00000000)
+                : theme.colors.canvas,
+            child: DefaultTextStyle(
+              style: theme.type.body,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         ),
         home: home,

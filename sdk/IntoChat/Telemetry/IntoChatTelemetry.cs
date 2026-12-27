@@ -36,4 +36,10 @@ public static class IntoChatTelemetry
     public static readonly Counter<long> ChatMessagesSent = Meter.CreateCounter<long>("intochat.chat.messages.sent");
 
     public static readonly Counter<long> ChatCardsRendered = Meter.CreateCounter<long>("intochat.chat.cards.rendered");
+
+    public static readonly Counter<long> SettingsSectionViewed = Meter.CreateCounter<long>("intochat.settings.section_viewed");
+
+    public static readonly Counter<long> VaultSecretWrites = Meter.CreateCounter<long>("intochat.vault.secret_writes");
+
+    public static readonly Counter<long> VaultSecretRotations = Meter.CreateCounter<long>("intochat.vault.secret_rotations");
 }
