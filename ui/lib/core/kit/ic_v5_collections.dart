@@ -15,7 +15,11 @@ import 'ic_v5_cards.dart';
 
 Color _parseHexColor(String? hex, Color fallback) {
   if (hex == null || hex.isEmpty) return fallback;
-  final clean = hex.replaceFirst('#', '').trim();
+  final raw = hex.trim().toLowerCase();
+  if (!raw.startsWith('#')) {
+    return IcPalette.warmPaper.resolveAccent(raw);
+  }
+  final clean = raw.replaceFirst('#', '');
   if (clean.length == 6) {
     final v = int.tryParse('FF$clean', radix: 16);
     if (v != null) return Color(v);

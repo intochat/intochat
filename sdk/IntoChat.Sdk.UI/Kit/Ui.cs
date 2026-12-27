@@ -138,8 +138,8 @@ public static class Ui
 
     public static Heading Heading(string value, int level = 2, string? subtitle = null) => new(value, level, subtitle);
 
-    public static Text Text(string value, string tone = "neutral", bool mono = false, bool tabular = false, double? size = null)
-        => new(value) { Tone = tone, Mono = mono, Tabular = tabular, Size = size };
+    public static Text Text(string value, string tone = "neutral", bool mono = false, bool tabular = false, double? size = null, string? role = null)
+        => new(value) { Tone = tone, Mono = mono, Tabular = tabular, Size = size, Role = role };
 
     public static Markdown Markdown(string value) => new(value);
 
@@ -169,12 +169,11 @@ public static class Ui
         string? subtitle = null,
         string? icon = null,
         string? brandAsset = null,
-        string? accentHex = null,
         string? trailingBadge = null,
         string trailingTone = "neutral",
         bool selected = false,
         Command? onSelect = null)
-        => new(key, title, subtitle, icon, brandAsset, accentHex, trailingBadge, trailingTone, selected, onSelect);
+        => new(key, title, subtitle, icon, brandAsset, trailingBadge, trailingTone, selected, onSelect);
 
     public static ListItem ListItem<TSignal>(
         string key,
@@ -183,11 +182,10 @@ public static class Ui
         string? subtitle = null,
         string? icon = null,
         string? brandAsset = null,
-        string? accentHex = null,
         string? trailingBadge = null,
         string trailingTone = "neutral",
         bool selected = false) where TSignal : Signal
-        => new(key, title, subtitle, icon, brandAsset, accentHex, trailingBadge, trailingTone, selected, ScreenCommands.Sends(onSelect));
+        => new(key, title, subtitle, icon, brandAsset, trailingBadge, trailingTone, selected, ScreenCommands.Sends(onSelect));
 
     public static SettingRow SettingRow(string key, string title, Node control, string? description = null, string? icon = null)
         => new(key, title, control, description, icon);

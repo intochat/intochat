@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'figcraft_tokens.g.dart';
+import 'ic_palette_presets.dart';
 
 enum IcButtonTone {
   primary,
@@ -29,10 +30,12 @@ final class IcPalette {
     required this.canvas,
     required this.rail,
     required this.surface,
+    required this.surfaceElevated,
     required this.recessed,
     required this.border,
     required this.borderStrong,
     required this.ink,
+    required this.inkSecondary,
     required this.inkMuted,
     required this.inkSubtle,
     required this.accent,
@@ -49,16 +52,20 @@ final class IcPalette {
     required this.fault,
     required this.faultSoft,
     required this.focusRing,
+    required this.focusRingInner,
+    required this.focusRingOuter,
     required this.scrim,
   });
 
   final Color canvas;
   final Color rail;
   final Color surface;
+  final Color surfaceElevated;
   final Color recessed;
   final Color border;
   final Color borderStrong;
   final Color ink;
+  final Color inkSecondary;
   final Color inkMuted;
   final Color inkSubtle;
   final Color accent;
@@ -75,16 +82,22 @@ final class IcPalette {
   final Color fault;
   final Color faultSoft;
   final Color focusRing;
+  final Color focusRingInner;
+  final Color focusRingOuter;
   final Color scrim;
+
+  Color get surfaceSubtle => recessed;
 
   static const warmPaper = IcPalette(
     canvas: IcSemantic.surfacePage,
     rail: IcSemantic.surfaceSunk,
     surface: IcSemantic.surfaceCard,
+    surfaceElevated: IcSemantic.surfaceElevated,
     recessed: IcSemantic.surfaceSunk,
     border: IcSemantic.borderHairline,
     borderStrong: IcSemantic.borderInput,
     ink: IcSemantic.inkStrong,
+    inkSecondary: IcSemantic.inkBody,
     inkMuted: IcSemantic.inkMuted,
     inkSubtle: IcSemantic.inkSubtle,
     accent: IcSemantic.accentPrimary,
@@ -101,146 +114,85 @@ final class IcPalette {
     fault: IcSemantic.statusError,
     faultSoft: IcSemantic.statusErrorBg,
     focusRing: IcSemantic.accentRing,
-    scrim: Color(0x6617140F),
+    focusRingInner: IcSemantic.focusRingInner,
+    focusRingOuter: IcSemantic.focusRingOuter,
+    scrim: IcSemantic.scrim,
   );
 
   static const obsidianInk = IcPalette(
-    canvas: IcSemanticWarmPaperDark.surfacePage,
-    rail: IcSemanticWarmPaperDark.surfaceSunk,
-    surface: IcSemanticWarmPaperDark.surfaceCard,
-    recessed: IcSemanticWarmPaperDark.surfaceSunk,
-    border: IcSemanticWarmPaperDark.borderHairline,
-    borderStrong: IcSemanticWarmPaperDark.borderInput,
-    ink: IcSemanticWarmPaperDark.inkStrong,
-    inkMuted: IcSemanticWarmPaperDark.inkMuted,
-    inkSubtle: IcSemanticWarmPaperDark.inkSubtle,
-    accent: IcSemanticWarmPaperDark.accentPrimary,
-    accentHover: IcSemanticWarmPaperDark.accentHover,
-    accentSoft: IcSemanticWarmPaperDark.accentTint,
-    onAccent: IcSemanticWarmPaperDark.inkOnAccent,
-    bubbleMine: IcSemanticWarmPaperDark.surfaceBubbleMine,
-    onBubbleMine: IcSemanticWarmPaperDark.inkOnBubbleMine,
-    thinking: IcSemanticWarmPaperDark.statusWorking,
-    thinkingSoft: IcSemanticWarmPaperDark.statusWorkingBg,
-    signalActive: IcSemanticWarmPaperDark.accentPrimary,
-    done: IcSemanticWarmPaperDark.statusDone,
-    doneSoft: IcSemanticWarmPaperDark.statusDoneBg,
-    fault: IcSemanticWarmPaperDark.statusError,
-    faultSoft: IcSemanticWarmPaperDark.statusErrorBg,
-    focusRing: IcSemanticWarmPaperDark.accentRing,
-    scrim: Color(0x99000000),
+    canvas: IcSemanticWarmInkDark.surfacePage,
+    rail: IcSemanticWarmInkDark.surfaceSunk,
+    surface: IcSemanticWarmInkDark.surfaceCard,
+    surfaceElevated: IcSemanticWarmInkDark.surfaceElevated,
+    recessed: IcSemanticWarmInkDark.surfaceSunk,
+    border: IcSemanticWarmInkDark.borderHairline,
+    borderStrong: IcSemanticWarmInkDark.borderInput,
+    ink: IcSemanticWarmInkDark.inkStrong,
+    inkSecondary: IcSemanticWarmInkDark.inkBody,
+    inkMuted: IcSemanticWarmInkDark.inkMuted,
+    inkSubtle: IcSemanticWarmInkDark.inkSubtle,
+    accent: IcSemanticWarmInkDark.accentPrimary,
+    accentHover: IcSemanticWarmInkDark.accentHover,
+    accentSoft: IcSemanticWarmInkDark.accentTint,
+    onAccent: IcSemanticWarmInkDark.inkOnAccent,
+    bubbleMine: IcSemanticWarmInkDark.surfaceBubbleMine,
+    onBubbleMine: IcSemanticWarmInkDark.inkOnBubbleMine,
+    thinking: IcSemanticWarmInkDark.statusWorking,
+    thinkingSoft: IcSemanticWarmInkDark.statusWorkingBg,
+    signalActive: IcSemanticWarmInkDark.accentPrimary,
+    done: IcSemanticWarmInkDark.statusDone,
+    doneSoft: IcSemanticWarmInkDark.statusDoneBg,
+    fault: IcSemanticWarmInkDark.statusError,
+    faultSoft: IcSemanticWarmInkDark.statusErrorBg,
+    focusRing: IcSemanticWarmInkDark.accentRing,
+    focusRingInner: IcSemanticWarmInkDark.focusRingInner,
+    focusRingOuter: IcSemanticWarmInkDark.focusRingOuter,
+    scrim: IcSemanticWarmInkDark.scrim,
   );
 
   static IcPalette forPreset(String preset, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     return switch (preset.trim().toLowerCase()) {
-      'linear-carbon' => const IcPalette(
-        canvas: IcSemanticLinearCarbonDark.surfacePage,
-        rail: IcSemanticLinearCarbonDark.surfaceSunk,
-        surface: IcSemanticLinearCarbonDark.surfaceCard,
-        recessed: IcSemanticLinearCarbonDark.surfaceSunk,
-        border: IcSemanticLinearCarbonDark.borderHairline,
-        borderStrong: IcSemanticLinearCarbonDark.borderInput,
-        ink: IcSemanticLinearCarbonDark.inkStrong,
-        inkMuted: IcSemanticLinearCarbonDark.inkMuted,
-        inkSubtle: IcSemanticLinearCarbonDark.inkSubtle,
-        accent: IcSemanticLinearCarbonDark.accentPrimary,
-        accentHover: IcSemanticLinearCarbonDark.accentHover,
-        accentSoft: IcSemanticLinearCarbonDark.accentTint,
-        onAccent: IcSemanticLinearCarbonDark.inkOnAccent,
-        bubbleMine: IcSemanticLinearCarbonDark.surfaceBubbleMine,
-        onBubbleMine: IcSemanticLinearCarbonDark.inkOnBubbleMine,
-        thinking: IcSemanticLinearCarbonDark.statusWorking,
-        thinkingSoft: IcSemanticLinearCarbonDark.statusWorkingBg,
-        signalActive: IcSemanticLinearCarbonDark.accentPrimary,
-        done: IcSemanticLinearCarbonDark.statusDone,
-        doneSoft: IcSemanticLinearCarbonDark.statusDoneBg,
-        fault: IcSemanticLinearCarbonDark.statusError,
-        faultSoft: IcSemanticLinearCarbonDark.statusErrorBg,
-        focusRing: IcSemanticLinearCarbonDark.accentRing,
-        scrim: Color(0x99000000),
-      ),
-      'cyber-synaptic' => const IcPalette(
-        canvas: IcSemanticCyberSynapticDark.surfacePage,
-        rail: IcSemanticCyberSynapticDark.surfaceSunk,
-        surface: IcSemanticCyberSynapticDark.surfaceCard,
-        recessed: IcSemanticCyberSynapticDark.surfaceSunk,
-        border: IcSemanticCyberSynapticDark.borderHairline,
-        borderStrong: IcSemanticCyberSynapticDark.borderInput,
-        ink: IcSemanticCyberSynapticDark.inkStrong,
-        inkMuted: IcSemanticCyberSynapticDark.inkMuted,
-        inkSubtle: IcSemanticCyberSynapticDark.inkSubtle,
-        accent: IcSemanticCyberSynapticDark.accentPrimary,
-        accentHover: IcSemanticCyberSynapticDark.accentHover,
-        accentSoft: IcSemanticCyberSynapticDark.accentTint,
-        onAccent: IcSemanticCyberSynapticDark.inkOnAccent,
-        bubbleMine: IcSemanticCyberSynapticDark.surfaceBubbleMine,
-        onBubbleMine: IcSemanticCyberSynapticDark.inkOnBubbleMine,
-        thinking: IcSemanticCyberSynapticDark.statusWorking,
-        thinkingSoft: IcSemanticCyberSynapticDark.statusWorkingBg,
-        signalActive: IcSemanticCyberSynapticDark.accentPrimary,
-        done: IcSemanticCyberSynapticDark.statusDone,
-        doneSoft: IcSemanticCyberSynapticDark.statusDoneBg,
-        fault: IcSemanticCyberSynapticDark.statusError,
-        faultSoft: IcSemanticCyberSynapticDark.statusErrorBg,
-        focusRing: IcSemanticCyberSynapticDark.accentRing,
-        scrim: Color(0x99000000),
-      ),
-      'nordic-tactical' =>
+      'warm-ink' || 'linear-carbon' => obsidianInk,
+      'nordic-slate' || 'nordic-tactical' =>
         dark
-            ? const IcPalette(
-                canvas: IcSemanticNordicTacticalDark.surfacePage,
-                rail: IcSemanticNordicTacticalDark.surfaceSunk,
-                surface: IcSemanticNordicTacticalDark.surfaceCard,
-                recessed: IcSemanticNordicTacticalDark.surfaceSunk,
-                border: IcSemanticNordicTacticalDark.borderHairline,
-                borderStrong: IcSemanticNordicTacticalDark.borderInput,
-                ink: IcSemanticNordicTacticalDark.inkStrong,
-                inkMuted: IcSemanticNordicTacticalDark.inkMuted,
-                inkSubtle: IcSemanticNordicTacticalDark.inkSubtle,
-                accent: IcSemanticNordicTacticalDark.accentPrimary,
-                accentHover: IcSemanticNordicTacticalDark.accentHover,
-                accentSoft: IcSemanticNordicTacticalDark.accentTint,
-                onAccent: IcSemanticNordicTacticalDark.inkOnAccent,
-                bubbleMine: IcSemanticNordicTacticalDark.surfaceBubbleMine,
-                onBubbleMine: IcSemanticNordicTacticalDark.inkOnBubbleMine,
-                thinking: IcSemanticNordicTacticalDark.statusWorking,
-                thinkingSoft: IcSemanticNordicTacticalDark.statusWorkingBg,
-                signalActive: IcSemanticNordicTacticalDark.accentPrimary,
-                done: IcSemanticNordicTacticalDark.statusDone,
-                doneSoft: IcSemanticNordicTacticalDark.statusDoneBg,
-                fault: IcSemanticNordicTacticalDark.statusError,
-                faultSoft: IcSemanticNordicTacticalDark.statusErrorBg,
-                focusRing: IcSemanticNordicTacticalDark.accentRing,
-                scrim: Color(0x99000000),
-              )
-            : const IcPalette(
-                canvas: IcSemanticNordicTacticalLight.surfacePage,
-                rail: IcSemanticNordicTacticalLight.surfaceSunk,
-                surface: IcSemanticNordicTacticalLight.surfaceCard,
-                recessed: IcSemanticNordicTacticalLight.surfaceSunk,
-                border: IcSemanticNordicTacticalLight.borderHairline,
-                borderStrong: IcSemanticNordicTacticalLight.borderInput,
-                ink: IcSemanticNordicTacticalLight.inkStrong,
-                inkMuted: IcSemanticNordicTacticalLight.inkMuted,
-                inkSubtle: IcSemanticNordicTacticalLight.inkSubtle,
-                accent: IcSemanticNordicTacticalLight.accentPrimary,
-                accentHover: IcSemanticNordicTacticalLight.accentHover,
-                accentSoft: IcSemanticNordicTacticalLight.accentTint,
-                onAccent: IcSemanticNordicTacticalLight.inkOnAccent,
-                bubbleMine: IcSemanticNordicTacticalLight.surfaceBubbleMine,
-                onBubbleMine: IcSemanticNordicTacticalLight.inkOnBubbleMine,
-                thinking: IcSemanticNordicTacticalLight.statusWorking,
-                thinkingSoft: IcSemanticNordicTacticalLight.statusWorkingBg,
-                signalActive: IcSemanticNordicTacticalLight.accentPrimary,
-                done: IcSemanticNordicTacticalLight.statusDone,
-                doneSoft: IcSemanticNordicTacticalLight.statusDoneBg,
-                fault: IcSemanticNordicTacticalLight.statusError,
-                faultSoft: IcSemanticNordicTacticalLight.statusErrorBg,
-                focusRing: IcSemanticNordicTacticalLight.accentRing,
-                scrim: Color(0x660F172A),
-              ),
+            ? IcPalettePresets.nordicSlateDark
+            : IcPalettePresets.nordicSlateLight,
+      'forest-moss' || 'cyber-synaptic' =>
+        dark
+            ? IcPalettePresets.forestMossDark
+            : IcPalettePresets.forestMossLight,
+      'terracotta' =>
+        dark
+            ? IcPalettePresets.terracottaDark
+            : IcPalettePresets.terracottaLight,
+      'amethyst' =>
+        dark ? IcPalettePresets.amethystDark : IcPalettePresets.amethystLight,
+      'monochrome' =>
+        dark
+            ? IcPalettePresets.monochromeDark
+            : IcPalettePresets.monochromeLight,
       _ => dark ? obsidianInk : warmPaper,
+    };
+  }
+
+  Color resolveAccent(String? tokenOrHex) {
+    if (tokenOrHex == null || tokenOrHex.trim().isEmpty) return accent;
+    final raw = tokenOrHex.trim().toLowerCase();
+    if (raw.startsWith('#') && raw.length == 7) {
+      final parsed = int.tryParse(raw.substring(1), radix: 16);
+      if (parsed != null) return Color(0xFF000000 | parsed);
+    }
+    return switch (raw) {
+      'primary' || 'blue' => accent,
+      'green' || 'success' => done,
+      'amber' || 'warning' || 'orange' => thinking,
+      'red' || 'danger' || 'rose' => fault,
+      'purple' || 'amethyst' || 'indigo' => IcSemanticAmethystLight.accentPrimary,
+      'cyan' || 'teal' => IcSemanticNordicSlateDark.accentPrimary,
+      'pink' => const Color(0xFFEC4899),
+      'neutral' || 'muted' => inkMuted,
+      _ => accent,
     };
   }
 

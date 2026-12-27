@@ -184,10 +184,10 @@ internal sealed class TasksScreen(
                 "chips:task-tags",
                 [
                     new FilterChipItem("all", "All", Selected: string.Equals(s.ActiveTag, "all", StringComparison.OrdinalIgnoreCase), Count: items.Length),
-                    new FilterChipItem("UI v5", "#UI v5", Selected: string.Equals(s.ActiveTag, "UI v5", StringComparison.OrdinalIgnoreCase), ColorHex: "#1F5EFF"),
-                    new FilterChipItem("Kernel", "#Kernel", Selected: string.Equals(s.ActiveTag, "Kernel", StringComparison.OrdinalIgnoreCase), ColorHex: "#16A34A"),
-                    new FilterChipItem("Security", "#Security", Selected: string.Equals(s.ActiveTag, "Security", StringComparison.OrdinalIgnoreCase), ColorHex: "#D97706"),
-                    new FilterChipItem("AI", "#AI", Selected: string.Equals(s.ActiveTag, "AI", StringComparison.OrdinalIgnoreCase), ColorHex: "#9333EA"),
+                    new FilterChipItem("UI v5", "#UI v5", Selected: string.Equals(s.ActiveTag, "UI v5", StringComparison.OrdinalIgnoreCase), ColorHex: AccentToken.Primary),
+                    new FilterChipItem("Kernel", "#Kernel", Selected: string.Equals(s.ActiveTag, "Kernel", StringComparison.OrdinalIgnoreCase), ColorHex: AccentToken.Green),
+                    new FilterChipItem("Security", "#Security", Selected: string.Equals(s.ActiveTag, "Security", StringComparison.OrdinalIgnoreCase), ColorHex: AccentToken.Amber),
+                    new FilterChipItem("AI", "#AI", Selected: string.Equals(s.ActiveTag, "AI", StringComparison.OrdinalIgnoreCase), ColorHex: AccentToken.Purple),
                 ],
                 Sends(new TasksFilterTag())),
             Ui.Tabs(

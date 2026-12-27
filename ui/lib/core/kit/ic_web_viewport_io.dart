@@ -53,7 +53,10 @@ final class _WindowsWebView2ViewportState
   Future<void> _init() async {
     try {
       await _controller.initialize();
-      await _controller.setBackgroundColor(const Color(0xFF17140F));
+      final canvas = mounted
+          ? (IcTheme.maybeOf(context)?.colors.canvas ?? IcPalette.obsidianInk.canvas)
+          : IcPalette.obsidianInk.canvas;
+      await _controller.setBackgroundColor(canvas);
       await _controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
       await _controller.loadUrl(widget.url);
       if (!mounted) return;

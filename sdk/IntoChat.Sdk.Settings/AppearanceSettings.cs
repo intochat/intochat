@@ -11,7 +11,7 @@ namespace IntoChat.Sdk.Settings;
 
 public enum ThemeMode { Auto, Light, Dark }
 
-public enum StylePreset { FluentAcrylic, SpatialGlass, CyberSynaptic, WarmPaper, FluentWarmMica, LinearCarbon, NordicTactical }
+public enum StylePreset { WarmPaper, WarmInk, NordicSlate, ForestMoss, Terracotta, Amethyst, Monochrome }
 
 public enum DesktopTone { Cream, Sand, Peat, Ink }
 
@@ -81,12 +81,12 @@ public static class AppearanceSettingsMapping
 
     public static StylePreset Preset(string? id) => SettingChoices.NormalizeStylePreset(id) switch
     {
-        "fluent-acrylic" => StylePreset.FluentAcrylic,
-        "spatial-glass" => StylePreset.SpatialGlass,
-        "cyber-synaptic" => StylePreset.CyberSynaptic,
-        "fluent-warm-mica" => StylePreset.FluentWarmMica,
-        "linear-carbon" => StylePreset.LinearCarbon,
-        "nordic-tactical" => StylePreset.NordicTactical,
+        "warm-ink" => StylePreset.WarmInk,
+        "nordic-slate" => StylePreset.NordicSlate,
+        "forest-moss" => StylePreset.ForestMoss,
+        "terracotta" => StylePreset.Terracotta,
+        "amethyst" => StylePreset.Amethyst,
+        "monochrome" => StylePreset.Monochrome,
         _ => StylePreset.WarmPaper,
     };
 
@@ -107,12 +107,12 @@ public static class AppearanceSettingsMapping
 
     public static string Id(StylePreset preset) => preset switch
     {
-        StylePreset.FluentAcrylic => "fluent-acrylic",
-        StylePreset.SpatialGlass => "spatial-glass",
-        StylePreset.CyberSynaptic => "cyber-synaptic",
-        StylePreset.FluentWarmMica => "fluent-warm-mica",
-        StylePreset.LinearCarbon => "linear-carbon",
-        StylePreset.NordicTactical => "nordic-tactical",
+        StylePreset.WarmInk => "warm-ink",
+        StylePreset.NordicSlate => "nordic-slate",
+        StylePreset.ForestMoss => "forest-moss",
+        StylePreset.Terracotta => "terracotta",
+        StylePreset.Amethyst => "amethyst",
+        StylePreset.Monochrome => "monochrome",
         _ => "warm-paper",
     };
 

@@ -51,7 +51,7 @@ public sealed class UiKitV5NodeRoundTripFacts
             new EmptyState("Empty", "Nothing here"),
             new NeuronRef(NeuronRef.ChildKind, "owner/settings.ai/owner/app.settings/default/ai"),
             new MasterDetail("md1", [new Text("M")], [new Text("D")]),
-            new ListItem("li1", "Item", "Sub", "folder", null, null, "New", "accent", true, cmd),
+            new ListItem("li1", "Item", "Sub", "folder", null, "New", "accent", true, cmd),
             new SettingRow("sr1", "Theme", new Toggle("t2", "Dark", true, cmd), "Switch theme", "palette"),
             new InlineSave("is1", "Endpoint", "http://localhost:11434", "URL", cmd),
             new Banner("bn1", "Saved", "done", "Success"),

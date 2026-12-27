@@ -308,15 +308,18 @@ final class _IntoChatAppState extends State<IntoChatApp> {
             }),
           ),
           if (_webVaultPromptOpen)
-            ColoredBox(
-              color: const Color(0x66000000),
-              child: Center(
-                child: SizedBox(
-                  width: 560,
-                  height: 480,
-                  child: _buildAppSurface(
-                    'vault-prompt',
-                    onClose: () => setState(() => _webVaultPromptOpen = false),
+            Builder(
+              builder: (ctx) => ColoredBox(
+                color: IcTheme.of(ctx).colors.scrim,
+                child: Center(
+                  child: SizedBox(
+                    width: 560,
+                    height: 480,
+                    child: _buildAppSurface(
+                      'vault-prompt',
+                      onClose: () =>
+                          setState(() => _webVaultPromptOpen = false),
+                    ),
                   ),
                 ),
               ),
@@ -339,15 +342,17 @@ final class _IntoChatAppState extends State<IntoChatApp> {
             onOpenConsole: () => setState(() => _webConsoleOpen = true),
           ),
           if (_webConsoleOpen)
-            ColoredBox(
-              color: const Color(0x66000000),
-              child: Center(
-                child: SizedBox(
-                  width: 640,
-                  height: 420,
-                  child: StandaloneConsoleScreen(
-                    onSubmit: _handleConsoleSubmit,
-                    onDismiss: () => setState(() => _webConsoleOpen = false),
+            Builder(
+              builder: (ctx) => ColoredBox(
+                color: IcTheme.of(ctx).colors.scrim,
+                child: Center(
+                  child: SizedBox(
+                    width: 640,
+                    height: 420,
+                    child: StandaloneConsoleScreen(
+                      onSubmit: _handleConsoleSubmit,
+                      onDismiss: () => setState(() => _webConsoleOpen = false),
+                    ),
                   ),
                 ),
               ),

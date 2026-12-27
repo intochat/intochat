@@ -48,17 +48,17 @@ dev_dependencies:
 flutter:
   uses-material-design: false
   assets:
-    - assets/brand/
     - assets/brands/
     - assets/brands/artcraft/
     - assets/brands/providers/
     - assets/icons/
     - assets/icons/apps/
     - assets/icons/brands/
+    - assets/icons/brands-svg/
+    - assets/icons/devicons/
     - assets/icons/mascots/
+    - assets/icons/phosphor/
     - assets/icons/svg/
-    - assets/icons/win/
-    - assets/illustrations/
     - assets/lottie/
     - assets/lottie/mascots/ino/
     - assets/lottie/mascots/sizzy/
@@ -81,6 +81,29 @@ flutter:
           weight: 600
         - asset: assets/fonts/Inter-Bold.ttf
           weight: 700
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+          weight: 700
+    - family: Newsreader
+      fonts:
+        - asset: assets/fonts/Newsreader-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Newsreader-Italic.ttf
+          weight: 400
+          style: italic
+        - asset: assets/fonts/Newsreader-Medium.ttf
+          weight: 500
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/JetBrainsMono-SemiBold.ttf
+          weight: 600
     - family: InterDisplay
       fonts:
         - asset: assets/fonts/InterDisplay-SemiBold.ttf

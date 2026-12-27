@@ -13,13 +13,13 @@ public static class SettingChoices
 
     public static readonly SettingChoice[] StylePresets =
     [
-        new("fluent-acrylic", "Fluent Acrylic"),
-        new("spatial-glass", "Spatial Glass"),
-        new("cyber-synaptic", "Cyber Synaptic"),
-        new("warm-paper", "Warm Ink & Paper"),
-        new("fluent-warm-mica", "Fluent Warm Mica"),
-        new("linear-carbon", "Linear Carbon"),
-        new("nordic-tactical", "Nordic Tactical"),
+        new("warm-paper", "WarmPaper (Default)"),
+        new("warm-ink", "WarmInk"),
+        new("nordic-slate", "Nordic Slate"),
+        new("forest-moss", "Forest Moss"),
+        new("terracotta", "Terracotta"),
+        new("amethyst", "Amethyst"),
+        new("monochrome", "Monochrome"),
     ];
 
     public static readonly SettingChoice[] DesktopTones =
@@ -80,10 +80,11 @@ public static class SettingChoices
 
     public static string NormalizeStylePreset(string? id) => id?.Trim().ToLowerInvariant() switch
     {
-        "intochat" or "paper" or "midnight" or "nordic" or "dark" or "light" => "warm-paper",
-        "fluent-leather" or "fluent-warm-mica" => "fluent-warm-mica",
-        "linear" or "linear-carbon" => "linear-carbon",
-        "nordic-tactical" => "nordic-tactical",
+        "intochat" or "paper" or "midnight" or "nordic" or "dark" or "light"
+            or "fluent-acrylic" or "fluent-warm-mica" or "fluent-leather" or "spatial-glass" => "warm-paper",
+        "linear" or "linear-carbon" or "obsidian-ink" => "warm-ink",
+        "nordic-tactical" => "nordic-slate",
+        "cyber-synaptic" => "forest-moss",
         null or "" => "warm-paper",
         var value => value,
     };

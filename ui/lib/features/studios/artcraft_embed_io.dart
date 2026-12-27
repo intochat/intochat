@@ -63,7 +63,10 @@ final class _ArtCraftWebView2EmbedState extends State<_ArtCraftWebView2Embed> {
   Future<void> _init() async {
     try {
       await _controller.initialize();
-      await _controller.setBackgroundColor(const Color(0xFF17140F));
+      final canvas = mounted
+          ? (IcTheme.maybeOf(context)?.colors.canvas ?? IcPalette.obsidianInk.canvas)
+          : IcPalette.obsidianInk.canvas;
+      await _controller.setBackgroundColor(canvas);
       await _controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
       _webMsgSub = _controller.webMessage.listen((raw) {
         unawaited(_handleWebMessage(raw));

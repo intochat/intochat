@@ -46,8 +46,12 @@ internal static partial class AppUiEndpoints
         var windows = ProjectWindows(ws, tiles, scope, brainId);
         var pins = ProjectPins(ws);
 
+        var appearance = settings is not null ? AppearanceSettingsMapping.From(settings) : null;
+        var density = appearance?.Density ?? "comfortable";
+        var reducedMotion = string.Equals(appearance?.Motion, "reduced", StringComparison.OrdinalIgnoreCase);
+
         return OkJson(
-            new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, CompanionMascotId: companionMascotId, CompanionOrbEnabled: companionOrbEnabled),
+            new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, CompanionMascotId: companionMascotId, CompanionOrbEnabled: companionOrbEnabled, Density: density, ReducedMotion: reducedMotion),
             UiShellJsonContext.Default.DesktopShellProjection);
     }
 

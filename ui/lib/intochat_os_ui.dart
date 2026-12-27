@@ -1,4 +1,5 @@
 export 'app/intochat_app.dart';
+export 'core/design/ic_asset_resolver.dart';
 export 'core/design/ic_glyph.dart';
 export 'core/design/ic_icon.dart';
 export 'core/design/ic_palette.dart';

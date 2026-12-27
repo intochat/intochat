@@ -36,15 +36,6 @@ public sealed record Command(
     public override int GetHashCode() => HashCode.Combine(Target, Signal, Args?.GetRawText(), Props?.GetRawText());
 }
 
-[AttributeUsage(AttributeTargets.Parameter | AttributeTargets.Property, AllowMultiple = true)]
-public sealed class ShowcaseAttribute(string exampleJson) : Attribute
-{
-    public string ExampleJson { get; } = exampleJson;
-}
-
-[AttributeUsage(AttributeTargets.Parameter | AttributeTargets.Property)]
-public sealed class EphemeralAttribute : Attribute;
-
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 public sealed class PublishesAttribute(Type signal) : Attribute
 {

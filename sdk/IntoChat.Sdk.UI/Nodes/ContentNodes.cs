@@ -13,6 +13,9 @@ public sealed record Text(string Value) : Node
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? Size { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Role { get; init; }
 }
 
 public sealed record Badge(string Label, string Tone = "neutral", string? Icon = null) : Node;

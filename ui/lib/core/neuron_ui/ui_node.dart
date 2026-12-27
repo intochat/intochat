@@ -254,9 +254,11 @@ final class TextUiNode extends UiCoreNode {
     required this.value,
     this.tone = 'neutral',
     this.mono = false,
+    this.role,
   });
   final String value, tone;
   final bool mono;
+  final String? role;
 }
 
 final class MarkdownUiNode extends UiCoreNode {

@@ -27,7 +27,7 @@ final class IcModalOverlay extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(t.space.p16),
       decoration: BoxDecoration(
-        color: const Color(0x66000000),
+        color: t.colors.scrim,
         borderRadius: BorderRadius.circular(t.radii.card),
       ),
       child: Center(
