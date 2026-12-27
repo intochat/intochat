@@ -65,6 +65,8 @@ final class IcPalette {
     this.destructiveBtn = IcSemantic.statusDestructiveBtn,
     this.windowFocusHalo = IcSemantic.windowFocusHalo,
     this.contrastWell = IcFoundation.contrastWellLight,
+    this.surfaceInk = IcSemantic.surfaceInk,
+    this.inkOnInk = IcSemantic.inkOnInk,
   });
 
   final Color canvas;
@@ -105,6 +107,8 @@ final class IcPalette {
   final Color destructiveBtn;
   final Color windowFocusHalo;
   final Color contrastWell;
+  final Color surfaceInk;
+  final Color inkOnInk;
 
   Color get surfaceSubtle => recessed;
 
@@ -146,6 +150,8 @@ final class IcPalette {
     overlaySelected: IcSemantic.overlaySelected,
     destructiveBtn: IcSemantic.statusDestructiveBtn,
     windowFocusHalo: IcSemantic.windowFocusHalo,
+    surfaceInk: IcSemantic.surfaceInk,
+    inkOnInk: IcSemantic.inkOnInk,
   );
 
   static const obsidianInk = IcPalette(
@@ -186,6 +192,8 @@ final class IcPalette {
     overlaySelected: IcSemanticWarmInkDark.overlaySelected,
     destructiveBtn: IcSemanticWarmInkDark.statusDestructiveBtn,
     windowFocusHalo: IcSemanticWarmInkDark.windowFocusHalo,
+    surfaceInk: IcSemanticWarmInkDark.surfaceInk,
+    inkOnInk: IcSemanticWarmInkDark.inkOnInk,
   );
 
   static IcPalette forPreset(String preset, Brightness brightness) {

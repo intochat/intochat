@@ -36,7 +36,7 @@ final class IcTabs extends StatelessWidget {
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
           color: t.colors.recessed,
-          borderRadius: BorderRadius.circular(t.radii.button + 2),
+          borderRadius: BorderRadius.circular(t.radii.md),
           border: Border.all(color: t.colors.border),
         ),
         child: Wrap(
@@ -58,12 +58,13 @@ final class IcTabs extends StatelessWidget {
                       color: active
                           ? t.colors.surface
                           : state.isHovered
-                          ? t.colors.surface.withValues(alpha: 0.5)
+                          ? t.colors.overlayHover
                           : const Color(0x00000000),
-                      borderRadius: BorderRadius.circular(t.radii.button),
+                      borderRadius: BorderRadius.circular(t.radii.sm),
                       border: active
                           ? Border.all(color: t.colors.border)
                           : null,
+                      boxShadow: state.isFocused ? t.focusRing : const [],
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,

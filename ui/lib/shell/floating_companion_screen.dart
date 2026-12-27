@@ -228,18 +228,34 @@ final class _FloatingCompanionScreenState
       CompanionDesktopState.idlePresence => '$_displayName · $_moodLabel',
     };
 
+    final dotColor = switch (_mood) {
+      'listening' || 'speaking' => t.colors.accent,
+      'thinking' || 'acting' => t.colors.thinking,
+      'error' => t.colors.fault,
+      _ => t.colors.done,
+    };
+
     return Container(
-      constraints: const BoxConstraints(maxWidth: 140),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      constraints: const BoxConstraints(maxWidth: 152),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: t.colors.surface.withValues(alpha: 0.94),
+        color: t.colors.vellumPill,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: t.colors.borderStrong),
+        border: Border.all(color: t.colors.borderSpecular),
+        boxShadow: t.elevation.md,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 5,
         children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: dotColor,
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
           Flexible(
             child: Text(
               pillText,

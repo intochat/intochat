@@ -152,7 +152,7 @@ internal sealed class TasksScreen(
                 "textbox:add-task",
                 "New Task",
                 Value: s.DraftTitle,
-                Placeholder: "Add a task...",
+                Placeholder: "Add a task for Today... (or delegate to Ino)",
                 LiveChange: true).Sends(new TasksSetDraftTitle()),
             new Select(
                 "select:add-task-tag",
@@ -195,9 +195,13 @@ internal sealed class TasksScreen(
                 ],
                 Sends(new TasksSetViewMode())));
 
+        var doneTotal = items.Count(static t => t.Status == TaskStatus.Completed);
         var nodes = new List<Node>
         {
-            new Heading("Tasks", Level: 2, Subtitle: "My Day & Kanban board with colored #tags, subtask counters, and Assistant delegation."),
+            Layout.HStack(
+                Space.Sm,
+                new Heading("Tasks", Level: 2, Subtitle: "Today Focus & Kanban board with colored #tags, subtask counters, and Ino delegation."),
+                new StatusPill(StatusKind.Done, $"{doneTotal}/{items.Length} done")),
             quickAdd,
             toolbar,
         };

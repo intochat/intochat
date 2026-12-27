@@ -7,7 +7,7 @@ import 'package:intochat_os_flutter_shell/controls/layout/ic_panel.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_select.dart';
 import 'package:intochat_os_flutter_shell/controls/layout/ic_setting_row.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_toggle.dart';
-import 'package:intochat_os_flutter_shell/controls/navigation/ic_navigation_layout.dart';
+import 'package:intochat_os_flutter_shell/controls/navigation/ic_navigation_view.dart';
 import 'package:intochat_os_flutter_shell/wire/nodes/layout_nodes.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/neuron_channel.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';

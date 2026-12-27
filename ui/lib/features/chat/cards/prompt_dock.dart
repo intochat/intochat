@@ -60,15 +60,20 @@ final class IcPromptDock extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.all(t.space.p16),
         decoration: BoxDecoration(
-          color: t.colors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: t.colors.borderStrong),
+          color: t.colors.surfaceElevated,
+          borderRadius: BorderRadius.circular(t.radii.cardV81),
+          border: Border.all(color: t.colors.thinking, width: 1.5),
+          boxShadow: t.elevation.md,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: t.space.p10,
           children: [
+            Text(
+              'APPROVAL REQUIRED · PRESS 1–9',
+              style: t.type.overline.copyWith(color: t.colors.thinking),
+            ),
             Text(title, style: t.type.h3),
             if (summary != null && summary!.isNotEmpty)
               Text(summary!, style: t.type.bodyMuted),
@@ -81,10 +86,12 @@ final class IcPromptDock extends StatelessWidget {
                     vertical: t.space.p8,
                   ),
                   decoration: BoxDecoration(
-                    color: state.isHovered
+                    color: options[i].isPrimary
+                        ? t.colors.accentSoft
+                        : state.isHovered
                         ? t.colors.recessed
                         : const Color(0x00000000),
-                    borderRadius: BorderRadius.circular(t.radii.button),
+                    borderRadius: BorderRadius.circular(t.radii.controlV81),
                     border: Border.all(
                       color: options[i].isPrimary
                           ? t.colors.accent
@@ -98,7 +105,14 @@ final class IcPromptDock extends StatelessWidget {
                       Expanded(
                         child: Text(
                           options[i].label,
-                          style: t.type.controlLabel,
+                          style: t.type.controlLabel.copyWith(
+                            color: options[i].isPrimary
+                                ? t.colors.accent
+                                : t.colors.ink,
+                            fontWeight: options[i].isPrimary
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                          ),
                         ),
                       ),
                     ],

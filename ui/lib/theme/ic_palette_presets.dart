@@ -41,6 +41,8 @@ abstract final class IcPalettePresets {
     overlaySelected: IcSemanticNordicSlateDark.overlaySelected,
     destructiveBtn: IcSemanticNordicSlateDark.statusDestructiveBtn,
     windowFocusHalo: IcSemanticNordicSlateDark.windowFocusHalo,
+    surfaceInk: IcSemanticNordicSlateDark.surfaceInk,
+    inkOnInk: IcSemanticNordicSlateDark.inkOnInk,
   );
 
   static const nordicSlateLight = IcPalette(
@@ -81,6 +83,8 @@ abstract final class IcPalettePresets {
     overlaySelected: IcSemanticNordicSlateLight.overlaySelected,
     destructiveBtn: IcSemanticNordicSlateLight.statusDestructiveBtn,
     windowFocusHalo: IcSemanticNordicSlateLight.windowFocusHalo,
+    surfaceInk: IcSemanticNordicSlateLight.surfaceInk,
+    inkOnInk: IcSemanticNordicSlateLight.inkOnInk,
   );
 
   static const forestMossDark = IcPalette(
@@ -121,6 +125,8 @@ abstract final class IcPalettePresets {
     overlaySelected: IcSemanticForestMossDark.overlaySelected,
     destructiveBtn: IcSemanticForestMossDark.statusDestructiveBtn,
     windowFocusHalo: IcSemanticForestMossDark.windowFocusHalo,
+    surfaceInk: IcSemanticForestMossDark.surfaceInk,
+    inkOnInk: IcSemanticForestMossDark.inkOnInk,
   );
 
   static const forestMossLight = IcPalette(
@@ -161,6 +167,8 @@ abstract final class IcPalettePresets {
     overlaySelected: IcSemanticForestMossLight.overlaySelected,
     destructiveBtn: IcSemanticForestMossLight.statusDestructiveBtn,
     windowFocusHalo: IcSemanticForestMossLight.windowFocusHalo,
+    surfaceInk: IcSemanticForestMossLight.surfaceInk,
+    inkOnInk: IcSemanticForestMossLight.inkOnInk,
   );
 
   static const terracottaLight = IcPalette(
@@ -201,6 +209,8 @@ abstract final class IcPalettePresets {
     overlaySelected: IcSemanticTerracottaLight.overlaySelected,
     destructiveBtn: IcSemanticTerracottaLight.statusDestructiveBtn,
     windowFocusHalo: IcSemanticTerracottaLight.windowFocusHalo,
+    surfaceInk: IcSemanticTerracottaLight.surfaceInk,
+    inkOnInk: IcSemanticTerracottaLight.inkOnInk,
   );
 
   static const terracottaDark = IcPalette(
@@ -241,6 +251,8 @@ abstract final class IcPalettePresets {
     overlaySelected: IcSemanticTerracottaDark.overlaySelected,
     destructiveBtn: IcSemanticTerracottaDark.statusDestructiveBtn,
     windowFocusHalo: IcSemanticTerracottaDark.windowFocusHalo,
+    surfaceInk: IcSemanticTerracottaDark.surfaceInk,
+    inkOnInk: IcSemanticTerracottaDark.inkOnInk,
   );
 
   static const amethystDark = IcPalette(
@@ -281,6 +293,8 @@ abstract final class IcPalettePresets {
     overlaySelected: IcSemanticAmethystDark.overlaySelected,
     destructiveBtn: IcSemanticAmethystDark.statusDestructiveBtn,
     windowFocusHalo: IcSemanticAmethystDark.windowFocusHalo,
+    surfaceInk: IcSemanticAmethystDark.surfaceInk,
+    inkOnInk: IcSemanticAmethystDark.inkOnInk,
   );
 
   static const amethystLight = IcPalette(
@@ -321,6 +335,8 @@ abstract final class IcPalettePresets {
     overlaySelected: IcSemanticAmethystLight.overlaySelected,
     destructiveBtn: IcSemanticAmethystLight.statusDestructiveBtn,
     windowFocusHalo: IcSemanticAmethystLight.windowFocusHalo,
+    surfaceInk: IcSemanticAmethystLight.surfaceInk,
+    inkOnInk: IcSemanticAmethystLight.inkOnInk,
   );
 
   static const monochromeLight = IcPalette(
@@ -361,6 +377,8 @@ abstract final class IcPalettePresets {
     overlaySelected: IcSemanticMonochromeLight.overlaySelected,
     destructiveBtn: IcSemanticMonochromeLight.statusDestructiveBtn,
     windowFocusHalo: IcSemanticMonochromeLight.windowFocusHalo,
+    surfaceInk: IcSemanticMonochromeLight.surfaceInk,
+    inkOnInk: IcSemanticMonochromeLight.inkOnInk,
   );
 
   static const monochromeDark = IcPalette(
@@ -401,5 +419,7 @@ abstract final class IcPalettePresets {
     overlaySelected: IcSemanticMonochromeDark.overlaySelected,
     destructiveBtn: IcSemanticMonochromeDark.statusDestructiveBtn,
     windowFocusHalo: IcSemanticMonochromeDark.windowFocusHalo,
+    surfaceInk: IcSemanticMonochromeDark.surfaceInk,
+    inkOnInk: IcSemanticMonochromeDark.inkOnInk,
   );
 }

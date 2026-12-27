@@ -9,7 +9,7 @@ import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/models/ui_models.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
 
 export 'package:intochat_os_flutter_shell/controls/actions/ic_hyperlink_pill.dart';
 export 'package:intochat_os_flutter_shell/controls/display/ic_brand_icon.dart';

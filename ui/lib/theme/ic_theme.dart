@@ -63,6 +63,7 @@ final class IcThemeData {
     motion: reducedMotion ? IcMotion.reduced : IcMotion.standard,
     density: density,
     densityTokens: IcDensityTokens.forMode(density),
+    elevation: IcElevation.dark,
   );
 
   factory IcThemeData.fromBrightness(

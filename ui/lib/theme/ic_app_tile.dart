@@ -35,7 +35,7 @@ final class IcAppTile extends StatelessWidget {
         resolved.needsContrastWell &&
         t.brightness == Brightness.dark;
     final bg = accentColor ??
-        (useLightWell ? const Color(0xFFFFFFFF) : t.colors.recessed);
+        (useLightWell ? t.colors.contrastWell : t.colors.recessed);
 
     Widget content;
     if (resolved != null) {

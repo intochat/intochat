@@ -6,7 +6,8 @@ import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
 import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
+import 'package:intochat_os_flutter_shell/controls/feedback/ic_empty_state.dart';
 import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
 import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
 import 'package:intochat_os_flutter_shell/features/chat/cards/prompt_dock.dart';
@@ -75,58 +76,72 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
       ]),
       builder: (ctx, _) {
         final vm = widget.viewModel;
-        return Row(
-          children: [
-            ChatSidebar(
-              threads: vm.threads,
-              activeThreadId: vm.activeThreadId,
-              userName: widget.userName,
-              onSelectThread: (id) => unawaited(vm.selectThread(id)),
-              onDeleteThread: (id) => unawaited(vm.deleteThread(id)),
-              onNewChat: () => unawaited(vm.createNewChat.execute()),
-              onOpenApp: widget.onOpenApp,
-              onOpenSettings: widget.onOpenSettings,
-              onToggleTheme: widget.onToggleTheme,
-              onToggleCompanion: widget.onToggleCompanion,
-              onOpenConsole: widget.onOpenConsole,
-            ),
-            Expanded(
-              child: ColoredBox(
-                color: t.colors.canvas,
-                child: Stack(
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+        final paneRadius = BorderRadius.circular(t.radii.shellPane);
+        return Container(
+          color: t.colors.vellum,
+          padding: EdgeInsets.all(t.space.p10),
+          child: Row(
+            spacing: t.space.p10,
+            children: [
+              ChatSidebar(
+                threads: vm.threads,
+                activeThreadId: vm.activeThreadId,
+                userName: widget.userName,
+                onSelectThread: (id) => unawaited(vm.selectThread(id)),
+                onDeleteThread: (id) => unawaited(vm.deleteThread(id)),
+                onNewChat: () => unawaited(vm.createNewChat.execute()),
+                onOpenApp: widget.onOpenApp,
+                onOpenSettings: widget.onOpenSettings,
+                onToggleTheme: widget.onToggleTheme,
+                onToggleCompanion: widget.onToggleCompanion,
+                onOpenConsole: widget.onOpenConsole,
+              ),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: paneRadius,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: t.colors.canvas,
+                      borderRadius: paneRadius,
+                      border: Border.all(color: t.colors.border),
+                    ),
+                    child: Stack(
                       children: [
-                        _buildHeader(t, vm),
-                        if (vm.errorMessage != null) _buildErrorBanner(t, vm),
-                        Expanded(child: _buildTimeline(t, vm)),
-                        _buildComposer(t, vm),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildHeader(t, vm),
+                            if (vm.errorMessage != null)
+                              _buildErrorBanner(t, vm),
+                            Expanded(child: _buildTimeline(t, vm)),
+                            _buildComposer(t, vm),
+                          ],
+                        ),
+                        if (_routingMenuOpen)
+                          Positioned(
+                            left: t.space.p20,
+                            bottom: 76,
+                            child: ChatProviderRouterPopover(
+                              router: vm.router,
+                              onSelectModel: (modelId) {
+                                setState(() => _routingMenuOpen = false);
+                                unawaited(vm.selectModel(modelId));
+                              },
+                              onConfigureProviders: () {
+                                setState(() => _routingMenuOpen = false);
+                                widget.onOpenSettings('ai');
+                              },
+                              onClose: () =>
+                                  setState(() => _routingMenuOpen = false),
+                            ),
+                          ),
                       ],
                     ),
-                    if (_routingMenuOpen)
-                      Positioned(
-                        right: t.space.p20,
-                        bottom: 76,
-                        child: ChatProviderRouterPopover(
-                          router: vm.router,
-                          onSelectModel: (modelId) {
-                            setState(() => _routingMenuOpen = false);
-                            unawaited(vm.selectModel(modelId));
-                          },
-                          onConfigureProviders: () {
-                            setState(() => _routingMenuOpen = false);
-                            widget.onOpenSettings('ai');
-                          },
-                          onClose: () =>
-                              setState(() => _routingMenuOpen = false),
-                        ),
-                      ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -325,29 +340,33 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                 vertical: t.space.p8,
               ),
               decoration: BoxDecoration(
-                color: t.colors.surface,
-                borderRadius: BorderRadius.circular(18),
+                color: t.colors.vellumPill,
+                borderRadius: BorderRadius.circular(t.radii.cardV81),
                 border: Border.all(color: t.colors.borderStrong),
+                boxShadow: t.elevation.md,
               ),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 spacing: t.space.p8,
                 children: [
-                  Expanded(
-                    child: IcTextBox(
-                      semanticsId: 'chat/textbox:prompt',
-                      controller: _composer,
-                      placeholder: 'Ask anything…',
-                      onSubmitted: (_) => _submit(),
-                    ),
-                  ),
                   Row(
                     mainAxisSize: MainAxisSize.min,
-                    spacing: 4,
+                    spacing: 6,
                     children: [
-                      IcBrandIcon(
-                        assetId: vm.activeProviderBrandAsset,
-                        size: 16,
+                      Container(
+                        width: 30,
+                        height: 30,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: t.colors.surfaceInk,
+                          borderRadius: BorderRadius.circular(
+                            t.radii.controlV81,
+                          ),
+                        ),
+                        child: IcBrandIcon(
+                          assetId: vm.activeProviderBrandAsset,
+                          size: 16,
+                        ),
                       ),
                       IcButton(
                         semanticsId: 'chat/btn:auto-routing',
@@ -359,6 +378,14 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                         ),
                       ),
                     ],
+                  ),
+                  Expanded(
+                    child: IcTextBox(
+                      semanticsId: 'chat/textbox:prompt',
+                      controller: _composer,
+                      placeholder: 'Ask IntoChat anything…',
+                      onSubmitted: (_) => _submit(),
+                    ),
                   ),
                   IcIconButton(
                     semanticsId: 'chat/btn:voice-mode',

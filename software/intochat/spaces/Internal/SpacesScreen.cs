@@ -186,9 +186,11 @@ internal sealed class SpacesScreen(
                 Layout.VStack(
                     UiSpace.Xs,
                     new Badge("Owner · Online", "success"),
-                    new Badge($"{SharedRoomAgentPolicy.DefaultRoomDisplayName} · SharedRoomOnly", "info")),
+                    new Badge($"{SharedRoomAgentPolicy.DefaultRoomDisplayName} · SharedRoomOnly", "info"),
+                    new Badge("Sizzy · AOT Verifier", "warning"),
+                    new Badge("Vex · Vault Guard", "neutral")),
             ],
-            Title: "ONLINE — 2");
+            Title: "SPACE PULSE · ONLINE");
 
         var centerAndRoster = new SplitPane(
             Leading: Layout.VStack(UiSpace.Sm, [.. feedNodes]),
