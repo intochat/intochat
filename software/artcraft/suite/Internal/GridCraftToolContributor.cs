@@ -35,6 +35,10 @@ internal sealed class GridCraftToolContributor(
         JsonElement arguments,
         CancellationToken ct = default)
     {
+        IntoChatTelemetry.ArtCraftToolInvocations.Add(
+            1,
+            new KeyValuePair<string, object?>("studio", "gridcraft"),
+            new KeyValuePair<string, object?>("tool", toolName));
         if (string.Equals(toolName, ToolName, StringComparison.OrdinalIgnoreCase))
         {
             return await CalculateFromCsvAsync(brain, arguments, ct);

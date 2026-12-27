@@ -45,6 +45,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   late final KernelScreenRepository _screenRepo;
   late final ChatViewModel _chatVm;
   String? _webActiveApp;
+  String? _webActiveDocPath;
   bool _webConsoleOpen = false;
   bool _webVaultPromptOpen = false;
   bool _orbVisible = false;
@@ -151,8 +152,15 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (mounted) setState(() => _webActiveApp = 'settings');
   }
 
-  Future<void> _openApp(String appId) async {
-    final norm = appId.trim().toLowerCase();
+  Future<void> _openApp(String rawTarget) async {
+    var appId = rawTarget.trim();
+    String? docPath;
+    final docSep = appId.indexOf('?doc=');
+    if (docSep > 0) {
+      docPath = Uri.decodeComponent(appId.substring(docSep + 5));
+      appId = appId.substring(0, docSep).trim();
+    }
+    final norm = appId.toLowerCase();
     final isSecureVault = norm == 'vault-prompt' || norm == 'app.vault-prompt';
     if (!kIsWeb) {
       final opened = isSecureVault
@@ -164,6 +172,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
               appId: appId,
               title:
                   'IntoChat · ${appId[0].toUpperCase()}${appId.substring(1)}',
+              uri: docPath ?? '',
             );
       if (opened) return;
     }
@@ -174,6 +183,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         } else {
           _webVaultPromptOpen = false;
           _webActiveApp = isSecureVault ? 'vault-prompt' : appId;
+          _webActiveDocPath = docPath;
         }
       });
     }
@@ -226,7 +236,9 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (ArtCraftViewportScreen.isStudioApp(appId)) {
       return ArtCraftViewportScreen(
         studioId: appId,
-        documentPath: IntoChatOSHostEnv.cliWindowUri,
+        documentPath: _webActiveDocPath ?? IntoChatOSHostEnv.cliWindowUri,
+        kernelClient: _client,
+        windowService: _windows,
         onClose: onClose,
       );
     }

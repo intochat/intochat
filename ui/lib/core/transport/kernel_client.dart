@@ -170,6 +170,75 @@ final class KernelClient {
     }
   }
 
+  Future<List<int>> readLeasedFileBytes({
+    required String studioId,
+    required String documentPath,
+  }) async {
+    await ensureAuthenticated();
+    final uri = baseUri
+        .resolve('/api/artcraft/leased-file')
+        .replace(
+          queryParameters: {
+            'brain': brainId,
+            'studio': studioId,
+            'path': documentPath,
+          },
+        );
+    final res = await _http
+        .get(uri, headers: _authHeaders())
+        .timeout(const Duration(seconds: 30));
+    _captureCookies(res);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw StateError(
+        'Leased file read failed with HTTP ${res.statusCode} for $documentPath',
+      );
+    }
+    return res.bodyBytes;
+  }
+
+  Future<Map<String, dynamic>> writeLeasedFileBytesAtomic({
+    required String studioId,
+    required String documentPath,
+    required List<int> bytes,
+    String? saveId,
+    bool saveAs = false,
+  }) async {
+    await ensureAuthenticated();
+    final uri = baseUri
+        .resolve('/api/artcraft/leased-file')
+        .replace(
+          queryParameters: {
+            'brain': brainId,
+            'studio': studioId,
+            'path': documentPath,
+            if (saveId != null && saveId.isNotEmpty) 'saveId': saveId,
+            if (saveAs) 'saveAs': 'true',
+          },
+        );
+    final res = await _http
+        .put(
+          uri,
+          headers: {
+            'content-type': 'application/octet-stream',
+            ..._authHeaders(),
+          },
+          body: bytes,
+        )
+        .timeout(const Duration(seconds: 30));
+    _captureCookies(res);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw StateError(
+        'Leased file save failed with HTTP ${res.statusCode} for $documentPath',
+      );
+    }
+    final decoded = res.body.isEmpty
+        ? const <String, dynamic>{}
+        : jsonDecode(res.body);
+    return decoded is Map
+        ? Map<String, dynamic>.from(decoded)
+        : const <String, dynamic>{};
+  }
+
   Future<void> dispose() async {
     await _link?.shutdown();
     if (_ownsHttp) _http.close();

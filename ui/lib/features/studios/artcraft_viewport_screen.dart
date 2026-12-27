@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
@@ -5,26 +7,31 @@ import '../../core/design/ic_app_tile.dart';
 import '../../core/design/ic_theme.dart';
 import '../../core/kit/ic_button.dart';
 import '../../core/transport/host_env.dart';
+import '../../core/transport/kernel_client.dart';
+import '../../core/window/desktop_window_service.dart';
 import 'artcraft_embed_stub.dart'
     if (dart.library.io) 'artcraft_embed_io.dart'
     if (dart.library.js_interop) 'artcraft_embed_web.dart';
 
 /// Real Rust/WASM ArtCraft Studio Viewport (`GridCraft`, `FigCraft`,
-/// `EffectCraft`, `PhotoCraft`, `FilmCraft`, etc.).
+/// `EffectCraft`, `PhotoCraft`, `FilmCraft`, etc.) wired to `craft-web-host`.
 final class ArtCraftViewportScreen extends StatefulWidget {
   const ArtCraftViewportScreen({
     super.key,
     required this.studioId,
     this.documentPath,
+    this.kernelClient,
+    this.windowService,
     this.onClose,
   });
 
   final String studioId;
   final String? documentPath;
+  final KernelClient? kernelClient;
+  final DesktopWindowService? windowService;
   final VoidCallback? onClose;
 
   static const Set<String> knownStudios = {
-    'artcraft',
     'gridcraft',
     'figcraft',
     'effectcraft',
@@ -45,12 +52,14 @@ final class ArtCraftViewportScreen extends StatefulWidget {
   };
 
   static bool isStudioApp(String appId) {
-    final norm = appId.trim().toLowerCase().replaceFirst('artcraft.', '');
+    final norm = normalizeStudioId(appId);
     return knownStudios.contains(norm);
   }
 
-  static String normalizeStudioId(String appId) =>
-      appId.trim().toLowerCase().replaceFirst('artcraft.', '');
+  static String normalizeStudioId(String appId) {
+    final base = appId.split('?').first.trim().toLowerCase();
+    return base.replaceFirst('artcraft.', '');
+  }
 
   @override
   State<ArtCraftViewportScreen> createState() => _ArtCraftViewportScreenState();
@@ -58,33 +67,73 @@ final class ArtCraftViewportScreen extends StatefulWidget {
 
 final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   int _reloadNonce = 0;
+  bool _dirty = false;
 
   String get _studio =>
       ArtCraftViewportScreen.normalizeStudioId(widget.studioId);
 
   String get _title => _studio[0].toUpperCase() + _studio.substring(1);
 
-  String get _embedUrl {
+  String _docBaseName() {
+    final raw = widget.documentPath?.trim() ?? '';
+    if (raw.isEmpty) return '';
+    final normalized = raw.replaceAll('\\', '/');
+    final idx = normalized.lastIndexOf('/');
+    return idx >= 0 && idx + 1 < normalized.length
+        ? normalized.substring(idx + 1)
+        : normalized;
+  }
+
+  String _buildEmbedUrl(IcThemeData t) {
     final base = IntoChatOSHostEnv.resolveBaseUri().toString().replaceAll(
       RegExp(r'/+$'),
       '',
     );
-    return '$base/artcraft/$_studio/index.html?host=parent&save=managed';
+    final query = <String, String>{
+      'theme': t.brightness == Brightness.dark ? 'dark' : 'light',
+      if (widget.kernelClient?.displayName?.isNotEmpty == true)
+        'author': widget.kernelClient!.displayName!,
+      if (widget.kernelClient?.brainId.isNotEmpty == true)
+        'brain': widget.kernelClient!.brainId,
+      if (widget.documentPath != null && widget.documentPath!.trim().isNotEmpty)
+        'doc': widget.documentPath!.trim(),
+    };
+    return Uri.parse('$base/artcraft/$_studio/host.html')
+        .replace(queryParameters: query)
+        .toString();
+  }
+
+  void _handleDirtyChanged(bool dirty) {
+    if (_dirty == dirty) return;
+    if (mounted) {
+      setState(() => _dirty = dirty);
+    }
+    if (!kIsWeb) {
+      final svc = widget.windowService ?? DesktopWindowService();
+      final doc = _docBaseName();
+      final baseTitle = doc.isNotEmpty ? '$doc — $_title' : _title;
+      unawaited(svc.setWindowTitle(dirty ? '• $baseTitle' : baseTitle));
+      unawaited(svc.setWindowDirty(dirty));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
+    final embedUrl = _buildEmbedUrl(t);
     final viewport = KeyedSubtree(
       key: ValueKey('artcraft:$_studio:$_reloadNonce'),
       child: buildArtCraftEmbed(
         studioId: _studio,
-        embedUrl: _embedUrl,
+        embedUrl: embedUrl,
         documentPath: widget.documentPath,
+        kernelClient: widget.kernelClient,
+        onDirtyChanged: _handleDirtyChanged,
         onReload: () => setState(() => _reloadNonce++),
       ),
     );
-    final showInnerHeader = kIsWeb || widget.onClose != null;
+    // Zero duplicate 44px inner titlebar on native desktop (!kIsWeb).
+    final showInnerHeader = kIsWeb && widget.onClose != null;
     if (!showInnerHeader) {
       return ColoredBox(color: t.colors.canvas, child: viewport);
     }
@@ -108,7 +157,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
                   icon: 'layers',
                   size: 24,
                 ),
-                Text(_title, style: t.type.h3),
+                Text(_dirty ? '• $_title' : _title, style: t.type.h3),
                 if (widget.documentPath != null &&
                     widget.documentPath!.isNotEmpty)
                   Expanded(
@@ -127,13 +176,12 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
                   size: 28,
                   onPressed: () => setState(() => _reloadNonce++),
                 ),
-                if (widget.onClose != null)
-                  IcIconButton(
-                    icon: 'x',
-                    tooltip: 'Close',
-                    size: 28,
-                    onPressed: widget.onClose,
-                  ),
+                IcIconButton(
+                  icon: 'x',
+                  tooltip: 'Close',
+                  size: 28,
+                  onPressed: widget.onClose,
+                ),
               ],
             ),
           ),

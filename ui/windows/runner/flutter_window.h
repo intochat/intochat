@@ -98,6 +98,7 @@ class FlutterWindow : public Win32Window {
   bool orb_visible_ = false;
   bool hotkey_registered_ = false;
   bool update_ready_ = false;
+  bool is_dirty_ = false;
   std::string active_hotkey_label_ = "Ctrl+/";
   std::string active_mascot_ = "Ino";
   HICON custom_big_icon_ = nullptr;

@@ -13,7 +13,6 @@ public static class AppAliases
     private static readonly AppAlias[] Named =
     [
         new("creative-studio", "figcraft", "app.figcraft", Retired: true),
-        new("artcraft", "figcraft", "app.figcraft", Retired: true),
         new("widgetbook", "gallery", "app.gallery", Retired: true),
         new("uikit", "gallery", "app.gallery"),
         new("vault", "settings", "app.settings", Retired: true),
