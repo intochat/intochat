@@ -3,6 +3,7 @@ using System.Text;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage;
+using IntoChat.Telemetry;
 using Microsoft.Extensions.Options;
 using Orleans.Runtime;
 
@@ -77,12 +78,14 @@ internal sealed class BrainMemory(
 
         await Save(State, []);
         await vectors.DeleteAsync(memoryId, ct);
+        IntoChatTelemetry.MemoryForgets.Add(1);
         return true;
     }
 
     public async Task<MemoryHit[]> SearchAsync(MemoryQuery query, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+        IntoChatTelemetry.MemoryRecalls.Add(1);
         var allowedScopes = GetAllowedScopeKeys(query.Scope);
         var queryVec = SqliteVectorIndex.EmbedDeterministic384(query.Text);
         var pointerHits = await vectors.SearchAsync(queryVec, allowedScopes, query.Limit * 2, ct);

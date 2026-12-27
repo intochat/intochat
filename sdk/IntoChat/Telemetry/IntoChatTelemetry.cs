@@ -66,4 +66,10 @@ public static class IntoChatTelemetry
     public static readonly Counter<long> MarkdrawRevisions = Meter.CreateCounter<long>("intochat.markdraw.revisions");
 
     public static readonly Counter<long> CalculatorEvaluations = Meter.CreateCounter<long>("intochat.calculator.evaluations");
+
+    public static readonly Histogram<double> DataQueryDurationMs = Meter.CreateHistogram<double>("intochat.data.query.duration_ms");
+
+    public static readonly Counter<long> MemoryRecalls = Meter.CreateCounter<long>("intochat.memory.recalls");
+
+    public static readonly Counter<long> MemoryForgets = Meter.CreateCounter<long>("intochat.memory.forgets");
 }

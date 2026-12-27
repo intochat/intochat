@@ -3,9 +3,11 @@ using IntoChat.Capabilities;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.Settings;
 using Sqlite.Software.Sqlite.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Sqlite.Software.Sqlite;
@@ -49,5 +51,7 @@ public sealed class SqliteSoftware : ISoftware<SqliteOptions, SqliteOptionsValid
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton<IOrleansStorageProvider>(new SqliteOrleansStorageProvider());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDataSourceContributor, SqliteDataSourceContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, SqliteSettingsContributor>());
     }
 }
