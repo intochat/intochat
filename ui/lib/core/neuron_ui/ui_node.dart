@@ -7,14 +7,20 @@ import 'ui_command.dart';
 import 'ui_node_parser.dart';
 
 export 'ui_command.dart';
+export 'ui_v5_app_nodes.dart';
+export 'ui_v5_layout_nodes.dart';
 
-sealed class UiNode {
+abstract class UiNode {
   const UiNode();
 
   static UiNode parse(Map<String, dynamic> json) => UiNodeParser.parse(json);
 }
 
-final class PanelUiNode extends UiNode {
+sealed class UiCoreNode extends UiNode {
+  const UiCoreNode();
+}
+
+final class PanelUiNode extends UiCoreNode {
   const PanelUiNode({
     required this.key,
     this.title,
@@ -29,7 +35,7 @@ final class PanelUiNode extends UiNode {
   final List<UiNode> children;
 }
 
-final class SplitPaneUiNode extends UiNode {
+final class SplitPaneUiNode extends UiCoreNode {
   const SplitPaneUiNode({
     required this.leading,
     required this.trailing,
@@ -41,7 +47,7 @@ final class SplitPaneUiNode extends UiNode {
   final double ratio, leadingExtent, gap;
 }
 
-final class GridUiNode extends UiNode {
+final class GridUiNode extends UiCoreNode {
   const GridUiNode({
     required this.columns,
     required this.gap,
@@ -52,7 +58,7 @@ final class GridUiNode extends UiNode {
   final List<UiNode> children;
 }
 
-final class ColumnUiNode extends UiNode {
+final class ColumnUiNode extends UiCoreNode {
   const ColumnUiNode({
     required this.gap,
     required this.padding,
@@ -62,7 +68,7 @@ final class ColumnUiNode extends UiNode {
   final List<UiNode> children;
 }
 
-final class RowUiNode extends UiNode {
+final class RowUiNode extends UiCoreNode {
   const RowUiNode({
     required this.gap,
     required this.padding,
@@ -72,12 +78,12 @@ final class RowUiNode extends UiNode {
   final List<UiNode> children;
 }
 
-final class DividerUiNode extends UiNode {
+final class DividerUiNode extends UiCoreNode {
   const DividerUiNode({this.label});
   final String? label;
 }
 
-final class TextBoxUiNode extends UiNode {
+final class TextBoxUiNode extends UiCoreNode {
   const TextBoxUiNode({
     required this.key,
     required this.label,
@@ -97,7 +103,7 @@ final class TextBoxUiNode extends UiNode {
   final UiCommand? onSubmit;
 }
 
-final class ButtonUiNode extends UiNode {
+final class ButtonUiNode extends UiCoreNode {
   const ButtonUiNode({
     required this.key,
     required this.label,
@@ -116,7 +122,7 @@ final class ButtonUiNode extends UiNode {
   final UiIntent? intent;
 }
 
-final class IconButtonUiNode extends UiNode {
+final class IconButtonUiNode extends UiCoreNode {
   const IconButtonUiNode({
     required this.key,
     required this.icon,
@@ -131,7 +137,7 @@ final class IconButtonUiNode extends UiNode {
   final UiIntent? intent;
 }
 
-final class ToggleUiNode extends UiNode {
+final class ToggleUiNode extends UiCoreNode {
   const ToggleUiNode({
     required this.key,
     required this.label,
@@ -146,7 +152,7 @@ final class ToggleUiNode extends UiNode {
   final UiCommand? onToggle;
 }
 
-final class CheckBoxUiNode extends UiNode {
+final class CheckBoxUiNode extends UiCoreNode {
   const CheckBoxUiNode({
     required this.key,
     required this.label,
@@ -159,7 +165,7 @@ final class CheckBoxUiNode extends UiNode {
   final UiCommand? onToggle;
 }
 
-final class SelectUiNode extends UiNode {
+final class SelectUiNode extends UiCoreNode {
   const SelectUiNode({
     required this.key,
     required this.label,
@@ -175,7 +181,7 @@ final class SelectUiNode extends UiNode {
   final UiCommand? onSelect;
 }
 
-final class SliderUiNode extends UiNode {
+final class SliderUiNode extends UiCoreNode {
   const SliderUiNode({
     required this.key,
     required this.label,
@@ -192,7 +198,7 @@ final class SliderUiNode extends UiNode {
   final UiCommand? onChange;
 }
 
-final class TabsUiNode extends UiNode {
+final class TabsUiNode extends UiCoreNode {
   const TabsUiNode({
     required this.key,
     this.selectedId,
@@ -205,7 +211,7 @@ final class TabsUiNode extends UiNode {
   final UiCommand? onSelect;
 }
 
-final class DataTableUiNode extends UiNode {
+final class DataTableUiNode extends UiCoreNode {
   const DataTableUiNode({
     required this.title,
     required this.columns,
@@ -218,21 +224,21 @@ final class DataTableUiNode extends UiNode {
   final UiCommand? select;
 }
 
-final class BadgeUiNode extends UiNode {
+final class BadgeUiNode extends UiCoreNode {
   const BadgeUiNode({required this.label, required this.tone, this.icon});
   final String label;
   final IcStatusTone tone;
   final String? icon;
 }
 
-final class StatusPillUiNode extends UiNode {
+final class StatusPillUiNode extends UiCoreNode {
   const StatusPillUiNode({required this.label, required this.tone, this.icon});
   final String label;
   final IcStatusTone tone;
   final String? icon;
 }
 
-final class HeadingUiNode extends UiNode {
+final class HeadingUiNode extends UiCoreNode {
   const HeadingUiNode({
     required this.value,
     required this.level,
@@ -243,7 +249,7 @@ final class HeadingUiNode extends UiNode {
   final String? subtitle;
 }
 
-final class TextUiNode extends UiNode {
+final class TextUiNode extends UiCoreNode {
   const TextUiNode({
     required this.value,
     this.tone = 'neutral',
@@ -253,12 +259,12 @@ final class TextUiNode extends UiNode {
   final bool mono;
 }
 
-final class MarkdownUiNode extends UiNode {
+final class MarkdownUiNode extends UiCoreNode {
   const MarkdownUiNode({required this.value});
   final String value;
 }
 
-final class CodeBlockUiNode extends UiNode {
+final class CodeBlockUiNode extends UiCoreNode {
   const CodeBlockUiNode({
     required this.code,
     required this.language,
@@ -272,7 +278,7 @@ final class CodeBlockUiNode extends UiNode {
   final double maxHeight;
 }
 
-final class ApprovalCardUiNode extends UiNode {
+final class ApprovalCardUiNode extends UiCoreNode {
   const ApprovalCardUiNode({
     required this.key,
     required this.id,
@@ -285,18 +291,18 @@ final class ApprovalCardUiNode extends UiNode {
   final List<IcApprovalRow> rows;
 }
 
-final class EmptyStateUiNode extends UiNode {
+final class EmptyStateUiNode extends UiCoreNode {
   const EmptyStateUiNode({required this.title, this.body});
   final String title;
   final String? body;
 }
 
-final class NeuronRefUiNode extends UiNode {
+final class NeuronRefUiNode extends UiCoreNode {
   const NeuronRefUiNode({required this.refKind, required this.neuronUri});
   final String refKind, neuronUri;
 }
 
-final class MasterDetailUiNode extends UiNode {
+final class MasterDetailUiNode extends UiCoreNode {
   const MasterDetailUiNode({
     required this.key,
     required this.master,
@@ -314,7 +320,7 @@ final class MasterDetailUiNode extends UiNode {
   final UiCommand? onSearch;
 }
 
-final class ListItemUiNode extends UiNode {
+final class ListItemUiNode extends UiCoreNode {
   const ListItemUiNode({
     required this.key,
     required this.title,
@@ -333,7 +339,7 @@ final class ListItemUiNode extends UiNode {
   final UiCommand? onSelect;
 }
 
-final class SettingRowUiNode extends UiNode {
+final class SettingRowUiNode extends UiCoreNode {
   const SettingRowUiNode({
     required this.key,
     required this.title,
@@ -346,7 +352,7 @@ final class SettingRowUiNode extends UiNode {
   final UiNode control;
 }
 
-final class InlineSaveUiNode extends UiNode {
+final class InlineSaveUiNode extends UiCoreNode {
   const InlineSaveUiNode({
     required this.key,
     required this.label,
@@ -361,7 +367,7 @@ final class InlineSaveUiNode extends UiNode {
   final UiCommand? onSave;
 }
 
-final class BannerUiNode extends UiNode {
+final class BannerUiNode extends UiCoreNode {
   const BannerUiNode({
     required this.key,
     required this.message,
@@ -375,7 +381,7 @@ final class BannerUiNode extends UiNode {
   final UiNode? action;
 }
 
-final class LottieUiNode extends UiNode {
+final class LottieUiNode extends UiCoreNode {
   const LottieUiNode({
     required this.key,
     required this.source,
@@ -394,7 +400,7 @@ final class LottieUiNode extends UiNode {
   final bool loop, autoplay;
 }
 
-final class ViewportUiNode extends UiNode {
+final class ViewportUiNode extends UiCoreNode {
   const ViewportUiNode({
     required this.key,
     required this.studioId,

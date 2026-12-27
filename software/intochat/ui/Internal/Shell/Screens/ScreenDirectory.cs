@@ -114,6 +114,7 @@ internal sealed partial class ScreenDirectory : UiNeuron<ScreenDirectoryState>, 
         if (viewObject is null && viewJson is { } rawView) { viewObject = await TryDeserializeViewAsync(rawView); }
         var controls = ScreenTreeHelpers.ExtractNodes(viewJson);
         var pendingApprovals = await ExtractApprovalsAsync(brainId, normalizedApp, viewJson);
+        IntoChat.Telemetry.IntoChatTelemetry.UiWindowOpened.Add(1, new KeyValuePair<string, object?>("app_id", normalizedApp));
         return new ScreenSnapshot(normalizedApp, instanceId, ScreenTreeHelpers.FormatTitle(normalizedApp), kind, generation, viewObject, controls, pendingApprovals);
     }
 

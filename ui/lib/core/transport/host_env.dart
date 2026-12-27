@@ -25,6 +25,10 @@ final class IntoChatOSHostEnv {
       cliWindowKind?.trim().toLowerCase() == 'console' ||
       (kIsWeb && Uri.base.queryParameters['kind'] == 'console');
 
+  static bool get isSecureWindow =>
+      cliWindowKind?.trim().toLowerCase() == 'secure' ||
+      (kIsWeb && Uri.base.queryParameters['kind'] == 'secure');
+
   static String? get windowApp {
     final cli = cliWindowApp?.trim();
     if (cli != null && cli.isNotEmpty) return cli;

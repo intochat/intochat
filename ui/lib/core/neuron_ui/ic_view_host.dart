@@ -18,6 +18,7 @@ import '../kit/ic_status.dart';
 import '../kit/ic_tabs.dart';
 import '../kit/ic_text_box.dart';
 import '../kit/ic_toggle.dart';
+import 'ic_v5_view_host.dart';
 import 'screen_view_model.dart';
 import 'ui_node.dart';
 
@@ -63,8 +64,24 @@ final class IcViewHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final current = node;
+    if (current is UiV5LayoutNode) {
+      return IcV5ViewHost.buildLayout(
+        node: current,
+        child: _child,
+        onDispatch: onDispatch,
+      );
+    }
+    if (current is UiV5AppNode) {
+      return IcV5ViewHost.buildApp(
+        node: current,
+        child: _child,
+        onDispatch: onDispatch,
+        onTrigger: _triggerAction,
+      );
+    }
     final t = IcTheme.of(context);
-    return switch (node) {
+    return switch (current as UiCoreNode) {
       PanelUiNode n => IcPanel(
         key: n.key.isNotEmpty ? ValueKey(n.key) : null,
         title: n.title,

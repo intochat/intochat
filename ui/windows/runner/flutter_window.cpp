@@ -35,37 +35,13 @@ constexpr UINT_PTR kTrayCmdUpdateReady = 2008;
 constexpr int kHotkeyConsoleId = 3001;
 constexpr ULONG_PTR kCopyDataCompanionState = 0x49434F52;  // 'ICOR'
 constexpr ULONG_PTR kCopyDataHostCommand = 0x49434843;     // 'ICHC'
-constexpr ULONGLONG kDoubleTapWindowMs = 380;
 
-HHOOK g_keyboard_hook = nullptr;
-HWND g_primary_hwnd = nullptr;
-ULONGLONG g_last_ctrl_slash_ms = 0;
-
-LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
-  if (nCode == HC_ACTION &&
-      (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN) && lParam != 0) {
-    const auto* kb = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lParam);
-    const bool ctrl_down = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
-    const bool alt_down = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-    const bool shift_down = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-    if (kb->vkCode == VK_OEM_2 && ctrl_down && !alt_down && !shift_down) {
-      const ULONGLONG now = GetTickCount64();
-      if (g_last_ctrl_slash_ms != 0 &&
-          (now - g_last_ctrl_slash_ms) <= kDoubleTapWindowMs) {
-        g_last_ctrl_slash_ms = 0;
-        if (g_primary_hwnd) {
-          PostMessageW(g_primary_hwnd, WM_HOTKEY, kHotkeyConsoleId, 0);
-        }
-        return 1;
-      }
-      g_last_ctrl_slash_ms = now;
-    } else if (kb->vkCode != VK_LCONTROL && kb->vkCode != VK_RCONTROL &&
-               kb->vkCode != VK_CONTROL) {
-      g_last_ctrl_slash_ms = 0;
-    }
-  }
-  return CallNextHookEx(g_keyboard_hook, nCode, wParam, lParam);
-}
+#ifndef WDA_NONE
+#define WDA_NONE 0x00000000
+#endif
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
 
 UINT ParseVirtualKey(const std::string& key) {
   std::string lower = key;
@@ -287,6 +263,11 @@ bool FlutterWindow::OnCreate() {
   RegisterHostShellChannel();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  if (config_.is_secure) {
+    SetWindowDisplayAffinity(GetHandle(), WDA_EXCLUDEFROMCAPTURE);
+  }
+  ApplyPerAppWindowIcon();
+
   if (!config_.is_orb && !config_.is_console && !config_.is_secondary) {
     InstallTrayIcon();
     RegisterDefaultConsoleHotkey();
@@ -317,6 +298,14 @@ void FlutterWindow::OnDestroy() {
   UnregisterConsoleHotkey();
   RemoveTrayIcon();
   TerminateChildProcesses();
+  if (custom_big_icon_) {
+    DestroyIcon(custom_big_icon_);
+    custom_big_icon_ = nullptr;
+  }
+  if (custom_small_icon_) {
+    DestroyIcon(custom_small_icon_);
+    custom_small_icon_ = nullptr;
+  }
   host_shell_channel_.reset();
 
   if (flutter_controller_) {
@@ -358,12 +347,28 @@ void FlutterWindow::HandleHostShellCall(
     const auto app_id = GetStringArg(*args, "appId");
     const auto title = GetStringArg(*args, "title").value_or("IntoChat");
     const auto uri = GetStringArg(*args, "uri").value_or("");
+    const bool secure = GetBoolArg(*args, "secure").value_or(false) ||
+                        (app_id && *app_id == "vault-prompt");
     if (!app_id || app_id->empty()) {
       result->Error("INVALID_ARGS", "Missing required appId.");
       return;
     }
     result->Success(flutter::EncodableValue(
-        OpenOrFocusNativeWindow(*app_id, title, uri)));
+        OpenOrFocusNativeWindow(*app_id, title, uri, secure)));
+    return;
+  }
+
+  if (method == "setWindowSecure") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    const bool enabled = args ? GetBoolArg(*args, "enabled").value_or(true) : true;
+    const BOOL ok = SetWindowDisplayAffinity(
+        GetHandle(), enabled ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
+    result->Success(flutter::EncodableValue(ok == TRUE));
+    return;
+  }
+
+  if (method == "getHotkeyLabel") {
+    result->Success(flutter::EncodableValue(active_hotkey_label_));
     return;
   }
 
@@ -671,7 +676,7 @@ void FlutterWindow::ShowTrayContextMenu() {
   }
 
   const std::wstring console_label =
-      L"Open Console (" + Utf16FromUtf8(active_hotkey_label_) + L")";
+      L"Command Center (" + Utf16FromUtf8(active_hotkey_label_) + L")";
   AppendMenuW(menu, MF_STRING, kTrayCmdOpenChat, L"Open Chat");
   AppendMenuW(menu, MF_STRING, kTrayCmdStartVoice, L"Start Voice / Record");
   AppendMenuW(menu, MF_STRING, kTrayCmdOpenConsole, console_label.c_str());
@@ -723,6 +728,9 @@ bool FlutterWindow::RegisterConsoleHotkey(UINT modifiers, UINT vk,
 
 void FlutterWindow::RegisterDefaultConsoleHotkey() {
   UnregisterConsoleHotkey();
+  if (RegisterConsoleHotkey(MOD_CONTROL | MOD_NOREPEAT, VK_OEM_2, "Ctrl+/")) {
+    return;
+  }
   if (RegisterConsoleHotkey(MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE,
                             "Ctrl+Shift+Space")) {
     return;
@@ -732,12 +740,6 @@ void FlutterWindow::RegisterDefaultConsoleHotkey() {
 }
 
 void FlutterWindow::UnregisterConsoleHotkey() {
-  if (g_keyboard_hook != nullptr) {
-    UnhookWindowsHookEx(g_keyboard_hook);
-    g_keyboard_hook = nullptr;
-    g_primary_hwnd = nullptr;
-    g_last_ctrl_slash_ms = 0;
-  }
   if (!hotkey_registered_) {
     return;
   }
@@ -745,6 +747,49 @@ void FlutterWindow::UnregisterConsoleHotkey() {
     UnregisterHotKey(hwnd, kHotkeyConsoleId);
   }
   hotkey_registered_ = false;
+}
+
+void FlutterWindow::ApplyPerAppWindowIcon() {
+  HWND hwnd = GetHandle();
+  if (!hwnd) {
+    return;
+  }
+  std::string slug = "chat";
+  if (config_.is_console) {
+    slug = "console";
+  } else if (config_.is_orb) {
+    slug = "companion";
+  } else if (config_.is_secondary && !config_.app_id.empty()) {
+    slug = config_.app_id;
+    std::transform(slug.begin(), slug.end(), slug.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (slug.rfind("app.", 0) == 0) slug = slug.substr(4);
+    if (slug.rfind("artcraft.", 0) == 0) slug = slug.substr(9);
+  }
+  const std::wstring exe_path = GetCurrentExecutablePath();
+  const size_t sep = exe_path.find_last_of(L"\\/");
+  if (sep == std::wstring::npos) {
+    return;
+  }
+  const std::wstring ico_path =
+      exe_path.substr(0, sep + 1) + L"data\\flutter_assets\\assets\\icons\\win\\" +
+      Utf16FromUtf8(slug) + L".ico";
+  HICON big_icon = reinterpret_cast<HICON>(LoadImageW(
+      nullptr, ico_path.c_str(), IMAGE_ICON, GetSystemMetrics(SM_CXICON),
+      GetSystemMetrics(SM_CYICON), LR_LOADFROMFILE));
+  HICON small_icon = reinterpret_cast<HICON>(LoadImageW(
+      nullptr, ico_path.c_str(), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+      GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE));
+  if (big_icon) {
+    if (custom_big_icon_) DestroyIcon(custom_big_icon_);
+    custom_big_icon_ = big_icon;
+    SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big_icon));
+  }
+  if (small_icon) {
+    if (custom_small_icon_) DestroyIcon(custom_small_icon_);
+    custom_small_icon_ = small_icon;
+    SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small_icon));
+  }
 }
 
 void FlutterWindow::SnapOrbToScreenEdge() {
@@ -977,7 +1022,8 @@ bool FlutterWindow::ForwardCommandToMainWindow(const std::string& command) {
 
 bool FlutterWindow::OpenOrFocusNativeWindow(const std::string& app_id,
                                             const std::string& title,
-                                            const std::string& uri) {
+                                            const std::string& uri,
+                                            bool is_secure) {
   auto existing = spawned_windows_.find(app_id);
   if (existing != spawned_windows_.end()) {
     if (IsProcessAlive(existing->second)) {
@@ -998,6 +1044,9 @@ bool FlutterWindow::OpenOrFocusNativeWindow(const std::string& app_id,
   std::wstring cmd = QuoteArg(exe_path);
   cmd += L" --into-window-app=" + QuoteArg(Utf16FromUtf8(app_id));
   cmd += L" --into-window-title=" + QuoteArg(Utf16FromUtf8(title));
+  if (is_secure) {
+    cmd += L" --into-window-kind=secure";
+  }
   if (!uri.empty()) {
     cmd += L" --into-window-uri=" + QuoteArg(Utf16FromUtf8(uri));
   }
@@ -1275,7 +1324,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
           SendHostCommand("toggleCompanionOrb");
           return 0;
         case kTrayCmdSwitchMascot:
-          SendHostCommand("switchMascot");
+          SendHostCommand("switchMascot:next");
           return 0;
         case kTrayCmdUpdateReady:
           Focus();

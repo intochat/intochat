@@ -113,6 +113,7 @@ final class DesktopWindowService {
     required String appId,
     required String title,
     String uri = '',
+    bool secure = false,
   }) async {
     if (kIsWeb) return false;
     try {
@@ -120,6 +121,41 @@ final class DesktopWindowService {
             'appId': appId,
             'title': title,
             'uri': uri,
+            'secure': secure,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> openSecureWindow({
+    required String appId,
+    required String title,
+    String uri = '',
+  }) => openWindow(appId: appId, title: title, uri: uri, secure: true);
+
+  Future<bool> setWindowTitle(String title) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('setWindowTitle', {
+            'title': title,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> setWindowSecure(bool enabled) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('setWindowSecure', {
+            'enabled': enabled,
           }) ??
           false;
     } on MissingPluginException {

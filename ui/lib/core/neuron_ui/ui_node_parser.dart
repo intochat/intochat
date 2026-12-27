@@ -4,6 +4,7 @@ import '../kit/ic_select.dart';
 import '../kit/ic_tabs.dart';
 import '../kit/ic_text_box.dart';
 import 'ui_node.dart';
+import 'ui_v5_node_parser.dart';
 
 abstract final class UiNodeParser {
   static UiNode parse(Map<String, dynamic> json) {
@@ -253,7 +254,9 @@ abstract final class UiNodeParser {
         documentPath: _strOrNull(json['documentPath']),
         allowPopOut: json['allowPopOut'] != false,
       ),
-      _ => TextUiNode(value: _str(json['value'], kind)),
+      _ =>
+        UiV5NodeParser.tryParse(kind, json) ??
+            TextUiNode(value: _str(json['value'], kind)),
     };
   }
 }

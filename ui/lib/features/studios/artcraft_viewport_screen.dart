@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../../core/design/ic_app_tile.dart';
@@ -74,6 +75,19 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
+    final viewport = KeyedSubtree(
+      key: ValueKey('artcraft:$_studio:$_reloadNonce'),
+      child: buildArtCraftEmbed(
+        studioId: _studio,
+        embedUrl: _embedUrl,
+        documentPath: widget.documentPath,
+        onReload: () => setState(() => _reloadNonce++),
+      ),
+    );
+    final showInnerHeader = kIsWeb || widget.onClose != null;
+    if (!showInnerHeader) {
+      return ColoredBox(color: t.colors.canvas, child: viewport);
+    }
     return ColoredBox(
       color: t.colors.canvas,
       child: Column(
@@ -123,17 +137,7 @@ final class _ArtCraftViewportScreenState extends State<ArtCraftViewportScreen> {
               ],
             ),
           ),
-          Expanded(
-            child: KeyedSubtree(
-              key: ValueKey('artcraft:$_studio:$_reloadNonce'),
-              child: buildArtCraftEmbed(
-                studioId: _studio,
-                embedUrl: _embedUrl,
-                documentPath: widget.documentPath,
-                onReload: () => setState(() => _reloadNonce++),
-              ),
-            ),
-          ),
+          Expanded(child: viewport),
         ],
       ),
     );

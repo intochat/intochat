@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
@@ -8,20 +9,56 @@ import '../../core/design/ic_theme.dart';
 import '../../core/kit/ic_lottie.dart';
 import '../../core/window/desktop_window_service.dart';
 
-/// Frameless, per-pixel transparent 8-state 60fps Lottie Living Companion
-/// (`Ino`, `Sizzy`, `Yasya` — rigged in FigCraft, animated in EffectCraft).
+enum CompanionDesktopState {
+  idlePresence,
+  hoverQuickBar,
+  workingHalo,
+  fileDropTarget,
+  voiceCaption,
+}
+
+/// Frameless, per-pixel transparent 60fps Lottie Living Companion supporting
+/// all 10 mascots and 5 interactive desktop states (FigCraft UI v5 Page 11).
 final class FloatingCompanionScreen extends StatefulWidget {
   const FloatingCompanionScreen({
     super.key,
     this.windowService,
     this.initialMascot = 'ino',
     this.initialMood = 'idle',
+    this.initialDesktopState = CompanionDesktopState.idlePresence,
+    this.workingProgress = 0.65,
+    this.activeToolLabel = '',
+    this.voiceCaption = '',
     this.onTap,
   });
+
+  static const List<String> allMascots = [
+    'ino',
+    'sizzy',
+    'yasya',
+    'ember',
+    'mochi',
+    'nyx',
+    'pip',
+    'bramble',
+    'kumo',
+    'vex',
+  ];
+
+  static const Set<String> _jsonPerMoodMascots = {'ino', 'sizzy', 'yasya'};
+
+  static String resolveAssetPath(String mascot, String mood) =>
+      _jsonPerMoodMascots.contains(mascot)
+      ? 'assets/lottie/mascots/$mascot/${mascot}_$mood.json'
+      : 'assets/lottie/mascots/$mascot/$mascot.lottie';
 
   final DesktopWindowService? windowService;
   final String initialMascot;
   final String initialMood;
+  final CompanionDesktopState initialDesktopState;
+  final double workingProgress;
+  final String activeToolLabel;
+  final String voiceCaption;
   final VoidCallback? onTap;
 
   @override
@@ -31,7 +68,6 @@ final class FloatingCompanionScreen extends StatefulWidget {
 
 final class _FloatingCompanionScreenState
     extends State<FloatingCompanionScreen> {
-  static const _validMascots = ['ino', 'sizzy', 'yasya'];
   static const _validMoods = {
     'idle',
     'listening',
@@ -46,6 +82,9 @@ final class _FloatingCompanionScreenState
   late final DesktopWindowService _service;
   late String _mascot;
   late String _mood;
+  late CompanionDesktopState _desktopState;
+  late String _toolLabel;
+  late String _caption;
   bool _hovered = false;
 
   @override
@@ -54,18 +93,31 @@ final class _FloatingCompanionScreenState
     _service = widget.windowService ?? DesktopWindowService();
     _mascot = _normalizeMascot(widget.initialMascot);
     _mood = _normalizeMood(widget.initialMood);
-    _service.listenCompanionState((persona, state, _) {
+    _desktopState = widget.initialDesktopState;
+    _toolLabel = widget.activeToolLabel;
+    _caption = widget.voiceCaption;
+    _service.listenCompanionState((persona, state, toolLabel) {
       if (!mounted) return;
+      final normMood = _normalizeMood(state);
       setState(() {
         _mascot = _normalizeMascot(persona);
-        _mood = _normalizeMood(state);
+        _mood = normMood;
+        _toolLabel = toolLabel;
+        if (normMood == 'acting' || normMood == 'thinking') {
+          _desktopState = CompanionDesktopState.workingHalo;
+        } else if (normMood == 'listening' || normMood == 'speaking') {
+          _desktopState = CompanionDesktopState.voiceCaption;
+          if (toolLabel.isNotEmpty) _caption = toolLabel;
+        } else {
+          _desktopState = CompanionDesktopState.idlePresence;
+        }
       });
     });
   }
 
   String _normalizeMascot(String raw) {
     final norm = raw.trim().toLowerCase();
-    return _validMascots.contains(norm) ? norm : 'ino';
+    return FloatingCompanionScreen.allMascots.contains(norm) ? norm : 'ino';
   }
 
   String _normalizeMood(String raw) {
@@ -87,8 +139,9 @@ final class _FloatingCompanionScreenState
   };
 
   void _cycleMascot() {
-    final idx = _validMascots.indexOf(_mascot);
-    final next = _validMascots[(idx + 1) % _validMascots.length];
+    const roster = FloatingCompanionScreen.allMascots;
+    final idx = roster.indexOf(_mascot);
+    final next = roster[(idx + 1) % roster.length];
     setState(() => _mascot = next);
     unawaited(_service.sendHostCommand('switchMascot:$next'));
   }
@@ -96,7 +149,39 @@ final class _FloatingCompanionScreenState
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
-    final assetPath = 'assets/lottie/mascots/$_mascot/${_mascot}_$_mood.json';
+    final assetPath = FloatingCompanionScreen.resolveAssetPath(_mascot, _mood);
+    final effectiveState = _hovered
+        ? CompanionDesktopState.hoverQuickBar
+        : _desktopState;
+
+    Widget mascotBody = IcLottie(
+      asset: assetPath,
+      width: 92,
+      height: 92,
+      loop: _mood != 'happy',
+      semanticsLabel: '$_displayName — $_moodLabel',
+    );
+
+    if (effectiveState == CompanionDesktopState.workingHalo) {
+      mascotBody = CustomPaint(
+        painter: _WorkingHaloPainter(
+          progress: widget.workingProgress,
+          color: t.colors.accent,
+          trackColor: t.colors.borderStrong,
+        ),
+        child: Padding(padding: const EdgeInsets.all(6), child: mascotBody),
+      );
+    } else if (effectiveState == CompanionDesktopState.fileDropTarget) {
+      mascotBody = Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: t.colors.accent, width: 2),
+          color: t.colors.accent.withValues(alpha: 0.12),
+        ),
+        child: mascotBody,
+      );
+    }
 
     return ColoredBox(
       color: const Color(0x00000000),
@@ -116,50 +201,12 @@ final class _FloatingCompanionScreenState
                       widget.onTap ??
                       () => unawaited(_service.focusMainWindow()),
                   builder: (_, state, _) => AnimatedScale(
-                    scale: state.isPressed ? 0.94 : (_hovered ? 1.06 : 1.0),
+                    scale: state.isPressed ? 0.94 : (_hovered ? 1.05 : 1.0),
                     duration: t.motion.micro,
-                    child: IcLottie(
-                      asset: assetPath,
-                      width: 96,
-                      height: 96,
-                      loop: _mood != 'happy',
-                      semanticsLabel: '$_displayName — $_moodLabel',
-                    ),
+                    child: mascotBody,
                   ),
                 ),
-                AnimatedOpacity(
-                  opacity: _hovered ? 1.0 : 0.0,
-                  duration: t.motion.micro,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: t.colors.surface.withValues(alpha: 0.92),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: t.colors.borderStrong),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 6,
-                      children: [
-                        Text(
-                          '$_displayName · $_moodLabel',
-                          style: t.type.caption.copyWith(color: t.colors.ink),
-                        ),
-                        NakedButton(
-                          onPressed: _cycleMascot,
-                          builder: (_, _, _) => IcIcon(
-                            name: 'sparkles',
-                            size: 12,
-                            color: t.colors.accent,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                _buildStatusPill(t, effectiveState),
               ],
             ),
           ),
@@ -167,4 +214,86 @@ final class _FloatingCompanionScreenState
       ),
     );
   }
+
+  Widget _buildStatusPill(IcThemeData t, CompanionDesktopState state) {
+    final pillText = switch (state) {
+      CompanionDesktopState.workingHalo =>
+        _toolLabel.isNotEmpty
+            ? _toolLabel
+            : '${(widget.workingProgress * 100).round()}%',
+      CompanionDesktopState.fileDropTarget => 'Drop → Open or Ask',
+      CompanionDesktopState.voiceCaption =>
+        _caption.isNotEmpty ? '"$_caption"' : 'Listening…',
+      CompanionDesktopState.hoverQuickBar ||
+      CompanionDesktopState.idlePresence => '$_displayName · $_moodLabel',
+    };
+
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 140),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: t.colors.surface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: t.colors.borderStrong),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 5,
+        children: [
+          Flexible(
+            child: Text(
+              pillText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t.type.caption.copyWith(color: t.colors.ink),
+            ),
+          ),
+          NakedButton(
+            semanticLabel: 'companion:switch-mascot',
+            onPressed: _cycleMascot,
+            builder: (_, _, _) =>
+                IcIcon(name: 'sparkles', size: 12, color: t.colors.accent),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final class _WorkingHaloPainter extends CustomPainter {
+  const _WorkingHaloPainter({
+    required this.progress,
+    required this.color,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final Color color, trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 2;
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    final arcPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(center, radius, trackPaint);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      2 * math.pi * progress.clamp(0.0, 1.0),
+      false,
+      arcPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_WorkingHaloPainter old) =>
+      old.progress != progress || old.color != color;
 }

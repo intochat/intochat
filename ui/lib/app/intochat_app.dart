@@ -8,7 +8,6 @@ import '../core/neuron_ui/screen_view_model.dart';
 import '../core/transport/host_env.dart';
 import '../core/transport/kernel_client.dart';
 import '../core/window/desktop_window_service.dart';
-import '../features/calls/calls_stage_screen.dart';
 import '../features/chat/chat_repository.dart';
 import '../features/chat/chat_view_model.dart';
 import '../features/chat/chat_workspace_screen.dart';
@@ -48,6 +47,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   String? _webActiveApp;
   bool _webConsoleOpen = false;
   bool _orbVisible = false;
+  String _activeMascot = 'ino';
 
   bool get _isOrb =>
       widget.isCompanionOrbOverride ?? IntoChatOSHostEnv.isCompanionOrbWindow;
@@ -84,7 +84,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         : _chatVm.isStreaming
         ? (_chatVm.streamText.isNotEmpty ? 'speaking' : 'thinking')
         : 'idle';
-    unawaited(_windows.pushCompanionState(persona: 'ino', state: mood));
+    unawaited(_windows.pushCompanionState(persona: _activeMascot, state: mood));
   }
 
   void _handleHostCommand(String cmd) {
@@ -96,9 +96,17 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       _orbVisible = !_orbVisible;
       unawaited(_windows.setCompanionOrbVisible(_orbVisible));
     } else if (cmd.startsWith('switchMascot:')) {
-      final mascot = cmd.substring('switchMascot:'.length).trim();
-      if (mascot.isNotEmpty) {
-        unawaited(_windows.setMascot(mascot));
+      final raw = cmd.substring('switchMascot:'.length).trim().toLowerCase();
+      if (raw == 'next') {
+        final roster = FloatingCompanionScreen.allMascots;
+        final idx = roster.indexOf(_activeMascot);
+        _activeMascot = roster[(idx + 1) % roster.length];
+        unawaited(_windows.setMascot(_activeMascot));
+      } else if (raw.isNotEmpty) {
+        _activeMascot = FloatingCompanionScreen.allMascots.contains(raw)
+            ? raw
+            : 'ino';
+        unawaited(_windows.setMascot(_activeMascot));
       }
     } else if (cmd.startsWith('openApp:')) {
       final app = cmd.substring('openApp:'.length).trim();
@@ -201,9 +209,6 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         documentPath: IntoChatOSHostEnv.cliWindowUri,
         onClose: onClose,
       );
-    }
-    if (appId.toLowerCase() == 'calls') {
-      return const CallsStageScreen();
     }
     return NeuronWindowScreen(
       appId: appId,

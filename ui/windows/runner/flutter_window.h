@@ -21,6 +21,7 @@ class FlutterWindow : public Win32Window {
     bool is_orb = false;
     bool is_console = false;
     bool is_secondary = false;
+    bool is_secure = false;
     bool start_hidden = false;
     bool quit_on_close = false;
     uintptr_t parent_hwnd = 0;
@@ -70,7 +71,9 @@ class FlutterWindow : public Win32Window {
 
   bool OpenOrFocusNativeWindow(const std::string& app_id,
                                const std::string& title,
-                               const std::string& uri);
+                               const std::string& uri,
+                               bool is_secure = false);
+  void ApplyPerAppWindowIcon();
   bool FocusNativeWindow(const std::string& app_id);
   bool CloseNativeWindow(const std::string& app_id);
   void PersistWindowGeometry();
@@ -95,8 +98,10 @@ class FlutterWindow : public Win32Window {
   bool orb_visible_ = false;
   bool hotkey_registered_ = false;
   bool update_ready_ = false;
-  std::string active_hotkey_label_ = "Ctrl+Shift+Space";
+  std::string active_hotkey_label_ = "Ctrl+/";
   std::string active_mascot_ = "Ino";
+  HICON custom_big_icon_ = nullptr;
+  HICON custom_small_icon_ = nullptr;
 
   // Tracked child processes (secondary native windows, floating orb, console).
   std::unordered_map<std::string, PROCESS_INFORMATION> spawned_windows_;
