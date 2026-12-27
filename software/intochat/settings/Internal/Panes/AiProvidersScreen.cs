@@ -23,9 +23,11 @@ internal sealed record AiProvidersState(
     [property: Id(7)] string? LastProbeText = null,
     [property: Id(8)] bool HasXaiKey = false,
     [property: Id(9)] bool HasFoundryKey = false,
-    [property: Id(10)] bool HasOllamaEndpoint = false)
+    [property: Id(10)] bool HasOllamaEndpoint = false,
+    [property: Id(11)] bool PreferLocalAi = true,
+    [property: Id(12)] bool LiveThinkingTelemetry = true)
 {
-    public AiProvidersState() : this(true, "balanced", false, false, false, false, true, null, false, false, false) { }
+    public AiProvidersState() : this(true, "balanced", false, false, false, false, true, null, false, false, false, true, true) { }
 }
 
 [Signal("settings.ai.set-auto-route")]
@@ -39,6 +41,12 @@ public sealed record SaveProviderKey(string Provider, string Value = "") : Signa
 
 [Signal("settings.ai.verify-router")]
 public sealed record VerifyProviderConnection(string Provider = "openrouter") : Signal;
+
+[Signal("settings.ai.set-prefer-local")]
+public sealed record SetPreferLocalAi(bool Enabled) : Signal;
+
+[Signal("settings.ai.set-live-thinking")]
+public sealed record SetLiveThinkingTelemetry(bool Enabled) : Signal;
 
 [GrainType("settings.ai")]
 internal sealed class AiProvidersScreen(
@@ -81,6 +89,7 @@ internal sealed class AiProvidersScreen(
             _ = ex;
         }
     }
+
     private static readonly ComboBoxOption[] Profiles =
     [
         new("balanced", "Balanced"),
@@ -91,89 +100,39 @@ internal sealed class AiProvidersScreen(
     protected override View Render(AiProvidersState s) => new("AI & Routing",
         Ui.VStack(
             Space.Lg,
-            Ui.Heading("AI & Routing", 2, "Automatic smart model routing across local and cloud providers."),
+            Ui.Heading("AI Models", 2, "AI & Routing · Auto-Router, Local Ollama & Windows AI Foundry."),
             Ui.Panel(
                 key: "panel:routing",
-                title: "Automatic Smart Routing",
-                child: Ui.Grid(
-                    2,
-                    Space.Md,
-                    Ui.Toggle(
-                        key: "toggle:auto-route",
-                        label: "Route automatically across best available local & cloud models",
-                        isOn: s.AutoRouteEnabled,
-                        signal: new SetAutoRoute(!s.AutoRouteEnabled)),
-                    Ui.Select(
-                        key: "select:routing-profile",
-                        label: "Routing Priority",
-                        selectedId: s.Profile,
-                        options: Profiles,
-                        signal: new SetRoutingProfile()))),
-            Ui.Panel(
-                key: "panel:providers",
-                title: "Provider Credentials",
+                title: "Auto-Router & On-Device AI",
                 child: Ui.VStack(
-                    Space.Md,
-                    Ui.TextBox(
-                        key: "textbox:openrouter-key",
-                        label: "OpenRouter API Key",
-                        onSubmit: new SaveProviderKey("openrouter"),
-                        kind: TextBoxKind.Secret,
-                        value: s.HasOpenRouterKey ? "••••••••••••" : "",
-                        placeholder: "sk-or-v1-..."),
-                    Ui.TextBox(
-                        key: "textbox:openai-key",
-                        label: "OpenAI API Key",
-                        onSubmit: new SaveProviderKey("openai"),
-                        kind: TextBoxKind.Secret,
-                        value: s.HasOpenAiKey ? "••••••••••••" : "",
-                        placeholder: "sk-..."),
-                    Ui.TextBox(
-                        key: "textbox:anthropic-key",
-                        label: "Anthropic API Key",
-                        onSubmit: new SaveProviderKey("anthropic"),
-                        kind: TextBoxKind.Secret,
-                        value: s.HasAnthropicKey ? "••••••••••••" : "",
-                        placeholder: "sk-ant-..."),
-                    Ui.TextBox(
-                        key: "textbox:google-key",
-                        label: "Google Gemini API Key",
-                        onSubmit: new SaveProviderKey("google"),
-                        kind: TextBoxKind.Secret,
-                        value: s.HasGoogleKey ? "••••••••••••" : "",
-                        placeholder: "AIza..."),
-                    Ui.TextBox(
-                        key: "textbox:xai-key",
-                        label: "xAI (Grok) API Key",
-                        onSubmit: new SaveProviderKey("xai"),
-                        kind: TextBoxKind.Secret,
-                        value: s.HasXaiKey ? "••••••••••••" : "",
-                        placeholder: "xai-..."),
-                    Ui.TextBox(
-                        key: "textbox:foundry-key",
-                        label: "Azure AI Foundry Key",
-                        onSubmit: new SaveProviderKey("foundry"),
-                        kind: TextBoxKind.Secret,
-                        value: s.HasFoundryKey ? "••••••••••••" : "",
-                        placeholder: "Foundry API key"),
-                    Ui.TextBox(
-                        key: "textbox:ollama-endpoint",
-                        label: "Ollama Local Endpoint",
-                        onSubmit: new SaveProviderKey("ollama"),
-                        kind: TextBoxKind.Text,
-                        value: s.HasOllamaEndpoint ? "http://localhost:11434" : "",
-                        placeholder: "http://localhost:11434"),
-                    Ui.HStack(
-                        Space.Sm,
-                        Ui.Button(
-                            key: "btn:verify-router",
-                            label: "Verify Connection",
-                            signal: new VerifyProviderConnection("openrouter"),
-                            variant: ButtonVariant.Primary,
-                            icon: Icons.Check),
-                        s.LastProbeText is { Length: > 0 } text
-                            ? Ui.StatusPill(s.LastProbeOk ? StatusKind.Done : StatusKind.Error, text)
-                            : null)))));
+                    Space.Sm,
+                    Ui.SettingRow(
+                        key: "row:auto-route",
+                        title: "IntoChat Auto-Router (Recommended)",
+                        description: "Automatically picks the best local or cloud model per request.",
+                        control: Ui.Toggle("toggle:auto-route", "Auto-Route", s.AutoRouteEnabled, new SetAutoRoute(!s.AutoRouteEnabled))),
+                    Ui.SettingRow(
+                        key: "row:routing-profile",
+                        title: "Routing Priority",
+                        description: "Balance latency, privacy, and frontier reasoning quality.",
+                        control: Ui.Select("select:routing-profile", "Routing Priority", s.Profile, Profiles, new SetRoutingProfile())),
+                    Ui.SettingRow(
+                        key: "row:prefer-local",
+                        title: "Prefer Local Ollama / Windows AI Foundry",
+                        description: "Routes private file & code tasks to on-device GPU first.",
+                        control: Ui.Toggle("toggle:prefer-local", "Prefer Local", s.PreferLocalAi, new SetPreferLocalAi(!s.PreferLocalAi))),
+                    Ui.SettingRow(
+                        key: "row:live-thinking",
+                        title: "Show Live Thinking & Tool-Call Telemetry",
+                        description: "Streams reasoning steps and tool execution cards in Chat.",
+                        control: Ui.Toggle("toggle:live-thinking", "Show Telemetry", s.LiveThinkingTelemetry, new SetLiveThinkingTelemetry(!s.LiveThinkingTelemetry))))),
+            Ui.HStack(
+                Space.Sm,
+                Ui.Button("btn:verify-router", "Verify Connection", new VerifyProviderConnection("openrouter"), ButtonVariant.Primary, icon: Icons.Check, small: true),
+                Ui.Button("btn:goto-vault", "Manage API Keys in PIN-Vault", new Intent(IntentKind.OpenWindow, "vault-prompt"), ButtonVariant.Secondary, icon: "key-round", small: true),
+                s.LastProbeText is { Length: > 0 } text
+                    ? Ui.StatusPill(s.LastProbeOk ? StatusKind.Done : StatusKind.Error, text)
+                    : null)));
 
     [On]
     public async Task On(SetAutoRoute msg)
@@ -193,6 +152,20 @@ internal sealed class AiProvidersScreen(
         };
         await TrySetVariableAsync("ai.routing-profile", profile);
         await Show(State with { Profile = profile, LastProbeOk = true, LastProbeText = $"Routing priority set to {profile}." });
+    }
+
+    [On]
+    public async Task On(SetPreferLocalAi msg)
+    {
+        await TrySetVariableAsync("ai.prefer-local", msg.Enabled ? "true" : "false");
+        await Show(State with { PreferLocalAi = msg.Enabled, LastProbeOk = true, LastProbeText = msg.Enabled ? "Prefer local AI enabled." : "Prefer local AI disabled." });
+    }
+
+    [On]
+    public async Task On(SetLiveThinkingTelemetry msg)
+    {
+        await TrySetVariableAsync("ai.live-thinking", msg.Enabled ? "true" : "false");
+        await Show(State with { LiveThinkingTelemetry = msg.Enabled, LastProbeOk = true, LastProbeText = msg.Enabled ? "Live thinking telemetry enabled." : "Live thinking telemetry hidden." });
     }
 
     [On]
@@ -235,6 +208,6 @@ internal sealed class AiProvidersScreen(
     {
         if (!IsAttached) { return; }
         try { await ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey)).SetVariable(key, value); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
     }
 }

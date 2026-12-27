@@ -1,5 +1,7 @@
 using OnePassword.Software.Connect.Contracts;
+using IntoChat.Sdk.Connectors;
 using IntoChat.Sdk.Connectors.Http;
+using IntoChat.Sdk.Settings;
 using OnePassword.Software.Connect.Internal;
 using IntoChat.Secrets;
 using Microsoft.Extensions.Configuration;
@@ -40,6 +42,9 @@ public sealed class OnePasswordSoftware : ISoftware<OnePasswordOptions, OnePassw
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton(Descriptor);
+        services.AddSingleton<OnePasswordSettingsContributor>();
+        services.AddSingleton<ISettingsContributor>(static sp => sp.GetRequiredService<OnePasswordSettingsContributor>());
+        services.AddSingleton<IConnectorDescriptor>(static sp => sp.GetRequiredService<OnePasswordSettingsContributor>());
         services.AddSoftwareHttpClient<OnePasswordConnectClient>(
             PackageId,
             EgressPolicy.Public,

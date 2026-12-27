@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -10,6 +11,7 @@ namespace IntoChat.Tests.E2E.Desktop;
 public sealed class WindowsDesktopShellHarness : IAsyncDisposable
 {
     private static readonly SemaphoreSlim BuildGate = new(1, 1);
+    private static readonly ConcurrentDictionary<int, string> FrameDumpPaths = new();
     private readonly List<Process> _windows = [];
 
     public static async Task<string> EnsureBuiltAsync(string repoRoot, CancellationToken ct = default)
@@ -93,7 +95,19 @@ public sealed class WindowsDesktopShellHarness : IAsyncDisposable
             psi.ArgumentList.Add($"--into-parent-hwnd={parentHwnd}");
         }
 
+        string? dumpPath = null;
+        if (!string.Equals(windowKind, "secure", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(windowKind, "orb", StringComparison.OrdinalIgnoreCase))
+        {
+            dumpPath = Path.Combine(Path.GetTempPath(), $"intochat-win32-frame-{Guid.NewGuid():N}.rgba");
+            psi.ArgumentList.Add($"--into-frame-dump={dumpPath}");
+        }
+
         var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to launch '{executablePath}'.");
+        if (dumpPath is not null)
+        {
+            FrameDumpPaths[proc.Id] = dumpPath;
+        }
         _windows.Add(proc);
         return proc;
     }
@@ -119,7 +133,8 @@ public sealed class WindowsDesktopShellHarness : IAsyncDisposable
             {
                 try
                 {
-                    var result = Win32WindowCapture.CaptureToPng(hwnd, outputPngPath);
+                    _ = FrameDumpPaths.TryGetValue(windowProcess.Id, out var dumpPath);
+                    var result = Win32WindowCapture.CaptureToPng(hwnd, outputPngPath, dumpPath);
                     if (result.DistinctColors > 8)
                     {
                         return result;
@@ -155,6 +170,11 @@ public sealed class WindowsDesktopShellHarness : IAsyncDisposable
             }
             finally
             {
+                if (FrameDumpPaths.TryRemove(proc.Id, out var dump))
+                {
+                    try { if (File.Exists(dump)) { File.Delete(dump); } }
+                    catch (IOException) { }
+                }
                 proc.Dispose();
             }
         }

@@ -8,6 +8,7 @@ final class IntoChatOSHostEnv {
   static String? cliWindowKind;
   static String? cliWindowTitle;
   static String? cliWindowUri;
+  static String? cliFrameDumpPath;
 
   static void setCliArguments(List<String> args) {
     cliPresenceToken = _parseOption(args, '--presence-token');
@@ -15,7 +16,11 @@ final class IntoChatOSHostEnv {
     cliWindowKind = _parseOption(args, '--into-window-kind');
     cliWindowTitle = _parseOption(args, '--into-window-title');
     cliWindowUri = _parseOption(args, '--into-window-uri');
+    cliFrameDumpPath = _parseOption(args, '--into-frame-dump');
   }
+
+  static Future<void> writeFrameDump(String path, List<int> bytes) =>
+      env.writeRawFrameAtomic(path, bytes);
 
   static bool get isCompanionOrbWindow =>
       cliWindowKind?.trim().toLowerCase() == 'orb' ||

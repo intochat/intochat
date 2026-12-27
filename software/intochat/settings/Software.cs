@@ -25,6 +25,7 @@ public sealed class SettingsPackage : ISoftware
         [
             typeof(NotificationsInbox),
             typeof(SettingsScreen),
+            typeof(SecureVaultWindowScreen),
             typeof(GeneralSettingsScreen),
             typeof(AiProvidersScreen),
             typeof(ConnectionsScreen),
@@ -55,6 +56,8 @@ public sealed class SettingsPackage : ISoftware
         RuntimeProtocol.Register(InfrastructureJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(SettingsScreen), static () => SettingsScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(SettingsScreen));
+        ScreenPackageRegistry.Register(typeof(SecureVaultWindowScreen), static () => SecureVaultWindowScreen.Bundle);
+        ScreenOperationsCatalog.RegisterScreenType(typeof(SecureVaultWindowScreen));
         _ = services.AddOptions<NotificationsOptions>()
             .BindConfiguration($"{SoftwareConfiguration.Section(PackageId)}:Notifications")
             .Validate(static options => options.MaxItems > 0, "Notifications MaxItems must be positive.")

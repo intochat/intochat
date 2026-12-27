@@ -14,9 +14,10 @@ namespace IntoChat.Software.Settings.Internal.Panes;
 internal sealed record CompanionSettingsState(
     [property: Id(0)] bool OrbEnabled = true,
     [property: Id(1)] string MascotId = "ino",
-    [property: Id(2)] string? Status = null)
+    [property: Id(2)] string? Status = null,
+    [property: Id(3)] bool MinimizeToTray = true)
 {
-    public CompanionSettingsState() : this(true, "ino", null) { }
+    public CompanionSettingsState() : this(true, "ino", null, true) { }
 }
 
 [Signal("settings.companion.set-orb-enabled")]
@@ -25,6 +26,9 @@ public sealed record SetCompanionOrbEnabledSignal(bool Enabled) : Signal;
 [Signal("settings.companion.pick-mascot")]
 public sealed record PickCompanionMascotSignal(string MascotId) : Signal;
 
+[Signal("settings.companion.set-minimize-tray")]
+public sealed record SetMinimizeToTraySignal(bool Enabled) : Signal;
+
 [GrainType("settings.companion")]
 internal sealed class CompanionSettingsScreen(
     [PersistentState("settings-companion", "brain-state")] IPersistentState<CompanionSettingsState> state)
@@ -32,54 +36,68 @@ internal sealed class CompanionSettingsScreen(
 {
     private static readonly (string Id, string Name, string Tagline)[] Mascots =
     [
-        ("ino", "Ino", "Orbital cognitive guide · calm & focused"),
-        ("sizzy", "Sizzy", "Playful spark · energetic & expressive"),
-        ("yasya", "Yasya", "Warm studio companion · gentle & creative"),
+        ("ino", "Ino", "Orbital guide · calm & focused"),
+        ("sizzy", "Sizzy", "Playful spark · energetic"),
+        ("yasya", "Yasya", "Warm studio companion"),
+        ("ember", "Ember", "Solar kinetic · driven"),
+        ("mochi", "Mochi", "Soft pastel · gentle"),
+        ("nyx", "Nyx", "Midnight owl · analytical"),
+        ("pip", "Pip", "Swift sprite · concise"),
+        ("bramble", "Bramble", "Woodland sage · steady"),
+        ("kumo", "Kumo", "Cloud drifter · serene"),
+        ("vex", "Vex", "Tactical pulse · sharp"),
     ];
 
-    protected override View Render(CompanionSettingsState s) => new("Desktop & Companion",
+    protected override View Render(CompanionSettingsState s) => new("Desktop & Mascots",
         Ui.VStack(
             Space.Lg,
-            Ui.Heading("Desktop & Companion", 2, "Frameless 60fps Lottie living companion and global desktop shortcuts."),
+            Ui.Heading("Desktop & Mascots", 2, "Command Center (Ctrl + /) and 10 Living 60fps Lottie Mascots."),
             Ui.Panel(
                 key: "panel:companion-toggle",
-                title: "Floating Companion",
-                child: Ui.SettingRow(
-                    key: "row:orb-enabled",
-                    title: "Show Floating Companion",
-                    description: "Keep a transparent, frameless 60fps Lottie mascot floating on your desktop.",
-                    control: Ui.Toggle("toggle:orb-enabled", "Enabled", s.OrbEnabled, new SetCompanionOrbEnabledSignal(!s.OrbEnabled)))),
-            Ui.Panel(
-                key: "panel:mascots",
-                title: "Living Mascot (FigCraft + EffectCraft 60fps Lottie)",
-                child: Ui.Grid(
-                    3,
-                    Space.Md,
-                    [.. Mascots.Select(m => BuildMascotCard(m.Id, m.Name, m.Tagline, string.Equals(s.MascotId, m.Id, StringComparison.OrdinalIgnoreCase)))])),
-            Ui.Panel(
-                key: "panel:shortcuts",
-                title: "Global Shortcuts",
+                title: "Desktop Shell",
                 child: Ui.VStack(
                     Space.Sm,
-                    Ui.SettingRow("row:hotkey-console", "Open IntoChat Console", Ui.Badge("Ctrl+Shift+Space", "neutral"), "Summon the floating command palette from any desktop app."),
-                    Ui.SettingRow("row:hotkey-settings", "Open Settings", Ui.Badge("Ctrl+,", "neutral"), "Open IntoChat Settings in its dedicated native window."))),
+                    Ui.SettingRow(
+                        key: "row:orb-enabled",
+                        title: "Show Floating 60fps Lottie Companion",
+                        description: "Keeps your chosen living mascot docked on the desktop corner.",
+                        control: Ui.Toggle("toggle:orb-enabled", "Enabled", s.OrbEnabled, new SetCompanionOrbEnabledSignal(!s.OrbEnabled))),
+                    Ui.SettingRow(
+                        key: "row:hotkey-console",
+                        title: "Global Command Center Hotkey (Ctrl + /)",
+                        description: "Summons universal search and Ask Assistant from any window.",
+                        control: Ui.KeyCap("Ctrl + /")),
+                    Ui.SettingRow(
+                        key: "row:minimize-tray",
+                        title: "Minimize to System Tray on Close",
+                        description: "Keeps notifications, calls, and mesh sync active in background.",
+                        control: Ui.Toggle("toggle:minimize-tray", "Minimize to Tray", s.MinimizeToTray, new SetMinimizeToTraySignal(!s.MinimizeToTray))))),
+            Ui.Panel(
+                key: "panel:mascots",
+                title: "Living Mascots (10 FigCraft 60fps Lottie)",
+                child: Ui.Grid(
+                    2,
+                    Space.Sm,
+                    [.. Mascots.Select(m => BuildMascotCard(m.Id, m.Name, m.Tagline, string.Equals(s.MascotId, m.Id, StringComparison.OrdinalIgnoreCase)))])),
             s.Status is { Length: > 0 } st ? Ui.StatusPill(StatusKind.Done, st) : null));
 
     private static Node BuildMascotCard(string id, string name, string tagline, bool selected)
         => Ui.Panel(
             key: $"panel:mascot-{id}",
             surface: selected ? SurfaceKind.Elevated : SurfaceKind.Recessed,
-            padding: Space.Md,
-            child: Ui.VStack(
+            padding: Space.Sm,
+            child: Ui.HStack(
                 Space.Sm,
-                Ui.Lottie($"lottie:mascot-{id}", $"assets/lottie/mascots/{id}/{id}_idle.json", width: 64, height: 64, semanticsLabel: $"{name} idle animation"),
-                Ui.Heading(name, 3, tagline),
-                Ui.Button(
-                    $"btn:mascot-{id}",
-                    selected ? "Active" : $"Use {name}",
-                    new PickCompanionMascotSignal(id),
-                    variant: selected ? ButtonVariant.Soft : ButtonVariant.Secondary,
-                    small: true)));
+                Ui.Lottie($"lottie:mascot-{id}", $"assets/lottie/mascots/{id}/{id}_idle.json", width: 44, height: 44, semanticsLabel: $"{name} idle animation"),
+                Ui.VStack(
+                    Space.Xs,
+                    Ui.Heading(name, 3, tagline),
+                    Ui.Button(
+                        $"btn:mascot-{id}",
+                        selected ? "Active" : $"Use {name}",
+                        new PickCompanionMascotSignal(id),
+                        variant: selected ? ButtonVariant.Soft : ButtonVariant.Secondary,
+                        small: true))));
 
     [On]
     public async Task On(SetCompanionOrbEnabledSignal msg)
@@ -95,6 +113,10 @@ internal sealed class CompanionSettingsScreen(
         await TryUpdateCompanionAsync(c => c.SelectMascot(id));
         await Show(State with { MascotId = id, Status = $"Companion mascot switched to {id}." });
     }
+
+    [On]
+    public Task On(SetMinimizeToTraySignal msg)
+        => Show(State with { MinimizeToTray = msg.Enabled, Status = msg.Enabled ? "Minimize to system tray enabled." : "Close button exits immediately." });
 
     private async Task TryUpdateCompanionAsync(Func<ICompanion, Task> update)
     {

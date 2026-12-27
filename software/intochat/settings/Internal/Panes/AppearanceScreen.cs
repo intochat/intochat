@@ -40,14 +40,14 @@ internal sealed class AppearanceScreen(
 {
     private static readonly ComboBoxOption[] ThemeModes =
     [
-        new("auto", "System"),
+        new("auto", "Follow System Light / Dark"),
         new("light", "WarmPaper Light"),
         new("dark", "ObsidianInk Dark"),
     ];
 
     private static readonly ComboBoxOption[] Presets =
     [
-        new("warm-paper", "WarmPaper (Default)"),
+        new("warm-paper", "WarmPaper Editorial (Default)"),
         new("fluent-acrylic", "Fluent Acrylic"),
         new("fluent-warm-mica", "Fluent Warm Mica"),
         new("spatial-glass", "Spatial Glass"),
@@ -66,17 +66,32 @@ internal sealed class AppearanceScreen(
     protected override View Render(AppearanceScreenState s) => new("Appearance",
         Ui.VStack(
             Space.Lg,
-            Ui.Heading("Appearance", 2, "Sovereign IntoChat OS visual theme, surface density, and desktop motion."),
+            Ui.Heading("Appearance", 2, "WarmPaper Light/Dark & 7 theme presets."),
             Ui.Panel(
                 key: "panel:theme",
                 title: "Visual Identity",
-                child: Ui.Grid(
-                    2,
-                    Space.Md,
-                    Ui.Select(key: "select:theme-mode", label: "Theme Mode", selectedId: s.ThemeMode, options: ThemeModes, signal: new SetThemeModeSignal()),
-                    Ui.Select(key: "select:style-preset", label: "Palette", selectedId: s.StylePreset, options: Presets, signal: new SetStylePresetSignal()),
-                    Ui.Select(key: "select:density", label: "Density", selectedId: s.Density, options: Densities, signal: new SetDensitySignal()),
-                    Ui.Toggle(key: "toggle:reduced-motion", label: "Reduce motion", isOn: s.ReducedMotion, signal: new ToggleReducedMotionSignal(!s.ReducedMotion)))),
+                child: Ui.VStack(
+                    Space.Sm,
+                    Ui.SettingRow(
+                        key: "row:style-preset",
+                        title: "WarmPaper Editorial Theme",
+                        description: "Default low-glare warm surface palette with crisp hairline dividers.",
+                        control: Ui.Select("select:style-preset", "Palette", s.StylePreset, Presets, new SetStylePresetSignal())),
+                    Ui.SettingRow(
+                        key: "row:theme-mode",
+                        title: "Follow System Light / Dark Mode",
+                        description: "Switches automatically between WarmPaper Light and WarmPaper Dark.",
+                        control: Ui.Select("select:theme-mode", "Theme Mode", s.ThemeMode, ThemeModes, new SetThemeModeSignal())),
+                    Ui.SettingRow(
+                        key: "row:density",
+                        title: "Surface Density",
+                        description: "Adjust spacing across Settings, Chat, and Studio surfaces.",
+                        control: Ui.Select("select:density", "Density", s.Density, Densities, new SetDensitySignal())),
+                    Ui.SettingRow(
+                        key: "row:reduced-motion",
+                        title: "Reduce Motion",
+                        description: "Minimizes spring transitions and freezes idle mascot animations.",
+                        control: Ui.Toggle("toggle:reduced-motion", "Reduce motion", s.ReducedMotion, new ToggleReducedMotionSignal(!s.ReducedMotion))))),
             s.Status is { Length: > 0 } status ? Ui.StatusPill(StatusKind.Done, status) : null));
 
     [On]
@@ -118,6 +133,6 @@ internal sealed class AppearanceScreen(
     {
         if (!IsAttached) { return; }
         try { await ResolveContract<IUserSettings>(new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey)).Patch(patch); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
     }
 }

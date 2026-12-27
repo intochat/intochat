@@ -46,6 +46,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   late final ChatViewModel _chatVm;
   String? _webActiveApp;
   bool _webConsoleOpen = false;
+  bool _webVaultPromptOpen = false;
   bool _orbVisible = false;
   String _activeMascot = 'ino';
 
@@ -151,12 +152,31 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   }
 
   Future<void> _openApp(String appId) async {
+    final norm = appId.trim().toLowerCase();
+    final isSecureVault = norm == 'vault-prompt' || norm == 'app.vault-prompt';
     if (!kIsWeb) {
-      final title = 'IntoChat · ${appId[0].toUpperCase()}${appId.substring(1)}';
-      final opened = await _windows.openWindow(appId: appId, title: title);
+      final opened = isSecureVault
+          ? await _windows.openSecureWindow(
+              appId: 'vault-prompt',
+              title: 'IntoChat PIN-Vault',
+            )
+          : await _windows.openWindow(
+              appId: appId,
+              title:
+                  'IntoChat · ${appId[0].toUpperCase()}${appId.substring(1)}',
+            );
       if (opened) return;
     }
-    if (mounted) setState(() => _webActiveApp = appId);
+    if (mounted) {
+      setState(() {
+        if (isSecureVault && _webActiveApp == 'settings') {
+          _webVaultPromptOpen = true;
+        } else {
+          _webVaultPromptOpen = false;
+          _webActiveApp = isSecureVault ? 'vault-prompt' : appId;
+        }
+      });
+    }
   }
 
   void _handleConsoleSubmit(String text) {
@@ -245,9 +265,30 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     } else if (_windowApp != null && _windowApp!.isNotEmpty) {
       home = _buildAppSurface(_windowApp!);
     } else if (_webActiveApp != null) {
-      home = _buildAppSurface(
-        _webActiveApp!,
-        onClose: () => setState(() => _webActiveApp = null),
+      home = Stack(
+        children: [
+          _buildAppSurface(
+            _webActiveApp!,
+            onClose: () => setState(() {
+              _webVaultPromptOpen = false;
+              _webActiveApp = null;
+            }),
+          ),
+          if (_webVaultPromptOpen)
+            ColoredBox(
+              color: const Color(0x66000000),
+              child: Center(
+                child: SizedBox(
+                  width: 560,
+                  height: 480,
+                  child: _buildAppSurface(
+                    'vault-prompt',
+                    onClose: () => setState(() => _webVaultPromptOpen = false),
+                  ),
+                ),
+              ),
+            ),
+        ],
       );
     } else {
       home = Stack(

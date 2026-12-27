@@ -45,4 +45,7 @@ public interface ISecretVaultPort
 
     Task<SecretVaultResult> Named(string name, CancellationToken cancellationToken)
         => Task.FromResult(SecretVaultResult.Denied);
+
+    Task<SecretMetadata[]> List(CancellationToken cancellationToken)
+        => Task.FromResult<SecretMetadata[]>([]);
 }

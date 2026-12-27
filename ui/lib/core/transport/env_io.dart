@@ -32,3 +32,20 @@ String? readLocalPresenceTokenFile({Map<String, String>? processEnv}) {
   }
   return null;
 }
+
+Future<void> writeRawFrameAtomic(String path, List<int> bytes) async {
+  try {
+    final target = File(path);
+    await target.parent.create(recursive: true);
+    final tmp = File('$path.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    if (target.existsSync()) {
+      await target.delete();
+    }
+    await tmp.rename(path);
+  } catch (_) {
+    try {
+      await File(path).writeAsBytes(bytes, flush: true);
+    } catch (_) {}
+  }
+}
