@@ -1,0 +1,259 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+
+@immutable
+final class DockedSurface {
+  const DockedSurface({
+    required this.appId,
+    required this.title,
+    required this.spec,
+    this.uri = '',
+    this.initialPane,
+  });
+
+  final String appId;
+  final String title;
+  final WindowSpec spec;
+  final String uri;
+  final String? initialPane;
+}
+
+final class SurfaceHost extends StatelessWidget {
+  const SurfaceHost({
+    super.key,
+    required this.primary,
+    required this.buildSurface,
+    this.docked,
+    this.sheet,
+    this.consoleOpen = false,
+    this.consoleBuilder,
+    this.onCloseDocked,
+    this.onPopOutDocked,
+    this.onCloseSheet,
+    this.onCloseConsole,
+  });
+
+  final Widget primary;
+  final Widget Function(DockedSurface surface, {VoidCallback? onClose})
+  buildSurface;
+  final DockedSurface? docked;
+  final DockedSurface? sheet;
+  final bool consoleOpen;
+  final WidgetBuilder? consoleBuilder;
+  final VoidCallback? onCloseDocked;
+  final ValueChanged<DockedSurface>? onPopOutDocked;
+  final VoidCallback? onCloseSheet;
+  final VoidCallback? onCloseConsole;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IcTheme.of(context);
+    return LayoutBuilder(
+      builder: (ctx, constraints) {
+        final maxW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 1280.0;
+        final maxH = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : 800.0;
+        final isWide = maxW >= 960;
+
+        Widget base;
+        if (docked == null) {
+          base = primary;
+        } else if (isWide) {
+          final dockedPane = _DockedSurfaceFrame(
+            surface: docked!,
+            showBack: false,
+            onPopOut: (!kIsWeb && onPopOutDocked != null)
+                ? () => onPopOutDocked!(docked!)
+                : null,
+            onClose: onCloseDocked,
+            child: buildSurface(docked!, onClose: onCloseDocked),
+          );
+          base = Container(
+            color: t.colors.vellum,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 5, child: primary),
+                Container(width: 1, color: t.colors.borderSpecular),
+                Expanded(flex: 6, child: dockedPane),
+              ],
+            ),
+          );
+        } else {
+          base = _DockedSurfaceFrame(
+            surface: docked!,
+            showBack: true,
+            onPopOut: (!kIsWeb && onPopOutDocked != null)
+                ? () => onPopOutDocked!(docked!)
+                : null,
+            onClose: onCloseDocked,
+            child: buildSurface(docked!, onClose: onCloseDocked),
+          );
+        }
+
+        return Stack(
+          children: [
+            base,
+            if (sheet != null)
+              _ModalSurfaceLayer(
+                maxW: maxW,
+                maxH: maxH,
+                preferredW: sheet!.spec.width.toDouble(),
+                preferredH: sheet!.spec.height.toDouble(),
+                onDismiss: onCloseSheet,
+                child: buildSurface(sheet!, onClose: onCloseSheet),
+              ),
+            if (consoleOpen && consoleBuilder != null)
+              _ModalSurfaceLayer(
+                maxW: maxW,
+                maxH: maxH,
+                preferredW: 640,
+                preferredH: 420,
+                onDismiss: onCloseConsole,
+                child: consoleBuilder!(ctx),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+final class _DockedSurfaceFrame extends StatelessWidget {
+  const _DockedSurfaceFrame({
+    required this.surface,
+    required this.showBack,
+    required this.child,
+    this.onPopOut,
+    this.onClose,
+  });
+
+  final DockedSurface surface;
+  final bool showBack;
+  final Widget child;
+  final VoidCallback? onPopOut;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IcTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 44,
+          padding: EdgeInsets.symmetric(horizontal: t.space.p12),
+          decoration: BoxDecoration(
+            color: t.colors.vellumSidebar,
+            border: Border(bottom: BorderSide(color: t.colors.borderSpecular)),
+          ),
+          child: Row(
+            spacing: t.space.p8,
+            children: [
+              if (showBack && onClose != null)
+                IcIconButton(
+                  icon: 'arrow-left',
+                  tooltip: 'Back to Chat',
+                  size: 28,
+                  onPressed: onClose,
+                ),
+              IcIcon(
+                name: ScreenWindowCatalog.normalizeAppId(surface.appId),
+                size: 15,
+                color: t.colors.accent,
+              ),
+              Expanded(
+                child: Text(
+                  surface.title,
+                  style: t.type.bodyStrong,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (onPopOut != null)
+                IcButton(
+                  label: 'Pop Out',
+                  icon: 'external-link',
+                  size: IcControlSize.sm,
+                  tone: IcButtonTone.ghost,
+                  onPressed: onPopOut,
+                ),
+              if (onClose != null)
+                IcIconButton(
+                  icon: 'x',
+                  tooltip: 'Close',
+                  size: 28,
+                  onPressed: onClose,
+                ),
+            ],
+          ),
+        ),
+        Expanded(child: child),
+      ],
+    );
+  }
+}
+
+final class _ModalSurfaceLayer extends StatelessWidget {
+  const _ModalSurfaceLayer({
+    required this.maxW,
+    required this.maxH,
+    required this.preferredW,
+    required this.preferredH,
+    required this.child,
+    this.onDismiss,
+  });
+
+  final double maxW;
+  final double maxH;
+  final double preferredW;
+  final double preferredH;
+  final Widget child;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IcTheme.of(context);
+    final w = math.min(preferredW, math.max(300.0, maxW - 32));
+    final h = math.min(preferredH, math.max(280.0, maxH - 32));
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): ?onDismiss,
+      },
+      child: Focus(
+        autofocus: true,
+        child: ColoredBox(
+          color: t.colors.scrim,
+          child: Center(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(t.radii.card),
+              child: Container(
+                width: w,
+                height: h,
+                decoration: BoxDecoration(
+                  color: t.colors.canvas,
+                  borderRadius: BorderRadius.circular(t.radii.card),
+                  border: Border.all(color: t.colors.border),
+                  boxShadow: t.elevation.xl,
+                ),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

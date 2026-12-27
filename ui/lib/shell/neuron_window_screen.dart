@@ -23,6 +23,7 @@ final class NeuronWindowScreen extends StatefulWidget {
     this.initialPane,
     this.onClose,
     this.onIntent,
+    this.showHeader = false,
   });
 
   final String appId;
@@ -31,6 +32,7 @@ final class NeuronWindowScreen extends StatefulWidget {
   final String? initialPane;
   final VoidCallback? onClose;
   final UiIntentHandler? onIntent;
+  final bool showHeader;
 
   @override
   State<NeuronWindowScreen> createState() => _NeuronWindowScreenState();

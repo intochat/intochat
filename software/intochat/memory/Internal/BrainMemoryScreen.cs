@@ -67,7 +67,7 @@ internal sealed partial class BrainMemoryScreenJsonContext : JsonSerializerConte
 
 [GrainType("app.memory")]
 [OwnerSurface]
-[Screen("app.memory", Title = "Brain Memory", Icon = "brain", Category = "Intelligence", Dock = 13)]
+[Screen("app.memory", Title = "Brain Memory", Icon = "brain", Category = "Intelligence", Dock = 13, Role = WindowRole.Inspector)]
 internal sealed class BrainMemoryScreen(
     [PersistentState("memory-screen-v5", "brain-state")] IPersistentState<BrainMemoryScreenState> state)
     : Screen<BrainMemoryScreenState>(state), IBrainMemoryScreen

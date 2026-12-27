@@ -168,7 +168,16 @@ class AppDelegate: FlutterAppDelegate {
       }
       let title = (args?["title"] as? String) ?? "IntoChat"
       let uri = args?["uri"] as? String
-      result(openOrFocusNativeWindow(appId: appId, title: title, uri: uri))
+      let secure = (args?["secure"] as? Bool) ?? false
+      let width = (args?["width"] as? NSNumber)?.intValue ?? 0
+      let height = (args?["height"] as? NSNumber)?.intValue ?? 0
+      let minWidth = (args?["minWidth"] as? NSNumber)?.intValue ?? 0
+      let minHeight = (args?["minHeight"] as? NSNumber)?.intValue ?? 0
+      let placement = args?["placement"] as? String
+      result(openOrFocusNativeWindow(
+        appId: appId, title: title, uri: uri, secure: secure,
+        width: width, height: height, minWidth: minWidth, minHeight: minHeight, placement: placement
+      ))
 
     case "focusNativeWindow":
       guard let appId = args?["appId"] as? String, !appId.isEmpty else {
@@ -399,7 +408,10 @@ class AppDelegate: FlutterAppDelegate {
     hostShellChannel?.invokeMethod("onHostCommand", arguments: ["command": command])
   }
 
-  private func openOrFocusNativeWindow(appId: String, title: String, uri: String?) -> Bool {
+  private func openOrFocusNativeWindow(
+    appId: String, title: String, uri: String?, secure: Bool = false,
+    width: Int = 0, height: Int = 0, minWidth: Int = 0, minHeight: Int = 0, placement: String? = nil
+  ) -> Bool {
     if let existing = spawnedWindows[appId] {
       if existing.isRunning {
         if let app = NSRunningApplication(processIdentifier: existing.processIdentifier) {
@@ -418,6 +430,16 @@ class AppDelegate: FlutterAppDelegate {
       "--into-window-app=\(appId)",
       "--into-window-title=\(title)"
     ]
+    if secure {
+      arguments.append("--into-window-kind=secure")
+    }
+    if width > 0 { arguments.append("--into-window-w=\(width)") }
+    if height > 0 { arguments.append("--into-window-h=\(height)") }
+    if minWidth > 0 { arguments.append("--into-window-min-w=\(minWidth)") }
+    if minHeight > 0 { arguments.append("--into-window-min-h=\(minHeight)") }
+    if let placement = placement, !placement.isEmpty {
+      arguments.append("--into-window-place=\(placement)")
+    }
     if let uri = uri, !uri.isEmpty {
       arguments.append("--into-window-uri=\(uri)")
     }

@@ -127,10 +127,15 @@ static const gchar* window_geometry_group(MyApplication* self) {
 static void restore_window_geometry(MyApplication* self,
                                     GtkWindow* window,
                                     gint default_width,
-                                    gint default_height) {
-  gint width = default_width;
-  gint height = default_height;
+                                    gint default_height,
+                                    gint min_width,
+                                    gint min_height) {
+  gint safe_min_w = min_width >= 320 ? min_width : 340;
+  gint safe_min_h = min_height >= 240 ? min_height : 260;
+  gint width = default_width >= safe_min_w ? default_width : safe_min_w;
+  gint height = default_height >= safe_min_h ? default_height : safe_min_h;
   gboolean has_pos = FALSE;
+  gboolean has_saved = FALSE;
   gint x = 0;
   gint y = 0;
 
@@ -141,13 +146,15 @@ static void restore_window_geometry(MyApplication* self,
     if (g_key_file_has_group(key_file, group)) {
       g_autoptr(GError) err = nullptr;
       gint saved_w = g_key_file_get_integer(key_file, group, "width", &err);
-      if (err == nullptr && saved_w >= 320) {
+      if (err == nullptr && saved_w >= safe_min_w) {
         width = saved_w;
+        has_saved = TRUE;
       }
       g_clear_error(&err);
       gint saved_h = g_key_file_get_integer(key_file, group, "height", &err);
-      if (err == nullptr && saved_h >= 240) {
+      if (err == nullptr && saved_h >= safe_min_h) {
         height = saved_h;
+        has_saved = TRUE;
       }
       g_clear_error(&err);
       gint saved_x = g_key_file_get_integer(key_file, group, "x", &err);
@@ -163,9 +170,32 @@ static void restore_window_geometry(MyApplication* self,
     }
   }
 
+  GdkDisplay* display = gdk_display_get_default();
+  if (display != nullptr) {
+    GdkMonitor* mon = gdk_display_get_primary_monitor(display);
+    if (mon == nullptr && gdk_display_get_n_monitors(display) > 0) {
+      mon = gdk_display_get_monitor(display, 0);
+    }
+    if (mon != nullptr) {
+      GdkRectangle work{};
+      gdk_monitor_get_workarea(mon, &work);
+      gint cap_w = has_saved ? work.width : (work.width * 85) / 100;
+      gint cap_h = has_saved ? work.height : (work.height * 85) / 100;
+      if (cap_w >= safe_min_w && width > cap_w) width = cap_w;
+      if (cap_h >= safe_min_h && height > cap_h) height = cap_h;
+    }
+  }
+
+  gtk_widget_set_size_request(GTK_WIDGET(window), safe_min_w, safe_min_h);
   gtk_window_set_default_size(window, width, height);
   if (has_pos) {
-    gtk_window_move(window, x, y);
+#ifdef GDK_WINDOWING_X11
+    if (display != nullptr && GDK_IS_X11_DISPLAY(display)) {
+      gtk_window_move(window, x, y);
+    }
+#endif
+  } else {
+    gtk_window_set_position(window, GTK_WIN_POS_CENTER);
   }
 }
 
@@ -546,15 +576,39 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
               (uri != nullptr && uri[0] != '\0')
                   ? g_strdup_printf("--into-window-uri=%s", uri)
                   : nullptr;
+          FlValue* w_val = fl_value_lookup_string(args, "width");
+          FlValue* h_val = fl_value_lookup_string(args, "height");
+          FlValue* min_w_val = fl_value_lookup_string(args, "minWidth");
+          FlValue* min_h_val = fl_value_lookup_string(args, "minHeight");
+          FlValue* place_val = fl_value_lookup_string(args, "placement");
+          gint req_w = (w_val && fl_value_get_type(w_val) == FL_VALUE_TYPE_INT)
+                           ? static_cast<gint>(fl_value_get_int(w_val)) : 0;
+          gint req_h = (h_val && fl_value_get_type(h_val) == FL_VALUE_TYPE_INT)
+                           ? static_cast<gint>(fl_value_get_int(h_val)) : 0;
+          gint req_min_w = (min_w_val && fl_value_get_type(min_w_val) == FL_VALUE_TYPE_INT)
+                               ? static_cast<gint>(fl_value_get_int(min_w_val)) : 0;
+          gint req_min_h = (min_h_val && fl_value_get_type(min_h_val) == FL_VALUE_TYPE_INT)
+                               ? static_cast<gint>(fl_value_get_int(min_h_val)) : 0;
+          const gchar* req_place =
+              (place_val && fl_value_get_type(place_val) == FL_VALUE_TYPE_STRING)
+                  ? fl_value_get_string(place_val) : nullptr;
+          g_autofree gchar* w_arg = req_w > 0 ? g_strdup_printf("--into-window-w=%d", req_w) : nullptr;
+          g_autofree gchar* h_arg = req_h > 0 ? g_strdup_printf("--into-window-h=%d", req_h) : nullptr;
+          g_autofree gchar* min_w_arg = req_min_w > 0 ? g_strdup_printf("--into-window-min-w=%d", req_min_w) : nullptr;
+          g_autofree gchar* min_h_arg = req_min_h > 0 ? g_strdup_printf("--into-window-min-h=%d", req_min_h) : nullptr;
+          g_autofree gchar* place_arg = (req_place && req_place[0] != '\0') ? g_strdup_printf("--into-window-place=%s", req_place) : nullptr;
 
-          gchar* argv[5];
+          gchar* argv[12];
           int idx = 0;
           argv[idx++] = exe;
           argv[idx++] = app_arg;
           argv[idx++] = title_arg;
-          if (uri_arg != nullptr) {
-            argv[idx++] = uri_arg;
-          }
+          if (uri_arg != nullptr) argv[idx++] = uri_arg;
+          if (w_arg != nullptr) argv[idx++] = w_arg;
+          if (h_arg != nullptr) argv[idx++] = h_arg;
+          if (min_w_arg != nullptr) argv[idx++] = min_w_arg;
+          if (min_h_arg != nullptr) argv[idx++] = min_h_arg;
+          if (place_arg != nullptr) argv[idx++] = place_arg;
           argv[idx] = nullptr;
 
           GPid pid = 0;
@@ -899,11 +953,15 @@ static void my_application_activate(GApplication* application) {
       gtk_window_set_title(window, window_title);
     }
 
-    if (is_secondary) {
-      restore_window_geometry(self, window, 1120, 760);
-    } else {
-      restore_window_geometry(self, window, 1280, 720);
-    }
+    const char* w_str = find_arg_value(self->dart_entrypoint_arguments, "--into-window-w=");
+    const char* h_str = find_arg_value(self->dart_entrypoint_arguments, "--into-window-h=");
+    const char* min_w_str = find_arg_value(self->dart_entrypoint_arguments, "--into-window-min-w=");
+    const char* min_h_str = find_arg_value(self->dart_entrypoint_arguments, "--into-window-min-h=");
+    gint req_w = (w_str != nullptr && atoi(w_str) > 0) ? atoi(w_str) : 1080;
+    gint req_h = (h_str != nullptr && atoi(h_str) > 0) ? atoi(h_str) : 720;
+    gint req_min_w = (min_w_str != nullptr && atoi(min_w_str) > 0) ? atoi(min_w_str) : (is_secondary ? 640 : 680);
+    gint req_min_h = (min_h_str != nullptr && atoi(min_h_str) > 0) ? atoi(min_h_str) : (is_secondary ? 460 : 500);
+    restore_window_geometry(self, window, req_w, req_h, req_min_w, req_min_h);
     g_signal_connect(window, "delete-event",
                      G_CALLBACK(save_window_geometry_cb), self);
   }

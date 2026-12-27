@@ -62,6 +62,11 @@ public sealed record SoftwareAppPackage(
         var launch = screen?.Launch ?? AppLaunch.Windowed;
         var isStudio = string.Equals(screen?.Category, "Studio", StringComparison.OrdinalIgnoreCase)
             || string.Equals(screen?.Category, "Studios", StringComparison.OrdinalIgnoreCase);
-        return new SoftwareScreenSpec(title, desc, [], [], [], Icon: screen?.Icon, Dock: dock, Studio: isStudio, Category: screen?.Category, Launch: launch);
+        var window = screen?.ToWindowSpec();
+        if (isStudio && window is { Role: WindowRole.Workspace })
+        {
+            window = window with { Role = WindowRole.Studio };
+        }
+        return new SoftwareScreenSpec(title, desc, [], [], [], Icon: screen?.Icon, Dock: dock, Studio: isStudio, Category: screen?.Category, Launch: launch, Window: window);
     }
 }

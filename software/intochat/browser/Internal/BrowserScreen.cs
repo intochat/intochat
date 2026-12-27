@@ -79,7 +79,7 @@ internal sealed partial class BrowserScreenJsonContext : JsonSerializerContext;
 
 [GrainType("app.browser")]
 [OwnerSurface]
-[Screen("app.browser", Title = "Arc Browser", Icon = "compass", Category = "Productivity", Dock = 7)]
+[Screen("app.browser", Title = "Arc Browser", Icon = "compass", Category = "Productivity", Dock = 7, Role = WindowRole.Studio)]
 internal sealed class BrowserScreen(
     [PersistentState("browser-screen-v5", "brain-state")] IPersistentState<BrowserScreenState> state)
     : Screen<BrowserScreenState>(state), IBrowserScreen

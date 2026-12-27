@@ -70,7 +70,7 @@ internal sealed partial class MeshDevicesScreenJsonContext : JsonSerializerConte
 
 [GrainType("app.mesh")]
 [OwnerSurface]
-[Screen("app.mesh", Title = "Mesh Devices", Icon = "monitor-smartphone", Category = "System", Dock = 15)]
+[Screen("app.mesh", Title = "Mesh Devices", Icon = "monitor-smartphone", Category = "System", Dock = 15, Role = WindowRole.Inspector)]
 internal sealed class MeshDevicesScreen(
     [PersistentState("mesh-devices-screen-v5", "brain-state")] IPersistentState<MeshDevicesScreenState> state)
     : Screen<MeshDevicesScreenState>(state), IMeshDevicesScreen

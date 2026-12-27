@@ -58,7 +58,7 @@ internal sealed partial class MarkdrawScreenJsonContext : JsonSerializerContext;
 
 [GrainType("app.markdraw")]
 [OwnerSurface]
-[Screen("app.markdraw", Title = "Markdraw", Icon = "pen-tool", Category = "Creative", Dock = 10)]
+[Screen("app.markdraw", Title = "Markdraw", Icon = "pen-tool", Category = "Creative", Dock = 10, Role = WindowRole.Studio)]
 internal sealed class MarkdrawScreen(
     [PersistentState("markdraw-screen-v5", "brain-state")] IPersistentState<MarkdrawScreenState> state)
     : Screen<MarkdrawScreenState>(state), IMarkdrawScreen

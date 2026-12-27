@@ -73,7 +73,7 @@ public sealed record TriggerDangerActionSignal(string Action) : Signal;
 
 [GrainType("app.settings")]
 [OwnerSurface]
-[Screen("app.settings", Title = "Settings", Icon = "sliders", Category = "System", Dock = 5)]
+[Screen("app.settings", Title = "Settings", Icon = "sliders", Category = "System", Dock = 5, Role = WindowRole.Inspector, Width = 940, Height = 660, MinWidth = 720, MinHeight = 520, Placement = WindowPlacement.CenterParent)]
 internal sealed class SettingsScreen(
     [PersistentState("settings-shell", "brain-state")] IPersistentState<SettingsShellState> state,
     ISecretVaultPort? vault = null)

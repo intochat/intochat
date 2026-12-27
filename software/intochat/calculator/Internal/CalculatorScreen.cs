@@ -41,7 +41,7 @@ internal sealed partial class CalculatorScreenJsonContext : JsonSerializerContex
 
 [GrainType(ScreenAlias)]
 [OwnerSurface]
-[Screen(ScreenAlias, Title = "Calculator", Icon = "calculator", Category = "Utilities", Dock = 11)]
+[Screen(ScreenAlias, Title = "Calculator", Icon = "calculator", Category = "Utilities", Dock = 11, Role = WindowRole.Utility, Width = 380, Height = 540, MinWidth = 340, MinHeight = 460, Placement = WindowPlacement.CenterParent)]
 internal sealed class CalculatorScreen(
     [PersistentState("calculator-screen-v5", "brain-state")] IPersistentState<CalculatorViewState> state)
     : Screen<CalculatorViewState>(state), ICalculatorScreen

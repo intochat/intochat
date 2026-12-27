@@ -114,7 +114,7 @@ internal sealed partial class DataStudioScreenJsonContext : JsonSerializerContex
 
 [GrainType("app.data-studio")]
 [OwnerSurface]
-[Screen("app.data-studio", Title = "Data Studio", Icon = "database", Category = "Data", Dock = 12)]
+[Screen("app.data-studio", Title = "Data Studio", Icon = "database", Category = "Data", Dock = 12, Role = WindowRole.Studio)]
 internal sealed class DataStudioScreen(
     [PersistentState("data-studio-screen-v5", "brain-state")] IPersistentState<DataStudioScreenState> state,
     IEnumerable<IDataSourceContributor>? contributors = null,

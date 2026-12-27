@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import 'package:intochat_os_flutter_shell/runtime/transport/neuron_channel.dart';
+import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
 
 final class KernelClient {
   KernelClient({
@@ -237,6 +238,41 @@ final class KernelClient {
     return decoded is Map
         ? Map<String, dynamic>.from(decoded)
         : const <String, dynamic>{};
+  }
+
+  Future<Map<String, WindowSpec>> fetchWindowSpecs() async {
+    try {
+      await ensureAuthenticated();
+      final encodedBrain = Uri.encodeComponent(brainId);
+      final res = await _http
+          .get(
+            baseUri.resolve('/brains/$encodedBrain/apps/desktop/projection'),
+            headers: _authHeaders(),
+          )
+          .timeout(const Duration(seconds: 10));
+      _captureCookies(res);
+      if (res.statusCode < 200 || res.statusCode >= 300 || res.body.isEmpty) {
+        return const <String, WindowSpec>{};
+      }
+      final decoded = jsonDecode(res.body);
+      if (decoded is! Map) return const <String, WindowSpec>{};
+      final tiles = decoded['tiles'];
+      if (tiles is! List) return const <String, WindowSpec>{};
+      final map = <String, WindowSpec>{};
+      for (final item in tiles) {
+        if (item is! Map) continue;
+        final id = item['id']?.toString().trim() ?? '';
+        final win = item['window'];
+        if (id.isNotEmpty && win is Map) {
+          map[ScreenWindowCatalog.normalizeAppId(id)] = WindowSpec.fromJson(
+            Map<String, dynamic>.from(win),
+          );
+        }
+      }
+      return map;
+    } catch (_) {
+      return const <String, WindowSpec>{};
+    }
   }
 
   Future<void> dispose() async {

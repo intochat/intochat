@@ -214,6 +214,42 @@ bool Win32Window::Create(const std::wstring& title,
   return OnCreate();
 }
 
+bool Win32Window::CreatePhysical(const std::wstring& title,
+                                 const RECT& physical_rect,
+                                 const Size& logical_size,
+                                 const Size& min_logical_size) {
+  Destroy();
+
+  const wchar_t* window_class =
+      WindowClassRegistrar::GetInstance()->GetWindowClass();
+
+  const int width =
+      std::max(1, static_cast<int>(physical_rect.right - physical_rect.left));
+  const int height =
+      std::max(1, static_cast<int>(physical_rect.bottom - physical_rect.top));
+
+  HWND window = CreateWindow(
+      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+      physical_rect.left, physical_rect.top, width, height,
+      nullptr, nullptr, GetModuleHandle(nullptr), this);
+
+  if (!window) {
+    return false;
+  }
+
+  is_orb_ = false;
+  is_console_ = false;
+  logical_size_ = logical_size;
+  min_logical_size_ = min_logical_size;
+  UpdateTheme(window);
+
+  return OnCreate();
+}
+
+void Win32Window::SetMinLogicalSize(const Size& min_size) {
+  min_logical_size_ = min_size;
+}
+
 bool Win32Window::CreateOrb(const std::wstring& title, const Size& size) {
   Destroy();
 
@@ -425,6 +461,22 @@ Win32Window::MessageHandler(HWND hwnd,
         PostQuitMessage(0);
       }
       return 0;
+
+    case WM_GETMINMAXINFO: {
+      if (!is_orb_ && !is_console_ && min_logical_size_.width > 0 &&
+          min_logical_size_.height > 0) {
+        auto* mmi = reinterpret_cast<MINMAXINFO*>(lparam);
+        UINT dpi = GetDpiForWindow(hwnd);
+        if (dpi == 0) {
+          dpi = 96;
+        }
+        const double scale = static_cast<double>(dpi) / 96.0;
+        mmi->ptMinTrackSize.x = Scale(min_logical_size_.width, scale);
+        mmi->ptMinTrackSize.y = Scale(min_logical_size_.height, scale);
+        return 0;
+      }
+      break;
+    }
 
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);

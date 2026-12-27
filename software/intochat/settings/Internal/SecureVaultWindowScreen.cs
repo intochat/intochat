@@ -46,7 +46,7 @@ public sealed record CancelVaultPromptSignal : Signal;
 
 [GrainType("app.vault-prompt")]
 [OwnerSurface]
-[Screen("app.vault-prompt", Title = "Add Secret to PIN-Vault", Icon = "shield-check", Category = "Security")]
+[Screen("app.vault-prompt", Title = "Add Secret to PIN-Vault", Icon = "shield-check", Category = "Security", Role = WindowRole.Sheet, Width = 480, Height = 440, MinWidth = 400, MinHeight = 360, Placement = WindowPlacement.CenterParent)]
 internal sealed class SecureVaultWindowScreen(
     [PersistentState("settings-vault-prompt", "brain-state")] IPersistentState<SecureVaultWindowState> state,
     ISecretVaultPort? vault = null)

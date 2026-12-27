@@ -63,6 +63,29 @@ FlutterWindow::LaunchConfig ParseLaunchConfig(
       } catch (...) {
         config.parent_hwnd = 0;
       }
+    } else if (StartsWith(arg, "--into-window-w=")) {
+      try {
+        config.width = std::stoi(
+            arg.substr(std::char_traits<char>::length("--into-window-w=")));
+      } catch (...) {}
+    } else if (StartsWith(arg, "--into-window-h=")) {
+      try {
+        config.height = std::stoi(
+            arg.substr(std::char_traits<char>::length("--into-window-h=")));
+      } catch (...) {}
+    } else if (StartsWith(arg, "--into-window-min-w=")) {
+      try {
+        config.min_width = std::stoi(
+            arg.substr(std::char_traits<char>::length("--into-window-min-w=")));
+      } catch (...) {}
+    } else if (StartsWith(arg, "--into-window-min-h=")) {
+      try {
+        config.min_height = std::stoi(
+            arg.substr(std::char_traits<char>::length("--into-window-min-h=")));
+      } catch (...) {}
+    } else if (StartsWith(arg, "--into-window-place=")) {
+      config.placement =
+          arg.substr(std::char_traits<char>::length("--into-window-place="));
     } else if (arg == "--background") {
       config.start_hidden = true;
     } else if (arg == "--quit-on-close") {
@@ -122,28 +145,57 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     window.SetHideOnClose(true);
     window.SetQuitOnClose(false);
   } else if (config.is_secondary) {
-    Win32Window::Point origin(48, 48);
-    Win32Window::Size size(1120, 760);
-    if (auto saved = window_geometry::LoadWindowGeometry(config.app_id)) {
-      origin = Win32Window::Point(saved->x, saved->y);
-      size = Win32Window::Size(saved->width, saved->height);
-    }
-    if (!window.Create(window_title, origin, size)) {
+    const int def_w = config.width > 0 ? config.width : 1080;
+    const int def_h = config.height > 0 ? config.height : 720;
+    const int min_w = config.min_width > 0 ? config.min_width : 640;
+    const int min_h = config.min_height > 0 ? config.min_height : 460;
+    const std::string place =
+        config.placement.empty() ? "cascade" : config.placement;
+    bool maximized = false;
+    auto saved = window_geometry::LoadWindowGeometry(config.app_id);
+    RECT phys = window_geometry::ComputeInitialWindowRect(
+        saved, def_w, def_h, min_w, min_h, place,
+        reinterpret_cast<HWND>(config.parent_hwnd), maximized);
+    Win32Window::Size logical_size(
+        saved ? static_cast<unsigned int>(saved->logical_w)
+              : static_cast<unsigned int>(def_w),
+        saved ? static_cast<unsigned int>(saved->logical_h)
+              : static_cast<unsigned int>(def_h));
+    Win32Window::Size min_size(static_cast<unsigned int>(min_w),
+                               static_cast<unsigned int>(min_h));
+    if (!window.CreatePhysical(window_title, phys, logical_size, min_size)) {
       ::CoUninitialize();
       return EXIT_FAILURE;
+    }
+    if (maximized) {
+      ::ShowWindow(window.GetHandle(), SW_MAXIMIZE);
     }
     window.SetHideOnClose(false);
     window.SetQuitOnClose(true);
   } else {
-    Win32Window::Point origin(10, 10);
-    Win32Window::Size size(1280, 720);
-    if (auto saved = window_geometry::LoadWindowGeometry("main")) {
-      origin = Win32Window::Point(saved->x, saved->y);
-      size = Win32Window::Size(saved->width, saved->height);
-    }
-    if (!window.Create(window_title, origin, size)) {
+    const int def_w = config.width > 0 ? config.width : 1080;
+    const int def_h = config.height > 0 ? config.height : 720;
+    const int min_w = config.min_width > 0 ? config.min_width : 680;
+    const int min_h = config.min_height > 0 ? config.min_height : 500;
+    const std::string place =
+        config.placement.empty() ? "centerMonitor" : config.placement;
+    bool maximized = false;
+    auto saved = window_geometry::LoadWindowGeometry("main");
+    RECT phys = window_geometry::ComputeInitialWindowRect(
+        saved, def_w, def_h, min_w, min_h, place, nullptr, maximized);
+    Win32Window::Size logical_size(
+        saved ? static_cast<unsigned int>(saved->logical_w)
+              : static_cast<unsigned int>(def_w),
+        saved ? static_cast<unsigned int>(saved->logical_h)
+              : static_cast<unsigned int>(def_h));
+    Win32Window::Size min_size(static_cast<unsigned int>(min_w),
+                               static_cast<unsigned int>(min_h));
+    if (!window.CreatePhysical(window_title, phys, logical_size, min_size)) {
       ::CoUninitialize();
       return EXIT_FAILURE;
+    }
+    if (maximized && !config.start_hidden) {
+      ::ShowWindow(window.GetHandle(), SW_MAXIMIZE);
     }
     window.SetHideOnClose(!config.quit_on_close);
     window.SetQuitOnClose(config.quit_on_close);

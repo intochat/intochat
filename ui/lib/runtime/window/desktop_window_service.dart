@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
+
 const MethodChannel kHostShellChannel = MethodChannel('intochat.os/host_shell');
 
 typedef CompanionStateHandler = void Function(
@@ -114,15 +116,18 @@ final class DesktopWindowService {
     required String title,
     String uri = '',
     bool secure = false,
+    WindowSpec? spec,
   }) async {
     if (kIsWeb) return false;
     try {
-      return await _channel.invokeMethod<bool>('openNativeWindow', {
-            'appId': appId,
-            'title': title,
-            'uri': uri,
-            'secure': secure,
-          }) ??
+      final payload = <String, Object>{
+        'appId': appId,
+        'title': title,
+        'uri': uri,
+        'secure': secure,
+        ...?spec?.toHostArgs(),
+      };
+      return await _channel.invokeMethod<bool>('openNativeWindow', payload) ??
           false;
     } on MissingPluginException {
       return false;
@@ -135,7 +140,14 @@ final class DesktopWindowService {
     required String appId,
     required String title,
     String uri = '',
-  }) => openWindow(appId: appId, title: title, uri: uri, secure: true);
+    WindowSpec? spec,
+  }) => openWindow(
+    appId: appId,
+    title: title,
+    uri: uri,
+    secure: true,
+    spec: spec ?? WindowSpec.defaultsForRole(WindowRole.sheet),
+  );
 
   Future<bool> setWindowTitle(String title) async {
     if (kIsWeb) return false;
@@ -179,11 +191,13 @@ final class DesktopWindowService {
     }
   }
 
-  Future<bool> openSettingsWindow({String? pane}) => openWindow(
-    appId: 'settings',
-    title: 'IntoChat Settings',
-    uri: pane != null && pane.isNotEmpty ? 'settings/$pane' : '',
-  );
+  Future<bool> openSettingsWindow({String? pane, WindowSpec? spec}) =>
+      openWindow(
+        appId: 'settings',
+        title: 'IntoChat Settings',
+        uri: pane != null && pane.isNotEmpty ? 'settings/$pane' : '',
+        spec: spec ?? WindowSpec.defaultsForRole(WindowRole.inspector),
+      );
 
   Future<bool> focusMainWindow() async {
     if (kIsWeb) return false;
