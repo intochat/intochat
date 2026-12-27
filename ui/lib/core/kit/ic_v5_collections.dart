@@ -277,34 +277,42 @@ final class IcFilterChipBar extends StatelessWidget {
         for (final chip in chips)
           NakedButton(
             onPressed: () => onToggle(chip.id),
-            builder: (_, _, _) => Container(
+            builder: (_, state, _) => Container(
               padding: EdgeInsets.symmetric(
                 horizontal: t.space.p10,
                 vertical: 5,
               ),
               decoration: BoxDecoration(
-                color: chip.selected
-                    ? t.colors.accent.withValues(alpha: 0.14)
-                    : t.colors.recessed,
-                borderRadius: BorderRadius.circular(999),
+                color: chip.selected ? t.colors.accentSoft : t.colors.recessed,
+                borderRadius: BorderRadius.circular(t.radii.pill),
                 border: Border.all(
                   color: chip.selected ? t.colors.accent : t.colors.border,
                 ),
+                boxShadow: state.isFocused ? t.focusRing : const [],
               ),
-              child: Text(
-                chip.count != null
-                    ? '${chip.label} (${chip.count})'
-                    : chip.label,
-                style: t.type.caption.copyWith(
-                  color: chip.selected ? t.colors.accent : t.colors.ink,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: t.space.p4,
+                children: [
+                  if (chip.selected)
+                    IcIcon(name: 'check', size: 12, color: t.colors.accent),
+                  Text(
+                    chip.count != null
+                        ? '${chip.label} (${chip.count})'
+                        : chip.label,
+                    style: t.type.caption.copyWith(
+                      color: chip.selected ? t.colors.accent : t.colors.ink,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         if (onClearAll != null)
           IcButton(
-            label: 'Clear',
-            tone: IcButtonTone.ghost,
+            label: 'Clear all',
+            tone: IcButtonTone.link,
+            size: IcControlSize.sm,
             onPressed: onClearAll,
           ),
       ],

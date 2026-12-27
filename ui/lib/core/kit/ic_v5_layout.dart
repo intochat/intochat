@@ -6,6 +6,7 @@ import 'package:naked_ui/naked_ui.dart';
 import '../design/ic_icon.dart';
 import '../design/ic_theme.dart';
 import '../neuron_ui/ui_v5_layout_nodes.dart';
+import 'ic_button.dart';
 import 'ic_panel.dart';
 import 'ic_text_box.dart';
 
@@ -358,9 +359,11 @@ final class IcCommandBar extends StatelessWidget {
     super.key,
     required this.primary,
     this.secondary = const [],
+    this.onOverflow,
   });
 
   final List<Widget> primary, secondary;
+  final VoidCallback? onOverflow;
 
   @override
   Widget build(BuildContext context) {
@@ -368,29 +371,40 @@ final class IcCommandBar extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: t.space.p12,
-        vertical: t.space.p8,
+        vertical: t.space.p6,
       ),
       decoration: BoxDecoration(
-        color: t.colors.rail,
-        border: Border(bottom: BorderSide(color: t.colors.border)),
+        color: t.colors.recessed,
+        border: Border(
+          top: BorderSide(color: t.colors.border),
+          bottom: BorderSide(color: t.colors.border),
+        ),
       ),
       child: Row(
         spacing: t.space.p8,
         children: [
           Expanded(
             child: Wrap(
-              spacing: t.space.p8,
+              spacing: t.space.p6,
               runSpacing: t.space.p6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: primary,
             ),
           ),
-          if (secondary.isNotEmpty)
+          if (secondary.isNotEmpty) ...[
+            Container(width: 1, height: 18, color: t.colors.border),
             Wrap(
-              spacing: t.space.p8,
+              spacing: t.space.p6,
               runSpacing: t.space.p6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: secondary,
+            ),
+          ],
+          if (onOverflow != null)
+            IcIconButton(
+              icon: 'dots-three',
+              tooltip: 'More commands',
+              onPressed: onOverflow,
             ),
         ],
       ),

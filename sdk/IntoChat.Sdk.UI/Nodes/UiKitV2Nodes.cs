@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Models;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 
@@ -45,13 +47,33 @@ public sealed record SettingRow(
     string? Description = null,
     string? Icon = null) : Node;
 
-public sealed record InlineSave(
-    string Key,
-    string Label,
-    string Value = "",
-    string? Placeholder = null,
-    Command? OnSave = null,
-    bool Enabled = true) : Node;
+public sealed record InlineSave : InputControl
+{
+    [JsonConstructor]
+    public InlineSave(
+        string Key,
+        string Label,
+        string Value = "",
+        string? Placeholder = null,
+        Command? OnSave = null,
+        bool Enabled = true)
+        : base(Key)
+    {
+        this.Label = Label;
+        this.Value = Value;
+        this.Placeholder = Placeholder;
+        this.OnSave = OnSave;
+        this.Enabled = Enabled;
+    }
+
+    public string Value { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Placeholder { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnSave { get; init; }
+}
 
 public sealed record Banner(
     string Key,

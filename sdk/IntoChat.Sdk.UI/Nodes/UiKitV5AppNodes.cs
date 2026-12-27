@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Models;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 
@@ -46,15 +47,55 @@ public sealed record PropertyGridRow(string Label, string Value, bool Copyable =
 
 public sealed record BrandIcon(string Key, string AssetId, double Size = 24, bool IsAppTile = false) : Node;
 
-public sealed record KeyCap(string Label, bool Flat = false) : Node;
+public sealed record KeyCap(string Label, bool Flat = false, IReadOnlyList<string>? Keys = null) : Node
+{
+    public bool Equals(KeyCap? other) =>
+        other is not null
+        && Label == other.Label
+        && Flat == other.Flat
+        && SequenceHash.Equal(Keys, other.Keys);
 
-public sealed record HyperlinkPill(
-    string Key,
-    string Label,
-    string? AppIcon,
-    string? BrandAsset,
-    Intent? Intent = null,
-    Command? Command = null) : Node;
+    public override int GetHashCode() => HashCode.Combine(Label, Flat, Keys is null ? 0 : SequenceHash.Of(Keys));
+}
+
+public sealed record HyperlinkPill : ActionControl
+{
+    [JsonConstructor]
+    public HyperlinkPill(
+        string Key,
+        string Label,
+        string? AppIcon,
+        string? BrandAsset,
+        Intent? Intent = null,
+        Command? Command = null,
+        bool InlineLink = false)
+        : base(Key)
+    {
+        this.Label = Label;
+        this.AppIcon = AppIcon;
+        this.BrandAsset = BrandAsset;
+        this.Intent = Intent;
+        this.Command = Command;
+        this.InlineLink = InlineLink;
+    }
+
+    public string Label { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AppIcon { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BrandAsset { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Intent? Intent { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? Command { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool InlineLink { get; init; }
+}
 
 public sealed record TaskProgressCard(
     string Key,
@@ -162,20 +203,35 @@ public sealed record GraphCanvas(
     public override int GetHashCode() => HashCode.Combine(Key, QueryText, SequenceHash.Of(Nodes), SequenceHash.Of(Edges));
 }
 
-public sealed record FilterChipBar(
-    string Key,
-    IReadOnlyList<FilterChipItem> Chips,
-    Command OnToggle,
-    Command? OnClearAll = null) : Node
+public sealed record FilterChipBar : InputControl
 {
+    [JsonConstructor]
+    public FilterChipBar(
+        string Key,
+        IReadOnlyList<FilterChipItem> Chips,
+        Command OnToggle,
+        Command? OnClearAll = null)
+        : base(Key)
+    {
+        this.Chips = Chips;
+        this.OnToggle = OnToggle;
+        this.OnClearAll = OnClearAll;
+    }
+
+    public IReadOnlyList<FilterChipItem> Chips { get; init; }
+    public Command OnToggle { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Command? OnClearAll { get; init; }
+
     public bool Equals(FilterChipBar? other) =>
         other is not null
-        && Key == other.Key
+        && base.Equals(other)
         && SequenceHash.Equal(Chips, other.Chips)
         && Equals(OnToggle, other.OnToggle)
         && Equals(OnClearAll, other.OnClearAll);
 
-    public override int GetHashCode() => HashCode.Combine(Key, SequenceHash.Of(Chips), OnToggle, OnClearAll);
+    public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), SequenceHash.Of(Chips), OnToggle, OnClearAll);
 }
 
 public sealed record TreeView(

@@ -142,6 +142,14 @@ final class _IcInlineSaveState extends State<IcInlineSave> {
     });
   }
 
+  void _cancel() {
+    _controller.text = widget.value;
+    setState(() {
+      _dirty = false;
+      _saved = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
@@ -163,14 +171,20 @@ final class _IcInlineSaveState extends State<IcInlineSave> {
             onSubmitted: (_) => _save(),
           ),
         ),
-        if (_dirty)
+        if (_dirty) ...[
+          IcButton(
+            label: 'Cancel',
+            tone: IcButtonTone.ghost,
+            size: IcControlSize.sm,
+            onPressed: widget.enabled ? _cancel : null,
+          ),
           IcButton(
             label: 'Save',
             tone: IcButtonTone.primary,
             size: IcControlSize.sm,
             onPressed: widget.enabled ? _save : null,
-          )
-        else if (_saved)
+          ),
+        ] else if (_saved)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
@@ -241,20 +255,37 @@ final class IcBanner extends StatelessWidget {
 }
 
 final class IcKeyCap extends StatelessWidget {
-  const IcKeyCap({super.key, required this.label});
+  const IcKeyCap({super.key, required this.label, this.keys});
   final String label;
+  final List<String>? keys;
+
+  Widget _cap(IcThemeData t, String text) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: t.colors.recessed,
+      borderRadius: BorderRadius.circular(t.radii.keyCap),
+      border: Border.all(color: t.colors.borderStrong),
+    ),
+    child: Text(text, style: t.type.keyCap.copyWith(color: t.colors.ink)),
+  );
 
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: t.colors.recessed,
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: t.colors.borderStrong),
-      ),
-      child: Text(label, style: t.type.codeSmall.copyWith(color: t.colors.ink)),
+    final chord = keys;
+    if (chord == null || chord.isEmpty) {
+      return _cap(t, label);
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        for (var i = 0; i < chord.length; i++) ...[
+          if (i > 0)
+            Text('+', style: t.type.caption.copyWith(color: t.colors.inkMuted)),
+          _cap(t, chord[i]),
+        ],
+      ],
     );
   }
 }

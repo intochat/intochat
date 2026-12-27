@@ -30,7 +30,7 @@ internal static class ViewNodes
                     || (element.TryGetProperty("searchKey", out var sk) && sk.ValueKind == JsonValueKind.String && sk.GetString() == key
                         && Has(element, "onSearch", JsonValueKind.Object))) { return element; }
                 if (IsChildControlRef(element, key)) { return element; }
-                foreach (var property in element.EnumerateObject().Reverse().Where(p => p.Name is not ("command" or "close" or "onClose" or "onDismiss" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "onSave" or "onSearch" or "onPlay" or "onRename" or "onClearAll" or "select" or "args"))) { pending.Push(property.Value); }
+                foreach (var property in element.EnumerateObject().Reverse().Where(p => p.Name is not ("command" or "close" or "onClose" or "onDismiss" or "onSubmit" or "onToggle" or "onSelect" or "onSelectItem" or "onChange" or "onSave" or "onSearch" or "onPlay" or "onRename" or "onClearAll" or "onStop" or "onAttach" or "onSelectModel" or "onHover" or "select" or "args"))) { pending.Push(property.Value); }
             }
             else if (element.ValueKind == JsonValueKind.Array)
             {
@@ -47,16 +47,6 @@ internal static class ViewNodes
             && element.TryGetProperty("neuronUri", out var uri) && uri.ValueKind == JsonValueKind.String && uri.GetString() is { } raw
             && raw.EndsWith("/" + key, StringComparison.Ordinal);
 
-    private static string? ChildKeyOf(JsonElement node)
-    {
-        if (!node.TryGetProperty("neuronUri", out var uri) || uri.ValueKind != JsonValueKind.String || uri.GetString() is not { } raw)
-        {
-            return null;
-        }
-        var slash = raw.LastIndexOf('/');
-        return slash >= 0 && slash < raw.Length - 1 ? raw[(slash + 1)..] : null;
-    }
-
     private static bool CarriesAction(JsonElement element)
         => Has(element, "command", JsonValueKind.Object)
             || Has(element, "onClose", JsonValueKind.Object)
@@ -64,12 +54,17 @@ internal static class ViewNodes
             || Has(element, "onSubmit", JsonValueKind.Object)
             || Has(element, "onToggle", JsonValueKind.Object)
             || Has(element, "onSelect", JsonValueKind.Object)
+            || Has(element, "onSelectItem", JsonValueKind.Object)
             || Has(element, "onChange", JsonValueKind.Object)
             || Has(element, "onSave", JsonValueKind.Object)
             || Has(element, "onSearch", JsonValueKind.Object)
             || Has(element, "onPlay", JsonValueKind.Object)
             || Has(element, "onRename", JsonValueKind.Object)
             || Has(element, "onClearAll", JsonValueKind.Object)
+            || Has(element, "onStop", JsonValueKind.Object)
+            || Has(element, "onAttach", JsonValueKind.Object)
+            || Has(element, "onSelectModel", JsonValueKind.Object)
+            || Has(element, "onHover", JsonValueKind.Object)
             || Has(element, "select", JsonValueKind.Object)
             || Has(element, "intent", JsonValueKind.Object)
             || Has(element, "resolve", JsonValueKind.Object);
@@ -79,16 +74,6 @@ internal static class ViewNodes
     public static IntoChat.Sdk.UI.UIWirePrimitives.Command? CommandOf(JsonElement node, string? value = null, string? matchedKey = null)
     {
         var kindStr = node.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String ? kind.GetString() : null;
-        if (kindStr == "neuronRef" && ChildKeyOf(node) is { } childKey)
-        {
-            var neuronType = node.TryGetProperty("neuronType", out var nt) && nt.ValueKind == JsonValueKind.String ? nt.GetString() : null;
-            return neuronType switch
-            {
-                "control.button" => new IntoChat.Sdk.UI.UIWirePrimitives.Command(childKey, "control.click"),
-                "control.searchBox" => new IntoChat.Sdk.UI.UIWirePrimitives.Command(childKey, "control.search"),
-                _ => null,
-            };
-        }
         if (kindStr == "navigationView")
         {
             if (matchedKey is not null
@@ -117,10 +102,15 @@ internal static class ViewNodes
         }
         var member = kindStr switch
         {
-            "textBox" => "onSubmit",
-            "toggle" or "checkBox" or "expander" or "filterChipBar" => "onToggle",
-            "select" or "tabs" or "listItem" or "coloredTabStrip" or "treeView" or "breadcrumbBar" => "onSelect",
-            "slider" => "onChange",
+            "textBox" or "passwordBox" or "pinInput" or "textArea" or "chatComposer" => "onSubmit",
+            "searchBox" => Has(node, "onSubmit", JsonValueKind.Object) ? "onSubmit" : "onChange",
+            "toggle" or "toggleButton" or "checkBox" or "expander" or "filterChipBar" => "onToggle",
+            "select" or "tabs" or "listItem" or "coloredTabStrip" or "treeView" or "breadcrumbBar"
+                or "buttonGroup" or "menuFlyout" or "fileDropZone" or "radioGroup" or "segmentedControl"
+                or "datePicker" or "timePicker" or "colorPicker" => "onSelect",
+            "splitButton" => Has(node, "command", JsonValueKind.Object) ? "command" : "onSelectItem",
+            "dropDownButton" => "onSelectItem",
+            "slider" or "numberBox" or "tagInput" or "rangeSlider" => "onChange",
             "inlineSave" => "onSave",
             "masterDetail" => "onSearch",
             "modalOverlay" or "drawer" => "onClose",
@@ -133,6 +123,7 @@ internal static class ViewNodes
                 : Has(node, "onSubmit", JsonValueKind.Object) ? "onSubmit"
                 : Has(node, "onToggle", JsonValueKind.Object) ? "onToggle"
                 : Has(node, "onSelect", JsonValueKind.Object) ? "onSelect"
+                : Has(node, "onSelectItem", JsonValueKind.Object) ? "onSelectItem"
                 : Has(node, "onChange", JsonValueKind.Object) ? "onChange"
                 : Has(node, "onSave", JsonValueKind.Object) ? "onSave"
                 : Has(node, "onSearch", JsonValueKind.Object) ? "onSearch"
@@ -193,7 +184,7 @@ internal static class ViewNodes
             {
                 foreach (var property in element.EnumerateObject())
                 {
-                    if (property.Name is "command" or "close" or "onClose" or "onDismiss" or "onSubmit" or "onToggle" or "onSelect" or "onChange" or "onSave" or "onSearch" or "onPlay" or "onRename" or "onClearAll" or "select"
+                    if (property.Name is "command" or "close" or "onClose" or "onDismiss" or "onSubmit" or "onToggle" or "onSelect" or "onSelectItem" or "onChange" or "onSave" or "onSearch" or "onPlay" or "onRename" or "onClearAll" or "onStop" or "onAttach" or "onSelectModel" or "onHover" or "select"
                         && property.Value.ValueKind == JsonValueKind.Object
                         && property.Value.TryGetProperty("args", out var args) && HasBy(args)) { return true; }
                     pending.Push(property.Value);

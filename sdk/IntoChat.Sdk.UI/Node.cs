@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Nodes;
 
 namespace IntoChat.Sdk.UI;
@@ -60,4 +61,23 @@ namespace IntoChat.Sdk.UI;
 [JsonDerivedType(typeof(TreeView), "treeView")]
 [JsonDerivedType(typeof(PropertyGrid), "propertyGrid")]
 [JsonDerivedType(typeof(MetricCard), "metricCard")]
+[JsonDerivedType(typeof(ToggleButton), "toggleButton")]
+[JsonDerivedType(typeof(SplitButton), "splitButton")]
+[JsonDerivedType(typeof(DropDownButton), "dropDownButton")]
+[JsonDerivedType(typeof(ButtonGroup), "buttonGroup")]
+[JsonDerivedType(typeof(MenuFlyout), "menuFlyout")]
+[JsonDerivedType(typeof(SearchBox), "searchBox")]
+[JsonDerivedType(typeof(PasswordBox), "passwordBox")]
+[JsonDerivedType(typeof(PinInput), "pinInput")]
+[JsonDerivedType(typeof(TextArea), "textArea")]
+[JsonDerivedType(typeof(NumberBox), "numberBox")]
+[JsonDerivedType(typeof(TagInput), "tagInput")]
+[JsonDerivedType(typeof(FileDropZone), "fileDropZone")]
+[JsonDerivedType(typeof(RadioGroup), "radioGroup")]
+[JsonDerivedType(typeof(SegmentedControl), "segmentedControl")]
+[JsonDerivedType(typeof(RangeSlider), "rangeSlider")]
+[JsonDerivedType(typeof(DatePicker), "datePicker")]
+[JsonDerivedType(typeof(TimePicker), "timePicker")]
+[JsonDerivedType(typeof(ColorPicker), "colorPicker")]
+[JsonDerivedType(typeof(ChatComposer), "chatComposer")]
 public abstract record Node;

@@ -20,6 +20,7 @@ import '../kit/ic_text_box.dart';
 import '../kit/ic_toggle.dart';
 import '../kit/ic_web_viewport.dart';
 import 'ic_v5_view_host.dart';
+import 'ic_v8_view_host.dart';
 import 'screen_view_model.dart';
 import 'ui_node.dart';
 
@@ -92,45 +93,23 @@ final class IcViewHost extends StatelessWidget {
       for (final c in n.children)
         if (c is ModalOverlayUiNode || c is DrawerUiNode) c,
     ];
-    if (overlays.isEmpty) {
-      return Padding(
-        padding: EdgeInsets.all(n.padding),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: n.gap,
-          children: [for (final c in n.children) _child(c)],
-        ),
-      );
-    }
-    final flowChildren = [
-      for (final c in n.children)
-        if (c is! ModalOverlayUiNode && c is! DrawerUiNode) c,
-    ];
-    if (flowChildren.isEmpty) {
-      return Padding(
-        padding: EdgeInsets.all(n.padding),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: n.gap,
-          children: [for (final o in overlays) _child(o)],
-        ),
-      );
-    }
+    final flowChildren = overlays.isEmpty
+        ? n.children
+        : [
+            for (final c in n.children)
+              if (c is! ModalOverlayUiNode && c is! DrawerUiNode) c,
+          ];
+    final col = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: n.gap,
+      children: [for (final c in (flowChildren.isEmpty ? overlays : flowChildren)) _child(c)],
+    );
     return Padding(
       padding: EdgeInsets.all(n.padding),
-      child: Stack(
-        children: [
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: n.gap,
-            children: [for (final c in flowChildren) _child(c)],
-          ),
-          for (final o in overlays) Positioned.fill(child: _child(o)),
-        ],
-      ),
+      child: overlays.isEmpty || flowChildren.isEmpty
+          ? col
+          : Stack(children: [col, for (final o in overlays) Positioned.fill(child: _child(o))]),
     );
   }
 
@@ -138,11 +117,7 @@ final class IcViewHost extends StatelessWidget {
   Widget build(BuildContext context) {
     final current = node;
     if (current is UiV5LayoutNode) {
-      return IcV5ViewHost.buildLayout(
-        node: current,
-        child: _child,
-        onDispatch: onDispatch,
-      );
+      return IcV5ViewHost.buildLayout(node: current, child: _child, onDispatch: onDispatch);
     }
     if (current is UiV5AppNode) {
       return IcV5ViewHost.buildApp(
@@ -151,6 +126,9 @@ final class IcViewHost extends StatelessWidget {
         onDispatch: onDispatch,
         onTrigger: _triggerAction,
       );
+    }
+    if (current is UiV8ControlNode) {
+      return IcV8ViewHost.build(node: current, onDispatch: onDispatch);
     }
     final t = IcTheme.of(context);
     return switch (current as UiCoreNode) {
@@ -199,6 +177,9 @@ final class IcViewHost extends StatelessWidget {
         helper: n.helper,
         error: n.error,
         enabled: n.enabled,
+        maxLength: n.maxLength,
+        shortcutHint: n.shortcutHint,
+        sealed: n.sealed,
         onChanged: n.liveChange && n.onSubmit != null
             ? (v) => onDispatch(n.onSubmit!.withValue(v))
             : null,
@@ -211,6 +192,7 @@ final class IcViewHost extends StatelessWidget {
         label: n.label,
         icon: n.icon,
         tone: n.tone,
+        size: n.size,
         loading: n.loading,
         onPressed: n.enabled ? () => _triggerAction(n.command, n.intent) : null,
       ),
@@ -218,6 +200,13 @@ final class IcViewHost extends StatelessWidget {
         semanticsId: n.key,
         icon: n.icon,
         tooltip: n.tooltip,
+        tone: n.tone,
+        size: switch (n.size) {
+          IcControlSize.sm => t.densityTokens.controlHeightSm,
+          IcControlSize.md => t.densityTokens.controlHeightMd,
+          IcControlSize.lg => t.densityTokens.controlHeightLg,
+          null => null,
+        },
         onPressed: n.enabled ? () => _triggerAction(n.command, n.intent) : null,
       ),
       ToggleUiNode n => IcToggle(

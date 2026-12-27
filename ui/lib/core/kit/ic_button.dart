@@ -34,9 +34,9 @@ final class IcButton extends StatelessWidget {
     final t = IcTheme.of(context);
     final enabled = onPressed != null && !loading;
     final height = switch (size) {
-      IcControlSize.sm => t.space.controlSm,
-      IcControlSize.md => t.space.controlMd,
-      IcControlSize.lg => t.space.controlLg,
+      IcControlSize.sm => t.densityTokens.controlHeightSm,
+      IcControlSize.md => t.densityTokens.controlHeightMd,
+      IcControlSize.lg => t.densityTokens.controlHeightLg,
     };
 
     return Semantics(
@@ -54,8 +54,9 @@ final class IcButton extends StatelessWidget {
             pressed: state.isPressed,
             enabled: enabled,
           );
+          final isLink = tone == IcButtonTone.link;
           return AnimatedScale(
-            scale: state.isPressed ? 0.988 : 1.0,
+            scale: !t.motion.isReduced && state.isPressed ? 0.97 : 1.0,
             duration: t.motion.micro,
             curve: t.motion.easeOut,
             child: AnimatedContainer(
@@ -63,9 +64,11 @@ final class IcButton extends StatelessWidget {
               curve: t.motion.easeOut,
               height: height,
               padding: EdgeInsets.symmetric(
-                horizontal: size == IcControlSize.sm
+                horizontal: isLink
+                    ? t.space.p6
+                    : size == IcControlSize.sm
                     ? t.space.p10
-                    : t.space.p14,
+                    : t.space.p12,
               ),
               decoration: BoxDecoration(
                 color: surface.fill,
@@ -73,14 +76,12 @@ final class IcButton extends StatelessWidget {
                 border: surface.border != null
                     ? Border.all(color: surface.border!)
                     : null,
-                boxShadow: state.isFocused
-                    ? [BoxShadow(color: t.colors.focusRing, spreadRadius: 2)]
-                    : const [],
+                boxShadow: state.isFocused ? t.focusRing : const [],
               ),
               child: Row(
                 mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
-                spacing: t.space.p8,
+                spacing: t.space.p6,
                 children: [
                   if (icon != null && icon!.isNotEmpty)
                     IcIcon(name: icon!, size: 15, color: surface.ink),
@@ -89,7 +90,13 @@ final class IcButton extends StatelessWidget {
                       loading ? 'Working…' : label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: t.type.controlLabel.copyWith(color: surface.ink),
+                      style: t.type.controlLabel.copyWith(
+                        color: surface.ink,
+                        decoration: isLink && state.isHovered
+                            ? TextDecoration.underline
+                            : TextDecoration.none,
+                        decorationColor: surface.ink,
+                      ),
                     ),
                   ),
                 ],
@@ -109,7 +116,7 @@ final class IcIconButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.tone = IcButtonTone.ghost,
-    this.size = 32,
+    this.size,
     this.semanticsId,
   });
 
@@ -117,13 +124,14 @@ final class IcIconButton extends StatelessWidget {
   final String tooltip;
   final VoidCallback? onPressed;
   final IcButtonTone tone;
-  final double size;
+  final double? size;
   final String? semanticsId;
 
   @override
   Widget build(BuildContext context) {
     final t = IcTheme.of(context);
     final enabled = onPressed != null;
+    final resolvedSize = size ?? t.densityTokens.controlHeightMd;
     return Semantics(
       identifier: semanticsId,
       button: true,
@@ -141,13 +149,14 @@ final class IcIconButton extends StatelessWidget {
             enabled: enabled,
           );
           return AnimatedScale(
-            scale: state.isPressed ? 0.96 : 1.0,
+            scale: !t.motion.isReduced && state.isPressed ? 0.97 : 1.0,
             duration: t.motion.micro,
             curve: t.motion.easeOut,
             child: AnimatedContainer(
               duration: t.motion.micro,
-              width: size,
-              height: size,
+              curve: t.motion.easeOut,
+              width: resolvedSize,
+              height: resolvedSize,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: surface.fill,
@@ -155,6 +164,7 @@ final class IcIconButton extends StatelessWidget {
                 border: surface.border != null
                     ? Border.all(color: surface.border!)
                     : null,
+                boxShadow: state.isFocused ? t.focusRing : const [],
               ),
               child: IcIcon(name: icon, size: 16, color: surface.ink),
             ),

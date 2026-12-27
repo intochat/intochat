@@ -1,7 +1,9 @@
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Kit;
 using IntoChat.Sdk.UI.Models;
 using IntoChat.Sdk.UI.Nodes;
 using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 using IntoChat.Sdk.UI.Synapses;
 using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Diagnostics.CodeAnalysis;
@@ -18,6 +20,12 @@ namespace IntoChat.Sdk.UI;
 [JsonSerializable(typeof(Command))]
 [JsonSerializable(typeof(PublishedView))]
 [JsonSerializable(typeof(View))]
+[JsonSerializable(typeof(Clicked))]
+[JsonSerializable(typeof(Toggled))]
+[JsonSerializable(typeof(ValueChanged))]
+[JsonSerializable(typeof(Submitted))]
+[JsonSerializable(typeof(Selected))]
+[JsonSerializable(typeof(Hovered))]
 internal sealed partial class UiCoreJsonContext : JsonSerializerContext;
 
 internal static class UiCoreModuleInitializer
