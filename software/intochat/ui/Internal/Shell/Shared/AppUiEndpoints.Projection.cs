@@ -170,7 +170,8 @@ internal static partial class AppUiEndpoints
                 string.IsNullOrWhiteSpace(m.Description) ? null : m.Description,
                 BuiltInSoftware.Publisher,
                 string.IsNullOrWhiteSpace(bundle.Version) ? null : bundle.Version,
-                CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0)));
+                CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0),
+                Window: m.Window));
         }
         return [.. tiles.OrderBy(static t => t.Dock ?? int.MaxValue).ThenBy(static t => t.Title, StringComparer.OrdinalIgnoreCase)];
     }

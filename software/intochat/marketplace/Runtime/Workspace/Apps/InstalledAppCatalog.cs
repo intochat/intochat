@@ -91,7 +91,8 @@ internal sealed partial class InstalledAppCatalog(
             name, string.IsNullOrWhiteSpace(m.Title) ? FormatTitle(name) : m.Title, NormalizeIcon(m.Icon), m.Category, m.Dock,
             m.Launch, "compiled", string.IsNullOrWhiteSpace(m.Description) ? null : m.Description, BuiltInSoftware.Publisher,
             string.IsNullOrWhiteSpace(bundle.Version) ? null : bundle.Version,
-            CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0));
+            CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0),
+            Window: m.Window);
     }
 
     private static async Task AppendRuntimeTilesAsync(
@@ -124,7 +125,8 @@ internal sealed partial class InstalledAppCatalog(
             name, m.Title, NormalizeIcon(m.Icon), string.IsNullOrWhiteSpace(m.Category) ? "Workspace" : m.Category, m.Dock,
             m.Launch, m.Agent is not null ? "agent" : "runtime", string.IsNullOrWhiteSpace(m.Description) ? null : m.Description,
             snapshot.Origin?.Publisher, string.IsNullOrWhiteSpace(snapshot.Version) ? snapshot.Origin?.Version : snapshot.Version,
-            CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0));
+            CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0),
+            Window: m.Window);
     }
 
     private static string? NormalizeIcon(string? icon)

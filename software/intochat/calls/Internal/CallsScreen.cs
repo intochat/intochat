@@ -103,7 +103,7 @@ internal sealed partial class CallsScreenJsonContext : JsonSerializerContext;
 
 [GrainType("app.calls")]
 [OwnerSurface]
-[Screen("app.calls", Title = "Calls", Icon = "phone", Category = "Communication", Dock = 2)]
+[Screen("app.calls", Title = "Calls", Icon = "phone", Category = "Communication", Dock = 2, Role = WindowRole.Studio)]
 internal sealed class CallsScreen(
     [PersistentState("calls-screen-v5", "brain-state")] IPersistentState<CallsScreenState> state)
     : Screen<CallsScreenState>(state), ICallsScreen

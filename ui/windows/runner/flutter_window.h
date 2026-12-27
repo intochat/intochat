@@ -26,6 +26,11 @@ class FlutterWindow : public Win32Window {
     bool start_hidden = false;
     bool quit_on_close = false;
     uintptr_t parent_hwnd = 0;
+    int width = 0;
+    int height = 0;
+    int min_width = 0;
+    int min_height = 0;
+    std::string placement;
     std::string app_id;
     std::string title = "IntoChat";
     std::string uri;
@@ -73,7 +78,12 @@ class FlutterWindow : public Win32Window {
   bool OpenOrFocusNativeWindow(const std::string& app_id,
                                const std::string& title,
                                const std::string& uri,
-                               bool is_secure = false);
+                               bool is_secure = false,
+                               int width = 0,
+                               int height = 0,
+                               int min_width = 0,
+                               int min_height = 0,
+                               const std::string& placement = "");
   void ApplyPerAppWindowIcon();
   bool FocusNativeWindow(const std::string& app_id);
   bool CloseNativeWindow(const std::string& app_id);

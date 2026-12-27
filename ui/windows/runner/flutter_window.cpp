@@ -350,12 +350,18 @@ void FlutterWindow::HandleHostShellCall(
     const auto uri = GetStringArg(*args, "uri").value_or("");
     const bool secure = GetBoolArg(*args, "secure").value_or(false) ||
                         (app_id && *app_id == "vault-prompt");
+    const int width = GetIntArg(*args, "width").value_or(0);
+    const int height = GetIntArg(*args, "height").value_or(0);
+    const int min_width = GetIntArg(*args, "minWidth").value_or(0);
+    const int min_height = GetIntArg(*args, "minHeight").value_or(0);
+    const auto placement = GetStringArg(*args, "placement").value_or("");
     if (!app_id || app_id->empty()) {
       result->Error("INVALID_ARGS", "Missing required appId.");
       return;
     }
-    result->Success(flutter::EncodableValue(
-        OpenOrFocusNativeWindow(*app_id, title, uri, secure)));
+    result->Success(flutter::EncodableValue(OpenOrFocusNativeWindow(
+        *app_id, title, uri, secure, width, height, min_width, min_height,
+        placement)));
     return;
   }
 
@@ -1036,7 +1042,12 @@ bool FlutterWindow::ForwardCommandToMainWindow(const std::string& command) {
 bool FlutterWindow::OpenOrFocusNativeWindow(const std::string& app_id,
                                             const std::string& title,
                                             const std::string& uri,
-                                            bool is_secure) {
+                                            bool is_secure,
+                                            int width,
+                                            int height,
+                                            int min_width,
+                                            int min_height,
+                                            const std::string& placement) {
   auto existing = spawned_windows_.find(app_id);
   if (existing != spawned_windows_.end()) {
     if (IsProcessAlive(existing->second)) {
@@ -1059,6 +1070,21 @@ bool FlutterWindow::OpenOrFocusNativeWindow(const std::string& app_id,
   cmd += L" --into-window-title=" + QuoteArg(Utf16FromUtf8(title));
   if (is_secure) {
     cmd += L" --into-window-kind=secure";
+  }
+  if (width > 0) {
+    cmd += L" --into-window-w=" + std::to_wstring(width);
+  }
+  if (height > 0) {
+    cmd += L" --into-window-h=" + std::to_wstring(height);
+  }
+  if (min_width > 0) {
+    cmd += L" --into-window-min-w=" + std::to_wstring(min_width);
+  }
+  if (min_height > 0) {
+    cmd += L" --into-window-min-h=" + std::to_wstring(min_height);
+  }
+  if (!placement.empty()) {
+    cmd += L" --into-window-place=" + QuoteArg(Utf16FromUtf8(placement));
   }
   if (!uri.empty()) {
     cmd += L" --into-window-uri=" + QuoteArg(Utf16FromUtf8(uri));
@@ -1113,7 +1139,7 @@ bool FlutterWindow::CloseNativeWindow(const std::string& app_id) {
 }
 
 void FlutterWindow::PersistWindowGeometry() {
-  if (config_.is_orb || config_.is_console) {
+  if (config_.is_orb || config_.is_console || config_.is_tray) {
     return;
   }
   const std::string app_key =

@@ -9,11 +9,13 @@ import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
 import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
+import 'package:intochat_os_flutter_shell/runtime/window/window_spec.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_repository.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_view_model.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_workspace_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/floating_companion_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/standalone_console_screen.dart';
+import 'package:intochat_os_flutter_shell/shell/surface_host.dart';
 import 'package:intochat_os_flutter_shell/shell/tray_flyout_screen.dart';
 import 'package:intochat_os_flutter_shell/features/studios/artcraft_viewport_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
@@ -48,11 +50,10 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   late final IcThemeController _themeController;
   late final KernelScreenRepository _screenRepo;
   late final ChatViewModel _chatVm;
-  String? _webActiveApp;
-  String? _webSettingsPane;
-  String? _webActiveDocPath;
-  bool _webConsoleOpen = false;
-  bool _webVaultPromptOpen = false;
+  final ScreenWindowCatalog _windowCatalog = ScreenWindowCatalog();
+  DockedSurface? _dockedSurface;
+  DockedSurface? _sheetSurface;
+  bool _consoleOpen = false;
   bool _orbVisible = false;
   String _activeMascot = 'ino';
 
@@ -82,7 +83,15 @@ final class _IntoChatAppState extends State<IntoChatApp> {
 
     _windows.listenHostCommands(_handleHostCommand);
     if (!_isOrb) {
-      unawaited(_client.authenticateLocalPresence());
+      unawaited(_bootstrapSession());
+    }
+  }
+
+  Future<void> _bootstrapSession() async {
+    await _client.authenticateLocalPresence();
+    final specs = await _client.fetchWindowSpecs();
+    if (specs.isNotEmpty) {
+      _windowCatalog.updateAll(specs);
     }
   }
 
@@ -156,19 +165,27 @@ final class _IntoChatAppState extends State<IntoChatApp> {
   }
 
   Future<void> _openSettings(String? pane) async {
+    final spec = _windowCatalog.resolve(
+      'settings',
+      fallbackRole: WindowRole.inspector,
+    );
     if (!kIsWeb) {
-      final opened = await _windows.openSettingsWindow(pane: pane);
+      final opened = await _windows.openSettingsWindow(pane: pane, spec: spec);
       if (opened) return;
     }
     if (mounted) {
       setState(() {
-        _webActiveApp = 'settings';
-        _webSettingsPane = pane;
+        _dockedSurface = DockedSurface(
+          appId: 'settings',
+          title: 'IntoChat Settings',
+          spec: spec,
+          initialPane: pane,
+        );
       });
     }
   }
 
-  Future<void> _openApp(String rawTarget) async {
+  Future<void> _openApp(String rawTarget, {bool? forcePopOut}) async {
     var appId = rawTarget.trim();
     String? docPath;
     final docSep = appId.indexOf('?doc=');
@@ -176,32 +193,92 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       docPath = Uri.decodeComponent(appId.substring(docSep + 5));
       appId = appId.substring(0, docSep).trim();
     }
-    final norm = appId.toLowerCase();
-    final isSecureVault = norm == 'vault-prompt' || norm == 'app.vault-prompt';
-    if (!kIsWeb) {
-      final opened = isSecureVault
-          ? await _windows.openSecureWindow(
-              appId: 'vault-prompt',
-              title: 'IntoChat PIN-Vault',
-            )
-          : await _windows.openWindow(
-              appId: appId,
-              title:
-                  'IntoChat · ${appId[0].toUpperCase()}${appId.substring(1)}',
-              uri: docPath ?? '',
-            );
+    final norm = ScreenWindowCatalog.normalizeAppId(appId);
+    final isSecureVault = norm == 'vault-prompt';
+    final isStudio = ArtCraftViewportScreen.isStudioApp(norm);
+    final spec = _windowCatalog.resolve(
+      norm,
+      secure: isSecureVault,
+      isStudio: isStudio,
+    );
+    final displayTitle = isSecureVault
+        ? 'IntoChat PIN-Vault'
+        : 'IntoChat · ${norm[0].toUpperCase()}${norm.substring(1)}';
+
+    if (spec.role == WindowRole.sheet) {
+      if (_windowApp != null && !kIsWeb) {
+        await _windows.openSecureWindow(
+          appId: norm,
+          title: displayTitle,
+          uri: docPath ?? '',
+          spec: spec,
+        );
+        return;
+      }
+      if (!kIsWeb && isSecureVault) {
+        unawaited(_windows.setWindowSecure(true));
+      }
+      if (mounted) {
+        setState(() {
+          _sheetSurface = DockedSurface(
+            appId: norm,
+            title: displayTitle,
+            spec: spec,
+            uri: docPath ?? '',
+          );
+        });
+      }
+      return;
+    }
+
+    final shouldPopOut =
+        forcePopOut ??
+        (spec.role == WindowRole.studio ||
+            spec.role == WindowRole.inspector ||
+            spec.role == WindowRole.utility);
+
+    if (!kIsWeb && shouldPopOut) {
+      final opened = await _windows.openWindow(
+        appId: norm,
+        title: displayTitle,
+        uri: docPath ?? '',
+        secure: isSecureVault,
+        spec: spec,
+      );
       if (opened) return;
     }
+
     if (mounted) {
       setState(() {
-        if (isSecureVault && _webActiveApp == 'settings') {
-          _webVaultPromptOpen = true;
-        } else {
-          _webVaultPromptOpen = false;
-          _webActiveApp = isSecureVault ? 'vault-prompt' : appId;
-          _webActiveDocPath = docPath;
-        }
+        _dockedSurface = DockedSurface(
+          appId: norm,
+          title: displayTitle,
+          spec: spec,
+          uri: docPath ?? '',
+        );
       });
+    }
+  }
+
+  void _closeSheet() {
+    final wasSecure = _sheetSurface?.appId == 'vault-prompt';
+    if (wasSecure && !kIsWeb) {
+      unawaited(_windows.setWindowSecure(false));
+    }
+    if (mounted) {
+      setState(() => _sheetSurface = null);
+    }
+  }
+
+  Future<void> _popOutDocked(DockedSurface surface) async {
+    final opened = await _windows.openWindow(
+      appId: surface.appId,
+      title: surface.title,
+      uri: surface.uri,
+      spec: surface.spec,
+    );
+    if (opened && mounted) {
+      setState(() => _dockedSurface = null);
     }
   }
 
@@ -254,15 +331,20 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     if (_isConsole) {
       unawaited(_windows.hideConsoleWindow());
     } else if (mounted) {
-      setState(() => _webConsoleOpen = false);
+      setState(() => _consoleOpen = false);
     }
   }
 
-  Widget _buildAppSurface(String appId, {VoidCallback? onClose}) {
+  Widget _buildAppSurface(
+    String appId, {
+    String? documentPath,
+    String? initialPane,
+    VoidCallback? onClose,
+  }) {
     if (ArtCraftViewportScreen.isStudioApp(appId)) {
       return ArtCraftViewportScreen(
         studioId: appId,
-        documentPath: _webActiveDocPath ?? IntoChatOSHostEnv.cliWindowUri,
+        documentPath: documentPath ?? IntoChatOSHostEnv.cliWindowUri,
         kernelClient: _client,
         windowService: _windows,
         onClose: onClose,
@@ -271,7 +353,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     return NeuronWindowScreen(
       appId: appId,
       title: IntoChatOSHostEnv.cliWindowTitle,
-      initialPane: appId == 'settings' ? _webSettingsPane : null,
+      initialPane: appId == 'settings' ? initialPane : null,
       repository: _screenRepo,
       onClose: onClose,
       onIntent: (intent) {
@@ -316,67 +398,37 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       );
     } else if (_windowApp != null && _windowApp!.isNotEmpty) {
       home = _buildAppSurface(_windowApp!);
-    } else if (_webActiveApp != null) {
-      home = Stack(
-        children: [
-          _buildAppSurface(
-            _webActiveApp!,
-            onClose: () => setState(() {
-              _webVaultPromptOpen = false;
-              _webActiveApp = null;
-            }),
-          ),
-          if (_webVaultPromptOpen)
-            Builder(
-              builder: (ctx) => ColoredBox(
-                color: IcTheme.of(ctx).colors.scrim,
-                child: Center(
-                  child: SizedBox(
-                    width: 560,
-                    height: 480,
-                    child: _buildAppSurface(
-                      'vault-prompt',
-                      onClose: () =>
-                          setState(() => _webVaultPromptOpen = false),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      );
     } else {
-      home = Stack(
-        children: [
-          ChatWorkspaceScreen(
-            viewModel: _chatVm,
-            userName: _client.displayName ?? 'Owner',
-            onOpenSettings: (pane) => unawaited(_openSettings(pane)),
-            onOpenApp: (app) => unawaited(_openApp(app)),
-            onToggleTheme: _toggleTheme,
-            onToggleCompanion: () {
-              _orbVisible = !_orbVisible;
-              unawaited(_windows.setCompanionOrbVisible(_orbVisible));
-            },
-            onOpenConsole: () => setState(() => _webConsoleOpen = true),
-          ),
-          if (_webConsoleOpen)
-            Builder(
-              builder: (ctx) => ColoredBox(
-                color: IcTheme.of(ctx).colors.scrim,
-                child: Center(
-                  child: SizedBox(
-                    width: 640,
-                    height: 420,
-                    child: StandaloneConsoleScreen(
-                      onSubmit: _handleConsoleSubmit,
-                      onDismiss: () => setState(() => _webConsoleOpen = false),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
+      home = SurfaceHost(
+        primary: ChatWorkspaceScreen(
+          viewModel: _chatVm,
+          userName: _client.displayName ?? 'Owner',
+          onOpenSettings: (pane) => unawaited(_openSettings(pane)),
+          onOpenApp: (app) => unawaited(_openApp(app)),
+          onToggleTheme: _toggleTheme,
+          onToggleCompanion: () {
+            _orbVisible = !_orbVisible;
+            unawaited(_windows.setCompanionOrbVisible(_orbVisible));
+          },
+          onOpenConsole: () => setState(() => _consoleOpen = true),
+        ),
+        docked: _dockedSurface,
+        sheet: _sheetSurface,
+        consoleOpen: _consoleOpen,
+        buildSurface: (surface, {onClose}) => _buildAppSurface(
+          surface.appId,
+          documentPath: surface.uri.isEmpty ? null : surface.uri,
+          initialPane: surface.initialPane,
+          onClose: onClose,
+        ),
+        consoleBuilder: (_) => StandaloneConsoleScreen(
+          onSubmit: _handleConsoleSubmit,
+          onDismiss: () => setState(() => _consoleOpen = false),
+        ),
+        onCloseDocked: () => setState(() => _dockedSurface = null),
+        onPopOutDocked: (surface) => unawaited(_popOutDocked(surface)),
+        onCloseSheet: _closeSheet,
+        onCloseConsole: () => setState(() => _consoleOpen = false),
       );
     }
 

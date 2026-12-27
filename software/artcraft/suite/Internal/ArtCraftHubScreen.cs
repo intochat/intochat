@@ -55,7 +55,7 @@ internal sealed partial class ArtCraftHubJsonContext : JsonSerializerContext;
 
 [GrainType("app.artcraft")]
 [OwnerSurface]
-[Screen("app.artcraft", Title = "ArtCraft", Icon = "layers", Category = "Creative", Dock = 6)]
+[Screen("app.artcraft", Title = "ArtCraft", Icon = "layers", Category = "Creative", Dock = 6, Role = WindowRole.Studio)]
 internal sealed class ArtCraftHubScreen(
     [PersistentState("artcraft-hub", "brain-state")] IPersistentState<ArtCraftHubState> state)
     : Screen<ArtCraftHubState>(state), IArtCraftHubScreen

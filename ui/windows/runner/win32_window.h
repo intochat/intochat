@@ -36,6 +36,15 @@ class Win32Window {
   // |Show| is called. Returns true if the window was created successfully.
   bool Create(const std::wstring& title, const Point& origin, const Size& size);
 
+  // Creates a win32 window using already-resolved physical screen coordinates
+  // (no double-DPI scaling) and enforces |min_logical_size| via WM_GETMINMAXINFO.
+  bool CreatePhysical(const std::wstring& title,
+                      const RECT& physical_rect,
+                      const Size& logical_size,
+                      const Size& min_logical_size);
+
+  void SetMinLogicalSize(const Size& min_size);
+
   // Creates a frameless, always-on-top, transparent tool window (e.g. 88x88
   // floating Ino Companion Orb) positioned near the bottom-right work area.
   bool CreateOrb(const std::wstring& title, const Size& size);
@@ -119,6 +128,7 @@ class Win32Window {
   bool is_orb_ = false;
   bool is_console_ = false;
   Size logical_size_{680, 440};
+  Size min_logical_size_{340, 260};
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

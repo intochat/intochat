@@ -13,17 +13,23 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
     let args = CommandLine.arguments
     let isOrb = args.contains("--into-window-kind=orb")
     let isConsole = args.contains("--into-window-kind=console")
+    let isTray = args.contains("--into-window-kind=tray")
+    let isSecure = args.contains("--into-window-kind=secure")
     let secondaryTitle = Self.argumentValue(prefix: "--into-window-title=", in: args)
     let isSecondary = args.contains { $0.hasPrefix("--into-window-app=") }
+    let reqW = Self.argumentValue(prefix: "--into-window-w=", in: args).flatMap(Int.init) ?? 0
+    let reqH = Self.argumentValue(prefix: "--into-window-h=", in: args).flatMap(Int.init) ?? 0
+    let reqMinW = Self.argumentValue(prefix: "--into-window-min-w=", in: args).flatMap(Int.init) ?? 0
+    let reqMinH = Self.argumentValue(prefix: "--into-window-min-h=", in: args).flatMap(Int.init) ?? 0
     let hasExternalBase = !(ProcessInfo.processInfo.environment["INTOCHATOS_UI_BASE"] ?? "").isEmpty
 
     // Prepare INTOCHATOS_UI_BASE & presence token and spawn IntoChat.OS.Kernel in parallel (< 1.5 s cold boot)
     // only for the primary window when not already connected to an external Kernel.
-    if !isOrb && !isConsole && !isSecondary && !hasExternalBase {
+    if !isOrb && !isConsole && !isTray && !isSecondary && !hasExternalBase {
       KernelSupervisor.shared.bootstrapConcurrently()
     }
-    self.isConsoleWindow = isConsole
-    self.isSecondaryOrOrbWindow = isOrb || isSecondary
+    self.isConsoleWindow = isConsole || isTray
+    self.isSecondaryOrOrbWindow = isOrb || isSecondary || isTray
 
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -70,11 +76,52 @@ class MainFlutterWindow: NSPanel, NSWindowDelegate {
       self.hidesOnDeactivate = false
       self.title = "IntoChat Console"
       self.centerOnCursorScreen()
+    } else if isTray {
+      self.styleMask = [.borderless, .nonactivatingPanel]
+      self.isOpaque = false
+      self.backgroundColor = .clear
+      self.hasShadow = true
+      self.level = .floating
+      self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+      self.isFloatingPanel = true
+      self.hidesOnDeactivate = true
+      self.title = "IntoChat Tray"
+      self.setContentSize(NSSize(width: 348, height: 430))
     } else if isSecondary {
       self.title = secondaryTitle?.isEmpty == false ? secondaryTitle! : "IntoChat"
-      self.setContentSize(NSSize(width: 1120, height: 760))
+      if isSecure {
+        self.sharingType = .none
+      }
+      let minW = CGFloat(max(320, reqMinW > 0 ? reqMinW : 640))
+      let minH = CGFloat(max(240, reqMinH > 0 ? reqMinH : 460))
+      self.minSize = NSSize(width: minW, height: minH)
+      let targetW = CGFloat(max(Int(minW), reqW > 0 ? reqW : 1080))
+      let targetH = CGFloat(max(Int(minH), reqH > 0 ? reqH : 720))
+      if let visibleFrame = (NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main)?.visibleFrame {
+        let clampedW = min(targetW, max(minW, visibleFrame.width * 0.85))
+        let clampedH = min(targetH, max(minH, visibleFrame.height * 0.85))
+        let ox = visibleFrame.minX + (visibleFrame.width - clampedW) / 2.0
+        let oy = visibleFrame.minY + (visibleFrame.height - clampedH) / 2.0
+        self.setFrame(NSRect(x: ox, y: oy, width: clampedW, height: clampedH), display: true)
+      } else {
+        self.setContentSize(NSSize(width: targetW, height: targetH))
+      }
     } else {
       self.title = secondaryTitle?.isEmpty == false ? secondaryTitle! : "IntoChat"
+      let minW = CGFloat(max(320, reqMinW > 0 ? reqMinW : 680))
+      let minH = CGFloat(max(240, reqMinH > 0 ? reqMinH : 500))
+      self.minSize = NSSize(width: minW, height: minH)
+      let targetW = CGFloat(max(Int(minW), reqW > 0 ? reqW : 1080))
+      let targetH = CGFloat(max(Int(minH), reqH > 0 ? reqH : 720))
+      if let visibleFrame = NSScreen.main?.visibleFrame {
+        let clampedW = min(targetW, max(minW, visibleFrame.width * 0.85))
+        let clampedH = min(targetH, max(minH, visibleFrame.height * 0.85))
+        let ox = visibleFrame.minX + (visibleFrame.width - clampedW) / 2.0
+        let oy = visibleFrame.minY + (visibleFrame.height - clampedH) / 2.0
+        self.setFrame(NSRect(x: ox, y: oy, width: clampedW, height: clampedH), display: true)
+      } else {
+        self.setContentSize(NSSize(width: targetW, height: targetH))
+      }
     }
 
     RegisterGeneratedPlugins(registry: flutterViewController)

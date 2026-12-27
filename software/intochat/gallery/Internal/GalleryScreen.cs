@@ -64,7 +64,7 @@ internal sealed partial class GalleryScreenJsonContext : JsonSerializerContext;
 
 [GrainType("app.gallery")]
 [OwnerSurface]
-[Screen("app.gallery", Title = "Smart Gallery", Icon = "images", Category = "Creative", Dock = 8)]
+[Screen("app.gallery", Title = "Smart Gallery", Icon = "images", Category = "Creative", Dock = 8, Role = WindowRole.Studio)]
 internal sealed class GalleryScreen(
     [PersistentState("gallery-screen-v5", "brain-state")] IPersistentState<GalleryScreenState> state)
     : Screen<GalleryScreenState>(state), IGalleryScreen
