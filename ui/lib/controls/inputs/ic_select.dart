@@ -43,6 +43,7 @@ final class _IcSelectState extends State<IcSelect> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
   OverlayEntry? _entry;
+  bool _isOpen = false;
 
   void _toggleMenu() {
     if (_entry != null) {
@@ -58,6 +59,9 @@ final class _IcSelectState extends State<IcSelect> {
     _entry = OverlayEntry(
       builder: (ctx) {
         final t = IcTheme.of(context);
+        final popupBg = t.brightness == Brightness.dark
+            ? t.colors.surfaceElevated
+            : t.colors.surface;
         return Stack(
           children: [
             Positioned.fill(
@@ -87,7 +91,7 @@ final class _IcSelectState extends State<IcSelect> {
                       constraints: const BoxConstraints(maxHeight: 280),
                       padding: EdgeInsets.all(t.space.p4),
                       decoration: BoxDecoration(
-                        color: t.colors.surface,
+                        color: popupBg,
                         borderRadius: BorderRadius.circular(t.radii.card),
                         border: Border.all(color: t.colors.borderStrong),
                         boxShadow: t.elevation.xl,
@@ -177,7 +181,7 @@ final class _IcSelectState extends State<IcSelect> {
                                           color: opt.id == widget.selectedId
                                               ? t.colors.accentSoft
                                               : state.isHovered
-                                              ? t.colors.recessed
+                                              ? t.colors.overlayHover
                                               : const Color(0x00000000),
                                           borderRadius: BorderRadius.circular(
                                             t.radii.sm,
@@ -232,16 +236,22 @@ final class _IcSelectState extends State<IcSelect> {
       },
     );
     overlay.insert(_entry!);
+    setState(() => _isOpen = true);
   }
 
-  void _closeMenu() {
+  void _closeMenu({bool notify = true}) {
     _entry?.remove();
     _entry = null;
+    if (notify && mounted && _isOpen) {
+      setState(() => _isOpen = false);
+    } else {
+      _isOpen = false;
+    }
   }
 
   @override
   void dispose() {
-    _closeMenu();
+    _closeMenu(notify: false);
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -269,41 +279,43 @@ final class _IcSelectState extends State<IcSelect> {
             child: NakedButton(
               enabled: active,
               onPressed: _toggleMenu,
-              builder: (_, state, _) => AnimatedContainer(
-                duration: t.motion.micro,
-                height: t.space.controlMd,
-                padding: EdgeInsets.symmetric(horizontal: t.space.p12),
-                decoration: BoxDecoration(
-                  color: t.colors.surface,
-                  borderRadius: BorderRadius.circular(t.radii.input),
-                  border: Border.all(
-                    color: state.isFocused
-                        ? t.colors.accent
-                        : state.isHovered
-                        ? t.colors.borderStrong
-                        : t.colors.border,
+              builder: (_, state, _) {
+                final highlighted = _isOpen || state.isFocused;
+                return AnimatedContainer(
+                  duration: t.motion.micro,
+                  height: t.space.controlMd,
+                  padding: EdgeInsets.symmetric(horizontal: t.space.p12),
+                  decoration: BoxDecoration(
+                    color: t.colors.surface,
+                    borderRadius: BorderRadius.circular(t.radii.input),
+                    border: Border.all(
+                      color: highlighted
+                          ? t.colors.accent
+                          : t.colors.borderStrong,
+                      width: highlighted ? 1.5 : 1.0,
+                    ),
+                    boxShadow: highlighted ? t.focusRing : const [],
                   ),
-                  boxShadow: state.isFocused ? t.focusRing : const [],
-                ),
-                child: Row(
-                  mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        selected?.label ?? widget.selectedId ?? 'Select…',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.type.controlLabel,
+                  child: Row(
+                    mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          selected?.label ?? widget.selectedId ?? 'Select…',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.type.controlLabel,
+                        ),
                       ),
-                    ),
-                    IcIcon(
-                      name: 'caret-down',
-                      size: 14,
-                      color: t.colors.inkMuted,
-                    ),
-                  ],
-                ),
-              ),
+                      IcIcon(
+                        name: 'caret-down',
+                        size: 14,
+                        color: t.colors.inkMuted,
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
           );
 

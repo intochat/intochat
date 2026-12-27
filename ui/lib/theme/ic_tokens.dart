@@ -116,7 +116,9 @@ final class IcSpacing {
 @immutable
 final class IcRadii {
   const IcRadii({
+    this.bar = fc.IcFoundation.radiusBar,
     this.sm = fc.IcFoundation.radiusXs,
+    this.md = fc.IcFoundation.radiusSm,
     this.keyCap = fc.IcFoundation.radiusXs,
     this.input = fc.IcFoundation.radiusInput,
     this.button = fc.IcFoundation.radiusButton,
@@ -130,7 +132,9 @@ final class IcRadii {
     this.cornerSmoothing = fc.IcFoundation.cornerSmoothing,
   });
 
+  final double bar;
   final double sm;
+  final double md;
   final double keyCap;
   final double input;
   final double button;
