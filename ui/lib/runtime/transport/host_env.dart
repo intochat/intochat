@@ -30,6 +30,10 @@ final class IntoChatOSHostEnv {
       cliWindowKind?.trim().toLowerCase() == 'console' ||
       (kIsWeb && Uri.base.queryParameters['kind'] == 'console');
 
+  static bool get isTrayFlyoutWindow =>
+      cliWindowKind?.trim().toLowerCase() == 'tray' ||
+      (kIsWeb && Uri.base.queryParameters['kind'] == 'tray');
+
   static bool get isSecureWindow =>
       cliWindowKind?.trim().toLowerCase() == 'secure' ||
       (kIsWeb && Uri.base.queryParameters['kind'] == 'secure');

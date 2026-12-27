@@ -13,5 +13,7 @@ public interface IView
     [ReadOnly] Task<PublishedView?> Read();
 }
 
-[Signal("ui.view-changed")]
-public sealed record ViewChanged(string Name, long Generation) : Signal;
+[GenerateSerializer, Alias("ui.view-changed"), Signal("ui.view-changed")]
+public sealed record ViewChanged(
+    [property: Id(0)] string Name,
+    [property: Id(1)] long Generation) : Signal;

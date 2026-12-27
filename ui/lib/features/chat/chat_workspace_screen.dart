@@ -1,15 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:naked_ui/naked_ui.dart';
 
+import 'package:intochat_os_flutter_shell/controls.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
 import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/media/ic_lottie.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_status_pill.dart';
-import 'package:intochat_os_flutter_shell/controls/feedback/ic_empty_state.dart';
-import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_brand_icon.dart';
 import 'package:intochat_os_flutter_shell/features/chat/cards/prompt_dock.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_message_bubble.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_provider_router_popover.dart';
@@ -77,71 +73,103 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
       builder: (ctx, _) {
         final vm = widget.viewModel;
         final paneRadius = BorderRadius.circular(t.radii.shellPane);
-        return Container(
-          color: t.colors.vellum,
-          padding: EdgeInsets.all(t.space.p10),
-          child: Row(
-            spacing: t.space.p10,
-            children: [
-              ChatSidebar(
-                threads: vm.threads,
-                activeThreadId: vm.activeThreadId,
-                userName: widget.userName,
-                onSelectThread: (id) => unawaited(vm.selectThread(id)),
-                onDeleteThread: (id) => unawaited(vm.deleteThread(id)),
-                onNewChat: () => unawaited(vm.createNewChat.execute()),
-                onOpenApp: widget.onOpenApp,
-                onOpenSettings: widget.onOpenSettings,
-                onToggleTheme: widget.onToggleTheme,
-                onToggleCompanion: widget.onToggleCompanion,
-                onOpenConsole: widget.onOpenConsole,
-              ),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: paneRadius,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: t.colors.canvas,
-                      borderRadius: paneRadius,
-                      border: Border.all(color: t.colors.border),
-                    ),
-                    child: Stack(
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildHeader(t, vm),
-                            if (vm.errorMessage != null)
-                              _buildErrorBanner(t, vm),
-                            Expanded(child: _buildTimeline(t, vm)),
-                            _buildComposer(t, vm),
-                          ],
-                        ),
-                        if (_routingMenuOpen)
-                          Positioned(
-                            left: t.space.p20,
-                            bottom: 76,
-                            child: ChatProviderRouterPopover(
-                              router: vm.router,
-                              onSelectModel: (modelId) {
-                                setState(() => _routingMenuOpen = false);
-                                unawaited(vm.selectModel(modelId));
-                              },
-                              onConfigureProviders: () {
-                                setState(() => _routingMenuOpen = false);
-                                widget.onOpenSettings('ai');
-                              },
-                              onClose: () =>
-                                  setState(() => _routingMenuOpen = false),
-                            ),
-                          ),
-                      ],
+        final chatSheet = ClipRRect(
+          borderRadius: paneRadius,
+          child: Container(
+            decoration: BoxDecoration(
+              color: t.colors.canvas,
+              borderRadius: paneRadius,
+              border: Border.all(color: t.colors.border),
+            ),
+            child: Stack(
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildHeader(t, vm),
+                    if (vm.errorMessage != null) _buildErrorBanner(t, vm),
+                    Expanded(child: _buildTimeline(t, vm)),
+                    _buildComposer(t, vm),
+                  ],
+                ),
+                if (_routingMenuOpen)
+                  Positioned(
+                    left: t.space.p20,
+                    bottom: 76,
+                    child: ChatProviderRouterPopover(
+                      router: vm.router,
+                      onSelectModel: (modelId) {
+                        setState(() => _routingMenuOpen = false);
+                        unawaited(vm.selectModel(modelId));
+                      },
+                      onConfigureProviders: () {
+                        setState(() => _routingMenuOpen = false);
+                        widget.onOpenSettings('ai');
+                      },
+                      onClose: () => setState(() => _routingMenuOpen = false),
                     ),
                   ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
+        );
+
+        return LayoutBuilder(
+          builder: (_, constraints) {
+            if (constraints.maxWidth.isFinite && constraints.maxWidth < 600) {
+              return Container(
+                color: t.colors.vellum,
+                padding: EdgeInsets.all(t.space.p8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: t.space.p8,
+                  children: [
+                    Expanded(child: chatSheet),
+                    IcMobilePillDock(
+                      items: const [
+                        NavItemUiModel(id: 'chat', label: 'Chat', icon: 'messages-square', selected: true),
+                        NavItemUiModel(id: 'notes', label: 'Notes', icon: 'file-text'),
+                        NavItemUiModel(id: 'tasks', label: 'Tasks', icon: 'check-square'),
+                        NavItemUiModel(id: 'spaces', label: 'Spaces', icon: 'users'),
+                        NavItemUiModel(id: 'settings', label: 'Settings', icon: 'settings'),
+                      ],
+                      onSelectItem: (item) {
+                        if (item.id == 'settings') {
+                          widget.onOpenSettings(null);
+                        } else if (item.id != 'chat') {
+                          widget.onOpenApp(item.id);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return Container(
+              color: t.colors.vellum,
+              padding: EdgeInsets.all(t.space.p10),
+              child: Row(
+                spacing: t.space.p10,
+                children: [
+                  ChatSidebar(
+                    threads: vm.threads,
+                    activeThreadId: vm.activeThreadId,
+                    userName: widget.userName,
+                    onSelectThread: (id) => unawaited(vm.selectThread(id)),
+                    onDeleteThread: (id) => unawaited(vm.deleteThread(id)),
+                    onNewChat: () => unawaited(vm.createNewChat.execute()),
+                    onOpenApp: widget.onOpenApp,
+                    onOpenSettings: widget.onOpenSettings,
+                    onToggleTheme: widget.onToggleTheme,
+                    onToggleCompanion: widget.onToggleCompanion,
+                    onOpenConsole: widget.onOpenConsole,
+                  ),
+                  Expanded(child: chatSheet),
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -345,77 +373,106 @@ final class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                 border: Border.all(color: t.colors.borderStrong),
                 boxShadow: t.elevation.md,
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                spacing: t.space.p8,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
+              child: LayoutBuilder(
+                builder: (_, compBox) {
+                  final compactComposer =
+                      compBox.maxWidth.isFinite && compBox.maxWidth < 460;
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    spacing: t.space.p8,
                     children: [
-                      Container(
-                        width: 30,
-                        height: 30,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: t.colors.surfaceInk,
-                          borderRadius: BorderRadius.circular(
-                            t.radii.controlV81,
+                      if (compactComposer)
+                        NakedButton(
+                          semanticLabel: 'chat/btn:auto-routing',
+                          onPressed: () => setState(
+                            () => _routingMenuOpen = !_routingMenuOpen,
                           ),
+                          builder: (_, _, _) => Container(
+                            width: 30,
+                            height: 30,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: t.colors.surfaceInk,
+                              borderRadius: BorderRadius.circular(
+                                t.radii.controlV81,
+                              ),
+                            ),
+                            child: IcBrandIcon(
+                              assetId: vm.activeProviderBrandAsset,
+                              size: 16,
+                            ),
+                          ),
+                        )
+                      else
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 6,
+                          children: [
+                            Container(
+                              width: 30,
+                              height: 30,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: t.colors.surfaceInk,
+                                borderRadius: BorderRadius.circular(
+                                  t.radii.controlV81,
+                                ),
+                              ),
+                              child: IcBrandIcon(
+                                assetId: vm.activeProviderBrandAsset,
+                                size: 16,
+                              ),
+                            ),
+                            IcButton(
+                              semanticsId: 'chat/btn:auto-routing',
+                              label: vm.activeModelLabel,
+                              tone: IcButtonTone.ghost,
+                              size: IcControlSize.sm,
+                              onPressed: () => setState(
+                                () => _routingMenuOpen = !_routingMenuOpen,
+                              ),
+                            ),
+                          ],
                         ),
-                        child: IcBrandIcon(
-                          assetId: vm.activeProviderBrandAsset,
-                          size: 16,
+                      Expanded(
+                        child: IcTextBox(
+                          semanticsId: 'chat/textbox:prompt',
+                          controller: _composer,
+                          placeholder: 'Ask IntoChat anything…',
+                          onSubmitted: (_) => _submit(),
                         ),
                       ),
-                      IcButton(
-                        semanticsId: 'chat/btn:auto-routing',
-                        label: vm.activeModelLabel,
-                        tone: IcButtonTone.ghost,
-                        size: IcControlSize.sm,
-                        onPressed: () => setState(
-                          () => _routingMenuOpen = !_routingMenuOpen,
-                        ),
+                      IcIconButton(
+                        semanticsId: 'chat/btn:voice-mode',
+                        icon: _voiceCallOpen ? 'phone-off' : 'mic',
+                        tooltip: _voiceCallOpen
+                            ? 'End voice call'
+                            : 'Talk to Ino (Voice Mode)',
+                        size: 32,
+                        onPressed: () =>
+                            setState(() => _voiceCallOpen = !_voiceCallOpen),
                       ),
+                      if (vm.isStreaming)
+                        IcButton(
+                          semanticsId: 'chat/btn:stop',
+                          label: 'Stop',
+                          icon: 'square',
+                          tone: IcButtonTone.danger,
+                          size: IcControlSize.sm,
+                          onPressed: () => unawaited(vm.stopTurn()),
+                        )
+                      else
+                        IcButton(
+                          semanticsId: 'chat/btn:send',
+                          label: compactComposer ? '' : 'Send',
+                          icon: 'send',
+                          tone: IcButtonTone.primary,
+                          size: IcControlSize.sm,
+                          onPressed: _submit,
+                        ),
                     ],
-                  ),
-                  Expanded(
-                    child: IcTextBox(
-                      semanticsId: 'chat/textbox:prompt',
-                      controller: _composer,
-                      placeholder: 'Ask IntoChat anything…',
-                      onSubmitted: (_) => _submit(),
-                    ),
-                  ),
-                  IcIconButton(
-                    semanticsId: 'chat/btn:voice-mode',
-                    icon: _voiceCallOpen ? 'phone-off' : 'mic',
-                    tooltip: _voiceCallOpen
-                        ? 'End voice call'
-                        : 'Talk to Ino (Voice Mode)',
-                    size: 32,
-                    onPressed: () =>
-                        setState(() => _voiceCallOpen = !_voiceCallOpen),
-                  ),
-                  if (vm.isStreaming)
-                    IcButton(
-                      semanticsId: 'chat/btn:stop',
-                      label: 'Stop',
-                      icon: 'square',
-                      tone: IcButtonTone.danger,
-                      size: IcControlSize.sm,
-                      onPressed: () => unawaited(vm.stopTurn()),
-                    )
-                  else
-                    IcButton(
-                      semanticsId: 'chat/btn:send',
-                      label: 'Send',
-                      icon: 'send',
-                      tone: IcButtonTone.primary,
-                      size: IcControlSize.sm,
-                      onPressed: _submit,
-                    ),
-                ],
+                  );
+                },
               ),
             ),
           ],

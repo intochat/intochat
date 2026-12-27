@@ -1,17 +1,12 @@
 import 'package:flutter/widgets.dart';
-import 'package:naked_ui/naked_ui.dart';
 
-import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
-import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
-import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_badge.dart';
-import 'package:intochat_os_flutter_shell/controls/display/ic_brand_icon.dart';
+import 'package:intochat_os_flutter_shell/controls.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
+import 'package:intochat_os_flutter_shell/theme.dart';
 
-/// Clean Model & Provider Selector Popover.
-/// Shows IntoChat first-party inference at top, followed ONLY by user-configured
-/// external providers (zero dead gray mystery icon clutter).
+/// Signature v8.1 AI Provider & Model Selector Popover (FigCraft Page 10 / 07b).
+/// Composes the canonical 3x2 [IcProviderTilePopover] with IntoChat Auto first
+/// and only user-configured external BYOK providers below.
 final class ChatProviderRouterPopover extends StatelessWidget {
   const ChatProviderRouterPopover({
     super.key,
@@ -66,173 +61,89 @@ final class ChatProviderRouterPopover extends StatelessWidget {
         .toList();
     final selected = router.selectedModelId.trim().toLowerCase();
 
-    return Container(
-      width: 396,
-      constraints: const BoxConstraints(maxHeight: 440),
-      padding: EdgeInsets.all(t.space.p12),
-      decoration: BoxDecoration(
-        color: t.colors.surfaceElevated,
-        borderRadius: BorderRadius.circular(t.radii.cardV81),
-        border: Border.all(color: t.colors.borderStrong),
-        boxShadow: t.elevation.xl,
-      ),
+    final tiles = <IcProviderTileItem>[
+      for (final m in intoChat.models)
+        IcProviderTileItem(
+          id: m.modelId.toLowerCase() == 'intochat/auto' ? 'auto' : m.modelId,
+          name: m.displayName,
+          subtitle: m.subtitle,
+          brandAsset: intoChat.brandAsset,
+          isIntoChat: true,
+          selected:
+              selected == m.modelId.toLowerCase() ||
+              (selected == 'auto' &&
+                  m.modelId.toLowerCase() == 'intochat/auto'),
+        ),
+      for (final p in extraConfigured)
+        for (final m in p.models)
+          IcProviderTileItem(
+            id: m.modelId,
+            name: m.displayName,
+            subtitle: '${p.displayName} · ${m.subtitle}',
+            brandAsset: p.brandAsset,
+            selected: selected == m.modelId.toLowerCase(),
+          ),
+    ];
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 460, maxHeight: 440),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: t.space.p10,
         children: [
-          Row(
-            spacing: t.space.p8,
-            children: [
-              const IcBrandIcon(
-                assetId: 'assets/icons/svg/intochat.svg',
-                size: 18,
-              ),
-              Expanded(child: Text('IntoChat AI', style: t.type.controlLabel)),
-              IcBadge(
-                label: intoChat.isConfigured ? 'Default' : 'Setup',
-                tone: intoChat.isConfigured
-                    ? IcStatusTone.done
-                    : IcStatusTone.thinking,
-              ),
-              IcIconButton(
-                icon: 'x',
-                tooltip: 'Close',
-                size: 24,
-                onPressed: onClose,
-              ),
-            ],
-          ),
-          Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: t.space.p8,
-                children: [
-                  for (final m in intoChat.models)
-                    _ModelRow(
-                      model: m,
-                      brandAsset: intoChat.brandAsset,
-                      selected:
-                          selected == m.modelId.toLowerCase() ||
-                          (selected == 'auto' &&
-                              m.modelId.toLowerCase() == 'intochat/auto'),
-                      onSelect: () => onSelectModel(
-                        m.modelId.toLowerCase() == 'intochat/auto'
-                            ? 'auto'
-                            : m.modelId,
-                      ),
+          IcProviderTilePopover(
+            providers: tiles,
+            onSelect: onSelectModel,
+            footer: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: t.space.p8,
+              children: [
+                Row(
+                  spacing: t.space.p8,
+                  children: [
+                    const IcBrandIcon(
+                      assetId: 'assets/icons/svg/intochat.svg',
+                      size: 16,
                     ),
-                  if (!intoChat.isConfigured)
-                    IcButton(
-                      semanticsId: 'chat/router:setup-intochat',
-                      label: 'Connect IntoChat Key in Settings…',
-                      icon: 'key-round',
-                      size: IcControlSize.sm,
-                      tone: IcButtonTone.primary,
-                      onPressed: onConfigureProviders,
+                    Expanded(
+                      child: Text('IntoChat AI', style: t.type.captionStrong),
                     ),
-                  if (extraConfigured.isNotEmpty) ...[
-                    Text('CONNECTED PROVIDERS', style: t.type.caption),
-                    for (final p in extraConfigured) ...[
-                      Row(
-                        spacing: t.space.p6,
-                        children: [
-                          IcBrandIcon(assetId: p.brandAsset, size: 16),
-                          Text(p.displayName, style: t.type.caption),
-                        ],
-                      ),
-                      for (final m in p.models)
-                        _ModelRow(
-                          model: m,
-                          brandAsset: p.brandAsset,
-                          selected: selected == m.modelId.toLowerCase(),
-                          onSelect: () => onSelectModel(m.modelId),
-                        ),
-                    ],
+                    IcBadge(
+                      label: intoChat.isConfigured ? 'Default' : 'Setup',
+                      tone: intoChat.isConfigured
+                          ? IcStatusTone.done
+                          : IcStatusTone.thinking,
+                    ),
+                    IcIconButton(
+                      icon: 'x',
+                      tooltip: 'Close',
+                      size: 24,
+                      onPressed: onClose,
+                    ),
                   ],
-                ],
-              ),
+                ),
+                if (!intoChat.isConfigured)
+                  IcButton(
+                    semanticsId: 'chat/router:setup-intochat',
+                    label: 'Connect IntoChat Key in Settings…',
+                    icon: 'key-round',
+                    size: IcControlSize.sm,
+                    tone: IcButtonTone.primary,
+                    onPressed: onConfigureProviders,
+                  ),
+                IcButton(
+                  semanticsId: 'chat/router:manage-providers',
+                  label: 'Manage AI Providers…',
+                  icon: 'sliders',
+                  size: IcControlSize.sm,
+                  tone: IcButtonTone.secondary,
+                  onPressed: onConfigureProviders,
+                ),
+              ],
             ),
-          ),
-          IcButton(
-            semanticsId: 'chat/router:manage-providers',
-            label: 'Manage AI Providers…',
-            icon: 'sliders',
-            size: IcControlSize.sm,
-            tone: IcButtonTone.secondary,
-            onPressed: onConfigureProviders,
           ),
         ],
-      ),
-    );
-  }
-}
-
-final class _ModelRow extends StatelessWidget {
-  const _ModelRow({
-    required this.model,
-    required this.brandAsset,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  final ChatModelOption model;
-  final String brandAsset;
-  final bool selected;
-  final VoidCallback onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
-    return NakedButton(
-      semanticLabel: 'chat/model:${model.modelId}',
-      onPressed: onSelect,
-      builder: (_, state, _) => Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: t.space.p10,
-          vertical: t.space.p8,
-        ),
-        decoration: BoxDecoration(
-          color: selected
-              ? t.colors.accent.withValues(alpha: 0.14)
-              : state.isHovered
-              ? t.colors.recessed
-              : const Color(0x00000000),
-          borderRadius: BorderRadius.circular(t.radii.button),
-          border: Border.all(
-            color: selected ? t.colors.accent : t.colors.border,
-          ),
-        ),
-        child: Row(
-          spacing: t.space.p8,
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: t.colors.contrastWell,
-                borderRadius: BorderRadius.circular(t.radii.md),
-                border: Border.all(color: t.colors.border),
-              ),
-              child: IcBrandIcon(assetId: brandAsset, size: 18),
-            ),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(model.displayName, style: t.type.controlLabel),
-                  Text(model.subtitle, style: t.type.caption),
-                ],
-              ),
-            ),
-            if (selected)
-              IcIcon(name: 'check', size: 14, color: t.colors.accent),
-          ],
-        ),
       ),
     );
   }

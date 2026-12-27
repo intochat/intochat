@@ -14,6 +14,7 @@ import 'package:intochat_os_flutter_shell/features/chat/chat_view_model.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_workspace_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/floating_companion_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/standalone_console_screen.dart';
+import 'package:intochat_os_flutter_shell/shell/tray_flyout_screen.dart';
 import 'package:intochat_os_flutter_shell/features/studios/artcraft_viewport_screen.dart';
 import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
 
@@ -25,6 +26,7 @@ final class IntoChatApp extends StatefulWidget {
     this.themeController,
     this.isCompanionOrbOverride,
     this.isConsoleOverride,
+    this.isTrayOverride,
     this.windowAppOverride,
   });
 
@@ -33,6 +35,7 @@ final class IntoChatApp extends StatefulWidget {
   final IcThemeController? themeController;
   final bool? isCompanionOrbOverride;
   final bool? isConsoleOverride;
+  final bool? isTrayOverride;
   final String? windowAppOverride;
 
   @override
@@ -57,6 +60,8 @@ final class _IntoChatAppState extends State<IntoChatApp> {
       widget.isCompanionOrbOverride ?? IntoChatOSHostEnv.isCompanionOrbWindow;
   bool get _isConsole =>
       widget.isConsoleOverride ?? IntoChatOSHostEnv.isStandaloneConsoleWindow;
+  bool get _isTray =>
+      widget.isTrayOverride ?? IntoChatOSHostEnv.isTrayFlyoutWindow;
   String? get _windowApp =>
       widget.windowAppOverride ?? IntoChatOSHostEnv.windowApp;
 
@@ -296,6 +301,19 @@ final class _IntoChatAppState extends State<IntoChatApp> {
         onSubmit: _handleConsoleSubmit,
         onDismiss: () => unawaited(_windows.hideConsoleWindow()),
       );
+    } else if (_isTray) {
+      home = TrayFlyoutScreen(
+        onLaunchApp: (cmd) {
+          _handleConsoleSubmit(cmd);
+          unawaited(_windows.hideConsoleWindow());
+        },
+        onOpenSettings: () {
+          unawaited(_openSettings(null));
+          unawaited(_windows.hideConsoleWindow());
+        },
+        onQuit: () => unawaited(_windows.sendHostCommand('quit')),
+        onDismiss: () => unawaited(_windows.hideConsoleWindow()),
+      );
     } else if (_windowApp != null && _windowApp!.isNotEmpty) {
       home = _buildAppSurface(_windowApp!);
     } else if (_webActiveApp != null) {
@@ -365,7 +383,7 @@ final class _IntoChatAppState extends State<IntoChatApp> {
     return IcRootApp(
       title: IntoChatOSHostEnv.cliWindowTitle ?? 'IntoChat',
       themeController: _themeController,
-      transparentCanvas: _isOrb || _isConsole,
+      transparentCanvas: _isOrb || _isConsole || _isTray,
       home: home,
     );
   }

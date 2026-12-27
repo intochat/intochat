@@ -20,6 +20,7 @@ class FlutterWindow : public Win32Window {
   struct LaunchConfig {
     bool is_orb = false;
     bool is_console = false;
+    bool is_tray = false;
     bool is_secondary = false;
     bool is_secure = false;
     bool start_hidden = false;

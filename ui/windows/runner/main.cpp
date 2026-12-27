@@ -41,6 +41,9 @@ FlutterWindow::LaunchConfig ParseLaunchConfig(
     } else if (arg == "--into-window-kind=console") {
       config.is_console = true;
       config.title = "Command Center";
+    } else if (arg == "--into-window-kind=tray") {
+      config.is_tray = true;
+      config.title = "IntoChat Tray";
     } else if (arg == "--into-window-kind=secure") {
       config.is_secure = true;
       config.is_secondary = true;
@@ -105,6 +108,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   } else if (config.is_console) {
     Win32Window::Size console_size(680, 440);
     if (!window.CreateConsole(window_title, console_size)) {
+      ::CoUninitialize();
+      return EXIT_FAILURE;
+    }
+    window.SetHideOnClose(true);
+    window.SetQuitOnClose(false);
+  } else if (config.is_tray) {
+    Win32Window::Size tray_size(348, 430);
+    if (!window.CreateConsole(window_title, tray_size)) {
       ::CoUninitialize();
       return EXIT_FAILURE;
     }
