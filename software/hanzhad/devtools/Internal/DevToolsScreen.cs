@@ -8,9 +8,8 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Telemetry;
 using Orleans;
@@ -105,11 +104,11 @@ internal sealed class DevToolsScreen(
         if (!string.IsNullOrWhiteSpace(s.InspectedServiceId)
             && _services.FirstOrDefault(svc => string.Equals(svc.Id, s.InspectedServiceId, StringComparison.OrdinalIgnoreCase)) is { } selected)
         {
-            var inspectorRoot = Ui.VStack(
+            var inspectorRoot = Layout.VStack(
                 Space.Md,
-                Ui.HStack(
+                Layout.HStack(
                     Space.Sm,
-                    Ui.Button("btn:back-to-stack", "Back to Stack", Sends(new DevToolsBackToStack()), icon: "chevron-left", variant: ButtonVariant.Secondary),
+                    new Button("btn:back-to-stack", "Back to Stack", Command: Sends(new DevToolsBackToStack()), Icon: "chevron-left", Variant: ButtonVariant.Secondary),
                     new BrandIcon($"brand:inspect:{selected.Id}", selected.BrandAsset, Size: 24),
                     new Heading(selected.DisplayName, Level: 2, Subtitle: selected.StatusSummary),
                     new Badge(selected.AssistantAccessible ? "Assistant Ready" : "Owner Only", "success")),
@@ -133,26 +132,26 @@ internal sealed class DevToolsScreen(
             cards.Add(new Panel(
                 $"svc-card:{svc.Id}",
                 [
-                    Ui.VStack(
+                    Layout.VStack(
                         Space.Sm,
-                        Ui.HStack(
+                        Layout.HStack(
                             Space.Xs,
                             new BrandIcon($"brand:{svc.Id}", svc.BrandAsset, Size: 24),
                             new Heading(svc.DisplayName, Level: 3)),
                         new StatusPill(StatusKind.Done, svc.StatusSummary),
-                        Ui.HStack(
+                        Layout.HStack(
                             Space.Xs,
                             new Badge(svc.AssistantAccessible ? "Assistant Ready" : "Restricted", "info"),
-                            Ui.Button($"btn:open-ui:{svc.Id}", "Open UI", Sends(new DevToolsOpenServiceUi(svc.Id)), icon: "external-link", variant: ButtonVariant.Primary))),
+                            new Button($"btn:open-ui:{svc.Id}", "Open UI", Command: Sends(new DevToolsOpenServiceUi(svc.Id)), Icon: "external-link", Variant: ButtonVariant.Primary))),
                 ]));
         }
 
         var rootNodes = new List<Node>
         {
-            Ui.HStack(
+            Layout.HStack(
                 Space.Sm,
                 new Heading("DevTools Stack Launchpad", Level: 2, Subtitle: "Live runtime health, official brand stack cards, and Embedded Inspector."),
-                Ui.Button("btn:devtools-refresh", "Refresh Health", Sends(new DevToolsRefreshHealth()), icon: "refresh-cw", variant: ButtonVariant.Secondary),
+                new Button("btn:devtools-refresh", "Refresh Health", Command: Sends(new DevToolsRefreshHealth()), Icon: "refresh-cw", Variant: ButtonVariant.Secondary),
                 new Badge($"Checks: {s.HealthCheckCount.ToString(CultureInfo.InvariantCulture)}", "info")),
         };
 
@@ -163,7 +162,7 @@ internal sealed class DevToolsScreen(
 
         rootNodes.Add(new Grid(3, [.. cards], Gap: 12));
 
-        return new View("DevTools Stack", Ui.VStack(Space.Md, [.. rootNodes]));
+        return new View("DevTools Stack", Layout.VStack(Space.Md, [.. rootNodes]));
     }
 
     [On]

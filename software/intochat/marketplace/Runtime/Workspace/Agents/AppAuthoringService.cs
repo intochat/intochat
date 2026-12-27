@@ -166,12 +166,9 @@ internal static class AppAuthoringService
         return $$"""
             using IntoChat.Modules.Apps.Signals;
             using IntoChat.Sdk.UI;
-            using IntoChat.Sdk.UI.Host.Protocol;
-            using IntoChat.Sdk.UI.Host.Protocol.Shared;
-            using IntoChat.Sdk.UI.Protocol;
-            using IntoChat.Sdk.UI.Views;
+            using IntoChat.Sdk.UI.Screens;
 
-            var viewId = new NeuronId(brain.Id, UIVocabulary.ViewType, $"apps/{{escapedSlug}}/view");
+            var viewId = new NeuronId(brain.Id, IView.ViewType, $"apps/{{escapedSlug}}/view");
             var view = brain.Get<IView>(viewId);
             var generation = 1L;
             var clicks = 0;

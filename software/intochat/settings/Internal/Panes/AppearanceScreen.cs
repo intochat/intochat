@@ -1,8 +1,7 @@
-using IntoChat.Sdk.Settings;
+﻿using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
 using Orleans;
@@ -56,35 +55,35 @@ internal sealed class AppearanceScreen(
     ];
 
     protected override View Render(AppearanceScreenState s) => new("Appearance",
-        Ui.VStack(
+        Layout.VStack(
             Space.Lg,
-            Ui.Heading("Appearance", 2, "WarmPaper Light/Dark & 7 theme presets."),
-            Ui.Panel(
+            new Heading("Appearance", 2, "WarmPaper Light/Dark & 7 theme presets."),
+            Layout.Panel(
                 key: "panel:theme",
                 title: "Visual Identity",
-                child: Ui.VStack(
+                child: Layout.VStack(
                     Space.Sm,
-                    Ui.SettingRow(
-                        key: "row:style-preset",
-                        title: "WarmPaper Editorial Theme",
-                        description: "Default low-glare warm surface palette with crisp hairline dividers.",
-                        control: Ui.Select("select:style-preset", "Palette", s.StylePreset, Presets, new SetStylePresetSignal())),
-                    Ui.SettingRow(
-                        key: "row:theme-mode",
-                        title: "Follow System Light / Dark Mode",
-                        description: "Switches automatically between WarmPaper Light and WarmPaper Dark.",
-                        control: Ui.Select("select:theme-mode", "Theme Mode", s.ThemeMode, ThemeModes, new SetThemeModeSignal())),
-                    Ui.SettingRow(
-                        key: "row:density",
-                        title: "Surface Density",
-                        description: "Adjust spacing across Settings, Chat, and Studio surfaces.",
-                        control: Ui.Select("select:density", "Density", s.Density, Densities, new SetDensitySignal())),
-                    Ui.SettingRow(
-                        key: "row:reduced-motion",
-                        title: "Reduce Motion",
-                        description: "Minimizes spring transitions and freezes idle mascot animations.",
-                        control: Ui.Toggle("toggle:reduced-motion", "Reduce motion", s.ReducedMotion, new ToggleReducedMotionSignal(!s.ReducedMotion))))),
-            s.Status is { Length: > 0 } status ? Ui.StatusPill(StatusKind.Done, status) : null));
+                    new SettingRow(
+                        Key: "row:style-preset",
+                        Title: "WarmPaper Editorial Theme",
+                        Description: "Default low-glare warm surface palette with crisp hairline dividers.",
+                        Control: new Select("select:style-preset", "Palette", s.StylePreset, Presets, Sends(new SetStylePresetSignal()))),
+                    new SettingRow(
+                        Key: "row:theme-mode",
+                        Title: "Follow System Light / Dark Mode",
+                        Description: "Switches automatically between WarmPaper Light and WarmPaper Dark.",
+                        Control: new Select("select:theme-mode", "Theme Mode", s.ThemeMode, ThemeModes, Sends(new SetThemeModeSignal()))),
+                    new SettingRow(
+                        Key: "row:density",
+                        Title: "Surface Density",
+                        Description: "Adjust spacing across Settings, Chat, and Studio surfaces.",
+                        Control: new Select("select:density", "Density", s.Density, Densities, Sends(new SetDensitySignal()))),
+                    new SettingRow(
+                        Key: "row:reduced-motion",
+                        Title: "Reduce Motion",
+                        Description: "Minimizes spring transitions and freezes idle mascot animations.",
+                        Control: new Toggle("toggle:reduced-motion", "Reduce motion", s.ReducedMotion, Sends(new ToggleReducedMotionSignal(!s.ReducedMotion)))))),
+            s.Status is { Length: > 0 } status ? new StatusPill(StatusKind.Done, status) : null));
 
     [On]
     public async Task On(SetThemeModeSignal msg)

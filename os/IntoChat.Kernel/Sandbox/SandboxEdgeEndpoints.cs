@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using IntoChat.Sdk.AI.Ino;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Sandbox;
@@ -9,7 +9,6 @@ using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host;
 using IntoChat.Sdk.Sandbox.Wire;
 using Microsoft.AspNetCore.Mvc;
 

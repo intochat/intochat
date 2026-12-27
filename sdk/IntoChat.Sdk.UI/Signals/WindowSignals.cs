@@ -1,5 +1,3 @@
-using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.WebView;
 namespace IntoChat.Sdk.UI.Signals;
 
 [GenerateSerializer, Alias("ui.window-open-requested")]

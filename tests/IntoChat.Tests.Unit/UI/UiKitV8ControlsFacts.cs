@@ -1,12 +1,11 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using IntoChat.Invocation;
 using IntoChat.Rules;
 using IntoChat.Sdk.UI;
 using IntoChat.Sdk.UI.Controls;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
 using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Theme;
 
 namespace IntoChat.Tests.Unit.UI;
 
@@ -37,8 +36,8 @@ public sealed class UiKitV8ControlsFacts
         Node[] v8Nodes =
         [
             new ToggleButton("tb:pin", "Pin", IsPressed: true, Icon: "pin", OnToggle: cmd, Tooltip: "Pin panel", Size: ControlSize.Sm, OnHover: hoverCmd),
-            new SplitButton("sb:run", "Run", menuItems, Kind: ButtonKind.Primary, Icon: "play", Command: cmd, OnSelectItem: cmd, Tooltip: "Run task", Size: ControlSize.Md, Loading: true),
-            new DropDownButton("dd:export", "Export", menuItems, Kind: ButtonKind.Secondary, Icon: "download", OnSelectItem: cmd, Tooltip: "Export data", Size: ControlSize.Sm),
+            new SplitButton("sb:run", "Run", menuItems, Variant: ButtonVariant.Primary, Icon: "play", Command: cmd, OnSelectItem: cmd, Tooltip: "Run task", Size: ControlSize.Md, Loading: true),
+            new DropDownButton("dd:export", "Export", menuItems, Variant: ButtonVariant.Secondary, Icon: "download", OnSelectItem: cmd, Tooltip: "Export data", Size: ControlSize.Sm),
             new ButtonGroup("bg:align", groupItems, SelectedId: "left", OnSelect: cmd, Tooltip: "Alignment", Size: ControlSize.Sm),
             new MenuFlyout("mf:ctx", menuItems, OnSelect: cmd, Open: true),
             new SearchBox("search:files", Value: "report", Placeholder: "Search files...", ShortcutHint: "Ctrl+K", LiveChange: true, OnSubmit: cmd, OnChange: cmd, Tooltip: "Filter"),

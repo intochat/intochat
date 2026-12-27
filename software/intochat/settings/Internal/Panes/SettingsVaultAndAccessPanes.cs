@@ -1,7 +1,8 @@
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
+using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
 
 namespace IntoChat.Software.Settings.Internal.Panes;
@@ -15,155 +16,155 @@ internal static class SettingsVaultAndAccessPanes
         var secretRows = new List<Node>();
         foreach (var entry in s.VaultSecrets ?? [])
         {
-            secretRows.Add(Ui.SettingRow(
-                key: $"row:secret:{entry.Name}",
-                title: $"{entry.Label} ({entry.MaskedTail})",
-                description: $"Key: {entry.Name} · Revision #{entry.Revision} · Encrypted in PIN-Vault",
-                icon: "key-round",
-                control: Ui.HStack(
+            secretRows.Add(new SettingRow(
+                Key: $"row:secret:{entry.Name}",
+                Title: $"{entry.Label} ({entry.MaskedTail})",
+                Description: $"Key: {entry.Name} · Revision #{entry.Revision} · Encrypted in PIN-Vault",
+                Icon: "key-round",
+                Control: Layout.HStack(
                     Space.Xs,
-                    Ui.Button(
-                        key: $"btn:rotate-secret:{entry.Name}",
-                        label: "Rotate",
-                        signal: new RotateVaultSecretSignal(entry.Name),
-                        variant: ButtonVariant.Secondary,
-                        icon: "rotate-cw",
-                        small: true),
-                    Ui.Button(
-                        key: $"btn:remove-secret:{entry.Name}",
-                        label: "Remove",
-                        signal: new RemoveVaultSecretSignal(entry.Name),
-                        variant: ButtonVariant.Ghost,
-                        icon: "trash-2",
-                        small: true))));
+                    new Button(
+                        $"btn:rotate-secret:{entry.Name}",
+                        "Rotate",
+                        Variant: ButtonVariant.Secondary,
+                        Icon: "rotate-cw")
+                        .Sends(new RotateVaultSecretSignal(entry.Name))
+                        .WithSize(ControlSize.Sm),
+                    new Button(
+                        $"btn:remove-secret:{entry.Name}",
+                        "Remove",
+                        Variant: ButtonVariant.Ghost,
+                        Icon: "trash-2")
+                        .Sends(new RemoveVaultSecretSignal(entry.Name))
+                        .WithSize(ControlSize.Sm))));
         }
 
         if (secretRows.Count == 0)
         {
-            secretRows.Add(Ui.SettingRow(
-                key: "row:vault-default-hint",
-                title: "PIN-Vault Custody Active",
-                description: "Click + Add Secret to store API keys in an isolated capture-guarded SecureWindow.",
-                icon: "shield-check",
-                control: Ui.Badge("Encrypted", "accent")));
+            secretRows.Add(new SettingRow(
+                Key: "row:vault-default-hint",
+                Title: "PIN-Vault Custody Active",
+                Description: "Click + Add Secret to store API keys in an isolated capture-guarded SecureWindow.",
+                Icon: "shield-check",
+                Control: new Badge("Encrypted", "accent")));
         }
 
         var children = new List<Node>
         {
-            Ui.HStack(
+            Layout.HStack(
                 Space.Sm,
-                Ui.Heading("API Keys & Vault", 2, "Encrypted PIN-Vault secrets (+ Add Secret opens isolated SecureWindow)."),
-                Ui.Button(
-                    key: "btn:add-secret",
-                    label: "+ Add Secret",
-                    intent: new Intent(IntentKind.OpenWindow, "vault-prompt"),
-                    variant: ButtonVariant.Primary,
-                    icon: "plus",
-                    small: true)),
-            Ui.Panel(
+                new Heading("API Keys & Vault", 2, "Encrypted PIN-Vault secrets (+ Add Secret opens isolated SecureWindow)."),
+                new Button(
+                    "btn:add-secret",
+                    "+ Add Secret",
+                    Intent: new Intent(IntentKind.OpenWindow, "vault-prompt"),
+                    Variant: ButtonVariant.Primary,
+                    Icon: "plus")
+                    .WithSize(ControlSize.Sm)),
+            Layout.Panel(
                 key: "panel:vault-secrets",
                 title: "Stored PIN-Vault Keys (Masked)",
-                child: Ui.VStack(Space.Sm, [.. secretRows])),
+                child: Layout.VStack(Space.Sm, [.. secretRows])),
         };
 
         AppendContributors(children, contributors, SettingsSectionId.Vault);
 
         if (!string.IsNullOrWhiteSpace(s.StatusMessage))
         {
-            children.Add(Ui.StatusPill(s.LastActionOk ? StatusKind.Done : StatusKind.Error, s.StatusMessage));
+            children.Add(new StatusPill(s.LastActionOk ? StatusKind.Done : StatusKind.Error, s.StatusMessage));
         }
 
-        return Ui.VStack(Space.Lg, [.. children]);
+        return Layout.VStack(Space.Lg, [.. children]);
     }
 
     public static Node RenderApps(SettingsShellState s, IReadOnlyList<SettingsSchema> contributors)
     {
         var children = new List<Node>
         {
-            Ui.Heading("Apps & Access", 2, "Per-app narrowed permissions and shared Assistant memory."),
-            Ui.Panel(
+            new Heading("Apps & Access", 2, "Per-app narrowed permissions and shared Assistant memory."),
+            Layout.Panel(
                 key: "panel:apps-access",
                 title: "App Custody & Permissions",
-                child: Ui.VStack(
+                child: Layout.VStack(
                     Space.Sm,
-                    Ui.SettingRow(
-                        key: "row:narrowed-permissions",
-                        title: "Narrowed Per-App Permissions",
-                        description: "Each software package only accesses the folders and tools you explicitly approve.",
-                        control: Ui.Toggle("toggle:narrowed-permissions", "Enabled", s.NarrowedPerAppPermissions, new ToggleSettingFlagSignal("apps.narrowed", !s.NarrowedPerAppPermissions))),
-                    Ui.SettingRow(
-                        key: "row:shared-memory",
-                        title: "Shared Assistant Memory Across Apps",
-                        description: "Allows Notes, Tasks, and Chat to reference verified episodic memory.",
-                        control: Ui.Toggle("toggle:shared-memory", "Enabled", s.SharedAssistantMemory, new ToggleSettingFlagSignal("apps.shared-memory", !s.SharedAssistantMemory))),
-                    Ui.SettingRow(
-                        key: "row:ask-destructive",
-                        title: "Ask Before Destructive Tool Actions",
-                        description: "Requires 1-click approval before deleting files or pushing git commits.",
-                        control: Ui.Toggle("toggle:ask-destructive", "Enabled", s.AskBeforeDestructive, new ToggleSettingFlagSignal("apps.ask-destructive", !s.AskBeforeDestructive))))),
+                    new SettingRow(
+                        Key: "row:narrowed-permissions",
+                        Title: "Narrowed Per-App Permissions",
+                        Description: "Each software package only accesses the folders and tools you explicitly approve.",
+                        Control: new Toggle("toggle:narrowed-permissions", "Enabled", s.NarrowedPerAppPermissions, ScreenCommands.Sends(new ToggleSettingFlagSignal("apps.narrowed", !s.NarrowedPerAppPermissions)))),
+                    new SettingRow(
+                        Key: "row:shared-memory",
+                        Title: "Shared Assistant Memory Across Apps",
+                        Description: "Allows Notes, Tasks, and Chat to reference verified episodic memory.",
+                        Control: new Toggle("toggle:shared-memory", "Enabled", s.SharedAssistantMemory, ScreenCommands.Sends(new ToggleSettingFlagSignal("apps.shared-memory", !s.SharedAssistantMemory)))),
+                    new SettingRow(
+                        Key: "row:ask-destructive",
+                        Title: "Ask Before Destructive Tool Actions",
+                        Description: "Requires 1-click approval before deleting files or pushing git commits.",
+                        Control: new Toggle("toggle:ask-destructive", "Enabled", s.AskBeforeDestructive, ScreenCommands.Sends(new ToggleSettingFlagSignal("apps.ask-destructive", !s.AskBeforeDestructive)))))),
         };
         AppendContributors(children, contributors, SettingsSectionId.Apps);
-        return Ui.VStack(Space.Lg, [.. children]);
+        return Layout.VStack(Space.Lg, [.. children]);
     }
 
     public static Node RenderArtCraft(SettingsShellState s, IReadOnlyList<SettingsSchema> contributors)
     {
         var children = new List<Node>
         {
-            Ui.Heading("ArtCraft Studios", 2, "Direct Ctrl+S disk save, Author/Theme sync, and Local/Mesh collaboration."),
-            Ui.Panel(
+            new Heading("ArtCraft Studios", 2, "Direct Ctrl+S disk save, Author/Theme sync, and Local/Mesh collaboration."),
+            Layout.Panel(
                 key: "panel:artcraft-settings",
                 title: "Managed Host Bridge",
-                child: Ui.VStack(
+                child: Layout.VStack(
                     Space.Sm,
-                    Ui.SettingRow(
-                        key: "row:artcraft-direct-save",
-                        title: "Direct Disk Save on Ctrl+S (Managed Host Mode)",
-                        description: "Writes atomically straight back to the opened file with zero browser Downloads.",
-                        control: Ui.Toggle("toggle:artcraft-direct-save", "Enabled", s.ArtCraftDirectDiskSave, new ToggleSettingFlagSignal("artcraft.direct-save", !s.ArtCraftDirectDiskSave))),
-                    Ui.SettingRow(
-                        key: "row:artcraft-sync-theme",
-                        title: "Sync Owner Name & OS Theme",
-                        description: "Pre-fills your name and syncs Light/Dark/Reduce Motion to all 18 studios.",
-                        control: Ui.Toggle("toggle:artcraft-sync-theme", "Enabled", s.ArtCraftSyncTheme, new ToggleSettingFlagSignal("artcraft.sync-theme", !s.ArtCraftSyncTheme))),
-                    Ui.SettingRow(
-                        key: "row:artcraft-mesh-collab",
-                        title: "Local / Mesh Collaboration Server",
-                        description: "Uses local loopback WebSocket instead of external cloud relay.",
-                        control: Ui.Toggle("toggle:artcraft-mesh-collab", "Enabled", s.ArtCraftMeshCollab, new ToggleSettingFlagSignal("artcraft.mesh-collab", !s.ArtCraftMeshCollab))),
-                    Ui.SettingRow(
-                        key: "row:artcraft-file-assoc",
-                        title: "Default File Associations (.xlsx -> GridCraft, .figcraft -> FigCraft)",
-                        description: "Opens files natively in their paired ArtCraft studio.",
-                        control: Ui.Toggle("toggle:artcraft-file-assoc", "Enabled", s.ArtCraftFileAssociations, new ToggleSettingFlagSignal("artcraft.file-assoc", !s.ArtCraftFileAssociations))))),
+                    new SettingRow(
+                        Key: "row:artcraft-direct-save",
+                        Title: "Direct Disk Save on Ctrl+S (Managed Host Mode)",
+                        Description: "Writes atomically straight back to the opened file with zero browser Downloads.",
+                        Control: new Toggle("toggle:artcraft-direct-save", "Enabled", s.ArtCraftDirectDiskSave, ScreenCommands.Sends(new ToggleSettingFlagSignal("artcraft.direct-save", !s.ArtCraftDirectDiskSave)))),
+                    new SettingRow(
+                        Key: "row:artcraft-sync-theme",
+                        Title: "Sync Owner Name & OS Theme",
+                        Description: "Pre-fills your name and syncs Light/Dark/Reduce Motion to all 18 studios.",
+                        Control: new Toggle("toggle:artcraft-sync-theme", "Enabled", s.ArtCraftSyncTheme, ScreenCommands.Sends(new ToggleSettingFlagSignal("artcraft.sync-theme", !s.ArtCraftSyncTheme)))),
+                    new SettingRow(
+                        Key: "row:artcraft-mesh-collab",
+                        Title: "Local / Mesh Collaboration Server",
+                        Description: "Uses local loopback WebSocket instead of external cloud relay.",
+                        Control: new Toggle("toggle:artcraft-mesh-collab", "Enabled", s.ArtCraftMeshCollab, ScreenCommands.Sends(new ToggleSettingFlagSignal("artcraft.mesh-collab", !s.ArtCraftMeshCollab)))),
+                    new SettingRow(
+                        Key: "row:artcraft-file-assoc",
+                        Title: "Default File Associations (.xlsx -> GridCraft, .figcraft -> FigCraft)",
+                        Description: "Opens files natively in their paired ArtCraft studio.",
+                        Control: new Toggle("toggle:artcraft-file-assoc", "Enabled", s.ArtCraftFileAssociations, ScreenCommands.Sends(new ToggleSettingFlagSignal("artcraft.file-assoc", !s.ArtCraftFileAssociations)))))),
         };
         AppendContributors(children, contributors, SettingsSectionId.ArtCraft);
-        return Ui.VStack(Space.Lg, [.. children]);
+        return Layout.VStack(Space.Lg, [.. children]);
     }
 
     public static Node RenderFiles(SettingsShellState s, IReadOnlyList<SettingsSchema> contributors)
     {
         var children = new List<Node>
         {
-            Ui.Heading("Files & Custody", 2, "Leased local folders and mounted Cloud / Google Drives."),
-            Ui.Panel(
+            new Heading("Files & Custody", 2, "Leased local folders and mounted Cloud / Google Drives."),
+            Layout.Panel(
                 key: "panel:files-custody",
                 title: "Storage Mounts",
-                child: Ui.VStack(
+                child: Layout.VStack(
                     Space.Sm,
-                    Ui.SettingRow(
-                        key: "row:lease-downloads",
-                        title: "Lease Local Downloads Folder",
-                        description: "Grants Assistant read/open access for GridCraft and Files Explorer.",
-                        control: Ui.Toggle("toggle:lease-downloads", "Leased", s.LeaseDownloadsFolder, new ToggleSettingFlagSignal("files.lease-downloads", !s.LeaseDownloadsFolder))),
-                    Ui.SettingRow(
-                        key: "row:mount-gdrive",
-                        title: "Mount Google Drive Read/Write",
-                        description: "Shows Drive files alongside local PC files with Source badges.",
-                        control: Ui.Toggle("toggle:mount-gdrive", "Mounted", s.MountGoogleDrive, new ToggleSettingFlagSignal("files.mount-gdrive", !s.MountGoogleDrive))))),
+                    new SettingRow(
+                        Key: "row:lease-downloads",
+                        Title: "Lease Local Downloads Folder",
+                        Description: "Grants Assistant read/open access for GridCraft and Files Explorer.",
+                        Control: new Toggle("toggle:lease-downloads", "Leased", s.LeaseDownloadsFolder, ScreenCommands.Sends(new ToggleSettingFlagSignal("files.lease-downloads", !s.LeaseDownloadsFolder)))),
+                    new SettingRow(
+                        Key: "row:mount-gdrive",
+                        Title: "Mount Google Drive Read/Write",
+                        Description: "Shows Drive files alongside local PC files with Source badges.",
+                        Control: new Toggle("toggle:mount-gdrive", "Mounted", s.MountGoogleDrive, ScreenCommands.Sends(new ToggleSettingFlagSignal("files.mount-gdrive", !s.MountGoogleDrive)))))),
         };
         AppendContributors(children, contributors, SettingsSectionId.Files);
-        return Ui.VStack(Space.Lg, [.. children]);
+        return Layout.VStack(Space.Lg, [.. children]);
     }
 
     internal static void AppendContributors(
@@ -179,40 +180,40 @@ internal static class SettingsVaultAndAccessPanes
                 foreach (var slot in schema.SecretSlots)
                 {
                     var brandAsset = ResolveBrandAsset(slot.ProviderHint);
-                    rows.Add(Ui.SettingRow(
-                        key: $"row:slot:{slot.SecretName}",
-                        title: slot.DisplayLabel,
-                        description: slot.Description,
-                        icon: schema.Icon,
-                        control: Ui.HStack(
+                    rows.Add(new SettingRow(
+                        Key: $"row:slot:{slot.SecretName}",
+                        Title: slot.DisplayLabel,
+                        Description: slot.Description,
+                        Icon: schema.Icon,
+                        Control: Layout.HStack(
                             Space.Xs,
-                            brandAsset is not null ? Ui.BrandIcon($"brand:{slot.ProviderHint}", brandAsset, size: 20) : null,
-                            Ui.Button(
-                                key: $"btn:configure-slot:{slot.SecretName}",
-                                label: "Configure",
-                                intent: new Intent(IntentKind.OpenWindow, "vault-prompt"),
-                                variant: ButtonVariant.Secondary,
-                                icon: "key-round",
-                                small: true))));
+                            brandAsset is not null ? new BrandIcon($"brand:{slot.ProviderHint}", brandAsset, Size: 20) : null,
+                            new Button(
+                                $"btn:configure-slot:{slot.SecretName}",
+                                "Configure",
+                                Intent: new Intent(IntentKind.OpenWindow, "vault-prompt"),
+                                Variant: ButtonVariant.Secondary,
+                                Icon: "key-round")
+                                .WithSize(ControlSize.Sm))));
                 }
             }
 
             foreach (var field in schema.Fields)
             {
-                rows.Add(Ui.SettingRow(
-                    key: $"row:contrib:{schema.Owner.FullName}:{field.Key}",
-                    title: field.Label,
-                    description: field.Description ?? $"Contributed by {schema.SectionTitle}",
-                    icon: schema.Icon,
-                    control: Ui.Badge(field.Secret ? "PIN-Vault" : "Managed", "neutral")));
+                rows.Add(new SettingRow(
+                    Key: $"row:contrib:{schema.Owner.FullName}:{field.Key}",
+                    Title: field.Label,
+                    Description: field.Description ?? $"Contributed by {schema.SectionTitle}",
+                    Icon: schema.Icon,
+                    Control: new Badge(field.Secret ? "PIN-Vault" : "Managed", "neutral")));
             }
 
             if (rows.Count > 0)
             {
-                target.Add(Ui.Panel(
+                target.Add(Layout.Panel(
                     key: $"panel:contrib:{schema.Owner.FullName}",
                     title: schema.SectionTitle,
-                    child: Ui.VStack(Space.Sm, [.. rows])));
+                    child: Layout.VStack(Space.Sm, [.. rows])));
             }
         }
     }

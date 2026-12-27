@@ -16,9 +16,11 @@
     <Using Include="IntoChat.Sdk.Orleans" />
     <Using Include="IntoChat.Sdk.Orleans.Runtime" />
     <Using Include="IntoChat.Sdk.UI" />
-    <Using Include="IntoChat.Sdk.UI.Nodes" />
+    <Using Include="IntoChat.Sdk.UI.Controls" />
     <Using Include="IntoChat.Sdk.UI.Screens" />
-    <Using Include="IntoChat.Sdk.UI.Views" />
+    <Using Include="IntoChat.Sdk.UI.Theme" />
+    <Using Include="IntoChat.Software.UI.Contracts" />
+    <Using Include="IntoChat.Software.UI.Internal" />
     <Using Include="Microsoft.AspNetCore.Builder" />
     <Using Include="Microsoft.AspNetCore.Http" />
     <Using Include="Microsoft.AspNetCore.Routing" />

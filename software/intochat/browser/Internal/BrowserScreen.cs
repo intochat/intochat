@@ -5,9 +5,8 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Browser.Contracts;
 using IntoChat.Telemetry;
@@ -128,13 +127,13 @@ internal sealed class BrowserScreen(
             new Grid(
                 3,
                 [
-                    Ui.Button("btn:pin-docs", "Docs", Sends(new BrowserSelectTab("tab-docs")), icon: "file-text", variant: ButtonVariant.Secondary),
-                    Ui.Button("btn:pin-orleans", "Orleans", Sends(new BrowserSelectTab("tab-orleans")), icon: "globe", variant: ButtonVariant.Secondary),
-                    Ui.Button("btn:pin-figcraft", "FigCraft", Sends(new BrowserSelectTab("tab-figcraft")), icon: "layers", variant: ButtonVariant.Secondary),
+                    new Button("btn:pin-docs", "Docs", Command: Sends(new BrowserSelectTab("tab-docs")), Icon: "file-text", Variant: ButtonVariant.Secondary),
+                    new Button("btn:pin-orleans", "Orleans", Command: Sends(new BrowserSelectTab("tab-orleans")), Icon: "globe", Variant: ButtonVariant.Secondary),
+                    new Button("btn:pin-figcraft", "FigCraft", Command: Sends(new BrowserSelectTab("tab-figcraft")), Icon: "layers", Variant: ButtonVariant.Secondary),
                 ],
                 Gap: 6),
-            Ui.TextBox("textbox:browser-url", "Address / Search", new BrowserSetUrl(), value: s.DraftUrl, placeholder: "https://...", liveChange: true),
-            Ui.Button("btn:open-tab", "+ Open Tab", Sends(new BrowserOpenTab()), icon: "plus", variant: ButtonVariant.Primary),
+            new TextBox("textbox:browser-url", "Address / Search", Value: s.DraftUrl, Placeholder: "https://...", LiveChange: true).Sends(new BrowserSetUrl()),
+            new Button("btn:open-tab", "+ Open Tab", Command: Sends(new BrowserOpenTab()), Icon: "plus", Variant: ButtonVariant.Primary),
             new Divider("TODAY"),
         };
 
@@ -151,24 +150,24 @@ internal sealed class BrowserScreen(
                 OnSelect: Sends(new BrowserSelectTab(tab.Id))));
         }
 
-        var toolbar = Ui.HStack(
+        var toolbar = Layout.HStack(
             Space.Sm,
-            Ui.Tabs(
+            new Tabs(
                 "tabs:browser-layout",
                 s.LayoutMode,
                 [
                     new TabStripItem("single", "Single View"),
                     new TabStripItem("split", "Split View"),
                 ],
-                new BrowserSetLayout()),
-            Ui.Button("btn:toggle-reader", s.ReaderMode ? "Reader ON" : "Reader Mode", Sends(new BrowserToggleReader()), icon: "file-text", variant: s.ReaderMode ? ButtonVariant.Primary : ButtonVariant.Secondary),
-            Ui.Button("btn:toggle-companion", s.CompanionOpen ? "Hide Companion" : "Page Companion", Sends(new BrowserToggleCompanion()), icon: "sparkles", variant: ButtonVariant.Secondary));
+                Sends(new BrowserSetLayout())),
+            new Button("btn:toggle-reader", s.ReaderMode ? "Reader ON" : "Reader Mode", Command: Sends(new BrowserToggleReader()), Icon: "file-text", Variant: s.ReaderMode ? ButtonVariant.Primary : ButtonVariant.Secondary),
+            new Button("btn:toggle-companion", s.CompanionOpen ? "Hide Companion" : "Page Companion", Command: Sends(new BrowserToggleCompanion()), Icon: "sparkles", Variant: ButtonVariant.Secondary));
 
         Node viewportStage = string.Equals(s.LayoutMode, "split", StringComparison.OrdinalIgnoreCase)
-            ? Ui.SplitPane(
-                leading: new Viewport("viewport:browser-primary", active.Title, active.Url, AllowPopOut: true),
-                trailing: new Viewport("viewport:browser-secondary", "Split Pane · Companion URL", s.SecondaryUrl, AllowPopOut: true),
-                ratio: 0.50)
+            ? new SplitPane(
+                Leading: new Viewport("viewport:browser-primary", active.Title, active.Url, AllowPopOut: true),
+                Trailing: new Viewport("viewport:browser-secondary", "Split Pane · Companion URL", s.SecondaryUrl, AllowPopOut: true),
+                Ratio: 0.50)
             : new Viewport("viewport:browser-primary", active.Title, active.Url, AllowPopOut: true);
 
         var mainNodes = new List<Node> { toolbar, viewportStage };
@@ -177,22 +176,22 @@ internal sealed class BrowserScreen(
             mainNodes.Add(new Panel(
                 "panel:browser-companion",
                 [
-                    Ui.VStack(
+                    Layout.VStack(
                         Space.Sm,
-                        Ui.HStack(Space.Xs, new Badge("SSRF-Safe Reader", "success"), new Badge("SkyDive Fail-Closed", "info")),
+                        Layout.HStack(Space.Xs, new Badge("SSRF-Safe Reader", "success"), new Badge("SkyDive Fail-Closed", "info")),
                         new Text(s.CompanionSummary ?? $"Ready to summarize '{active.Title}' ({active.Url}) with zero raw credential leakage."),
-                        Ui.Button("btn:companion-summarize", "Summarize Page", Sends(new BrowserCompanionSummarize()), icon: "sparkles", variant: ButtonVariant.Primary)),
+                        new Button("btn:companion-summarize", "Summarize Page", Command: Sends(new BrowserCompanionSummarize()), Icon: "sparkles", Variant: ButtonVariant.Primary)),
                 ],
                 Title: "Assistant Page Companion"));
         }
 
         return new View(
             "Arc Browser",
-            Ui.SplitPane(
-                leading: Ui.VStack(Space.Sm, [.. sidebarNodes]),
-                trailing: Ui.VStack(Space.Md, [.. mainNodes]),
-                ratio: 0.25,
-                leadingExtent: 260));
+            new SplitPane(
+                Leading: Layout.VStack(Space.Sm, [.. sidebarNodes]),
+                Trailing: Layout.VStack(Space.Md, [.. mainNodes]),
+                Ratio: 0.25,
+                LeadingExtent: 260));
     }
 
     [On]

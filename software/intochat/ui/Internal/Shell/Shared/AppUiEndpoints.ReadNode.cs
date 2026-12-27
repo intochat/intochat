@@ -1,7 +1,9 @@
 using IntoChat.Software.UI.Internal.Shell.Screens;
 using IntoChat.Software.UI.Internal.Shell.Views;
 using IntoChat.Sdk.Tools.Diagnostics;
-using IntoChat.Sdk.UI.Protocol;
+using IntoChat.Sdk.UI;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Contracts;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
@@ -15,11 +17,8 @@ using IntoChat.Sdk.Sandbox.Software;
 using IntoChat.Sdk.Tools;
 using IntoChat.Host.Kernel;
 using IntoChat.Sdk.Orleans.Runtime;
-using IntoChat.Sdk.UI.Host.Protocol.Screens;
-using IntoChat.Sdk.UI.Host.Views;
-using IntoChat.Sdk.UI.Host.Protocol.Viewport;
-using IntoChat.Sdk.UI.Views;
-using IntoChat.Sdk.UI.Host.Protocol.WebBrowser;
+using IntoChat.Software.UI.Internal;
+using IntoChat.Sdk.UI.Screens;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;
@@ -106,7 +105,7 @@ internal static partial class AppUiEndpoints
     }
 
     private static async Task<IResult> ReadTargetedViewportAsync(
-        ViewportState viewport, IntoChat.Sdk.UI.Host.Protocol.Workspace.WorkspaceViewRef target, INeuronProxies brain, BrainId brainId, string scope, ILogger? logger,
+        ViewportState viewport, WorkspaceViewRef target, INeuronProxies brain, BrainId brainId, string scope, ILogger? logger,
         IHostedAppTypes? hosted, IScreenTargetResolver? resolver, IHostedNeuronTypes? hostedNeurons, CancellationToken ct)
     {
         if (!ScreenViewResolver.OwnsUi(scope, target.App)) { throw new UnauthorizedAccessException(); }

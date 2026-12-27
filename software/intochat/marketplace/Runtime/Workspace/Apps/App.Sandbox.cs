@@ -11,9 +11,6 @@ using IntoChat.Sdk.Orleans.Runtime;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Sandbox.Signals;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host.Protocol;
-using IntoChat.Sdk.UI.Host.Protocol.Shared;
-using IntoChat.Sdk.UI.Protocol;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
@@ -79,7 +76,7 @@ internal sealed partial class App
         if (caller.Actor is not (Actor.Person or Actor.Agent or Actor.Kernel or Actor.Module)) { return; }
 
         var appKey = CanonicalAppKey(brainScope, name, Key);
-        var target = $"{UIVocabulary.ViewType}/{brain}/apps/{name}/*";
+        var target = $"{IView.ViewType}/{brain}/apps/{name}/*";
         var grant = Grant.Tuple($"brain:{brain}", AppPrincipal.Id(appKey), target, GrantRelations.Run);
 
         if (caller.Actor is Actor.Person && caller.IsPersonInPerson(brainScope))

@@ -5,12 +5,10 @@ using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host.Views;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
-using IntoChat.Sdk.UI.Synapses;
-using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 
 namespace IntoChat.Tests.Unit.UI;
 
@@ -59,36 +57,36 @@ public sealed class UiKitV5NodeRoundTripFacts
             new Viewport("vp1", "gridcraft", "http://localhost/artcraft/gridcraft/index.html", "Book1.xlsx"),
 
             // New 25 UI v5 nodes (total = 56)
-            Ui.NavigationView(
+            new NavigationView(
                 "nav:settings",
                 [new NavItemNode("general", "General", "settings", Selected: true, OnSelect: cmd)],
                 new Text("Content"),
-                searchKey: "textbox:search",
-                onSearch: cmd),
-            Ui.DockPanel("dock:main", new Text("Center"), top: new Text("Top"), bottom: new Text("Bottom")),
-            Ui.ModalOverlay("modal:consent", "Install?", new Text("Body"), width: 540, secureCaptureGuard: true, onClose: cmd),
-            Ui.Drawer("drawer:task", "Task Details", new Text("Detail"), width: 380, onClose: cmd),
-            Ui.Popover("pop:router", new Button("btn:anchor", "Auto", cmd), new Text("Models"), open: true, onDismiss: cmd),
-            Ui.ScrollViewer("scroll:body", new Text("Long content"), maxContentWidth: 860, padding: 24),
-            Ui.Expander("exp:advanced", "Advanced", new Text("Options"), expanded: true, icon: "sliders", onToggle: cmd),
-            Ui.CommandBar("bar:files", [new Button("btn:new", "New", cmd)], [new IconButton("btn:more", "more-horizontal", "More", cmd)]),
-            Ui.BreadcrumbBar("crumbs:files", [new BreadcrumbItem("root", "Downloads", "folder")], cmd),
-            Ui.StatusBar("status:files", [new Text("12 items")], [new Text("14.2 ms")]),
-            Ui.BrandIcon("brand:github", "assets/icons/brands/github.png", 24, isAppTile: false),
-            Ui.KeyCap("Ctrl + /"),
-            Ui.HyperlinkPill("pill:book1", "@Book1.xlsx", "gridcraft", "assets/brands/artcraft/gridcraft.png", intent),
-            Ui.TaskProgressCard("card:progress", "Computing SUM", [new TaskProgressStep("Open Book1.xlsx", "done")]),
-            Ui.ChartCard("card:chart", "Monthly Spend", "bar", [new ChartSeries("Jan", 18.4, 20.0)]),
-            Ui.MarkdrawCard("card:arch", "arch-1", 42, "<svg></svg>"),
-            Ui.VoiceClipCard("card:voice", "clip-1", "0:14", "Summary transcript", cmd),
-            Ui.ColoredTabStrip("tabs:notes", [new ColoredTab("t1", "Architecture", "#1F5EFF", Selected: true)], cmd, cmd),
-            Ui.MediaGrid("grid:gallery", [new MediaGridItem("m1", "Hero", "assets/hero.png", "PNG", cmd)], columns: 3),
-            Ui.CallDock("dock:calls", [new CallDockAction("btn:mic", "mic", "Microphone", Command: cmd)]),
-            Ui.GraphCanvas("graph:relate", "MATCH (n) RETURN n", [new GraphNodeItem("n1", "Brain", "accent", 10, 20)], [new GraphEdgeItem("n1", "n1", "SELF")]),
-            Ui.FilterChipBar("chips:files", [new FilterChipItem("all", "All Types", Selected: true, Count: 4)], cmd, cmd),
-            Ui.TreeView("tree:mounts", [new TreeItemNode("local", "Local PC", "hard-drive", Children: [new TreeItemNode("dl", "Downloads", "folder")])], "dl", cmd),
-            Ui.PropertyGrid("props:file", [new PropertyGridRow("Source", "Local · Downloads", Copyable: true)], "Metadata"),
-            Ui.MetricCard("metric:gpu", "Shared GPU", "84 tok/s", "+12%", "done", "cpu"),
+                SearchKey: "textbox:search",
+                OnSearch: cmd),
+            new DockPanel("dock:main", new Text("Center"), Top: new Text("Top"), Bottom: new Text("Bottom")),
+            new ModalOverlay("modal:consent", "Install?", new Text("Body"), Width: 540, SecureCaptureGuard: true, OnClose: cmd),
+            new Drawer("drawer:task", "Task Details", new Text("Detail"), Width: 380, OnClose: cmd),
+            new Popover("pop:router", new Button("btn:anchor", "Auto", cmd), new Text("Models"), Open: true, OnDismiss: cmd),
+            new ScrollViewer("scroll:body", new Text("Long content"), MaxContentWidth: 860, Padding: 24),
+            new Expander("exp:advanced", "Advanced", new Text("Options"), Expanded: true, Icon: "sliders", OnToggle: cmd),
+            new CommandBar("bar:files", [new Button("btn:new", "New", cmd)], [new IconButton("btn:more", "more-horizontal", "More", cmd)]),
+            new BreadcrumbBar("crumbs:files", [new BreadcrumbItem("root", "Downloads", "folder")], cmd),
+            new StatusBar("status:files", [new Text("12 items")], [new Text("14.2 ms")]),
+            new BrandIcon("brand:github", "assets/icons/brands/github.png", 24, IsAppTile: false),
+            new KeyCap("Ctrl + /"),
+            new HyperlinkPill("pill:book1", "@Book1.xlsx", "gridcraft", "assets/brands/artcraft/gridcraft.png", intent),
+            new TaskProgressCard("card:progress", "Computing SUM", [new TaskProgressStep("Open Book1.xlsx", "done")]),
+            new ChartCard("card:chart", "Monthly Spend", "bar", [new ChartSeries("Jan", 18.4, 20.0)]),
+            new MarkdrawCard("card:arch", "arch-1", 42, "<svg></svg>"),
+            new VoiceClipCard("card:voice", "clip-1", "0:14", "Summary transcript", cmd),
+            new ColoredTabStrip("tabs:notes", [new ColoredTab("t1", "Architecture", "#1F5EFF", Selected: true)], cmd, cmd),
+            new MediaGrid("grid:gallery", [new MediaGridItem("m1", "Hero", "assets/hero.png", "PNG", cmd)], Columns: 3),
+            new CallDock("dock:calls", [new CallDockAction("btn:mic", "mic", "Microphone", Command: cmd)]),
+            new GraphCanvas("graph:relate", "MATCH (n) RETURN n", [new GraphNodeItem("n1", "Brain", "accent", 10, 20)], [new GraphEdgeItem("n1", "n1", "SELF")]),
+            new FilterChipBar("chips:files", [new FilterChipItem("all", "All Types", Selected: true, Count: 4)], cmd, cmd),
+            new TreeView("tree:mounts", [new TreeItemNode("local", "Local PC", "hard-drive", Children: [new TreeItemNode("dl", "Downloads", "folder")])], "dl", cmd),
+            new PropertyGrid("props:file", [new PropertyGridRow("Source", "Local · Downloads", Copyable: true)], "Metadata"),
+            new MetricCard("metric:gpu", "Shared GPU", "84 tok/s", "+12%", "done", "cpu"),
         ];
 
         Assert.Equal(56, allNodes.Length);
@@ -113,15 +111,15 @@ public sealed class UiKitV5NodeRoundTripFacts
         var vaultCmd = new Command(".", "settings.pane", JsonDocument.Parse("""{"pane":"vault"}""").RootElement.Clone());
         var searchCmd = new Command(".", "settings.search");
 
-        var view = new View("Settings", Ui.NavigationView(
+        var view = new View("Settings", new NavigationView(
             "nav:settings",
             [
                 new NavItemNode("general", "General", "settings", Selected: true, OnSelect: generalCmd),
                 new NavItemNode("vault", "API Keys & Vault", "key-round", OnSelect: vaultCmd),
             ],
             new Text("Body"),
-            searchKey: "textbox:settings-search",
-            onSearch: searchCmd));
+            SearchKey: "textbox:settings-search",
+            OnSearch: searchCmd));
 
         var wire = ViewValidation.Parse(ViewValidation.Serialize(view));
         var published = new PublishedView("app.settings", 1, wire);

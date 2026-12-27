@@ -1,7 +1,7 @@
 using IntoChat.Software.UI.Internal.Shell.Shared;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host.Protocol.Workspace;
+using IntoChat.Software.UI.Contracts;
 using System.Security.Cryptography;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
@@ -15,7 +15,6 @@ using IntoChat.Sdk.Tools;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
-using IntoChat.Sdk.UI.Host.Protocol.Workspace.Signals;
 using Orleans;
 using Orleans.Runtime;
 using AppRef = IntoChat.Sdk.Sandbox.Primitives.AppRef;

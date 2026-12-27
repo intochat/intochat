@@ -1,13 +1,11 @@
-using IntoChat.Invocation;
+﻿using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.Synapses;
-using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Signals;
 
 namespace IntoChat.Apps.Tests;
 

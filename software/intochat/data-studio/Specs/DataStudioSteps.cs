@@ -1,8 +1,8 @@
-using IntoChat.Software.DataStudio.Contracts;
+﻿using IntoChat.Software.DataStudio.Contracts;
 using IntoChat.Software.DataStudio.Internal;
 using IntoChat.Sdk.Data;
 using IntoChat.Sdk.Storage;
-using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.UI;
 using IntoChat.Telemetry;
 using IntoChat.Testing;
 using System.Diagnostics.Metrics;

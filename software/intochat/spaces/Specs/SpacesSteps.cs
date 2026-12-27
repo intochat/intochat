@@ -1,4 +1,4 @@
-using IntoChat.Software.Spaces.Contracts;
+﻿using IntoChat.Software.Spaces.Contracts;
 using System.Text;
 using IntoChat.Access;
 using IntoChat.Sdk.AI.Agents;
@@ -6,7 +6,7 @@ using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Storage.Cas;
-using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.UI;
 using IntoChat.Software.Spaces.Internal;
 using IntoChat.Telemetry;
 using IntoChat.Testing;

@@ -1,4 +1,4 @@
-using IntoChat.Software.Marketplace.Internal;
+﻿using IntoChat.Software.Marketplace.Internal;
 using IntoChat.Software.Marketplace.Runtime.Shell;
 using IntoChat.Software.Marketplace.Runtime.Software;
 using IntoChat.Software.Marketplace.Runtime.Workspace;
@@ -28,7 +28,6 @@ using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host;
 using IntoChat.Sdk.Sandbox.Wire;
 using IntoChat.Software;
 using IntoChat.Sdk.Connectors;

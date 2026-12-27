@@ -1,9 +1,9 @@
-using System.Diagnostics.Metrics;
+﻿using System.Diagnostics.Metrics;
 using IntoChat.Neurons;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software;
 using IntoChat.Telemetry;
 using IntoChat.Testing;
@@ -26,13 +26,13 @@ public sealed class SdkUiV5Steps : IAsyncDisposable
     [Given("a Screen renders a Button whose label contains a Unicode emoji {string}")]
     public void GivenAScreenRendersAButtonWithEmoji(string emoji)
     {
-        _candidateView = new View("Probe", Ui.Button("btn:mic", $"{emoji} Mute", new Command(".", "probe.ping")));
+        _candidateView = new View("Probe", new Button("btn:mic", $"{emoji} Mute", Command: new Command(".", "probe.ping")));
     }
 
     [Given("a Screen renders a Button labeled {string}")]
     public void GivenAScreenRendersAButtonLabeled(string label)
     {
-        _candidateView = new View("Probe", Ui.Button("btn:ok", label, new Command(".", "probe.ping")));
+        _candidateView = new View("Probe", new Button("btn:ok", label, Command: new Command(".", "probe.ping")));
     }
 
     [When("ScreenViewCodec validates the rendered View")]
@@ -41,7 +41,7 @@ public sealed class SdkUiV5Steps : IAsyncDisposable
         _validationError = null;
         try
         {
-            _ = IntoChat.Sdk.UI.Host.Views.ViewValidation.Serialize(_candidateView!);
+            _ = IntoChat.Sdk.UI.ViewValidation.Serialize(_candidateView!);
         }
         catch (ArgumentException ex)
         {
@@ -164,7 +164,7 @@ public sealed class TelemetryProbeScreen(
         => Show(new TelemetryProbeState { Count = State.Count + 1 });
 
     protected override View Render(TelemetryProbeState s)
-        => new("Telemetry Probe", Ui.VStack(Space.Sm,
-            Ui.Text($"Count: {s.Count}"),
-            Ui.Button("btn:inc", "Increment", new TelemetryProbeIncrement())));
+        => new("Telemetry Probe", Layout.VStack(Space.Sm,
+            new Text($"Count: {s.Count}"),
+            new Button("btn:inc", "Increment").Sends(new TelemetryProbeIncrement())));
 }

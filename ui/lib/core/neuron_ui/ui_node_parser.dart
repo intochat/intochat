@@ -68,7 +68,7 @@ abstract final class UiNodeParser {
         label: _str(json['label']),
         icon: _strOrNull(json['icon']),
         tone: _parseButtonTone(
-          json['buttonKind'] ?? json['variant'],
+          json['variant'] ?? json['buttonKind'],
           json['tone'],
         ),
         size: UiV8NodeParser.parseControlSize(json['size']),
@@ -81,8 +81,8 @@ abstract final class UiNodeParser {
         key: _str(json['key']),
         icon: _str(json['icon'], 'circle'),
         tooltip: _str(json['tooltip']),
-        tone: json['buttonKind'] != null
-            ? UiV8NodeParser.parseButtonKind(json['buttonKind'])
+        tone: (json['variant'] ?? json['buttonKind']) != null
+            ? UiV8NodeParser.parseButtonKind(json['variant'] ?? json['buttonKind'])
             : IcButtonTone.ghost,
         size: json['size'] != null
             ? UiV8NodeParser.parseControlSize(json['size'])

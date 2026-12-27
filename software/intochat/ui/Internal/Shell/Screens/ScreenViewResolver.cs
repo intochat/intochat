@@ -1,11 +1,12 @@
-using IntoChat.Sdk.UI.Host.Protocol.Screens;
+﻿using IntoChat.Software.UI.Internal;
 using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Sdk.Sandbox.Host;
 using IntoChat.Sdk.Sandbox.Install;
-using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 using IntoChat.Host.Kernel;
 using IntoChat.Sdk.Orleans.Runtime;
 using Microsoft.Extensions.Logging;

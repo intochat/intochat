@@ -8,7 +8,7 @@ using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Storage.Mesh;
 using IntoChat.Sdk.Tools;
-using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.UI;
 using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;

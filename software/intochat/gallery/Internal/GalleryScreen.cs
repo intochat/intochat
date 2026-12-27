@@ -5,11 +5,9 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.Gallery.Contracts;
 using IntoChat.Telemetry;
 using Orleans;
@@ -156,16 +154,15 @@ internal sealed class GalleryScreen(
         var rootNodes = new List<Node>
         {
             new Heading("Smart Gallery", Level: 2, Subtitle: "Multi-mount media library with OCR/AI Smart Search and 1-click ArtCraft Studio launch."),
-            Ui.HStack(
+            Layout.HStack(
                 Space.Sm,
-                Ui.TextBox(
+                new TextBox(
                     "textbox:gallery-search",
                     "Smart Search",
-                    new GallerySearch(),
-                    kind: TextBoxKind.Search,
-                    value: s.SearchQuery,
-                    placeholder: "Search by scene, OCR text, AI tag, or studio...",
-                    liveChange: true),
+                    Kind: TextBoxKind.Search,
+                    Value: s.SearchQuery,
+                    Placeholder: "Search by scene, OCR text, AI tag, or studio...",
+                    LiveChange: true).Sends(new GallerySearch()),
                 new FilterChipBar(
                     "chips:gallery-filter",
                     [
@@ -188,12 +185,12 @@ internal sealed class GalleryScreen(
         if (!string.IsNullOrWhiteSpace(s.LightboxItemId)
             && assets.FirstOrDefault(a => string.Equals(a.Id, s.LightboxItemId, StringComparison.OrdinalIgnoreCase)) is { } selected)
         {
-            var lightboxContent = Ui.VStack(
+            var lightboxContent = Layout.VStack(
                 Space.Sm,
-                Ui.HStack(
+                Layout.HStack(
                     Space.Sm,
                     new BrandIcon($"lightbox:thumb:{selected.Id}", selected.ThumbnailAsset, Size: 48),
-                    Ui.VStack(
+                    Layout.VStack(
                         Space.Xs,
                         new Heading(selected.Title, Level: 3),
                         new Badge(selected.MountLabel, "info"))),
@@ -205,14 +202,14 @@ internal sealed class GalleryScreen(
                         new PropertyGridRow("AI Tags", string.Join(", ", selected.Tags)),
                         new PropertyGridRow("ArtCraft Studio", selected.StudioId),
                     ]),
-                Ui.HStack(
+                Layout.HStack(
                     Space.Xs,
-                    Ui.TextBox("textbox:gallery-tag", "Add AI Tag", new GallerySetDraftTag(), value: s.DraftTag, placeholder: "e.g. approved-v16", liveChange: true),
-                    Ui.Button("btn:add-gallery-tag", "Add Tag", Sends(new GalleryAddTag()), icon: "tag", variant: ButtonVariant.Secondary)),
-                Ui.HStack(
+                    new TextBox("textbox:gallery-tag", "Add AI Tag", Value: s.DraftTag, Placeholder: "e.g. approved-v16", LiveChange: true).Sends(new GallerySetDraftTag()),
+                    new Button("btn:add-gallery-tag", "Add Tag", Command: Sends(new GalleryAddTag()), Icon: "tag", Variant: ButtonVariant.Secondary)),
+                Layout.HStack(
                     Space.Sm,
-                    Ui.Button("btn:open-in-studio", $"Open in {selected.StudioId}", new Intent(IntentKind.OpenWindow, selected.StudioId), icon: "external-link", variant: ButtonVariant.Primary),
-                    Ui.Button("btn:close-lightbox", "Close", Sends(new GalleryCloseLightbox()), variant: ButtonVariant.Secondary)));
+                    new Button("btn:open-in-studio", $"Open in {selected.StudioId}", Intent: new Intent(IntentKind.OpenWindow, selected.StudioId), Icon: "external-link", Variant: ButtonVariant.Primary),
+                    new Button("btn:close-lightbox", "Close", Command: Sends(new GalleryCloseLightbox()), Variant: ButtonVariant.Secondary)));
 
             rootNodes.Add(new ModalOverlay(
                 "modal:gallery-lightbox",
@@ -222,7 +219,7 @@ internal sealed class GalleryScreen(
                 OnClose: Sends(new GalleryCloseLightbox())));
         }
 
-        return new View("Smart Gallery", Ui.VStack(Space.Md, [.. rootNodes]));
+        return new View("Smart Gallery", Layout.VStack(Space.Md, [.. rootNodes]));
     }
 
     [On]

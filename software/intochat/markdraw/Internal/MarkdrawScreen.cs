@@ -5,11 +5,9 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.Markdraw.Contracts;
 using IntoChat.Telemetry;
 using Orleans;
@@ -118,7 +116,7 @@ internal sealed class MarkdrawScreen(
             "cmd:markdraw-tools",
             Primary:
             [
-                Ui.Tabs(
+                new Tabs(
                     "tabs:markdraw-tool",
                     s.ActiveTool,
                     [
@@ -128,9 +126,9 @@ internal sealed class MarkdrawScreen(
                         new TabStripItem("arrow", "Connector"),
                         new TabStripItem("text", "Text"),
                     ],
-                    new MarkdrawSelectTool()),
-                Ui.Button("btn:markdraw-add-node", "+ Add Node", Sends(new MarkdrawAddNode()), icon: "plus", variant: ButtonVariant.Primary),
-                Ui.Button("btn:markdraw-export-svg", "Export SVG", Sends(new MarkdrawExportSvg()), icon: "download", variant: ButtonVariant.Secondary),
+                    Sends(new MarkdrawSelectTool())),
+                new Button("btn:markdraw-add-node", "+ Add Node", Command: Sends(new MarkdrawAddNode()), Icon: "plus", Variant: ButtonVariant.Primary),
+                new Button("btn:markdraw-export-svg", "Export SVG", Command: Sends(new MarkdrawExportSvg()), Icon: "download", Variant: ButtonVariant.Secondary),
             ],
             Secondary:
             [
@@ -150,15 +148,14 @@ internal sealed class MarkdrawScreen(
         var inspector = new Panel(
             "panel:markdraw-inspector",
             [
-                Ui.VStack(
+                Layout.VStack(
                     Space.Sm,
-                    Ui.TextBox(
+                    new TextBox(
                         "textbox:node-label",
                         "Node Label",
-                        new MarkdrawSetDraftLabel(),
-                        value: s.DraftNodeLabel,
-                        placeholder: "Service or component name...",
-                        liveChange: true),
+                        Value: s.DraftNodeLabel,
+                        Placeholder: "Service or component name...",
+                        LiveChange: true).Sends(new MarkdrawSetDraftLabel()),
                     new PropertyGrid(
                         "grid:markdraw-meta",
                         [
@@ -180,12 +177,12 @@ internal sealed class MarkdrawScreen(
             root.Add(new StatusPill(StatusKind.Done, s.StatusBanner));
         }
 
-        root.Add(Ui.SplitPane(
-            leading: Ui.VStack(Space.Sm, [.. canvasNodes]),
-            trailing: inspector,
-            ratio: 0.72));
+        root.Add(new SplitPane(
+            Leading: Layout.VStack(Space.Sm, [.. canvasNodes]),
+            Trailing: inspector,
+            Ratio: 0.72));
 
-        return new View("Markdraw", Ui.VStack(Space.Md, [.. root]));
+        return new View("Markdraw", Layout.VStack(Space.Md, [.. root]));
     }
 
     [On]

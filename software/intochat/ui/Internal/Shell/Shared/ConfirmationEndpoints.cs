@@ -1,11 +1,11 @@
-using IntoChat.Access;
+﻿using IntoChat.Access;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Identity.Friends;
 using IntoChat.Sdk.Tools.Confirmation;
 using IntoChat.Sdk.Identity.Http;
 using IntoChat.Sdk.Sandbox.Hosting;
-using IntoChat.Sdk.UI.Host.Protocol.WebBrowser;
+using IntoChat.Software.UI.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

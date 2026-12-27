@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
@@ -16,7 +16,6 @@ using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host;
 using IntoChat.Identity;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Options;

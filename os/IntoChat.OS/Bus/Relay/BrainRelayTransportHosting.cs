@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Sdk.Identity;
@@ -18,7 +18,6 @@ using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host;
 using IntoChat.Sdk.Cloud.Devices;
 using IntoChat.Sdk.Cloud.Link;
 using Microsoft.Extensions.DependencyInjection.Extensions;

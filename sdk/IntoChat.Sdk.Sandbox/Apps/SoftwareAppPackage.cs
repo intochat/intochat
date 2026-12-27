@@ -6,12 +6,8 @@ using System.ComponentModel;
 using System.Reflection;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.UI.WebView;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
-using IntoChat.Sdk.UI.Synapses;
-using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 
 namespace IntoChat.Sdk.Sandbox.Apps;
 

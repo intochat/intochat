@@ -1,10 +1,9 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Text;
 using ArtCraft.Software.Suite;
 using ArtCraft.Software.Suite.Contracts;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Tools;
-using IntoChat.Sdk.UI.WebView;
 using IntoChat.Tools;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;

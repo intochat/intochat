@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Invocation;
@@ -6,11 +6,9 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.Memory.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
@@ -149,16 +147,15 @@ internal sealed class BrainMemoryScreen(
             ],
             Gap: 12);
 
-        var toolbar = Ui.HStack(
+        var toolbar = Layout.HStack(
             Space.Sm,
-            Ui.TextBox(
+            new TextBox(
                 "textbox:memory-search",
                 "Semantic Recall",
-                new MemoryScreenSearch(),
-                kind: TextBoxKind.Search,
-                value: s.SearchQuery,
-                placeholder: "Search episodic memories, rules, or StorageRef URIs...",
-                liveChange: true),
+                Kind: TextBoxKind.Search,
+                Value: s.SearchQuery,
+                Placeholder: "Search episodic memories, rules, or StorageRef URIs...",
+                LiveChange: true).Sends(new MemoryScreenSearch()),
             new FilterChipBar(
                 "chips:memory-kind",
                 [
@@ -168,8 +165,8 @@ internal sealed class BrainMemoryScreen(
                     new FilterChipItem("rule", "Standing Rules", Selected: string.Equals(s.ActiveKind, "rule", StringComparison.OrdinalIgnoreCase)),
                 ],
                 Sends(new MemoryScreenFilterKind())),
-            Ui.Button("btn:export-memory", "Export Memory", Sends(new MemoryScreenExport()), icon: "download", variant: ButtonVariant.Secondary),
-            Ui.Button("btn:forget-selected", "Forget Selected", Sends(new MemoryScreenForgetSelected(selected?.MemoryId)), icon: "trash-2", variant: ButtonVariant.Secondary, enabled: selected is not null));
+            new Button("btn:export-memory", "Export Memory", Command: Sends(new MemoryScreenExport()), Icon: "download", Variant: ButtonVariant.Secondary),
+            new Button("btn:forget-selected", "Forget Selected", Command: Sends(new MemoryScreenForgetSelected(selected?.MemoryId)), Enabled: selected is not null, Icon: "trash-2", Variant: ButtonVariant.Secondary));
 
         var timelineNodes = new List<Node>();
         foreach (var item in filtered)
@@ -178,18 +175,18 @@ internal sealed class BrainMemoryScreen(
             timelineNodes.Add(new Panel(
                 $"mem-card:{item.MemoryId}",
                 [
-                    Ui.VStack(
+                    Layout.VStack(
                         Space.Xs,
-                        Ui.HStack(
+                        Layout.HStack(
                             Space.Xs,
                             new Heading(item.Title, Level: 3),
                             new Badge(item.Kind, "info"),
                             new Badge($"Scope: {item.ScopeLabel}", "success")),
                         new Text(item.Excerpt),
-                        Ui.HStack(
+                        Layout.HStack(
                             Space.Xs,
                             new Badge(item.GroundingUri, "neutral"),
-                            Ui.Button($"btn:select-memory:{item.MemoryId}", isSelected ? "Selected" : "Inspect", Sends(new MemoryScreenSelect(item.MemoryId)), variant: isSelected ? ButtonVariant.Primary : ButtonVariant.Secondary))),
+                            new Button($"btn:select-memory:{item.MemoryId}", isSelected ? "Selected" : "Inspect", Command: Sends(new MemoryScreenSelect(item.MemoryId)), Variant: isSelected ? ButtonVariant.Primary : ButtonVariant.Secondary))),
                 ]));
         }
 
@@ -202,7 +199,7 @@ internal sealed class BrainMemoryScreen(
             ? new Panel(
                 "panel:memory-inspector",
                 [
-                    Ui.VStack(
+                    Layout.VStack(
                         Space.Sm,
                         new Heading(selected.Title, Level: 3),
                         new Text(selected.Excerpt),
@@ -215,7 +212,7 @@ internal sealed class BrainMemoryScreen(
                                 new PropertyGridRow("StorageRef CAS Citation", selected.GroundingUri, Copyable: true),
                                 new PropertyGridRow("Vector Index", "384-D Pointer Only (Zero Raw Text)"),
                             ]),
-                        Ui.Button("btn:inspector-forget", "Forget Selected (Tombstone)", Sends(new MemoryScreenForgetSelected(selected.MemoryId)), icon: "trash-2", variant: ButtonVariant.Secondary)),
+                        new Button("btn:inspector-forget", "Forget Selected (Tombstone)", Command: Sends(new MemoryScreenForgetSelected(selected.MemoryId)), Icon: "trash-2", Variant: ButtonVariant.Secondary)),
                 ],
                 Title: "Verbatim Grounding Inspector")
             : new Panel("panel:memory-inspector", [new Text("Select a memory from the timeline to inspect its StorageRef citation or tombstone it.")], Title: "Verbatim Grounding Inspector");
@@ -232,12 +229,12 @@ internal sealed class BrainMemoryScreen(
             rootNodes.Add(new StatusPill(StatusKind.Done, s.StatusBanner));
         }
 
-        rootNodes.Add(Ui.SplitPane(
-            leading: Ui.VStack(Space.Sm, [.. timelineNodes]),
-            trailing: inspector,
-            ratio: 0.58));
+        rootNodes.Add(new SplitPane(
+            Leading: Layout.VStack(Space.Sm, [.. timelineNodes]),
+            Trailing: inspector,
+            Ratio: 0.58));
 
-        return new View("Brain Memory", Ui.VStack(Space.Md, [.. rootNodes]));
+        return new View("Brain Memory", Layout.VStack(Space.Md, [.. rootNodes]));
     }
 
     [On]

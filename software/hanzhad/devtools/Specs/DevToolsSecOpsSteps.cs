@@ -1,7 +1,7 @@
-using System.Diagnostics.Metrics;
+﻿using System.Diagnostics.Metrics;
 using System.Text.Json;
 using Hanzhad.Software.DevTools.Contracts;
-using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Screens;
 using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Reqnroll;

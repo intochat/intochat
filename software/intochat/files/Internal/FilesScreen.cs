@@ -5,11 +5,9 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.Files.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
@@ -127,55 +125,54 @@ internal sealed class FilesScreen(
 
         if (s.StatusBanner is { Length: > 0 } banner)
         {
-            rootNodes.Add(Ui.Banner(
+            rootNodes.Add(new Banner(
                 "banner:files-status",
                 banner,
-                tone: "info",
-                action: Ui.Button("btn:dismiss-status", "Dismiss", new FilesDismissBanner(), ButtonVariant.Ghost, small: true)));
+                Tone: "info",
+                Action: new Button("btn:dismiss-status", "Dismiss", Variant: ButtonVariant.Ghost).Sends(new FilesDismissBanner()).WithSize(ControlSize.Sm)));
         }
 
-        rootNodes.Add(Ui.SplitPane(
-            ratio: 0.19,
-            leadingExtent: 230,
-            gap: 16,
-            leading: RenderMountTree(s),
-            trailing: Ui.SplitPane(
-                ratio: 0.68,
-                leadingExtent: 560,
-                gap: 16,
-                leading: string.Equals(s.ViewMode, "grid", StringComparison.OrdinalIgnoreCase)
+        rootNodes.Add(new SplitPane(
+            Ratio: 0.19,
+            LeadingExtent: 230,
+            Gap: 16,
+            Leading: RenderMountTree(s),
+            Trailing: new SplitPane(
+                Ratio: 0.68,
+                LeadingExtent: 560,
+                Gap: 16,
+                Leading: string.Equals(s.ViewMode, "grid", StringComparison.OrdinalIgnoreCase)
                     ? RenderThumbnailGrid(visible, selected)
                     : RenderFileList(visible, selected),
-                trailing: RenderRichInspector(selected))));
+                Trailing: RenderRichInspector(selected))));
 
         if (s.ContextMenuFileId is { Length: > 0 } ctxId
             && allEntries.FirstOrDefault(e => string.Equals(e.Id, ctxId, StringComparison.OrdinalIgnoreCase)) is { } ctxFile)
         {
-            rootNodes.Add(Ui.ModalOverlay(
-                key: "modal:file-context-menu",
-                title: ctxFile.Name,
-                content: RenderContextMenu(ctxFile),
-                width: 340,
-                onClose: ScreenCommands.Sends(new FilesCloseContextMenu())));
+            rootNodes.Add(new ModalOverlay(
+                Key: "modal:file-context-menu",
+                Title: ctxFile.Name,
+                Content: RenderContextMenu(ctxFile),
+                Width: 340,
+                OnClose: ScreenCommands.Sends(new FilesCloseContextMenu())));
         }
 
-        return new View("Files", Ui.VStack(Space.Sm, [.. rootNodes]));
+        return new View("Files", Layout.VStack(Space.Sm, [.. rootNodes]));
     }
 
     private static Node RenderToolbar(FilesScreenState s)
     {
         var isGrid = string.Equals(s.ViewMode, "grid", StringComparison.OrdinalIgnoreCase);
-        return Ui.HStack(
+        return Layout.HStack(
             Space.Sm,
-            Ui.TextBox(
+            new TextBox(
                 "textbox:files-search",
                 "Search",
-                new FilesSearch(),
-                kind: TextBoxKind.Search,
-                value: s.SearchQuery,
-                placeholder: "Search PC, Workspace, Drive & Mesh...",
-                liveChange: true),
-            Ui.FilterChipBar(
+                Kind: TextBoxKind.Search,
+                Value: s.SearchQuery,
+                Placeholder: "Search PC, Workspace, Drive & Mesh...",
+                LiveChange: true).Sends(new FilesSearch()),
+            new FilterChipBar(
                 "chips:files-filter",
                 [
                     new("all", "All Types", string.Equals(s.TypeFilter, "all", StringComparison.OrdinalIgnoreCase)),
@@ -185,14 +182,12 @@ internal sealed class FilesScreen(
                     new("source-cycle", $"Source: {SourceLabel(s.SourceFilter)}", !string.Equals(s.SourceFilter, "all", StringComparison.OrdinalIgnoreCase)),
                 ],
                 ScreenCommands.Sends(new FilesToggleFilter())),
-            Ui.Button(
+            new Button(
                 "btn:toggle-view-mode",
                 isGrid ? "List View" : "Grid View",
-                new FilesToggleViewMode(),
-                ButtonVariant.Secondary,
-                icon: isGrid ? "list" : "layout-grid",
-                small: true),
-            Ui.IconButton("btn:files-refresh", Icons.RefreshCw, "Refresh mounts", new FilesRefresh()));
+                Variant: ButtonVariant.Secondary,
+                Icon: isGrid ? "list" : "layout-grid").Sends(new FilesToggleViewMode()).WithSize(ControlSize.Sm),
+            new IconButton("btn:files-refresh", Icons.RefreshCw, "Refresh mounts").Sends(new FilesRefresh()));
     }
 
     private static Node RenderMountTree(FilesScreenState s)
@@ -200,13 +195,13 @@ internal sealed class FilesScreen(
         var localLabel = s.LeasedFolders is { Length: > 0 } leased
             ? $"This PC · {leased[0]}"
             : "This PC · Downloads";
-        return Ui.Panel(
+        return Layout.Panel(
             "panel:mounts",
             surface: SurfaceKind.Recessed,
             padding: 10,
             children:
             [
-                Ui.TreeView(
+                new TreeView(
                     "tree:mounts",
                     [
                         new("all", "All Sources", Icon: "layers"),
@@ -216,8 +211,8 @@ internal sealed class FilesScreen(
                         new("cloud", "IntoChat Cloud", Icon: "cloud"),
                         new("mesh", "Shared via Mesh", BrandAsset: "assets/icons/apps/mesh_devices.png"),
                     ],
-                    selectedId: s.ActiveMountId,
-                    onSelect: ScreenCommands.Sends(new FilesSelectMount())),
+                    SelectedId: s.ActiveMountId,
+                    OnSelect: ScreenCommands.Sends(new FilesSelectMount())),
             ]);
     }
 
@@ -232,24 +227,24 @@ internal sealed class FilesScreen(
         foreach (var file in visible)
         {
             var isSel = selected is not null && string.Equals(file.Id, selected.Id, StringComparison.OrdinalIgnoreCase);
-            rows.Add(Ui.Panel(
+            rows.Add(Layout.Panel(
                 key: $"row:{file.Id}",
                 surface: isSel ? SurfaceKind.Elevated : SurfaceKind.Recessed,
                 padding: 12,
                 children:
                 [
-                    Ui.HStack(
+                    Layout.HStack(
                         Space.Sm,
-                        Ui.BrandIcon($"icon:{file.Id}", file.IconAsset, size: 30, isAppTile: file.IsAppTile),
-                        Ui.Button($"btn:select:{file.Id}", file.Name, new FilesSelectFile(file.Id), isSel ? ButtonVariant.Soft : ButtonVariant.Ghost, small: true),
-                        Ui.Badge(file.SourceBadge, tone: isSel ? "accent" : "neutral"),
-                        Ui.Text(FilesCatalogBuilder.FormatBytes(file.SizeBytes), tone: "muted", tabular: true),
-                        Ui.Button($"btn:open-row:{file.Id}", file.AppDisplayName, new FilesOpenInApp(file.Id), ButtonVariant.Secondary, icon: "external-link", small: true),
-                        Ui.IconButton($"btn:menu:{file.Id}", "ellipsis-vertical", $"Actions for {file.Name}", new FilesOpenContextMenu(file.Id))),
+                        new BrandIcon($"icon:{file.Id}", file.IconAsset, Size: 30, IsAppTile: file.IsAppTile),
+                        new Button($"btn:select:{file.Id}", file.Name, Variant: isSel ? ButtonVariant.Soft : ButtonVariant.Ghost).Sends(new FilesSelectFile(file.Id)).WithSize(ControlSize.Sm),
+                        new Badge(file.SourceBadge, Tone: isSel ? "accent" : "neutral"),
+                        new Text(FilesCatalogBuilder.FormatBytes(file.SizeBytes)) { Tone = "muted", Tabular = true },
+                        new Button($"btn:open-row:{file.Id}", file.AppDisplayName, Variant: ButtonVariant.Secondary, Icon: "external-link").Sends(new FilesOpenInApp(file.Id)).WithSize(ControlSize.Sm),
+                        new IconButton($"btn:menu:{file.Id}", "ellipsis-vertical", $"Actions for {file.Name}").Sends(new FilesOpenContextMenu(file.Id))),
                 ]));
         }
 
-        return Ui.VStack(Space.Sm, [.. rows]);
+        return Layout.VStack(Space.Sm, [.. rows]);
     }
 
     private static Node RenderThumbnailGrid(IReadOnlyList<FilesEntryRecord> visible, FilesEntryRecord? selected)
@@ -263,66 +258,63 @@ internal sealed class FilesScreen(
         foreach (var file in visible)
         {
             var isSel = selected is not null && string.Equals(file.Id, selected.Id, StringComparison.OrdinalIgnoreCase);
-            cards.Add(Ui.Panel(
+            cards.Add(Layout.Panel(
                 key: $"grid-card:{file.Id}",
                 surface: isSel ? SurfaceKind.Elevated : SurfaceKind.Recessed,
                 padding: 14,
                 children:
                 [
-                    Ui.HStack(
+                    Layout.HStack(
                         Space.Sm,
-                        Ui.BrandIcon($"grid-icon:{file.Id}", file.IconAsset, size: 36, isAppTile: file.IsAppTile),
-                        Ui.Heading(file.Name, 3, FilesCatalogBuilder.FormatBytes(file.SizeBytes))),
-                    Ui.HStack(
+                        new BrandIcon($"grid-icon:{file.Id}", file.IconAsset, Size: 36, IsAppTile: file.IsAppTile),
+                        new Heading(file.Name, 3, FilesCatalogBuilder.FormatBytes(file.SizeBytes))),
+                    Layout.HStack(
                         Space.Xs,
-                        Ui.Badge(file.SourceBadge, tone: isSel ? "accent" : "neutral"),
-                        Ui.Button($"btn:select:{file.Id}", isSel ? "Selected" : "Inspect", new FilesSelectFile(file.Id), isSel ? ButtonVariant.Soft : ButtonVariant.Secondary, small: true),
-                        Ui.IconButton($"btn:menu:{file.Id}", "ellipsis-vertical", $"Actions for {file.Name}", new FilesOpenContextMenu(file.Id))),
+                        new Badge(file.SourceBadge, Tone: isSel ? "accent" : "neutral"),
+                        new Button($"btn:select:{file.Id}", isSel ? "Selected" : "Inspect", Variant: isSel ? ButtonVariant.Soft : ButtonVariant.Secondary).Sends(new FilesSelectFile(file.Id)).WithSize(ControlSize.Sm),
+                        new IconButton($"btn:menu:{file.Id}", "ellipsis-vertical", $"Actions for {file.Name}").Sends(new FilesOpenContextMenu(file.Id))),
                 ]));
         }
 
-        return Ui.Grid(columns: 2, gap: 14, children: [.. cards]);
+        return Layout.Grid(columns: 2, gap: 14, children: [.. cards]);
     }
 
     private static Node RenderRichInspector(FilesEntryRecord? selected)
     {
         if (selected is null)
         {
-            return Ui.Panel(
+            return Layout.Panel(
                 "panel:inspector-none",
                 title: "Metadata Inspector",
                 subtitle: "Select a file to inspect its Source, Custody lease, and SHA-256 digest.",
                 surface: SurfaceKind.Recessed,
-                children: [Ui.Text("All mounted folders enforce HardDenyList confinement.", tone: "muted")]);
+                children: [new Text("All mounted folders enforce HardDenyList confinement.") { Tone = "muted" }]);
         }
 
-        return Ui.Panel(
+        return Layout.Panel(
             "panel:inspector",
             surface: SurfaceKind.Elevated,
             padding: 14,
             children:
             [
-                Ui.HStack(
+                Layout.HStack(
                     Space.Sm,
-                    Ui.BrandIcon("inspector:icon", selected.IconAsset, size: 38, isAppTile: selected.IsAppTile),
-                    Ui.Heading(selected.Name, 3, $"{selected.Category} · {FilesCatalogBuilder.FormatBytes(selected.SizeBytes)}")),
-                Ui.HStack(
+                    new BrandIcon("inspector:icon", selected.IconAsset, Size: 38, IsAppTile: selected.IsAppTile),
+                    new Heading(selected.Name, 3, $"{selected.Category} · {FilesCatalogBuilder.FormatBytes(selected.SizeBytes)}")),
+                Layout.HStack(
                     Space.Xs,
-                    Ui.Button(
+                    new Button(
                         "btn:inspector-open",
                         $"Open in {selected.AppDisplayName}",
-                        new Intent(IntentKind.OpenWindow, selected.AppId),
-                        ButtonVariant.Primary,
-                        icon: "external-link",
-                        small: true),
-                    Ui.Button(
+                        Intent: new Intent(IntentKind.OpenWindow, selected.AppId),
+                        Variant: ButtonVariant.Primary,
+                        Icon: "external-link").WithSize(ControlSize.Sm),
+                    new Button(
                         "btn:inspector-ask",
                         "Ask Assistant",
-                        new FilesAskAssistant(selected.Id),
-                        ButtonVariant.Secondary,
-                        icon: "sparkles",
-                        small: true)),
-                Ui.PropertyGrid(
+                        Variant: ButtonVariant.Secondary,
+                        Icon: "sparkles").Sends(new FilesAskAssistant(selected.Id)).WithSize(ControlSize.Sm)),
+                new PropertyGrid(
                     "inspector:metadata",
                     [
                         new("Source", selected.SourceDetail),
@@ -335,21 +327,21 @@ internal sealed class FilesScreen(
     }
 
     private static Node RenderContextMenu(FilesEntryRecord file)
-        => Ui.VStack(
+        => Layout.VStack(
             Space.Xs,
-            Ui.Button("ctx:open-in-app", $"Open in {file.AppDisplayName}", new Intent(IntentKind.OpenWindow, file.AppId), ButtonVariant.Primary, icon: "external-link", small: true),
-            Ui.Button("ctx:ask-assistant", "Ask Assistant", new FilesAskAssistant(file.Id), ButtonVariant.Secondary, icon: "sparkles", small: true),
-            Ui.Button("ctx:share-mesh", "Share via Mesh", new FilesShareViaMesh(file.Id), ButtonVariant.Secondary, icon: "share-2", small: true),
-            Ui.Button("ctx:manage-custody", "Manage Custody", new FilesManageCustody(file.Id), ButtonVariant.Secondary, icon: "shield-check", small: true),
-            Ui.Button("ctx:copy-path", "Copy Path", new Intent(IntentKind.Copy, file.FullDisplayPath), ButtonVariant.Ghost, icon: "copy", small: true));
+            new Button("ctx:open-in-app", $"Open in {file.AppDisplayName}", Intent: new Intent(IntentKind.OpenWindow, file.AppId), Variant: ButtonVariant.Primary, Icon: "external-link").WithSize(ControlSize.Sm),
+            new Button("ctx:ask-assistant", "Ask Assistant", Variant: ButtonVariant.Secondary, Icon: "sparkles").Sends(new FilesAskAssistant(file.Id)).WithSize(ControlSize.Sm),
+            new Button("ctx:share-mesh", "Share via Mesh", Variant: ButtonVariant.Secondary, Icon: "share-2").Sends(new FilesShareViaMesh(file.Id)).WithSize(ControlSize.Sm),
+            new Button("ctx:manage-custody", "Manage Custody", Variant: ButtonVariant.Secondary, Icon: "shield-check").Sends(new FilesManageCustody(file.Id)).WithSize(ControlSize.Sm),
+            new Button("ctx:copy-path", "Copy Path", Intent: new Intent(IntentKind.Copy, file.FullDisplayPath), Variant: ButtonVariant.Ghost, Icon: "copy").WithSize(ControlSize.Sm));
 
     private static Node RenderNoMatchesPanel()
-        => Ui.Panel(
+        => Layout.Panel(
             "panel:no-files",
             title: "No matching files",
             subtitle: "Clear your search or filter chips to view files across mounted drives.",
             surface: SurfaceKind.Recessed,
-            children: [Ui.Button("btn:clear-filters", "Reset Filters", new FilesResetFilters(), ButtonVariant.Secondary, small: true)]);
+            children: [new Button("btn:clear-filters", "Reset Filters", Variant: ButtonVariant.Secondary).Sends(new FilesResetFilters()).WithSize(ControlSize.Sm)]);
 
     private async Task HydrateMountsAsync(CancellationToken ct)
     {

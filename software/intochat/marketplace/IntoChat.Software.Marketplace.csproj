@@ -17,12 +17,9 @@
     <Using Include="IntoChat.Sdk.Orleans" />
     <Using Include="IntoChat.Sdk.Identity.Access" />
     <Using Include="IntoChat.Sdk.UI" />
-    <Using Include="IntoChat.Sdk.UI.Kit" />
-    <Using Include="IntoChat.Sdk.UI.Models" />
-    <Using Include="IntoChat.Sdk.UI.Nodes" />
+    <Using Include="IntoChat.Sdk.UI.Controls" />
     <Using Include="IntoChat.Sdk.UI.Screens" />
-    <Using Include="IntoChat.Sdk.UI.Host.Protocol.Screens" />
-    <Using Include="IntoChat.Sdk.UI.Views" />
+    <Using Include="IntoChat.Sdk.UI.Theme" />
     <Using Include="Orleans.Serialization.WireProtocol.Field" Alias="Field" />
     <Using Include="System.Text.Json" />
     <Compile Remove="Runtime\Shell\Skills\Scripts\*.cs" />

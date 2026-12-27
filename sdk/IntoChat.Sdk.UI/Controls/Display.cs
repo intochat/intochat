@@ -1,0 +1,96 @@
+﻿using System.Text.Json.Serialization;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Theme;
+
+namespace IntoChat.Sdk.UI.Controls;
+
+public sealed record Heading(string Value, int Level = 2, string? Subtitle = null) : Node;
+
+public sealed record Text(string Value) : Node
+{
+    public string Tone { get; init; } = "neutral";
+    public bool Tabular { get; init; }
+    public bool Mono { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Size { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Role { get; init; }
+}
+
+public sealed record Badge(string Label, string Tone = "neutral", string? Icon = null) : Node;
+
+public sealed record StatusPill(
+    [property: JsonPropertyName("statusKind")] StatusKind Kind,
+    string Label,
+    string? Icon = null) : Node;
+
+public sealed record Markdown(string Value) : Node;
+
+public sealed record EmptyState(string Title, string? Body = null, IReadOnlyList<Button>? Suggestions = null) : Node
+{
+    public bool Equals(EmptyState? other) =>
+        other is not null
+        && Title == other.Title
+        && Body == other.Body
+        && SequenceHash.Equal(Suggestions, other.Suggestions);
+
+    public override int GetHashCode() => HashCode.Combine(Title, Body, Suggestions?.Count ?? 0);
+}
+
+public sealed record CodeBlock(
+    string Code,
+    string Language = "text",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title = null,
+    bool ShowLineNumbers = true,
+    bool AllowCopy = true,
+    double MaxHeight = 360) : Node;
+
+public sealed record ListItem(
+    string Key,
+    string Title,
+    string? Subtitle = null,
+    string? Icon = null,
+    string? BrandAsset = null,
+    string? TrailingBadge = null,
+    string TrailingTone = "neutral",
+    bool Selected = false,
+    Command? OnSelect = null) : Node;
+
+public sealed record Banner(
+    string Key,
+    string Message,
+    string Tone = "info",
+    string? Title = null,
+    Button? Action = null) : Node;
+
+public sealed record Lottie(
+    string Key,
+    string Source,
+    string? StateMarker = null,
+    double Width = 48,
+    double Height = 48,
+    bool Loop = true,
+    bool Autoplay = true,
+    double Speed = 1.0,
+    string? FallbackIcon = null,
+    string? SemanticsLabel = null) : Node;
+
+public sealed record Viewport(
+    string Key,
+    string StudioId,
+    string EmbedUrl,
+    string? DocumentPath = null,
+    bool AllowPopOut = true) : Node;
+
+public sealed record KeyCap(string Label, bool Flat = false, IReadOnlyList<string>? Keys = null) : Node
+{
+    public bool Equals(KeyCap? other) =>
+        other is not null
+        && Label == other.Label
+        && Flat == other.Flat
+        && SequenceHash.Equal(Keys, other.Keys);
+
+    public override int GetHashCode() => HashCode.Combine(Label, Flat, Keys is null ? 0 : SequenceHash.Of(Keys));
+}

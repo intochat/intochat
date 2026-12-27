@@ -1,8 +1,8 @@
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Settings.Contracts;
 using Orleans;
@@ -49,55 +49,55 @@ internal sealed class CompanionSettingsScreen(
     ];
 
     protected override View Render(CompanionSettingsState s) => new("Desktop & Mascots",
-        Ui.VStack(
+        Layout.VStack(
             Space.Lg,
-            Ui.Heading("Desktop & Mascots", 2, "Command Center (Ctrl + /) and 10 Living 60fps Lottie Mascots."),
-            Ui.Panel(
+            new Heading("Desktop & Mascots", 2, "Command Center (Ctrl + /) and 10 Living 60fps Lottie Mascots."),
+            Layout.Panel(
                 key: "panel:companion-toggle",
                 title: "Desktop Shell",
-                child: Ui.VStack(
+                child: Layout.VStack(
                     Space.Sm,
-                    Ui.SettingRow(
-                        key: "row:orb-enabled",
-                        title: "Show Floating 60fps Lottie Companion",
-                        description: "Keeps your chosen living mascot docked on the desktop corner.",
-                        control: Ui.Toggle("toggle:orb-enabled", "Enabled", s.OrbEnabled, new SetCompanionOrbEnabledSignal(!s.OrbEnabled))),
-                    Ui.SettingRow(
-                        key: "row:hotkey-console",
-                        title: "Global Command Center Hotkey (Ctrl + /)",
-                        description: "Summons universal search and Ask Assistant from any window.",
-                        control: Ui.KeyCap("Ctrl + /")),
-                    Ui.SettingRow(
-                        key: "row:minimize-tray",
-                        title: "Minimize to System Tray on Close",
-                        description: "Keeps notifications, calls, and mesh sync active in background.",
-                        control: Ui.Toggle("toggle:minimize-tray", "Minimize to Tray", s.MinimizeToTray, new SetMinimizeToTraySignal(!s.MinimizeToTray))))),
-            Ui.Panel(
+                    new SettingRow(
+                        Key: "row:orb-enabled",
+                        Title: "Show Floating 60fps Lottie Companion",
+                        Description: "Keeps your chosen living mascot docked on the desktop corner.",
+                        Control: new Toggle("toggle:orb-enabled", "Enabled", s.OrbEnabled, Sends(new SetCompanionOrbEnabledSignal(!s.OrbEnabled)))),
+                    new SettingRow(
+                        Key: "row:hotkey-console",
+                        Title: "Global Command Center Hotkey (Ctrl + /)",
+                        Description: "Summons universal search and Ask Assistant from any window.",
+                        Control: new KeyCap("Ctrl + /")),
+                    new SettingRow(
+                        Key: "row:minimize-tray",
+                        Title: "Minimize to System Tray on Close",
+                        Description: "Keeps notifications, calls, and mesh sync active in background.",
+                        Control: new Toggle("toggle:minimize-tray", "Minimize to Tray", s.MinimizeToTray, Sends(new SetMinimizeToTraySignal(!s.MinimizeToTray)))))),
+            Layout.Panel(
                 key: "panel:mascots",
                 title: "Living Mascots (10 FigCraft 60fps Lottie)",
-                child: Ui.Grid(
+                child: Layout.Grid(
                     2,
                     Space.Sm,
                     [.. Mascots.Select(m => BuildMascotCard(m.Id, m.Name, m.Tagline, string.Equals(s.MascotId, m.Id, StringComparison.OrdinalIgnoreCase)))])),
-            s.Status is { Length: > 0 } st ? Ui.StatusPill(StatusKind.Done, st) : null));
+            s.Status is { Length: > 0 } st ? new StatusPill(StatusKind.Done, st) : null));
 
     private static Node BuildMascotCard(string id, string name, string tagline, bool selected)
-        => Ui.Panel(
+        => Layout.Panel(
             key: $"panel:mascot-{id}",
             surface: selected ? SurfaceKind.Elevated : SurfaceKind.Recessed,
             padding: Space.Sm,
-            child: Ui.HStack(
+            child: Layout.HStack(
                 Space.Sm,
-                Ui.Lottie($"lottie:mascot-{id}", $"assets/lottie/mascots/{id}/{id}_idle.json", width: 44, height: 44, semanticsLabel: $"{name} idle animation"),
-                Ui.VStack(
+                new Lottie($"lottie:mascot-{id}", $"assets/lottie/mascots/{id}/{id}_idle.json", Width: 44, Height: 44, SemanticsLabel: $"{name} idle animation"),
+                Layout.VStack(
                     Space.Xs,
-                    Ui.Heading(name, 3, tagline),
-                    Ui.Button(
+                    new Heading(name, 3, tagline),
+                    new Button(
                         $"btn:mascot-{id}",
                         selected ? "Active" : $"Use {name}",
-                        new PickCompanionMascotSignal(id),
-                        variant: selected ? ButtonVariant.Soft : ButtonVariant.Secondary,
-                        small: true))));
+                        Variant: selected ? ButtonVariant.Soft : ButtonVariant.Secondary)
+                        .Sends(new PickCompanionMascotSignal(id))
+                        .WithSize(ControlSize.Sm))));
 
     [On]
     public async Task On(SetCompanionOrbEnabledSignal msg)

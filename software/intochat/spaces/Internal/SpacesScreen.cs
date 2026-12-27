@@ -5,16 +5,14 @@ using IntoChat.Sdk.AI.Agents;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.Spaces.Contracts;
 using IntoChat.Telemetry;
 using Orleans;
 using Orleans.Runtime;
-using UiSpace = IntoChat.Sdk.UI.Kit.Space;
+using UiSpace = IntoChat.Sdk.UI.Theme.Space;
 
 namespace IntoChat.Software.Spaces.Internal;
 
@@ -118,35 +116,35 @@ internal sealed class SpacesScreen(
 
         var railNodes = new List<Node>
         {
-            Ui.Tabs(
+            new Tabs(
                 "tabs:space-servers",
                 s.ActiveSpaceId,
                 [
                     new TabStripItem("intochat-core", "IntoChat Core"),
                     new TabStripItem("design-guild", "Design Guild"),
                 ],
-                new SpacesSelectServer()),
-            Ui.Button("btn:invite-people", "Invite People", Sends(new SpacesOpenInviteModal()), icon: "user-plus", variant: ButtonVariant.Primary),
+                Sends(new SpacesSelectServer())),
+            new Button("btn:invite-people", "Invite People", Command: Sends(new SpacesOpenInviteModal()), Icon: "user-plus", Variant: ButtonVariant.Primary),
             new Divider("TEXT CHANNELS"),
         };
         foreach (var ch in TextChannels)
         {
-            railNodes.Add(Ui.Button(
+            railNodes.Add(new Button(
                 $"btn:channel:{ch.TrimStart('#')}",
                 ch,
-                Sends(new SpacesSelectChannel(ch)),
-                icon: "hash",
-                variant: string.Equals(ch, s.ActiveChannelId, StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Ghost));
+                Command: Sends(new SpacesSelectChannel(ch)),
+                Icon: "hash",
+                Variant: string.Equals(ch, s.ActiveChannelId, StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Ghost));
         }
 
         railNodes.Add(new Divider("VOICE HUDDLES"));
-        railNodes.Add(Ui.Button("btn:huddle:standup", "Daily Standup", new Intent(IntentKind.OpenWindow, "calls"), icon: "volume-2", variant: ButtonVariant.Secondary));
-        railNodes.Add(Ui.Button("btn:huddle:design", "Design Pairing", new Intent(IntentKind.OpenWindow, "calls"), icon: "volume-2", variant: ButtonVariant.Ghost));
-        var serverRail = Ui.VStack(UiSpace.Sm, [.. railNodes]);
+        railNodes.Add(new Button("btn:huddle:standup", "Daily Standup", Intent: new Intent(IntentKind.OpenWindow, "calls"), Icon: "volume-2", Variant: ButtonVariant.Secondary));
+        railNodes.Add(new Button("btn:huddle:design", "Design Pairing", Intent: new Intent(IntentKind.OpenWindow, "calls"), Icon: "volume-2", Variant: ButtonVariant.Ghost));
+        var serverRail = Layout.VStack(UiSpace.Sm, [.. railNodes]);
 
         var feedNodes = new List<Node>
         {
-            Ui.HStack(
+            Layout.HStack(
                 UiSpace.Sm,
                 new Heading(s.ActiveChannelId, Level: 2, Subtitle: $"Server: {s.ActiveSpaceId}"),
                 new StatusPill(StatusKind.Done, "Room Assistant · SharedRoomOnly")),
@@ -162,9 +160,9 @@ internal sealed class SpacesScreen(
             feedNodes.Add(new Panel(
                 $"msg:{msg.Id}",
                 [
-                    Ui.VStack(
+                    Layout.VStack(
                         UiSpace.Xs,
-                        Ui.HStack(
+                        Layout.HStack(
                             UiSpace.Xs,
                             new Badge(msg.Sender, msg.IsRoomAssistant ? "info" : "neutral"),
                             msg.IsRoomAssistant ? new Badge("SharedRoomOnly", "success") : new Badge("E2EE", "neutral")),
@@ -172,42 +170,41 @@ internal sealed class SpacesScreen(
                 ]));
         }
 
-        feedNodes.Add(Ui.HStack(
+        feedNodes.Add(Layout.HStack(
             UiSpace.Sm,
-            Ui.TextBox(
+            new TextBox(
                 "textbox:space-message",
                 "Message",
-                new SpacesSetDraft(),
-                value: s.DraftMessage,
-                placeholder: $"Message {s.ActiveChannelId} (mention @Ino for SharedRoomOnly assistant)...",
-                liveChange: true),
-            Ui.Button("btn:send-space-message", "Send", Sends(new SpacesSendMessage()), icon: "send", variant: ButtonVariant.Primary)));
+                Value: s.DraftMessage,
+                Placeholder: $"Message {s.ActiveChannelId} (mention @Ino for SharedRoomOnly assistant)...",
+                LiveChange: true).Sends(new SpacesSetDraft()),
+            new Button("btn:send-space-message", "Send", Command: Sends(new SpacesSendMessage()), Icon: "send", Variant: ButtonVariant.Primary)));
 
         var roster = new Panel(
             "panel:roster",
             [
-                Ui.VStack(
+                Layout.VStack(
                     UiSpace.Xs,
                     new Badge("Owner · Online", "success"),
                     new Badge($"{SharedRoomAgentPolicy.DefaultRoomDisplayName} · SharedRoomOnly", "info")),
             ],
             Title: "ONLINE — 2");
 
-        var centerAndRoster = Ui.SplitPane(
-            leading: Ui.VStack(UiSpace.Sm, [.. feedNodes]),
-            trailing: roster,
-            ratio: 0.74);
+        var centerAndRoster = new SplitPane(
+            Leading: Layout.VStack(UiSpace.Sm, [.. feedNodes]),
+            Trailing: roster,
+            Ratio: 0.74);
 
-        var mainSplit = Ui.SplitPane(
-            leading: serverRail,
-            trailing: centerAndRoster,
-            ratio: 0.24,
-            leadingExtent: 252);
+        var mainSplit = new SplitPane(
+            Leading: serverRail,
+            Trailing: centerAndRoster,
+            Ratio: 0.24,
+            LeadingExtent: 252);
 
         var rootNodes = new List<Node> { mainSplit };
         if (s.InviteModalOpen)
         {
-            var inviteBody = Ui.VStack(
+            var inviteBody = Layout.VStack(
                 UiSpace.Sm,
                 new Text("Share this signed E2EE mesh invite link or 24-hour Friend Code. Room Assistant stays strictly SharedRoomOnly."),
                 new PropertyGrid(
@@ -218,10 +215,10 @@ internal sealed class SpacesScreen(
                         new PropertyGridRow("Role", "Member"),
                         new PropertyGridRow("Room Assistant Authority", "SharedRoomOnly"),
                     ]),
-                Ui.HStack(
+                Layout.HStack(
                     UiSpace.Sm,
-                    Ui.Button("btn:regenerate-invite", "Regenerate 24h Link", Sends(new SpacesOpenInviteModal()), icon: "refresh-cw", variant: ButtonVariant.Secondary),
-                    Ui.Button("btn:close-invite", "Done", Sends(new SpacesCloseInviteModal()), variant: ButtonVariant.Primary)));
+                    new Button("btn:regenerate-invite", "Regenerate 24h Link", Command: Sends(new SpacesOpenInviteModal()), Icon: "refresh-cw", Variant: ButtonVariant.Secondary),
+                    new Button("btn:close-invite", "Done", Command: Sends(new SpacesCloseInviteModal()), Variant: ButtonVariant.Primary)));
 
             rootNodes.Add(new ModalOverlay(
                 "modal:invite-people",
@@ -231,7 +228,7 @@ internal sealed class SpacesScreen(
                 OnClose: Sends(new SpacesCloseInviteModal())));
         }
 
-        return new View("Spaces", Ui.VStack(UiSpace.Md, [.. rootNodes]));
+        return new View("Spaces", Layout.VStack(UiSpace.Md, [.. rootNodes]));
     }
 
     [On]

@@ -1,16 +1,14 @@
-using IntoChat.Sdk.Sandbox;
+﻿using IntoChat.Sdk.Sandbox;
 using IntoChat.Sandbox;
 using System.Reflection;
 using System.Text.Json;
 using DigitalBrain;
 using IntoChat.Sdk.Sandbox.Wire;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.Synapses;
-using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Signals;
 
 namespace IntoChat.Sandbox;
 

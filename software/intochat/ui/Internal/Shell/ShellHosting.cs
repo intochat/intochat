@@ -1,5 +1,5 @@
 using IntoChat.Software.UI.Internal.Shell.Shared;
-using IntoChat.Sdk.UI.Host.Protocol.Workspace;
+using IntoChat.Software.UI.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +15,7 @@ internal static class ShellHosting
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        services.TryAddSingleton<IntoChat.Sdk.UI.Host.Protocol.Screens.IScreenTargetResolver, Screens.ScreenTargetResolver>();
+        services.TryAddSingleton<IScreenTargetResolver, Screens.ScreenTargetResolver>();
     }
 
     public static void MapEndpoints(IEndpointRouteBuilder endpoints)

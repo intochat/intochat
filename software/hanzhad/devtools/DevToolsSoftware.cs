@@ -1,4 +1,4 @@
-using Hanzhad.Software.DevTools.Contracts;
+﻿using Hanzhad.Software.DevTools.Contracts;
 using Hanzhad.Software.DevTools.Internal;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Connectors;
@@ -59,7 +59,6 @@ public sealed class DevToolsSoftware : ISoftware<DevToolsOptions, DevToolsOption
         RuntimeProtocol.Register(DevToolsScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(DevToolsScreen), static () => DevToolsScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(DevToolsScreen));
-        services.AddScreen<DevToolsScreen>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDevStackServiceContributor, AspireDevStackContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IDevStackServiceContributor, DockerDevStackContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, DevToolsSettingsContributor>());

@@ -6,9 +6,8 @@ using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Software.Calls.Contracts;
 using IntoChat.Telemetry;
@@ -132,12 +131,12 @@ internal sealed class CallsScreen(
         var roomTitle = string.IsNullOrWhiteSpace(s.ActiveRoomId) ? "Calls Studio" : $"Room · {s.ActiveRoomId}";
         var lines = s.TranscriptLines is { Length: > 0 } existing ? existing : DefaultTranscript;
 
-        var header = Ui.HStack(
+        var header = Layout.HStack(
             Space.Sm,
             new Heading(roomTitle, Level: 2, Subtitle: "E2EE Mesh / Cloud RTC · Zero Unicode emoji vector dock"),
             new StatusPill(string.IsNullOrWhiteSpace(s.ActiveRoomId) ? StatusKind.Idle : StatusKind.Done, s.Status),
-            Ui.TextBox("textbox:room-id", "Room", new CallsScreenJoinRoom(), value: s.ActiveRoomId, placeholder: "design-critique", liveChange: true),
-            Ui.Button("btn:join-room", "Join", Sends(new CallsScreenJoinRoom(s.ActiveRoomId)), icon: "phone", variant: ButtonVariant.Primary));
+            new TextBox("textbox:room-id", "Room", Value: s.ActiveRoomId, Placeholder: "design-critique", LiveChange: true).Sends(new CallsScreenJoinRoom()),
+            new Button("btn:join-room", "Join", Command: Sends(new CallsScreenJoinRoom(s.ActiveRoomId)), Icon: "phone", Variant: ButtonVariant.Primary));
 
         var participantGrid = new Grid(
             2,
@@ -145,18 +144,18 @@ internal sealed class CallsScreen(
                 new Panel(
                     "tile:you",
                     [
-                        Ui.VStack(
+                        Layout.VStack(
                             Space.Xs,
-                            Ui.HStack(Space.Xs, new Badge("Host", "accent"), new Badge(s.MicMuted ? "Muted" : "Mic Live", s.MicMuted ? "warning" : "success")),
+                            Layout.HStack(Space.Xs, new Badge("Host", "accent"), new Badge(s.MicMuted ? "Muted" : "Mic Live", s.MicMuted ? "warning" : "success")),
                             new Heading("You (Owner)", Level: 3),
                             new Text(s.CameraOff ? "Camera paused · Audio only" : "1080p60 · Spatial Audio active")),
                     ]),
                 new Panel(
                     "tile:ino",
                     [
-                        Ui.VStack(
+                        Layout.VStack(
                             Space.Xs,
-                            Ui.HStack(Space.Xs, new BrandIcon("brand:calls-ino", "assets/icons/mascots/ino.png", Size: 24), new Badge("Voice Companion", "info")),
+                            Layout.HStack(Space.Xs, new BrandIcon("brand:calls-ino", "assets/icons/mascots/ino.png", Size: 24), new Badge("Voice Companion", "info")),
                             new Heading("Ino", Level: 3),
                             new Text(s.LiveTranscriptionEnabled ? "Listening & grounding to Brain Memory" : "Standby")),
                     ]),
@@ -174,10 +173,10 @@ internal sealed class CallsScreen(
                 new CallDockAction("btn:end", "phone-off", "End Call", Label: "End Call", Tone: "danger", Command: Sends(new CallsLeaveRoom())),
             ]);
 
-        var devicePickerContent = Ui.VStack(
+        var devicePickerContent = Layout.VStack(
             Space.Sm,
             new Heading("Audio Device Picker", Level: 3),
-            Ui.Select(
+            new Select(
                 "select:audio-mic",
                 "Microphone",
                 s.SelectedMic,
@@ -185,8 +184,8 @@ internal sealed class CallsScreen(
                     new ComboBoxOption("Studio Condenser USB", "Studio Condenser USB"),
                     new ComboBoxOption("Built-in Array Mic", "Built-in Array Mic"),
                 ],
-                new CallsSelectMic()),
-            Ui.Select(
+                Sends(new CallsSelectMic())),
+            new Select(
                 "select:audio-speaker",
                 "Speaker",
                 s.SelectedSpeaker,
@@ -194,8 +193,8 @@ internal sealed class CallsScreen(
                     new ComboBoxOption("Spatial Headphones", "Spatial Headphones"),
                     new ComboBoxOption("Studio Monitors", "Studio Monitors"),
                 ],
-                new CallsSelectSpeaker()),
-            Ui.Button("btn:toggle-mute", s.MicMuted ? "Unmute Microphone" : "Mute Microphone", Sends(new CallsToggleMute()), icon: s.MicMuted ? "mic" : "mic-off", variant: ButtonVariant.Secondary));
+                Sends(new CallsSelectSpeaker())),
+            new Button("btn:toggle-mute", s.MicMuted ? "Unmute Microphone" : "Mute Microphone", Command: Sends(new CallsToggleMute()), Icon: s.MicMuted ? "mic" : "mic-off", Variant: ButtonVariant.Secondary));
 
         var dockWithPopover = new Popover(
             "popover:audio-devices",
@@ -209,13 +208,13 @@ internal sealed class CallsScreen(
             new SettingRow(
                 "row:live-transcription",
                 "Live Transcription -> Brain Memory",
-                Ui.Toggle("toggle:live-transcription", "Index to Brain Memory", s.LiveTranscriptionEnabled, new CallsToggleTranscription()),
+                new Toggle("toggle:live-transcription", "Index to Brain Memory", s.LiveTranscriptionEnabled, Sends(new CallsToggleTranscription())),
                 Description: "Enabled by default. Emits EpisodeCaptured with verbatim citations.",
                 Icon: "brain"),
-            Ui.HStack(
+            Layout.HStack(
                 Space.Xs,
-                Ui.TextBox("textbox:utterance", "Transcript Note", new CallsSetUtterance(), value: s.DraftUtterance, placeholder: "Speak or log call note...", liveChange: true),
-                Ui.Button("btn:append-utterance", "Log", Sends(new CallsAppendUtterance()), icon: "send", variant: ButtonVariant.Primary)),
+                new TextBox("textbox:utterance", "Transcript Note", Value: s.DraftUtterance, Placeholder: "Speak or log call note...", LiveChange: true).Sends(new CallsSetUtterance()),
+                new Button("btn:append-utterance", "Log", Command: Sends(new CallsAppendUtterance()), Icon: "send", Variant: ButtonVariant.Primary)),
         };
 
         foreach (var entry in lines)
@@ -223,9 +222,9 @@ internal sealed class CallsScreen(
             transcriptNodes.Add(new Panel(
                 $"tx:{entry.TimeLabel}:{entry.Speaker}",
                 [
-                    Ui.VStack(
+                    Layout.VStack(
                         Space.Xs,
-                        Ui.HStack(Space.Xs, new Badge(entry.Speaker, "info"), new Text(entry.TimeLabel)),
+                        Layout.HStack(Space.Xs, new Badge(entry.Speaker, "info"), new Text(entry.TimeLabel)),
                         new Text(entry.Text)),
                 ]));
         }
@@ -236,12 +235,12 @@ internal sealed class CallsScreen(
             rootNodes.Add(new StatusPill(StatusKind.Done, s.StatusBanner));
         }
 
-        rootNodes.Add(Ui.SplitPane(
-            leading: Ui.VStack(Space.Md, participantGrid, dockWithPopover),
-            trailing: new Panel("panel:live-transcript", [Ui.VStack(Space.Sm, [.. transcriptNodes])], Title: "Live Transcript"),
-            ratio: 0.68));
+        rootNodes.Add(new SplitPane(
+            Leading: Layout.VStack(Space.Md, participantGrid, dockWithPopover),
+            Trailing: new Panel("panel:live-transcript", [Layout.VStack(Space.Sm, [.. transcriptNodes])], Title: "Live Transcript"),
+            Ratio: 0.68));
 
-        return new View("Calls", Ui.VStack(Space.Md, [.. rootNodes]));
+        return new View("Calls", Layout.VStack(Space.Md, [.. rootNodes]));
     }
 
     [On]

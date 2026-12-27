@@ -1,4 +1,4 @@
-using IntoChat.Sdk.Orleans;
+﻿using IntoChat.Sdk.Orleans;
 using System.Text.Json;
 using IntoChat.Software.Marketplace.Internal;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
@@ -13,7 +13,6 @@ using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host;
 using IntoChat.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;

@@ -4,11 +4,9 @@ using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.Notes.Contracts;
 using IntoChat.Telemetry;
 using Orleans;
@@ -183,11 +181,11 @@ internal sealed class NotesScreen(
             .Select(n => new ColoredTab(n.Id, n.Label, n.ColorHex, Selected: string.Equals(n.Id, activeNotebook.Id, StringComparison.OrdinalIgnoreCase), Renameable: true))
             .ToArray();
 
-        var topBar = Ui.HStack(
+        var topBar = Layout.HStack(
             Space.Sm,
             new ColoredTabStrip("tabs:notebooks", tabItems, Sends(new NotesSelectNotebook()), Sends(new NotesRenameNotebook())),
             new InlineSave("inline:rename-notebook", "Rename Tab", activeNotebook.Label, "Notebook name...", Sends(new NotesRenameNotebook())),
-            Ui.Button("btn:new-note", "New Page", Sends(new NotesCreatePage()), icon: "plus", variant: ButtonVariant.Primary));
+            new Button("btn:new-note", "New Page", Command: Sends(new NotesCreatePage()), Icon: "plus", Variant: ButtonVariant.Primary));
 
         var treeItems = notebookPages
             .GroupBy(static p => p.GroupName, StringComparer.OrdinalIgnoreCase)
@@ -205,31 +203,30 @@ internal sealed class NotesScreen(
                 ]))
             .ToArray();
 
-        var leadingPane = Ui.VStack(
+        var leadingPane = Layout.VStack(
             Space.Sm,
-            Ui.TextBox(
+            new TextBox(
                 "textbox:notes-search",
                 "Search",
-                new NotesSearch(),
-                kind: TextBoxKind.Search,
-                value: s.SearchQuery,
-                placeholder: "Filter pages...",
-                liveChange: true),
+                Kind: TextBoxKind.Search,
+                Value: s.SearchQuery,
+                Placeholder: "Filter pages...",
+                LiveChange: true).Sends(new NotesSearch()),
             new TreeView("tree:note-pages", treeItems, SelectedId: activePage.Id, OnSelect: Sends(new NotesSelectPage())));
 
-        var slashTrigger = Ui.Button(
+        var slashTrigger = new Button(
             "btn:toggle-slash-menu",
             "/ Slash Commands",
-            Sends(new NotesToggleSlashMenu()),
-            icon: "sparkles",
-            variant: s.SlashMenuOpen ? ButtonVariant.Primary : ButtonVariant.Secondary);
+            Command: Sends(new NotesToggleSlashMenu()),
+            Icon: "sparkles",
+            Variant: s.SlashMenuOpen ? ButtonVariant.Primary : ButtonVariant.Secondary);
 
-        var slashContent = Ui.VStack(
+        var slashContent = Layout.VStack(
             Space.Xs,
-            Ui.Button("btn:slash:heading", "Heading", Sends(new NotesInsertSlashBlock("heading")), icon: "heading", variant: ButtonVariant.Ghost),
-            Ui.Button("btn:slash:checklist", "Checklist", Sends(new NotesInsertSlashBlock("checklist")), icon: "check-square", variant: ButtonVariant.Ghost),
-            Ui.Button("btn:slash:code", "Code", Sends(new NotesInsertSlashBlock("code")), icon: "code", variant: ButtonVariant.Ghost),
-            Ui.Button("btn:slash:assistant-draft", "Ask Assistant to Draft", Sends(new NotesInsertSlashBlock("assistant-draft")), icon: "sparkles", variant: ButtonVariant.Primary));
+            new Button("btn:slash:heading", "Heading", Command: Sends(new NotesInsertSlashBlock("heading")), Icon: "heading", Variant: ButtonVariant.Ghost),
+            new Button("btn:slash:checklist", "Checklist", Command: Sends(new NotesInsertSlashBlock("checklist")), Icon: "check-square", Variant: ButtonVariant.Ghost),
+            new Button("btn:slash:code", "Code", Command: Sends(new NotesInsertSlashBlock("code")), Icon: "code", Variant: ButtonVariant.Ghost),
+            new Button("btn:slash:assistant-draft", "Ask Assistant to Draft", Command: Sends(new NotesInsertSlashBlock("assistant-draft")), Icon: "sparkles", Variant: ButtonVariant.Primary));
 
         var editorNodes = new List<Node>
         {
@@ -241,11 +238,11 @@ internal sealed class NotesScreen(
                     new BreadcrumbItem(activePage.Id, activePage.Title),
                 ]),
             new InlineSave("inline:note-title", "Page Title", activePage.Title, "Page title...", Sends(new NotesUpdateTitle())),
-            Ui.HStack(
+            Layout.HStack(
                 Space.Sm,
                 new Popover("popover:slash-menu", slashTrigger, slashContent, Open: s.SlashMenuOpen, OnDismiss: Sends(new NotesToggleSlashMenu())),
-                Ui.Button("btn:record-voice-note", "Voice Note (24s -> Memory)", Sends(new NotesCaptureVoiceClip(24)), icon: "mic", variant: ButtonVariant.Secondary),
-                Ui.Button("btn:save-note", "Save Note", Sends(new NotesSavePage()), icon: "save", variant: ButtonVariant.Primary)),
+                new Button("btn:record-voice-note", "Voice Note (24s -> Memory)", Command: Sends(new NotesCaptureVoiceClip(24)), Icon: "mic", Variant: ButtonVariant.Secondary),
+                new Button("btn:save-note", "Save Note", Command: Sends(new NotesSavePage()), Icon: "save", Variant: ButtonVariant.Primary)),
         };
 
         if (!string.IsNullOrWhiteSpace(s.StatusBanner))
@@ -262,23 +259,22 @@ internal sealed class NotesScreen(
                 activePage.VoiceTranscript));
         }
 
-        editorNodes.Add(Ui.TextBox(
+        editorNodes.Add(new TextBox(
             "textbox:note-markdown",
             "Markdown",
-            new NotesUpdateBody(),
-            kind: TextBoxKind.Multiline,
-            value: activePage.Markdown,
-            placeholder: "Write Markdown or type '/' for slash commands...",
-            liveChange: true));
+            Kind: TextBoxKind.Multiline,
+            Value: activePage.Markdown,
+            Placeholder: "Write Markdown or type '/' for slash commands...",
+            LiveChange: true).Sends(new NotesUpdateBody()));
         editorNodes.Add(new Panel("Preview", [new Markdown(activePage.Markdown)]));
 
-        var split = Ui.SplitPane(
-            leading: leadingPane,
-            trailing: Ui.VStack(Space.Sm, [.. editorNodes]),
-            ratio: 0.28,
-            leadingExtent: 264);
+        var split = new SplitPane(
+            Leading: leadingPane,
+            Trailing: Layout.VStack(Space.Sm, [.. editorNodes]),
+            Ratio: 0.28,
+            LeadingExtent: 264);
 
-        return new View("Notes", Ui.VStack(Space.Md, topBar, split));
+        return new View("Notes", Layout.VStack(Space.Md, topBar, split));
     }
 
     [On]

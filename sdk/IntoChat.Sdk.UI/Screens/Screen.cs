@@ -1,19 +1,13 @@
-using IntoChat.Sdk.Orleans;
-using IntoChat.Telemetry;
-using IntoChat.Sdk.UI.Rules;
-using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.UI.WebView;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
-using IntoChat.Sdk.UI.Synapses;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using System.Text.Json;
 using IntoChat.Invocation;
-using IntoChat.Sdk.Identity.Access;
-using IntoChat.Sdk.Identity.Keys;
-using IntoChat.Sdk.Identity.Relay;
 using IntoChat.Neurons;
+using IntoChat.Rules;
+using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Orleans;
+using IntoChat.Sdk.UI.Controls;
+using IntoChat.Sdk.UI.Runtime;
+using IntoChat.Sdk.UI.Signals;
+using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
@@ -22,6 +16,8 @@ namespace IntoChat.Sdk.UI.Screens;
 public abstract class Screen<TState> : Neuron<TState>, IScreen
     where TState : class, new()
 {
+    private const string ParentHopKey = "db.screen.parent";
+
     private PublishedView? _view;
     private Dictionary<string, ScreenChildEntry> _children = new(StringComparer.Ordinal);
     private Dictionary<string, ScreenChildEntry>? _rendering;
@@ -64,25 +60,11 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         return Services.GetRequiredService<INeuronProxies>().Get<T>(id);
     }
 
-    protected string? SignalChild
-    {
-        get
-        {
-            if (DeliveryScope.PublisherFor(this) is not { } from || from.Brain != Id.Brain) { return null; }
-            var prefix = Id + "/";
-            return from.Key.StartsWith(prefix, StringComparison.Ordinal) && from.Key.IndexOf('/', prefix.Length) < 0 && from.Key.Length > prefix.Length
-                ? from.Key[prefix.Length..]
-                : null;
-        }
-    }
-
     public View Preview(TState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         return RenderDetached(state);
     }
-
-    public Node PreviewNode(TState state) => Preview(state).Root;
 
     protected async Task<bool> Apply(Decision<TState> decision)
     {
@@ -97,7 +79,7 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         return true;
     }
 
-    protected View RenderDetached(TState state)
+    private View RenderDetached(TState state)
     {
         var outer = _rendering;
         _rendering = new Dictionary<string, ScreenChildEntry>(StringComparer.Ordinal);
@@ -190,8 +172,6 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
             ? child
             : throw new ActivationRefusedException(ActivationRefusedException.UnknownChild);
     }
-
-    private const string ParentHopKey = "db.screen.parent";
 
     private bool NotFromParent()
         => ScreenViewCodec.ParentIdOf(Id) is { } parent
@@ -294,6 +274,7 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
         {
             IntoChatTelemetry.ScreenActions.Add(1, new KeyValuePair<string, object?>("screen", Alias), new KeyValuePair<string, object?>("signal", _cause));
         }
+
         var wire = RenderValidated(next, out var children);
         var shown = _view is { } current && current.View.GetRawText() == wire.GetRawText()
             ? current
@@ -311,6 +292,7 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen
             PersistentState.State = previous;
             throw;
         }
+
         _view = shown;
         _children = children;
         _cause = "reaction";

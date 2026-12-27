@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Sandbox;
@@ -13,7 +13,6 @@ using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 

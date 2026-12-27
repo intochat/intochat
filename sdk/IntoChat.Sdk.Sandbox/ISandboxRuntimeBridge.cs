@@ -1,4 +1,4 @@
-using IntoChat.Sdk.Sandbox.Apps;
+﻿using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Catalog;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Sdk.Sandbox.Packages;
@@ -68,7 +68,7 @@ public sealed class NullSandboxRuntimeBridge : ISandboxRuntimeBridge
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(new SandboxDeploymentResult(true, null, package.Needs.Signals, package.Needs.Schedules,
-            [.. package.Needs.Commands.Select(c => c.Name)], new IntoChat.Sdk.UI.View(package.Title, new IntoChat.Sdk.UI.Nodes.Column([new IntoChat.Sdk.UI.Nodes.Text(package.Summary)]))));
+            [.. package.Needs.Commands.Select(c => c.Name)], new IntoChat.Sdk.UI.View(package.Title, new IntoChat.Sdk.UI.Controls.Column([new IntoChat.Sdk.UI.Controls.Text(package.Summary)]))));
     }
 
     public Task<SandboxDispatchResult> DispatchSignalAsync(string brainId, string appKey, string signalName, string payloadJson, CancellationToken cancellationToken = default)

@@ -1,9 +1,10 @@
-using IntoChat.Sdk.Sandbox.Apps;
+﻿using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Sandbox.Signals;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Sdk.Sandbox.Host;
 using IntoChat.Sdk.Sandbox.Install;
-using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 

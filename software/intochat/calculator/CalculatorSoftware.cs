@@ -7,7 +7,6 @@ using IntoChat.Sdk.Tools.Agents.Tools;
 using System.ComponentModel.DataAnnotations;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.UI.WebView;
 using IntoChat.Sdk.Settings.Notifications;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -55,7 +54,6 @@ public sealed class CalculatorSoftware : ISoftware<CalculatorOptions, Calculator
         RuntimeProtocol.Register(CalculatorScreenJsonContext.Default);
         ScreenPackageRegistry.Register(typeof(CalculatorScreen), static () => CalculatorScreen.Bundle);
         ScreenOperationsCatalog.RegisterScreenType(typeof(CalculatorScreen));
-        services.AddScreen<CalculatorScreen>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISettingsContributor, CalculatorSettingsContributor>());
     }
 }

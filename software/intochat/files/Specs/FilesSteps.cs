@@ -8,7 +8,7 @@ using IntoChat.Sdk.Orleans;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Confinement;
 using IntoChat.Sdk.Storage.Operations;
-using IntoChat.Sdk.UI.Host.Views;
+using IntoChat.Sdk.UI;
 using IntoChat.Telemetry;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;

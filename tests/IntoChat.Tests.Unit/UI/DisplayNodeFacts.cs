@@ -1,10 +1,9 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using IntoChat.Invocation;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
-using IntoChat.Sdk.UI.UIWirePrimitives;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
+using IntoChat.Sdk.UI.Screens;
 
 namespace IntoChat.Tests.Unit.UI;
 
@@ -58,7 +57,7 @@ public sealed class DisplayNodeFacts
     [Fact]
     public void StatusPillEmitsCanonicalKindAndStatusKind()
     {
-        var wire = Wire(Ui.StatusPill(StatusKind.Done, "Connected"));
+        var wire = Wire(new StatusPill(StatusKind.Done, "Connected"));
         Assert.Equal("statusPill", wire.GetProperty("kind").GetString());
         Assert.Equal("Connected", wire.GetProperty("label").GetString());
     }

@@ -1,7 +1,7 @@
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
@@ -157,23 +157,23 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
 
         var children = new List<Node>(items.Count + 2)
         {
-            Ui.HStack(
+            Layout.HStack(
                 Space.Sm,
-                Ui.BrandIcon("icon:command-center", "assets/icons/apps/command_center.png", size: 22, isAppTile: true),
-                Ui.Heading("Command Center", 3),
-                Ui.KeyCap("Ctrl + /")),
-            Ui.TextBox(
+                new BrandIcon("icon:command-center", "assets/icons/apps/command_center.png", Size: 22, IsAppTile: true),
+                new Heading("Command Center", 3),
+                new KeyCap("Ctrl + /")),
+            new TextBox(
                 "textbox:query",
                 "Command Center",
-                new CommandCenterSearch(),
-                kind: TextBoxKind.Search,
-                value: s.Query,
-                placeholder: "Search apps, files, settings, or ask Assistant...",
-                liveChange: true),
+                Kind: TextBoxKind.Search,
+                Value: s.Query,
+                Placeholder: "Search apps, files, settings, or ask Assistant...",
+                OnSubmit: Sends(new CommandCenterSearch()),
+                LiveChange: true),
         };
         children.AddRange(items);
 
-        return new View("Command Center (Ctrl + /)", Ui.VStack(Space.Sm, [.. children]));
+        return new View("Command Center (Ctrl + /)", Layout.VStack(Space.Sm, [.. children]));
     }
 
     private static List<Node> BuildRows(CommandCenterState s, string trimmed)
@@ -192,12 +192,12 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
             || trimmed.Contains("theme", StringComparison.OrdinalIgnoreCase)
             || trimmed.Contains("appearance", StringComparison.OrdinalIgnoreCase))
         {
-            rows.Add(Ui.SettingRow(
+            rows.Add(new SettingRow(
                 "row:dark-mode",
                 "Dark Mode",
-                Ui.Toggle("toggle:dark-mode", "Dark Mode", s.DarkMode, new CommandCenterToggleDark()),
-                description: "Setting · Appearance",
-                icon: "moon"));
+                new Toggle("toggle:dark-mode", "Dark Mode", s.DarkMode, ScreenCommands.Sends(new CommandCenterToggleDark())),
+                Description: "Setting · Appearance",
+                Icon: "moon"));
         }
 
         var firstListItem = rows.Count == 0;
@@ -214,26 +214,26 @@ internal sealed partial class CommandCenterScreen : Screen<CommandCenterState>
 
         if (rows.Count == 0)
         {
-            rows.Add(Ui.ListItem(
-                key: "row:ask-assistant",
-                title: $"Ask Assistant: \"{trimmed}\"",
-                subtitle: "Default Assistant Action",
-                brandAsset: "assets/icons/apps/chat.png",
-                trailingBadge: "Enter",
-                selected: true,
-                onSelect: new CommandCenterAskAssistant(trimmed)));
+            rows.Add(new ListItem(
+                Key: "row:ask-assistant",
+                Title: $"Ask Assistant: \"{trimmed}\"",
+                Subtitle: "Default Assistant Action",
+                BrandAsset: "assets/icons/apps/chat.png",
+                TrailingBadge: "Enter",
+                Selected: true,
+                OnSelect: ScreenCommands.Sends(new CommandCenterAskAssistant(trimmed))));
         }
 
         return rows;
     }
 
     private static ListItem ToListItem(CommandCatalogEntry entry, bool selected)
-        => Ui.ListItem(
-            key: entry.Key,
-            title: entry.Title,
-            subtitle: entry.Subtitle,
-            brandAsset: entry.BrandAsset,
-            trailingBadge: entry.TrailingBadge,
-            selected: selected,
-            onSelect: new CommandCenterSelect(entry.Action));
+        => new ListItem(
+            Key: entry.Key,
+            Title: entry.Title,
+            Subtitle: entry.Subtitle,
+            BrandAsset: entry.BrandAsset,
+            TrailingBadge: entry.TrailingBadge,
+            Selected: selected,
+            OnSelect: ScreenCommands.Sends(new CommandCenterSelect(entry.Action)));
 }

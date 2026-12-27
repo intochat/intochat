@@ -9,14 +9,12 @@ using IntoChat.Sdk.Sandbox.Packages;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Sdk.Identity;
 using IntoChat.Sdk.Identity.Access;
 using IntoChat.Neurons;
-using IntoChat.Sdk.UI.Host.Protocol.Screens;
-using IntoChat.Sdk.UI.Host.Views;
-using IntoChat.Sdk.UI.Host.Protocol.Workspace;
+using IntoChat.Software.UI.Internal;
+using IntoChat.Software.UI.Contracts;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

@@ -5,11 +5,9 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Tools.Work;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.UIWirePrimitives;
 using IntoChat.Software.Tasks.Contracts;
 using IntoChat.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
@@ -148,16 +146,15 @@ internal sealed class TasksScreen(
                 || t.Tag.Contains(s.SearchQuery, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        var quickAdd = Ui.HStack(
+        var quickAdd = Layout.HStack(
             Space.Sm,
-            Ui.TextBox(
+            new TextBox(
                 "textbox:add-task",
                 "New Task",
-                new TasksSetDraftTitle(),
-                value: s.DraftTitle,
-                placeholder: "Add a task...",
-                liveChange: true),
-            Ui.Select(
+                Value: s.DraftTitle,
+                Placeholder: "Add a task...",
+                LiveChange: true).Sends(new TasksSetDraftTitle()),
+            new Select(
                 "select:add-task-tag",
                 "Tag",
                 s.DraftTag,
@@ -167,19 +164,18 @@ internal sealed class TasksScreen(
                     new ComboBoxOption("Security", "#Security"),
                     new ComboBoxOption("AI", "#AI"),
                 ],
-                new TasksSetDraftTag()),
-            Ui.Button("btn:add-task", "+ Add Task", Sends(new TasksAddTask()), icon: "plus", variant: ButtonVariant.Primary));
+                Sends(new TasksSetDraftTag())),
+            new Button("btn:add-task", "+ Add Task", Command: Sends(new TasksAddTask()), Icon: "plus", Variant: ButtonVariant.Primary));
 
-        var toolbar = Ui.HStack(
+        var toolbar = Layout.HStack(
             Space.Sm,
-            Ui.TextBox(
+            new TextBox(
                 "textbox:tasks-search",
                 "Search",
-                new TasksSearch(),
-                kind: TextBoxKind.Search,
-                value: s.SearchQuery,
-                placeholder: "Search tasks or #tags...",
-                liveChange: true),
+                Kind: TextBoxKind.Search,
+                Value: s.SearchQuery,
+                Placeholder: "Search tasks or #tags...",
+                LiveChange: true).Sends(new TasksSearch()),
             new FilterChipBar(
                 "chips:task-tags",
                 [
@@ -190,14 +186,14 @@ internal sealed class TasksScreen(
                     new FilterChipItem("AI", "#AI", Selected: string.Equals(s.ActiveTag, "AI", StringComparison.OrdinalIgnoreCase), ColorHex: AccentToken.Purple),
                 ],
                 Sends(new TasksFilterTag())),
-            Ui.Tabs(
+            new Tabs(
                 "tabs:tasks-view",
                 s.ViewMode,
                 [
                     new TabStripItem("my-day", "My Day"),
                     new TabStripItem("kanban", "Kanban Board"),
                 ],
-                new TasksSetViewMode()));
+                Sends(new TasksSetViewMode())));
 
         var nodes = new List<Node>
         {
@@ -226,7 +222,7 @@ internal sealed class TasksScreen(
                 OnClose: Sends(new TasksCloseDrawer())));
         }
 
-        return new View("Tasks", Ui.VStack(Space.Md, [.. nodes]));
+        return new View("Tasks", Layout.VStack(Space.Md, [.. nodes]));
     }
 
     private Node RenderMyDay(TasksScreenItem[] items)
@@ -238,17 +234,17 @@ internal sealed class TasksScreen(
             rows.Add(new Panel(
                 $"row:{item.TaskId}",
                 [
-                    Ui.HStack(
+                    Layout.HStack(
                         Space.Sm,
                         new CheckBox($"chk:done:{item.TaskId}", item.Title, item.Status == TaskStatus.Completed, Sends(new TasksToggleDone(item.TaskId))),
                         new Badge($"#{item.Tag}", ToneForTag(item.Tag)),
                         new Badge($"{doneCount}/{item.Subtasks.Length} subtasks", "neutral"),
                         new StatusPill(item.Status == TaskStatus.Completed ? StatusKind.Done : StatusKind.Idle, item.DelegatedRunId is not null ? "Delegated · Assistant" : item.Status.ToString()),
-                        Ui.Button($"btn:open-task:{item.TaskId}", "Details", Sends(new TasksOpenDrawer(item.TaskId)), icon: "panel-right", variant: ButtonVariant.Secondary)),
+                        new Button($"btn:open-task:{item.TaskId}", "Details", Command: Sends(new TasksOpenDrawer(item.TaskId)), Icon: "panel-right", Variant: ButtonVariant.Secondary)),
                 ]));
         }
 
-        return Ui.VStack(Space.Sm, [.. rows]);
+        return Layout.VStack(Space.Sm, [.. rows]);
     }
 
     private Node RenderKanban(TasksScreenItem[] items)
@@ -263,20 +259,20 @@ internal sealed class TasksScreen(
                 cards.Add(new Panel(
                     $"card:{item.TaskId}",
                     [
-                        Ui.VStack(
+                        Layout.VStack(
                             Space.Xs,
                             new Heading(item.Title, Level: 3),
-                            Ui.HStack(
+                            Layout.HStack(
                                 Space.Xs,
                                 new Badge($"#{item.Tag}", ToneForTag(item.Tag)),
                                 new Badge($"{doneCount}/{item.Subtasks.Length} subtasks", "neutral")),
-                            Ui.HStack(
+                            Layout.HStack(
                                 Space.Xs,
-                                Ui.Button($"btn:open-task:{item.TaskId}", "Inspect", Sends(new TasksOpenDrawer(item.TaskId)), icon: "panel-right", variant: ButtonVariant.Secondary))),
+                                new Button($"btn:open-task:{item.TaskId}", "Inspect", Command: Sends(new TasksOpenDrawer(item.TaskId)), Icon: "panel-right", Variant: ButtonVariant.Secondary))),
                     ]));
             }
 
-            return new Panel($"col:{status}", [Ui.VStack(Space.Sm, [.. cards])], Title: $"{title} ({colItems.Length})");
+            return new Panel($"col:{status}", [Layout.VStack(Space.Sm, [.. cards])], Title: $"{title} ({colItems.Length})");
         }
 
         return new Grid(
@@ -294,11 +290,11 @@ internal sealed class TasksScreen(
         var nodes = new List<Node>
         {
             new Heading(task.Title, Level: 3, Subtitle: $"#{task.Tag} · {task.Status}"),
-            Ui.HStack(
+            Layout.HStack(
                 Space.Xs,
-                Ui.Button("btn:status-queued", "Queued", Sends(new TasksTransition(task.TaskId, TaskStatus.Queued)), variant: ButtonVariant.Secondary),
-                Ui.Button("btn:status-inprogress", "In Progress", Sends(new TasksTransition(task.TaskId, TaskStatus.InProgress)), variant: ButtonVariant.Secondary),
-                Ui.Button("btn:status-done", "Done", Sends(new TasksTransition(task.TaskId, TaskStatus.Completed)), variant: ButtonVariant.Secondary)),
+                new Button("btn:status-queued", "Queued", Command: Sends(new TasksTransition(task.TaskId, TaskStatus.Queued)), Variant: ButtonVariant.Secondary),
+                new Button("btn:status-inprogress", "In Progress", Command: Sends(new TasksTransition(task.TaskId, TaskStatus.InProgress)), Variant: ButtonVariant.Secondary),
+                new Button("btn:status-done", "Done", Command: Sends(new TasksTransition(task.TaskId, TaskStatus.Completed)), Variant: ButtonVariant.Secondary)),
             new Divider("Subtasks"),
         };
 
@@ -312,14 +308,14 @@ internal sealed class TasksScreen(
             nodes.Add(new StatusPill(StatusKind.Done, $"Assistant Run: {task.DelegatedRunId}"));
         }
 
-        nodes.Add(Ui.Button(
+        nodes.Add(new Button(
             "btn:delegate-assistant",
             "Delegate to Assistant",
-            Sends(new TasksDelegateToAssistant(task.TaskId)),
-            icon: "sparkles",
-            variant: ButtonVariant.Primary));
+            Command: Sends(new TasksDelegateToAssistant(task.TaskId)),
+            Icon: "sparkles",
+            Variant: ButtonVariant.Primary));
 
-        return Ui.VStack(Space.Sm, [.. nodes]);
+        return Layout.VStack(Space.Sm, [.. nodes]);
     }
 
     [On]

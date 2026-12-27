@@ -3,10 +3,9 @@ using System.Text.Json.Serialization;
 using IntoChat.Rules;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host.Protocol.Compute;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Nodes;
-using IntoChat.Sdk.UI.Rules;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Sdk.UI.Theme;
+using IntoChat.Sdk.UI.Controls;
 using IntoChat.Sdk.UI.Screens;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -182,35 +181,35 @@ internal sealed partial class UsageApp : Screen<UsageAppState>
         var budgetUsd = capped ? FormatUsd(state.MonthlyBudgetMicros) : "Uncapped";
         var totalCalls = rows.Sum(static r => r.Count);
 
-        return new View("Usage", Ui.VStack(
+        return new View("Usage", Layout.VStack(
             Space.Md,
-            Ui.HStack(
+            Layout.HStack(
                 Space.Sm,
-                Ui.Heading("Usage", 2, $"30-day metered compute · Monthly Cap: {budgetUsd}"),
-                Ui.StatusPill(state.BudgetExceeded ? StatusKind.Error : StatusKind.Done, state.BudgetExceeded ? "Over Cap" : capped ? "Within Cap" : "Uncapped"),
-                Ui.Button("refresh-usage", "Refresh usage", new UsageRefresh(), ButtonVariant.Primary, Icons.RefreshCw, small: true)),
-            Ui.Grid(
+                new Heading("Usage", 2, $"30-day metered compute · Monthly Cap: {budgetUsd}"),
+                new StatusPill(state.BudgetExceeded ? StatusKind.Error : StatusKind.Done, state.BudgetExceeded ? "Over Cap" : capped ? "Within Cap" : "Uncapped"),
+                new Button("refresh-usage", "Refresh usage", Variant: ButtonVariant.Primary, Icon: Icons.RefreshCw).Sends(new UsageRefresh()).WithSize(ControlSize.Sm)),
+            Layout.Grid(
                 3,
                 Space.Sm,
-                Ui.Panel("kpi-spend", Ui.Heading(state.FormattedUsd, 3, $"{state.SpentMicros:N0} µ-credits"), title: "30-Day Spend"),
-                Ui.Panel("kpi-calls", Ui.Heading(totalCalls.ToString(CultureInfo.InvariantCulture), 3, $"{rows.Length} surface(s)"), title: "Recorded Calls"),
-                Ui.Panel("kpi-cap", Ui.Heading(budgetUsd, 3, state.BudgetExceeded ? "Cap reached" : "Active"), title: "Monthly Cap")),
-            Ui.Panel(
+                Layout.Panel("kpi-spend", new Heading(state.FormattedUsd, 3, $"{state.SpentMicros:N0} µ-credits"), title: "30-Day Spend"),
+                Layout.Panel("kpi-calls", new Heading(totalCalls.ToString(CultureInfo.InvariantCulture), 3, $"{rows.Length} surface(s)"), title: "Recorded Calls"),
+                Layout.Panel("kpi-cap", new Heading(budgetUsd, 3, state.BudgetExceeded ? "Cap reached" : "Active"), title: "Monthly Cap")),
+            Layout.Panel(
                 "panel:budget",
                 title: "Monthly Spend Cap",
                 subtitle: state.Status,
-                child: Ui.HStack(
+                child: Layout.HStack(
                     Space.Sm,
-                    Ui.Button("cap-10", "Cap $10", new UsageSetBudget(10_000_000L), small: true),
-                    Ui.Button("cap-50", "Cap $50", new UsageSetBudget(50_000_000L), small: true),
-                    Ui.Button("cap-200", "Cap $200", new UsageSetBudget(200_000_000L), small: true),
-                    Ui.Button("cap-inherit", "Inherit deployment cap", new UsageSetBudget(0L), small: true))),
+                    new Button("cap-10", "Cap $10").Sends(new UsageSetBudget(10_000_000L)).WithSize(ControlSize.Sm),
+                    new Button("cap-50", "Cap $50").Sends(new UsageSetBudget(50_000_000L)).WithSize(ControlSize.Sm),
+                    new Button("cap-200", "Cap $200").Sends(new UsageSetBudget(200_000_000L)).WithSize(ControlSize.Sm),
+                    new Button("cap-inherit", "Inherit deployment cap").Sends(new UsageSetBudget(0L)).WithSize(ControlSize.Sm))),
             rows.Length > 0
-                ? Ui.DataTable(
+                ? new DataTable(
                     "Metered Compute by Surface",
                     ["Surface", "Calls", "Micro-Credits", "USD"],
                     [.. rows.Select(r => (IReadOnlyList<string>)[r.Key, r.Count.ToString(CultureInfo.InvariantCulture), r.Micros.ToString("N0", CultureInfo.InvariantCulture), FormatUsd(r.Micros)])])
-                : Ui.EmptyState("No compute recorded yet", "Model requests and local skill runs appear here as they are metered.")));
+                : new EmptyState("No compute recorded yet", "Model requests and local skill runs appear here as they are metered.")));
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to set compute budget; falling back to local state.")]

@@ -10,7 +10,6 @@ using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.UI.WebView;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 

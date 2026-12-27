@@ -10,15 +10,6 @@ using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Neurons;
 using IntoChat.Sdk.UI.Screens;
-using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.UI.WebView;
-using IntoChat.Sdk.UI.Kit;
-using IntoChat.Sdk.UI.Models;
-using IntoChat.Sdk.UI.Nodes;
-using IntoChat.Sdk.UI.Synapses;
-using IntoChat.Sdk.UI.UIWirePrimitives;
-using SenderIdentity = IntoChat.Sdk.AI.Agents.SenderIdentity;
-using SenderKind = IntoChat.Sdk.AI.Agents.SenderKind;
 
 namespace IntoChat.Sdk.AI.Agents;
 

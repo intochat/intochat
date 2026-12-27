@@ -9,8 +9,6 @@ using IntoChat.Sdk.Settings.Notifications;
 using IntoChat.Sdk.Tools.Diagnostics;
 using IntoChat.Sdk.UI.Screens;
 using IntoChat.Sdk.UI.Signals;
-using IntoChat.Sdk.UI.WebView;
-using IntoChat.Sdk.UI.Host;
 
 namespace IntoChat.Sdk.Sandbox.Apps;
 

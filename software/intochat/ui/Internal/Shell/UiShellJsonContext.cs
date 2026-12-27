@@ -2,11 +2,11 @@ using System.Text.Json.Serialization;
 using IntoChat.Sdk.Identity.Keys;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.UI;
-using IntoChat.Sdk.UI.Host.Protocol;
-using IntoChat.Sdk.UI.Host.Protocol.Shared;
-using IntoChat.Sdk.UI.Host.Protocol.WebBrowser;
-using IntoChat.Sdk.UI.Host.Protocol.Workspace;
-using IntoChat.Sdk.UI.Synapses;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Software.UI.Internal;
+using IntoChat.Software.UI.Contracts;
+using IntoChat.Sdk.UI.Screens;
+using IntoChat.Sdk.UI.Signals;
 using IntoChat.Software.UI.Internal.Shell.Shared;
 using IntoChat.Software.UI.Internal.Shell.Workspace;
 

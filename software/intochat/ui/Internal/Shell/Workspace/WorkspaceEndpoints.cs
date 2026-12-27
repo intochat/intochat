@@ -1,5 +1,5 @@
 using IntoChat.Software.UI.Internal.Shell.Shared;
-using IntoChat.Sdk.UI.Host.Protocol.Workspace;
+using IntoChat.Software.UI.Contracts;
 using IntoChat.Sdk.Identity.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
