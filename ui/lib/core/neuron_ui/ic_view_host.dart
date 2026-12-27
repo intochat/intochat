@@ -62,6 +62,53 @@ final class IcViewHost extends StatelessWidget {
     refreshEpoch: refreshEpoch,
   );
 
+  Widget _buildColumn(ColumnUiNode n) {
+    final overlays = [
+      for (final c in n.children)
+        if (c is ModalOverlayUiNode || c is DrawerUiNode) c,
+    ];
+    if (overlays.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.all(n.padding),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: n.gap,
+          children: [for (final c in n.children) _child(c)],
+        ),
+      );
+    }
+    final flowChildren = [
+      for (final c in n.children)
+        if (c is! ModalOverlayUiNode && c is! DrawerUiNode) c,
+    ];
+    if (flowChildren.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.all(n.padding),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: n.gap,
+          children: [for (final o in overlays) _child(o)],
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.all(n.padding),
+      child: Stack(
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: n.gap,
+            children: [for (final c in flowChildren) _child(c)],
+          ),
+          for (final o in overlays) Positioned.fill(child: _child(o)),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final current = node;
@@ -107,15 +154,7 @@ final class IcViewHost extends StatelessWidget {
         gap: n.gap,
         children: [for (final c in n.children) _child(c)],
       ),
-      ColumnUiNode n => Padding(
-        padding: EdgeInsets.all(n.padding),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: n.gap,
-          children: [for (final c in n.children) _child(c)],
-        ),
-      ),
+      ColumnUiNode n => _buildColumn(n),
       RowUiNode n => Padding(
         padding: EdgeInsets.all(n.padding),
         child: Wrap(

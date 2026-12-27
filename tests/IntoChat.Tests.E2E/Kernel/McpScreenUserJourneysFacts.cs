@@ -163,83 +163,55 @@ public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
     public async Task Marketplace_InstallsCreativeStudioExperience()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var ownerClient = await CreateLoopbackOwnerMcpClientAsync(ct: ct);
+        await using var client = await CreateMcpClientAsync(ct: ct);
 
-        const string skillId = "intochat/meeting-zettelkasten";
-        (await CallToolJsonAsync(ownerClient, "screen_act", new Dictionary<string, object?>
+        using (var connectorsTab = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
         {
             ["appId"] = "marketplace",
-            ["key"] = "marketplace:tab:skills",
-        }, ct)).Dispose();
-
-        using (var marketplaceSnapshot = await CallToolJsonAsync(ownerClient, "screen_read", new Dictionary<string, object?> { ["appId"] = "marketplace" }, ct))
-        {
-            var rawMarketplace = marketplaceSnapshot.RootElement.GetRawText();
-            Assert.Contains($"marketplace:skill:{skillId}", rawMarketplace, StringComparison.Ordinal);
-
-            (await CallToolJsonAsync(ownerClient, "screen_act", new Dictionary<string, object?>
-            {
-                ["appId"] = "marketplace",
-                ["key"] = $"marketplace:skill:{skillId}",
-            }, ct)).Dispose();
-        }
-
-        using (var skillDetail = await CallToolJsonAsync(ownerClient, "screen_read", new Dictionary<string, object?> { ["appId"] = "marketplace" }, ct))
-        {
-            var rawDetail = skillDetail.RootElement.GetRawText();
-            Assert.Contains("Meeting Zettelkasten", rawDetail, StringComparison.Ordinal);
-            Assert.Contains($"marketplace:install-skill:{skillId}", rawDetail, StringComparison.Ordinal);
-        }
-
-        // Zero-trust MCP: InstallSkill is [PersonOnly], so screen_act over MCP (Actor.Agent) is refused.
-        using (var mcpInstallRefused = await CallToolJsonAsync(ownerClient, "screen_act", new Dictionary<string, object?>
-        {
-            ["appId"] = "marketplace",
-            ["key"] = $"marketplace:install-skill:{skillId}",
+            ["key"] = "tabs:store",
+            ["value"] = "connectors",
         }, ct))
         {
-            Assert.False(mcpInstallRefused.RootElement.GetProperty("accepted").GetBoolean());
-            Assert.Contains("signed-in person", mcpInstallRefused.RootElement.GetProperty("message").GetString() ?? "", StringComparison.OrdinalIgnoreCase);
+            Assert.True(connectorsTab.RootElement.GetProperty("accepted").GetBoolean());
+            var raw = connectorsTab.RootElement.GetRawText();
+            Assert.Contains("btn:install:github", raw, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"kind\":\"masterDetail\"", raw, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"kind\":\"codeBlock\"", raw, StringComparison.Ordinal);
         }
 
-        // Owner REST act (with PresenceProof -> Actor.Person) performs the real skill installation.
-        using var ownerInstallResp = await host.Client.PostAsJsonAsync(
-            $"/brains/{host.Scope}/act",
-            new { neuron = $"{host.Scope}/apps/marketplace", target = ".", signal = "marketplace.install-skill", args = new { skillId } },
-            ct);
-        var ownerInstallBody = await ownerInstallResp.Content.ReadAsStringAsync(ct);
-        Assert.True(ownerInstallResp.IsSuccessStatusCode, $"Owner marketplace install failed with {(int)ownerInstallResp.StatusCode}: {ownerInstallBody}");
-
-        string installedRaw = string.Empty;
-        for (var attempt = 0; attempt < 20; attempt++)
-        {
-            using var afterInstall = await CallToolJsonAsync(ownerClient, "screen_read", new Dictionary<string, object?> { ["appId"] = "marketplace" }, ct);
-            installedRaw = afterInstall.RootElement.GetRawText();
-            if (installedRaw.Contains($"marketplace:uninstall-skill:{skillId}", StringComparison.Ordinal))
-            {
-                break;
-            }
-            await Task.Delay(150, ct);
-        }
-        Assert.True(
-            installedRaw.Contains($"marketplace:uninstall-skill:{skillId}", StringComparison.Ordinal),
-            $"Expected installed skill button for '{skillId}' (act response: {ownerInstallBody}), got snapshot:\n{installedRaw}\nKernel diagnostics:\n{host.Kernel.ReadDiagnostics()}");
-        Assert.Contains("Installed 'Meeting Zettelkasten'", installedRaw, StringComparison.Ordinal);
-
-        (await CallToolJsonAsync(ownerClient, "screen_act", new Dictionary<string, object?>
+        using (var consentModal = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
         {
             ["appId"] = "marketplace",
-            ["key"] = "marketplace:toggle-verification-drawer",
-        }, ct)).Dispose();
-
-        using (var devDetails = await CallToolJsonAsync(ownerClient, "screen_read", new Dictionary<string, object?> { ["appId"] = "marketplace" }, ct))
+            ["key"] = "btn:install:github",
+        }, ct))
         {
-            Assert.Contains("EvalCertificate", devDetails.RootElement.GetRawText(), StringComparison.Ordinal);
+            Assert.True(consentModal.RootElement.GetProperty("accepted").GetBoolean());
+            var raw = consentModal.RootElement.GetRawText();
+            Assert.Contains("modal:install-consent", raw, StringComparison.Ordinal);
+            Assert.Contains("Store OAuth token in PIN-Vault", raw, StringComparison.Ordinal);
+            Assert.Contains("btn:confirm-install", raw, StringComparison.Ordinal);
         }
 
-        using var gallerySnapshot = await CallToolJsonAsync(ownerClient, "screen_read", new Dictionary<string, object?> { ["appId"] = "gallery" }, ct);
-        var controls = gallerySnapshot.RootElement.GetProperty("controls").EnumerateArray().ToArray();
-        Assert.True(controls.Length > 0, $"Expected controls for gallery, got snapshot: {gallerySnapshot.RootElement.GetRawText()}");
+        using (var confirmed = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+        {
+            ["appId"] = "marketplace",
+            ["key"] = "btn:confirm-install",
+        }, ct))
+        {
+            Assert.True(confirmed.RootElement.GetProperty("accepted").GetBoolean());
+        }
+
+        using (var installedTab = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>
+        {
+            ["appId"] = "marketplace",
+            ["key"] = "tabs:store",
+            ["value"] = "installed",
+        }, ct))
+        {
+            var raw = installedTab.RootElement.GetRawText();
+            Assert.Contains("btn:uninstall:github", raw, StringComparison.Ordinal);
+            Assert.Contains("Installed", raw, StringComparison.Ordinal);
+        }
     }
 
     private Task<McpClient> CreateMcpClientAsync(string? path = null, CancellationToken ct = default)

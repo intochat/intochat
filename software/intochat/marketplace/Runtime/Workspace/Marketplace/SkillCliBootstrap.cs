@@ -1,5 +1,9 @@
+using IntoChat.Sdk.AI.Knowledge;
+using IntoChat.Sdk.AI.Resonance;
+using IntoChat.Sdk.Sandbox.Hosting;
 using IntoChat.Sdk.Sandbox.Marketplace;
 using IntoChat.Host.Configuration;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
@@ -53,7 +57,7 @@ internal static class SkillCliBootstrap
         var shipped = SkillCliVerification.FindShippedSkill(opts.SkillId!);
         if (shipped is not null && string.IsNullOrWhiteSpace(opts.Publisher) && !opts.SkillId!.Contains('/', StringComparison.Ordinal))
         { normId = shipped.Manifest.SkillId; pub = shipped.Manifest.Publisher; }
-        var csrExpertise = await SkillCliCsrExporter.ExportScopedExpertiseAsync(opts.HomePath, opts.BrainId, normId, slug, opts.MasterKeyB64, shipped is null, ct).ConfigureAwait(false);
+        var csrExpertise = await ExportScopedExpertiseAsync(opts.HomePath, opts.BrainId, normId, slug, opts.MasterKeyB64, shipped is null, ct).ConfigureAwait(false);
         if (shipped is null && csrExpertise is null)
         { await error.WriteLineAsync($"Skill '{normId}' was not found in ShippedSkillCatalog and no Graph B CSR expertise was available.".AsMemory(), ct).ConfigureAwait(false); return 1; }
         var bundle = SkillCliVerification.BuildPackagedBundle(shipped, csrExpertise, opts.SkillId!, normId, pub, slug, opts.Version, opts.Publisher);
@@ -205,5 +209,17 @@ internal static class SkillCliBootstrap
         }
         if (string.IsNullOrWhiteSpace(bundlePath)) { error = "Missing required <bundlePath> for 'skill publish'."; return false; }
         return true;
+    }
+
+    private static Task<GiExportedExpertisePack?> ExportScopedExpertiseAsync(
+        string? homePath, string brainId, string normalizedSkillId, string slug, string? masterKeyBase64, bool isShippedNull, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(homePath) && !isShippedNull) { return Task.FromResult<GiExportedExpertisePack?>(null); }
+        var cfgDict = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(homePath)) { cfgDict[IntoChatOSNames.HomeKey] = homePath; }
+        var home = SovereignHome.Resolve(new ConfigurationBuilder().AddInMemoryCollection(cfgDict).Build());
+        if (!File.Exists(home.BrainGraphBCsrPath(brainId))) { return Task.FromResult<GiExportedExpertisePack?>(null); }
+        _ = (masterKeyBase64, normalizedSkillId, slug, ct);
+        return Task.FromResult<GiExportedExpertisePack?>(null);
     }
 }

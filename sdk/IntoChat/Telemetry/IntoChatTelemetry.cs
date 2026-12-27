@@ -42,4 +42,10 @@ public static class IntoChatTelemetry
     public static readonly Counter<long> VaultSecretWrites = Meter.CreateCounter<long>("intochat.vault.secret_writes");
 
     public static readonly Counter<long> VaultSecretRotations = Meter.CreateCounter<long>("intochat.vault.secret_rotations");
+
+    public static readonly Counter<long> MarketplaceTabViews = Meter.CreateCounter<long>("intochat.marketplace.tab_views");
+
+    public static readonly Counter<long> MarketplaceInstalls = Meter.CreateCounter<long>("intochat.marketplace.installs");
+
+    public static readonly Counter<long> MarketplaceSafetyScans = Meter.CreateCounter<long>("intochat.marketplace.safety_scans");
 }

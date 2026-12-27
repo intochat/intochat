@@ -53,7 +53,7 @@ internal static class SkillCliVerification
         var targetPub = string.IsNullOrWhiteSpace(publisherOverride) ? shipped.Manifest.Publisher : publisherOverride.Trim();
         var targetId = string.IsNullOrWhiteSpace(publisherOverride) && !skillId.Contains('/', StringComparison.Ordinal)
             ? shipped.Manifest.SkillId : $"{targetPub}/{slug}";
-        var merged = SkillCliCsrExporter.MergeExpertise(shipped.Expertise, csrExpertise, targetId);
+        var merged = MergeExpertise(shipped.Expertise, csrExpertise, targetId);
         if (string.Equals(targetVer, shipped.Manifest.Version, StringComparison.Ordinal)
             && string.Equals(targetPub, shipped.Manifest.Publisher, StringComparison.Ordinal)
             && string.Equals(targetId, shipped.Manifest.SkillId, StringComparison.Ordinal) && csrExpertise is null)
@@ -91,5 +91,17 @@ internal static class SkillCliVerification
     {
         var words = slug.Split(['-', '_', '.'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return words.Length == 0 ? slug : string.Join(' ', words.Select(static w => char.ToUpper(w[0], CultureInfo.InvariantCulture) + w[1..]));
+    }
+
+    private static GiExportedExpertisePack? MergeExpertise(GiExportedExpertisePack? basePack, GiExportedExpertisePack? extraPack, string sourceTag)
+    {
+        if (extraPack is null) { return basePack; }
+        var zettels = new Dictionary<string, GiExportedZettel>(StringComparer.Ordinal);
+        foreach (var z in basePack?.Zettels ?? []) { zettels[z.KnotId] = z; }
+        foreach (var z in extraPack.Zettels ?? []) { zettels[z.KnotId] = z; }
+        var rules = new Dictionary<string, GiExportedRule>(StringComparer.Ordinal);
+        foreach (var r in basePack?.Rules ?? []) { rules[r.RuleId] = r; }
+        foreach (var r in extraPack.Rules ?? []) { rules[r.RuleId] = r; }
+        return new(sourceTag, Math.Max(basePack?.ExportedAtUnixMs ?? 0L, extraPack.ExportedAtUnixMs), [.. zettels.Values], [.. rules.Values]);
     }
 }

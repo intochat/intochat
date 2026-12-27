@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using IntoChat.Software.Marketplace.Runtime.Workspace.Apps;
 using IntoChat.Sdk.Sandbox.Marketplace;
+using IntoChat.Telemetry;
 namespace IntoChat.Software.Marketplace.Runtime.Workspace.Marketplace;
 
 internal static class BundlePrivacyAndSafetyScanner
@@ -12,6 +13,7 @@ internal static class BundlePrivacyAndSafetyScanner
         bool requireFeatureFiles = true)
     {
         ArgumentNullException.ThrowIfNull(bundle);
+        IntoChatTelemetry.MarketplaceSafetyScans.Add(1);
         var findings = new List<string>();
         if (bundle.Manifest is null)
         {
