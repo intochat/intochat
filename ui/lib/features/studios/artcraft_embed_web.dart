@@ -5,7 +5,7 @@ import 'dart:ui_web' as ui_web;
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
-import '../../core/transport/kernel_client.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 
 int _iframeCounter = 0;
 

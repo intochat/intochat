@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
-import '../../core/design/ic_app_tile.dart';
-import '../../core/design/ic_theme.dart';
-import '../../core/kit/ic_button.dart';
-import '../../core/transport/host_env.dart';
-import '../../core/transport/kernel_client.dart';
-import '../../core/window/desktop_window_service.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_app_tile.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/host_env.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
+import 'package:intochat_os_flutter_shell/runtime/window/desktop_window_service.dart';
 import 'artcraft_embed_stub.dart'
     if (dart.library.io) 'artcraft_embed_io.dart'
     if (dart.library.js_interop) 'artcraft_embed_web.dart';

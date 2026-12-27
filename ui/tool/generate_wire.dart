@@ -30,8 +30,8 @@ void main(List<String> args) {
 List<String> _verifyWireSync() {
   final errors = <String>[];
   final protoFile = File('../os/IntoChat.OS/Bus/Edge/neurons.proto');
-  final pbFile = File('lib/src/generated/neurons.pb.dart');
-  final grpcFile = File('lib/src/generated/neurons.pbgrpc.dart');
+  final pbFile = File('lib/wire/generated/neurons.pb.dart');
+  final grpcFile = File('lib/wire/generated/neurons.pbgrpc.dart');
 
   for (final file in [protoFile, pbFile, grpcFile]) {
     if (!file.existsSync()) {
@@ -54,17 +54,24 @@ List<String> _verifyWireSync() {
 
 void _verifyNodeDiscriminators(List<String> errors) {
   final nodeFile = File('../sdk/IntoChat.Sdk.UI/Node.cs');
-  final parserFiles = [
-    File('lib/core/neuron_ui/ui_node_parser.dart'),
-    File('lib/core/neuron_ui/ui_v5_node_parser.dart'),
-    File('lib/core/neuron_ui/ui_v8_node_parser.dart'),
-  ];
-  for (final file in [nodeFile, ...parserFiles]) {
-    if (!file.existsSync()) {
-      errors.add('Missing required SDUI wire file: ${file.path}');
-    }
+  final parserDir = Directory('lib/wire/parsers');
+  if (!nodeFile.existsSync()) {
+    errors.add('Missing required SDUI wire file: ${nodeFile.path}');
+    return;
   }
-  if (errors.isNotEmpty) return;
+  if (!parserDir.existsSync()) {
+    errors.add('Missing required SDUI parser directory: ${parserDir.path}');
+    return;
+  }
+  final parserFiles = parserDir
+      .listSync(recursive: true)
+      .whereType<File>()
+      .where((f) => f.path.endsWith('.dart'))
+      .toList();
+  if (parserFiles.length < 3) {
+    errors.add('Expected at least 3 parser files in ${parserDir.path}, found ${parserFiles.length}.');
+    return;
+  }
 
   final csharpPattern = RegExp(r'\[JsonDerivedType\(typeof\([^)]+\),\s*"([^"]+)"\)\]');
   final csharpKinds = csharpPattern

@@ -2,8 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../../core/design/ic_theme.dart';
-import '../../../core/kit/ic_setting_row.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/controls/layout/ic_setting_row.dart';
 
 @immutable
 final class DockPromptOption {

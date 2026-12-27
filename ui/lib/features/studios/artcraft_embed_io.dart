@@ -4,11 +4,11 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:webview_windows/webview_windows.dart';
 
-import '../../core/design/ic_palette.dart';
-import '../../core/design/ic_theme.dart';
-import '../../core/kit/ic_button.dart';
-import '../../core/kit/ic_status.dart';
-import '../../core/transport/kernel_client.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
 
 Widget buildArtCraftEmbed({
   required String studioId,

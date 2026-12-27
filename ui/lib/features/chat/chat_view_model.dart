@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../core/commands/command.dart';
-import '../../core/commands/result.dart';
-import '../../core/transport/neuron_channel.dart';
-import 'chat_models.dart';
-import 'chat_repository.dart';
+import 'package:intochat_os_flutter_shell/runtime/commands/command.dart';
+import 'package:intochat_os_flutter_shell/runtime/commands/result.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/neuron_channel.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_repository.dart';
 
 final class ChatViewModel extends ChangeNotifier {
   ChatViewModel(this._repository) {

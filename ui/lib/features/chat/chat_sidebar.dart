@@ -1,15 +1,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../core/design/ic_app_tile.dart';
-import '../../core/design/ic_icon.dart';
-import '../../core/design/ic_palette.dart';
-import '../../core/design/ic_theme.dart';
-import '../../core/kit/ic_button.dart';
-import '../../core/kit/ic_setting_row.dart';
-import '../../core/kit/ic_text_box.dart';
-import '../../core/kit/ic_v5_cards.dart';
-import 'chat_models.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_app_tile.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/controls/layout/ic_setting_row.dart';
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_text_box.dart';
+import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
 
 /// Clean 264px sidebar with official IntoChat SVG mark, single New Chat CTA,
 /// deletable history rows, and 2-item footer (Command Center + Owner Profile).

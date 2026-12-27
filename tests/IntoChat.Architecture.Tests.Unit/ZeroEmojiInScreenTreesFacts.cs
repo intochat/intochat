@@ -50,12 +50,10 @@ public sealed class ZeroEmojiInScreenTreesFacts
         Assert.All(discriminators, static d => Assert.False(string.IsNullOrWhiteSpace(d)));
 
         var root = ArchitectureSourceScanner.FindRepoRoot();
-        string[] parserFiles =
-        [
-            Path.Combine(root, "ui", "lib", "core", "neuron_ui", "ui_node_parser.dart"),
-            Path.Combine(root, "ui", "lib", "core", "neuron_ui", "ui_v5_node_parser.dart"),
-            Path.Combine(root, "ui", "lib", "core", "neuron_ui", "ui_v8_node_parser.dart"),
-        ];
+        var parserDir = Path.Combine(root, "ui", "lib", "wire", "parsers");
+        Assert.True(Directory.Exists(parserDir), $"Expected Flutter UI parser directory at {parserDir}.");
+        var parserFiles = Directory.GetFiles(parserDir, "*.dart", SearchOption.AllDirectories);
+        Assert.True(parserFiles.Length >= 3, $"Expected at least 3 Flutter UI parser files in {parserDir}, found {parserFiles.Length}.");
 
         var dartKinds = new HashSet<string>(StringComparer.Ordinal);
         var caseRegex = new Regex(@"'([a-zA-Z0-9_]+)'\s*=>\s*[A-Z][a-zA-Z0-9_]*UiNode\(", RegexOptions.Compiled);

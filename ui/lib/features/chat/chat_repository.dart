@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import '../../core/transport/kernel_client.dart';
-import '../../core/transport/neuron_channel.dart';
-import 'chat_models.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/kernel_client.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/neuron_channel.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
 
 abstract interface class ChatRepository {
   Future<List<ChatThreadSummary>> listHistory({bool includeArchived = false});

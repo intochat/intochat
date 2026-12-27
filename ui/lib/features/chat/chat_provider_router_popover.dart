@@ -1,13 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../core/design/ic_icon.dart';
-import '../../core/design/ic_palette.dart';
-import '../../core/design/ic_theme.dart';
-import '../../core/kit/ic_button.dart';
-import '../../core/kit/ic_status.dart';
-import '../../core/kit/ic_v5_cards.dart';
-import 'chat_models.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_icon.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_palette.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/controls/actions/ic_button.dart';
+import 'package:intochat_os_flutter_shell/controls/display/ic_status.dart';
+import 'package:intochat_os_flutter_shell/controls/media/ic_cards.dart';
+import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
 
 /// Clean Model & Provider Selector Popover.
 /// Shows IntoChat first-party inference at top, followed ONLY by user-configured

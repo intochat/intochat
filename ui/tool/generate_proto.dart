@@ -13,7 +13,7 @@ void main() {
     exit(1);
   }
 
-  final generatedDir = Directory('lib/src/generated');
+  final generatedDir = Directory('lib/wire/generated');
   if (!generatedDir.existsSync()) {
     generatedDir.createSync(recursive: true);
   }
@@ -26,7 +26,7 @@ void main() {
   final result = Process.runSync('protoc', [
     '--plugin=protoc-gen-dart=$pluginPath',
     '--proto_path=${protoDir.path}',
-    '--dart_out=grpc:lib/src/generated',
+    '--dart_out=grpc:lib/wire/generated',
     protoFile,
   ], runInShell: true);
 
@@ -44,5 +44,5 @@ void main() {
   }
 
   stdout.write(result.stdout);
-  stdout.writeln('Generated proto files in lib/src/generated');
+  stdout.writeln('Generated proto files in lib/wire/generated');
 }

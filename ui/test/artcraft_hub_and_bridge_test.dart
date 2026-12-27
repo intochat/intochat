@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/core/design/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/core/neuron_ui/screen_view_model.dart';
-import 'package:intochat_os_flutter_shell/core/neuron_ui/ui_node.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/runtime/host/screen_view_model.dart';
+import 'package:intochat_os_flutter_shell/wire/nodes/ui_node.dart';
 import 'package:intochat_os_flutter_shell/features/studios/artcraft_viewport_screen.dart';
-import 'package:intochat_os_flutter_shell/features/windows/neuron_window_screen.dart';
+import 'package:intochat_os_flutter_shell/shell/neuron_window_screen.dart';
 
 final class _FakeArtCraftRepository implements ScreenRepository {
   _FakeArtCraftRepository(this._view);

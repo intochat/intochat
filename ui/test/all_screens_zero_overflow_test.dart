@@ -1,20 +1,20 @@
+import 'package:intochat_os_flutter_shell/shell/ic_root_app.dart';
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/core/design/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/core/kit/ic_panel.dart';
-import 'package:intochat_os_flutter_shell/core/kit/ic_select.dart';
-import 'package:intochat_os_flutter_shell/core/kit/ic_setting_row.dart';
-import 'package:intochat_os_flutter_shell/core/kit/ic_toggle.dart';
-import 'package:intochat_os_flutter_shell/core/kit/ic_v5_layout.dart';
-import 'package:intochat_os_flutter_shell/core/neuron_ui/ui_v5_layout_nodes.dart';
-import 'package:intochat_os_flutter_shell/core/transport/neuron_channel.dart';
+import 'package:intochat_os_flutter_shell/controls/layout/ic_panel.dart';
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_select.dart';
+import 'package:intochat_os_flutter_shell/controls/layout/ic_setting_row.dart';
+import 'package:intochat_os_flutter_shell/controls/inputs/ic_toggle.dart';
+import 'package:intochat_os_flutter_shell/controls/navigation/ic_navigation_layout.dart';
+import 'package:intochat_os_flutter_shell/wire/nodes/layout_nodes.dart';
+import 'package:intochat_os_flutter_shell/runtime/transport/neuron_channel.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_models.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_repository.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_view_model.dart';
 import 'package:intochat_os_flutter_shell/features/chat/chat_workspace_screen.dart';
-import 'package:intochat_os_flutter_shell/features/console/standalone_console_screen.dart';
+import 'package:intochat_os_flutter_shell/shell/standalone_console_screen.dart';
 
 final class _FakeChatRepo implements ChatRepository {
   @override

@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/core/design/ic_theme.dart';
-import 'package:intochat_os_flutter_shell/core/neuron_ui/ic_view_host.dart';
-import 'package:intochat_os_flutter_shell/core/neuron_ui/ui_node_parser.dart';
+import 'package:intochat_os_flutter_shell/theme/ic_theme.dart';
+import 'package:intochat_os_flutter_shell/runtime/host/ic_view_host.dart';
+import 'package:intochat_os_flutter_shell/wire/parsers/ui_node_parser.dart';
 
 Widget _wrap(Widget child, {Size size = const Size(1240, 810)}) => MediaQuery(
   data: MediaQueryData(size: size),
