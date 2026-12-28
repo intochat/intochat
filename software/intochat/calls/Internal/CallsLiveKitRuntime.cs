@@ -742,6 +742,11 @@ internal sealed partial class LiveKitMediaRoomAdapter(
             now.Add(options.TokenTtl).ToUnixTimeSeconds(),
             participant.Kind == ParticipantKind.Agent ? CallParticipantRole.Assistant : CallParticipantRole.Human);
 
+        IntoChat.Telemetry.IntoChatTelemetry.CallsTransportMode.Add(
+            1,
+            new KeyValuePair<string, object?>("mode", "livekit_sframe"),
+            new KeyValuePair<string, object?>("room", roomId.Value));
+
         return Task.FromResult(new RoomJoinToken(options.ServerUrl, jwt, roomId.Value, participant.Id.Value));
     }
 

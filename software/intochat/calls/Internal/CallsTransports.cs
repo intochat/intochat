@@ -1,4 +1,227 @@
-// Consolidated by IntoChat OS v1.6 Slice 10.
+// Consolidated by IntoChat OS v1.6 Slice 10 + v1.7 Stage 12.
+
+// Source: Internal/MlsSFrameKeyProvider.cs
+namespace IntoChat.Software.Calls.Internal
+{
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using IntoChat.Sdk.Identity.Mesh;
+using IntoChat.Software.Calls.Application;
+using IntoChat.Software.Calls.Domain;
+using IntoChat.Software.Calls.Infrastructure;
+using IntoChat.Telemetry;
+
+internal sealed record SFrameKeySnapshot(
+    string GroupId,
+    long Epoch,
+    byte[] MediaKey,
+    string SasFingerprint);
+
+internal sealed class MlsSFrameKeyProvider(IMlsGroupService? mls = null)
+{
+    private const int KeyLength = 32;
+    private const int NonceLength = 12;
+    private const int TagLength = 16;
+    private const int EpochHeaderLength = 8;
+
+    private readonly ConcurrentDictionary<string, SFrameKeySnapshot> _activeKeys = new(StringComparer.OrdinalIgnoreCase);
+
+    public byte[] DeriveEpochMediaKey(string memberIdentity, string spaceGroupId, long mlsEpoch)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(memberIdentity);
+        ArgumentException.ThrowIfNullOrWhiteSpace(spaceGroupId);
+
+        if (mls is not null)
+        {
+            _ = mls.EnsureGroup(memberIdentity, spaceGroupId);
+            return mls.ExportSecret(memberIdentity, spaceGroupId, $"intochat-sframe-v1:{mlsEpoch}", KeyLength);
+        }
+
+        var ikm = SHA256.HashData(Encoding.UTF8.GetBytes($"intochat-mls-group:{spaceGroupId}"));
+        var info = Encoding.UTF8.GetBytes($"intochat-sframe-v1:{mlsEpoch}");
+        return HKDF.DeriveKey(HashAlgorithmName.SHA256, ikm, KeyLength, info: info);
+    }
+
+    public SFrameKeySnapshot RotateEpochKey(string memberIdentity, string spaceGroupId, long newEpoch)
+    {
+        var key = DeriveEpochMediaKey(memberIdentity, spaceGroupId, newEpoch);
+        var sas = ComputeSasFingerprint(key);
+        var snapshot = new SFrameKeySnapshot(spaceGroupId, newEpoch, key, sas);
+        _activeKeys[spaceGroupId] = snapshot;
+        IntoChatTelemetry.CallsSFrameKeyRotations.Add(
+            1,
+            new KeyValuePair<string, object?>("group", spaceGroupId),
+            new KeyValuePair<string, object?>("epoch", newEpoch));
+        return snapshot;
+    }
+
+    public SFrameKeySnapshot? GetActiveKey(string spaceGroupId)
+        => _activeKeys.TryGetValue(spaceGroupId, out var snap) ? snap : null;
+
+    public static byte[] EncryptMediaFrame(byte[] epochKey, long epoch, ReadOnlySpan<byte> plaintextFrame)
+    {
+        ArgumentNullException.ThrowIfNull(epochKey);
+        if (epochKey.Length != KeyLength)
+        {
+            throw new ArgumentException($"SFrame epoch key must be {KeyLength} bytes.", nameof(epochKey));
+        }
+
+        var packet = new byte[EpochHeaderLength + NonceLength + TagLength + plaintextFrame.Length];
+        var header = packet.AsSpan(0, EpochHeaderLength);
+        BinaryPrimitives.WriteInt64BigEndian(header, epoch);
+
+        var nonce = packet.AsSpan(EpochHeaderLength, NonceLength);
+        RandomNumberGenerator.Fill(nonce);
+
+        var tag = packet.AsSpan(EpochHeaderLength + NonceLength, TagLength);
+        var ciphertext = packet.AsSpan(EpochHeaderLength + NonceLength + TagLength, plaintextFrame.Length);
+
+        using var aes = new AesGcm(epochKey, TagLength);
+        aes.Encrypt(nonce, plaintextFrame, ciphertext, tag, associatedData: header);
+        return packet;
+    }
+
+    public static bool TryDecryptMediaFrame(
+        byte[] epochKey,
+        long expectedEpoch,
+        ReadOnlySpan<byte> sframePacket,
+        out byte[] plaintextFrame)
+    {
+        plaintextFrame = [];
+        if (epochKey is null || epochKey.Length != KeyLength || sframePacket.Length < EpochHeaderLength + NonceLength + TagLength)
+        {
+            return false;
+        }
+
+        var header = sframePacket[..EpochHeaderLength];
+        var packetEpoch = BinaryPrimitives.ReadInt64BigEndian(header);
+        if (packetEpoch != expectedEpoch)
+        {
+            return false;
+        }
+
+        var nonce = sframePacket.Slice(EpochHeaderLength, NonceLength);
+        var tag = sframePacket.Slice(EpochHeaderLength + NonceLength, TagLength);
+        var ciphertext = sframePacket[(EpochHeaderLength + NonceLength + TagLength)..];
+        var output = new byte[ciphertext.Length];
+
+        try
+        {
+            using var aes = new AesGcm(epochKey, TagLength);
+            aes.Decrypt(nonce, ciphertext, tag, output, associatedData: header);
+            plaintextFrame = output;
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    public static string ComputeSasFingerprint(ReadOnlySpan<byte> mediaKey)
+    {
+        var hash = SHA256.HashData(mediaKey);
+        var hex = Convert.ToHexString(hash.AsSpan(0, 6));
+        return $"{hex[..4]} · {hex[4..8]} · {hex[8..12]}";
+    }
+}
+
+internal sealed class P2pWebRtcCallTransport(
+    MeshDirectCallSignalBroker broker,
+    IMlsGroupService? mls = null,
+    TimeProvider? clock = null) : ICallTransport
+{
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
+    public CallTransportKind Kind => CallTransportKind.MeshDirect;
+
+    public bool IsConfigured => true;
+
+    public Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        IntoChatTelemetry.CallsTransportMode.Add(
+            1,
+            new KeyValuePair<string, object?>("mode", "p2p_webrtc"),
+            new KeyValuePair<string, object?>("room", roomId.Value));
+
+        var serverUrl = broker.TryResolveMeshAdvertisedSfuUrl()
+            ?? $"/mesh/v1/calls/{Uri.EscapeDataString(roomId.Value)}/signal";
+        var token = $"p2p-mls:{roomId.Value}:{participant.Id.Value}";
+
+        return Task.FromResult(new RoomJoinToken(
+            ServerUrl: serverUrl,
+            Token: token,
+            RoomName: roomId.Value,
+            ParticipantIdentity: participant.Id.Value));
+    }
+
+    public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
+        => Task.FromResult(new AgentDispatchResult(Dispatched: true));
+
+    public void SendEncryptedSignal(
+        string callId,
+        string mlsGroupId,
+        string fromPeerId,
+        string toPeerId,
+        string kind,
+        string sdpOrIcePayload)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(callId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fromPeerId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(toPeerId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+        ArgumentNullException.ThrowIfNull(sdpOrIcePayload);
+
+        var wirePayload = sdpOrIcePayload;
+        if (mls is not null)
+        {
+            var ciphertext = mls.EncryptMessage(fromPeerId, mlsGroupId, Encoding.UTF8.GetBytes(sdpOrIcePayload));
+            wirePayload = "mls:" + Convert.ToBase64String(ciphertext);
+        }
+
+        broker.PostSignal(new MeshWebRtcSignalEnvelope(
+            CallId: callId,
+            FromPeerId: fromPeerId,
+            ToPeerId: toPeerId,
+            Kind: kind,
+            Payload: wirePayload,
+            SentAtUnixMs: _clock.GetUtcNow().ToUnixTimeMilliseconds()));
+    }
+
+    public MeshWebRtcSignalEnvelope[] DrainDecryptedSignals(
+        string callId,
+        string mlsGroupId,
+        string recipientPeerId)
+    {
+        var raw = broker.DrainSignals(callId, recipientPeerId);
+        if (mls is null || raw.Length == 0)
+        {
+            return raw;
+        }
+
+        var result = new MeshWebRtcSignalEnvelope[raw.Length];
+        for (var i = 0; i < raw.Length; i++)
+        {
+            var env = raw[i];
+            if (env.Payload.StartsWith("mls:", StringComparison.Ordinal))
+            {
+                var ctBytes = Convert.FromBase64String(env.Payload["mls:".Length..]);
+                var ptBytes = mls.DecryptMessage(recipientPeerId, mlsGroupId, ctBytes);
+                result[i] = env with { Payload = Encoding.UTF8.GetString(ptBytes) };
+            }
+            else
+            {
+                result[i] = env;
+            }
+        }
+
+        return result;
+    }
+}
+}
 
 // Source: Infrastructure/CallTransportResolver.cs
 namespace IntoChat.Software.Calls.Infrastructure
