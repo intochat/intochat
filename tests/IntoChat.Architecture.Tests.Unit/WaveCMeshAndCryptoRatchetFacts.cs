@@ -114,4 +114,21 @@ public sealed class WaveCMeshAndCryptoRatchetFacts
         var downloaderSrc = File.ReadAllText(Path.Combine(RepoRoot, "software", "intochat", "assistant", "Internal", "Provisioning", "ResumableCasDownloader.cs"));
         Assert.Contains("IPeerModelBlobSource", downloaderSrc, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Stage12_CallsProvidesP2pWebRtcAndMlsSFrameWithoutPeerProjectReference()
+    {
+        var callsDir = Path.Combine(RepoRoot, "software", "intochat", "calls");
+        var callsCsproj = File.ReadAllText(Path.Combine(callsDir, "IntoChat.Software.Calls.csproj"));
+        Assert.DoesNotContain("IntoChat.Software.Mesh", callsCsproj, StringComparison.Ordinal);
+
+        var transportsSrc = File.ReadAllText(Path.Combine(callsDir, "Internal", "CallsTransports.cs"));
+        Assert.Contains("class P2pWebRtcCallTransport", transportsSrc, StringComparison.Ordinal);
+        Assert.Contains("class MlsSFrameKeyProvider", transportsSrc, StringComparison.Ordinal);
+
+        var telemetrySrc = File.ReadAllText(Path.Combine(RepoRoot, "sdk", "IntoChat", "Telemetry", "IntoChatTelemetry.cs"));
+        Assert.Contains("intochat.calls.transport_mode", telemetrySrc, StringComparison.Ordinal);
+        Assert.Contains("intochat.calls.sframe_key_rotations", telemetrySrc, StringComparison.Ordinal);
+        Assert.Contains("intochat.mesh.devices_paired", telemetrySrc, StringComparison.Ordinal);
+    }
 }

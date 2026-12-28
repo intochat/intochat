@@ -111,6 +111,12 @@ public static class IntoChatTelemetry
 
     public static readonly Counter<long> CallsTranscriptSegments = Meter.CreateCounter<long>("intochat.calls.transcript_segments");
 
+    public static readonly Counter<long> CallsTransportMode = Meter.CreateCounter<long>("intochat.calls.transport_mode");
+
+    public static readonly Counter<long> CallsSFrameKeyRotations = Meter.CreateCounter<long>("intochat.calls.sframe_key_rotations");
+
+    public static readonly Counter<long> MeshDevicesPaired = Meter.CreateCounter<long>("intochat.mesh.devices_paired");
+
     public static readonly Counter<long> BrowserTabsOpened = Meter.CreateCounter<long>("intochat.browser.tabs_opened");
 
     public static readonly Counter<long> GallerySmartSearches = Meter.CreateCounter<long>("intochat.gallery.smart_searches");

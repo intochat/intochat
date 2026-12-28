@@ -44,4 +44,7 @@
     <PackageReference Include="NLayer" />
     <PackageReference Include="OpenAI" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+  </ItemGroup>
 </Project>

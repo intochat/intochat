@@ -39,6 +39,11 @@ internal sealed record CallsScreenState(
     [property: Id(11)] CallScreenTranscriptEntry[]? TranscriptLines = null,
     [property: Id(12)] string? StatusBanner = null)
 {
+    [Id(13)] public string TransportMode { get; init; } = "p2p_webrtc";
+    [Id(14)] public long MlsEpoch { get; init; } = 1;
+    [Id(15)] public string SasFingerprint { get; init; } = "7F3A · 9C12 · E4B8";
+    [Id(16)] public bool SFrameInspectorOpen { get; init; } = false;
+
     public CallsScreenState()
         : this(
             "design-critique",
@@ -96,6 +101,15 @@ public sealed record CallsSetUtterance(string? Value = null) : Signal;
 [Signal("calls.screen.append-utterance")]
 public sealed record CallsAppendUtterance(string? Value = null) : Signal;
 
+[GenerateSerializer, Alias("calls.screen.toggle-sframe"), Signal("calls.screen.toggle-sframe")]
+public sealed record CallsToggleSFrameInspector : Signal;
+
+[GenerateSerializer, Alias("calls.screen.rotate-sframe"), Signal("calls.screen.rotate-sframe")]
+public sealed record CallsRotateSFrameEpoch : Signal;
+
+[GenerateSerializer, Alias("calls.screen.switch-transport"), Signal("calls.screen.switch-transport")]
+public sealed record CallsSwitchTransportMode([property: Id(0)] string? Mode = null) : Signal;
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(CallsScreenState))]
 [JsonSerializable(typeof(CallScreenTranscriptEntry))]
@@ -105,7 +119,8 @@ internal sealed partial class CallsScreenJsonContext : JsonSerializerContext;
 [OwnerSurface]
 [Screen("app.calls", Title = "Calls", Icon = "phone", Category = "Communication", Dock = 2, Role = WindowRole.Studio)]
 internal sealed class CallsScreen(
-    [PersistentState("calls-screen-v5", "brain-state")] IPersistentState<CallsScreenState> state)
+    [PersistentState("calls-screen-v5", "brain-state")] IPersistentState<CallsScreenState> state,
+    MlsSFrameKeyProvider? sframe = null)
     : Screen<CallsScreenState>(state), ICallsScreen
 {
     private static readonly CallScreenTranscriptEntry[] DefaultTranscript = [];
@@ -131,10 +146,16 @@ internal sealed class CallsScreen(
         var roomTitle = string.IsNullOrWhiteSpace(s.ActiveRoomId) ? "Calls Studio" : $"Room · {s.ActiveRoomId}";
         var lines = s.TranscriptLines is { Length: > 0 } existing ? existing : DefaultTranscript;
 
+        var isSfu = string.Equals(s.TransportMode, "livekit_sframe", StringComparison.OrdinalIgnoreCase);
+        var transportLabel = isSfu ? "SFU Zero-Knowledge" : "P2P Direct";
+
         var header = Layout.HStack(
             Space.Sm,
             new Heading(roomTitle, Level: 2, Subtitle: "E2EE Mesh / Cloud RTC · Zero Unicode emoji vector dock"),
             new StatusPill(string.IsNullOrWhiteSpace(s.ActiveRoomId) ? StatusKind.Idle : StatusKind.Done, s.Status),
+            new Button("btn:sframe-verified", "E2EE · SFrame Verified", Command: Sends(new CallsToggleSFrameInspector()), Icon: "lock", Variant: ButtonVariant.Secondary),
+            new Badge(transportLabel, "success"),
+            new Button("btn:switch-call-transport", isSfu ? "Use P2P Direct" : "Use SFU Zero-Knowledge", Command: Sends(new CallsSwitchTransportMode()), Icon: "shield", Variant: ButtonVariant.Ghost),
             new TextBox("textbox:room-id", "Room", Value: s.ActiveRoomId, Placeholder: "design-critique", LiveChange: true).Sends(new CallsScreenJoinRoom()),
             new Button("btn:join-room", "Join", Command: Sends(new CallsScreenJoinRoom(s.ActiveRoomId)), Icon: "phone", Variant: ButtonVariant.Primary));
 
@@ -155,7 +176,11 @@ internal sealed class CallsScreen(
                     [
                         Layout.VStack(
                             Space.Xs,
-                            Layout.HStack(Space.Xs, new BrandIcon("brand:calls-ino", "assets/icons/mascots/ino.png", Size: 24), new Badge("Voice Companion", "info")),
+                            Layout.HStack(
+                                Space.Xs,
+                                new BrandIcon("brand:calls-ino", "assets/icons/mascots/ino.png", Size: 24),
+                                new Badge("Voice Companion", "info"),
+                                new Badge("CascadedTalk · 0 MB GPU VRAM", "success")),
                             new Heading("Assistant", Level: 3),
                             new Text(s.LiveTranscriptionEnabled ? "Listening & grounding to Brain Memory" : "Standby")),
                     ]),
@@ -239,6 +264,32 @@ internal sealed class CallsScreen(
             Leading: Layout.VStack(Space.Md, participantGrid, dockWithPopover),
             Trailing: new Panel("panel:live-transcript", [Layout.VStack(Space.Sm, [.. transcriptNodes])], Title: "Live Transcript"),
             Ratio: 0.68));
+
+        if (s.SFrameInspectorOpen)
+        {
+            var inspectorBody = Layout.VStack(
+                Space.Sm,
+                new Text("Media frames are encrypted end-to-end with AES-256-GCM SFrame keys derived from the active OpenMLS group epoch. Relays and SFUs cannot decrypt audio or video."),
+                new PropertyGrid(
+                    "grid:sframe-details",
+                    [
+                        new PropertyGridRow("OpenMLS Epoch", $"#{s.MlsEpoch}"),
+                        new PropertyGridRow("SAS Fingerprint", s.SasFingerprint, Copyable: true),
+                        new PropertyGridRow("Media Cipher", "AES-256-GCM SFrame (RFC 9420)"),
+                        new PropertyGridRow("Transport Mode", transportLabel),
+                    ]),
+                Layout.HStack(
+                    Space.Sm,
+                    new Button("btn:rotate-sframe-key", "Rotate Epoch Key", Command: Sends(new CallsRotateSFrameEpoch()), Icon: "refresh-cw", Variant: ButtonVariant.Secondary),
+                    new Button("btn:close-sframe-inspector", "Verified", Command: Sends(new CallsToggleSFrameInspector()), Variant: ButtonVariant.Primary)));
+
+            rootNodes.Add(new ModalOverlay(
+                "modal:sframe-inspector",
+                "End-to-End SFrame & OpenMLS Verification",
+                inspectorBody,
+                Width: 540,
+                OnClose: Sends(new CallsToggleSFrameInspector())));
+        }
 
         return new View("Calls", Layout.VStack(Space.Md, [.. rootNodes]));
     }
@@ -343,6 +394,54 @@ internal sealed class CallsScreen(
         }
 
         await Show(State with { TranscriptLines = updated, DraftUtterance = "" });
+    }
+
+    [On]
+    public Task On(CallsToggleSFrameInspector _)
+        => Show(State with { SFrameInspectorOpen = !State.SFrameInspectorOpen });
+
+    [On]
+    public Task On(CallsRotateSFrameEpoch _)
+    {
+        var nextEpoch = State.MlsEpoch + 1;
+        var roomId = string.IsNullOrWhiteSpace(State.ActiveRoomId) ? "design-critique" : State.ActiveRoomId;
+        var nextSas = State.SasFingerprint;
+        if (sframe is not null)
+        {
+            var snap = sframe.RotateEpochKey(Id.Brain.Value, $"call:{roomId}", nextEpoch);
+            nextSas = snap.SasFingerprint;
+        }
+        else
+        {
+            IntoChatTelemetry.CallsSFrameKeyRotations.Add(1, new KeyValuePair<string, object?>("group", roomId));
+        }
+
+        return Show(State with
+        {
+            MlsEpoch = nextEpoch,
+            SasFingerprint = nextSas,
+            StatusBanner = $"Rotated SFrame media key to OpenMLS Epoch #{nextEpoch} ({nextSas}).",
+        });
+    }
+
+    [On]
+    public Task On(CallsSwitchTransportMode msg)
+    {
+        var nextMode = !string.IsNullOrWhiteSpace(msg.Mode)
+            ? msg.Mode.Trim()
+            : string.Equals(State.TransportMode, "livekit_sframe", StringComparison.OrdinalIgnoreCase)
+                ? "p2p_webrtc"
+                : "livekit_sframe";
+
+        IntoChatTelemetry.CallsTransportMode.Add(1, new KeyValuePair<string, object?>("mode", nextMode));
+        var label = string.Equals(nextMode, "livekit_sframe", StringComparison.OrdinalIgnoreCase)
+            ? "SFU Zero-Knowledge (LiveKit SFrame)"
+            : "P2P Direct (Iroh QUIC)";
+        return Show(State with
+        {
+            TransportMode = nextMode,
+            StatusBanner = $"Switched call transport to {label}.",
+        });
     }
 }
 

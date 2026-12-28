@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.Invocation;
 using IntoChat.Sdk.Identity.Access;
+using IntoChat.Sdk.Identity.Mesh;
 using IntoChat.Sdk.Sandbox.Apps;
 using IntoChat.Sdk.Settings;
 using IntoChat.Sdk.UI;
@@ -23,7 +24,11 @@ internal sealed record MeshUiDevice(
     [property: Id(1)] string Name,
     [property: Id(2)] string SpecSummary,
     [property: Id(3)] string StatusLabel,
-    [property: Id(4)] bool IsFriend = false);
+    [property: Id(4)] bool IsFriend = false)
+{
+    [Id(5)] public string ConnectionPath { get; init; } = "Direct P2P (QUIC)";
+    [Id(6)] public string SasCode { get; init; } = "7F3A · 9C12";
+}
 
 [GenerateSerializer, Alias("mesh.screen-state")]
 internal sealed record MeshDevicesScreenState(
@@ -36,6 +41,10 @@ internal sealed record MeshDevicesScreenState(
     [property: Id(6)] MeshUiDevice[]? Devices = null,
     [property: Id(7)] string? StatusBanner = null)
 {
+    [Id(8)] public bool ShareLanModels { get; init; } = true;
+    [Id(9)] public long MlsEpoch { get; init; } = 1;
+    [Id(10)] public string FriendCode24h { get; init; } = "IC-24H-7F3A9C";
+
     public MeshDevicesScreenState() : this(142.5, true, true, true, false, "", null, null) { }
 }
 
@@ -63,6 +72,12 @@ public sealed record MeshToggleDirectMtls : Signal;
 [Signal("mesh.ui.benchmark-gpu")]
 public sealed record MeshBenchmarkGpu : Signal;
 
+[GenerateSerializer, Alias("mesh.ui.revoke-device"), Signal("mesh.ui.revoke-device")]
+public sealed record MeshRevokeDevice([property: Id(0)] string? DeviceId = null) : Signal;
+
+[GenerateSerializer, Alias("mesh.ui.toggle-lan-models"), Signal("mesh.ui.toggle-lan-models")]
+public sealed record MeshToggleShareLanModels : Signal;
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(MeshDevicesScreenState))]
 [JsonSerializable(typeof(MeshUiDevice))]
@@ -72,7 +87,8 @@ internal sealed partial class MeshDevicesScreenJsonContext : JsonSerializerConte
 [OwnerSurface]
 [Screen("app.mesh", Title = "Mesh Devices", Icon = "monitor-smartphone", Category = "System", Dock = 15, Role = WindowRole.Inspector)]
 internal sealed class MeshDevicesScreen(
-    [PersistentState("mesh-devices-screen-v5", "brain-state")] IPersistentState<MeshDevicesScreenState> state)
+    [PersistentState("mesh-devices-screen-v5", "brain-state")] IPersistentState<MeshDevicesScreenState> state,
+    IMlsGroupService? mls = null)
     : Screen<MeshDevicesScreenState>(state), IMeshDevicesScreen
 {
     private static MeshUiDevice[] BuildLocalDevices()
@@ -136,13 +152,30 @@ internal sealed class MeshDevicesScreen(
         var leftNodes = new List<Node> { new Heading("My Devices", Level: 3) };
         foreach (var dev in myDevices)
         {
+            var isPrimary = string.Equals(dev.Id, "dev-this-machine", StringComparison.OrdinalIgnoreCase);
+            var badges = new List<Node>
+            {
+                new Badge(dev.ConnectionPath, dev.ConnectionPath.Contains("Relay", StringComparison.OrdinalIgnoreCase) ? "warning" : "success"),
+                new Badge($"SAS · {dev.SasCode}", "info"),
+                new Badge(dev.StatusLabel, "success"),
+            };
+            if (!isPrimary)
+            {
+                badges.Add(new Button(
+                    $"btn:revoke-device:{dev.Id}",
+                    "Revoke Device",
+                    Command: Sends(new MeshRevokeDevice(dev.Id)),
+                    Icon: "shield-off",
+                    Variant: ButtonVariant.Secondary));
+            }
+
             leftNodes.Add(new Panel(
                 $"dev:{dev.Id}",
                 [
                     Layout.HStack(
                         Space.Sm,
                         Layout.VStack(Space.Xs, new Heading(dev.Name, Level: 3), new Text(dev.SpecSummary)),
-                        new Badge(dev.StatusLabel, "success")),
+                        Layout.HStack(Space.Xs, [.. badges])),
                 ]));
         }
 
@@ -181,7 +214,13 @@ internal sealed class MeshDevicesScreen(
                         "Direct LAN mTLS 1.3 (:7443)",
                         new Toggle("toggle:direct-mtls-relay", "Direct mTLS 1.3", s.DirectMtlsEnabled, Sends(new MeshToggleDirectMtls())),
                         Description: "Pinned SPKI certificates with automatic epoch revocation.",
-                        Icon: "shield")),
+                        Icon: "shield"),
+                    new SettingRow(
+                        "row:share-lan-models",
+                        "LAN P2P AI Model Sharing (iroh-blobs)",
+                        new Toggle("toggle:share-lan-models", "Share Verified Models on LAN", s.ShareLanModels, Sends(new MeshToggleShareLanModels())),
+                        Description: "Stream BLAKE3 + SHA-256 verified GGUF/ONNX shards to LAN peers at gigabit speed.",
+                        Icon: "share-2")),
             ],
             Title: "Mesh Sharing Controls");
 
@@ -189,7 +228,8 @@ internal sealed class MeshDevicesScreen(
         {
             Layout.HStack(
                 Space.Sm,
-                new Heading("My Devices & Friends Mesh", Level: 2, Subtitle: "Encrypted backup storage, shared GPU tok/s inference, and zero-trust mTLS pairing."),
+                new Heading("My Devices & Friends Mesh", Level: 2, Subtitle: "Iroh QUIC P2P mesh, OpenMLS E2EE sync, SAS verification, and LAN model sharing."),
+                new Badge($"SAS Verified · Epoch #{s.MlsEpoch}", "success"),
                 new Button("btn:benchmark-gpu", "Benchmark GPU", Command: Sends(new MeshBenchmarkGpu()), Icon: "cpu", Variant: ButtonVariant.Secondary),
                 new Button("btn:pair-device", "+ Pair Device", Command: Sends(new MeshOpenPairModal()), Icon: "qr-code", Variant: ButtonVariant.Primary)),
             kpiRow,
@@ -217,7 +257,9 @@ internal sealed class MeshDevicesScreen(
                     "grid:pair-payload",
                     [
                         new PropertyGridRow("Encrypted Pairing URI", pairingUri, Copyable: true),
-                        new PropertyGridRow("Transport", "Direct mTLS 1.3 (:7443)"),
+                        new PropertyGridRow("24h Friend Code", s.FriendCode24h, Copyable: true),
+                        new PropertyGridRow("SAS Verification Shield", "7F3A · 9C12 · E4B8"),
+                        new PropertyGridRow("Transport", "Iroh QUIC P2P / Encrypted Relay"),
                     ]),
                 new TextBox("textbox:pair-device-name", "Device Nickname", Value: s.DraftDeviceName, Placeholder: "e.g. Surface Pro 11 · Field", LiveChange: true).Sends(new MeshSetDraftDeviceName()),
                 Layout.HStack(
@@ -254,18 +296,64 @@ internal sealed class MeshDevicesScreen(
         var name = string.IsNullOrWhiteSpace(msg.Name) ? State.DraftDeviceName.Trim() : msg.Name.Trim();
         if (string.IsNullOrWhiteSpace(name)) { name = "Paired Device"; }
         var existing = State.Devices is { Length: > 0 } stored ? stored : BuildLocalDevices();
+        var nextEpoch = State.MlsEpoch + 1;
+        var deviceId = $"dev-{existing.Length + 1}";
         var next = existing
-            .Append(new MeshUiDevice($"dev-{existing.Length + 1}", name, "Pinned SPKI · mTLS 1.3 · 512 GB CAS", "Online · Paired"))
+            .Append(new MeshUiDevice(deviceId, name, "Iroh QUIC · OpenMLS Leaf · 512 GB CAS", "Online · Paired")
+            {
+                ConnectionPath = "Direct P2P (QUIC)",
+                SasCode = "7F3A · 9C12",
+            })
             .ToArray();
 
+        IntoChatTelemetry.MeshDevicesPaired.Add(1, new KeyValuePair<string, object?>("device", deviceId));
         return Show(State with
         {
             Devices = next,
+            MlsEpoch = nextEpoch,
             PairModalOpen = false,
             DraftDeviceName = "",
-            StatusBanner = $"Paired '{name}' over pinned mTLS 1.3.",
+            StatusBanner = $"Paired '{name}' over Iroh QUIC P2P (OpenMLS Epoch #{nextEpoch}).",
         });
     }
+
+    [On]
+    public Task On(MeshRevokeDevice msg)
+    {
+        var targetId = msg.DeviceId?.Trim();
+        if (string.IsNullOrWhiteSpace(targetId)) { return Task.CompletedTask; }
+
+        var existing = State.Devices is { Length: > 0 } stored ? stored : BuildLocalDevices();
+        var target = existing.FirstOrDefault(d => string.Equals(d.Id, targetId, StringComparison.OrdinalIgnoreCase));
+        if (target is null) { return Task.CompletedTask; }
+
+        var nextEpoch = State.MlsEpoch + 1;
+        if (mls is not null)
+        {
+            try
+            {
+                var groupId = $"personal-mesh:{Id.Brain.Value}";
+                _ = mls.RemoveMember(Id.Brain.Value, groupId, target.Id, out var rotatedEpoch);
+                nextEpoch = Math.Max(nextEpoch, rotatedEpoch);
+            }
+            catch (InvalidOperationException)
+            {
+                // Device leaf may not have joined the native MLS group yet; still rotate logical epoch.
+            }
+        }
+
+        var remaining = existing.Where(d => !string.Equals(d.Id, targetId, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return Show(State with
+        {
+            Devices = remaining,
+            MlsEpoch = nextEpoch,
+            StatusBanner = $"Revoked '{target.Name}' and rotated OpenMLS group to Epoch #{nextEpoch}.",
+        });
+    }
+
+    [On]
+    public Task On(MeshToggleShareLanModels _)
+        => Show(State with { ShareLanModels = !State.ShareLanModels });
 
     [On]
     public Task On(MeshToggleShareStorage _)

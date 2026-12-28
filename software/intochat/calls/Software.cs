@@ -62,9 +62,11 @@ public sealed class CallsSoftware : ISoftware
         services.TryAddSingleton<IVoiceClients, SdkVoiceClients>();
         services.TryAddSingleton<IntoChat.Software.Calls.Domain.CallAuthority>();
         services.TryAddSingleton<MeshDirectCallSignalBroker>();
+        services.TryAddSingleton<MlsSFrameKeyProvider>();
+        services.TryAddSingleton<P2pWebRtcCallTransport>();
         services.TryAddSingleton<IMediaRoomPort, LiveKitMediaRoomAdapter>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICallTransport, CloudRtcCallTransport>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICallTransport, MeshCallTransport>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICallTransport, P2pWebRtcCallTransport>());
         services.TryAddSingleton<CallTransportResolver>();
         services.TryAddSingleton<ICallTransportResolver>(static sp => sp.GetRequiredService<CallTransportResolver>());
         services.TryAddSingleton<ICallTransport>(static sp => sp.GetRequiredService<CallTransportResolver>());
