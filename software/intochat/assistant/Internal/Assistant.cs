@@ -1,9 +1,7 @@
-using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.Runtime.CompilerServices;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.Orleans;
@@ -54,7 +52,7 @@ internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
                 history ?? [],
                 sink,
                 onReplyStarted: runId => _activeRunId = runId,
-                getModels: () => Get<IAiModels>(this.PeerId<IAiModels>(IAiModels.DefaultKey)),
+                getModels: () => Get<IModelRegistry>(this.PeerId<IModelRegistry>(IModelRegistry.DefaultKey)),
                 ct: linked.Token);
         }
         finally
@@ -81,7 +79,7 @@ internal sealed class Assistant(TurnPipeline pipeline) : Neuron, IAiAsk
     public Task<AiAskResult> AskAsync(
         string systemPrompt,
         string userPrompt,
-        ModelRole role = ModelRole.Chat,
+        ModelRole role = ModelRole.Medium,
         ModelId? explicitModel = null,
         string[]? toolSources = null,
         CancellationToken ct = default)

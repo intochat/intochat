@@ -290,7 +290,7 @@ internal sealed class SettingsScreen(
                 _ = await vault.Remove($"provider.{providerId}.api_key", CancellationToken.None);
                 try
                 {
-                    await ResolveContract<IAiModels>(new NeuronId(Id.Brain, IAiModels.TypeName, IAiModels.DefaultKey))
+                    await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
                         .SetProviderConfiguredAsync(providerId, false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }

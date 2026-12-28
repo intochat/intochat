@@ -21,9 +21,6 @@ public sealed class ModelIdJsonConverter : JsonConverter<ModelId>
 [JsonConverter(typeof(JsonStringEnumConverter<Where>))]
 public enum Where { Device, Server, Cloud }
 
-[JsonConverter(typeof(JsonStringEnumConverter<Tier>))]
-public enum Tier { Fast, Balanced, Deep }
-
 [GenerateSerializer, Alias("ai.model-price")]
 public sealed record ModelPrice(
     [property: Id(0)] decimal InputPerMTok,
@@ -38,8 +35,8 @@ public sealed record ModelCard(
     [property: Id(2)] string Family,
     [property: Id(3)] string Name,
     [property: Id(4)] Where Where,
-    [property: Id(5)] Abilities Can,
-    [property: Id(6)] Tier Tier,
+    [property: Id(5)] ModelAbilities Can,
+    [property: Id(6)] ModelRole DefaultRole,
     [property: Id(7)] ModelPrice? Price = null,
     [property: Id(8)] long? Bytes = null,
     [property: Id(9)] int? ContextWindowTokens = null);

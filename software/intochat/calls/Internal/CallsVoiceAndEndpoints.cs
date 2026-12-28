@@ -13,7 +13,6 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.Software.Calls.Infrastructure.Voice
 {
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 
@@ -470,7 +469,6 @@ namespace IntoChat.Software.Calls.Infrastructure.Voice
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 
 internal readonly record struct ChatThreadHandle(INeuronProxies? Proxies, NeuronId Id)
@@ -1935,7 +1933,6 @@ internal static partial class VoiceSettings
 // Source: Presentation/CallActivityNotifier.cs
 namespace IntoChat.Software.Calls.Presentation
 {
-using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 using IntoChat.Sdk.Settings;
 using IntoChat.Software.Calls.Infrastructure.Voice;
 using IntoChat.Access;
@@ -2005,7 +2002,7 @@ internal static class CallActivityNotifier
         try
         {
             var settings = await brains.Get<IUserSettings>(new NeuronId(brainId, "os.settings", "settings")).Read().ConfigureAwait(false);
-            var model = settings.RoleOf(ModelRole.Chat)?.Value;
+            var model = settings.RoleOf(ModelRole.Medium)?.Value;
             var rawVoice = settings.Variables?.FirstOrDefault(static v => string.Equals(v.Key, "ai.voice.persona", StringComparison.Ordinal))?.Value;
             var voice = VoiceSettings.NormalizeVoicePersona(rawVoice);
             return (string.IsNullOrWhiteSpace(model) ? null : model.Trim(), voice);
@@ -2390,7 +2387,6 @@ internal sealed record StartCallRequest(
 namespace IntoChat.Software.Calls.Presentation
 {
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 

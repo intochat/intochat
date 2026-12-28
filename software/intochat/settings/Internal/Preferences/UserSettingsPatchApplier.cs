@@ -1,7 +1,6 @@
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Settings;
-using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 
 namespace IntoChat.Software.Settings.Internal.Preferences;
 
@@ -42,9 +41,9 @@ internal static class UserSettingsPatchApplier
         if (string.IsNullOrWhiteSpace(requestedDefaultModel) || currentRoles is not { Length: > 0 }) { return currentRoles; }
         var normalized = KnownModels.Find(nextDefaultModel)?.Id ?? new ModelId(nextDefaultModel);
         var list = currentRoles.ToList();
-        var chatIndex = list.FindIndex(entry => entry.Role == ModelRole.Chat);
+        var chatIndex = list.FindIndex(entry => entry.Role == ModelRole.Medium);
         if (chatIndex < 0) { return currentRoles; }
-        list[chatIndex] = new RoleChoice(ModelRole.Chat, normalized);
+        list[chatIndex] = new RoleChoice(ModelRole.Medium, normalized);
         return [.. list];
     }
 

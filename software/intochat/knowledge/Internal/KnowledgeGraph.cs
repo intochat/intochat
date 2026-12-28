@@ -1,7 +1,6 @@
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Resonance;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Models;
 using Orleans.Runtime;
 

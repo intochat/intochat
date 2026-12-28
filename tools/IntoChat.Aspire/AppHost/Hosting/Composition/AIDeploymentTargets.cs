@@ -1,4 +1,3 @@
-using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Models;
 
@@ -145,14 +144,18 @@ public sealed class RoleBindings
 
     internal IReadOnlyDictionary<ModelRole, ModelCard> Bindings => _bindings;
 
-    public RoleBindings Chat(ModelCard card) => Bind(ModelRole.Chat, card);
-    public RoleBindings Think(ModelCard card) => Bind(ModelRole.Think, card);
-    public RoleBindings Fast(ModelCard card) => Bind(ModelRole.Fast, card);
+    public RoleBindings Light(ModelCard card) => Bind(ModelRole.Light, card);
+    public RoleBindings Medium(ModelCard card) => Bind(ModelRole.Medium, card);
+    public RoleBindings Hard(ModelCard card) => Bind(ModelRole.Hard, card);
+    public RoleBindings Vision(ModelCard card) => Bind(ModelRole.Vision, card);
+    public RoleBindings Chat(ModelCard card) => Bind(ModelRole.Medium, card);
+    public RoleBindings Think(ModelCard card) => Bind(ModelRole.Hard, card);
+    public RoleBindings Fast(ModelCard card) => Bind(ModelRole.Light, card);
     public RoleBindings Hear(ModelCard card) => Bind(ModelRole.Hear, card);
     public RoleBindings Speak(ModelCard card) => Bind(ModelRole.Speak, card);
     public RoleBindings Talk(ModelCard card) => Bind(ModelRole.Talk, card);
     public RoleBindings Embed(ModelCard card) => Bind(ModelRole.Embed, card);
-    public RoleBindings Image(ModelCard card) => Bind(ModelRole.Image, card);
+    public RoleBindings Image(ModelCard card) => Bind(ModelRole.Vision, card);
 
     public RoleBindings Bind(ModelRole role, ModelCard card)
     {

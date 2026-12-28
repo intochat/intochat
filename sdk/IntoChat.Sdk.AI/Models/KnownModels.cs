@@ -1,6 +1,3 @@
-using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
-using IntoChat.Sdk.AI.Knowledge;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 
@@ -10,56 +7,56 @@ public static class KnownModels
 {
     private static readonly ModelPrice FreePrice = new(0m, 0m, 0m, 0m);
 
-    public static readonly ModelCard CloudProDefault = new(new("intochat-cloud-pro"), AiProvider.Host, "IntoChat Cloud Pro", "IntoChat Cloud Pro", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Vision | Abilities.Reasoning, Tier.Balanced);
-    public static readonly ModelCard DeepSeekV41Flash = new(new("deepseek/deepseek-v4.1-flash"), AiProvider.OpenRouter, "DeepSeek V4", "DeepSeek V4.1 Flash", Where.Cloud, Abilities.Text | Abilities.Tools, Tier.Balanced);
-    public static readonly ModelCard Gemma412B = new(new("gemma4:12b"), AiProvider.Ollama, "Gemma 4", "Gemma 4 12B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision, Tier.Deep, FreePrice, 8_100_000_000L, 131_072);
-    public static readonly ModelCard Gemma4 = new(new("gemma4:e2b"), AiProvider.Ollama, "Gemma 4", "Gemma 4 E2B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision, Tier.Fast, FreePrice, 5_200_000_000L);
-    public static readonly ModelCard Qwen35 = new(new("qwen3.5:4b"), AiProvider.Ollama, "Qwen 3.5", "Qwen 3.5 4B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision, Tier.Fast, FreePrice, 3_400_000_000L);
-    public static readonly ModelCard Qwen38B = new(new("qwen3:8b"), AiProvider.Ollama, "Qwen 3", "Qwen 3 8B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Balanced, FreePrice, 5_200_000_000L, 32_768);
-    public static readonly ModelCard Qwen314B = new(new("qwen3:14b"), AiProvider.Ollama, "Qwen 3", "Qwen 3 14B", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep, FreePrice, 9_000_000_000L, 32_768);
-    public static readonly ModelCard Qwen25Coder14B = new(new("qwen2.5-coder:14b"), AiProvider.Ollama, "Qwen 2.5 Coder", "Qwen 2.5 Coder 14B", Where.Device, Abilities.Text | Abilities.Tools, Tier.Deep, FreePrice, 9_000_000_000L, 32_768);
-    public static readonly ModelCard Qwen3Abliterated14B = new(new("huihui_ai/qwen3-abliterated:14b"), AiProvider.Ollama, "Qwen 3 Abliterated", "Qwen 3 14B Abliterated (Ollama, Native Tools + Reasoning)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep, FreePrice, 9_001_748_832L, 32_768);
-    public static readonly ModelCard TextEmbedding3Small = new(new("text-embedding-3-small"), AiProvider.OpenAI, "Text Embedding 3", "Text Embedding 3 Small", Where.Cloud, Abilities.Embed, Tier.Fast, new(0.02m, 0m, 0.02m, 0m));
-    public static readonly ModelCard EmbeddingGemma = new(new("embeddinggemma"), AiProvider.Ollama, "EmbeddingGemma", "EmbeddingGemma", Where.Device, Abilities.Embed, Tier.Fast, FreePrice, 622_000_000L);
-    public static readonly ModelCard Gpt4oMiniTranscribe = new(new("gpt-4o-mini-transcribe"), AiProvider.OpenAI, "GPT-4o Transcribe", "GPT-4o Mini Transcribe", Where.Cloud, Abilities.Hear, Tier.Fast);
-    public static readonly ModelCard Gpt4oTranscribe = new(new("gpt-4o-transcribe"), AiProvider.OpenAI, "GPT-4o Transcribe", "GPT-4o Transcribe", Where.Cloud, Abilities.Hear, Tier.Balanced);
-    public static readonly ModelCard WhisperLargeV3Turbo = new(new("whisper-large-v3-turbo"), AiProvider.FoundryLocal, "Whisper", "Whisper Large V3 Turbo", Where.Device, Abilities.Hear, Tier.Deep);
-    public static readonly ModelCard WhisperSmall = new(new("whisper-small"), AiProvider.FoundryLocal, "Whisper", "Whisper Small", Where.Device, Abilities.Hear, Tier.Balanced);
-    public static readonly ModelCard WhisperTiny = new(new("whisper-tiny"), AiProvider.FoundryLocal, "Whisper", "Whisper Tiny", Where.Device, Abilities.Hear, Tier.Fast);
-    public static readonly ModelCard Kokoro82M = new(new("kokoro-82m"), AiProvider.SherpaOnnx, "Kokoro", "Kokoro 82M", Where.Device, Abilities.Speak, Tier.Fast, FreePrice, 352_199_577L);
-    public static readonly ModelCard Supertonic3 = new(new("supertonic-3"), AiProvider.SherpaOnnx, "Supertonic 3", "Supertonic 3 Multilingual (31 Languages)", Where.Device, Abilities.Speak, Tier.Balanced, FreePrice, 131_087_419L);
-    public static readonly ModelCard Gpt4oMiniTts = new(new("gpt-4o-mini-tts"), AiProvider.OpenAI, "GPT-4o TTS", "GPT-4o Mini TTS", Where.Cloud, Abilities.Speak, Tier.Fast, new(0.6m, 12.0m, 0.6m, 0m));
-    public static readonly ModelCard Jev = new(new("jev-latest"), AiProvider.TypeSafe, "Jev", "Jev", Where.Cloud, Abilities.Text, Tier.Fast);
-    public static readonly ModelCard LocalJev = new(new("llama3.1"), AiProvider.Ollama, "Llama 3.1", "Local Jev (Llama 3.1)", Where.Device, Abilities.Text, Tier.Fast);
-    public static readonly ModelCard Qwen435BA3BUncensored = new(new("qwen4-35b-a3b-uncensored"), AiProvider.LlamaCpp, "Qwen 4 Uncensored", "Qwen 4 35B-A3B Uncensored (AtomicChat GGUF)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision | Abilities.Reasoning, Tier.Deep, FreePrice, 36_329_503_168L, 32_768);
-    public static readonly ModelCard Qwen25Coder14BUncensored = new(new("qwen2.5-coder-14b-uncensored"), AiProvider.LlamaCpp, "Qwen 2.5 Coder Uncensored", "Qwen 2.5 Coder 14B Uncensored (Single-File GGUF, 100% 16GB VRAM)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep, FreePrice, 8_988_110_720L, 32_768);
-    public static readonly ModelCard MiniCpm515BA25BUncensored = new(new("minicpm5-15b-a2.5b-uncensored"), AiProvider.LlamaCpp, "MiniCPM 5 Uncensored", "MiniCPM 5 15B-A2.5B Uncensored (AtomicChat Single-File GGUF, 200+ tok/s 16GB VRAM)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep, FreePrice, 9_301_334_272L, 32_768);
-    public static readonly ModelCard Lfm317B = new(new("lfm3-1.7b"), AiProvider.LlamaCpp, "LFM 3", "LFM 3 1.7B (LiquidAI GGUF)", Where.Device, Abilities.Text | Abilities.Tools, Tier.Fast, FreePrice, 1_050_000_000L, 32_768);
-    public static readonly ModelCard Lfm317BUncensored = new(new("lfm3-1.7b-uncensored"), AiProvider.LlamaCpp, "LFM 3 Uncensored", "LFM 3 1.7B Uncensored (AtomicChat GGUF)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Fast, FreePrice, 1_132_208_000L, 32_768);
-    public static readonly ModelCard MuseGlimmer15 = new(new("muse-glimmer-1.5"), AiProvider.LlamaCpp, "Muse Glimmer 1.5", "Muse Glimmer 1.5 30B (1M Context, Multimodal, Apache 2.0)", Where.Device, Abilities.Text | Abilities.Tools | Abilities.Vision | Abilities.Reasoning, Tier.Deep, FreePrice, 17_000_000_000L, 1_048_576);
-    public static readonly ModelCard FoundryDeepSeekV41Flash = new(new("foundry/DeepSeek-V4.1-Flash"), AiProvider.AzureFoundry, "DeepSeek V4", "DeepSeek V4.1 Flash (Azure AI Foundry)", Where.Cloud, Abilities.Text | Abilities.Tools, Tier.Balanced);
-    public static readonly ModelCard FoundryDeepSeekV32 = new(new("DeepSeek-V3.2"), AiProvider.AzureFoundry, "DeepSeek V3", "DeepSeek-V3.2 (Azure AI Foundry)", Where.Cloud, Abilities.Text | Abilities.Tools, Tier.Balanced);
-    public static readonly ModelCard FoundryDeepSeekR1 = new(new("DeepSeek-R1"), AiProvider.AzureFoundry, "DeepSeek R1", "DeepSeek-R1 (Azure AI Foundry)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep);
-    public static readonly ModelCard FoundryDeepSeekV4Pro = new(new("foundry/DeepSeek-V4-Pro"), AiProvider.AzureFoundry, "DeepSeek V4", "DeepSeek V4 Pro (Azure AI Foundry)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep);
-    public static readonly ModelCard FoundryKimiK31Pro = new(new("foundry/Kimi-K3.1-Pro"), AiProvider.AzureFoundry, "Kimi K3.1", "Kimi K3.1 Pro (Azure AI Foundry)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Vision | Abilities.Reasoning, Tier.Deep);
-    public static readonly ModelCard FoundryGpt54Mini = new(new("foundry/gpt-5.4-mini"), AiProvider.AzureFoundry, "GPT-5.4", "GPT-5.4 Mini (Azure AI Foundry)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Vision, Tier.Fast);
-    public static readonly ModelCard FoundryO4Mini = new(new("foundry/o4-mini"), AiProvider.AzureFoundry, "o4", "o4-mini (Azure AI Foundry)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Vision | Abilities.Reasoning, Tier.Deep);
-    public static readonly ModelCard FoundryGpt4oMini = new(new("foundry/gpt-4o-mini"), AiProvider.AzureFoundry, "GPT-4o", "GPT-4o Mini (Azure AI Foundry)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Vision, Tier.Fast);
-    public static readonly ModelCard FoundryGpt4oMiniTranscribe = new(new("foundry/gpt-4o-mini-transcribe"), AiProvider.AzureFoundry, "GPT-4o Transcribe", "GPT-4o Mini Transcribe (Azure AI Foundry)", Where.Cloud, Abilities.Hear, Tier.Fast);
-    public static readonly ModelCard FoundryGpt4oTranscribe = new(new("foundry/gpt-4o-transcribe"), AiProvider.AzureFoundry, "GPT-4o Transcribe", "GPT-4o Transcribe (Azure AI Foundry)", Where.Cloud, Abilities.Hear, Tier.Balanced);
-    public static readonly ModelCard FoundryGpt4oMiniTts = new(new("foundry/gpt-4o-mini-tts"), AiProvider.AzureFoundry, "GPT-4o TTS", "GPT-4o Mini TTS (Azure AI Foundry)", Where.Cloud, Abilities.Speak, Tier.Fast);
-    public static readonly ModelCard FoundryGptRealtime = new(new("foundry/gpt-realtime"), AiProvider.AzureFoundry, "GPT Realtime", "GPT Realtime (Azure AI Foundry)", Where.Cloud, Abilities.Talk, Tier.Balanced);
-    public static readonly ModelCard FoundryTextEmbedding3Small = new(new("foundry/text-embedding-3-small"), AiProvider.AzureFoundry, "Text Embedding 3", "Text Embedding 3 Small (Azure AI Foundry)", Where.Cloud, Abilities.Embed, Tier.Fast);
-    public static readonly ModelCard FoundryGptImage1 = new(new("foundry/gpt-image-1"), AiProvider.AzureFoundry, "GPT Image", "GPT Image 1 (Azure AI Foundry)", Where.Cloud, Abilities.Image, Tier.Balanced);
-    public static readonly ModelCard GeminiNeon = new(new("gemini-4-neon-low"), AiProvider.Antigravity, "Antigravity", "Gemini Neon", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep);
-    public static readonly ModelCard GeminiCarbon = new(new("gemini-4-carbon-low"), AiProvider.Antigravity, "Antigravity", "Gemini Carbon", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep);
-    public static readonly ModelCard GeminiHelium = new(new("gemini-helium-low"), AiProvider.Antigravity, "Antigravity", "Gemini Helium", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Balanced);
-    public static readonly ModelCard ClaudeCliSonnet = new(new("claude-sonnet-4-6"), AiProvider.ClaudeCli, "Claude Code CLI", "Claude Sonnet 4.6 (CLI)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Balanced);
-    public static readonly ModelCard ClaudeCliOpus = new(new("claude-opus-4-6"), AiProvider.ClaudeCli, "Claude Code CLI", "Claude Opus 4.6 (CLI)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep);
-    public static readonly ModelCard CodexCliGpt54 = new(new("gpt-5.4"), AiProvider.CodexCli, "Codex CLI", "GPT-5.4 (Codex CLI)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep);
-    public static readonly ModelCard CodexCliO4Mini = new(new("o4-mini-codex"), AiProvider.CodexCli, "Codex CLI", "o4-mini (Codex CLI)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Balanced);
-    public static readonly ModelCard GeminiCliPro = new(new("gemini-2.5-pro"), AiProvider.GeminiCli, "Gemini CLI", "Gemini 2.5 Pro (CLI)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Deep);
-    public static readonly ModelCard GeminiCliFlash = new(new("gemini-2.5-flash"), AiProvider.GeminiCli, "Gemini CLI", "Gemini 2.5 Flash (CLI)", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning, Tier.Balanced);
+    public static readonly ModelCard CloudProDefault = new(new("intochat-cloud-pro"), AiProvider.Host, "IntoChat Cloud Pro", "IntoChat Cloud Pro", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision | ModelAbilities.Reasoning, ModelRole.Medium);
+    public static readonly ModelCard DeepSeekV41Flash = new(new("deepseek/deepseek-v4.1-flash"), AiProvider.OpenRouter, "DeepSeek V4", "DeepSeek V4.1 Flash", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools, ModelRole.Medium);
+    public static readonly ModelCard Gemma412B = new(new("gemma4:12b"), AiProvider.Ollama, "Gemma 4", "Gemma 4 12B", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision, ModelRole.Hard, FreePrice, 8_100_000_000L, 131_072);
+    public static readonly ModelCard Gemma4 = new(new("gemma4:e2b"), AiProvider.Ollama, "Gemma 4", "Gemma 4 E2B", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision, ModelRole.Light, FreePrice, 5_200_000_000L);
+    public static readonly ModelCard Qwen35 = new(new("qwen3.5:4b"), AiProvider.Ollama, "Qwen 3.5", "Qwen 3.5 4B", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision, ModelRole.Light, FreePrice, 3_400_000_000L);
+    public static readonly ModelCard Qwen38B = new(new("qwen3:8b"), AiProvider.Ollama, "Qwen 3", "Qwen 3 8B", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Medium, FreePrice, 5_200_000_000L, 32_768);
+    public static readonly ModelCard Qwen314B = new(new("qwen3:14b"), AiProvider.Ollama, "Qwen 3", "Qwen 3 14B", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard, FreePrice, 9_000_000_000L, 32_768);
+    public static readonly ModelCard Qwen25Coder14B = new(new("qwen2.5-coder:14b"), AiProvider.Ollama, "Qwen 2.5 Coder", "Qwen 2.5 Coder 14B", Where.Device, ModelAbilities.Text | ModelAbilities.Tools, ModelRole.Hard, FreePrice, 9_000_000_000L, 32_768);
+    public static readonly ModelCard Qwen3Abliterated14B = new(new("huihui_ai/qwen3-abliterated:14b"), AiProvider.Ollama, "Qwen 3 Abliterated", "Qwen 3 14B Abliterated (Ollama, Native Tools + Reasoning)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard, FreePrice, 9_001_748_832L, 32_768);
+    public static readonly ModelCard TextEmbedding3Small = new(new("text-embedding-3-small"), AiProvider.OpenAI, "Text Embedding 3", "Text Embedding 3 Small", Where.Cloud, ModelAbilities.Embed, ModelRole.Embed, new(0.02m, 0m, 0.02m, 0m));
+    public static readonly ModelCard EmbeddingGemma = new(new("embeddinggemma"), AiProvider.Ollama, "EmbeddingGemma", "EmbeddingGemma", Where.Device, ModelAbilities.Embed, ModelRole.Embed, FreePrice, 622_000_000L);
+    public static readonly ModelCard Gpt4oMiniTranscribe = new(new("gpt-4o-mini-transcribe"), AiProvider.OpenAI, "GPT-4o Transcribe", "GPT-4o Mini Transcribe", Where.Cloud, ModelAbilities.Hear, ModelRole.Hear);
+    public static readonly ModelCard Gpt4oTranscribe = new(new("gpt-4o-transcribe"), AiProvider.OpenAI, "GPT-4o Transcribe", "GPT-4o Transcribe", Where.Cloud, ModelAbilities.Hear, ModelRole.Hear);
+    public static readonly ModelCard WhisperLargeV3Turbo = new(new("whisper-large-v3-turbo"), AiProvider.FoundryLocal, "Whisper", "Whisper Large V3 Turbo", Where.Device, ModelAbilities.Hear, ModelRole.Hear);
+    public static readonly ModelCard WhisperSmall = new(new("whisper-small"), AiProvider.FoundryLocal, "Whisper", "Whisper Small", Where.Device, ModelAbilities.Hear, ModelRole.Hear);
+    public static readonly ModelCard WhisperTiny = new(new("whisper-tiny"), AiProvider.FoundryLocal, "Whisper", "Whisper Tiny", Where.Device, ModelAbilities.Hear, ModelRole.Hear);
+    public static readonly ModelCard Kokoro82M = new(new("kokoro-82m"), AiProvider.SherpaOnnx, "Kokoro", "Kokoro 82M", Where.Device, ModelAbilities.Speak, ModelRole.Speak, FreePrice, 352_199_577L);
+    public static readonly ModelCard Supertonic3 = new(new("supertonic-3"), AiProvider.SherpaOnnx, "Supertonic 3", "Supertonic 3 Multilingual (31 Languages)", Where.Device, ModelAbilities.Speak, ModelRole.Speak, FreePrice, 131_087_419L);
+    public static readonly ModelCard Gpt4oMiniTts = new(new("gpt-4o-mini-tts"), AiProvider.OpenAI, "GPT-4o TTS", "GPT-4o Mini TTS", Where.Cloud, ModelAbilities.Speak, ModelRole.Speak, new(0.6m, 12.0m, 0.6m, 0m));
+    public static readonly ModelCard Jev = new(new("jev-latest"), AiProvider.TypeSafe, "Jev", "Jev", Where.Cloud, ModelAbilities.Text, ModelRole.Light);
+    public static readonly ModelCard LocalJev = new(new("llama3.1"), AiProvider.Ollama, "Llama 3.1", "Local Jev (Llama 3.1)", Where.Device, ModelAbilities.Text, ModelRole.Light);
+    public static readonly ModelCard Qwen435BA3BUncensored = new(new("qwen4-35b-a3b-uncensored"), AiProvider.LlamaCpp, "Qwen 4 Uncensored", "Qwen 4 35B-A3B Uncensored (AtomicChat GGUF)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision | ModelAbilities.Reasoning, ModelRole.Hard, FreePrice, 36_329_503_168L, 32_768);
+    public static readonly ModelCard Qwen25Coder14BUncensored = new(new("qwen2.5-coder-14b-uncensored"), AiProvider.LlamaCpp, "Qwen 2.5 Coder Uncensored", "Qwen 2.5 Coder 14B Uncensored (Single-File GGUF, 100% 16GB VRAM)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard, FreePrice, 8_988_110_720L, 32_768);
+    public static readonly ModelCard MiniCpm515BA25BUncensored = new(new("minicpm5-15b-a2.5b-uncensored"), AiProvider.LlamaCpp, "MiniCPM 5 Uncensored", "MiniCPM 5 15B-A2.5B Uncensored (AtomicChat Single-File GGUF, 200+ tok/s 16GB VRAM)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard, FreePrice, 9_301_334_272L, 32_768);
+    public static readonly ModelCard Lfm317B = new(new("lfm3-1.7b"), AiProvider.LlamaCpp, "LFM 3", "LFM 3 1.7B (LiquidAI GGUF)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Talk, ModelRole.Light, FreePrice, 1_050_000_000L, 32_768);
+    public static readonly ModelCard Lfm317BUncensored = new(new("lfm3-1.7b-uncensored"), AiProvider.LlamaCpp, "LFM 3 Uncensored", "LFM 3 1.7B Uncensored (AtomicChat GGUF)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning | ModelAbilities.Talk, ModelRole.Light, FreePrice, 1_132_208_000L, 32_768);
+    public static readonly ModelCard MuseGlimmer15 = new(new("muse-glimmer-1.5"), AiProvider.LlamaCpp, "Muse Glimmer 1.5", "Muse Glimmer 1.5 30B (1M Context, Multimodal, Apache 2.0)", Where.Device, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision | ModelAbilities.Reasoning, ModelRole.Hard, FreePrice, 17_000_000_000L, 1_048_576);
+    public static readonly ModelCard FoundryDeepSeekV41Flash = new(new("foundry/DeepSeek-V4.1-Flash"), AiProvider.AzureFoundry, "DeepSeek V4", "DeepSeek V4.1 Flash (Azure AI Foundry)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools, ModelRole.Medium);
+    public static readonly ModelCard FoundryDeepSeekV32 = new(new("DeepSeek-V3.2"), AiProvider.AzureFoundry, "DeepSeek V3", "DeepSeek-V3.2 (Azure AI Foundry)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools, ModelRole.Light);
+    public static readonly ModelCard FoundryDeepSeekR1 = new(new("DeepSeek-R1"), AiProvider.AzureFoundry, "DeepSeek R1", "DeepSeek-R1 (Azure AI Foundry)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard FoundryDeepSeekV4Pro = new(new("foundry/DeepSeek-V4-Pro"), AiProvider.AzureFoundry, "DeepSeek V4", "DeepSeek V4 Pro (Azure AI Foundry)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard FoundryKimiK31Pro = new(new("foundry/Kimi-K3.1-Pro"), AiProvider.AzureFoundry, "Kimi K3.1", "Kimi K3.1 Pro (Azure AI Foundry)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard FoundryGpt54Mini = new(new("foundry/gpt-5.4-mini"), AiProvider.AzureFoundry, "GPT-5.4", "GPT-5.4 Mini (Azure AI Foundry)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision, ModelRole.Light);
+    public static readonly ModelCard FoundryO4Mini = new(new("foundry/o4-mini"), AiProvider.AzureFoundry, "o4", "o4-mini (Azure AI Foundry)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard FoundryGpt4oMini = new(new("foundry/gpt-4o-mini"), AiProvider.AzureFoundry, "GPT-4o", "GPT-4o Mini (Azure AI Foundry)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Vision, ModelRole.Light);
+    public static readonly ModelCard FoundryGpt4oMiniTranscribe = new(new("foundry/gpt-4o-mini-transcribe"), AiProvider.AzureFoundry, "GPT-4o Transcribe", "GPT-4o Mini Transcribe (Azure AI Foundry)", Where.Cloud, ModelAbilities.Hear, ModelRole.Hear);
+    public static readonly ModelCard FoundryGpt4oTranscribe = new(new("foundry/gpt-4o-transcribe"), AiProvider.AzureFoundry, "GPT-4o Transcribe", "GPT-4o Transcribe (Azure AI Foundry)", Where.Cloud, ModelAbilities.Hear, ModelRole.Hear);
+    public static readonly ModelCard FoundryGpt4oMiniTts = new(new("foundry/gpt-4o-mini-tts"), AiProvider.AzureFoundry, "GPT-4o TTS", "GPT-4o Mini TTS (Azure AI Foundry)", Where.Cloud, ModelAbilities.Speak, ModelRole.Speak);
+    public static readonly ModelCard FoundryGptRealtime = new(new("foundry/gpt-realtime"), AiProvider.AzureFoundry, "GPT Realtime", "GPT Realtime (Azure AI Foundry)", Where.Cloud, ModelAbilities.Talk, ModelRole.Talk);
+    public static readonly ModelCard FoundryTextEmbedding3Small = new(new("foundry/text-embedding-3-small"), AiProvider.AzureFoundry, "Text Embedding 3", "Text Embedding 3 Small (Azure AI Foundry)", Where.Cloud, ModelAbilities.Embed, ModelRole.Embed);
+    public static readonly ModelCard FoundryGptImage1 = new(new("foundry/gpt-image-1"), AiProvider.AzureFoundry, "GPT Image", "GPT Image 1 (Azure AI Foundry)", Where.Cloud, ModelAbilities.Vision | ModelAbilities.Image, ModelRole.Vision);
+    public static readonly ModelCard GeminiNeon = new(new("gemini-4-neon-low"), AiProvider.Antigravity, "Antigravity", "Gemini Neon", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard GeminiCarbon = new(new("gemini-4-carbon-low"), AiProvider.Antigravity, "Antigravity", "Gemini Carbon", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard GeminiHelium = new(new("gemini-helium-low"), AiProvider.Antigravity, "Antigravity", "Gemini Helium", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Medium);
+    public static readonly ModelCard ClaudeCliSonnet = new(new("claude-sonnet-4-6"), AiProvider.ClaudeCli, "Claude Code CLI", "Claude Sonnet 4.6 (CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Medium);
+    public static readonly ModelCard ClaudeCliOpus = new(new("claude-opus-4-6"), AiProvider.ClaudeCli, "Claude Code CLI", "Claude Opus 4.6 (CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard CodexCliGpt54 = new(new("gpt-5.4"), AiProvider.CodexCli, "Codex CLI", "GPT-5.4 (Codex CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard CodexCliO4Mini = new(new("o4-mini-codex"), AiProvider.CodexCli, "Codex CLI", "o4-mini (Codex CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Medium);
+    public static readonly ModelCard GeminiCliPro = new(new("gemini-2.5-pro"), AiProvider.GeminiCli, "Gemini CLI", "Gemini 2.5 Pro (CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Hard);
+    public static readonly ModelCard GeminiCliFlash = new(new("gemini-2.5-flash"), AiProvider.GeminiCli, "Gemini CLI", "Gemini 2.5 Flash (CLI)", Where.Cloud, ModelAbilities.Text | ModelAbilities.Tools | ModelAbilities.Reasoning, ModelRole.Medium);
 
     private static readonly ConcurrentDictionary<string, ModelCard> Registry = BuildInitialRegistry();
 
@@ -67,21 +64,23 @@ public static class KnownModels
 
     public static RoleMap Defaults { get; } = new(
         ImmutableDictionary<ModelRole, ModelId>.Empty
-            .Add(ModelRole.Chat, Qwen38B.Id)
-            .Add(ModelRole.Think, Qwen3Abliterated14B.Id)
-            .Add(ModelRole.Fast, Lfm317BUncensored.Id)
+            .Add(ModelRole.Light, Lfm317BUncensored.Id)
+            .Add(ModelRole.Medium, Qwen38B.Id)
+            .Add(ModelRole.Hard, Qwen3Abliterated14B.Id)
+            .Add(ModelRole.Vision, Gemma412B.Id)
             .Add(ModelRole.Hear, WhisperLargeV3Turbo.Id)
             .Add(ModelRole.Speak, Kokoro82M.Id)
+            .Add(ModelRole.Talk, Lfm317BUncensored.Id)
             .Add(ModelRole.Embed, EmbeddingGemma.Id),
         ImmutableDictionary<ModelRole, ModelId>.Empty
-            .Add(ModelRole.Chat, FoundryDeepSeekV41Flash.Id)
-            .Add(ModelRole.Think, FoundryKimiK31Pro.Id)
-            .Add(ModelRole.Fast, FoundryDeepSeekV32.Id)
+            .Add(ModelRole.Light, FoundryDeepSeekV32.Id)
+            .Add(ModelRole.Medium, FoundryDeepSeekV41Flash.Id)
+            .Add(ModelRole.Hard, FoundryKimiK31Pro.Id)
+            .Add(ModelRole.Vision, FoundryGptImage1.Id)
             .Add(ModelRole.Hear, FoundryGpt4oMiniTranscribe.Id)
             .Add(ModelRole.Speak, FoundryGpt4oMiniTts.Id)
             .Add(ModelRole.Talk, FoundryGptRealtime.Id)
-            .Add(ModelRole.Embed, FoundryTextEmbedding3Small.Id)
-            .Add(ModelRole.Image, FoundryGptImage1.Id));
+            .Add(ModelRole.Embed, FoundryTextEmbedding3Small.Id));
 
     public static void Register(ModelCard card, params string[] aliases)
     {

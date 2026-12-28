@@ -163,7 +163,7 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
         {
             try
             {
-                var models = ResolveContract<IAiModels>(new NeuronId(Id.Brain, IAiModels.TypeName, IAiModels.DefaultKey));
+                var models = ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey));
                 _ = await models.SelectRouterModelAsync(modelId);
             }
             catch (InvalidOperationException)
@@ -210,7 +210,7 @@ internal sealed class ChatScreen : Screen<ChatScreenState>
         {
             try
             {
-                var models = ResolveContract<IAiModels>(new NeuronId(Id.Brain, IAiModels.TypeName, IAiModels.DefaultKey));
+                var models = ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey));
                 var router = await models.ReadRouterAsync();
                 providers = router.Providers;
                 selectedModel = router.SelectedModelId;

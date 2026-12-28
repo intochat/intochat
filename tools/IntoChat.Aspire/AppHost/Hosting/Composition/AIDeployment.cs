@@ -1,4 +1,3 @@
-using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 using IntoChat.Host.Configuration;
 using IntoChat.Software.Assistant;
 using IntoChat.Software.Assistant.Contracts;

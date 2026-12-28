@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using IntoChat.Sdk.AI;
+using IntoChat.Sdk.AI.Devices;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Secrets;
 using IntoChat.Software.Assistant.Contracts;
@@ -19,18 +19,20 @@ internal sealed class ModelCatalogState
     [Id(1)] public Dictionary<ModelRole, string> RoleDefaults { get; set; } = [];
     [Id(2)] public string SelectedRouterModelId { get; set; } = "auto";
     [Id(3)] public Dictionary<string, bool> ProviderOverrides { get; set; } = [];
-    [Id(4)] public Dictionary<ModelTier, string> TierBindings { get; set; } = [];
+    // Id(4) retired (previously Dictionary<ModelTier, string>) — never reuse slot 4.
     [Id(5)] public string RoutingProfile { get; set; } = "balanced";
+    [Id(6)] public Dictionary<ModelRole, string> RoleBindings { get; set; } = [];
+    [Id(7)] public RoutingProfile Profile { get; set; } = Sdk.AI.RoutingProfile.Balanced;
 }
 
-[GrainType(IAiModels.TypeName)]
-internal sealed class ModelCatalog(
+[GrainType(IModelRegistry.TypeName)]
+internal sealed class ModelRegistry(
     [PersistentState("model-catalog", "brain-state")] IPersistentState<ModelCatalogState> state,
     TimeProvider clock,
     ISecretStatus? secretStatus = null,
     IOptions<AssistantOptions>? options = null,
     ILocalInferenceDiscovery? discovery = null)
-    : Neuron<ModelCatalogState>(state), IAiModels
+    : Neuron<ModelCatalogState>(state), IModelRegistry
 {
     private sealed record ProviderTemplate(
         string Id,
@@ -70,27 +72,83 @@ internal sealed class ModelCatalog(
         new("ollama/llama3.2", "Ollama · llama3.2", "Local · Fast", IsLocal: true),
     ];
 
-    public Task<ModelCatalogSnapshot> ListAsync(ModelRole? role = null, CancellationToken ct = default)
+    public async Task<ModelRegistrySnapshot> ReadAsync(CancellationToken ct = default)
     {
-        var models = State.Models.Count > 0
-            ? State.Models.ToArray()
-            : DefaultModels();
-        return Task.FromResult(new ModelCatalogSnapshot(models, clock.GetUtcNow()));
+        var router = await BuildRouterSnapshotAsync(forceRefreshDiscovery: false, ct);
+        var models = State.Models.Count > 0 ? State.Models.ToArray() : [.. KnownModels.All];
+        var profile = RoutingProfiles.Parse(State.RoutingProfile);
+        return new ModelRegistrySnapshot(models, profile, router.RoleBindings ?? [], clock.GetUtcNow());
     }
 
-    public Task<ModelCard?> ResolveRoleAsync(ModelRole role, CancellationToken ct = default)
+    public async Task<ResolvedRoute> ResolveAsync(
+        ModelRole role,
+        ModelAbilities required,
+        int minContextTokens = 16_384,
+        CancellationToken ct = default)
     {
-        var models = State.Models.Count > 0 ? State.Models : [.. DefaultModels()];
-        if (State.RoleDefaults.TryGetValue(role, out var defaultId))
+        var profile = RoutingProfiles.Parse(State.RoutingProfile);
+        var router = await BuildRouterSnapshotAsync(forceRefreshDiscovery: false, ct);
+
+        if (State.RoleBindings.TryGetValue(role, out var explicitId)
+            && !string.IsNullOrWhiteSpace(explicitId)
+            && !string.Equals(explicitId, "auto", StringComparison.OrdinalIgnoreCase))
         {
-            var match = models.FirstOrDefault(m => string.Equals(m.Id.Value, defaultId, StringComparison.OrdinalIgnoreCase));
-            if (match is not null)
+            var explicitCard = KnownModels.Find(explicitId);
+            var runtime = InferRuntimeId(explicitId, explicitCard);
+            var route = new ResolvedRoute(
+                role,
+                new ModelId(explicitId),
+                runtime,
+                explicitCard?.Can ?? (required == ModelAbilities.None ? RoleNeeds.Of(role) : required),
+                Math.Max(minContextTokens, explicitCard?.ContextWindowTokens ?? 32_768),
+                IsLocalRuntime(runtime),
+                explicitCard?.Name ?? explicitId);
+            RecordRouteResolved(route, profile);
+            return route;
+        }
+
+        var existingBinding = router.RoleBindings?.FirstOrDefault(b => b.Role == role && b.IsReady);
+        if (existingBinding is not null && !string.IsNullOrWhiteSpace(existingBinding.ResolvedModelId))
+        {
+            var card = KnownModels.Find(existingBinding.ResolvedModelId);
+            var runtime = InferRuntimeId(existingBinding.ResolvedModelId, card);
+            var abilities = card?.Can ?? (required == ModelAbilities.None ? RoleNeeds.Of(role) : required);
+            if ((abilities & required) == required)
             {
-                return Task.FromResult<ModelCard?>(match);
+                var route = new ResolvedRoute(
+                    role,
+                    new ModelId(existingBinding.ResolvedModelId),
+                    runtime,
+                    abilities,
+                    Math.Max(minContextTokens, card?.ContextWindowTokens ?? 32_768),
+                    IsLocalRuntime(runtime),
+                    existingBinding.ResolvedDisplayName);
+                RecordRouteResolved(route, profile);
+                return route;
             }
         }
 
-        return Task.FromResult<ModelCard?>(models.FirstOrDefault());
+        var preferLocal = profile is Sdk.AI.RoutingProfile.LocalOnly or Sdk.AI.RoutingProfile.LocalFirst;
+        var map = preferLocal ? KnownModels.Defaults.Device : KnownModels.Defaults.Cloud;
+        var fallbackMap = preferLocal ? KnownModels.Defaults.Cloud : KnownModels.Defaults.Device;
+        var defaultId = map.TryGetValue(role, out var primary)
+            ? primary
+            : fallbackMap.TryGetValue(role, out var secondary)
+                ? secondary
+                : KnownModels.Lfm317BUncensored.Id;
+
+        var defaultCard = KnownModels.Find(defaultId.Value);
+        var defaultRuntime = InferRuntimeId(defaultId.Value, defaultCard);
+        var resolved = new ResolvedRoute(
+            role,
+            defaultId,
+            defaultRuntime,
+            (defaultCard?.Can ?? ModelAbilities.None) | RoleNeeds.Of(role) | required,
+            Math.Max(minContextTokens, defaultCard?.ContextWindowTokens ?? 32_768),
+            IsLocalRuntime(defaultRuntime),
+            defaultCard?.Name ?? defaultId.Value);
+        RecordRouteResolved(resolved, profile);
+        return resolved;
     }
 
     public Task<ProviderRouterSnapshotDto> ReadRouterAsync(CancellationToken ct = default)
@@ -105,19 +163,20 @@ internal sealed class ModelCatalog(
         return await BuildRouterSnapshotAsync(forceRefreshDiscovery: false, ct);
     }
 
-    public async Task<ProviderRouterSnapshotDto> SetRoleModelAsync(ModelTier tier, string? modelId, CancellationToken ct = default)
+    public async Task<ProviderRouterSnapshotDto> BindRoleAsync(ModelRole role, ModelId? modelId, CancellationToken ct = default)
     {
-        var normalized = string.IsNullOrWhiteSpace(modelId) || string.Equals(modelId.Trim(), "auto", StringComparison.OrdinalIgnoreCase)
+        var normalized = modelId is null || string.IsNullOrWhiteSpace(modelId.Value.Value) || string.Equals(modelId.Value.Value.Trim(), "auto", StringComparison.OrdinalIgnoreCase)
             ? "auto"
-            : modelId.Trim();
-        State.TierBindings[tier] = normalized;
+            : modelId.Value.Value.Trim();
+        State.RoleBindings[role] = normalized;
         await Save(State, []);
         return await BuildRouterSnapshotAsync(forceRefreshDiscovery: false, ct);
     }
 
-    public async Task<ProviderRouterSnapshotDto> SetRoutingProfileAsync(string profile, CancellationToken ct = default)
+    public async Task<ProviderRouterSnapshotDto> SetProfileAsync(RoutingProfile profile, CancellationToken ct = default)
     {
-        State.RoutingProfile = NormalizeProfile(profile);
+        State.Profile = profile;
+        State.RoutingProfile = RoutingProfiles.ToWire(profile);
         await Save(State, []);
         return await BuildRouterSnapshotAsync(forceRefreshDiscovery: false, ct);
     }
@@ -149,7 +208,7 @@ internal sealed class ModelCatalog(
             return new ProviderProbeResultDto(false, $"{target} is not running or has no models installed.", null, latencyMs);
         }
 
-        var medium = snapshot.RoleBindings?.FirstOrDefault(b => b.Tier == ModelTier.Medium);
+        var medium = snapshot.RoleBindings?.FirstOrDefault(b => b.Role == ModelRole.Medium);
         if (medium is { IsReady: true })
         {
             return new ProviderProbeResultDto(
@@ -207,7 +266,7 @@ internal sealed class ModelCatalog(
         var anyLocal = ollamaConfigured || llamaConfigured;
         var anyReady = anyCloud || anyLocal;
 
-        var profile = NormalizeProfile(State.RoutingProfile);
+        var profile = RoutingProfiles.ToWire(RoutingProfiles.Parse(State.RoutingProfile));
         var allProvidersForLookup = new List<ModelProviderStatusDto>(cloudStatuses) { ollamaStatus };
         if (llamaConfigured || llamaModels.Length > 0)
         {
@@ -220,9 +279,9 @@ internal sealed class ModelCatalog(
                 Models: llamaModels));
         }
 
-        var lightBinding = ResolveTierBinding(ModelTier.Light, profile, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
-        var mediumBinding = ResolveTierBinding(ModelTier.Medium, profile, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
-        var hardBinding = ResolveTierBinding(ModelTier.Hard, profile, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
+        var lightBinding = ResolveRoleBinding(ModelRole.Light, profile, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
+        var mediumBinding = ResolveRoleBinding(ModelRole.Medium, profile, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
+        var hardBinding = ResolveRoleBinding(ModelRole.Hard, profile, hasCloudIntoChat, cloudStatuses, local, ollamaConfigured, llamaConfigured, allProvidersForLookup);
         ModelRoleBindingDto[] roleBindings = [lightBinding, mediumBinding, hardBinding];
 
         var activeRouteSummary = mediumBinding.IsReady
@@ -264,8 +323,8 @@ internal sealed class ModelCatalog(
             RoutingProfile: profile);
     }
 
-    private ModelRoleBindingDto ResolveTierBinding(
-        ModelTier tier,
+    private ModelRoleBindingDto ResolveRoleBinding(
+        ModelRole role,
         string profile,
         bool hasCloudIntoChat,
         List<ModelProviderStatusDto> cloudStatuses,
@@ -274,7 +333,7 @@ internal sealed class ModelCatalog(
         bool llamaConfigured,
         List<ModelProviderStatusDto> allProviders)
     {
-        var configured = State.TierBindings.TryGetValue(tier, out var explicitId) && !string.IsNullOrWhiteSpace(explicitId)
+        var configured = State.RoleBindings.TryGetValue(role, out var explicitId) && !string.IsNullOrWhiteSpace(explicitId)
             ? explicitId.Trim()
             : "auto";
 
@@ -284,94 +343,94 @@ internal sealed class ModelCatalog(
                 .FirstOrDefault(x => string.Equals(x.Model.ModelId, configured, StringComparison.OrdinalIgnoreCase));
             if (match.Model is not null)
             {
-                return new ModelRoleBindingDto(tier, configured, match.Model.ModelId, match.Model.DisplayName, match.Provider.DisplayName, true);
+                return new ModelRoleBindingDto(role, configured, match.Model.ModelId, match.Model.DisplayName, match.Provider.DisplayName, true);
             }
 
-            return new ModelRoleBindingDto(tier, configured, configured, configured, InferEngineLabel(configured), true);
+            return new ModelRoleBindingDto(role, configured, configured, configured, InferEngineLabel(configured), true);
         }
 
-        var preferLocal = string.Equals(profile, "local-first", StringComparison.OrdinalIgnoreCase);
+        var preferLocal = profile is "local-first" or "local-only";
         if (preferLocal)
         {
-            if (TryPickLocal(tier, local, ollamaConfigured, llamaConfigured) is { } localPick)
+            if (TryPickLocal(role, local, ollamaConfigured, llamaConfigured) is { } localPick)
             {
                 return localPick;
             }
 
-            if (TryPickCloud(tier, hasCloudIntoChat, cloudStatuses) is { } cloudFallback)
+            if (profile != "local-only" && TryPickCloud(role, hasCloudIntoChat, cloudStatuses) is { } cloudFallback)
             {
                 return cloudFallback;
             }
         }
         else
         {
-            if (TryPickCloud(tier, hasCloudIntoChat, cloudStatuses) is { } cloudPick)
+            if (TryPickCloud(role, hasCloudIntoChat, cloudStatuses) is { } cloudPick)
             {
                 return cloudPick;
             }
 
-            if (TryPickLocal(tier, local, ollamaConfigured, llamaConfigured) is { } localFallback)
+            if (TryPickLocal(role, local, ollamaConfigured, llamaConfigured) is { } localFallback)
             {
                 return localFallback;
             }
         }
 
-        return new ModelRoleBindingDto(tier, "auto", string.Empty, "Not configured", "None", false);
+        return new ModelRoleBindingDto(role, "auto", string.Empty, "Not configured", "None", false);
     }
 
     private ModelRoleBindingDto? TryPickLocal(
-        ModelTier tier,
+        ModelRole role,
         LocalDiscoverySnapshot? local,
         bool ollamaConfigured,
         bool llamaConfigured)
     {
         if (ollamaConfigured && local is { Ollama.Models.Length: > 0 })
         {
-            var chosen = tier == ModelTier.Light ? local.Ollama.Models[^1] : local.Ollama.Models[0];
-            return new ModelRoleBindingDto(tier, "auto", chosen.ModelId, chosen.DisplayName, "Ollama", true);
+            var chosen = role == ModelRole.Light ? local.Ollama.Models[^1] : local.Ollama.Models[0];
+            return new ModelRoleBindingDto(role, "auto", chosen.ModelId, chosen.DisplayName, "Ollama", true);
         }
 
         if (llamaConfigured && local is { LlamaCpp.Models.Length: > 0 })
         {
-            var chosen = tier == ModelTier.Light ? local.LlamaCpp.Models[^1] : local.LlamaCpp.Models[0];
-            return new ModelRoleBindingDto(tier, "auto", chosen.ModelId, chosen.DisplayName, "Local", true);
+            var chosen = role == ModelRole.Light ? local.LlamaCpp.Models[^1] : local.LlamaCpp.Models[0];
+            return new ModelRoleBindingDto(role, "auto", chosen.ModelId, chosen.DisplayName, "Local", true);
         }
 
         if (ollamaConfigured)
         {
             var fallback = FallbackOllamaModels[0];
-            return new ModelRoleBindingDto(tier, "auto", fallback.ModelId, fallback.DisplayName, "Ollama", true);
+            return new ModelRoleBindingDto(role, "auto", fallback.ModelId, fallback.DisplayName, "Ollama", true);
         }
 
         return null;
     }
 
     private ModelRoleBindingDto? TryPickCloud(
-        ModelTier tier,
+        ModelRole role,
         bool hasCloudIntoChat,
         List<ModelProviderStatusDto> cloudStatuses)
     {
         if (hasCloudIntoChat)
         {
-            var model = tier == ModelTier.Hard
+            var model = role == ModelRole.Hard
                 ? (string.IsNullOrWhiteSpace(options?.Value.IntoChatDeepModel) ? "gemini-2.5-pro" : options.Value.IntoChatDeepModel.Trim())
                 : (string.IsNullOrWhiteSpace(options?.Value.IntoChatFastModel) ? "gemini-2.5-flash" : options.Value.IntoChatFastModel.Trim());
-            return new ModelRoleBindingDto(tier, "auto", model, model, "IntoChat Cloud", true);
+            return new ModelRoleBindingDto(role, "auto", model, model, "IntoChat Cloud", true);
         }
 
         foreach (var provider in cloudStatuses.Where(static p => p.IsConfigured))
         {
             var model = provider.ProviderId switch
             {
-                "anthropic" => tier == ModelTier.Hard ? "claude-opus-4-6" : "claude-sonnet-4-6",
-                "openai" => tier == ModelTier.Light ? "gpt-4.1-mini" : "gpt-4.1",
-                "google" => tier == ModelTier.Hard ? "gemini-2.5-pro" : "gemini-2.5-flash",
-                "openrouter" => tier == ModelTier.Hard ? "anthropic/claude-sonnet-4.5" : "openrouter/auto",
+                "anthropic" => role == ModelRole.Hard ? "claude-opus-4-6" : "claude-sonnet-4-6",
+                "openai" => role == ModelRole.Light ? "gpt-4.1-mini" : "gpt-4.1",
+                "google" => role == ModelRole.Hard ? "gemini-2.5-pro" : "gemini-2.5-flash",
+                "openrouter" => role == ModelRole.Hard ? "anthropic/claude-sonnet-4.5" : "openrouter/auto",
                 _ => provider.Models.FirstOrDefault()?.ModelId ?? string.Empty,
             };
             if (!string.IsNullOrEmpty(model))
             {
-                return new ModelRoleBindingDto(tier, "auto", model, model, provider.DisplayName, true);
+                return new ModelRoleBindingDto(role, "auto", model, model, provider.DisplayName, true);
             }
         }
 
@@ -452,12 +511,29 @@ internal sealed class ModelCatalog(
         }
     }
 
-    private static string NormalizeProfile(string? raw) => raw?.Trim().ToLowerInvariant() switch
+    private static void RecordRouteResolved(ResolvedRoute route, RoutingProfile profile)
+        => IntoChatTelemetry.AiRouteResolved.Add(
+            1,
+            new KeyValuePair<string, object?>("role", route.Role.ToString()),
+            new KeyValuePair<string, object?>("runtime", route.Runtime.Value),
+            new KeyValuePair<string, object?>("profile", profile.ToString()));
+
+    private static RuntimeId InferRuntimeId(string modelId, ModelCard? card)
     {
-        "local-first" => "local-first",
-        "frontier" => "frontier",
-        _ => "balanced",
-    };
+        if (modelId.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase)) { return RuntimeId.Ollama; }
+        if (modelId.StartsWith("llamacpp/", StringComparison.OrdinalIgnoreCase)) { return RuntimeId.LlamaCpp; }
+        return card?.Provider switch
+        {
+            AiProvider.Ollama => RuntimeId.Ollama,
+            AiProvider.LlamaCpp => RuntimeId.LlamaCpp,
+            AiProvider.FoundryLocal => RuntimeId.FoundryLocal,
+            AiProvider.SherpaOnnx => RuntimeId.OnnxInProcess,
+            _ => RuntimeId.Cloud,
+        };
+    }
+
+    private static bool IsLocalRuntime(RuntimeId runtime)
+        => runtime != RuntimeId.Cloud;
 
     private static string InferEngineLabel(string modelId)
     {
@@ -468,10 +544,4 @@ internal sealed class ModelCatalog(
         if (modelId.StartsWith("gemini", StringComparison.OrdinalIgnoreCase)) { return "Google"; }
         return "Cloud";
     }
-
-    private static ModelCard[] DefaultModels() =>
-    [
-        new ModelCard(new ModelId("claude-sonnet-4-6"), AiProvider.Anthropic, "Claude Sonnet 4.6", "Claude", Where.Cloud, Abilities.Text | Abilities.Tools, Tier.Balanced),
-        new ModelCard(new ModelId("gemini-2.5-flash"), AiProvider.Google, "Gemini 2.5 Flash", "Gemini", Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Vision, Tier.Fast),
-    ];
 }

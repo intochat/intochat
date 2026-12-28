@@ -290,7 +290,7 @@ internal sealed class AiProvidersScreen(
     [On]
     public async Task On(SetRoleModel msg)
     {
-        if (!ModelTierExtensions.TryParseTier(msg.Tier, out var tier))
+        if (!ModelRoles.TryParse(msg.Tier, out var role))
         {
             return;
         }
@@ -301,8 +301,11 @@ internal sealed class AiProvidersScreen(
         {
             try
             {
-                snap = await ResolveContract<IAiModels>(new NeuronId(Id.Brain, IAiModels.TypeName, IAiModels.DefaultKey))
-                    .SetRoleModelAsync(tier, value);
+                var modelId = string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase)
+                    ? (ModelId?)null
+                    : new ModelId(value);
+                snap = await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
+                    .BindRoleAsync(role, modelId);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -310,10 +313,10 @@ internal sealed class AiProvidersScreen(
             }
         }
 
-        var next = tier switch
+        var next = role switch
         {
-            ModelTier.Light => State with { LightRoleModel = value },
-            ModelTier.Hard => State with { HardRoleModel = value },
+            ModelRole.Light => State with { LightRoleModel = value },
+            ModelRole.Hard => State with { HardRoleModel = value },
             _ => State with { MediumRoleModel = value },
         };
         if (snap is not null)
@@ -321,7 +324,7 @@ internal sealed class AiProvidersScreen(
             next = ApplyRouterSnapshot(next, snap);
         }
 
-        await Show(next with { LastProbeOk = true, LastProbeText = $"{tier} role set to {value}." });
+        await Show(next with { LastProbeOk = true, LastProbeText = $"{role} role set to {value}." });
     }
 
     [On]
@@ -379,8 +382,8 @@ internal sealed class AiProvidersScreen(
         {
             try
             {
-                snap = await ResolveContract<IAiModels>(new NeuronId(Id.Brain, IAiModels.TypeName, IAiModels.DefaultKey))
-                    .SetRoutingProfileAsync(profile);
+                snap = await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
+                    .SetProfileAsync(RoutingProfiles.Parse(profile));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -476,7 +479,7 @@ internal sealed class AiProvidersScreen(
         {
             try
             {
-                var probe = await ResolveContract<IAiModels>(new NeuronId(Id.Brain, IAiModels.TypeName, IAiModels.DefaultKey))
+                var probe = await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
                     .ProbeAsync(msg.Provider);
                 await Show(State with { AnyEngineReady = probe.Ok || State.AnyEngineReady, LastProbeOk = probe.Ok, LastProbeText = probe.Summary });
                 return;
@@ -532,7 +535,7 @@ internal sealed class AiProvidersScreen(
 
         try
         {
-            var snap = await ResolveContract<IAiModels>(new NeuronId(Id.Brain, IAiModels.TypeName, IAiModels.DefaultKey))
+            var snap = await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey))
                 .ReadRouterAsync(ct);
             next = ApplyRouterSnapshot(next, snap);
         }
@@ -554,9 +557,9 @@ internal sealed class AiProvidersScreen(
         var ollamaNames = ollamaRt?.Models.Select(static m => m.DisplayName).ToArray() ?? [];
         var ggufNames = llamaRt?.Models.Select(static m => m.DisplayName).ToArray() ?? [];
 
-        var light = snap.RoleBindings?.FirstOrDefault(b => b.Tier == ModelTier.Light);
-        var medium = snap.RoleBindings?.FirstOrDefault(b => b.Tier == ModelTier.Medium);
-        var hard = snap.RoleBindings?.FirstOrDefault(b => b.Tier == ModelTier.Hard);
+        var light = snap.RoleBindings?.FirstOrDefault(b => b.Role == ModelRole.Light);
+        var medium = snap.RoleBindings?.FirstOrDefault(b => b.Role == ModelRole.Medium);
+        var hard = snap.RoleBindings?.FirstOrDefault(b => b.Role == ModelRole.Hard);
 
         var options = snap.Providers
             .Where(static p => p.IsConfigured && !string.Equals(p.ProviderId, "intochat", StringComparison.OrdinalIgnoreCase))
@@ -594,14 +597,14 @@ internal sealed class AiProvidersScreen(
     private async Task TrySetProviderConfiguredAsync(string providerId, bool configured)
     {
         if (!IsAttached) { return; }
-        try { await ResolveContract<IAiModels>(new NeuronId(Id.Brain, IAiModels.TypeName, IAiModels.DefaultKey)).SetProviderConfiguredAsync(providerId, configured); }
+        try { await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey)).SetProviderConfiguredAsync(providerId, configured); }
         catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
     }
 
     private async Task TrySelectModelAsync(string modelId)
     {
         if (!IsAttached) { return; }
-        try { _ = await ResolveContract<IAiModels>(new NeuronId(Id.Brain, IAiModels.TypeName, IAiModels.DefaultKey)).SelectRouterModelAsync(modelId); }
+        try { _ = await ResolveContract<IModelRegistry>(new NeuronId(Id.Brain, IModelRegistry.TypeName, IModelRegistry.DefaultKey)).SelectRouterModelAsync(modelId); }
         catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
     }
 }

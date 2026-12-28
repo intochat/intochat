@@ -1,5 +1,4 @@
 ﻿using IntoChat.Software.Notes.Contracts;
-using ModelRole = IntoChat.Sdk.AI.ModelRole;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -8,7 +7,6 @@ using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Storage;
 using IntoChat.Sdk.Storage.Operations;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.Memory;
 using IntoChat.Sdk.UI;
@@ -51,7 +49,7 @@ public sealed class NotesSteps : IAsyncDisposable
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(_clock);
                 services.AddSingleton<IStorageMounts>(new SingleMountStorageMounts(user, _storage));
-                services.AddSingleton<IAiAudio>(new FakeAiAudio("Discussed Q4 roadmap and agreed to ship Slice 3A."));
+                services.AddSingleton<IHearModel>(new FakeHearModel("Discussed Q4 roadmap and agreed to ship Slice 3A."));
                 services.AddSingleton<IAiAsk>(new FakeAiAsk("# Q4 Roadmap\n- Ship Slice 3A"));
             });
 
@@ -199,13 +197,19 @@ public sealed class NotesSteps : IAsyncDisposable
         public void Advance(TimeSpan delta) => _now += delta;
     }
 
-    private sealed class FakeAiAudio(string text) : FakeNeuronBase, IAiAudio
+    private sealed class FakeHearModel(string text) : FakeNeuronBase, IHearModel
     {
-        public Task<AudioTranscription> TranscribeAsync(byte[] audioBytes, string contentType, string? language = null, CancellationToken ct = default)
-            => Task.FromResult(new AudioTranscription(text, "en", "whisper-fake"));
+        public Task<TranscriptResult> TranscribeAsync(AudioClip clip, SttOptions? options = null, CancellationToken ct = default)
+            => Task.FromResult(new TranscriptResult(text, "en", "whisper-fake"));
 
-        public Task<AudioSynthesis> SynthesizeAsync(string textToSpeak, string? voice = null, CancellationToken ct = default)
-            => Task.FromResult(new AudioSynthesis(Encoding.UTF8.GetBytes(textToSpeak), "audio/wav", "tts-fake"));
+        public async IAsyncEnumerable<TranscriptDelta> StreamTranscribeAsync(
+            IAsyncEnumerable<ReadOnlyMemory<byte>> pcm16Stream,
+            SttOptions? options = null,
+            [EnumeratorCancellation] CancellationToken ct = default)
+        {
+            await Task.CompletedTask;
+            yield return new TranscriptDelta(text, IsFinal: true, Language: "en");
+        }
     }
 
     private sealed class FakeAiAsk(string response) : FakeNeuronBase, IAiAsk
@@ -213,7 +217,7 @@ public sealed class NotesSteps : IAsyncDisposable
         public Task<AiAskResult> AskAsync(
             string systemPrompt,
             string userPrompt,
-            ModelRole role = ModelRole.Chat,
+            ModelRole role = ModelRole.Medium,
             ModelId? explicitModel = null,
             string[]? toolSources = null,
             CancellationToken ct = default)

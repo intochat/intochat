@@ -8,8 +8,11 @@ public readonly record struct RuntimeId([property: Id(0)] string Value)
 {
     public static readonly RuntimeId Ollama = new("ollama");
     public static readonly RuntimeId FoundryLocal = new("foundry-local");
+    public static readonly RuntimeId AppleMlx = new("apple-mlx");
+    public static readonly RuntimeId OnnxInProcess = new("onnx-inprocess");
     public static readonly RuntimeId SherpaOnnx = new("sherpa-onnx");
     public static readonly RuntimeId LlamaCpp = new("llama-cpp");
+    public static readonly RuntimeId Cloud = new("cloud");
 
     public static RuntimeId OpenAiCompat(string name) => new($"openai-compat:{name}");
 

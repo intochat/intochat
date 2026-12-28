@@ -1,6 +1,5 @@
 using Orleans;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 namespace IntoChat.Sdk.AI.Models
 {
@@ -28,7 +27,7 @@ namespace IntoChat.Sdk.AI.Models
         string? Endpoint,
         string? Profile,
         string Revision,
-        Abilities Capabilities,
+        ModelAbilities Capabilities,
         string? Reasoning,
         int? MaxOutputTokens);
 

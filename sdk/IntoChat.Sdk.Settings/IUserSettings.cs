@@ -1,11 +1,9 @@
-using ModelRole = IntoChat.Sdk.AI.Models.ModelRole;
 using Orleans.Concurrency;
 using IntoChat.Contracts;
 using IntoChat.Sdk.Connectors.Connections;
 using IntoChat.Sdk.Tools;
 using IntoChat.Sdk.AI;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using Orleans;
@@ -72,7 +70,7 @@ public sealed record UserSettingsState(
             }
         }
 
-        if (role == ModelRole.Chat && !string.IsNullOrWhiteSpace(DefaultModel))
+        if (role == ModelRole.Medium && !string.IsNullOrWhiteSpace(DefaultModel))
         {
             var trimmed = DefaultModel.Trim();
             return KnownModels.Find(trimmed)?.Id ?? new ModelId(trimmed);

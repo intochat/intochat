@@ -13,8 +13,6 @@ namespace IntoChat.Sdk.Cloud.Devices;
 [JsonSerializable(typeof(InstallChanged))]
 [JsonSerializable(typeof(Hardware))]
 [JsonSerializable(typeof(RuntimeStatus))]
-[JsonSerializable(typeof(DeviceModel))]
-[JsonSerializable(typeof(DeviceView))]
 [JsonSerializable(typeof(EnrolledDevice))]
 [JsonSerializable(typeof(EnrolledDevice[]))]
 [JsonSerializable(typeof(EnrollmentOutcome))]

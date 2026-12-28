@@ -1,5 +1,4 @@
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 namespace IntoChat.Sdk.AI.Models;
 
@@ -26,13 +25,13 @@ public sealed partial record ModelPreset
         }
 
         var byRole = BuildCanonicalRoleMap(activeRoles);
-        if (!byRole.TryGetValue(ModelRole.Chat, out var chat))
+        if (!byRole.TryGetValue(ModelRole.Medium, out var chat))
         {
             return isCloudTopology ? ChineseHybridId : CustomId;
         }
 
-        _ = byRole.TryGetValue(ModelRole.Think, out var think);
-        _ = byRole.TryGetValue(ModelRole.Fast, out var fast);
+        _ = byRole.TryGetValue(ModelRole.Hard, out var think);
+        _ = byRole.TryGetValue(ModelRole.Light, out var fast);
         return MatchPresetFromRoles(chat, think, fast);
     }
 

@@ -1,7 +1,6 @@
-using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
-using IntoChat.Sdk.AI.Knowledge;
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using IntoChat.Sdk.Tools.Work;
 
 namespace IntoChat.Sdk.AI.Models;
@@ -10,6 +9,15 @@ namespace IntoChat.Sdk.AI.Models;
 [JsonSerializable(typeof(ModelCard[]))]
 [JsonSerializable(typeof(RoleMap))]
 [JsonSerializable(typeof(ModelId))]
+[JsonSerializable(typeof(ModelPrompt))]
+[JsonSerializable(typeof(ModelReply))]
+[JsonSerializable(typeof(ResolvedRoute))]
+[JsonSerializable(typeof(ModelRegistrySnapshot))]
+[JsonSerializable(typeof(ModelManifest))]
+[JsonSerializable(typeof(ModelArtifact))]
+[JsonSerializable(typeof(TransferSnapshot))]
+[JsonSerializable(typeof(DownloadJob))]
+[JsonSerializable(typeof(HardwareCapabilityProfile))]
 [JsonSerializable(typeof(VramFitReport))]
 [JsonSerializable(typeof(LocalModelReadinessSnapshot))]
 [JsonSerializable(typeof(OrchestrationChangedSignal))]
@@ -19,4 +27,8 @@ namespace IntoChat.Sdk.AI.Models;
 [JsonSerializable(typeof(OrchestrationStepDto[]))]
 [JsonSerializable(typeof(OrchestrationRunDto))]
 [JsonSerializable(typeof(OrchestrationRunDto[]))]
-public sealed partial class AiContractsJson : JsonSerializerContext;
+public sealed partial class AiContractsJson : JsonSerializerContext
+{
+    public static bool TryGetMetadata<T>(JsonSerializerOptions options, out JsonTypeInfo<T>? info)
+        => options.TryGetTypeInfo(out info);
+}

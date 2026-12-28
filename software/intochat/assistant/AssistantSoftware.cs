@@ -11,7 +11,6 @@ using IntoChat.Sdk.Identity.Access;
 using IntoChat.Sdk.Storage.Cas;
 using IntoChat.Sdk.Connectors.Http;
 using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
 using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Sdk.AI.Models;
 using IntoChat.Sdk.Tools;
@@ -37,7 +36,24 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = true,
         SoftwareType = typeof(AssistantSoftware),
-        NeuronTypes = [typeof(Internal.Assistant), typeof(ModelCatalog), typeof(LightModel), typeof(MediumModel), typeof(HardModel), typeof(ToolApprovalPolicy), typeof(Orchestrator), typeof(ToolApprovals)],
+        NeuronTypes =
+        [
+            typeof(Internal.Assistant),
+            typeof(ModelRegistry),
+            typeof(ModelProvisioner),
+            typeof(ModelTransfer),
+            typeof(LightModel),
+            typeof(MediumModel),
+            typeof(HardModel),
+            typeof(VisionModel),
+            typeof(HearModel),
+            typeof(SpeakModel),
+            typeof(TalkModel),
+            typeof(EmbedModel),
+            typeof(ToolApprovalPolicy),
+            typeof(Orchestrator),
+            typeof(ToolApprovals),
+        ],
         ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IAiAsk).Assembly,
         Provides = [new CapabilityId("assistant", 1)],
@@ -117,6 +133,9 @@ public sealed class AssistantSoftware : ISoftware<AssistantOptions, AssistantOpt
         services.TryAddSingleton<ILocalInferenceDiscovery, LocalInferenceDiscovery>();
 
         services.TryAddSingleton<IProviderChatClientFactory, SmartRoutingChatClientFactory>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeClientFactory, LlamaCppRuntimeClientFactory>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeClientFactory, OllamaRuntimeClientFactory>());
+        services.TryAddSingleton<AiModelRouter>();
         services.TryAddSingleton<IAgentTurnDispatcher, OrleansAgentTurnDispatcher>();
         services.TryAddSingleton<CapabilityBelt>();
         services.TryAddSingleton<TurnPipeline>();

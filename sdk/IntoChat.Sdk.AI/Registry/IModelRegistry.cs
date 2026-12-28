@@ -1,29 +1,8 @@
-using IntoChat.Sdk.AI.Agents;
-using IntoChat.Sdk.AI.Audio;
-using IntoChat.Sdk.AI.Knowledge;
 using IntoChat.Contracts;
-using IntoChat.Sdk.Connectors.Connections;
-using IntoChat.Sdk.Tools;
+using IntoChat.Sdk.AI.Devices;
 using Orleans.Concurrency;
 
 namespace IntoChat.Sdk.AI;
-
-public enum ModelRole
-{
-    Chat = 0,
-    Fast = 1,
-    Deep = 2,
-    Vision = 3,
-    Code = 4,
-    Embed = 5,
-    AudioIn = 6,
-    AudioOut = 7,
-}
-
-[GenerateSerializer, Immutable, Alias("os.ai.model-catalog-snapshot")]
-public sealed record ModelCatalogSnapshot(
-    [property: Id(0)] ModelCard[] Models,
-    [property: Id(1)] DateTimeOffset CapturedUtc);
 
 [GenerateSerializer, Immutable, Alias("ai.model-descriptor")]
 public sealed record ModelDescriptorDto(
@@ -43,7 +22,7 @@ public sealed record ModelProviderStatusDto(
 
 [GenerateSerializer, Immutable, Alias("ai.model-role-binding")]
 public sealed record ModelRoleBindingDto(
-    [property: Id(0)] ModelTier Tier,
+    [property: Id(0)] ModelRole Role,
     [property: Id(1)] string ConfiguredModelId,
     [property: Id(2)] string ResolvedModelId,
     [property: Id(3)] string ResolvedDisplayName,
@@ -74,26 +53,47 @@ public sealed record ProviderRouterSnapshotDto(
     [property: Id(4)] LocalRuntimeStatusDto[]? LocalRuntimes = null,
     [property: Id(5)] string RoutingProfile = "balanced");
 
-[NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
-public interface IAiModels : INeuron
+[GenerateSerializer, Immutable, Alias("ai.resolved-route")]
+public sealed record ResolvedRoute(
+    [property: Id(0)] ModelRole Role,
+    [property: Id(1)] ModelId ModelId,
+    [property: Id(2)] RuntimeId Runtime,
+    [property: Id(3)] ModelAbilities Abilities,
+    [property: Id(4)] int MaxContextTokens,
+    [property: Id(5)] bool IsLocal,
+    [property: Id(6)] string DisplayName);
+
+[GenerateSerializer, Immutable, Alias("ai.model-registry-snapshot")]
+public sealed record ModelRegistrySnapshot(
+    [property: Id(0)] ModelCard[] Models,
+    [property: Id(1)] RoutingProfile Profile,
+    [property: Id(2)] ModelRoleBindingDto[] RoleBindings,
+    [property: Id(3)] DateTimeOffset CapturedUtc);
+
+[NeuronAlias(TypeName, Formerly = ["os.ai.models", "ai.models"]), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
+public interface IModelRegistry : INeuron
 {
-    public const string TypeName = "os.ai.models";
+    public const string TypeName = "os.ai.registry";
     public const string DefaultKey = "default";
 
     [ReadOnly]
-    Task<ModelCatalogSnapshot> ListAsync(ModelRole? role = null, CancellationToken ct = default);
+    Task<ModelRegistrySnapshot> ReadAsync(CancellationToken ct = default);
 
     [ReadOnly]
-    Task<ModelCard?> ResolveRoleAsync(ModelRole role, CancellationToken ct = default);
+    Task<ResolvedRoute> ResolveAsync(
+        ModelRole role,
+        ModelAbilities required,
+        int minContextTokens = 16_384,
+        CancellationToken ct = default);
+
+    Task<ProviderRouterSnapshotDto> BindRoleAsync(ModelRole role, ModelId? modelId, CancellationToken ct = default);
+
+    Task<ProviderRouterSnapshotDto> SetProfileAsync(RoutingProfile profile, CancellationToken ct = default);
 
     [ReadOnly]
     Task<ProviderRouterSnapshotDto> ReadRouterAsync(CancellationToken ct = default);
 
     Task<ProviderRouterSnapshotDto> SelectRouterModelAsync(string modelId, CancellationToken ct = default);
-
-    Task<ProviderRouterSnapshotDto> SetRoleModelAsync(ModelTier tier, string? modelId, CancellationToken ct = default);
-
-    Task<ProviderRouterSnapshotDto> SetRoutingProfileAsync(string profile, CancellationToken ct = default);
 
     Task<ProviderProbeResultDto> ProbeAsync(string? providerId = null, CancellationToken ct = default);
 
